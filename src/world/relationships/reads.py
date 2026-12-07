@@ -17,6 +17,7 @@ from django.db.models import Prefetch, Q
 
 from world.game_clock.services import format_ic_date
 from world.relationships.constants import KNOWN_AWARENESS, LabelAwareness, TieAudience
+from world.relationships.faces import face_is_known
 from world.relationships.models import (
     CharacterRelationship,
     RelationshipCapstone,
@@ -286,8 +287,8 @@ def build_tie_page(
         audience = force_audience or tie_audience(side, viewer_sheet, is_staff)
         numbers = audience != TieAudience.THIRD_PARTY
         reverse = (
-            reverse_by_pair.get((side.target_id, side.source_id))
-            if side.target_id is not None
+            reverse_by_pair.get((side.target_persona_id, side.source_persona_id))
+            if side.target_persona_id is not None and side.source_persona_id is not None
             else None
         )
         rows.append(
@@ -305,9 +306,9 @@ def build_tie_page(
 
 def _reverse_sides_by_pair(
     sides: list[CharacterRelationship],
-) -> dict[tuple[int, int], CharacterRelationship]:
-    """The other side of every tie on the page, in ONE query, keyed on the (source, target)
-    PAIR (#3957 review).
+) -> dict[tuple[int | None, int | None], CharacterRelationship]:
+    """The other side of every tie on the page, in ONE query, keyed on the (source face,
+    target face) PAIR (#3957 review, #5403).
 
     No is_active filter (spec Decision 2): a frozen side takes no credit of either kind
     until reactivated, but it KEEPS the depth it already earned — displayed
@@ -318,13 +319,16 @@ def _reverse_sides_by_pair(
 
     Keyed on the pair, not on source alone: two of the caller's own owned characters can
     each hold a side toward the same target, and both reverse rows then share one
-    ``source_id`` — a source-only key would collide and hand one row the other's
+    source face; a source-only key would collide and hand one row the other's
     depth and labels.
     """
     pair_q = Q()
     for side in sides:
-        if side.target_id is not None:
-            pair_q |= Q(source_id=side.target_id, target_id=side.source_id)
+        if side.target_persona_id is not None and side.source_persona_id is not None:
+            pair_q |= Q(
+                source_persona_id=side.target_persona_id,
+                target_persona_id=side.source_persona_id,
+            )
     if not pair_q:
         return {}
     reverse_sides = CharacterRelationship.objects.filter(pair_q).prefetch_related(
@@ -339,7 +343,7 @@ def _reverse_sides_by_pair(
             ),
         )
     )
-    return {(r.source_id, r.target_id): r for r in reverse_sides}
+    return {(r.source_persona_id, r.target_persona_id): r for r in reverse_sides}
 
 
 def _newest_open_thread_by_side(sides: list[CharacterRelationship]) -> dict[int, Any]:
@@ -428,7 +432,11 @@ def tie_stream(
     *,
     account: AccountDB | None,
 ) -> list[TieStreamItem]:
-    """Entries by either side about the other + scenes both took part in, both gated.
+    """Entries by either side about the other + scenes both faces took part in, both gated.
+
+    A journal says which characters it is by and about, so entries join the stream only for
+    a viewer who knows who is behind both faces of the tie (#5403). Scenes are matched on
+    the two faces themselves.
 
     Both halves are visibility-filtered, and each through its own app's single source of
     truth: journals through ``visible_entries_q``, scenes through
@@ -448,9 +456,13 @@ def tie_stream(
     from world.journals.services import visible_entries_q  # noqa: PLC0415
     from world.scenes.models import Scene  # noqa: PLC0415
 
-    if side.target_id is None:
+    if side.target_id is None or side.source_persona is None or side.target_persona is None:
         return []
     a, b = side.source_id, side.target_id
+    people_known = all(
+        face_is_known(face, viewer_sheet=viewer_sheet, is_staff=is_staff)
+        for face in (side.source_persona, side.target_persona)
+    )
     numbers = tie_audience(side, viewer_sheet, is_staff) != TieAudience.THIRD_PARTY
     entries = (
         JournalEntry.objects.filter(visible_entries_q(viewer_sheet=viewer_sheet, is_staff=is_staff))
@@ -458,6 +470,8 @@ def tie_stream(
         .select_related("author__character")
         .order_by("-created_at")
     )
+    if not people_known:
+        entries = entries.none()
     capstone_by_entry = {
         c.journal_entry_id: c.tier_claimed
         for c in RelationshipCapstone.objects.filter(
@@ -483,8 +497,8 @@ def tie_stream(
     ]
     scenes = (
         Scene.objects.viewable_by(account)
-        .filter(interactions__persona__character_sheet_id=a)
-        .filter(interactions__persona__character_sheet_id=b)
+        .filter(interactions__persona_id=side.source_persona_id)
+        .filter(interactions__persona_id=side.target_persona_id)
         .distinct()
         .order_by("-date_started")
     )

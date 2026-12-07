@@ -161,6 +161,7 @@ def _set_relationship_condition(
     duration is temporary (Very Attracted).
     """
     from world.relationships.services import add_relationship_condition  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     actor = context.character
     recipient = _resolve_target(effect, context)
@@ -182,8 +183,8 @@ def _set_relationship_condition(
             skip_reason="self_target",
         )
     add_relationship_condition(
-        source=recipient_sheet,
-        target=actor_sheet,
+        source=active_persona_for_sheet(recipient_sheet),
+        target=active_persona_for_sheet(actor_sheet),
         condition=effect.relationship_condition,
         duration=effect.relationship_condition_duration,
     )
@@ -212,6 +213,7 @@ def _shift_affection(
         apply_affection_shift,
         relationship_gain_for,
     )
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     actor = context.character
     recipient = _resolve_target(effect, context)
@@ -250,8 +252,8 @@ def _shift_affection(
             skip_reason="no_gain",
         )
     shift = apply_affection_shift(
-        source=recipient_sheet,
-        target=actor_sheet,
+        source=active_persona_for_sheet(recipient_sheet),
+        target=active_persona_for_sheet(actor_sheet),
         scene=context.scene,
         effect=effect,
         amount=amount,

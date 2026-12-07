@@ -21,6 +21,10 @@ subverb routing.
 
 No consent gate: these describe the caller's own side of a tie, they do not compel
 or provoke the target's behavior (ADR-0024).
+
+A tie is between faces (#5403). ``declare``, ``plus`` and ``neg`` act on the face of the
+person in front of the caller. The other verbs name one of the caller's own ties by the face
+it is about, worn now or not.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ if TYPE_CHECKING:
         RelationshipLabel,
         RelationshipType,
     )
+    from world.scenes.models import Persona
 
 # Subverbs.
 _SUBVERB_LIST = "list"
@@ -157,10 +162,10 @@ class CmdRelationship(ArxCommand):
         if not name:
             msg = f"Usage: relationship {subverb} <name>"
             raise CommandError(msg)
-        target_sheet, _companion = self._resolve_target(self.caller, name)
+        target_persona, _companion = self._resolve_target(self.caller, name)
         valence = 1 if subverb == _SUBVERB_PLUS else -1
         result = RelationshipBumpAction().run(
-            actor=self.caller, target_sheet=target_sheet, valence=valence
+            actor=self.caller, target_persona=target_persona, valence=valence
         )
         if result.message:
             self.msg(result.message)
@@ -178,10 +183,10 @@ class CmdRelationship(ArxCommand):
         parts = rhs.split(",", 1)
         type_name = parts[0].strip()
         awareness = parts[1].strip().lower() if len(parts) > 1 and parts[1].strip() else None
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
+        target_persona, target_companion = self._resolve_target(self.caller, name.strip())
         rel_type = self._resolve_type(type_name)
         run_kwargs: dict[str, Any] = {
-            "target_sheet": target_sheet,
+            "target_persona": target_persona,
             "target_companion": target_companion,
             "type": rel_type,
         }
@@ -207,8 +212,8 @@ class CmdRelationship(ArxCommand):
         if not old_name.strip() or not new_name.strip():
             raise CommandError(msg)
         sheet = self._actor_sheet(self.caller)
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
-        label = self._own_open_label(sheet, target_sheet, target_companion, old_name.strip())
+        side, _persona, _companion = self._resolve_side(sheet, name.strip())
+        label = self._own_open_label(side, old_name.strip())
         new_type = self._resolve_type(new_name.strip())
         note = note_parts[0].strip() if note_parts else ""
         result = ShiftLabelAction().run(
@@ -226,8 +231,8 @@ class CmdRelationship(ArxCommand):
             msg = "Usage: relationship end <name>=<type>"
             raise CommandError(msg)
         sheet = self._actor_sheet(self.caller)
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
-        label = self._own_open_label(sheet, target_sheet, target_companion, type_name.strip())
+        side, _persona, _companion = self._resolve_side(sheet, name.strip())
+        label = self._own_open_label(side, type_name.strip())
         result = EndLabelAction().run(actor=self.caller, label=label)
         if result.message:
             self.msg(result.message)
@@ -247,8 +252,8 @@ class CmdRelationship(ArxCommand):
         if not type_name.strip() or not to_awareness.strip():
             raise CommandError(msg)
         sheet = self._actor_sheet(self.caller)
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
-        label = self._own_open_label(sheet, target_sheet, target_companion, type_name.strip())
+        side, _persona, _companion = self._resolve_side(sheet, name.strip())
+        label = self._own_open_label(side, type_name.strip())
         awareness = to_awareness.strip().lower()
         result = AdvanceLabelAwarenessAction().run(
             actor=self.caller, label=label, awareness=awareness
@@ -265,11 +270,10 @@ class CmdRelationship(ArxCommand):
             msg = "Usage: relationship ap <name>=<n>"
             raise CommandError(msg)
         ap_amount = _require_int(value.strip(), "AP")
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
+        sheet = self._actor_sheet(self.caller)
         result = SetTieAllocationAction().run(
             actor=self.caller,
-            target_sheet=target_sheet,
-            target_companion=target_companion,
+            **self._tie_kwargs(sheet, name.strip()),
             ap_amount=ap_amount,
         )
         if result.message:
@@ -285,17 +289,17 @@ class CmdRelationship(ArxCommand):
             msg = "Usage: relationship advance <name>=<journal entry id>"
             raise CommandError(msg)
         entry_id = _require_int(value.strip(), "journal entry id")
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
-        if target_companion is not None:
+        sheet = self._actor_sheet(self.caller)
+        side, target_persona, target_companion = self._resolve_side(sheet, name.strip())
+        if target_companion is not None or (side is not None and side.target_companion_id):
             msg = "A relationship tier can only be advanced with a character."
             raise CommandError(msg)
-        sheet = self._actor_sheet(self.caller)
         entry = JournalEntry.objects.filter(pk=entry_id, author=sheet).first()
         if entry is None:
             msg = f"No journal entry #{entry_id} of yours found."
             raise CommandError(msg)
         result = AdvanceRelationshipTierAction().run(
-            actor=self.caller, target_sheet=target_sheet, journal_entry=entry
+            actor=self.caller, side=side, target_persona=target_persona, journal_entry=entry
         )
         if result.message:
             self.msg(result.message)
@@ -308,11 +312,10 @@ class CmdRelationship(ArxCommand):
         if not name.strip() or not sep:
             msg = "Usage: relationship summary <name>=<text>"
             raise CommandError(msg)
-        target_sheet, target_companion = self._resolve_target(self.caller, name.strip())
+        sheet = self._actor_sheet(self.caller)
         result = SetTieSummaryAction().run(
             actor=self.caller,
-            target_sheet=target_sheet,
-            target_companion=target_companion,
+            **self._tie_kwargs(sheet, name.strip()),
             summary=text,
         )
         if result.message:
@@ -328,7 +331,7 @@ class CmdRelationship(ArxCommand):
         sheet = self._actor_sheet(self.caller)
         qs = (
             CharacterRelationship.objects.filter(source=sheet)
-            .select_related("target", "target__character", "target_companion")
+            .select_related("target_persona", "target_companion")
             .order_by("-updated_at")
         )
         relationships = list(qs)
@@ -369,15 +372,18 @@ class CmdRelationship(ArxCommand):
             raise CommandError(msg)
         return sheet
 
-    def _resolve_target(
-        self, caller: Any, name: str
-    ) -> tuple[CharacterSheet | None, Companion | None]:
-        """Resolve a target name (caller.search) to a sheet or a bonded companion (#3575)."""
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
+    def _resolve_target(self, caller: Any, name: str) -> tuple[Persona | None, Companion | None]:
+        """The person in front of the caller: the face worn now, or a bonded companion (#3575)."""
         # The quiet search: an absent name is answered once (#3657 tranche 10; the
         # loud search had said "Could not find" before the raised error did).
-        target = self.search_or_raise(name)
+        return self._face_of(self.search_or_raise(name), name)
+
+    def _face_of(self, target: Any, name: str) -> tuple[Persona | None, Companion | None]:
+        """The face ``target`` shows, or the companion it is."""
+        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+        from world.relationships.faces import presented_face  # noqa: PLC0415
+
         companion = _active_companion_of(target)
         if companion is not None:
             return None, companion
@@ -386,10 +392,50 @@ class CmdRelationship(ArxCommand):
         except (AttributeError, ObjectDoesNotExist) as exc:
             msg = f"'{name}' has no character sheet."
             raise CommandError(msg) from exc
-        if target_sheet is None:
+        face = None if target_sheet is None else presented_face(target_sheet)
+        if face is None:
             msg = f"'{name}' has no character sheet."
             raise CommandError(msg)
-        return target_sheet, None
+        return face, None
+
+    def _resolve_side(
+        self, sheet: CharacterSheet, name: str
+    ) -> tuple[CharacterRelationship | None, Persona | None, Companion | None]:
+        """The caller's own tie that ``name`` means, and who stands in front under that name.
+
+        A name written on one of the caller's ties finds it even when that face is not worn
+        or not here. Between two ties, the one about the face in front wins, then the one
+        held by the face the caller wears. With no tie, the face in front is returned so a
+        verb that starts a tie can; with neither, the search's own refusal is raised.
+        """
+        from world.relationships.faces import presented_face  # noqa: PLC0415
+        from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+
+        found = self.caller.search(name, quiet=True)
+        face, companion = self._face_of(found[0], name) if len(found) == 1 else (None, None)
+        worn = presented_face(sheet)
+        sides = sorted(
+            CharacterRelationship.objects.filter(source=sheet)
+            .select_related("target_persona", "target_companion")
+            .order_by("-updated_at"),
+            key=lambda side: worn is None or side.source_persona_id != worn.pk,
+        )
+        if companion is not None:
+            side = next((s for s in sides if s.target_companion_id == companion.pk), None)
+            return side, None, companion
+        in_front = [s for s in sides if face is not None and s.target_persona_id == face.pk]
+        wanted = name.lower()
+        named = [s for s in sides if s.target_name.lower() == wanted]
+        both = [s for s in named if s in in_front]
+        side = next(iter(both or named or in_front), None)
+        if side is None and face is None:
+            self.search_or_raise(name)
+        return side, face, None
+
+    def _tie_kwargs(self, sheet: CharacterSheet, name: str) -> dict[str, Any]:
+        """The target kwargs a tie verb takes for ``name``."""
+        side, face, companion = self._resolve_side(sheet, name)
+        return {"side": side, "target_persona": face, "target_companion": companion}
 
     def _resolve_type(self, value: str | None) -> RelationshipType:
         from world.relationships.models import RelationshipType  # noqa: PLC0415
@@ -404,50 +450,36 @@ class CmdRelationship(ArxCommand):
         return rel_type
 
     def _own_open_label(
-        self,
-        sheet: CharacterSheet,
-        target_sheet: CharacterSheet | None,
-        target_companion: Companion | None,
-        type_name: str,
+        self, side: CharacterRelationship | None, type_name: str
     ) -> RelationshipLabel:
         from world.relationships.models import RelationshipLabel  # noqa: PLC0415
 
         rel_type = self._resolve_type(type_name)
-        label = RelationshipLabel.objects.filter(
-            relationship__source=sheet,
-            relationship__target=target_sheet,
-            relationship__target_companion=target_companion,
-            type=rel_type,
-            ended_at__isnull=True,
-        ).first()
+        label = (
+            RelationshipLabel.objects.filter(
+                relationship=side, type=rel_type, ended_at__isnull=True
+            ).first()
+            if side is not None
+            else None
+        )
         if label is None:
             msg = f"You have not declared {rel_type.name} toward them."
             raise CommandError(msg)
         return label
 
     def _resolve_relationship(self, sheet: CharacterSheet, ref: str) -> CharacterRelationship:
-        """Resolve one of the caller's (source-side) relationships by id or target name."""
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
+        """Resolve one of the caller's (source-side) relationships by id or face name."""
         from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
         ref = ref.strip().removeprefix("#")
-        qs = CharacterRelationship.objects.filter(source=sheet).select_related(
-            "target", "target__character", "target_companion"
-        )
         if ref.isdigit():
-            relationship = qs.filter(pk=int(ref)).first()
+            relationship = (
+                CharacterRelationship.objects.filter(source=sheet, pk=int(ref))
+                .select_related("target_persona", "target_companion")
+                .first()
+            )
         else:
-            target = self.search_or_raise(ref)
-            companion = _active_companion_of(target)
-            if companion is not None:
-                relationship = qs.filter(target_companion=companion).first()
-            else:
-                try:
-                    target_sheet = target.sheet_data
-                except (AttributeError, ObjectDoesNotExist):
-                    target_sheet = None
-                relationship = qs.filter(target=target_sheet).first() if target_sheet else None
+            relationship, _face, _companion = self._resolve_side(sheet, ref)
         if relationship is None:
             msg = f"No relationship with '{ref}' found."
             raise CommandError(msg)

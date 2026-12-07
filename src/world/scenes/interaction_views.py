@@ -1021,7 +1021,7 @@ class InteractionReactionViewSet(viewsets.ModelViewSet):
             return False, None
         result = RelationshipBumpAction().run(
             actor=actor,
-            target_sheet=author_persona.character_sheet,
+            target_persona=author_persona,
             valence=catalog_entry.valence,
             interaction=interaction,
             source_emoji=catalog_entry,

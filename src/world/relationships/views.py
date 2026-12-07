@@ -16,6 +16,7 @@ from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from world.mechanics.models import ModifierTarget
 from world.relationships.constants import TieAudience
+from world.relationships.faces import face_is_known
 from world.relationships.filters import RelationshipCapstoneFilter
 from world.relationships.models import (
     CharacterRelationship,
@@ -176,7 +177,8 @@ class CharacterRelationshipViewSet(GenericViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = TieSerializer
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["target", "target_companion"]
+    # By face, never by character: ``?target=<sheet>`` would say who a mask is (#5403).
+    filterset_fields = ["target_persona", "target_companion"]
 
     # drf-spectacular sets this to True on the view instance while generating the
     # schema. Declaring the default here keeps get_queryset's guard a plain attribute
@@ -203,9 +205,9 @@ class CharacterRelationshipViewSet(GenericViewSet):
             .distinct()
             .select_related(
                 "source",
-                "source__character",
+                "source_persona",
                 "target",
-                "target__character",
+                "target_persona",
                 "target__roster_entry",
                 "target_companion",
                 "allocation",
@@ -238,7 +240,12 @@ class CharacterRelationshipViewSet(GenericViewSet):
         # each one is by construction a side of the caller's own.
         pools = _ap_pools_for({side.source_id for side in sides})
         data = [
-            self._row_to_payload(row, is_own_side=True, ap_pool=pools.get(row["side"].source_id))
+            self._row_to_payload(
+                row,
+                viewer_sheet=row["side"].source,
+                is_own_side=True,
+                ap_pool=pools.get(row["side"].source_id),
+            )
             for row in rows
         ]
         serializer = TieSerializer(data, many=True)
@@ -259,9 +266,9 @@ class CharacterRelationshipViewSet(GenericViewSet):
         side = (
             CharacterRelationship.objects.select_related(
                 "source",
-                "source__character",
+                "source_persona",
                 "target",
-                "target__character",
+                "target_persona",
                 "target_companion",
                 "allocation",
             )
@@ -299,7 +306,11 @@ class CharacterRelationshipViewSet(GenericViewSet):
         is_own_side = viewer_sheet is not None and side.source_id == viewer_sheet.pk
         pools = _ap_pools_for({side.source_id}) if is_own_side else {}
         payload = self._row_to_payload(
-            row, is_own_side=is_own_side, ap_pool=pools.get(side.source_id)
+            row,
+            viewer_sheet=viewer_sheet,
+            is_staff=is_staff,
+            is_own_side=is_own_side,
+            ap_pool=pools.get(side.source_id),
         )
         return Response(TieSerializer(payload).data)
 
@@ -308,7 +319,11 @@ class CharacterRelationshipViewSet(GenericViewSet):
     def stream(self, request, pk=None):
         """Journal entries and shared scenes between the two sides, viewer-filtered."""
         side = (
-            CharacterRelationship.objects.select_related("source", "target").filter(pk=pk).first()
+            CharacterRelationship.objects.select_related(
+                "source", "source_persona", "target", "target_persona"
+            )
+            .filter(pk=pk)
+            .first()
         )
         if side is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
@@ -331,7 +346,9 @@ class CharacterRelationshipViewSet(GenericViewSet):
         self,
         row: dict[str, Any],
         *,
+        viewer_sheet: Any,
         is_own_side: bool,
+        is_staff: bool = False,
         ap_pool: dict[str, int] | None = None,
     ) -> dict[str, Any]:
         """A ``build_tie_page`` row plus the side's own scalars, in ``TieSerializer``'s shape.
@@ -346,14 +363,21 @@ class CharacterRelationshipViewSet(GenericViewSet):
         nothing sends null, which is the right answer for anyone but the side's owner.
         """
         side = row["side"]
+        holder_known = is_own_side or face_is_known(
+            side.source_persona, viewer_sheet=viewer_sheet, is_staff=is_staff
+        )
+        target_known = face_is_known(
+            side.target_persona, viewer_sheet=viewer_sheet, is_staff=is_staff
+        )
         return {
             "id": side.pk,
-            "source": side.source_id,
-            "target": side.target_id,
+            "source": side.source_id if holder_known else None,
+            "target": side.target_id if target_known else None,
+            "target_persona": side.target_persona_id,
             "target_companion": side.target_companion_id,
             "target_name": side.target_name,
-            "other_sheet_id": side.target_id,
-            "other_entry_id": entry_id_for(side.target),
+            "other_sheet_id": side.target_id if target_known else None,
+            "other_entry_id": entry_id_for(side.target) if target_known else None,
             "audience": row["audience"],
             "is_own_side": is_own_side,
             "labels": row["labels"],
@@ -388,14 +412,6 @@ class CharacterRelationshipViewSet(GenericViewSet):
             return None, NO_ACTIVE_CHARACTER_MESSAGE
         return actor, ""
 
-    def _resolve_target_sheet(self, target_persona_id: int):
-        """Resolve a target persona ID to its CharacterSheet."""
-        from world.scenes.models import Persona  # noqa: PLC0415
-
-        return (
-            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
-        )
-
     def _resolve_target_companion(self, target_companion_id: int):
         """Resolve a bonded, unreleased Companion by pk, or None (#3575)."""
         from world.companions.models import Companion  # noqa: PLC0415
@@ -406,17 +422,26 @@ class CharacterRelationshipViewSet(GenericViewSet):
             .first()
         )
 
-    def _resolve_target(self, data: dict) -> tuple[Any, Any, Response | None]:
-        """``(target_sheet, target_companion, None)`` or ``(None, None, error_response)``."""
+    def _resolve_target(self, actor: Any, data: dict) -> tuple[dict[str, Any], Response | None]:
+        """The action's target kwargs for a write, or ``({}, error_response)``."""
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+        if data.get("relationship_id") is not None:
+            side = CharacterRelationship.objects.filter(
+                pk=data["relationship_id"], source_id=actor.sheet_data.pk
+            ).first()
+            if side is None:
+                return {}, self._error_response("Target persona not found.")
+            return {"side": side}, None
         if data.get("target_persona_id") is not None:
-            persona = self._resolve_target_sheet(data["target_persona_id"])
+            persona = known_persona(data["target_persona_id"])
             if persona is None:
-                return None, None, self._error_response("Target persona not found.")
-            return persona.character_sheet, None, None
+                return {}, self._error_response("Target persona not found.")
+            return {"target_persona": persona}, None
         companion = self._resolve_target_companion(data["target_companion_id"])
         if companion is None:
-            return None, None, self._error_response("Target companion not found.")
-        return None, companion, None
+            return {}, self._error_response("Target companion not found.")
+        return {"target_companion": companion}, None
 
     def _resolve_label(self, label_id: int):
         return (
@@ -459,7 +484,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
         if not serializer.is_valid():
             return self._validation_error_response(serializer)
         data = serializer.validated_data
-        target_sheet, target_companion, err = self._resolve_target(data)
+        target, err = self._resolve_target(actor, data)
         if err is not None:
             return err
         rel_type = RelationshipType.objects.filter(pk=data["type_id"]).first()
@@ -467,8 +492,7 @@ class CharacterRelationshipViewSet(GenericViewSet):
             return self._error_response("Unknown type.")
         result = DeclareLabelAction().run(
             actor=actor,
-            target_sheet=target_sheet,
-            target_companion=target_companion,
+            **target,
             type=rel_type,
             awareness=data["awareness"],
         )
@@ -551,13 +575,12 @@ class CharacterRelationshipViewSet(GenericViewSet):
         if not serializer.is_valid():
             return self._validation_error_response(serializer)
         data = serializer.validated_data
-        target_sheet, target_companion, err = self._resolve_target(data)
+        target, err = self._resolve_target(actor, data)
         if err is not None:
             return err
         result = SetTieAllocationAction().run(
             actor=actor,
-            target_sheet=target_sheet,
-            target_companion=target_companion,
+            **target,
             ap_amount=data["ap_amount"],
         )
         return self._result_response(result)
@@ -576,15 +599,14 @@ class CharacterRelationshipViewSet(GenericViewSet):
         if not serializer.is_valid():
             return self._validation_error_response(serializer)
         data = serializer.validated_data
-        target_sheet, _target_companion, err = self._resolve_target(data)
+        target, err = self._resolve_target(actor, data)
         if err is not None:
             return err
         entry = JournalEntry.objects.filter(pk=data["journal_entry_id"]).first()
         if entry is None:
             return self._error_response("Entry not found.")
-        result = AdvanceRelationshipTierAction().run(
-            actor=actor, target_sheet=target_sheet, journal_entry=entry
-        )
+        target.pop("target_companion", None)
+        result = AdvanceRelationshipTierAction().run(actor=actor, **target, journal_entry=entry)
         return self._result_response(result)
 
     @extend_schema(request=SummaryWriteSerializer, responses=TieWriteResultSerializer)
@@ -600,13 +622,12 @@ class CharacterRelationshipViewSet(GenericViewSet):
         if not serializer.is_valid():
             return self._validation_error_response(serializer)
         data = serializer.validated_data
-        target_sheet, target_companion, err = self._resolve_target(data)
+        target, err = self._resolve_target(actor, data)
         if err is not None:
             return err
         result = SetTieSummaryAction().run(
             actor=actor,
-            target_sheet=target_sheet,
-            target_companion=target_companion,
+            **target,
             summary=data["summary"],
         )
         return self._result_response(result)

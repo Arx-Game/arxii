@@ -225,8 +225,9 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     if kind == KeepsakeSubject.TIE:
         ties = CharacterRelationship.objects.filter(
             source=sheet, target__isnull=False, is_active=True
-        ).select_related("target")
-        named = rows_with_face_named(ties, text, face=lambda tie: tie.target.primary_persona)
+        ).select_related("target_persona")
+        # A tie is named by the face it is about, never the character behind it (#5403).
+        named = rows_with_face_named(ties, text, face=lambda tie: tie.target_persona)
         row = next(iter(named), None)
     elif kind == KeepsakeSubject.DEED:
         row = LegendEntry.objects.filter(
@@ -259,7 +260,7 @@ def subject_choices(sheet: CharacterSheet) -> dict[str, list[tuple[int, str]]]:
 
     ties = CharacterRelationship.objects.filter(
         source=sheet, target__isnull=False, is_active=True
-    ).select_related("target")
+    ).select_related("target_persona")
     deeds = LegendEntry.objects.filter(persona__character_sheet=sheet, is_active=True)
     being_ids = set(
         DevotionStanding.objects.filter(character_sheet=sheet, being__is_active=True).values_list(
@@ -280,7 +281,7 @@ def subject_choices(sheet: CharacterSheet) -> dict[str, list[tuple[int, str]]]:
         .order_by("organization__name")
     )
     return {
-        KeepsakeSubject.TIE: [(t.pk, t.target.primary_persona.name) for t in ties],
+        KeepsakeSubject.TIE: [(t.pk, t.target_name) for t in ties],
         KeepsakeSubject.DEED: [(d.pk, d.title) for d in deeds],
         KeepsakeSubject.BEING: [(b.pk, b.name) for b in beings],
         KeepsakeSubject.ORGANIZATION: [

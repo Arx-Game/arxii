@@ -249,7 +249,7 @@ def calculate_training_development(
 
     ratio = mentor_total / student_total
     effective_ap = ap_spent + teaching
-    relationship_tier = get_relationship_tier(character, mentor_character)
+    relationship_tier = get_relationship_tier(character, mentor_character, face_b=allocation.mentor)
     mentor_bonus = effective_ap * ratio * (relationship_tier + 1)
 
     return int(base_gain + mentor_bonus)

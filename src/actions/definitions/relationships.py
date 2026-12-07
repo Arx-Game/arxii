@@ -3,6 +3,10 @@
 Seven Actions converging on ``world.relationships.services`` — the one seam
 telnet and the web share (``action.run()``). Plus ``RelationshipBumpAction``,
 the ambient +/-1 nudge (#1699), unchanged apart from the service it calls.
+
+A tie is between faces (#5403). A verb takes ``target_persona`` (the face the actor means,
+held from the face the actor wears) or ``side`` (one of the actor's existing ties), or
+``target_companion``.
 """
 
 from __future__ import annotations
@@ -10,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 
 from actions.base import Action
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
@@ -35,23 +39,46 @@ class BaseRelationshipAction(Action):
     def _sheet(self, actor: ObjectDB) -> Any:
         return resolve_actor_sheet(actor)
 
-    def _relationship(self, source: Any, target: Any, target_companion: Any = None) -> Any:
+    def _relationship(
+        self, sheet: Any, target_persona: Any, target_companion: Any = None, side: Any = None
+    ) -> Any:
+        """``side`` when the caller named one, else the side the actor's worn face holds."""
         from world.relationships.services import get_or_create_side  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        return get_or_create_side(source=source, target=target, target_companion=target_companion)
+        if side is not None:
+            return side
+        return get_or_create_side(
+            source=active_persona_for_sheet(sheet),
+            target=target_persona,
+            target_companion=target_companion,
+        )
 
     def _target_name(
-        self, actor: ObjectDB, target_sheet: Any, target_companion: Any = None
-    ) -> str | None:
-        """The tie's target as the actor knows them: the face worn now (#5403)."""
+        self, actor: ObjectDB, face: Any, target_companion: Any = None, kept_name: str = ""
+    ) -> str:
+        """The tie's target as the actor knows them (#5403).
+
+        The face the tie names, worded as the room words it while it is worn. A face not
+        worn now is given by its own name, so no line ever says who it was.
+        """
+        from world.relationships.faces import presented_face  # noqa: PLC0415
+
         if target_companion is not None:
             return target_companion.name
-        try:
-            return target_sheet.character.get_display_name(actor)
-        except (AttributeError, ObjectDoesNotExist):
-            return None
+        if face is None:
+            return kept_name
+        worn = presented_face(face.character_sheet)
+        if worn is not None and worn.pk == face.pk:
+            return face.character_sheet.character.get_display_name(actor)
+        return face.name
 
-    def _self_target_error(self, sheet: Any, target_sheet: Any) -> str:
+    def _side_name(self, actor: ObjectDB, side: Any) -> str:
+        return self._target_name(
+            actor, side.target_persona, side.target_companion, side.target_name
+        )
+
+    def _self_target_error(self, sheet: Any, target_persona: Any) -> str:
         """Return an error message if the actor targets themselves, else "".
 
         Mirrors the DB-level ``relationship_source_not_target`` CheckConstraint
@@ -59,12 +86,16 @@ class BaseRelationshipAction(Action):
         verbs describe regard for *another* character — a self-relationship is
         nonsensical and would self-award both author + target XP (#1485).
         """
-        if target_sheet is not None and sheet is not None and target_sheet.pk == sheet.pk:
+        if (
+            target_persona is not None
+            and sheet is not None
+            and target_persona.character_sheet_id == sheet.pk
+        ):
             return "You cannot record a relationship with yourself."
         return ""
 
     def _preflight_error(
-        self, sheet: Any, target_sheet: Any, target_companion: Any = None, **required: Any
+        self, sheet: Any, target_persona: Any, target_companion: Any = None, **required: Any
     ) -> str:
         """Return the first preflight error for a tie verb, else "".
 
@@ -84,7 +115,19 @@ class BaseRelationshipAction(Action):
             from world.relationships.services import companion_target_error  # noqa: PLC0415
 
             return companion_target_error(sheet, target_companion)
-        return self._self_target_error(sheet, target_sheet)
+        return self._self_target_error(sheet, target_persona)
+
+    def _target_kwargs(self, sheet: Any, kwargs: dict[str, Any]) -> tuple[Any, Any, Any]:
+        """``(side, target_persona, target_companion)``; a side that is not the actor's is
+        refused with ``NotYourTieError``."""
+        from world.relationships.exceptions import NotYourTieError  # noqa: PLC0415
+
+        side = kwargs.get("side")
+        if side is None:
+            return None, kwargs.get("target_persona"), kwargs.get("target_companion")
+        if sheet is not None and side.source_id != sheet.pk:
+            raise NotYourTieError
+        return side, side.target_persona, side.target_companion
 
 
 def _tenure_for(sheet: Any) -> Any:
@@ -117,19 +160,21 @@ class DeclareLabelAction(BaseRelationshipAction):
         from world.relationships.services import declare_label  # noqa: PLC0415
 
         sheet = self._sheet(actor)
-        target_sheet = kwargs.get("target_sheet")
-        target_companion = kwargs.get("target_companion")
         label_type = kwargs.get("type")
+        try:
+            side, target_persona, target_companion = self._target_kwargs(sheet, kwargs)
+        except TieError as exc:
+            return _tie_error(exc)
         err = self._preflight_error(
             sheet,
-            target_sheet,
+            target_persona,
             target_companion,
-            target=target_sheet if target_sheet is not None else target_companion,
+            target=side or target_persona or target_companion,
             type=label_type,
         )
         if err:
             return ActionResult(success=False, message=err)
-        side = self._relationship(sheet, target_sheet, target_companion)
+        side = self._relationship(sheet, target_persona, target_companion, side)
         try:
             label = declare_label(
                 side=side,
@@ -141,10 +186,7 @@ class DeclareLabelAction(BaseRelationshipAction):
             return _tie_error(exc)
         return ActionResult(
             success=True,
-            message=(
-                f"{label_type.name} declared toward "
-                f"{self._target_name(actor, side.target, side.target_companion)}."
-            ),
+            message=f"{label_type.name} declared toward {self._side_name(actor, side)}.",
             data={"relationship_id": side.pk, "label_id": label.pk},
         )
 
@@ -292,13 +334,15 @@ class SetTieAllocationAction(BaseRelationshipAction):
         from world.relationships.services import set_allocation  # noqa: PLC0415
 
         sheet = self._sheet(actor)
-        target_sheet = kwargs.get("target_sheet")
-        target_companion = kwargs.get("target_companion")
+        try:
+            side, target_persona, target_companion = self._target_kwargs(sheet, kwargs)
+        except TieError as exc:
+            return _tie_error(exc)
         err = self._preflight_error(
             sheet,
-            target_sheet,
+            target_persona,
             target_companion,
-            target=target_sheet if target_sheet is not None else target_companion,
+            target=side or target_persona or target_companion,
         )
         if err:
             return ActionResult(success=False, message=err)
@@ -306,17 +350,14 @@ class SetTieAllocationAction(BaseRelationshipAction):
             ap_amount = int(kwargs.get("ap_amount", 0))
         except (TypeError, ValueError):
             return ActionResult(success=False, message="Invalid AP value.")
-        side = self._relationship(sheet, target_sheet, target_companion)
+        side = self._relationship(sheet, target_persona, target_companion, side)
         try:
             set_allocation(side=side, ap_amount=ap_amount)
         except TieError as exc:
             return _tie_error(exc)
         return ActionResult(
             success=True,
-            message=(
-                f"{ap_amount} AP this week toward "
-                f"{self._target_name(actor, side.target, side.target_companion)}."
-            ),
+            message=f"{ap_amount} AP this week toward {self._side_name(actor, side)}.",
             data={"relationship_id": side.pk},
         )
 
@@ -341,14 +382,17 @@ class AdvanceRelationshipTierAction(BaseRelationshipAction):
         from world.relationships.services import advance_tier  # noqa: PLC0415
 
         sheet = self._sheet(actor)
-        target_sheet = kwargs.get("target_sheet")
         entry = kwargs.get("journal_entry")
+        try:
+            side, target_persona, _companion = self._target_kwargs(sheet, kwargs)
+        except TieError as exc:
+            return _tie_error(exc)
         err = self._preflight_error(
-            sheet, target_sheet, None, target=target_sheet, journal_entry=entry
+            sheet, target_persona, None, target=side or target_persona, journal_entry=entry
         )
         if err:
             return ActionResult(success=False, message=err)
-        side = self._relationship(sheet, target_sheet, None)
+        side = self._relationship(sheet, target_persona, None, side)
         try:
             receipt = advance_tier(side=side, journal_entry=entry)
         except TieError as exc:
@@ -360,7 +404,7 @@ class AdvanceRelationshipTierAction(BaseRelationshipAction):
             )
         return ActionResult(
             success=True,
-            message=(f"Tier {receipt.tier_claimed} with {self._target_name(actor, side.target)}."),
+            message=f"Tier {receipt.tier_claimed} with {self._side_name(actor, side)}.",
             data={
                 "relationship_id": side.pk,
                 "capstone_id": receipt.pk,
@@ -384,20 +428,23 @@ class SetTieSummaryAction(BaseRelationshipAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.relationships.exceptions import TieError  # noqa: PLC0415
         from world.relationships.services import set_summary  # noqa: PLC0415
 
         sheet = self._sheet(actor)
-        target_sheet = kwargs.get("target_sheet")
-        target_companion = kwargs.get("target_companion")
+        try:
+            side, target_persona, target_companion = self._target_kwargs(sheet, kwargs)
+        except TieError as exc:
+            return _tie_error(exc)
         err = self._preflight_error(
             sheet,
-            target_sheet,
+            target_persona,
             target_companion,
-            target=target_sheet if target_sheet is not None else target_companion,
+            target=side or target_persona or target_companion,
         )
         if err:
             return ActionResult(success=False, message=err)
-        side = self._relationship(sheet, target_sheet, target_companion)
+        side = self._relationship(sheet, target_persona, target_companion, side)
         set_summary(side=side, summary=str(kwargs.get("summary", "")))
         return ActionResult(
             success=True, message="Summary saved.", data={"relationship_id": side.pk}
@@ -428,12 +475,11 @@ class RelationshipBumpAction(BaseRelationshipAction):
     ) -> ActionResult:
         from world.relationships.exceptions import RelationshipBumpError  # noqa: PLC0415
         from world.relationships.services import apply_relationship_bump  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         sheet = self._sheet(actor)
-        target_sheet = kwargs.get("target_sheet")
-        err = self._preflight_error(sheet, target_sheet, target=target_sheet)
-        if not err:
-            err = self._self_target_error(sheet, target_sheet)
+        target_persona = kwargs.get("target_persona")
+        err = self._preflight_error(sheet, target_persona, target=target_persona)
         if err:
             return ActionResult(success=False, message=err)
 
@@ -444,7 +490,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
 
         interaction = kwargs.get("interaction")
         if interaction is None:
-            interaction = self._backfill_anchor(actor, sheet, target_sheet)
+            interaction = self._backfill_anchor(actor, sheet, target_persona)
             if interaction is None:
                 return ActionResult(
                     success=False,
@@ -453,8 +499,8 @@ class RelationshipBumpAction(BaseRelationshipAction):
 
         try:
             apply_relationship_bump(
-                source=sheet,
-                target=target_sheet,
+                source=active_persona_for_sheet(sheet),
+                target=target_persona,
                 interaction=interaction,
                 valence=valence,
                 source_emoji=kwargs.get("source_emoji"),
@@ -464,7 +510,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
         except ValidationError as exc:
             return ActionResult(success=False, message=str(exc))
 
-        target_name = self._target_name(actor, target_sheet)
+        target_name = self._target_name(actor, target_persona)
         direction = "warms" if valence > 0 else "cools"
         return ActionResult(
             success=True,
@@ -475,34 +521,49 @@ class RelationshipBumpAction(BaseRelationshipAction):
             ),
         )
 
-    def _backfill_anchor(self, actor: ObjectDB, sheet: Any, target_sheet: Any) -> Any:
-        """The target's most recent visible pose in the active scene without a bump from us."""
+    def _backfill_anchor(self, actor: ObjectDB, sheet: Any, target_persona: Any) -> Any:
+        """The most recent visible pose by that face in the active scene without our bump.
+
+        Poses the target made under another face count only once the actor has discovered
+        the two are one person (#5403).
+        """
         from world.magic.services.gain import get_endorseable_poses_in_scene  # noqa: PLC0415
         from world.relationships.models import (  # noqa: PLC0415
             CharacterRelationship,
             RelationshipBump,
         )
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.services import (  # noqa: PLC0415
+            active_persona_for_sheet,
+            faces_known_as,
+        )
 
         location = actor.location
         scene = get_active_scene(location) if location is not None else None
         if scene is None:
             return None
-        poses = get_endorseable_poses_in_scene(sheet, target_sheet, scene)
+        faces = faces_known_as(sheet, target_persona)
+        poses = [
+            interaction
+            for _, interaction in get_endorseable_poses_in_scene(
+                sheet, target_persona.character_sheet, scene
+            )
+            if interaction.persona_id in faces
+        ]
         if not poses:
             return None
         relationship = CharacterRelationship.objects.filter(
-            source=sheet, target=target_sheet
+            source_persona=active_persona_for_sheet(sheet), target_persona=target_persona
         ).first()
         bumped_ids: set[int] = set()
         if relationship is not None:
             bumped_ids = set(
                 RelationshipBump.objects.filter(
                     relationship=relationship,
-                    interaction_id__in=[interaction.pk for _, interaction in poses],
+                    interaction_id__in=[interaction.pk for interaction in poses],
                 ).values_list("interaction_id", flat=True)
             )
-        for _, interaction in reversed(poses):
+        for interaction in reversed(poses):
             if interaction.pk not in bumped_ids:
                 return interaction
         return None

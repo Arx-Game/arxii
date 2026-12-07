@@ -906,8 +906,8 @@ def _resolve_boon(request: SceneActionRequest, result: EnhancedSceneActionResult
     if not newly_fulfilled:
         return
     apply_affection_shift(
-        source=request.target_persona.character_sheet,
-        target=request.initiator_persona.character_sheet,
+        source=request.target_persona,
+        target=request.initiator_persona,
         scene=request.scene,
         effect=None,
         boon=boon,

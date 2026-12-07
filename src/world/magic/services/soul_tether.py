@@ -175,12 +175,13 @@ def _get_or_create_relationship(
     source: CharacterSheet,
     target: CharacterSheet,
 ) -> CharacterRelationship:
-    """Get or create a CharacterRelationship row from source to target."""
-    rel, _ = CharacterRelationship.objects.get_or_create(
-        source=source,
-        target=target,
-    )
-    return rel
+    """The side between the two characters' own faces.
+
+    A Soul Tether binds the people themselves, whatever either is wearing (#5403).
+    """
+    from world.relationships.services import get_or_create_side  # noqa: PLC0415
+
+    return get_or_create_side(source=source.primary_persona, target=target.primary_persona)
 
 
 # =============================================================================
@@ -562,15 +563,15 @@ def dissolve_soul_tether(
         # Passed the outgoing (Sinner→Sineater) row.
         outgoing = raw
         incoming = CharacterRelationship.objects.get(
-            source=raw.target,
-            target=raw.source,
+            source_persona_id=raw.target_persona_id,
+            target_persona_id=raw.source_persona_id,
         )
     else:
         # Passed the incoming (Sineater→Sinner, SINEATER) row.
         incoming = raw
         outgoing = CharacterRelationship.objects.get(
-            source=raw.target,
-            target=raw.source,
+            source_persona_id=raw.target_persona_id,
+            target_persona_id=raw.source_persona_id,
         )
 
     dissolved_sinner_sheet: CharacterSheet | None = None

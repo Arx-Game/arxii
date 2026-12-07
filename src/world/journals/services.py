@@ -138,7 +138,13 @@ def can_retort(*, viewer_sheet: CharacterSheet | None, author: CharacterSheet) -
         return True
     from world.relationships.services import mutual_hostile
 
-    return mutual_hostile(viewer_sheet, author)
+    # A journal is written under the character's own name, so their own faces are read.
+    return mutual_hostile(
+        viewer_sheet,
+        author,
+        a_face=viewer_sheet.primary_persona,
+        b_face=author.primary_persona,
+    )
 
 
 def annotate_can_retort(
@@ -163,7 +169,7 @@ def annotate_can_retort(
         viewer_can_retort=Case(
             When(author_id=viewer_sheet.pk, then=Value(False)),
             When(author__retort_consent=RetortConsent.ANYONE, then=Value(True)),
-            default=mutual_hostile_expression(viewer_sheet.pk, "author_id"),
+            default=mutual_hostile_expression(viewer_sheet, "author_id"),
             output_field=BooleanField(),
         )
     )

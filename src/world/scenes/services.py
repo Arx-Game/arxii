@@ -472,11 +472,24 @@ def same_face_for(viewer_sheet: CharacterSheet | None, persona: Persona, other: 
     refusal, a success or a message never differs because they share a character. The one rule
     the worn-face gate (``persona_answers_for``), leverage and the frame job's culprit check share.
     """
-    if persona.pk == other.pk:
-        return True
-    return viewer_sheet is not None and (
-        persona_discovery_between(persona, other, viewer_sheet) is not None
-    )
+    return other.pk in faces_known_as(viewer_sheet, persona)
+
+
+def faces_known_as(viewer_sheet: CharacterSheet | None, persona: Persona) -> set[int]:
+    """``persona``'s id and the id of every face the viewer has linked to it (#5403).
+
+    ``same_face_for`` as a set, for a query that filters by face. Read from the viewer's
+    cached discoveries, so asking again costs nothing.
+    """
+    known = {persona.pk}
+    if viewer_sheet is None:
+        return known
+    for row in viewer_sheet.cached_persona_discoveries:
+        if row.persona_id == persona.pk:
+            known.add(row.linked_to_id)
+        elif row.linked_to_id == persona.pk:
+            known.add(row.persona_id)
+    return known
 
 
 def record_persona_discovery(

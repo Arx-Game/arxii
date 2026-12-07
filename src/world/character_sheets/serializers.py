@@ -2243,7 +2243,13 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
 
     return list(
         sheet.relationships_as_source.filter(is_active=True)
-        .select_related("target", "target__character", "target__roster_entry", "target_companion")
+        .select_related(
+            "source_persona",
+            "target",
+            "target_persona",
+            "target__roster_entry",
+            "target_companion",
+        )
         .prefetch_related(
             # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
             # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
@@ -2260,7 +2266,9 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
     )
 
 
-def _build_ties(sides: list, viewer_sheet, *, privileged: bool) -> list[TieCardEntry]:
+def _build_ties(
+    sides: list, viewer_sheet, *, privileged: bool, is_staff: bool = False
+) -> list[TieCardEntry]:
     """The cast (#3957): one card per active side, shaped for who is looking.
 
     Owner and staff see every card with numbers; the other party of a tie sees that
@@ -2275,8 +2283,14 @@ def _build_ties(sides: list, viewer_sheet, *, privileged: bool) -> list[TieCardE
     before ``build_tie_page`` is entered at all (#3957 CI round): its batched reads are
     per-page, not per-row, so a sheet with no ties was still paying for the tier ladder it
     would never read.
+
+    A card names the face the tie is with (#5403). Anyone but the owner and staff sees a
+    card only where they may know the face holding it is this character's, so a mask's tie
+    never appears on the sheet of the person under it. The character ids of the other face
+    are sent only to a viewer who knows who is behind it.
     """
     from world.relationships.constants import TieAudience  # noqa: PLC0415
+    from world.relationships.faces import face_is_known  # noqa: PLC0415
     from world.relationships.reads import (  # noqa: PLC0415
         build_tie_page,
         entry_id_for,
@@ -2285,7 +2299,15 @@ def _build_ties(sides: list, viewer_sheet, *, privileged: bool) -> list[TieCardE
 
     if not sides:
         return []
-    visible_sides = [side for side in sides if side.target_companion_id is None or privileged]
+    visible_sides = [
+        side
+        for side in sides
+        if privileged
+        or (
+            side.target_companion_id is None
+            and face_is_known(side.source_persona, viewer_sheet=viewer_sheet)
+        )
+    ]
     # No per-card AP field on TieCardEntry (that total lives in _ties_ap_this_week instead),
     # so skip build_tie_page's allocation lookup entirely rather than fetch-and-discard it
     # once per OWNER/STAFF-visible side (#3957 review).
@@ -2299,12 +2321,18 @@ def _build_ties(sides: list, viewer_sheet, *, privileged: bool) -> list[TieCardE
             side.labels.all()
         ):
             continue
+        # The owner knows what the character holding the tie knows.
+        other_known = face_is_known(
+            side.target_persona,
+            viewer_sheet=side.source if privileged else viewer_sheet,
+            is_staff=is_staff,
+        )
         cards.append(
             TieCardEntry(
                 relationship_id=side.pk,
                 other_name=side.target_name,
-                other_sheet_id=side.target_id,
-                other_entry_id=entry_id_for(side.target),
+                other_sheet_id=side.target_id if other_known else None,
+                other_entry_id=entry_id_for(side.target) if other_known else None,
                 other_companion_id=side.target_companion_id,
                 labels=[
                     TieLabelEntry(
@@ -2771,7 +2799,9 @@ class CharacterSheetSerializer(serializers.Serializer):
             # weekly AP total is owner/staff-only, like the allocations it sums. Both
             # read the SAME loaded sides, so the block costs one query on a sheet with
             # no ties rather than one per consumer plus their batched reads.
-            "ties": _build_ties(tie_sides, viewer_sheet, privileged=privileged),
+            "ties": _build_ties(
+                tie_sides, viewer_sheet, privileged=privileged, is_staff=bool(user.is_staff)
+            ),
             **_owner_only_sections(sheet, tie_sides, privileged=privileged),
         }
         if masked and not privileged:
@@ -3072,9 +3102,12 @@ def _staff_group_rows(sheet: CharacterSheet) -> dict[str, Any]:
         .select_related("persona", "reward", "legend_entry")
         .order_by("persona_id", "pk")
     )
+    # The ties staff edit are the ones between the characters' own faces (#5403).
     sides = list(
         CharacterRelationship.objects.filter(
-            Q(source=sheet, target__isnull=False) | Q(target=sheet)
+            Q(source=sheet, target__isnull=False) | Q(target=sheet),
+            source_persona__persona_type=PersonaType.PRIMARY,
+            target_persona__persona_type=PersonaType.PRIMARY,
         ).order_by("pk")
     )
     open_labels: dict[int, list[Any]] = {}

@@ -2021,8 +2021,8 @@ class Keepsake(SharedMemoryModel):
         """What it stands for, for the GM and the admin: never the player's words."""
         kind = self.subject_kind
         if kind == KeepsakeSubject.TIE and self.subject_relationship is not None:
-            target = self.subject_relationship.target
-            return f"a tie with {target.primary_persona.name if target else 'a companion'}"
+            side = self.subject_relationship
+            return f"a tie with {side.target_name if side.target_id else 'a companion'}"
         if kind == KeepsakeSubject.DEED and self.subject_deed is not None:
             return f"the deed {self.subject_deed.title}"
         if kind == KeepsakeSubject.BEING and self.subject_being is not None:

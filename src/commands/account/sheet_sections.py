@@ -199,7 +199,7 @@ def _render_relationships_section(command: Command) -> list[str]:
     viewer = _viewer_sheet(command)
     relationships = (
         CharacterRelationship.objects.filter(source=viewer)
-        .select_related("target__character", "target_companion")
+        .select_related("target_persona", "target_companion")
         .order_by("-updated_at")
     )
     return _format_relationships(list(relationships))

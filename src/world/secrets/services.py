@@ -416,8 +416,9 @@ def register_secret_grievance(
 
     The shared seam both the web endpoint and the telnet ``+grievance`` command call. The viewing
     character must be a registered ``SecretVictim`` of ``secret`` **and** already hold the fact —
-    you can't grudge a wrong you haven't learned. Source is the victim's sheet, target the secret's
-    subject (the perpetrator); the chosen swing is applied via ``relationships.register_grievance``,
+    you can't grudge a wrong you haven't learned. Source is the face that was wronged, target the
+    face the secret is about (#5403); the chosen swing is applied via
+    ``relationships.register_grievance``,
     which returns the victim's own side of the tie. Raises ``SecretError`` if the caller isn't an
     entitled victim.
     """
@@ -425,8 +426,12 @@ def register_secret_grievance(
     from world.secrets.models import SecretGrievance, SecretVictim  # noqa: PLC0415
 
     sheet = roster_entry.character_sheet
-    is_victim = SecretVictim.objects.filter(secret=secret, persona__character_sheet=sheet).exists()
-    if not is_victim:
+    victim = (
+        SecretVictim.objects.filter(secret=secret, persona__character_sheet=sheet)
+        .select_related("persona")
+        .first()
+    )
+    if victim is None:
         msg = "You are not a wronged party to this secret."
         raise SecretError(msg, user_message=msg)
     if not secret_known_to(secret, roster_entry):
@@ -437,8 +442,8 @@ def register_secret_grievance(
         msg = "You have already answered this secret."
         raise SecretError(msg, user_message=msg)
     side = register_grievance(
-        source=sheet,
-        target=secret.subject_sheet,
+        source=victim.persona,
+        target=secret.subject_face,
         option=option,
         custom_points=custom_points,
     )

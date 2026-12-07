@@ -29,6 +29,7 @@ from world.relationships.constants import (
 
 # Cross-app FK string constants (SonarCloud python:S1192 duplicate-literal).
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
+PERSONA_MODEL = "arxii.Persona"
 SCENE_MODEL = "arxii.Scene"
 COMPANION_MODEL = "arxii.Companion"
 ROSTER_TENURE_MODEL = "arxii.RosterTenure"
@@ -173,6 +174,11 @@ class GrievanceOption(SharedMemoryModel):
 class CharacterRelationship(SharedMemoryModel):
     """One character's side of a tie toward another character or a bonded companion (#3957).
 
+    A tie is between faces (#5403, ADR-5403-D): ``source_persona`` is the face the holder
+    showed and ``target_persona`` the face the other person showed. ``source`` and ``target``
+    are the characters behind them and are never shown to someone who does not know the face.
+    Two faces of one character hold two ties, and rows are never merged.
+
     ``scene_depth`` and ``invested_depth`` are this side's added depth (audited by
     ``RelationshipDepthTransaction``); the pair's depth is ``pair_depth()``. ``tier`` is the
     tier this side has claimed by capstone and XP. ``affection`` and ``conflict`` are moved
@@ -198,6 +204,32 @@ class CharacterRelationship(SharedMemoryModel):
         blank=True,
         related_name="relationships_as_companion_target",
         help_text="The bonded companion this side is about (#3575); only its owner may hold it.",
+    )
+    source_persona = models.ForeignKey(
+        PERSONA_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="relationships_held",
+        help_text="The face the holder showed when this side was made.",
+    )
+    target_persona = models.ForeignKey(
+        PERSONA_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="relationships_about",
+        help_text="The face this side is about; empty toward a companion.",
+    )
+    source_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="The holder's face name, still shown if that face is removed.",
+    )
+    target_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="The other face's name, still shown if that face is removed.",
     )
     is_active = models.BooleanField(default=True, help_text="A frozen side takes no credit.")
     conditions = models.ManyToManyField(
@@ -237,9 +269,9 @@ class CharacterRelationship(SharedMemoryModel):
         ordering = ["-updated_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["source", "target"],
-                condition=models.Q(target__isnull=False),
-                name="unique_relationship_pair",
+                fields=["source_persona", "target_persona"],
+                condition=models.Q(source_persona__isnull=False, target_persona__isnull=False),
+                name="unique_relationship_face_pair",
             ),
             models.UniqueConstraint(
                 fields=["source", "target_companion"],
@@ -257,16 +289,32 @@ class CharacterRelationship(SharedMemoryModel):
                 condition=~models.Q(source=models.F("target")),
                 name="relationship_source_not_target",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(target_companion__isnull=True) | models.Q(target_persona__isnull=True)
+                ),
+                name="relationship_companion_has_no_face",
+            ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.source} -> {self.target_name}"
+        return f"{self.source_name} -> {self.target_name}"
+
+    @property
+    def source_name(self) -> str:
+        """The holder's face name; never the character behind it."""
+        if self.source_persona_id is not None:
+            return self.source_persona.name
+        return self.source_face_name
 
     @property
     def target_name(self) -> str:
+        """The companion's name, else the face this side is about; never the character."""
         if self.target_companion_id is not None:
             return self.target_companion.name
-        return self.target.character.db_key
+        if self.target_persona_id is not None:
+            return self.target_persona.name
+        return self.target_face_name
 
     def clean(self) -> None:
         super().clean()
@@ -284,7 +332,8 @@ class CharacterRelationship(SharedMemoryModel):
 
     @property
     def reverse(self) -> CharacterRelationship | None:
-        """The other side's row, or None (always None toward a companion).
+        """The row between the same two faces held the other way, or None (always None toward
+        a companion, and once either face is removed).
 
         Deliberately NOT cached (#3957 review): nothing invalidates a per-instance cache on
         an idmapper-shared model, so a cached reverse would survive the identity-map flush
@@ -293,10 +342,10 @@ class CharacterRelationship(SharedMemoryModel):
         (``reads.build_tie_page``'s pair-keyed map), so the cost here is one query per
         uncached access on the single-row paths that want a live value anyway.
         """
-        if self.target_id is None:
+        if self.source_persona_id is None or self.target_persona_id is None:
             return None
         return CharacterRelationship.objects.filter(
-            source_id=self.target_id, target_id=self.source_id
+            source_persona_id=self.target_persona_id, target_persona_id=self.source_persona_id
         ).first()
 
     def pair_depth(self) -> int:
