@@ -37168,36 +37168,42 @@ export interface components {
       | 'grandparent'
       | 'ward'
       | 'position';
-    /** @description A friend row — the friended character's name + which of your characters friended. */
+    /** @description A friend row: the friended face's name, and which of your characters friended it. */
     Friendship: {
       readonly id: number;
       /** @description The friender's tenure (this player's run of the character that friended). */
       readonly friender_tenure: number;
       /** @description The friended character's tenure (a specific player's run of that character). */
       readonly friend_tenure: number;
+      /** @description The face that was friended. */
+      readonly friend_persona: number | null;
       readonly friend_name: string;
       /** Format: date-time */
       readonly created_at: string;
     };
     /**
-     * @description Add a friend by character (web-friendly): the friending character + the target character.
+     * @description Add a friend: the friending character, and either a face or a roster character.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+     *     ``friend_persona`` is a face the player was shown (#5403).
      */
     FriendshipCreate: {
       viewer: number;
-      friend: number;
+      friend?: number;
+      friend_persona?: number;
       /** @default false */
       all_characters: boolean;
     };
     /**
-     * @description Add a friend by character (web-friendly): the friending character + the target character.
+     * @description Add a friend: the friending character, and either a face or a roster character.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+     *     ``friend_persona`` is a face the player was shown (#5403).
      */
     FriendshipCreateRequest: {
       viewer: number;
-      friend: number;
+      friend?: number;
+      friend_persona?: number;
       /** @default false */
       all_characters: boolean;
     };
@@ -49187,8 +49193,8 @@ export interface components {
     PatchedSocialConsentBlacklistRequest: {
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure?: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure?: number;
+      blocked_tenure?: number | null;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category?: number;
     };
@@ -49219,8 +49225,8 @@ export interface components {
     PatchedSocialConsentWhitelistRequest: {
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure?: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure?: number;
+      allowed_tenure?: number | null;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category?: number;
     };
@@ -54245,9 +54251,9 @@ export interface components {
       readonly id: number;
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure: number;
+      blocked_tenure?: number | null;
       readonly blocked_tenure_name: string;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category: number;
       /** Format: date-time */
@@ -54257,8 +54263,8 @@ export interface components {
     SocialConsentBlacklistRequest: {
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure: number;
+      blocked_tenure?: number | null;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category: number;
     };
@@ -54350,9 +54356,9 @@ export interface components {
       readonly id: number;
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure: number;
+      allowed_tenure?: number | null;
       readonly allowed_tenure_name: string;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category: number;
       /** Format: date-time */
@@ -54362,8 +54368,8 @@ export interface components {
     SocialConsentWhitelistRequest: {
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure: number;
+      allowed_tenure?: number | null;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category: number;
     };
@@ -57563,6 +57569,7 @@ export interface components {
       readonly item_name: string;
       /** @description Must equal session.initiator_sheet or session.counterparty_sheet. */
       readonly offered_by_sheet: number;
+      /** @description The face that side trades as (#5403). */
       readonly offered_by_name: string;
       /** Format: date-time */
       readonly staked_at: string;
@@ -57571,9 +57578,11 @@ export interface components {
       readonly id: number;
       /** @description The character who proposed the trade. */
       readonly initiator_sheet: number;
+      /** @description The face the proposer trades as (#5403). */
       readonly initiator_name: string;
       /** @description The character invited to the trade. */
       readonly counterparty_sheet: number;
+      /** @description The face the invited party trades as (#5403). */
       readonly counterparty_name: string;
       readonly status: components['schemas']['TradeSessionStatusEnum'];
       readonly initiator_confirmed: boolean;
@@ -59219,7 +59228,7 @@ export interface components {
      */
     _DuelParticipantIdentity: {
       readonly id: number;
-      /** @description Return the character's display name from CharacterSheet.character.db_key. */
+      /** @description The name of the face the duellist wears (#5403). */
       readonly name: string;
     };
     /** @description Persona's fame state for the renown tab header. */

@@ -90,6 +90,7 @@ function makeEntry(overrides: Partial<JournalEntrySummary> = {}): JournalEntrySu
     revealed_at: null,
     is_posthumous: false,
     about: null,
+    about_persona: null,
     about_name: null,
     author_persona_id: 3,
     ic_timestamp: null,

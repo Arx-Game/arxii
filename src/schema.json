@@ -64513,8 +64513,8 @@ components:
         * `position` - Household position
     Friendship:
       type: object
-      description: A friend row — the friended character's name + which of your characters
-        friended.
+      description: 'A friend row: the friended face''s name, and which of your characters
+        friended it.'
       properties:
         id:
           type: integer
@@ -64529,6 +64529,11 @@ components:
           readOnly: true
           description: The friended character's tenure (a specific player's run of
             that character).
+        friend_persona:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The face that was friended.
         friend_name:
           type: string
           readOnly: true
@@ -64539,42 +64544,47 @@ components:
       required:
       - created_at
       - friend_name
+      - friend_persona
       - friend_tenure
       - friender_tenure
       - id
     FriendshipCreate:
       type: object
       description: |-
-        Add a friend by character (web-friendly): the friending character + the target character.
+        Add a friend: the friending character, and either a face or a roster character.
 
-        ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+        ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+        ``friend_persona`` is a face the player was shown (#5403).
       properties:
         viewer:
           type: integer
         friend:
           type: integer
+        friend_persona:
+          type: integer
         all_characters:
           type: boolean
           default: false
       required:
-      - friend
       - viewer
     FriendshipCreateRequest:
       type: object
       description: |-
-        Add a friend by character (web-friendly): the friending character + the target character.
+        Add a friend: the friending character, and either a face or a roster character.
 
-        ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+        ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+        ``friend_persona`` is a face the player was shown (#5403).
       properties:
         viewer:
           type: integer
         friend:
           type: integer
+        friend_persona:
+          type: integer
         all_characters:
           type: boolean
           default: false
       required:
-      - friend
       - viewer
     FrontRolls:
       type: object
@@ -87232,7 +87242,9 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
@@ -87276,7 +87288,9 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
@@ -97651,10 +97665,12 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
         blocked_tenure_name:
           type: string
           readOnly: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
@@ -97664,7 +97680,6 @@ components:
           readOnly: true
       required:
       - added_at
-      - blocked_tenure
       - blocked_tenure_name
       - category
       - id
@@ -97678,12 +97693,13 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
       required:
-      - blocked_tenure
       - category
       - owner_tenure
     SocialConsentCategory:
@@ -97853,10 +97869,12 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
         allowed_tenure_name:
           type: string
           readOnly: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
@@ -97866,7 +97884,6 @@ components:
           readOnly: true
       required:
       - added_at
-      - allowed_tenure
       - allowed_tenure_name
       - category
       - id
@@ -97880,12 +97897,13 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
       required:
-      - allowed_tenure
       - category
       - owner_tenure
     SocietySearch:
@@ -104769,6 +104787,7 @@ components:
           readOnly: true
         offered_by_name:
           type: string
+          description: The face that side trades as (#5403).
           readOnly: true
         staked_at:
           type: string
@@ -104793,6 +104812,7 @@ components:
           readOnly: true
         initiator_name:
           type: string
+          description: The face the proposer trades as (#5403).
           readOnly: true
         counterparty_sheet:
           type: integer
@@ -104800,6 +104820,7 @@ components:
           readOnly: true
         counterparty_name:
           type: string
+          description: The face the invited party trades as (#5403).
           readOnly: true
         status:
           allOf:
@@ -108323,7 +108344,7 @@ components:
           readOnly: true
         name:
           type: string
-          description: Return the character's display name from CharacterSheet.character.db_key.
+          description: The name of the face the duellist wears (#5403).
           readOnly: true
       required:
       - id

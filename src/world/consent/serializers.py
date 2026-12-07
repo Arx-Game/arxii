@@ -114,7 +114,7 @@ class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
 
     allowed_tenure_name = serializers.SerializerMethodField()
     allowed_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False
+        queryset=RosterTenure.objects.all(), required=False, allow_null=True
     )
     allowed_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
@@ -172,7 +172,7 @@ class SocialConsentBlacklistSerializer(serializers.ModelSerializer):
 
     blocked_tenure_name = serializers.SerializerMethodField()
     blocked_tenure = serializers.PrimaryKeyRelatedField(
-        queryset=RosterTenure.objects.all(), required=False
+        queryset=RosterTenure.objects.all(), required=False, allow_null=True
     )
     blocked_persona = serializers.PrimaryKeyRelatedField(
         queryset=Persona.objects.all(), required=False
