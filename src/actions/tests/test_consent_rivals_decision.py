@@ -32,7 +32,7 @@ class ConsentRivalsDecisionTest(django.test.TestCase):
 
     def _declare(self, *, source, target, tenure, awareness=LabelAwareness.PUBLIC) -> None:
         declare_label(
-            side=get_or_create_side(source=source, target=target),
+            side=get_or_create_side(source=source.primary_persona, target=target.primary_persona),
             type=self.rival,
             awareness=awareness,
             tenure=tenure,

@@ -35,15 +35,19 @@ class AddRelationshipConditionTests(TestCase):
         cls.very = RelationshipConditionFactory(name="Very Attracted")
 
     def test_permanent_goes_on_the_m2m(self) -> None:
-        add_relationship_condition(source=self.source, target=self.target, condition=self.attracted)
+        add_relationship_condition(
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
+            condition=self.attracted,
+        )
         rel = CharacterRelationship.objects.get(source=self.source, target=self.target)
         self.assertIn(self.attracted, list(rel.conditions.all()))
         self.assertFalse(TemporaryRelationshipCondition.objects.exists())
 
     def test_temporary_creates_an_expiring_row(self) -> None:
         add_relationship_condition(
-            source=self.source,
-            target=self.target,
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
             condition=self.very,
             duration=timedelta(hours=2),
         )
@@ -55,12 +59,18 @@ class AddRelationshipConditionTests(TestCase):
 
     def test_temporary_reup_refreshes_in_place(self) -> None:
         add_relationship_condition(
-            source=self.source, target=self.target, condition=self.very, duration=timedelta(hours=1)
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
+            condition=self.very,
+            duration=timedelta(hours=1),
         )
         # Capture the VALUE (not the cached instance — SharedMemoryModel returns the same object).
         first_expiry = TemporaryRelationshipCondition.objects.get(condition=self.very).expires_at
         add_relationship_condition(
-            source=self.source, target=self.target, condition=self.very, duration=timedelta(hours=5)
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
+            condition=self.very,
+            duration=timedelta(hours=5),
         )
         # update_or_create on (relationship, condition) → still one row, later expiry.
         self.assertEqual(

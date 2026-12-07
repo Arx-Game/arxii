@@ -49,8 +49,8 @@ class ApplyRelationshipBumpTests(TestCase):
 
     def test_positive_bump_adds_affection(self) -> None:
         bump = apply_relationship_bump(
-            source=self.source,
-            target=self.target,
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
             interaction=self.interaction,
             valence=1,
         )
@@ -61,8 +61,8 @@ class ApplyRelationshipBumpTests(TestCase):
 
     def test_negative_bump_adds_conflict(self) -> None:
         apply_relationship_bump(
-            source=self.source,
-            target=self.target,
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
             interaction=self.interaction,
             valence=-1,
         )
@@ -72,11 +72,17 @@ class ApplyRelationshipBumpTests(TestCase):
 
     def test_duplicate_raises_and_applies_no_points(self) -> None:
         apply_relationship_bump(
-            source=self.source, target=self.target, interaction=self.interaction, valence=1
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
+            interaction=self.interaction,
+            valence=1,
         )
         with self.assertRaises(AlreadyAcknowledgedError):
             apply_relationship_bump(
-                source=self.source, target=self.target, interaction=self.interaction, valence=1
+                source=self.source.primary_persona,
+                target=self.target.primary_persona,
+                interaction=self.interaction,
+                valence=1,
             )
         relationship = CharacterRelationship.objects.get(source=self.source, target=self.target)
         self.assertEqual(relationship.affection, BUMP_POINTS)
@@ -84,15 +90,24 @@ class ApplyRelationshipBumpTests(TestCase):
 
     def test_opposite_valence_on_same_interaction_still_deduped(self) -> None:
         apply_relationship_bump(
-            source=self.source, target=self.target, interaction=self.interaction, valence=1
+            source=self.source.primary_persona,
+            target=self.target.primary_persona,
+            interaction=self.interaction,
+            valence=1,
         )
         with self.assertRaises(AlreadyAcknowledgedError):
             apply_relationship_bump(
-                source=self.source, target=self.target, interaction=self.interaction, valence=-1
+                source=self.source.primary_persona,
+                target=self.target.primary_persona,
+                interaction=self.interaction,
+                valence=-1,
             )
 
     def test_self_target_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             apply_relationship_bump(
-                source=self.source, target=self.source, interaction=self.interaction, valence=1
+                source=self.source.primary_persona,
+                target=self.source.primary_persona,
+                interaction=self.interaction,
+                valence=1,
             )

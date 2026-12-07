@@ -399,7 +399,9 @@ class CreateTrainingAllocationTests(TestCase):
         their ties first and then train on a budget that was already spent.
         """
         budget = ActionPointConfig.get_weekly_regen()
-        side = get_or_create_side(source=self.identity, target=CharacterSheetFactory())
+        side = get_or_create_side(
+            source=self.identity.primary_persona, target=CharacterSheetFactory().primary_persona
+        )
         RelationshipAllocation.objects.create(relationship=side, ap_amount=budget)
         with self.assertRaises(ValueError):
             create_training_allocation(
@@ -411,7 +413,9 @@ class CreateTrainingAllocationTests(TestCase):
     def test_training_may_take_exactly_what_the_ties_left(self) -> None:
         """The shared budget refuses over-commitment, not the last AP of it."""
         budget = ActionPointConfig.get_weekly_regen()
-        side = get_or_create_side(source=self.identity, target=CharacterSheetFactory())
+        side = get_or_create_side(
+            source=self.identity.primary_persona, target=CharacterSheetFactory().primary_persona
+        )
         RelationshipAllocation.objects.create(relationship=side, ap_amount=budget - 3)
         alloc = create_training_allocation(
             character=self.character,
@@ -428,7 +432,9 @@ class CreateTrainingAllocationTests(TestCase):
             skill=self.skill,
             ap_amount=2,
         )
-        side = get_or_create_side(source=self.identity, target=CharacterSheetFactory())
+        side = get_or_create_side(
+            source=self.identity.primary_persona, target=CharacterSheetFactory().primary_persona
+        )
         RelationshipAllocation.objects.create(relationship=side, ap_amount=budget - 2)
         with self.assertRaises(ValueError):
             update_training_allocation(alloc, ap_amount=3)

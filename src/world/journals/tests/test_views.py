@@ -1011,13 +1011,17 @@ class CanRetortAnnotationTests(TestCase):
         mutual_rival = CharacterSheetFactory()
         mutual_rival_tenure = grant_test_tenure(mutual_rival)
         declare_label(
-            side=get_or_create_side(source=cls.viewer, target=mutual_rival),
+            side=get_or_create_side(
+                source=cls.viewer.primary_persona, target=mutual_rival.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=cls.viewer_tenure,
         )
         declare_label(
-            side=get_or_create_side(source=mutual_rival, target=cls.viewer),
+            side=get_or_create_side(
+                source=mutual_rival.primary_persona, target=cls.viewer.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=mutual_rival_tenure,
@@ -1027,7 +1031,9 @@ class CanRetortAnnotationTests(TestCase):
         one_sided_rival_tenure = grant_test_tenure(one_sided_rival)
         # Only ONE direction declares hostile — #3957's mutual_hostile requires both.
         declare_label(
-            side=get_or_create_side(source=one_sided_rival, target=cls.viewer),
+            side=get_or_create_side(
+                source=one_sided_rival.primary_persona, target=cls.viewer.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=one_sided_rival_tenure,

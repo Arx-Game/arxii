@@ -34,24 +34,24 @@ class DeclareLabelTests(TestCase):
         cls.lover = RelationshipTypeFactory(name="Lover", valence=TypeValence.WARM)
 
     def test_declare_creates_side_and_private_label(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         label = declare_label(side=side, type=self.friend)
         self.assertEqual(label.awareness, LabelAwareness.PRIVATE)
         self.assertEqual(CharacterRelationship.objects.filter(source=self.a).count(), 1)
 
     def test_declare_twice_refused(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         declare_label(side=side, type=self.friend)
         with self.assertRaises(LabelAlreadyDeclaredError):
             declare_label(side=side, type=self.friend)
 
     def test_declare_unknown_awareness_raises(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         with self.assertRaises(TieError):
             declare_label(side=side, type=self.friend, awareness="bogus")
 
     def test_shift_ends_old_and_records_replaced(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         old = declare_label(side=side, type=self.friend, awareness=LabelAwareness.PUBLIC)
         new = shift_label(label=old, new_type=self.lover, note="at the gate")
         old.refresh_from_db()
@@ -62,13 +62,13 @@ class DeclareLabelTests(TestCase):
         self.assertEqual([lab.pk for lab in side.open_labels()], [new.pk])
 
     def test_shift_to_same_type_refused(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         old = declare_label(side=side, type=self.friend)
         with self.assertRaises(SameTypeShiftError):
             shift_label(label=old, new_type=self.friend)
 
     def test_end_keeps_row(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         label = declare_label(side=side, type=self.friend)
         end_label(label=label)
         label.refresh_from_db()
@@ -77,21 +77,21 @@ class DeclareLabelTests(TestCase):
             end_label(label=label)
 
     def test_shift_on_ended_label_raises(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         label = declare_label(side=side, type=self.friend)
         end_label(label=label)
         with self.assertRaises(LabelEndedError):
             shift_label(label=label, new_type=self.lover)
 
     def test_advance_awareness_on_ended_label_raises(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         label = declare_label(side=side, type=self.friend)
         end_label(label=label)
         with self.assertRaises(LabelEndedError):
             advance_awareness(label=label, to=LabelAwareness.PUBLIC)
 
     def test_awareness_forward_only(self):
-        side = get_or_create_side(source=self.a, target=self.b)
+        side = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         label = declare_label(side=side, type=self.friend)
         advance_awareness(label=label, to=LabelAwareness.CLANDESTINE)
         self.assertIsNotNone(label.clandestine_at)
@@ -116,8 +116,8 @@ class MutualTests(TestCase):
         cls.student = RelationshipTypeFactory(name="Student", counterpart=cls.mentor)
         cls.mentor.counterpart = cls.student
         cls.mentor.save(update_fields=["counterpart"])
-        cls.ab = get_or_create_side(source=cls.a, target=cls.b)
-        cls.ba = get_or_create_side(source=cls.b, target=cls.a)
+        cls.ab = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
+        cls.ba = get_or_create_side(source=cls.b.primary_persona, target=cls.a.primary_persona)
 
     def test_symmetric_mutual_needs_both_known(self):
         declare_label(

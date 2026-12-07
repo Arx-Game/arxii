@@ -26,8 +26,8 @@ class RelationshipGainLeverTests(TestCase):
 
     def _shift(self, amount: int):
         return apply_affection_shift(
-            source=self.guarded,
-            target=self.actor,
+            source=self.guarded.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=_shift_effect(amount),
             amount=amount,

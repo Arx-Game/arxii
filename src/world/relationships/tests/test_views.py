@@ -70,11 +70,11 @@ class TieApiTests(TestCase):
         RelationshipTierFactory(tier_number=1, depth_threshold=25)
         RelationshipTierFactory(tier_number=2, depth_threshold=100)
         RelationshipTierFactory(tier_number=3, depth_threshold=500)
-        cls.ab = get_or_create_side(source=cls.a, target=cls.b)
+        cls.ab = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
         cls.ab.scene_depth, cls.ab.invested_depth, cls.ab.tier = 48, 184, 2
         cls.ab.affection, cls.ab.conflict, cls.ab.summary = 41, 28, "A throat."
         cls.ab.save()
-        cls.ba = get_or_create_side(source=cls.b, target=cls.a)
+        cls.ba = get_or_create_side(source=cls.b.primary_persona, target=cls.a.primary_persona)
         cls.ba.scene_depth, cls.ba.invested_depth = 48, 60
         cls.ba.save()
         declare_label(
@@ -84,7 +84,7 @@ class TieApiTests(TestCase):
         # A staff account that also PLAYS someone, so "staff reading a foreign tie" and
         # "staff reading their own" are two distinguishable cases (#3957 review C2).
         cls.s, cls.tenure_s = _owned_sheet(cls.staff)
-        cls.sa = get_or_create_side(source=cls.s, target=cls.a)
+        cls.sa = get_or_create_side(source=cls.s.primary_persona, target=cls.a.primary_persona)
         declare_label(side=cls.sa, type=cls.rival, tenure=cls.tenure_s)
 
     def _client(self, account):
@@ -467,7 +467,9 @@ class TieApiTests(TestCase):
 
     def test_companion_side_404s_for_anyone_but_owner_or_staff(self):
         companion = CompanionFactory(owner=self.a)
-        companion_side = get_or_create_side(source=self.a, target_companion=companion)
+        companion_side = get_or_create_side(
+            source=self.a.primary_persona, target_companion=companion
+        )
         declare_label(side=companion_side, type=self.lover, awareness=LabelAwareness.PUBLIC)
         retrieve_url = f"/api/relationships/relationships/{companion_side.pk}/"
         stream_url = f"/api/relationships/relationships/{companion_side.pk}/stream/"
@@ -508,7 +510,7 @@ class TieApiTests(TestCase):
         """
         for i in range(5):
             target, _ = _owned_sheet(AccountFactory())
-            side = get_or_create_side(source=self.a, target=target)
+            side = get_or_create_side(source=self.a.primary_persona, target=target.primary_persona)
             side.scene_depth = 10 * i
             side.save()
             declare_label(side=side, type=self.lover, awareness=LabelAwareness.PUBLIC)
@@ -532,16 +534,24 @@ class TieApiTests(TestCase):
         second_entry = RosterEntryFactory(character_sheet=second_owned)
         RosterTenureFactory(player_data=player_data, roster_entry=second_entry)
 
-        side_a_to_c = get_or_create_side(source=self.a, target=self.c)
+        side_a_to_c = get_or_create_side(
+            source=self.a.primary_persona, target=self.c.primary_persona
+        )
         side_a_to_c.scene_depth = 10
         side_a_to_c.save()
-        side_second_to_c = get_or_create_side(source=second_owned, target=self.c)
+        side_second_to_c = get_or_create_side(
+            source=second_owned.primary_persona, target=self.c.primary_persona
+        )
         side_second_to_c.scene_depth = 20
         side_second_to_c.save()
-        reverse_c_to_a = get_or_create_side(source=self.c, target=self.a)
+        reverse_c_to_a = get_or_create_side(
+            source=self.c.primary_persona, target=self.a.primary_persona
+        )
         reverse_c_to_a.scene_depth = 100
         reverse_c_to_a.save()
-        reverse_c_to_second = get_or_create_side(source=self.c, target=second_owned)
+        reverse_c_to_second = get_or_create_side(
+            source=self.c.primary_persona, target=second_owned.primary_persona
+        )
         reverse_c_to_second.scene_depth = 200
         reverse_c_to_second.save()
 

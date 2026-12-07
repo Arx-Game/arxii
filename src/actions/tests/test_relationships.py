@@ -39,7 +39,10 @@ class TieActionTests(TestCase):
 
     def _declare(self, **kwargs):
         return DeclareLabelAction().run(
-            actor=self.actor, target_sheet=self.other.sheet_data, type=self.friend, **kwargs
+            actor=self.actor,
+            target_persona=self.other.sheet_data.primary_persona,
+            type=self.friend,
+            **kwargs,
         )
 
     def test_declare_defaults_private(self):
@@ -53,7 +56,7 @@ class TieActionTests(TestCase):
 
     def test_declare_self_refused(self):
         result = DeclareLabelAction().run(
-            actor=self.actor, target_sheet=self.actor.sheet_data, type=self.friend
+            actor=self.actor, target_persona=self.actor.sheet_data.primary_persona, type=self.friend
         )
         self.assertFalse(result.success)
         self.assertEqual(CharacterRelationship.objects.count(), 0)
@@ -97,13 +100,15 @@ class TieActionTests(TestCase):
         pool.current = 40
         pool.save(update_fields=["current"])
         result = SetTieAllocationAction().run(
-            actor=self.actor, target_sheet=self.other.sheet_data, ap_amount=9
+            actor=self.actor, target_persona=self.other.sheet_data.primary_persona, ap_amount=9
         )
         self.assertTrue(result.success, result.message)
         side = CharacterRelationship.objects.get()
         self.assertEqual(side.allocation.ap_amount, 9)
         result = SetTieSummaryAction().run(
-            actor=self.actor, target_sheet=self.other.sheet_data, summary="  A throat. "
+            actor=self.actor,
+            target_persona=self.other.sheet_data.primary_persona,
+            summary="  A throat. ",
         )
         self.assertTrue(result.success, result.message)
         side.refresh_from_db()
@@ -114,7 +119,9 @@ class TieActionTests(TestCase):
 
         entry = JournalEntryFactory(author=self.actor.sheet_data, about=self.other.sheet_data)
         result = AdvanceRelationshipTierAction().run(
-            actor=self.actor, target_sheet=self.other.sheet_data, journal_entry=entry
+            actor=self.actor,
+            target_persona=self.other.sheet_data.primary_persona,
+            journal_entry=entry,
         )
         self.assertFalse(result.success)
         self.assertEqual(result.message, "The relationship is not deep enough for the next tier.")

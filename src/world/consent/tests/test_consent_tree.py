@@ -76,13 +76,17 @@ class ConsentTreeTests(TestCase):
         actor_sheet = self.actor.roster_entry.character_sheet
         rival_type = RelationshipTypeFactory(name="Rival", valence=TypeValence.HOSTILE)
         declare_label(
-            side=get_or_create_side(source=owner_sheet, target=actor_sheet),
+            side=get_or_create_side(
+                source=owner_sheet.primary_persona, target=actor_sheet.primary_persona
+            ),
             type=rival_type,
             awareness=LabelAwareness.PUBLIC,
             tenure=self.owner,
         )
         declare_label(
-            side=get_or_create_side(source=actor_sheet, target=owner_sheet),
+            side=get_or_create_side(
+                source=actor_sheet.primary_persona, target=owner_sheet.primary_persona
+            ),
             type=rival_type,
             awareness=LabelAwareness.PUBLIC,
             tenure=self.actor,
