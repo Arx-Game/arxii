@@ -19,8 +19,9 @@ not something read back from the code under test:
 - Brenna's techniques are SOCIAL, so their own fatigue never lands in her physical pool.
 - "Called Out" (forces an attack on its source, 3 rounds) is what Brenna's challenge lays on
   the brute. It takes hold from the round after it lands.
-- "Thorn Ward" (strike back 5 "Thorn" damage and lay Called Out, costing its caster 2 anima)
-  sits on Cassian with Brenna as its source: 50 - 5 = 45 brute health, 20 - 2 = 18 anima.
+- "Thorn Ward" (strike back 5 "Thorn" damage, 3 once the brute's toughness takes its share, and
+  lay Called Out, costing its caster 2 anima) sits on Cassian with Brenna as its source: 50 - 3
+  = 47 brute health, 20 - 2 = 18 anima.
 - "Bodyguard's Watch" (the source guards the bearer) sits on Cassian with Brenna as its source.
   Her interpose roll is fixed at success level 2, a clean block, and a standing guard pays the
   interpose base fatigue 3 at very low effort (x 0.1), floored at 1: 1 physical fatigue. Her
@@ -131,6 +132,10 @@ CASSIAN_THREAT = 20
 BRENNA_ANIMA = 20
 OFFENSE_SUCCESS = 2
 THORN_DAMAGE = 5
+# The thorn's 5 is a flat amount: it meets the brute's toughness like any blow (#5424). It reads
+# as a level 1 blow (below the middle of level 1's range, 10 to 15), the brute's toughness is its
+# own level 1, a gap of 0, and that takes 40 percent off: 5 x 0.6 = 3.
+THORN_DEALS = 3
 THORN_COST = 2
 BLESSING = 3
 GRACE_BAND_HEALTH = 13  # inside the knockout band of 100 health
@@ -337,7 +342,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         self.assertEqual(self._swing_targets(round_number=1), [self.cassian_seat])
         self.assertEqual(self._health(self.cassian), PC_HEALTH - first_blow)
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DEALS)
         self.assertEqual(self._anima(self.brenna), BRENNA_ANIMA - THORN_COST)
         called = ConditionInstance.objects.get(
             target=self.brute.objectdb, condition=self.called_out
@@ -371,7 +376,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         # Both blows land on Cassian, but only the first is answered, and the oath is spent.
         self.assertEqual(self._health(self.cassian), PC_HEALTH - 2 * blow)
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DEALS)
         self.assertEqual(self._anima(self.brenna), BRENNA_ANIMA - THORN_COST)
         self.assertFalse(self._has(self.cassian, thorn_oath))
 
