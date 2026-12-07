@@ -35,6 +35,7 @@ from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionPullDeclaration
 from world.scenes.action_services import create_action_request, respond_to_action_request
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.services import set_active_persona
 from world.traits.factories import CheckSystemSetupFactory
 
 PULL_FLAT_BONUS = 5
@@ -51,6 +52,8 @@ class TechniqueSocialPullTests(APITestCase):
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.target = PersonaFactory()
+        # A request reaches a character only through the face being worn.
+        set_active_persona(cls.target.character_sheet, cls.target)
         # Both sides are played by accounts, so the REST path can be driven as each.
         target_character = cls.target.character_sheet.character
         cls.target_account = AccountFactory()

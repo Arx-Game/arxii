@@ -22,6 +22,7 @@ from world.checks.test_helpers import force_check_outcome
 from world.npc_services.models import NPCStanding
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
+from world.scenes.services import set_active_persona
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -33,6 +34,8 @@ class SocialAffectionDeltaTest(TestCase):
         cls.pc_sheet = CharacterSheetFactory()
         cls.pc_character = cls.pc_sheet.character
         cls.npc_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
+        # An action reaches a character only through the face being worn.
+        set_active_persona(cls.npc_persona.character_sheet, cls.npc_persona)
 
         check_cat = CheckCategoryFactory(name="Social")
         cls.check_type = CheckTypeFactory(name="Persuasion", category=check_cat)
@@ -135,6 +138,8 @@ class SocialAffectionDeltaTest(TestCase):
         pc_target_persona = PersonaFactory(
             character_sheet=pc_target_sheet, persona_type=PersonaType.ESTABLISHED
         )
+
+        set_active_persona(pc_target_sheet, pc_target_persona)
 
         self.assertFalse(_persona_is_npc(pc_target_persona))
 
