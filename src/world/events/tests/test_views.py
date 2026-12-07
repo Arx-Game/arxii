@@ -270,6 +270,18 @@ class EventInvitationViewSetTestCase(APITestCase):
             ).exists()
         )
 
+    @tag("regression")
+    def test_a_new_invitation_shows_on_an_event_page_already_read(self) -> None:
+        """Regression for #5403."""
+        url = f"/api/events/{self.event.id}/"
+        self.assertEqual(self.client.get(url).data["invitations"], [])
+        target = PersonaFactory()
+
+        self.client.post(self._invite_url(), self._invite_data(target.id), format="json")
+
+        names = [row["target_name"] for row in self.client.get(url).data["invitations"]]
+        self.assertEqual(names, [target.name])
+
     def test_create_returns_invitation_data(self) -> None:
         target = PersonaFactory()
         response = self.client.post(self._invite_url(), self._invite_data(target.id), format="json")
