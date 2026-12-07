@@ -347,18 +347,19 @@ class BossFightBugRegressions(BossFightScenarioCase):
         tank.trigger_handler.refresh()
         return ward
 
-    def blow_on_barrier_tank(self, *ward_rolls: int) -> None:
-        """The boss's big blow lands on the barrier tank. The tank's defense roll is a plain
-        failure; the ward then rolls ``ward_rolls``, one success level for each blow."""
+    def blow_on_barrier_tank(self, *defence_rolls: int) -> None:
+        """The boss's big blow lands on the barrier tank, one blow for each success level in
+        ``defence_rolls``. The tank's defence roll lands at that level and sets what leaks past
+        her ward; her toughness roll after it is a plain Partial Success."""
         encounter = self.encounter()
         tank = self.tank("barrier")
         participant = CombatParticipant.objects.get(
             character_sheet=tank.sheet_data, encounter=encounter
         )
-        for ward_roll in ward_rolls:
-            rolls = iter([0, ward_roll])
+        for defence_roll in defence_rolls:
+            rolls = iter([defence_roll, 0])
 
-            def defence_then_ward(*_args: object, _rolls=rolls, **_kwargs: object):
+            def defence_then_toughness(*_args: object, _rolls=rolls, **_kwargs: object):
                 return make_check_result(next(_rolls))
 
             action = CombatOpponentAction.objects.create(
@@ -371,7 +372,7 @@ class BossFightBugRegressions(BossFightScenarioCase):
                 self.boss(),
                 action,
                 None,
-                defence_then_ward,
+                defence_then_toughness,
             )
 
     def barrier_anima(self) -> int:
@@ -379,44 +380,48 @@ class BossFightBugRegressions(BossFightScenarioCase):
 
     @tag("regression")
     def test_regression_barrier_pays_only_when_it_absorbs(self) -> None:
-        """Regression for #5424. A barrier rolls first and pays anima only for a blow it takes.
+        """Regression for #5424. A barrier pays anima only for a blow it takes.
 
-        The barrier tank's ward costs 1 anima a blow. A blow whose ward roll fails is taken
-        by no one: the ward absorbs none of it and the tank pays nothing. A blow whose ward
-        roll is clean is absorbed up to the field's buffer and costs the 1.
+        The barrier tank's ward costs 1 anima a blow. A blow her defence roll deflects with a
+        critical is taken by no one: the ward absorbs none of it and the tank pays nothing. A
+        blow whose roll is a Partial Success reaches the ward, which takes the buffer's 10 less
+        the 30 percent that leaks past it (3), so 7, and costs the 1.
         """
         self.open_fight()
         ward = self.ward_the_barrier_tank()
         anima = self.barrier_anima()
 
-        self.blow_on_barrier_tank(0)
+        self.blow_on_barrier_tank(2)
 
         self.assertEqual(self.barrier_anima(), anima, "A barrier that absorbed nothing was paid.")
         self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, WARD_BUFFER)
 
-        self.blow_on_barrier_tank(2)
+        self.blow_on_barrier_tank(0)
 
-        # The 40-point blow is taken up to the buffer's 10, which spends the field.
+        # The blow is bigger than the buffer, so the ward would take its 10; 3 of that leaks
+        # and it wears 7.
         self.assertEqual(self.barrier_anima(), anima - 1)
-        self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
+        self.assertEqual(
+            ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, WARD_BUFFER - 7
+        )
 
     @tag("regression")
     def test_regression_once_only_barrier_is_spent_by_absorbing(self) -> None:
         """Regression for #5424. A once-only barrier ends when it takes a blow, not when it
         is rolled against and takes nothing.
 
-        A blow whose ward roll fails leaves the barrier standing with its whole buffer. The
-        next blow, with a clean ward roll, is absorbed and ends it.
+        A blow her defence roll deflects with a critical leaves the barrier standing with its
+        whole buffer. The next blow, at Partial Success, is absorbed and ends it.
         """
         self.open_fight()
         ward = self.ward_the_barrier_tank(once_only=True)
 
-        self.blow_on_barrier_tank(0)
+        self.blow_on_barrier_tank(2)
 
         self.assertTrue(ConditionInstance.objects.filter(pk=ward.pk).exists())
         self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, WARD_BUFFER)
 
-        self.blow_on_barrier_tank(2)
+        self.blow_on_barrier_tank(0)
 
         self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
 
@@ -533,13 +538,14 @@ class BossFightBugRegressions(BossFightScenarioCase):
         cast_check = resolve_cast_check(guardian, technique)
         with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")) as rolled:
             resolve_round(self.encounter())
-        # The blow's defense roll fails, the blow reaches the ward, and her answer to it is the
-        # very next roll. Her own turn's cast is rolled apart from it.
+        # The blow's defense roll fails and the blow reaches the ward, who rolls her toughness
+        # against it; her guardian's answer is the first cast roll after that. Her own turn's
+        # cast is rolled apart from it.
         rolls = rolled.calls
         defense = next(i for i, c in enumerate(rolls) if c.check_type.name == "Boss Attack Defense")
-        call = rolls[defense + 1]
-        self.assertEqual(call.check_type, cast_check.check_type, "The guardian did not answer.")
-        return call
+        answers = [c for c in rolls[defense + 1 :] if c.check_type == cast_check.check_type]
+        self.assertTrue(answers, "The guardian did not answer.")
+        return answers[0]
 
     @tag("regression")
     @override_settings(SEED_SAMPLE_CONTENT=True)
