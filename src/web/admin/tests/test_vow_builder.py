@@ -649,16 +649,17 @@ class VowPowerPreviewTests(VowPageCase):
         effect = VowAddedEffectFactory(
             covenant_role=self.role, function=TechniqueFunction.PERCEPTION, unlock_thread_level=100
         )
-        VowAddedEffectDamageProfileFactory(effect=effect, base_damage=6)
-        best = max(_de_lines(self._get(), "Scry Lash").values())
+        VowAddedEffectDamageProfileFactory(effect=effect)
+        # Scry Lash's best line is its own row plus the vow's Large row; the sight's six
+        # Large rows rank above it.
         sight = TechniqueFactory(name="Untagged Sight", level=3, damage_profile=False)
-        TechniqueDamageProfileFactory(
-            technique=sight,
-            base_damage=best + 50,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
+        for _ in range(6):
+            TechniqueDamageProfileFactory(
+                technique=sight,
+                damage_type=DamageTypeFactory(),
+                minimum_success_level=1,
+                damage_size=ModifierSize.LARGE,
+            )
         TechniqueAppliedConditionFactory(
             technique=sight,
             condition=ConditionTemplateFactory(sight_reads_aura=True),
