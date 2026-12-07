@@ -121,8 +121,11 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
   telnet line, "Round 1 injuries (round 1, size 21, can still heal 14)" or "... heals next round)".
 - `shares_scene_or_fight(requester, patient_sheet_id)`: who may read a patient's wounds (the patient, an
   active participant of the same unfinished fight, a character with the patient in a room with an active
-  scene). The same rule gates `GET /api/vitals/wounds/?character_sheet=<id>` (`WoundViewSet`) and telnet
+  scene). The same rule gates `GET /api/vitals/wounds/?participant=<combat participant id>` (`WoundViewSet`) and telnet
   `wounds <name>` (`commands/conditions.py`).
+  The endpoint names the patient by combat participant because the fight payload gives every other
+  participant a null `character_sheet_id`; the permission resolves the sheet, and an unknown participant
+  answers 403 like an outsider.
 - **Telnet and web**: `wounds <name>` lists the wounds; `cast <technique> at <name> wound=<n>` names one
   by its number, in a fight declaration (`focused_wound_id` on the cast, validated by
   `_validate_focused_wound`) and in a scene cast (`CastTechniqueAction` `focused_wound_id` into

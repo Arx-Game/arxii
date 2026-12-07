@@ -11512,7 +11512,7 @@ combat, poison, spells, exhaustion, and any damage source.
   with the most left, ties to the newest, else none); `wound_label` ("Major wound" / "Round N
   injuries", never a condition name) and `wound_summary` (the telnet line);
   `shares_scene_or_fight(requester, patient_sheet_id)` is who may read a patient's wounds.
-  Surfaces: `GET /api/vitals/wounds/?character_sheet=<id>` (`WoundViewSet`; id, kind,
+  Surfaces: `GET /api/vitals/wounds/?participant=<combat participant id>` (`WoundViewSet`; id, kind,
   created_round, damage_taken, healable_left, heals_next_round), the web wound picker under a
   heal's ally target (`frontend/src/vitals/`) and the treat panel's one row per wound, and
   telnet `wounds <name>` (`CmdWounds`, numbered as the endpoint lists) with `cast <technique>

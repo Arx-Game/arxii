@@ -4,8 +4,8 @@ import { useWounds } from './woundQueries';
 const NO_WOUNDS: readonly WoundSummary[] = [];
 
 interface Args {
-  /** The patient's character sheet id, or null with no patient (nothing is read). */
-  patientSheetId: number | null;
+  /** The patient's combat participant id, or null with no patient (nothing is read). */
+  patientParticipantId: number | null;
   /** The healer's own character id. */
   viewerCharacterId: number;
   /** The fight's round, so each round reads the wounds again. */
@@ -18,13 +18,13 @@ interface Args {
 
 /** The patient's wounds and the one shown as picked (#5436). */
 export function useWoundChoice({
-  patientSheetId,
+  patientParticipantId,
   viewerCharacterId,
   round,
   picked,
   declared,
 }: Args) {
-  const { data } = useWounds(patientSheetId, viewerCharacterId, round);
+  const { data } = useWounds(patientParticipantId, viewerCharacterId, round);
   const wounds = data?.results ?? NO_WOUNDS;
   return { wounds, selectedId: selectedWoundId(wounds, picked, declared) };
 }

@@ -6,10 +6,16 @@ from world.vitals.models import Wound
 
 
 class WoundFilter(django_filters.FilterSet):
-    """The wounds of one character: the patient's sheet id is required."""
+    """The wounds of one character, named by the combat participant that character is.
 
-    character_sheet = django_filters.NumberFilter(field_name="character_sheet_id", required=True)
+    The participant id is required. The fight payload gives every other participant a null
+    sheet id, so a healer names the patient by the participant row she can see (#5436).
+    """
+
+    participant = django_filters.NumberFilter(
+        field_name="character_sheet__combat_participations", required=True
+    )
 
     class Meta:
         model = Wound
-        fields = ["character_sheet"]
+        fields = ["participant"]

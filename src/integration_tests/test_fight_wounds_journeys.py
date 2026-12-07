@@ -302,7 +302,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         requester = self.healer(requester_pk)
         return self.api(self.account_of(requester)).get(
             reverse("vitals:wound-list"),
-            {"character_sheet": self.garrick_pk},
+            {"participant": self.garrick_participant_pk},
             headers={"X-Character-ID": str(requester.pk)},
         )
 
@@ -677,10 +677,18 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         no_patient = client.get(
             reverse("vitals:wound-list"), headers={"X-Character-ID": str(cade.pk)}
         )
-        no_header = client.get(reverse("vitals:wound-list"), {"character_sheet": self.garrick_pk})
+        no_header = client.get(
+            reverse("vitals:wound-list"), {"participant": self.garrick_participant_pk}
+        )
+        no_such_participant = client.get(
+            reverse("vitals:wound-list"),
+            {"participant": self.garrick_participant_pk + 1000},
+            headers={"X-Character-ID": str(cade.pk)},
+        )
 
         self.assertEqual(no_patient.status_code, 400)
         self.assertEqual(no_header.status_code, 403)
+        self.assertEqual(no_such_participant.status_code, 403)
 
     # -- the telnet verbs ------------------------------------------------------------
 

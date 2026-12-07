@@ -2448,7 +2448,7 @@ export function YourTurn({
       ? (ownRoundAction.focused_wound ?? null)
       : null;
   const woundChoice = useWoundChoice({
-    patientSheetId: woundPatient?.character_sheet_id ?? null,
+    patientParticipantId: woundPatient?.id ?? null,
     viewerCharacterId: characterId,
     round: encounter?.round_number ?? null,
     picked: focusedContext.woundId ?? null,

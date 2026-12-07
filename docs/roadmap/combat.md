@@ -641,7 +641,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   of the current round heals next round. A cast with no wound named mends the open wound with
   the most left. The web fight screen lists the ally's wounds under the heal's target and sends
   `focused_wound_id`; the scene treat panel lists one row per wound and sends `target_wound_id`;
-  `GET /api/vitals/wounds/?character_sheet=<id>` reads the list; telnet has `wounds <name>`
+  `GET /api/vitals/wounds/?participant=<combat participant id>` reads the list; telnet has `wounds <name>`
   and `cast <technique> at <name> wound=<n>`, in a fight and in a scene cast. Journeys:
   `test_fight_wounds_journeys.py`. Still later work: natural healing of a wound outside a fight
   and a healer making it faster ("about a week might be right for most with help"), and a

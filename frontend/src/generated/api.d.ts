@@ -28158,7 +28158,8 @@ export interface paths {
     /**
      * @description The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
      *
-     *     ``?character_sheet=<id>`` is required. Lists each wound still open (health left to heal)
+     *     ``?participant=<combat participant id>`` is required (the patient's sheet is resolved
+     *     server-side; a participant that does not exist or shares no fight or scene answers 403). Lists each wound still open (health left to heal)
      *     and each minor wound still filling in its own round, major wounds first. A wound shows its
      *     kind, round, size and how much can still be healed, never what condition it carries.
      *     Open to the patient, a character in the same unfinished fight, and a character with the
@@ -97465,11 +97466,11 @@ export interface operations {
   vitals_wounds_list: {
     parameters: {
       query: {
-        character_sheet: number;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
+        participant: number;
       };
       header?: never;
       path?: never;

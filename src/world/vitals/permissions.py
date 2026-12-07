@@ -15,13 +15,17 @@ if TYPE_CHECKING:
 
 
 class SharesSceneOrFightWithPatient(CharacterContextMixin, BasePermission):
-    """The requesting character may read the wounds of the ``character_sheet`` the query names.
+    """The requesting character may read the wounds of the ``participant`` the query names.
 
     The requester is the character the ``X-Character-ID`` header names (one the account plays).
     A wound listing is open to the people at the table: the patient, a character in the same
     unfinished fight, and a character in a room with an active scene the patient is in
-    (#5436). A request that names no patient passes here and is refused by the filter, which
-    requires one, before any wound is read.
+    (#5436). The query names the patient by combat participant, because the fight payload
+    hides every other participant's sheet id; the sheet is resolved here. A participant that
+    does not exist is refused like one the requester shares nothing with (403), so the answer
+    never tells whether a participant is real. A request that names no patient, or a malformed
+    one, passes here and is refused by the filter, which requires a number, before any wound
+    is read.
     """
 
     message = "You are not in a scene or fight with that character."
@@ -32,11 +36,20 @@ class SharesSceneOrFightWithPatient(CharacterContextMixin, BasePermission):
         character = self._get_character(request)
         if character is None:
             return False
-        raw = request.query_params.get("character_sheet")  # noqa: USE_FILTERSET - the patient id
+        raw = request.query_params.get("participant")  # noqa: USE_FILTERSET - the patient id
         if raw is None:
             return True
         try:
-            patient_sheet_id = int(raw)
+            participant_id = int(raw)
         except ValueError:
             return True
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        patient_sheet_id = (
+            CombatParticipant.objects.filter(pk=participant_id)
+            .values_list("character_sheet_id", flat=True)
+            .first()
+        )
+        if patient_sheet_id is None:
+            return False
         return shares_scene_or_fight(character, patient_sheet_id)

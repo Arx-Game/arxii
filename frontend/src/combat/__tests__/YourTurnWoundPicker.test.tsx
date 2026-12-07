@@ -71,7 +71,6 @@ type CardProps = {
 
 const MEND_TECHNIQUE_ID = 50;
 const ALLY_PARTICIPANT_ID = 7;
-const ALLY_SHEET_ID = 107;
 
 // The focused card picks the mending technique and the ally; the real YourTurn supplies the
 // picker through `targetExtra`.
@@ -149,7 +148,8 @@ function setupMocks() {
   } as never);
 }
 
-function participant(id: number, name: string, sheetId: number): Participant {
+// Another participant's sheet id is null in the real payload; only the viewer's own is filled.
+function participant(id: number, name: string, sheetId: number | null): Participant {
   return {
     id,
     character_sheet_id: sheetId,
@@ -239,7 +239,7 @@ function renderYourTurn() {
     round_number: 3,
     is_participant: true,
     is_gm: false,
-    participants: [participant(5, 'Cade', 100), participant(7, 'Garrick', ALLY_SHEET_ID)],
+    participants: [participant(5, 'Cade', 100), participant(7, 'Garrick', null)],
     opponents: [],
     current_round_actions: [],
     clashes: [],
@@ -293,7 +293,7 @@ describe('YourTurn wound picker (#5436)', () => {
     expect(screen.getByTestId('wound-row-4')).toHaveTextContent('Heals next round');
     expect(screen.getByTestId('wound-row-4')).toBeDisabled();
     expect(apiFetch).toHaveBeenCalledWith(
-      `/api/vitals/wounds/?character_sheet=${ALLY_SHEET_ID}`,
+      `/api/vitals/wounds/?participant=${ALLY_PARTICIPANT_ID}`,
       expect.objectContaining({ headers: { 'X-Character-ID': '10' } })
     );
   });
