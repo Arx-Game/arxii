@@ -228,7 +228,7 @@ class SmearAction(Action):
         return _ActionResult(
             success=True,
             message=(
-                f"PLACEHOLDER You seed a poisonous little rumor about {target_persona}. "
+                f"PLACEHOLDER You seed a poisonous little rumor about {target_persona.name}. "
                 "It's making the rounds."
             ),
             data={"secret_id": result.surfaced_secret_id},

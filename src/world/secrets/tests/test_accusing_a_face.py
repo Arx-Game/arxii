@@ -158,6 +158,8 @@ class AccusingTheGreyFoxTests(APITestCase):
         record_persona_discovery(self.fox, self.alice_face, self.bob_sheet)
         linked = coerce.run(self.bob, target_persona_id=self.fox.pk, role_context="informant")
         self.assertTrue(linked.success, linked.message)
+        # The line names the face, never its type ("Grey Fox (Temporary)").
+        self.assertEqual(linked.message, "You now hold Grey Fox as a coerced informant.")
 
     def _frame(self, persona):
         return get_action("start_frame_job").run(
@@ -178,6 +180,7 @@ class AccusingTheGreyFoxTests(APITestCase):
 
         framed = self._frame(self.alice_face)
         self.assertTrue(framed.success, framed.message)
+        self.assertIn(f"work on {self.alice_face.name}'s ruin.", framed.message)
         details = FrameJobDetails.objects.get(project_id=framed.data["project_id"])
         self.assertEqual(details.subject_persona, self.alice_face)
 

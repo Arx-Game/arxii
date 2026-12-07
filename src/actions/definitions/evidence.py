@@ -193,7 +193,7 @@ class StartFrameJobAction(Action):
             success=True,
             message=(
                 f"PLACEHOLDER You spread the evidence across the workbench and set to work "
-                f"on {target_persona}'s ruin. Advance it with |wproject/check {project.pk}|n."
+                f"on {target_persona.name}'s ruin. Advance it with |wproject/check {project.pk}|n."
             ),
             data={"project_id": project.pk},
         )

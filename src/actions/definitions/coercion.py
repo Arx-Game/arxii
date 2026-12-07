@@ -98,7 +98,7 @@ class CoerceAssetAction(Action):
         kind = asset.get_role_context_display().lower()
         return _ActionResult(
             success=True,
-            message=f"You now hold {target_persona} as a coerced {kind}.",
+            message=f"You now hold {target_persona.name} as a coerced {kind}.",
         )
 
 
