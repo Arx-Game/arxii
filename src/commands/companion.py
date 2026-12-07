@@ -415,16 +415,22 @@ class CmdCompanion(DispatchCommand):
 
     def _resolve_order_ally(self, name: str) -> int:
         """Resolve an ally name/pk to a CombatParticipant or BattleParticipant pk."""
+        from world.combat.constants import ParticipantStatus  # noqa: PLC0415
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         if name.isdigit():
             return int(name)
-        # Try CombatParticipant by character name
+        # Try CombatParticipant by character name, in the caller's own encounter
         from world.scenes.name_search import rows_named  # noqa: PLC0415
 
+        own_encounters = CombatParticipant.objects.filter(
+            character_sheet=self.caller.sheet_data, status=ParticipantStatus.ACTIVE
+        ).values("encounter")
         found = rows_named(
             self.caller,
-            CombatParticipant.objects.select_related("character_sheet__character"),
+            CombatParticipant.objects.filter(
+                encounter__in=own_encounters, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
             name,
             character=lambda row: row.character_sheet.character,
         )
