@@ -25,7 +25,8 @@ round; MELEE reaches the same or an adjacent position, MISSILE anywhere in the r
 stops every strike between the air and the roofed position; a screen lets a missile in only
 from the same or an adjacent position; the bite does 10; a fall's impact is the Plummeting
 condition's severity (it starts at 1 and gains 1 per level, one level from the air) times
-``FALL_IMPACT_PER_LEVEL``; the copy strings "{name} meets {mover} with a waiting strike.",
+``FALL_IMPACT_PER_LEVEL`` less what the faller's toughness takes off; the copy strings
+"{name} meets {mover} with a waiting strike.",
 "{name} waited for an opening that never came.", "{name} is stopped before striking.",
 "{name} moves to {position}." and "{name} slams into the ground.".
 """
@@ -109,8 +110,14 @@ NEVER_CAME = "{name} waited for an opening that never came."
 STOPPED = "{name} is stopped before striking."
 MOVES_TO = "{name} moves to {position}."
 SLAMS = "{name} slams into the ground."
-# Plummeting starts at severity 1 and gains 1 for the one level down from the air.
+# Plummeting starts at severity 1 and gains 1 for the one level down from the air, so the impact
+# is 2 x FALL_IMPACT_PER_LEVEL (10), a flat amount that meets the faller's toughness like any
+# blow (#5424). It reads as a level 1 blow (below the middle of level 1's range, 10 to 15). Hobb's
+# toughness is level 0, a gap of 1 and 25 percent off: 7.5, rounded up to 8. The hawk's is its
+# own level 1, a gap of 0 and 40 percent off: 6.
 FALL_FROM_THE_AIR = 2 * settings.FALL_IMPACT_PER_LEVEL
+FALL_ON_HOBB = 8
+FALL_ON_THE_HAWK = 6
 
 
 def _full_strength(*args: object, **kwargs: object) -> MagicMock:
@@ -670,7 +677,7 @@ class KnockedOutOfTheAir(_TheSteading):
         # Uncaught, he hit the ground at the end of the round: the bite, then the fall.
         self.assertEqual(position_of(hobb), self.barn)
         self.assertFalse(is_aerial(hobb))
-        self.assertEqual(self.health(hobb), FULL_HEALTH - BITE - FALL_FROM_THE_AIR)
+        self.assertEqual(self.health(hobb), FULL_HEALTH - BITE - FALL_ON_HOBB)
         self.assertTold(hobb, SLAMS.format(name="Hobb"))
 
     def test_a_clash_hobbs_technique_opened_drops_a_flying_hawk_at_once(self) -> None:
@@ -691,7 +698,7 @@ class KnockedOutOfTheAir(_TheSteading):
 
         self.assertEqual(self.where(hawk), self.yard)
         self.assertFalse(is_aerial(hawk.objectdb))
-        self.assertEqual(self.opponent_health(hawk), before - FALL_FROM_THE_AIR)
+        self.assertEqual(self.opponent_health(hawk), before - FALL_ON_THE_HAWK)
         self.assertFalse(
             ChallengeInstance.objects.filter(
                 template__name=CATCH_THE_FALLER_NAME, target_object=hawk.objectdb
