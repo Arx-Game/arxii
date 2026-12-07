@@ -2,7 +2,7 @@
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.ceremonies.constants import (
@@ -28,6 +28,8 @@ from world.ceremonies.services import (
     respond_to_wedding_consent_offer,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.factories import WorshippedBeingFactory
@@ -385,6 +387,24 @@ class CoronationFinishTests(TestCase):
         )
         self.assertEqual(ceremony2.title_id, imperial_title.pk)
 
+    @tag("regression")
+    def test_a_masked_officiant_earns_the_deed_as_the_mask(self) -> None:
+        """Regression for #5403. The rite is the deed of the face that led it."""
+        ceremony, _honoree_sheet, _title = self._open_coronation()
+        mask = PersonaFactory(
+            character_sheet=ceremony.officiant.character_sheet,
+            persona_type=PersonaType.TEMPORARY,
+        )
+        ceremony.officiant = mask
+        ceremony.save(update_fields=["officiant"])
+
+        finish_ceremony(ceremony=ceremony)
+
+        from world.societies.models import LegendEntry
+
+        deed = LegendEntry.objects.get(title__startswith="Officiated")
+        self.assertEqual(deed.persona_id, mask.pk)
+
 
 class WeddingConsentTests(TestCase):
     """Consent lives at the WEDDING ceremony, not at propose_betrothal (#2358)."""
@@ -471,7 +491,6 @@ class WeddingConsentTests(TestCase):
     def test_full_flow_solemnizes_only_after_both_consent(self) -> None:
         from world.roster.factories import FamilyFactory, KinspersonFactory
         from world.roster.models import Union, UnionKind
-        from world.scenes.factories import PersonaFactory
         from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
         from world.societies.houses.pact_services import propose_betrothal
 

@@ -196,11 +196,9 @@ def save_run_tale(instance: MissionInstance, character: ObjectDB, text: str) -> 
     Deliberately no content gate (permissive-by-default IS the policy;
     ``save_deed_story`` has none either — the reviewer-confirmed precedent).
 
-    On a legend-minting run, seeds ``LegendDeedStory`` rows for unstoried
-    ``LegendEntry`` rows linked to the run's deeds whose persona matches
-    the tale author's PRIMARY persona — or ``instance.accepted_as_persona``
-    when the author is the contract holder (matching the emission-time
-    persona rules). Seed, never overwrite.
+    On a legend-minting run, seeds ``LegendDeedStory`` rows for the unstoried
+    ``LegendEntry`` rows linked to the run's deeds that any of the tale author's
+    faces earned, each told by the face that earned it. Seed, never overwrite.
     """
     from world.missions.constants import TALE_MAX_LENGTH  # noqa: PLC0415
     from world.missions.models import MissionRunTale  # noqa: PLC0415
@@ -232,11 +230,9 @@ def _seed_legend_stories(
     """Seed ``LegendDeedStory`` rows for unstoried entries on this run's deeds.
 
     For every ``LegendEntry`` linked to the run's ``MissionDeedRecord`` rows
-    that has no existing story by the tale author's persona — where the
-    persona is the tale author's PRIMARY persona, or
-    ``instance.accepted_as_persona`` when the author is the contract holder
-    (matching the emission-time persona rules) — create a
-    ``LegendDeedStory`` with the tale text. Seed, never overwrite.
+    that one of the author's faces earned and that has no story by that face,
+    create a ``LegendDeedStory`` under that face with the tale text. Seed, never
+    overwrite.
     """
     from world.societies.models import LegendDeedStory, LegendEntry  # noqa: PLC0415
     from world.societies.spread_services import save_deed_story  # noqa: PLC0415
@@ -244,30 +240,24 @@ def _seed_legend_stories(
     sheet = participant.character
     if sheet is None:
         return
-    if participant.is_contract_holder and instance.accepted_as_persona_id is not None:
-        author_persona = instance.accepted_as_persona
-    else:
-        author_persona = sheet.primary_persona
-    if author_persona is None:
-        return
-
     entry_ids = set(instance.deeds.values_list("legend_entries", flat=True).distinct())
     if not entry_ids:
         return
-    entries = list(LegendEntry.objects.filter(pk__in=entry_ids))
-    matching_entries = [e for e in entries if e.persona_id == author_persona.pk]
+    entries = list(LegendEntry.objects.filter(pk__in=entry_ids).select_related("persona"))
+    # Each deed is told by the face that did it (#5403).
+    matching_entries = [e for e in entries if e.persona.character_sheet_id == sheet.pk]
     if not matching_entries:
         return
 
-    storied_ids = set(
-        LegendDeedStory.objects.filter(
-            deed__in=matching_entries, author=author_persona
-        ).values_list("deed_id", flat=True)
+    storied = set(
+        LegendDeedStory.objects.filter(deed__in=matching_entries).values_list(
+            "deed_id", "author_id"
+        )
     )
 
     for entry in matching_entries:
-        if entry.pk not in storied_ids:
-            save_deed_story(author_persona=author_persona, deed=entry, text=text)
+        if (entry.pk, entry.persona_id) not in storied:
+            save_deed_story(author_persona=entry.persona, deed=entry, text=text)
 
 
 def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:

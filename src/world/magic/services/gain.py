@@ -1507,7 +1507,7 @@ def create_dramatic_moment_tag(  # noqa: PLR0913 - cohesive params describing on
         if paid is not None and resonance is not None and not by_system:
             _tell_tagged_player(character_sheet, moment_type, paid, tagged_by, scene)
 
-    _fire_moment_renown(character_sheet, moment_type, scene, archetypes)
+    _fire_moment_renown(character_sheet, moment_type, scene, archetypes, interaction)
 
     if interaction is not None:
         notify_interaction_changed(interaction)
@@ -1519,12 +1519,19 @@ def _fire_moment_renown(
     moment_type: DramaticMomentType,
     scene: Scene | None,
     archetypes: Sequence[PhilosophicalArchetype],
+    interaction: Interaction | None,
 ) -> None:
-    """Fire the moment's renown award for the character's primary persona, if she has one."""
-    try:
-        persona = character_sheet.primary_persona
-    except Persona.DoesNotExist:
-        return
+    """Fire the moment's renown award for the face that did it (#5403).
+
+    The tagged pose's author when it is theirs, else the face worn now.
+    """
+    if interaction is not None and interaction.persona.character_sheet_id == character_sheet.pk:
+        persona = interaction.persona
+    else:
+        try:
+            persona = active_persona_for_sheet(character_sheet)
+        except Persona.DoesNotExist:
+            return
 
     from world.societies.renown import fire_renown_award  # noqa: PLC0415
 

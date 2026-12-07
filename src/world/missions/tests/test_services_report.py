@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -23,6 +23,9 @@ from world.missions.services.report import (
     report_to_role_for,
 )
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.services import set_active_persona
 
 _DELIVER = "world.missions.services.rewards.deliver_mission_money"
 
@@ -211,6 +214,25 @@ class ReportMissionTests(TestCase):
         mock_bonus.assert_not_called()
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.status, MissionStatus.COMPLETE)
+
+    @tag("regression")
+    @patch(_DELIVER)
+    def test_a_masked_report_moves_the_masks_fame(self, mock_deliver) -> None:  # noqa: ARG002
+        """Regression for #5403. The face that reports is the face the renown lands on."""
+        sheet = self.reporter.sheet_data
+        own = sheet.primary_persona
+        mask = PersonaFactory(
+            character_sheet=sheet, persona_type=PersonaType.TEMPORARY, fame_points=500
+        )
+        set_active_persona(sheet, mask)
+        self._place_clerk()
+
+        report_mission(instance=self.instance, style="humble", reporter=self.reporter)
+
+        mask.refresh_from_db()
+        own.refresh_from_db()
+        self.assertLess(mask.fame_points, 500)
+        self.assertEqual(own.fame_points, 0)
 
 
 class CmdMissionReportSurfaceTests(TestCase):

@@ -257,7 +257,7 @@ def _deliver_bonus_money(reporter: ObjectDB, amount: int) -> None:
 def _apply_fame_prestige(reporter: ObjectDB, delta: int) -> None:
     if delta == 0:
         return
-    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.renown import (  # noqa: PLC0415
         award_deed_prestige,
         fame_gain_for,
@@ -267,9 +267,8 @@ def _apply_fame_prestige(reporter: ObjectDB, delta: int) -> None:
     sheet = reporter.character_sheet
     if sheet is None:
         return
-    persona = sheet.personas.filter(persona_type=PersonaType.PRIMARY).first()
-    if persona is None:
-        return
+    # The renown lands on the face that reports it (#5403).
+    persona = active_persona_for_sheet(sheet)
     # #5381: a gain takes the character's fame lever; a humble report's loss does not.
     set_persona_fame(persona, persona.fame_points + fame_gain_for(persona, delta))
     award_deed_prestige(persona, delta)

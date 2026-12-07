@@ -630,7 +630,8 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
     the authored tier title and the generic composed fallback by
     ``_crossing_deed_title``.
 
-    No-ops when the crosser has no primary persona.
+    The deed belongs to the face worn at the crossing (#5403): its record, title and
+    description are that persona's. No-ops when the crosser has no persona.
 
     **A crossing is always a legendary reward** (Tehom, 2026-08-29): it is
     impossible to have an Audere Majora without great personal risk, and it is
@@ -651,6 +652,7 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
     test asserting the seeded default. That state is now unreachable.
     """
     from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.constants import DeedKnowledgeSource  # noqa: PLC0415
     from world.societies.knowledge_services import (  # noqa: PLC0415
         grant_deed_knowledge,
@@ -661,7 +663,7 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
 
     sheet = crossing.character_sheet
     try:
-        persona = sheet.primary_persona
+        persona = active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return
 

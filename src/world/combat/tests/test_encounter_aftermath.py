@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status as http_status
 from rest_framework.test import APIClient
 
@@ -21,6 +21,7 @@ from world.achievements.factories import (
 )
 from world.achievements.models import CharacterAchievement, Discovery, StatDefinition
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.consequence_resolution import apply_resolution
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import make_check_result
@@ -59,9 +60,10 @@ from world.magic.factories import (
 )
 from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import RosterTenureFactory, grant_test_tenure
-from world.scenes.constants import InteractionMode, InteractionVisibility, RoundStatus
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.constants import InteractionMode, InteractionVisibility, PersonaType, RoundStatus
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction
+from world.scenes.services import set_active_persona
 from world.stories.constants import BeatPredicateType, BeatVisibility
 from world.stories.factories import BeatCompletionFactory, BeatFactory
 from world.traits.factories import CheckOutcomeFactory
@@ -473,6 +475,29 @@ class CompleteEncounterTests(_CompletionSeamTestBase):
             complete_encounter(encounter, outcome=EncounterOutcome.VICTORY)
 
         mock_emit.assert_not_called()
+
+    @tag("regression")
+    def test_aftermath_credits_the_face_the_fighter_wears(self) -> None:
+        """Regression for #5403. A deed out of the aftermath belongs to the mask."""
+        encounter = self._make_encounter()
+        participant = self._add_pc(encounter)
+        mask = PersonaFactory(
+            character_sheet=participant.character_sheet, persona_type=PersonaType.TEMPORARY
+        )
+        set_active_persona(participant.character_sheet, mask)
+        self._seed_rule_with_pool(EncounterOutcome.VICTORY, encounter.risk_level)
+
+        with patch(
+            "world.checks.consequence_resolution.apply_resolution", wraps=apply_resolution
+        ) as applied:
+            complete_encounter(encounter, outcome=EncounterOutcome.VICTORY)
+
+        credited = [
+            call.args[1].participants
+            for call in applied.call_args_list
+            if call.args[1].participants
+        ]
+        self.assertEqual(credited, [[mask]])
 
 
 class CompletionCounterGroupAchievementTests(_CompletionSeamTestBase):

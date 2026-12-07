@@ -211,11 +211,18 @@ instrument), so `settled_by_token` uses the string ref
 `"currency.FavorTokenDetails"` and `obligation_services.py` deferred-imports
 `world.currency.services` at call time rather than at module load.
 
+**A deed belongs to the face that did it (#5403).** Crossing, combat aftermath, dramatic
+moment, mission and ceremony-officiant deeds, and the fame from a mission report, go to the
+worn face (a mission accepted under a persona keeps that persona; a tale is told by the face
+that earned each deed). The honor rite, achievement titles and prestige, and an honoree a
+ceremony names by sheet stay on the primary persona.
+
 **Audere Majora crossing → deed.** When a character completes an Audere Majora
 threshold crossing (`world/magic/audere_majora.py`), `_mint_crossing_deed` calls
 `fire_renown_award` using the threshold's authored `RenownAwardConfig` fields
 (magnitude/risk/reach/archetypes). This creates a `LegendEntry` attributed to the
-crosser's primary persona (and fires fame/prestige/society-reputation awards). The
+face worn at the crossing (and fires fame/prestige awards; society reputation only for
+a primary or established face). The
 resulting entry is linked back via `AudereMajoraCrossing.legend_entry` (OneToOneField,
 related_name `audere_majora_crossing`). Personas present in the scene are recorded as
 `WITNESSED` via `grant_deed_knowledge`. No `LegendEntry` is created when

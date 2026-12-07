@@ -4907,7 +4907,7 @@ narrows the field's own autocomplete the same way via the generic
 `formfield_for_foreignkey` narrowing without that remote app importing this one.
 
 **Deed minting.** `cross_threshold` calls `_mint_crossing_deed(crossing)` after writing
-the receipt. This resolves the character's primary persona, calls `fire_renown_award`
+the receipt. This resolves the face worn at the crossing (#5403), calls `fire_renown_award`
 (full renown event), records every persona present in the scene as `WITNESSED` via
 `grant_deed_knowledge` + `scene_witness_personas`, and stores the resulting
 `LegendEntry` on `crossing.legend_entry`. Deed title uses `threshold.deed_title` when

@@ -672,6 +672,7 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
             _mint_ceremony_deed(
                 officiant_sheet,
                 f"Officiated a {ceremony.ceremony_type.name.lower()} PLACEHOLDER",
+                persona=ceremony.officiant,
             )
     officiant_bump = _pay_officiant_favor(officiant_sheet, ceremony.being, rites_outcome)
     _pay_rite_award(ceremony, officiant_sheet, rites_outcome, rite_award, check_type)
@@ -1200,8 +1201,12 @@ def _mint_ceremony_deed(
     *,
     archetypes: "list[PhilosophicalArchetype] | None" = None,
     scene=None,
+    persona=None,
 ) -> None:
     """Mint a solo deed through the legend engine (renown flows from there).
+
+    ``persona`` is the face that did it (#5403): the officiant's own. An honoree is named
+    by sheet, so their deed goes to the primary persona.
 
     ``archetypes``/``scene`` (#2361) pass straight through to
     ``create_solo_deed`` — untouched (None) for every ceremony type except
@@ -1213,7 +1218,7 @@ def _mint_ceremony_deed(
     from world.societies.models import LegendSourceType  # noqa: PLC0415
     from world.societies.services import create_solo_deed  # noqa: PLC0415
 
-    persona = sheet.primary_persona
+    persona = persona or sheet.primary_persona
     if persona is None:
         return
     source_type, _ = LegendSourceType.objects.get_or_create(

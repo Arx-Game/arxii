@@ -7,7 +7,7 @@ Parallel to ``emit_terminal_rewards`` (flat-reward emission) — walks
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -24,6 +24,9 @@ from world.missions.factories import (
 )
 from world.missions.models import MissionRenownAward
 from world.missions.services.renown_emission import emit_terminal_renown_awards
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.services import set_active_persona
 from world.societies.constants import (
     MAGNITUDE_FAME_AWARDS,
     MAGNITUDE_PRESTIGE_AWARDS,
@@ -105,8 +108,6 @@ class EmitRenownAwardsContractHolderTests(TestCase):
 
     def test_accepted_as_persona_wins_over_primary(self) -> None:
         """When instance.accepted_as_persona is set, holder-only fires on it."""
-        from world.scenes.factories import PersonaFactory
-
         instance, route, deed, holder = _make_holder_setup()
         accepted = PersonaFactory(character_sheet=holder.character)
         instance.accepted_as_persona = accepted
@@ -119,6 +120,25 @@ class EmitRenownAwardsContractHolderTests(TestCase):
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].persona_id, accepted.pk)
+
+    @tag("regression")
+    def test_masked_participants_are_credited_as_the_mask(self) -> None:
+        """Regression for #5403. A mission deed done masked is the mask's."""
+        for holder_only in (True, False):
+            instance, route, deed, holder = _make_holder_setup(f"masked-{holder_only}")
+            mask = PersonaFactory(
+                character_sheet=holder.character, persona_type=PersonaType.TEMPORARY
+            )
+            set_active_persona(holder.character, mask)
+            MissionRenownAward.objects.create(
+                route=route,
+                magnitude=RenownMagnitude.MODERATE,
+                contract_holder_only=holder_only,
+            )
+
+            results = emit_terminal_renown_awards(instance, route, deed)
+
+            self.assertEqual([r.persona_id for r in results], [mask.pk], holder_only)
 
 
 class EmitRenownAwardsBroadcastTests(TestCase):

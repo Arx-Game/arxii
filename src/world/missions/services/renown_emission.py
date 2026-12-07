@@ -231,7 +231,7 @@ def _resolve_holder_persona(
     """Pick the persona to credit for a contract_holder_only award.
 
     Prefer ``MissionInstance.accepted_as_persona`` when set; fall back
-    to the contract-holding participant's character's PRIMARY persona.
+    to the face the contract-holding participant wears (#5403).
     Returns None when neither path resolves a persona.
     """
     if instance.accepted_as_persona_id is not None:
@@ -239,13 +239,15 @@ def _resolve_holder_persona(
     holder = next((p for p in participants if p.is_contract_holder), None)
     if holder is None:
         return None
-    return holder.character.primary_persona
+    return _resolve_participant_persona(holder)
 
 
 def _resolve_participant_persona(participant: object) -> Persona:
-    """Each broadcast recipient credits their PRIMARY persona.
+    """Each broadcast recipient is credited as the face they wear (#5403).
 
     Broadcast renown distribution doesn't carry per-participant persona
     choice the way ``accepted_as_persona`` does for the holder.
     """
-    return participant.character.primary_persona
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    return active_persona_for_sheet(participant.character)

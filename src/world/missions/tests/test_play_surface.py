@@ -50,6 +50,10 @@ from world.missions.services.play import (
 from world.missions.services.resolution import build_option_list
 from world.missions.services.run import staff_assign_mission
 from world.narrative.models import AmbientStirLine, NarrativeMessageDelivery
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.societies.factories import LegendEntryFactory
+from world.societies.models import LegendDeedStory
 
 
 def _room(name: str):
@@ -554,6 +558,24 @@ class TaleApiTests(TestCase):
         entry = next(e for e in results if e["instance_id"] == self.instance.pk)
         self.assertIsNone(entry["tale"])
         self.assertTrue(entry["can_tell_tale"])
+
+    @tag("regression")
+    def test_the_tale_of_a_masked_deed_is_told_by_the_mask(self) -> None:
+        """Regression for #5403. The story hangs on the deed under the face that did it."""
+        sheet = self.character.sheet_data
+        mask = PersonaFactory(character_sheet=sheet, persona_type=PersonaType.TEMPORARY)
+        entry = LegendEntryFactory(persona=mask)
+        self.instance.deeds.first().legend_entries.add(entry)
+
+        res = self.client.post(
+            f"/api/missions/journal/{self.instance.pk}/tale/",
+            {"text": "A glorious victory."},
+            format="json",
+        )
+
+        self.assertEqual(res.status_code, 200, res.content)
+        story = LegendDeedStory.objects.get(deed=entry)
+        self.assertEqual(story.author_id, mask.pk)
 
 
 class InstancedPlayTests(TestCase):

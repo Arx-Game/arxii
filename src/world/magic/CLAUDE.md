@@ -1915,8 +1915,8 @@ reached. On success, atomically:
 1. Creates a `DramaticMomentTag` row (with `interaction_timestamp` denormalized when a
    pose is provided).
 2. Calls `grant_resonance(..., source=GainSource.DRAMATIC_MOMENT, dramatic_moment=tag)`.
-3. Calls `fire_renown_award` for the character's primary persona (skipped silently if no
-   primary persona).
+3. Calls `fire_renown_award` for the face that did it: the tagged pose's author when it is
+   the character's, else the face worn now (#5403; skipped silently if no persona).
 
 Raises `EndorsementValidationError` (unclaimed resonance) or `DramaticMomentCapExceeded`
 (per-scene cap hit) — both carry `user_message` for safe 400 responses.
@@ -2278,7 +2278,7 @@ event:
   `legend_entry` OneToOneField → `societies.LegendEntry` with
   related_name `audere_majora_crossing`). The receipt is the single source of truth
   and points to the deed it minted; `legend_entry` is null when the threshold has
-  `risk == NONE` or when the crossing sheet has no primary persona. Survives
+  `risk == NONE` or when the crossing sheet has no persona. Survives
   character death.
 - Services: `check_audere_majora_eligibility` (8 gates),
   `eligible_paths_for_threshold` (current path's child paths at the target stage),
@@ -2289,7 +2289,7 @@ event:
   → Majora condition → **`_mint_crossing_deed`**), `end_audere_majora` (encounter
   cleanup calls it alongside `end_audere`).
 - `_mint_crossing_deed(crossing)` — called by `cross_threshold` after writing the
-  receipt. Resolves the sheet's primary persona, calls `fire_renown_award`
+  receipt. Resolves the face worn at the crossing (#5403), calls `fire_renown_award`
   (full renown event — fame/prestige/legend/society-reputation), records every
   persona present in the scene as `WITNESSED` via `grant_deed_knowledge` +
   `scene_witness_personas` (#916), and links the minted `LegendEntry` back onto
