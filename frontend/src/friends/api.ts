@@ -5,7 +5,7 @@ import type { PaginatedFriendshipList } from './types';
 
 /** The requesting player's friendships (across all their characters). */
 export async function listFriends(): Promise<PaginatedFriendshipList> {
-  const res = await apiFetch('/api/scenes/friends/');
+  const res = await apiFetch('/api/friends/');
   if (!res.ok) {
     throw new Error('Failed to load friends');
   }
@@ -25,7 +25,7 @@ export interface AddFriendPayload {
 
 /** Add a friend — from one character or all of yours (#1727). */
 export async function addFriend(payload: AddFriendPayload): Promise<void> {
-  const res = await apiFetch('/api/scenes/friends/', {
+  const res = await apiFetch('/api/friends/', {
     method: 'POST',
     body: JSON.stringify({
       viewer: payload.viewer,
@@ -42,7 +42,7 @@ export async function addFriend(payload: AddFriendPayload): Promise<void> {
 
 /** Remove one friendship row (per-character). */
 export async function removeFriend(id: number): Promise<void> {
-  const res = await apiFetch(`/api/scenes/friends/${id}/`, { method: 'DELETE' });
+  const res = await apiFetch(`/api/friends/${id}/`, { method: 'DELETE' });
   if (!res.ok) {
     throw new Error('Failed to remove friend');
   }
