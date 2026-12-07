@@ -24,6 +24,7 @@ from decimal import Decimal
 import statistics
 from typing import TYPE_CHECKING
 
+from world.checks.exceptions import ModifierConfigError
 from world.magic.types.technique_power import (
     EvalContext,
     PayloadValuation,
@@ -35,14 +36,11 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionTemplate
     from world.traits.models import ResultChartOutcome
 
-#: The synthetic "reference attack" profile used by both the technique generic-modifier
-#: valuator and (#3390) the standalone condition/capability valuators to measure how much
-#: a roll_modifier shift moves a nominal attack's expected damage. A fixed synthetic
-#: profile (rather than any one payload's own numbers) avoids circularity — see
-#: :func:`reference_attack_de`.
-_MITIGATION_REFERENCE_BASE_DAMAGE = 5
-_MITIGATION_REFERENCE_MULTIPLIER = Decimal("1.00")
-_MITIGATION_REFERENCE_PER_EXTRA_SL = 2
+#: The lowest success level the synthetic "reference attack" lands at. The reference attack
+#: is used by both the technique generic-modifier valuator and (#3390) the standalone
+#: condition/capability valuators to measure how much a roll_modifier shift moves a nominal
+#: attack's expected damage; a fixed synthetic attack (rather than any one payload's own
+#: numbers) avoids circularity — see :func:`reference_attack_de`.
 _MITIGATION_REFERENCE_MIN_SL = 1
 
 
@@ -148,49 +146,94 @@ def _fold_botch_bands(
     ]
 
 
-def cached_damage_multiplier(success_level: int, cache: dict[int, Decimal]) -> Decimal:
-    """DB-backed ``get_damage_multiplier`` lookup, memoized per evaluation run (#3279).
+def cached_impact_share(success_level: int, cache: dict[object, Decimal]) -> Decimal:
+    """DB-backed ``impact_share`` lookup, memoized per evaluation run (#3279, #5424).
 
-    ``cache`` is owned by the caller (fresh per evaluator run, or per standalone
-    single-entity call) so a staff tuning edit to ``DamageSuccessLevelMultiplier``
-    is always picked up by the NEXT run — never stale across runs, only
-    de-duplicated within one.
+    The share of a level an impact roll of ``success_level`` adds, read from the staff-set
+    ``ImpactGradeShare`` table, the table a live hit reads. ``cache`` is owned by the caller
+    (fresh per evaluator run, or per standalone single-entity call) so a staff tuning edit is
+    always picked up by the NEXT run, never stale across runs, only de-duplicated within one.
     """
-    if success_level not in cache:
-        from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
+    key = ("impact", success_level)
+    if key not in cache:
+        from world.combat.services.damage_level import impact_share  # noqa: PLC0415
 
-        cache[success_level] = get_damage_multiplier(success_level)
-    return cache[success_level]
+        cache[key] = impact_share(success_level)
+    return cache[key]
+
+
+def cached_size_share(
+    size: int | None, *, technique_level: int, holder_level: int, cache: dict[object, Decimal]
+) -> Decimal:
+    """A damage row's ``size`` as a share of a level for the technique at ``technique_level``
+    and a caster at ``holder_level``, memoized in ``cache`` (#5424).
+
+    0 for a row with no size or while the check lane is not seeded (``try_level_share``). Read
+    once per distinct size and level pair per evaluation run, so pricing many rows costs no
+    query per row.
+    """
+    key = ("size", size, technique_level, holder_level)
+    if key not in cache:
+        from world.mechanics.level_terms import try_level_share  # noqa: PLC0415
+
+        cache[key] = try_level_share(
+            size, modifier_level=technique_level, holder_level=holder_level
+        ) or Decimal(0)
+    return cache[key]
+
+
+def expected_damage_at(level: Decimal) -> float:
+    """The middle of the damage range at a fractional damage ``level`` (#5424).
+
+    The evaluator prices a hit at the middle of its range, where a live hit lands anywhere
+    in it. 0.0 while the damage lanes are not seeded: the Required content panel flags the
+    empty lane, as it flagged the empty multiplier table before the level shape.
+    """
+    from world.checks.levels import damage_range  # noqa: PLC0415
+
+    try:
+        low, high = damage_range(level)
+    except ModifierConfigError:
+        return 0.0
+    return (low + high) / 2
+
+
+def expected_healing_at(level: Decimal) -> float:
+    """The middle of the healing range at a fractional healing ``level`` (#5424).
+
+    0.0 while the healing lanes are not seeded, as :func:`expected_damage_at` is.
+    """
+    from world.checks.levels import healing_range  # noqa: PLC0415
+
+    try:
+        low, high = healing_range(level)
+    except ModifierConfigError:
+        return 0.0
+    return (low + high) / 2
 
 
 def reference_attack_de(
     bands: list[MatchupBand],
     *,
-    effective_power: int,
-    multiplier_cache: dict[int, Decimal],
+    level: int,
+    share_cache: dict[object, Decimal],
 ) -> float:
-    """DE of the synthetic nominal reference-attack profile at *bands* (#3279, extracted #3390).
+    """DE of the synthetic nominal reference attack at *bands* (#3279, extracted #3390, #5424).
 
-    ``base_damage=5, multiplier=1, per_extra_sl=2, min_sl=1`` — the same
-    ``_scale_by_power_and_sl``-shaped formula the damage valuator uses, inlined
-    here (rather than a real ``TechniqueDamageProfile`` row) so a generic
-    roll_modifier shift's DE impact can be measured without depending on any one
-    payload's own (possibly non-attack) numbers. Shared by the technique
-    generic-modifier valuator and, as of #3390, the standalone condition and
-    capability generic-modifier/check-bridge valuators.
+    The reference attack is a hit by a character at ``level`` with no technique size, no
+    weapon and no boost: its damage level is her own level plus the share of a level each
+    band's impact grade adds (``ImpactGradeShare``), read in the damage range at that level.
+    It is a synthetic attack, not a real ``TechniqueDamageProfile`` row, so a generic
+    roll_modifier shift's DE impact can be measured without depending on any one payload's own
+    (possibly non-attack) numbers. Shared by the technique generic-modifier valuator and, as of
+    #3390, the standalone condition and capability generic-modifier/check-bridge valuators.
     """
     expected = 0.0
     for band in bands:
         if band.success_level < _MITIGATION_REFERENCE_MIN_SL:
             continue
-        budget = (
-            _MITIGATION_REFERENCE_BASE_DAMAGE
-            + int(_MITIGATION_REFERENCE_MULTIPLIER * effective_power)
-            + _MITIGATION_REFERENCE_PER_EXTRA_SL
-            * max(0, band.success_level - _MITIGATION_REFERENCE_MIN_SL)
-        )
-        multiplier = cached_damage_multiplier(band.success_level, multiplier_cache)
-        expected += band.probability * float(budget) * float(multiplier)
+        hit_level = Decimal(max(1, level)) + cached_impact_share(band.success_level, share_cache)
+        expected += band.probability * expected_damage_at(hit_level)
     return expected
 
 
@@ -416,7 +459,7 @@ def compute_reference_frame(context: EvalContext) -> ReferenceFrame:
     from world.magic.models.techniques import Technique  # noqa: PLC0415
     from world.magic.services import technique_power_eval  # noqa: PLC0415
 
-    multiplier_cache: dict[int, Decimal] = {}
+    share_cache: dict[object, Decimal] = {}
     bands = matchup_bands(context)
 
     attack_techniques = (
@@ -432,7 +475,7 @@ def compute_reference_frame(context: EvalContext) -> ReferenceFrame:
             technique,
             context,
             placeholder_reference,
-            _multiplier_cache=multiplier_cache,
+            _share_cache=share_cache,
             _bands=bands,
         ).baseline_de
         for technique in attack_techniques

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import math
 import random
 from typing import TYPE_CHECKING
 
 from flows.constants import EventName
 from flows.events.payloads import AttackPreResolvePayload
-from world.checks.constants import ModifierSourceKind
+from world.checks.constants import LevelTarget, ModifierSourceKind
 from world.checks.services import level_opposition
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
@@ -21,33 +20,37 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.combat.services.auto_pull import auto_pull_for_defense
-from world.combat.services.combos.combo_outcome import _damage_multiplier_for_success
 from world.combat.services.npc.defense_roll import defense_result_line, record_defense_roll
 from world.combat.services.npc.npc_movement import strike_pool_key
 from world.combat.services.npc.npc_targeting import _set_npc_action_targets
+from world.combat.services.npc.player_defense import (
+    barrier_pool_for,
+    land_npc_blow,
+    no_landed_blow,
+    npc_attack_grade,
+    roll_boost_contributions,
+    toughness_modifiers_total,
+)
 from world.combat.services.npc.windup import _declare_windup_attack
 from world.combat.services.reactions import (
     choose_dodge,
     covered_place,
     dodge_label,
-    dodge_roll_active,
     land_dodge,
     make_dodge,
     reaction_penalty,
-    record_reaction,
+    record_dodge,
 )
 from world.combat.services.techniques.kindled_deed import award_defense_deed
 from world.combat.types import DefenseResult, ParticipantDamageResult
 from world.conditions.services import spend_contributing_conditions
-from world.covenants.constants import DefenseStyle
-from world.covenants.defense import NpcHitDefense, defense_style_for, npc_hit_defense
 from world.covenants.style_fit import style_fit_for_defense
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from world.checks.models import CheckType
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult
     from world.scenes.models import Interaction
 
     PerformCheckFn = Callable[..., CheckResult]
@@ -126,34 +129,6 @@ def _execute_npc_attack(  # noqa: PLR0913
     )
     actions.append(action)
     return False
-
-
-def _npc_hit_defense(  # noqa: PLR0913
-    opponent_action: CombatOpponentAction,
-    participant: CombatParticipant,
-    check_type: CheckType,
-    *,
-    target_difficulty: int,
-    extra_modifiers: int,
-    perform_check_fn: PerformCheckFn,
-    extra_traits: tuple[ExtraTraitTerm, ...] = (),
-) -> NpcHitDefense | None:
-    """The barrier or mitigation defense this blow meets, or None (#4759)."""
-    character = participant.character_sheet.character
-    style = defense_style_for(character).style
-    if style not in (DefenseStyle.BARRIER, DefenseStyle.GEAR_SOAK):
-        return None
-    return NpcHitDefense(
-        defender=character,
-        style=style,
-        attacker_level=opponent_action.opponent.level,
-        defender_level=participant.character_sheet.current_level,
-        check_type=check_type,
-        target_difficulty=target_difficulty,
-        extra_modifiers=extra_modifiers,
-        perform_check_fn=perform_check_fn,
-        extra_traits=extra_traits,
-    )
 
 
 def _missile_wind_contribution(
@@ -290,6 +265,17 @@ def resolve_npc_attack(
     # Wind-as-mechanic (#1555) symmetry and the affinity edge (#5347), each counted once.
     bond_contributions = _with_wind_and_edge(bond_contributions, opponent_action, participant)
 
+    # What boosts add to the defense roll and to the toughness roll that follows a hit
+    # (#5424): the vow's bonuses and pulls on the defense roll and fight intensity on both.
+    damage_type = opponent_action.threat_entry.damage_type
+    defense_contributions = roll_boost_contributions(
+        participant, check_type, target=LevelTarget.DEFENSE, damage_type=damage_type
+    )
+    toughness_contributions = roll_boost_contributions(
+        participant, check_type, target=LevelTarget.TOUGHNESS, damage_type=damage_type
+    )
+    bond_contributions = [*bond_contributions, *defense_contributions]
+
     # The defender's style skill (#4884) counts while every worn armor kind and every
     # held vow is on their combat style. The defense type applies either way.
     style_fit = style_fit_for_defense(character)
@@ -335,8 +321,9 @@ def resolve_npc_attack(
     # The automatic dodge (#4676, #5066): a source matching a dodging application adds
     # its strength to this roll. With a technique the dodge is a cast of it (its anima,
     # its roll, which sets the strength and how far she lands); anything else costs
-    # physical fatigue. Each reaction already made this round takes a step off. A
-    # place-covering attack is escaped only by landing outside it.
+    # physical fatigue. Each reaction already made this round takes a step off, and each
+    # anima-paid dodge after the first costs more (#5424). A place-covering attack is escaped
+    # only by landing outside it.
     covered = covered_place(opponent_action, participant)
     dodge = choose_dodge(participant, covered_position=covered)
     dodge_modifier = 0
@@ -346,7 +333,7 @@ def resolve_npc_attack(
         dodge = make_dodge(participant, dodge)
     if dodge is not None:
         dodge_modifier = dodge.strength - reaction_penalty(participant)
-        record_reaction(participant)
+        record_dodge(participant)
     result: CheckResult = perform_check_fn(
         character,
         check_type,
@@ -360,51 +347,32 @@ def resolve_npc_attack(
     award_defense_deed(participant, opponent_action.opponent, result.outcome, result.check_type)
     moved_out = dodge is not None and land_dodge(participant, dodge, result.success_level)
 
-    multiplier = _damage_multiplier_for_success(result.success_level)
-    if covered is not None and moved_out:
-        multiplier = 0.0  # she left the covered place before it landed
-    # damage_multiplier is a Decimal field (authored per-opponent scaling);
-    # damage_scale (#2637, the wind-up downgrade ladder) is a plain float —
-    # apply them in two steps so Decimal never multiplies directly against a
-    # float (TypeError).
-    base_damage = int(
-        opponent_action.threat_entry.base_damage * opponent_action.opponent.damage_multiplier
-    )
-    base_damage = int(base_damage * opponent_action.damage_scale)
-    # The attacker's own damage-dealt rows (#4742): a smoke-form NPC's steel barely lands.
-    from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
-
-    base_damage = scaled_outgoing_damage(
-        opponent_action.opponent.objectdb, base_damage, opponent_action.threat_entry.damage_type
-    )
-    final_damage = math.floor(base_damage * multiplier)
-
-    # The defender's defense style (#4759) decides what the blow meets below: a
-    # barrier's ward rolls this same check before it absorbs, and a mitigation
-    # defender's armor leaks against a much higher-level attacker. Evasion is the
-    # dodge above; no style is the behavior before #4759.
-    hit_defense = _npc_hit_defense(
-        opponent_action,
-        participant,
-        check_type,
-        target_difficulty=difficulty,
-        extra_modifiers=breakdown.extra_modifiers_total,
-        perform_check_fn=perform_check_fn,
-        extra_traits=style_traits,
-    )
-    with dodge_roll_active(), npc_hit_defense(hit_defense):
-        damage_result = _svc.apply_damage_to_participant(
+    # A defense roll of Success or better avoids the hit (#5424). A barrier defender's roll
+    # does not: it sets what leaks past her pool, and only a critical deflects the blow.
+    barrier = barrier_pool_for(character)
+    grade = npc_attack_grade(result.success_level)
+    avoided = (covered is not None and moved_out) or (grade is None and barrier is None)
+    if avoided:
+        landed = no_landed_blow(participant)
+    else:
+        landed = land_npc_blow(
+            opponent_action,
             participant,
-            final_damage,
-            damage_type=opponent_action.threat_entry.damage_type,
-            source=opponent_action.opponent,
-            on_hit_pool=opponent_action.threat_entry.on_hit_consequence_pool,
-            delivery=opponent_action.threat_entry.delivery,
+            check_type,
+            defense_success_level=result.success_level,
+            npc_grade=grade,
+            barrier=barrier,
+            toughness_modifiers=toughness_modifiers_total(
+                breakdown, defense_contributions, toughness_contributions
+            ),
+            style_traits=style_traits,
+            perform_check_fn=perform_check_fn,
             is_area=(
                 opponent_action.threat_entry.targeting_mode != TargetingMode.SINGLE
                 or covered is not None
             ),
         )
+    damage_result = landed.damage_result
 
     if interaction_factory is not None:
         record_defense_roll(
@@ -424,7 +392,7 @@ def resolve_npc_attack(
 
     return DefenseResult(
         success_level=result.success_level,
-        damage_multiplier=multiplier,
-        final_damage=final_damage,
+        damage_multiplier=0.0 if avoided or landed.deflected else 1.0,
+        final_damage=landed.final_damage,
         damage_result=damage_result,
     )

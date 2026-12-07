@@ -53,7 +53,7 @@ const POWER: CastPowerPreview = {
   lines: [
     { kind: 'technique', label: 'Ember Lash', value: 18, detail: '', name: '' },
     { kind: 'kindled', label: 'Kindled Devotion', value: 6, detail: '', name: 'Devotion' },
-    { kind: 'burn', label: 'Stoked Cruelty', value: 10, detail: '', name: 'Cruelty' },
+    { kind: 'burn', label: 'Burned Cruelty', value: 10, detail: '', name: 'Cruelty' },
     {
       kind: 'edge',
       label: 'Edge against a Primal target, Abyss part',
@@ -122,7 +122,7 @@ describe('PullBurnInput', () => {
     );
     expect(screen.getByTestId('pull-burn-cells-2')).toHaveAttribute(
       'aria-label',
-      'Cruelty stoked: 4 safe points and 3 past safe'
+      'Cruelty burned: 4 safe points and 3 past safe'
     );
     expect(screen.getByTestId('pull-burn-safe-tick-2')).toHaveTextContent('safe 4');
     rerender(
@@ -147,14 +147,14 @@ describe('PullBurnInput', () => {
     expect(screen.queryByTestId('pull-burn-corruption')).not.toBeInTheDocument();
     expect(screen.getByTestId('pull-burn')).not.toHaveTextContent('Sineater');
     expect(screen.getByTestId('pull-burn-check')).toHaveTextContent(
-      'A strain roll decides how much of what you stoke takes hold.'
+      'A strain roll decides how much of what you burn takes hold.'
     );
   });
 
   it('lists the power lines and the total, with no comparison line', () => {
     render(<PullBurnInput {...props()} />);
     expect(screen.getByTestId('cast-power-line-technique')).toHaveTextContent('Ember Lash18');
-    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Stoked Cruelty+10');
+    expect(screen.getByTestId('cast-power-line-burn')).toHaveTextContent('Burned Cruelty+10');
     expect(screen.getByTestId('cast-power-detail')).toHaveTextContent(
       '25% edge x Villainy worth 120%'
     );

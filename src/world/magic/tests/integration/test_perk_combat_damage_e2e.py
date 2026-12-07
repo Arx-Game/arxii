@@ -7,7 +7,7 @@ resolved once with a perk held on the technique's thread and once without must d
 strictly more opponent damage when the perk is held.
 """
 
-from decimal import Decimal
+import random
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -17,8 +17,8 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.services import resolve_combat_technique
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_combat_magic_integration import _setup_pc_attacking_mook
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
     CharacterTechniqueFactory,
@@ -38,9 +38,7 @@ class PerkCombatDamageE2ETests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
+        seed_damage_levels()
 
     def _resolve_total_damage(self, *, hold_perk: bool) -> int:
         """Build a fresh combat-cast fixture and return total opponent damage dealt.
@@ -62,7 +60,7 @@ class PerkCombatDamageE2ETests(TestCase):
 
         if hold_perk:
             perk = ThreadPerkFactory(name="Combat Damage Perk")
-            ThreadPerkDamageProfileFactory(perk=perk, base_damage=50, minimum_success_level=1)
+            ThreadPerkDamageProfileFactory(perk=perk, minimum_success_level=1)
             thread = Thread.objects.create(
                 owner=sheet,
                 resonance=ResonanceFactory(),
@@ -73,6 +71,12 @@ class PerkCombatDamageE2ETests(TestCase):
             ThreadPerkHoldingFactory(thread=thread, perk=perk)
             sheet.character.threads.invalidate()
 
+        # The impact and damage reads are random under the level model (#5424), so both
+        # casts start from the same draws: the technique's own part then lands the same
+        # both times, and the perk's part adds at least 1 on top.
+        saved_state = random.getstate()
+        random.seed(1728)
+        self.addCleanup(random.setstate, saved_state)
         with patch("world.combat.services.perform_check") as mock_perform:
             mock_perform.return_value = MagicMock(success_level=2, outcome=None)
             result = resolve_combat_technique(
@@ -108,9 +112,7 @@ class PerkCombatNarrationE2ETests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
+        seed_damage_levels()
 
     def test_held_perk_appends_its_clause_to_combat_narration(self) -> None:
         """A cast with a held perk has a combat OUTCOME broadcast that ends with "— <snippet>"."""

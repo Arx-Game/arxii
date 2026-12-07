@@ -580,8 +580,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
 
             technique = get_object_or_404(Technique, pk=technique_id)
 
-        strain_commitment = serializer.validated_data.get("strain_commitment", 0) or 0
-
         delivery = serializer.validated_data.get("delivery", "")
         receiver_ids = serializer.validated_data.get("delivery_receiver_ids", [])
         delivery_receivers, all_found = self._resolve_delivery_receivers(receiver_ids)
@@ -619,7 +617,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             action_key=action_key,
             effort_level=effort_level,
             technique=technique,
-            strain_commitment=strain_commitment,
             delivery=delivery,
             delivery_receivers=delivery_receivers,
             additional=additional,
@@ -653,7 +650,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         action_key: str,
         effort_level: str,
         technique: Technique | None,
-        strain_commitment: int,
         delivery: str,
         delivery_receivers: list[Persona],
         additional: list[Persona],
@@ -696,7 +692,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 action_key=action_key,
                 effort_level=effort_level,
                 technique=technique,
-                strain_commitment=strain_commitment,
                 delivery=delivery,
                 delivery_receivers=delivery_receivers,
                 additional_target_personas=additional,
@@ -918,7 +913,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         initiator_persona_id = vd["initiator_persona"]
         technique_id = vd["technique_id"]
         target_persona_id = vd.get("target_persona")
-        strain_commitment = vd.get("strain_commitment", 0) or 0
 
         cast_pull = None
         pull_data = vd.get("pull")
@@ -985,7 +979,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             cast_pull=cast_pull,
             supplied_personas=supplied_personas,
             use_base_form=use_base_form,

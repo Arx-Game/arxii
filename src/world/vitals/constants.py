@@ -140,6 +140,8 @@ POOL_SURROUNDED_TERMINAL_PVP: str = "surrounded_terminal_pvp"
 POOL_KNOCKOUT: str = "knockout"
 POOL_DEFAULT_DEATH: str = "default_death"
 POOL_DEFAULT_WOUND: str = "default_wound"
+# PLACEHOLDER name (#5424): staff rename it. The pool a failed Soulfray death check draws from.
+POOL_SOULFRAY_DEATH_FAILURE: str = "<placeholder> soulfray death failure"
 
 # ---------------------------------------------------------------------------
 # Bleeding Out stage authoring (#2287) — (stage_order, name, resist_difficulty_level,

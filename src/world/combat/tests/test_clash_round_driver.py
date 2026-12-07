@@ -23,7 +23,6 @@ from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatEncounterFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     WardClashFactory,
 )
@@ -47,7 +46,6 @@ class RunClashRoundTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         # Seed the CheckOutcome rows used by threshold and meter-band logic.
@@ -81,7 +79,7 @@ class RunClashRoundTests(TestCase):
             character_sheet=character_sheet,
             action_slot="FOCUSED",
             technique=technique,
-            strain_commitment=0,
+            effort_level=0,
             npc_attack_affinity=npc_attack_affinity,
         )
 
@@ -103,7 +101,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -122,9 +119,9 @@ class RunClashRoundTests(TestCase):
     # 2. No contributions → NPC drifts meter toward NPC win
     # -------------------------------------------------------------------------
 
-    def test_clash_with_no_contributions_drifts_toward_npc(self) -> None:
-        """CLASH clash, empty pc_contributions, NPC pressure → meter decreases."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=3)
+    def test_clash_with_no_contributions_leaves_the_meter(self) -> None:
+        """CLASH clash, empty pc_contributions → the NPC pushes nothing, the meter stays."""
+        entry = ThreatPoolEntryFactory()
         clash = ClashFactory(
             progress=5,
             pc_win_threshold=20,
@@ -137,12 +134,10 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         self.assertIsInstance(result, ClashRoundResult)
-        # progress_after = 5 + 0 - 3 = 2; clash is still in bounds.
-        self.assertEqual(result.progress_after, 2)
+        self.assertEqual(result.progress_after, 5)
         # Clash should remain ACTIVE (not resolved).
         clash.refresh_from_db()
         self.assertEqual(clash.status, ClashStatus.ACTIVE)
@@ -163,7 +158,6 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=config_clash,
-            config_strain=self.config_strain,
         )
         clash.refresh_from_db()
         self.assertIsInstance(result1, ClashRoundResult)
@@ -175,7 +169,6 @@ class RunClashRoundTests(TestCase):
             round_number=2,
             pc_contributions=[],
             config_clash=config_clash,
-            config_strain=self.config_strain,
         )
         clash.refresh_from_db()
         self.assertIsInstance(result2, ClashRoundResult)
@@ -209,7 +202,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -240,7 +232,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result.resolution, ClashResolutionResult)
@@ -249,7 +240,7 @@ class RunClashRoundTests(TestCase):
 
     def test_round_result_resolution_is_none_when_clash_stays_active(self) -> None:
         """A non-resolving round leaves ClashRoundResult.resolution as None."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=3)
+        entry = ThreatPoolEntryFactory()
         clash = ClashFactory(
             progress=5,
             pc_win_threshold=20,
@@ -262,7 +253,6 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         clash.refresh_from_db()
@@ -319,7 +309,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -361,7 +350,6 @@ class RunClashRoundTests(TestCase):
                         round_number=1,
                         pc_contributions=[contribution],
                         config_clash=config_clash,
-                        config_strain=self.config_strain,
                     )
 
         # ClashRound must NOT have been written (transaction rolled back).
@@ -386,15 +374,18 @@ class RunClashRoundTests(TestCase):
 
 
 class RampartWardSyncTests(TestCase):
-    """A rampart-backed WARD clash's progress drain mirrors onto Rampart.integrity (#2209)."""
+    """A rampart-backed WARD clash's progress loss mirrors onto Rampart.integrity (#2209).
+
+    Nothing pushes the meter for the NPC (#5424), so what costs a ward ground is a botched roll
+    of the PCs defending it.
+    """
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         # resolve_clash needs a CheckOutcome at or below success_level=-2
         # (NPC_DECISIVE) to fire the resolution consequence pool.
-        CheckOutcomeFactory(name="rr_ws_botch", success_level=-2)
+        cls.botch = CheckOutcomeFactory(name="rr_ws_botch", success_level=-2)
 
     def _make_rampart(self, *, integrity: int, max_integrity: int = 30):
         from world.areas.positioning.constants import RampartSignature
@@ -405,37 +396,38 @@ class RampartWardSyncTests(TestCase):
             element_profile=profile, integrity=integrity, max_integrity=max_integrity
         )
 
-    def test_npc_drain_mirrors_onto_rampart(self) -> None:
-        """A no-contribution round drains both clash.progress and rampart.integrity by the
-        same NPC-pressure amount."""
+    def test_a_botched_defense_drains_the_rampart(self) -> None:
+        """A botched contribution drains both clash.progress and rampart.integrity by the
+        same amount."""
         rampart = self._make_rampart(integrity=12)
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=3)
         clash = WardClashFactory(
             progress=rampart.integrity,
             pc_win_threshold=20,
-            triggering_threat_entry=entry,
+            triggering_threat_entry=ThreatPoolEntryFactory(),
             rampart=rampart,
         )
-
-        result = run_clash_round(
-            clash=clash,
-            round_number=1,
-            pc_contributions=[],
-            config_clash=self.config_clash,
-            config_strain=self.config_strain,
+        contribution = self._make_contribution(
+            character_sheet=self._make_character(), technique=self._make_technique()
         )
 
-        self.assertEqual(result.progress_after, 9)  # 12 - 3
+        with force_check_outcome(self.botch):
+            result = run_clash_round(
+                clash=clash,
+                round_number=1,
+                pc_contributions=[contribution],
+                config_clash=self.config_clash,
+            )
+
+        self.assertLess(result.progress_after, 12)
         clash.refresh_from_db()
-        self.assertEqual(clash.progress, 9)
+        self.assertEqual(clash.progress, result.progress_after)
         rampart.refresh_from_db()
-        self.assertEqual(rampart.integrity, 9)
+        self.assertEqual(rampart.integrity, result.progress_after)
 
     def test_pc_contribution_strengthens_rampart_capped_at_max(self) -> None:
-        """A PC contribution that outweighs NPC pressure strengthens the rampart, capped
-        at max_integrity."""
+        """A PC contribution strengthens the rampart, capped at max_integrity."""
         rampart = self._make_rampart(integrity=28, max_integrity=30)
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=0)
+        entry = ThreatPoolEntryFactory()
         clash = WardClashFactory(
             progress=rampart.integrity,
             pc_win_threshold=50,
@@ -452,7 +444,6 @@ class RampartWardSyncTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         rampart.refresh_from_db()
@@ -465,8 +456,8 @@ class RampartWardSyncTests(TestCase):
         existing NPC_DECISIVE threshold path."""
         from world.areas.positioning.models import Rampart
 
-        rampart = self._make_rampart(integrity=3)
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=5)
+        rampart = self._make_rampart(integrity=1)
+        entry = ThreatPoolEntryFactory()
         clash = WardClashFactory(
             progress=rampart.integrity,
             pc_win_threshold=20,
@@ -474,16 +465,19 @@ class RampartWardSyncTests(TestCase):
             rampart=rampart,
             started_round=1,
         )
+        contribution = self._make_contribution(
+            character_sheet=self._make_character(), technique=self._make_technique()
+        )
 
         # round_number(2) != started_round(1): not the uncontested-creation-round
         # skip, so the threshold check actually runs this round.
-        result = run_clash_round(
-            clash=clash,
-            round_number=2,
-            pc_contributions=[],
-            config_clash=self.config_clash,
-            config_strain=self.config_strain,
-        )
+        with force_check_outcome(self.botch):
+            result = run_clash_round(
+                clash=clash,
+                round_number=2,
+                pc_contributions=[contribution],
+                config_clash=self.config_clash,
+            )
 
         self.assertIsNotNone(result.resolution)
         clash.refresh_from_db()
@@ -514,6 +508,6 @@ class RampartWardSyncTests(TestCase):
             character_sheet=character_sheet,
             action_slot="FOCUSED",
             technique=technique,
-            strain_commitment=0,
+            effort_level=0,
             npc_attack_affinity=npc_attack_affinity,
         )

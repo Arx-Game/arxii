@@ -1,6 +1,5 @@
 """NPC routing by effective allegiance (#4091, Decisions 1-5)."""
 
-from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -21,11 +20,11 @@ from world.combat.services import (
     combatants_hostile_to,
     select_npc_actions,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.services import has_condition
 from world.fatigue.constants import EffortLevel
@@ -148,6 +147,7 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        seed_damage_levels()
         check = CheckTypeFactory(name="Routing break conditions")
         cls.charm = ConditionTemplateFactory(
             name="Routing charm conditions",
@@ -161,7 +161,7 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
         self.pc = CombatParticipantFactory(encounter=self.enc)
         self.a = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
         self.b = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
-        self.entry = ThreatPoolEntryFactory(pool=self.a.threat_pool, base_damage=15)
+        self.entry = ThreatPoolEntryFactory(pool=self.a.threat_pool)
         self.entry.conditions_applied.add(self.scorch)
         ThreatPoolEntryFactory(pool=self.b.threat_pool)
 
@@ -182,8 +182,10 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
 class AreaSparesCharmedOpponentTests(TestCase):
     """A PC's AREA technique skips an effectively-charmed opponent (Decision 4, #4091)."""
 
-    def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_area_technique_skips_charmed_opponent(self) -> None:
         from actions.constants import ActionTargetType
@@ -195,11 +197,11 @@ class AreaSparesCharmedOpponentTests(TestCase):
             target_type=ActionTargetType.AREA,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
 
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         charmed = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

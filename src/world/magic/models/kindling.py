@@ -20,6 +20,7 @@ from django.db.models import Q
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.covenants.models import SituationRequirementMixin
 from world.covenants.perks.constants import Situation
@@ -200,6 +201,15 @@ class KindledStrengthTier(NaturalKeyMixin, SharedMemoryModel):
     cast_power = models.PositiveSmallIntegerField(
         default=0,
         help_text="Power a cast gains when it is worked in a resonance kindled this strongly.",
+    )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big the lift this strength gives is, as a share of a level (#5424). "
+            "Blank keeps the flat columns above."
+        ),
     )
 
     objects = KindledStrengthTierManager()

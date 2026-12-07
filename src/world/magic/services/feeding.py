@@ -263,7 +263,7 @@ def _apply_victim_fatigue(victim_sheet, taken: int) -> int:
 
     if taken <= 0:
         return 0
-    return apply_technique_fatigue(victim_sheet, ActionCategory.PHYSICAL, taken, 0)
+    return apply_technique_fatigue(victim_sheet, ActionCategory.PHYSICAL, taken)
 
 
 def _victim_is_npc(victim_sheet) -> bool:

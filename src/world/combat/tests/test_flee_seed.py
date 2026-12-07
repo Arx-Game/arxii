@@ -4,7 +4,7 @@ Covers the seed-side surfaces: trait composition on the flee CheckType,
 the flee ModifierTarget (check-scoped via target_check_type), FleeConfig
 singleton wiring (pk=1, check_type, consequence_pool), five tier modifier
 rows, the three starter pool consequences, and the PARTIAL-tier
-success_level=-1 assertion that upholds the threshold semantics relied
+success_level=0 assertion that upholds the threshold semantics relied
 upon by _resolve_flee.
 """
 
@@ -150,11 +150,11 @@ class WireFleeConfigTests(TestCase):
         self.assertIn("Stumbled badly", labels)
 
     def test_partial_tier_has_correct_success_level(self) -> None:
-        """PARTIAL's outcome_tier.success_level must equal FLEE_PARTIAL_SUCCESS_LEVEL (-1).
+        """PARTIAL's outcome_tier.success_level must equal FLEE_PARTIAL_SUCCESS_LEVEL (0).
 
         _resolve_flee checks ``success_level >= FLEE_PARTIAL_SUCCESS_LEVEL`` for
         escape and ``success_level <= FLEE_PARTIAL_SUCCESS_LEVEL`` for consequence
-        application. The seeded PARTIAL outcome_tier must map to -1 so the
+        application. The seeded PARTIAL outcome_tier must map to 0 so the
         threshold semantics hold.
         """
         config = wire_flee_config()
@@ -164,7 +164,7 @@ class WireFleeConfigTests(TestCase):
         )
         self.assertEqual(
             partial_entry.consequence.outcome_tier.success_level,
-            FLEE_PARTIAL_SUCCESS_LEVEL,  # -1
+            FLEE_PARTIAL_SUCCESS_LEVEL,  # 0
         )
 
     def test_idempotent_and_preserves_staff_base_difficulty_edit(self) -> None:
@@ -198,27 +198,28 @@ class WireFleeConfigTests(TestCase):
         config = FleeConfig.objects.get(pk=1)
         self.assertEqual(config.consequence_pool.entries.count(), 3)
 
-    def test_idempotent_preserves_staff_edited_partial_success_level(self) -> None:
-        """Re-running wire_flee_config() must NOT clobber a staff-edited success_level.
+    def test_reseed_keeps_the_canonical_partial_success_level_and_staff_text(self) -> None:
+        """Re-running wire_flee_config() puts Partial Success back at its canonical level.
 
-        Documents that get_or_create(defaults=...) semantics hold deliberately:
-        the partial outcome row's success_level is seeded once and left alone on
-        subsequent runs, so staff can tune it without the seed fighting them.
+        The pool is keyed to the canonical outcome rows (#5424), whose levels are not
+        staff's to tune: a stale level is corrected, and the row's staff-written
+        description is left alone.
         """
         from evennia.utils.idmapper import models as idmapper_models
 
         wire_flee_config()
         from world.traits.models import CheckOutcome
 
-        name = f"{FLEE_CHECK_TYPE_NAME}_partial"
-        CheckOutcome.objects.filter(name=name).update_with_reason(
+        CheckOutcome.objects.filter(name="Partial Success").update_with_reason(
             reason="test fixture: simulate stale row",
             success_level=99,
+            description="Staff wrote this.",
         )
         idmapper_models.flush_cache()
 
         wire_flee_config()
 
         idmapper_models.flush_cache()
-        outcome = CheckOutcome.objects.get(name=name)
-        self.assertEqual(outcome.success_level, 99)
+        outcome = CheckOutcome.objects.get(name="Partial Success")
+        self.assertEqual(outcome.success_level, FLEE_PARTIAL_SUCCESS_LEVEL)
+        self.assertEqual(outcome.description, "Staff wrote this.")

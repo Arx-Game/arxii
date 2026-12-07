@@ -59120,8 +59120,8 @@ components:
           type: string
           readOnly: true
           nullable: true
-        base_damage:
-          type: integer
+        damage_size_label:
+          type: string
           readOnly: true
         uses_equipped_weapon:
           type: boolean
@@ -59139,8 +59139,8 @@ components:
           type: integer
           readOnly: true
       required:
-      - base_damage
       - bypasses_wards
+      - damage_size_label
       - damage_type
       - ignores_soak
       - minimum_success_level
@@ -60144,6 +60144,11 @@ components:
       properties:
         enabled:
           type: boolean
+        has_magic:
+          type: boolean
+          description: 'Whether any way she has to defend is magic: the switch that
+            turns magic off in defense, and Soulfray with it, only shows when it is
+            true.'
         landing_id:
           type: integer
           nullable: true
@@ -60181,6 +60186,7 @@ components:
       - auto_pull_tier
       - cost_line
       - enabled
+      - has_magic
       - into_soulfray
       - landing_id
       - options
@@ -71206,6 +71212,14 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+    LossRiskEnum:
+      enum:
+      - risk
+      - high
+      type: string
+      description: |-
+        * `risk` - Warning: risk of character loss
+        * `high` - WARNING: HIGH risk of character loss
     MachineMatchLifecycleStateEnum:
       enum:
       - ALIVE
@@ -84299,15 +84313,6 @@ components:
             is no persisted status field anymore). The richer frontend status surface
             is tracked by #521/#522.
           readOnly: true
-        available_strain:
-          type: integer
-          nullable: true
-          description: |-
-            Return strain budget (anima pool) — only if viewer owns the PC.
-
-            Uses the same vitals-visibility rules as health/status fields.
-            The frontend's YourTurn strain slider reads this as its max value.
-          readOnly: true
         fatigue:
           type: object
           additionalProperties:
@@ -84447,7 +84452,6 @@ components:
       - active_conditions
       - aftermath
       - audere_state
-      - available_strain
       - call_up
       - character_name
       - character_sheet_id
@@ -89637,11 +89641,6 @@ components:
           items:
             $ref: '#/components/schemas/AvailableEnhancement'
           readOnly: true
-        strain:
-          allOf:
-          - $ref: '#/components/schemas/StrainAvailability'
-          readOnly: true
-          nullable: true
         action_category:
           readOnly: true
           nullable: true
@@ -89736,7 +89735,6 @@ components:
       - reactive_anima_cost
       - ref
       - soulfray_warning
-      - strain
       - target_object_id
       - target_spec
       - volatile_object_options
@@ -95103,12 +95101,6 @@ components:
           readOnly: true
           nullable: true
           description: ACTION-mode Interaction for this cast (carries the power ledger).
-        strain_commitment:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-          description: Extra anima the player commits beyond base cost. Bounded by
-            available anima at resolution time.
         combat_risk_level:
           type: string
           nullable: true
@@ -95242,10 +95234,6 @@ components:
         entry_interaction_id:
           type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true
@@ -95380,9 +95368,6 @@ components:
         pose_text:
           type: string
           readOnly: true
-        strain_commitment:
-          type: integer
-          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -95416,7 +95401,6 @@ components:
       - ritual_partner_effect
       - scene
       - status
-      - strain_commitment
       - target_persona_id
       - technique
       - technique_name
@@ -97395,9 +97379,20 @@ components:
         shortfall_line:
           type: string
           readOnly: true
+        loss_risk:
+          readOnly: true
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/LossRiskEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        loss_risk_line:
+          type: string
+          readOnly: true
       required:
       - anima_shortfall
       - has_death_risk
+      - loss_risk
+      - loss_risk_line
       - shortfall_line
       - stage_description
       - stage_name
@@ -101059,36 +101054,6 @@ components:
       - starting_bindings
       - stats
       - travel_hub
-    StrainAvailability:
-      type: object
-      description: Read-only serializer for StrainAvailability — per-character strain
-        cap snapshot.
-      properties:
-        cap:
-          type: integer
-          readOnly: true
-        default:
-          type: integer
-          readOnly: true
-        base_effective_cost:
-          type: integer
-          readOnly: true
-        conversion_base:
-          type: integer
-          readOnly: true
-        diminishing_step:
-          type: integer
-          readOnly: true
-        diminishing_floor:
-          type: integer
-          readOnly: true
-      required:
-      - base_effective_cost
-      - cap
-      - conversion_base
-      - default
-      - diminishing_floor
-      - diminishing_step
     StrengthEnum:
       enum:
       - 1
@@ -102798,10 +102763,6 @@ components:
           items:
             type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true

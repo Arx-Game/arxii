@@ -545,7 +545,11 @@ class AgreedInferences(_CastWorld, HypothesisTestCase):
         weapon_stat = "strength" if weapon in _STRENGTH_WEAPONS else "agility"
         sheet = self.caster(self.path([path_stat]), values)
         template = ItemTemplateFactory(
-            gear_archetype=weapon, base_weapon_damage=5, max_durability=30, weapon_class=None
+            gear_archetype=weapon,
+            base_weapon_damage=5,
+            item_level=1,
+            max_durability=30,
+            weapon_class=None,
         )
         EquippedItem.objects.create(
             character=sheet,

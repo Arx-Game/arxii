@@ -294,7 +294,7 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     # this condition is active (#1697): the "exploitable state" seam — Smitten
     # eases social/scene actions rolled at its bearer by 2 tiers (PLACEHOLDER).
     # 0 (the default) means the condition never eases anything. Consumed by
-    # world.scenes.social_difficulty.resolved_difficulty_word.
+    # world.scenes.social_difficulty.resolved_base_difficulty.
     exploitable_tiers = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
@@ -709,6 +709,15 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         help_text=(
             "Told when a once-only condition is used up. You can use {bearer} and {source} "
             "(who put the condition on the bearer). Leave blank for a plain line."
+        ),
+    )
+
+    barrier_refill_percent = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "The percent of a barrier pool this condition refills (#5424). 0: it refills nothing."
         ),
     )
 
@@ -2119,7 +2128,7 @@ class ConditionInstance(SharedMemoryModel):
             "The vow size step's share in tenths (#4747), fixed at cast: the matching "
             "technique specialty's multiplier_tenths (the larger when role and sub-role "
             "both match), times SecondaryVowConfig.potency_tenths / 10 for a secondary "
-            "vow. Each modifier adds (fraction(size + 1) minus fraction(size)) x the "
+            "vow. Each modifier adds (fraction(the next size up) minus fraction(size)) x the "
             "lane's level width at modifier_vow_level x this / 10, rounded half up, never "
             "tapered. Null or 0 means no step."
         ),
@@ -2350,15 +2359,27 @@ class TreatmentTemplate(SharedMemoryModel):
     # unaffected (mend_on_* stay 0, mend_wound() never gets called for it).
     mend_on_crit = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a critical success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a critical success of the scene treat roll, routed through "
+            "mend_wound() (0 = no mend). A heal a technique casts takes its amount from its "
+            "level, not from this column (#5424)."
+        ),
     )
     mend_on_success = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a success of the scene treat roll, routed through mend_wound() "
+            "(0 = no mend). A heal a technique casts takes its amount from its level, not "
+            "from this column (#5424)."
+        ),
     )
     mend_on_partial = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a partial success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a partial success of the scene treat roll, routed through "
+            "mend_wound() (0 = no mend). A heal a technique casts takes its amount from its "
+            "level, not from this column (#5424)."
+        ),
     )
     once_per_wound_per_helper = models.BooleanField(
         default=False,
@@ -2375,8 +2396,9 @@ class TreatmentTemplate(SharedMemoryModel):
         default=Decimal(0),
         help_text=(
             "Multiplied by the cast's power and added to the outcome-tier "
-            "mend amount, before mend_wound()'s never-to-full cap is applied "
-            "(0 = power has no effect, today's behavior)."
+            "mend amount of the scene treat roll, before mend_wound()'s never-to-full cap "
+            "is applied (0 = power has no effect, today's behavior). A heal a technique casts "
+            "takes its amount from its level, not from this column (#5424)."
         ),
     )
 
@@ -2513,66 +2535,6 @@ class TreatmentAttempt(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.treatment} on {self.target} by {self.helper}"
-
-
-# =============================================================================
-# Damage Scaling Lookup
-# =============================================================================
-
-
-class DamageSuccessLevelMultiplier(NaturalKeyMixin, SharedMemoryModel):
-    """Tunable lookup: success_level → damage multiplier.
-
-    Resolver picks the highest-threshold row whose `min_success_level` is
-    ≤ the actual SL. SL below the lowest threshold yields zero damage.
-    Staff author the rows in admin; the Required content panel flags an
-    empty table (#3831). Tests use DamageSuccessLevelMultiplierFactory.
-    """
-
-    min_success_level = models.IntegerField(unique=True)
-    multiplier = models.DecimalField(max_digits=4, decimal_places=2)
-    label = models.CharField(max_length=64, blank=True)
-
-    objects = NaturalKeyManager()
-
-    class NaturalKeyConfig:
-        fields = ["min_success_level"]
-
-    class Meta:
-        ordering = ["-min_success_level"]
-
-    def __str__(self) -> str:
-        suffix = f" — {self.label}" if self.label else ""
-        return f"SL ≥ {self.min_success_level}: ×{self.multiplier}{suffix}"
-
-
-class PenetrationOutcomeFactor(NaturalKeyMixin, SharedMemoryModel):
-    """Authored success-level → power factor for the penetration contest (#639).
-
-    A working that targets a warded opponent rolls a penetration check against
-    the target's ``CombatOpponent.barrier_strength``. The check's success level
-    selects a factor that SCALES the (already-derived) power before it enters
-    the unchanged damage/condition path. A ``factor`` of ``0.00`` means the
-    working "bounced off the ward" (zero effective power). Mirrors
-    :class:`DamageSuccessLevelMultiplier`: the resolver picks the highest
-    authored row whose ``min_success_level`` is ≤ the actual SL.
-    """
-
-    min_success_level = models.IntegerField(unique=True)
-    factor = models.DecimalField(max_digits=4, decimal_places=2)
-    label = models.CharField(max_length=64, blank=True)
-
-    objects = NaturalKeyManager()
-
-    class NaturalKeyConfig:
-        fields = ["min_success_level"]
-
-    class Meta:
-        ordering = ["-min_success_level"]
-
-    def __str__(self) -> str:
-        suffix = f" — {self.label}" if self.label else ""
-        return f"SL ≥ {self.min_success_level}: ×{self.factor}{suffix}"
 
 
 class HazardResponseState(SharedMemoryModel):

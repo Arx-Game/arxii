@@ -440,19 +440,19 @@ def apply_resolved_damage(
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
-    Shared tail of the non-combat damage pipeline: thread-DR, damage-type resistance,
-    vitals debit, survivability consequences. Used both by the immediate path (no
-    reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
-    (post-interpose resolution). Returns the actual amount dealt (0 if fully absorbed).
+    Shared tail of the non-combat damage pipeline: thread-DR, toughness mitigation (#5424, with
+    the damage-type resistance counted in the toughness), vitals debit, survivability
+    consequences. Used both by the
+    immediate path (no reactive beat needed) and by
+    ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
+    Returns the actual amount dealt (0 if fully absorbed).
 
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
     below takes nothing.
     """
-    from world.conditions.services import (  # noqa: PLC0415
-        resolve_damage_type_resistance,
-        resolved_damage_type,
-    )
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
     from world.magic.services import (  # noqa: PLC0415
         apply_damage_reduction_from_threads,
         coherence_cache_scope,
@@ -466,11 +466,13 @@ def apply_resolved_damage(
         effective = amount
         if hasattr(target, "threads"):
             effective = apply_damage_reduction_from_threads(target, effective)
-        # Damage-type resistance (condition + gift-thread) via the shared seam (#1588).
-        # Closes the asymmetry where traps ignored a character's damage-type resistance.
-        effective = resolve_damage_type_resistance(target, effective, damage_type)
         if effective <= 0:
             return 0
+        # A trap, a place's harm or any other resolved amount is a flat amount (#5424): its level
+        # is read back from the damage ranges and the target's toughness mitigates it. The
+        # target's damage-type resistance (condition and gift-thread, #1588) counts in that
+        # toughness, so traps still meet it.
+        effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
         vitals.health -= effective
@@ -1419,8 +1421,9 @@ def _remove_flight(
             opponent,
             damage,
             damage_type=DamageType.objects.filter(name=FALL_DAMAGE_TYPE_NAME).first(),
-            bypass_soak=True,
+            probes=False,
             skip_condition_interactions=True,
+            flat=True,
         )
     return AppliedEffect(
         effect_type=EffectType.REMOVE_FLIGHT,

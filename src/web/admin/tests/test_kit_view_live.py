@@ -44,7 +44,7 @@ from world.magic.factories import (
 )
 from world.magic.models import Thread
 from world.progression.factories import CharacterPathHistoryFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.skills.factories import SkillFactory
 
 
@@ -72,7 +72,7 @@ def _know(sheet, *techniques) -> None:
 class KitLiveCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
+        seed_modifier_value_tables()
         cls.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         cls.vow = CovenantRoleFactory(name="Tempest", covenant_type=CovenantType.DURANCE)
         cls.spark = VowFocusPickFactory(target_covenant_role=cls.vow, name="Spark", value=4)
@@ -188,10 +188,11 @@ class PreviewTest(KitLiveCase):
             function=TechniqueFunction.STRIKE,
             beneficiary=PerkBeneficiary.WHOLE_GROUP,
         )
-        VowAddedEffectDamageProfileFactory(effect=flat, base_damage=5)
+        VowAddedEffectDamageProfileFactory(effect=flat)
         with_line = int(self._preview("Bolt").split()[0])
-        self.assertEqual(with_line, before + 5)
-        # The holder's vow is level 20 and the row unlocks at 0: +3 per 10 levels is +6 a band.
+        self.assertGreater(with_line, before)
+        # The holder's vow is level 20 and the row unlocks at 0: +3 per 10 levels is +6 points a
+        # band, which raises the level the row is read at, so the same row adds more.
         scaled = VowAddedEffectFactory(
             covenant_role=self.vow,
             function=TechniqueFunction.STRIKE,
@@ -200,8 +201,8 @@ class PreviewTest(KitLiveCase):
             damage_tenths=3,
             frequency=VowEffectFrequency.ONCE_PER_ROUND,
         )
-        VowAddedEffectDamageProfileFactory(effect=scaled, base_damage=5)
-        self.assertEqual(int(self._preview("Bolt").split()[0]), with_line + 5 + 6)
+        VowAddedEffectDamageProfileFactory(effect=scaled)
+        self.assertGreater(int(self._preview("Bolt").split()[0]) - with_line, with_line - before)
 
 
 class PicksAndSheetTest(KitLiveCase):
@@ -414,8 +415,8 @@ class QueryCountTest(KitLiveCase):
 #: (twice: the filter and the picks module), the held perks on other threads, the pick limits,
 #: path and gifts, and the power preview's frame (#4930: two check ranks, the result charts and the
 #: blend config, read once; the Preview column reads nothing per technique here).
-KIT_QUERIES = 25
+KIT_QUERIES = 24
 
 #: The same character holding perks on a thread that is not a vow thread: ``KIT_QUERIES`` already
 #: has the other-perks module's held rows; the batch active reader adds one read for them.
-KIT_QUERIES_WITH_OTHER_PERKS = 26
+KIT_QUERIES_WITH_OTHER_PERKS = 25

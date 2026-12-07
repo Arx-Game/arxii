@@ -494,14 +494,14 @@ def build_starting_kit_report(
     )
     reference = de_valuation.compute_reference_frame(context)
     bands = de_valuation.matchup_bands(context)
-    multiplier_cache: dict[int, Decimal] = {}
+    share_cache: dict[object, Decimal] = {}
     priced = [
         (
             technique_power_eval.evaluate_technique(
                 technique,
                 context,
                 reference,
-                _multiplier_cache=multiplier_cache,
+                _share_cache=share_cache,
                 _bands=bands,
             ),
             source,

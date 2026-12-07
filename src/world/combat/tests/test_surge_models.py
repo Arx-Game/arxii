@@ -7,6 +7,7 @@ from django.test import TestCase, tag
 
 from actions.factories import ConsequencePoolFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory
 from world.combat.admin import SurgeDegreeBandForm, SurgeDegreeBandFormSet
 from world.combat.constants import SurgeTriggerKind
@@ -139,14 +140,13 @@ class TauntEntryTests(TestCase):
     """Kept: ``ThreatPoolEntry.clean`` rejects shapes the admin form can submit."""
 
     def test_taunt_entry_cannot_carry_damage(self) -> None:
-        entry = ThreatPoolEntryFactory.build(base_damage=5, taunt_potency=3)
+        entry = ThreatPoolEntryFactory.build(attack_size=ModifierSize.MINOR, taunt_potency=3)
         with self.assertRaises(ValidationError) as ctx:
             entry.clean()
         self.assertIn("taunt_potency", ctx.exception.message_dict)
 
     def test_taunt_entry_cannot_carry_a_defense_check_or_on_hit_pool(self) -> None:
         entry = ThreatPoolEntryFactory(
-            base_damage=0,
             taunt_potency=3,
             defense_check_type=CheckTypeFactory(),
             on_hit_consequence_pool=ConsequencePoolFactory(),
@@ -157,19 +157,17 @@ class TauntEntryTests(TestCase):
         self.assertIn("on_hit_consequence_pool", ctx.exception.message_dict)
 
     def test_taunt_entry_cannot_apply_conditions(self) -> None:
-        entry = ThreatPoolEntryFactory(base_damage=0, taunt_potency=3)
+        entry = ThreatPoolEntryFactory(taunt_potency=3)
         entry.conditions_applied.add(ConditionTemplateFactory())
         with self.assertRaises(ValidationError) as ctx:
             entry.clean()
         self.assertIn("conditions_applied", ctx.exception.message_dict)
 
     def test_attack_entry_may_carry_a_defense_check(self) -> None:
-        ThreatPoolEntryFactory(
-            base_damage=5, taunt_potency=None, defense_check_type=CheckTypeFactory()
-        ).clean()
+        ThreatPoolEntryFactory(taunt_potency=None, defense_check_type=CheckTypeFactory()).clean()
 
     def test_taunt_entry_with_no_damage_is_valid(self) -> None:
-        entry = ThreatPoolEntryFactory.build(base_damage=0, taunt_potency=3)
+        entry = ThreatPoolEntryFactory.build(taunt_potency=3)
         entry.clean()
 
 

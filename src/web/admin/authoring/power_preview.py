@@ -60,7 +60,7 @@ class PreviewFrame:
     reference: ReferenceFrame
     bands: list[MatchupBand]
     amplified_delta: int
-    multiplier_cache: dict[int, Decimal] = field(default_factory=dict)
+    share_cache: dict[object, Decimal] = field(default_factory=dict)
 
 
 def preview_frame() -> PreviewFrame:
@@ -85,7 +85,7 @@ def preview_de(
         technique,
         frame.context,
         frame.reference,
-        _multiplier_cache=frame.multiplier_cache,
+        _share_cache=frame.share_cache,
         _bands=frame.bands,
         _amplified_delta=frame.amplified_delta,
         vow_effects=effects,

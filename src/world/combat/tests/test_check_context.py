@@ -58,6 +58,7 @@ from world.combat.services import (
     declare_flee,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.goals.factories import CharacterGoalFactory
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -84,6 +85,7 @@ class CombatCheckContextCase(TestCase):
 
     def setUp(self) -> None:
         CheckSystemSetupFactory.create()
+        seed_damage_levels()
         self.tiers = outcome_tiers()
         self.room = make_room("The Lantern")
         self.ysmay = make_player("Ysmay", room=self.room)
@@ -113,7 +115,7 @@ class CombatCheckContextCase(TestCase):
             room=self.room,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(
             encounter=self.encounter,
             name="Gristle",

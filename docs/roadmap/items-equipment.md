@@ -90,7 +90,7 @@ What shipped:
 - **Marginal §5.6 blend** — compatible slot: adds `role_bonus` (stacks on top of the
   gear combat already reads); incompatible slot: adds `max(0, role_bonus - gear_stat)`
   (role surplus only). Equivalent outcome to the original spec; avoids double-counting.
-- **Combat seams:** `apply_equipped_armor_soak` uses a role-gated
+- **Combat seams:** `armor_soak._worn_soak` (read through `equipped_armor_soak`) uses a role-gated
   compatible/incompatible split with a resonant pool (see #1174 below);
   `_weapon_augmented_budget` adds `_combat_target_bonus(sheet, WEAPON_DAMAGE_TARGET_NAME)`
   to technique budget. Non-covenant characters and base damage/soak are unchanged.
@@ -182,7 +182,7 @@ kind fits when the style lists the kind and the vow; this was `GearArchetypeComp
 existence before the table was dropped). The *resonant soak pool* is computed by
 `_resonant_armor_soak` = eager `CharacterModifier` total + `equipment_walk_total_unblended`,
 where the latter sums facet + `covenant_role_base_total` + covenant-level (`covenant_level_bonus`) +
-mantle + motif-style (role base × character level, pooled once per character). Final formula in `apply_equipped_armor_soak`:
+mantle + motif-style (role base × character level, pooled once per character). Final formula in `armor_soak._worn_soak`:
 
     soak = compat_physical + max(incompat_physical, resonant)
 

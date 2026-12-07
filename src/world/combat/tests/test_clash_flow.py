@@ -14,7 +14,6 @@ Each class:
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -55,6 +54,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME, PendingAlterationStatus
@@ -86,22 +86,16 @@ def _ensure_configs() -> None:
 
 
 def _ensure_multipliers() -> None:
-    """Ensure DamageSuccessLevelMultiplier rows exist for the combat pipeline."""
-    from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+    """Ensure the damage level tables exist for the combat pipeline."""
+    from world.combat.test_helpers import seed_damage_levels
 
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=2, multiplier=Decimal("1.00"), label="flow_full"
-    )
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=1, multiplier=Decimal("0.50"), label="flow_partial"
-    )
+    seed_damage_levels()
 
 
 def _seed_check_outcomes() -> dict[int, object]:
     """Seed CheckOutcome rows for all tiers used by the clash pipeline."""
     tiers = {
-        3: "flow_critical",
-        2: "flow_great",
+        2: "flow_critical",
         1: "flow_success",
         0: "flow_partial",
         -1: "flow_failure",
@@ -199,6 +193,7 @@ class ClashFlavorFlowTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Singletons and authored content (no Evennia ObjectDB here).
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -285,10 +280,9 @@ class ClashFlavorFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical → large delta
+            with force_check_outcome(self.outcomes[2]):  # critical → large delta
                 resolve_round(self.encounter)
 
         # Final assertions.
@@ -328,6 +322,7 @@ class SuppressFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -363,7 +358,7 @@ class SuppressFlowTests(TestCase):
         )
 
         # NPC action (any non-lock entry so the encounter can proceed).
-        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=5)
+        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
         _npc_action_for_entry(self.boss, npc_entry, round_number=1, targets=[self.participant])
 
         with force_check_outcome(self.outcomes[1]):
@@ -393,7 +388,7 @@ class SuppressFlowTests(TestCase):
 
             _pc_passive_action(self.participant, rn)
 
-            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=0)
+            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
             declare_clash_contribution(
@@ -401,10 +396,9 @@ class SuppressFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.lock_applying_technique,
-                strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # decisive win
+            with force_check_outcome(self.outcomes[2]):  # decisive win
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -500,6 +494,7 @@ class BreakFreeFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -547,9 +542,9 @@ class BreakFreeFlowTests(TestCase):
         self.assertIsNotNone(clash, "A LOCK/ESCAPING Clash should have been formed in round 1.")
         self.assertEqual(len(result_r1.clash_outcomes), 1)
 
-        # ESCAPING: starts at 0; NPC pushes UP, PC pushes DOWN; PC wins at <=0.
-        # threshold = clash_break_free_force = 5 (from npc_lock_applying_entry).
-        self.assertEqual(clash.pc_win_threshold, 5)
+        # ESCAPING: starts at 0; the PC's rolls push it UP to the threshold (the scaffold
+        # default, 10), the same meter a hold reads.
+        self.assertEqual(clash.pc_win_threshold, 10)
 
         # ------------------------------------------------------------------ #
         # Subsequent rounds: PC declares escape contributions.               #
@@ -569,8 +564,6 @@ class BreakFreeFlowTests(TestCase):
             # NPC maintains the lock (any entry from the pool).
             entry = ThreatPoolEntryFactory(
                 pool=self.content.threat_pool,
-                base_damage=0,
-                clash_npc_pressure=1,
             )
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
@@ -579,10 +572,9 @@ class BreakFreeFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.lock_applying_technique,
-                strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -613,6 +605,7 @@ class WardFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -693,10 +686,9 @@ class WardFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[2]):  # great success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -738,6 +730,7 @@ class BreakFlavorFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -774,7 +767,7 @@ class BreakFlavorFlowTests(TestCase):
         # ------------------------------------------------------------------ #
         _pc_passive_action(self.participant, round_number=1)
 
-        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=5)
+        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
         _npc_action_for_entry(self.boss, npc_entry, round_number=1, targets=[self.participant])
 
         with force_check_outcome(self.outcomes[1]):
@@ -806,7 +799,7 @@ class BreakFlavorFlowTests(TestCase):
 
             _pc_passive_action(self.participant, rn)
 
-            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=0)
+            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
             declare_clash_contribution(
@@ -814,10 +807,9 @@ class BreakFlavorFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -871,9 +863,9 @@ class AudereDuringClashTests(TestCase):
       (b) MAGICAL_SCARS fires from within use_technique → PendingAlteration queued.
 
     Setup notes:
-    - NPC entry uses clash_npc_pressure=0 so net meter movement per round equals
-      the PC critical delta (+3), reaching pc_win_threshold=10 in ~4 rounds.
-      This avoids the 12-round cap (MUTUAL) that fires when NPC pressure == PC delta.
+    - The meter moves only by what the PCs roll, so net movement per round equals the PC
+      critical delta (+3), reaching pc_win_threshold=10 in ~4 rounds, before the 12-round cap
+      (MUTUAL) fires.
     - AudereThreshold: minimum_warp_stage=stage1, minimum_intensity_tier=threshold=1
       so any non-zero intensity qualifies.  Audere can be accepted as soon as the
       character has Soulfray at stage 1.
@@ -1001,9 +993,7 @@ class AudereDuringClashTests(TestCase):
         # by ensuring the meter reaches pc_win_threshold before the cap fires.
         self.zero_pressure_entry = ThreatPoolEntryFactory(
             pool=self.content.threat_pool,
-            base_damage=0,
             clash_capable=True,
-            clash_npc_pressure=0,
             clash_resolution_pool=self.content.clash_resolution_pool,
         )
 
@@ -1165,11 +1155,10 @@ class AudereDuringClashTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=5,  # positive strain forces deficit > pool
             )
 
             with self._mock_check_return(self.soulfray_consequence_outcome):
-                with force_check_outcome(self.outcomes[3]):  # critical → +3 delta
+                with force_check_outcome(self.outcomes[2]):  # critical → +3 delta
                     resolve_round(self.encounter)
 
         # ------------------------------------------------------------------ #

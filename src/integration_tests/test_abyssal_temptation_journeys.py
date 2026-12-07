@@ -65,6 +65,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatPull, CombatRoundAction
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, PowerStage, TargetKind
@@ -473,6 +474,11 @@ class TheKindledPullInAScene(_AnAbyssalCasterInAScene):
 class TheAbyssalTemptationInAFight(JourneyCase):
     """Ysmay declares Shadow Step in a round, worked in her kindled Praedari."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
@@ -494,7 +500,7 @@ class TheAbyssalTemptationInAFight(JourneyCase):
             status=RoundStatus.DECLARING, round_number=1, room=room
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,
@@ -592,7 +598,6 @@ class TheAbyssalTemptationInAFight(JourneyCase):
             },
             {
                 "technique_id": self.ember_lash.pk,
-                "strain_commitment": 0,
                 **self.pull_of(self.ember_thread),
             },
         )
@@ -649,14 +654,15 @@ class TheAbyssalTemptationInAFight(JourneyCase):
         self.assertEqual(self.line(entries, KINDLED_LINE), 9)  # 6 * 150 // 100
         self.assertEqual(self.pull_lines(entries), [])
 
-    def test_a_pull_on_a_thread_of_the_cast_adds_its_line_beside_the_kindled_one(self) -> None:
+    def test_a_pull_on_a_thread_of_the_cast_leaves_the_kindled_line_in_place(self) -> None:
         self.declare_shadow_step_in_praedari(**self.pull_of(self.shadow_thread))
         self.assertTrue(CombatPull.objects.filter(threads=self.shadow_thread).exists())
 
         entries = self.resolve_and_read_the_cast()
 
-        # The pull's intensity bump is 3, and the kindled line is still 6 * 150 // 100 = 9.
-        self.assertEqual(self.pull_lines(entries), [3])
+        # The pull's bump is a level term on the rolls and damage (#5424), so the power ledger
+        # carries no pull line; the kindled line is still 6 * 150 // 100 = 9.
+        self.assertEqual(self.pull_lines(entries), [])
         self.assertEqual(self.line(entries, KINDLED_LINE), 9)
 
     def test_a_pull_on_another_techniques_thread_leaves_the_kindled_line_in_place(self) -> None:

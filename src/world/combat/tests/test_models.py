@@ -242,7 +242,7 @@ class FactorySmokeTest(TestCase):
         from world.combat.factories import ThreatPoolEntryFactory
 
         entry = ThreatPoolEntryFactory()
-        self.assertEqual(entry.base_damage, 10)
+        self.assertIsNotNone(entry.pk)
 
     def test_boss_phase_factory(self) -> None:
         from world.combat.factories import BossPhaseFactory
@@ -687,7 +687,6 @@ class CombatRoundActionCommitmentTests(TestCase):
         self.assertFalse(action.confirm_soulfray_risk)
         self.assertIsNone(action.fury_commitment)
         self.assertIsNone(action.fury_resonance)
-        self.assertEqual(action.strain_commitment, 0)
 
 
 class OpponentTierTemplateAssessProseTest(TestCase):

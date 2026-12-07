@@ -23,8 +23,8 @@ _FRACTIONS = {
     ModifierSize.MINOR: Decimal("0.125"),
     ModifierSize.MODERATE: Decimal("0.25"),
     ModifierSize.LARGE: Decimal("0.5"),
-    ModifierSize.EXCEPTIONAL: Decimal("0.75"),
-    ModifierSize.PARAMOUNT: Decimal(1),
+    ModifierSize.MAJOR: Decimal("0.75"),
+    ModifierSize.FULL: Decimal(1),
 }
 
 
@@ -36,7 +36,7 @@ class DerivedValueTests(SimpleTestCase):
     def test_a_value_is_the_fraction_times_the_levels_width(self) -> None:
         self.assertEqual(self.TABLE.value(11, ModifierSize.LARGE), 4)
         self.assertEqual(self.TABLE.value(11, ModifierSize.MINOR), 1)
-        self.assertEqual(self.TABLE.value(11, ModifierSize.PARAMOUNT), 8)
+        self.assertEqual(self.TABLE.value(11, ModifierSize.FULL), 8)
 
     def test_the_width_comes_from_the_baseline_rows_at_that_level(self) -> None:
         table = ValueTable(
@@ -109,7 +109,7 @@ class VowStepTests(SimpleTestCase):
         self.assertEqual(self.TABLE.vow_step(-4, 11, ModifierSize.LARGE, 10), -2)
 
     def test_the_step_is_zero_without_a_fraction_for_either_size(self) -> None:
-        self.assertEqual(self.TABLE.vow_step(4, 11, ModifierSize.PARAMOUNT, 10), 0)
+        self.assertEqual(self.TABLE.vow_step(4, 11, ModifierSize.FULL, 10), 0)
         table = ValueTable(
             fractions={ModifierSize.LARGE: Decimal("0.5")}, baselines=_CHECK_BASELINES
         )
@@ -152,7 +152,12 @@ class SeededValuesTests(TestCase):
             [table.value(level, ModifierSize.LARGE) for level in (1, 6, 11, 16, 21, 26)],
             [4] * 6,
         )
-        self.assertEqual([table.value(11, size) for size in ModifierSize.values], [1, 2, 4, 6, 8])
+        # At the check lane's width of 8: the old five anchors keep their old worth (Minor 1,
+        # Moderate 2, Large 4, Major 6, Full 8) and the finer sizes fall between them.
+        self.assertEqual(
+            [table.value(11, size) for size in ModifierSize.values],
+            [1, 1, 1, 1, 1, 2, 3, 4, 6, 8, 12, 16, 24],
+        )
 
     def test_each_derived_lanes_large_value_is_within_one_of_its_old_example(self) -> None:
         for lane, old_values in self.OLD_LARGE.items():

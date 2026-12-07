@@ -20,6 +20,7 @@ from world.areas.positioning.serializers import (
     SquareSerializer,
 )
 from world.checks.serializers import ConsequenceOutcomeSerializer
+from world.combat.clash import MAX_CLASH_EFFORT
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     SIGNIFICANT_NPC_TIERS,
@@ -540,6 +541,8 @@ def _warning_payload(warning: Any) -> dict[str, Any] | None:
         "stage_name": warning.stage_name,
         "stage_description": warning.stage_description,
         "has_death_risk": warning.has_death_risk,
+        "loss_risk": warning.loss_risk,
+        "loss_risk_line": warning.loss_risk_line,
     }
 
 
@@ -556,6 +559,12 @@ class DodgePlanSerializer(serializers.Serializer):
     """Schema-only shape of the viewer's own dodge plan (#4676, #5066). Private to its owner."""
 
     enabled = serializers.BooleanField()
+    has_magic = serializers.BooleanField(
+        help_text=(
+            "Whether any way she has to defend is magic: the switch that turns magic off in "
+            "defense, and Soulfray with it, only shows when it is true."
+        )
+    )
     landing_id = serializers.IntegerField(allow_null=True)
     options = DodgeLandingSerializer(many=True)
     cost_line = serializers.CharField()
@@ -687,7 +696,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
     health = serializers.SerializerMethodField()
     max_health = serializers.SerializerMethodField()
     character_status = serializers.SerializerMethodField()
-    available_strain = serializers.SerializerMethodField()
     fatigue = serializers.SerializerMethodField()
     active_conditions = serializers.SerializerMethodField()
     audere_state = serializers.SerializerMethodField()
@@ -725,7 +733,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "health",
             "max_health",
             "character_status",
-            "available_strain",
             "fatigue",
             "active_conditions",
             "audere_state",
@@ -898,6 +905,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             dodge_cost_line,
             dodge_landing_options,
             dodge_sources,
+            is_magic_source,
         )
         from world.magic.models import CharacterTechnique  # noqa: PLC0415
 
@@ -921,6 +929,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
         ]
         return {
             "enabled": obj.dodge_enabled,
+            "has_magic": any(is_magic_source(obj, source) for source in sources),
             "landing_id": obj.dodge_landing_id,
             "options": [{"id": p.pk, "name": p.name} for p in dodge_landing_options(obj)],
             "cost_line": dodge_cost_line(obj, sources[0]),
@@ -1043,16 +1052,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
         if character_sheet is None:
             return None
         return derive_character_status(character_sheet)
-
-    def get_available_strain(self, obj: CombatParticipant) -> int | None:
-        """Return strain budget (anima pool) — only if viewer owns the PC.
-
-        Uses the same vitals-visibility rules as health/status fields.
-        The frontend's YourTurn strain slider reads this as its max value.
-        """
-        if not self._can_view_vitals(obj):
-            return None
-        return obj.available_strain
 
     def get_fatigue(self, obj: CombatParticipant) -> dict[str, dict[str, int]] | None:
         """Return the three fatigue pools (physical/social/mental).
@@ -2998,12 +2997,12 @@ class DeclareClashContributionSerializer(serializers.Serializer):
     clash = serializers.IntegerField()
     action_slot = serializers.ChoiceField(choices=ClashActionSlot.choices)
     technique = serializers.IntegerField()
-    strain_commitment = serializers.IntegerField(min_value=0)
+    effort_level = serializers.IntegerField(
+        min_value=0, max_value=MAX_CLASH_EFFORT, required=False, default=0
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Resolve FKs and enforce clash-state, ownership, and passive-cap rules."""
-        from world.combat.services import get_clash_config  # noqa: PLC0415
-
+        """Resolve FKs and enforce clash-state and ownership rules."""
         participant: CombatParticipant = self.context["participant"]
 
         # --- Resolve Clash ---
@@ -3038,26 +3037,11 @@ class DeclareClashContributionSerializer(serializers.Serializer):
         if not owns:
             raise serializers.ValidationError({"technique": "You do not know this technique."})
 
-        # --- Passive anima cap ---
-        action_slot = attrs["action_slot"]
-        strain_commitment = attrs["strain_commitment"]
-        if action_slot == ClashActionSlot.PASSIVE:
-            config = get_clash_config()
-            if strain_commitment > config.passive_anima_cap:
-                raise serializers.ValidationError(
-                    {
-                        "strain_commitment": (
-                            f"Passive contributions may not commit more than "
-                            f"{config.passive_anima_cap} anima (got {strain_commitment})."
-                        )
-                    }
-                )
-
         return {
             "clash": clash,
-            "action_slot": action_slot,
+            "action_slot": attrs["action_slot"],
             "technique": technique,
-            "strain_commitment": strain_commitment,
+            "effort_level": attrs["effort_level"],
         }
 
 

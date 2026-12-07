@@ -15,6 +15,7 @@ from django.utils.html import escape
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.table_cache import TableCachedModel
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from world.combat.types import MovementProfile
     from world.companions.models import CompanionOrder
 
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.combat.constants import (
     BASH_ROUNDS_LIMIT,
@@ -47,6 +49,7 @@ from world.combat.constants import (
     SCALING_CONFIG_PER_EXTRA_MEMBER_PCT,
     UNANSWERED_HIT_MORALE,
     ActionCategory,
+    AttackShape,
     BreakContributionKind,
     CauseKind,
     ClashActionSlot,
@@ -493,7 +496,23 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         max_length=20,
         choices=ActionCategory.choices,
     )
-    base_damage = models.PositiveIntegerField(default=0)
+    attack_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How strong this attack is, as a share of a level at the opponent's level (#5424). "
+            "Blank means the blow is the opponent's level alone."
+        ),
+    )
+    attack_shape = models.CharField(
+        max_length=10,
+        choices=AttackShape.choices,
+        blank=True,
+        help_text=(
+            "A swarm lands many small hits and a blow lands one big one (#5424). Blank: no shape."
+        ),
+    )
     damage_type = models.ForeignKey(
         "arxii.DamageType",
         on_delete=models.PROTECT,
@@ -559,7 +578,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="threat_pool_entries",
         help_text=(
             "CheckType the targeted PC rolls to evade/mitigate this attack. "
-            "Null = flat base_damage with no defense roll (backward-compatible)."
+            "Null = an undefended hit: no defense roll is made."
         ),
     )
     taunt_potency = models.PositiveIntegerField(
@@ -567,7 +586,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         help_text=(
             "Makes this entry a taunt (#4737). Set by staff on the pool entry; read when the "
-            "opponent uses it. A taunt does no damage (leave base_damage at 0): the targeted "
+            "opponent uses it. A taunt does no damage (leave the attack size blank): the targeted "
             "player character rolls the Taunt Received check against this potency, and the "
             "degree of the roll picks the surge band. A taunt applies nothing but the surge, "
             "so leave the defense check, the on-hit pool and the applied conditions empty. "
@@ -632,7 +651,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         help_text=(
             "When this attack lands on a PC, it opens a LOCK-flavor Clash — the PC must win "
-            "a Break Free clash to escape. Requires `clash_break_free_force`."
+            "a Break Free clash to escape."
         ),
     )
     is_sustained_attack = models.BooleanField(
@@ -646,21 +665,6 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         null=True,
         blank=True,
         help_text="How many rounds a sustained attack persists before the NPC must re-use it.",
-    )
-    clash_break_free_force = models.PositiveIntegerField(
-        null=True,
-        blank=True,
-        help_text=(
-            "The BREAK-clash PC win threshold for breaking free of a lock applied "
-            "by this entry. Required when is_lock_applying=True."
-        ),
-    )
-    clash_npc_pressure = models.PositiveIntegerField(
-        null=True,
-        blank=True,
-        help_text=(
-            "NPC's per-round pressure contribution in a Clash initiated or sustained by this entry."
-        ),
     )
     clash_resolution_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
@@ -698,17 +702,13 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
         super().clean()
         errors: dict[str, str | list[str]] = {}
-        if self.is_lock_applying and self.clash_break_free_force is None:
-            errors["clash_break_free_force"] = (
-                "clash_break_free_force is required when is_lock_applying=True."
-            )
         if self.is_sustained_attack and self.sustained_duration_rounds is None:
             errors["sustained_duration_rounds"] = (
                 "sustained_duration_rounds is required when is_sustained_attack=True."
             )
-        if self.taunt_potency is not None and self.base_damage > 0:
+        if self.taunt_potency is not None and self.attack_size is not None:
             errors["taunt_potency"] = (
-                "A taunt does no damage: set base_damage to 0 or clear taunt_potency."
+                "A taunt does no damage: clear the attack size or clear taunt_potency."
             )
         if self.taunt_potency is not None:
             errors.update(self._taunt_extra_errors())
@@ -757,7 +757,14 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
     description = models.TextField(blank=True)
     health = models.IntegerField()
     max_health = models.PositiveIntegerField()
-    soak_value = models.PositiveIntegerField(default=0)
+    soak_value = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How tough this opponent is on top of its level: toughness, as points converted "
+            "to a share of a level at its level (#5424). A walled opponent adds it against "
+            "every damage type, any other against Physical only."
+        ),
+    )
     probing_current = models.PositiveIntegerField(default=0)
     probing_threshold = models.PositiveIntegerField(null=True, blank=True)
     current_phase = models.PositiveIntegerField(default=1)
@@ -1218,7 +1225,13 @@ class AbstractPhaseConfig(SharedMemoryModel):
         null=True,
         blank=True,
     )
-    soak_value = models.PositiveIntegerField(default=0)
+    soak_value = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How tough the opponent is in this phase on top of its level: toughness, as points "
+            "converted to a share of a level (#5424)."
+        ),
+    )
     probing_threshold = models.PositiveIntegerField(null=True, blank=True)
     health_trigger_percentage = models.FloatField(null=True, blank=True)
     description = models.TextField(blank=True)
@@ -1305,7 +1318,10 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
     )
     bypass_soak = models.BooleanField(
         default=True,
-        help_text="Whether combo damage bypasses the target's soak value.",
+        help_text=(
+            "Whether the combo's damage ignores the target's toughness mitigation: the share "
+            "of the damage that toughness would take off is not taken off."
+        ),
     )
     bonus_damage = models.PositiveIntegerField(
         default=0,
@@ -1348,6 +1364,25 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
             "Clash-window gate: the target must have an active instance of this condition "
             "for the combo to be available. Null means no window condition is required."
         ),
+    )
+
+    # === Finisher fields (#5424): a combo with a required progress condition is a finisher ===
+    required_progress_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="finisher_combos",
+        help_text=(
+            "Makes this combo a finisher (#5424). Each contributor carries this build-up "
+            "condition, and the finisher is available once the contributors have built it up. "
+            "Blank means the combo needs no build-up."
+        ),
+    )
+    required_progress_stage = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="The stage the build-up condition must have reached (#5424). Blank: any.",
     )
 
     def clean(self) -> None:
@@ -1550,11 +1585,21 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
             "the next reaction's roll harder by MovementConfig.reaction_difficulty_step."
         ),
     )
+    dodges_used = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Dodges (only dodges, never interposes or catches) this participant has made this "
+            "round (#5424). Reset to 0 in begin_declaration_phase. Each one after the first "
+            "makes the next dodge cost more anima (``ramp_surcharge``)."
+        ),
+    )
     dodge_enabled = models.BooleanField(
         default=True,
         help_text=(
-            "Dodge attacks this round when she has a capability that dodges (#4676). "
-            "Reset to True each round."
+            "Magic helps her defend (#4676). Off drops only magic from a defense: techniques, "
+            "the Phase Step ward and gear that costs anima per use. Trained movement and "
+            "plain gear still move her. Held across the fight until she changes it (#5424)."
         ),
     )
     compulsion_attempt_round = models.PositiveIntegerField(
@@ -1659,22 +1704,6 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
                 name="unique_participant_per_encounter",
             ),
         ]
-
-    @property
-    def available_strain(self) -> int:
-        """Strain budget for the round — currently the character's anima pool.
-
-        v1: returns CharacterAnima.current. The frontend's YourTurn strain
-        slider reads this as the slider's max. Future iterations may move
-        per-clash-strain-already-committed subtraction server-side; the
-        current frontend manages that client-side.
-
-        Returns 0 if the character has no CharacterAnima row (defensive).
-        """
-        try:
-            return self.character_sheet.character.anima.current
-        except AttributeError:
-            return 0
 
     @cached_property
     def current_position(self) -> "Position | None":
@@ -2104,7 +2133,7 @@ class CombatOpponentAction(SharedMemoryModel):
     damage_scale = models.FloatField(
         default=1.0,
         help_text=(
-            "Multiplier applied to threat_entry.base_damage on resolution (#2637). "
+            "Multiplier applied to this opponent's attack damage on resolution (#2637). "
             "1.0 (default) is today's unscaled behavior. A matured wind-up "
             "(PendingOpponentAttack) sets this from its downgrade ladder — "
             "x(1 - 0.25*downgrades), floored at x0.25 — so a wrecked telegraph "
@@ -2321,8 +2350,9 @@ class SustainedAction(SharedMemoryModel):
     The PC-side mirror of ``PendingOpponentAttack``. Declared in one round,
     matures ``resolves_round - declared_round`` rounds later. ``absorption_budget``
     is written once at declaration from a ``Concentration`` check; every landing
-    hit on the participant adds a downgrade, and the commitment breaks when
-    ``downgrades >= absorption_budget``.
+    hit on the participant wears ``downgrades`` up by its damage, and the commitment breaks
+    when ``downgrades >= absorption_budget`` (a pool of damage sized by the commitment's
+    level, #5424).
 
     Extends ADR-0161's pre-armed shape rather than reopening it: Concentration is
     rolled ONCE, at declaration — there is still no mid-round check inserted into
@@ -2373,8 +2403,9 @@ class SustainedAction(SharedMemoryModel):
     resolves_round = models.PositiveIntegerField()
     absorption_budget = models.PositiveSmallIntegerField(
         help_text=(
-            "How many landing hits this commitment survives. Written once at "
-            "declaration from the Concentration roll; never recomputed."
+            "The pool of damage this commitment holds through: how much landing hits "
+            "can take before it breaks. Written once at declaration from the "
+            "technique's level and the Concentration roll; never recomputed."
         ),
     )
     outcome_snapshot = models.ForeignKey(
@@ -2389,7 +2420,10 @@ class SustainedAction(SharedMemoryModel):
             "when the check produced no outcome row."
         ),
     )
-    downgrades = models.PositiveSmallIntegerField(default=0)
+    downgrades = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="How much of the damage pool landing hits have worn down so far.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -2848,44 +2882,21 @@ class RoundChallengeDeclaration(SharedMemoryModel):
 
 
 class StrainConfig(SharedMemoryModel):
-    """Singleton tuning surface (pk=1) for the anima→modifier diminishing-returns curve.
+    """Singleton tuning surface (pk=1) for fatigue from anima and for resonance burning.
 
-    ``conversion_base`` is the base unit for converting raw anima commitment
-    into a modifier value.  ``diminishing_step`` controls how quickly successive
-    units are worth less.  ``diminishing_floor`` is the minimum value any unit
-    can contribute.
+    The anima-to-power curve (``conversion_base``, ``diminishing_step`` and
+    ``diminishing_floor``) was removed by #5424 with the player's extra anima commitment.
     """
 
     objects = ArxSharedMemoryManager()
 
-    conversion_base = models.PositiveIntegerField(
-        default=10,
-        help_text="Base anima units required per +1 modifier step.",
-    )
-    diminishing_step = models.PositiveIntegerField(
-        default=5,
-        help_text="Additional anima required per step above the first (diminishing returns).",
-    )
-    diminishing_floor = models.PositiveIntegerField(
-        default=1,
-        help_text="Minimum modifier contribution any anima unit can produce.",
-    )
     base_anima_fatigue_ratio = models.PositiveIntegerField(
         default=25,
         help_text=(
-            "Percentage of non-strain anima spent that converts to fatigue "
+            "Percentage of anima spent that converts to fatigue "
             "(e.g. 25 = 25% = 0.25×). 0 = no fatigue from base casts."
         ),
     )
-    strain_anima_fatigue_ratio = models.PositiveIntegerField(
-        default=50,
-        help_text=(
-            "Percentage of strain_commitment anima that converts to fatigue "
-            "(e.g. 50 = 50% = 0.50×). Set higher than base_anima_fatigue_ratio "
-            "to make pushing harder proportionally more tiring."
-        ),
-    )
-
     burn_per_intensity = models.DecimalField(
         max_digits=4,
         decimal_places=2,
@@ -3023,8 +3034,7 @@ class StrainBurnReach(OutcomeTierAward):
 class ClashConfig(SharedMemoryModel):
     """Singleton tuning surface (pk=1) for clash contest math.
 
-    ``passive_anima_cap`` limits how much anima a passive
-    contribution can commit.  ``break_abandon_idle_rounds`` controls how many
+    ``break_abandon_idle_rounds`` controls how many
     consecutive zero-contribution rounds a BREAK clash tolerates before it
     auto-resolves as ABANDONED.  ``max_round_cap`` is the hard upper limit after
     which any CLASH resolves as MUTUAL.
@@ -3039,10 +3049,6 @@ class ClashConfig(SharedMemoryModel):
 
     objects = ArxSharedMemoryManager()
 
-    passive_anima_cap = models.PositiveIntegerField(
-        default=20,
-        help_text="Maximum anima a passive contribution may commit per round.",
-    )
     break_abandon_idle_rounds = models.PositiveIntegerField(
         default=2,
         help_text=(
@@ -3085,12 +3091,6 @@ class ClashConfig(SharedMemoryModel):
         default=Decimal("1.5"),
         help_text="Quality multiplier for success_level >= 3 (critical success).",
     )
-    quality_multiplier_great = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("1.25"),
-        help_text="Quality multiplier for success_level == 2 (great success).",
-    )
     quality_multiplier_success = models.DecimalField(
         max_digits=5,
         decimal_places=2,
@@ -3131,17 +3131,17 @@ class ClashConfig(SharedMemoryModel):
     def quality_multiplier_for(self, success_level: int) -> Decimal:
         """Return the quality multiplier for the given success-level band.
 
-        Banding:
-          >= 3  → critical
-          == 2  → great
+        Banding, on the canonical outcome levels (Critical Success is 2, #5424):
+          >= 2  → critical
           == 1  → success
           == 0  → partial
           <= -1 → failure (botch backfire is handled by the caller separately)
+
+        No canonical outcome sits between Success and Critical Success, so there is no band
+        between them.
         """
-        if success_level >= 3:  # noqa: PLR2004
+        if success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
             return self.quality_multiplier_critical
-        if success_level == 2:  # noqa: PLR2004
-            return self.quality_multiplier_great
         if success_level == 1:
             return self.quality_multiplier_success
         if success_level == 0:
@@ -3156,7 +3156,7 @@ class FleeConfig(SharedMemoryModel):
     """Singleton (pk=1): authored flee-check wiring (#878).
 
     Seeded authored content — services use cached_singleton() and let DoesNotExist
-    propagate loudly (mirrors get_penetration_check_type's no-fabrication rule).
+    propagate loudly (no fabrication of an authored row).
     """
 
     objects = ArxSharedMemoryManager()
@@ -3257,21 +3257,6 @@ class MovementConfig(SharedMemoryModel):
         help_text=(
             "Roll penalty per reaction already made this round, for dodges, guarding and "
             "catches (#4676). No cap: many reactions in one round become very hard."
-        ),
-    )
-    mitigation_level_gap_cap = models.PositiveSmallIntegerField(
-        default=3,
-        help_text=(
-            "How many levels an attacker may be above a mitigation defender before part "
-            "of what their armor stops leaks through (#4759)."
-        ),
-    )
-    mitigation_leak_percent = models.PositiveSmallIntegerField(
-        default=50,
-        validators=[MaxValueValidator(100)],
-        help_text=(
-            "Percent (0 to 100) of what a mitigation defender's armor stops that leaks "
-            "through when the attacker is past the level gap (#4759)."
         ),
     )
     wound_cap_shrink_per_round = models.PositiveSmallIntegerField(
@@ -3516,7 +3501,10 @@ class OpponentTierTemplate(SharedMemoryModel):
     )
     base_soak = models.PositiveIntegerField(
         default=0,
-        help_text="Base flat soak value.",
+        help_text=(
+            "No longer affects combat toughness: the tier's toughness is its level offset "
+            "(OPPONENT_TIER_TOUGHNESS_LEVELS), so this is not stamped onto opponents (#5424)."
+        ),
     )
     base_probing_threshold = models.PositiveIntegerField(
         null=True,
@@ -3615,7 +3603,10 @@ class CreatureTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     soak_override = models.PositiveIntegerField(
         null=True,
         blank=True,
-        help_text="Override soak; null = use tier template scaling.",
+        help_text=(
+            "Override toughness, as points converted to a share of a level (#5424); "
+            "null = use tier template scaling."
+        ),
     )
     probing_override = models.PositiveIntegerField(
         null=True,
@@ -3688,6 +3679,14 @@ class CreatureTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "Leaps: also over a wall that can be climbed, at one extra move. Flies: "
             "through the air, over any wall that does not block flight."
         ),
+    )
+    resistance_profile = models.ForeignKey(
+        "arxii.ResistanceProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="creature_templates",
+        help_text="The levels this creature adds to its toughness per damage type (#5424).",
     )
 
     objects = CreatureTemplateManager()
@@ -4101,10 +4100,6 @@ class ClashRound(SharedMemoryModel):
         help_text="Net signed progress contribution from all PCs this round. "
         "Positive moves the meter toward the PC win threshold.",
     )
-    npc_progress_delta = models.IntegerField(
-        help_text="Net signed progress contribution from the NPC opponent this round. "
-        "Negative moves the meter toward the NPC win threshold.",
-    )
     progress_after = models.IntegerField(
         help_text="Clash progress meter value after this round's deltas are applied. "
         "Snapshot so history is self-contained without replaying all prior rounds.",
@@ -4360,6 +4355,11 @@ class ClashContributionDeclaration(CommittingDeclaration, SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="+",
         help_text="The Technique the PC is using for this clash contribution.",
+    )
+    effort_level = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text="The level of effort the PC puts into this contribution (#5424). 0: none.",
     )
 
     class Meta:
@@ -5603,3 +5603,130 @@ class SpectacleReactionLine(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.get_reaction_display()} line #{self.pk}"
+
+
+class ImpactGradeShare(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
+    """The share of a level an impact roll's success level adds to the damage level (#5424).
+
+    One row per success level, read on every hit. The resolver picks the row at the
+    impact roll's success level, or the highest row below it.
+    """
+
+    success_level = models.SmallIntegerField(
+        unique=True,
+        help_text="The impact roll's success level this row covers.",
+    )
+    share = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal(0))],
+        help_text="The share of one level this success level adds to the damage level.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["success_level"]
+
+    class Meta:
+        ordering = ["success_level"]
+
+    def __str__(self) -> str:
+        return f"Success level {self.success_level}: {self.share} of a level"
+
+
+class MitigationByGap(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
+    """The percent of a hit's damage taken off for each gap between damage and toughness (#5424).
+
+    The gap is the damage level minus the target's toughness level, so a hit well above the
+    toughness has a large gap and little taken off. The resolver reads the table between rows
+    and holds the bottom and top rows beyond the ends.
+    """
+
+    gap = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        unique=True,
+        help_text="Damage level minus toughness level.",
+    )
+    percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal(0)), MaxValueValidator(Decimal(100))],
+        help_text="The percent of the damage that mitigation takes off at this gap.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["gap"]
+
+    class Meta:
+        ordering = ["gap"]
+        verbose_name_plural = "Mitigation by gap"
+
+    def __str__(self) -> str:
+        return f"Gap {self.gap}: {self.percent}% mitigated"
+
+
+class ResistanceProfile(NaturalKeyMixin, SharedMemoryModel):
+    """A named set of toughness levels per damage type that many creatures share (#5424).
+
+    A creature template points at one, and a spawned opponent copies the pointer. Many
+    NPCs share one profile, which a per-instance condition cannot do.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["name"]
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ResistanceProfileEntry(NaturalKeyMixin, SharedMemoryModel):
+    """The levels a profile adds to toughness against one damage type (#5424).
+
+    A negative value is a vulnerability.
+    """
+
+    profile = models.ForeignKey(
+        ResistanceProfile,
+        on_delete=models.CASCADE,
+        related_name="entries",
+    )
+    damage_type = models.ForeignKey(
+        "arxii.DamageType",
+        on_delete=models.PROTECT,
+        related_name="resistance_profile_entries",
+    )
+    extra_levels = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        help_text="Levels added to the toughness level against this damage type.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["profile", "damage_type"]
+        dependencies = ["arxii.ResistanceProfile", "arxii.DamageType"]
+
+    class Meta:
+        ordering = ["profile", "damage_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "damage_type"],
+                name="unique_resistance_profile_entry_per_damage_type",
+            ),
+        ]
+        verbose_name_plural = "Resistance profile entries"
+
+    def __str__(self) -> str:
+        return f"{self.profile.name}: {self.damage_type.name} {self.extra_levels:+}"

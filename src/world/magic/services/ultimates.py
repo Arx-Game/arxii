@@ -47,20 +47,13 @@ def floor_ultimate_check(result: CheckResult, technique: Technique | None) -> Ch
     """An ultimate never fails (#4147): raise a failed outcome to the lowest success.
 
     A roll with no technique behind it (a joust, a passive declaration) is never floored.
-
-    Only the outcome changes; the points stay as rolled. Damage, conditions and success
-    bands all read ``outcome``, so they all see the floored result.
+    The raise itself is ``floor_check_outcome`` (#5424), which the impact roll also uses.
     """
-    from world.traits.models import CheckOutcome  # noqa: PLC0415
+    from world.checks.services import floor_check_outcome  # noqa: PLC0415
 
     if technique is None or not technique.is_ultimate:
         return result
-    if result.outcome is not None and result.outcome.success_level >= 1:
-        return result
-    floor = CheckOutcome.objects.filter(success_level__gte=1).order_by("success_level").first()
-    if floor is None:
-        return result
-    return dataclasses.replace(result, outcome=floor)
+    return floor_check_outcome(result, 1)
 
 
 @dataclass(frozen=True)

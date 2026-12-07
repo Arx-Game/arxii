@@ -1,20 +1,13 @@
-"""End-to-end technique-treatment cast power journey (#3391).
+"""End-to-end technique-treatment cast cap journey (#3391, reworked by #5424).
 
-A player casts a bounded-mend treatment technique whose power (effective intensity)
-scales the mend amount, routed through the real ``request_technique_cast`` seam.
+A player casts a bounded-mend treatment technique, routed through the real
+``request_technique_cast`` seam. A heal cast reads its amount from the cast roll's level
+(``world/magic/services/healing.py``), and the never-to-full cap still bounds it.
 Wiring/gate-level unit coverage lives in ``world/magic/tests/test_technique_treatment.py``
 and ``world/conditions/tests/test_wound_treatment.py``; this journey test proves the
-real cast path measurably heals a higher-power caster more than a lower-power one.
-
-Two independent dice rolls sit on the path between "cast" and "mend": the cast's own
-check (gates whether ``apply_technique_treatments`` runs its row's SL gate at all) and
-the treatment's own internal check (gates the mend outcome tier). Both are made
-deterministic here — the cast's own check via the shared ``force_check_outcome``
-test-rig seam (``world/checks/test_helpers.py``), the treatment's own check via a
-scoped patch of ``world.conditions.services.perform_check_with_modifiers`` (isolated to
-that one call site so it doesn't also intercept the cast's own, separate check call).
-This keeps the journey deterministic while leaving the actual effective_power plumbing
-and ``mend_wound()`` cap math genuinely exercised, unmocked.
+real cast path clamps an overwhelming heal at the cap. The heal rides the cast's own check
+only (a cast heal rolls no treatment check, #5424), forced here via the shared
+``force_check_outcome`` test-rig seam (``world/checks/test_helpers.py``).
 
 Tagged ``postgres`` — the standalone cast pipeline this rides shares machinery with the
 dispel/apply journeys (``world/magic/tests/integration/test_dispel_cast_e2e.py``), which
@@ -39,6 +32,7 @@ from world.magic.factories import BinaryEffectTypeFactory, TechniqueFactory
 from world.magic.models.techniques import ConditionTargetKind, TechniqueTreatment
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.tests.cast_test_helpers import CastScenarioMixin, grant_technique
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals, WoundDetails
 
@@ -57,6 +51,7 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_level_seam_tables()
         # Plenty of headroom under both mend_wound() bounds (fraction cap +
         # max_health clamp) so the power difference isn't cap-masked.
         self._set_vitals(health=10, max_health=1_000_000)
@@ -153,51 +148,6 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
                 technique=technique,
             )
 
-    def test_higher_power_heals_more(self):
-        """#3391 journey: mend_intensity_multiplier > 0 makes a higher-power caster's
-        treatment mend more than a lower-power caster's — same treatment template, same
-        wound shape, only technique.intensity (and therefore effective_power) differs.
-        """
-        wound_template = ConditionTemplateFactory(name="TreatmentPowerJourneyWound3391")
-        treatment_template = TreatmentTemplateFactory(
-            target_kind=TreatmentTargetKind.PRIMARY,
-            target_condition=wound_template,
-            check_type=CheckTypeFactory(),
-            target_difficulty_level=0,
-            requires_bond=False,
-            scene_required=False,
-            once_per_scene_per_helper=False,
-            once_per_wound_per_helper=True,
-            mend_on_crit=20,
-            mend_on_success=10,
-            mend_on_partial=5,
-            mend_intensity_multiplier=Decimal(5),
-        )
-        low_technique = self._make_treatment_technique(
-            intensity=1, treatment_template=treatment_template
-        )
-        high_technique = self._make_treatment_technique(
-            intensity=200, treatment_template=treatment_template
-        )
-
-        start_health = self._refresh_health()
-        self._make_wound(treatment_template=treatment_template)
-        self._cast_with_deterministic_checks(low_technique)
-        after_low_health = self._refresh_health()
-        low_mended = after_low_health - start_health
-
-        self._make_wound(treatment_template=treatment_template)
-        self._cast_with_deterministic_checks(high_technique)
-        after_high_health = self._refresh_health()
-        high_mended = after_high_health - after_low_health
-
-        self.assertGreater(
-            high_mended,
-            low_mended,
-            f"high-power caster should heal more than low-power "
-            f"(low={low_mended}, high={high_mended})",
-        )
-
     def test_power_still_capped_by_never_to_full_fraction(self):
         """A single overwhelming-power cast still gets clamped by mend_wound()'s
         never-to-full fraction cap (ADR-0156, Decision 3) — power composes with the
@@ -218,17 +168,17 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
             mend_on_partial=5,
             mend_intensity_multiplier=Decimal(50),
         )
-        # damage_taken=100 -> fraction cap = floor(0.75 * 100) = 75. A power
-        # contribution of floor(50 * 1000) = 50000 overwhelms it many times over.
+        # damage_taken=10 -> fraction cap = floor(0.75 * 10) = 7. The cast's heal amount
+        # (at least the level 1 range minimum of 10, #5424) overwhelms it.
         technique = self._make_treatment_technique(
             intensity=1000, treatment_template=treatment_template
         )
-        self._make_wound(treatment_template=treatment_template, damage_taken=100)
+        self._make_wound(treatment_template=treatment_template, damage_taken=10)
         start_health = self._refresh_health()
 
         self._cast_with_deterministic_checks(technique)
 
         mended = self._refresh_health() - start_health
         self.assertEqual(
-            mended, 75, "mend must be clamped exactly at the never-to-full fraction cap"
+            mended, 7, "mend must be clamped exactly at the never-to-full fraction cap"
         )

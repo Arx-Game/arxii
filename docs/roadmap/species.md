@@ -52,7 +52,7 @@ Acquisition rides the XP-unlock contract (ADR-0053). See the gift/resonance econ
 - **Species abilities beyond stat-bonuses** — [BUILT & WIRED] for the infrastructure (#1580);
   pending species data (no species → Minor Gift rows seeded yet; see ADR-0050).
 - **Species vulnerabilities** (e.g. vampire ↔ sunlight) + broad immunity/vulnerability framework —
-  [BUILT & WIRED] (#1740/#1588): `resolve_damage_type_resistance` is the single unified seam —
+  [BUILT & WIRED] (#1740/#1588): `toughness_level` (formerly `resolve_damage_type_resistance`, removed in #5424) is the single unified seam —
   combat, traps, and DoT round-tick all net condition-resistance + gift-thread resistance against a
   `damage_type`; immunity is high resistance, not a boolean (ADR-0073, extends ADR-0071). Sunlight
   Exposure is the first live environmental vulnerability: `reconcile_sunlight_exposure` applies a

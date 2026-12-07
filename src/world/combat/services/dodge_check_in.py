@@ -34,15 +34,20 @@ STOP_LINE = "You won't dodge when it would cost you Soulfray."
 def soulfray_check_in(participant: CombatParticipant) -> SoulfrayWarning | None:
     """Her Soulfray stage warning when her dodges would cast into it, else None.
 
-    Asked only while she is in Soulfray and something of hers dodges with a technique.
+    Asked only while she is in Soulfray and something of hers dodges with a technique that
+    she has not turned off: with "No magic in defense" on (``dodge_enabled`` false) a
+    technique never answers a dodge (``choose_dodge``), so there is nothing to ask.
     """
-    from world.combat.services.reactions import dodge_sources  # noqa: PLC0415
+    from world.combat.services.reactions import dodge_sources, is_magic_source  # noqa: PLC0415
     from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
 
     warning = get_soulfray_warning(participant.character_sheet.character)
     if warning is None:
         return None
-    if not any(source.technique_id is not None for source in dodge_sources(participant)):
+    sources = dodge_sources(participant)
+    if not participant.dodge_enabled:
+        sources = [source for source in sources if not is_magic_source(participant, source)]
+    if not any(source.technique_id is not None for source in sources):
         return None
     return warning
 
@@ -63,6 +68,8 @@ def announce_soulfray_check_ins(encounter: CombatEncounter) -> None:
             continue
         character = participant.character_sheet.character
         line = CHECK_IN_LINE.format(stage=warning.stage_name)
+        if warning.loss_risk_line:
+            line = f"{line} {warning.loss_risk_line}"
         transaction.on_commit(lambda c=character, msg=line: c.msg(msg))
 
 

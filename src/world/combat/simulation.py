@@ -104,7 +104,6 @@ from world.vitals.models import CharacterVitals
 _PC_HEALTH = 100
 _PC_ANIMA = 30
 _BASIC_ATTACK_ANIMA_COST = 3
-_BASIC_ATTACK_BASE_DAMAGE = 10
 
 
 class _IterationRollback(Exception):
@@ -396,7 +395,7 @@ def _build_opponent(encounter: CombatEncounter, params: SimulationParams) -> Com
         avg_level=float(params.avg_level),
     )
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=_BASIC_ATTACK_BASE_DAMAGE)
+    ThreatPoolEntryFactory(pool=pool)
     return cast(
         "CombatOpponent",
         CombatOpponentFactory(

@@ -152,14 +152,15 @@ class RiskMultiplierMonotonicTest(TestCase):
         )
         self.assertGreater(lethal_block.max_health, low_block.max_health)
 
-    def test_lethal_soak_greater_than_low(self):
+    def test_a_tier_stamps_no_soak_at_any_risk(self):
+        """A tier's toughness is its level offset, so no risk level stamps a flat soak (#5424)."""
         low_block = compute_opponent_stat_block(
             OpponentTier.BOSS, self.encounter_low, party_size=4, avg_level=5.0
         )
         lethal_block = compute_opponent_stat_block(
             OpponentTier.BOSS, self.encounter_lethal, party_size=4, avg_level=5.0
         )
-        self.assertGreater(lethal_block.soak_value, low_block.soak_value)
+        self.assertEqual((low_block.soak_value, lethal_block.soak_value), (0, 0))
 
     def test_missing_risk_row_falls_back_to_one(self):
         """A missing RiskScalingModifier row must not raise — fall back to ×1.0."""
@@ -256,7 +257,7 @@ class InvariantThreadsIrrelevantTest(TestCase):
             party_mult = 1 + 0.15 * 0 + 0.05 * 4.0 = 1.20
             risk_mult = 1.00  (MODERATE)
             max_health = round(80 * 1.00 * 1.20) = 96
-            soak_value = round(3 * 1.00) = 3
+            soak_value = 0 (a tier's toughness is its level offset, not a flat soak)
 
         Pinning these integers catches formula drift that relational ordering tests
         would miss (e.g. scaling both up equally would preserve ordering but break
@@ -266,7 +267,7 @@ class InvariantThreadsIrrelevantTest(TestCase):
             OpponentTier.ELITE, self.encounter_plain, party_size=3, avg_level=4.0
         )
         self.assertEqual(block.max_health, 96)
-        self.assertEqual(block.soak_value, 3)
+        self.assertEqual(block.soak_value, 0)
 
 
 class BossPhaseGenerationTest(TestCase):
@@ -397,14 +398,11 @@ class HeroKillerUnscaledTest(TestCase):
         self.assertEqual(block_low_level.level, 1)
         self.assertEqual(block_high_level.level, 20)
 
-    def test_hero_killer_soak_equals_template(self):
-        from world.combat.models import OpponentTierTemplate
-
-        tpl = OpponentTierTemplate.objects.get(tier=OpponentTier.HERO_KILLER)
+    def test_hero_killer_stamps_no_soak(self):
         block = compute_opponent_stat_block(
             OpponentTier.HERO_KILLER, self.encounter_lethal, party_size=4, avg_level=5.0
         )
-        self.assertEqual(block.soak_value, tpl.base_soak)
+        self.assertEqual(block.soak_value, 0)
 
 
 class NullOptionalFieldsTest(TestCase):

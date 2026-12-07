@@ -11,11 +11,13 @@ spawned beside them with a 10-damage strike that carries a defence check.
 - Shot at three times in one round, Ondrelle dodges each time automatically: each dodge is
   a cast of Blink Step, so each costs its 2 anima, and each technique roll (forced to a bare
   success) gives strength 4, added to her defence roll; each one after the first is 2
-  harder (bonus 4, then 2, then 0). No cap: all three fire.
+  harder (bonus 4, then 2, then 0) and costs a rising extra step of anima (#5424). No cap:
+  all three fire.
 - She sets where to land while declaring ("If you're attacked, you'll dodge to Gallery."),
   and a dodge that at least partly succeeds puts her there; a failed one leaves her in place.
-  Turned off ("You won't dodge this round.") she pays nothing and gets no bonus. The plan
-  resets each round.
+  Turned off ("Your magic won't help you defend until you turn it on again.") her techniques
+  and wards stop (she pays nothing and gets no bonus from them), trained movement keeps
+  working, and it stays off in later rounds (#5424). The landing resets each round.
 - Strength 4 reaches a neighbouring place (the MovementConfig bands: 1 a neighbour, 5 two
   places, 10 anywhere), so her plan offers the Floor and the Gallery beside her Stage.
   A failed technique roll still pays and gives no strength: she dodges in place.
@@ -42,7 +44,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from actions.factories import ActionTemplateFactory
 from flows.constants import EventName
@@ -76,6 +78,8 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant, PendingOpponentAttack
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.dodge_check_in import announce_soulfray_check_ins
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BLINK_CONDITION_NAME
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -112,7 +116,7 @@ from world.vitals.seeds import ensure_foundational_capabilities
 STRIKE = 10
 DODGED_TO = "If you're attacked, you'll dodge to {place}."
 DODGE_IN_PLACE = "If you're attacked, you'll dodge in place."
-DODGE_OFF = "You won't dodge this round."
+DODGE_OFF = "Your magic won't help you defend until you turn it on again."
 CANNOT_REACH = "Your dodge can't reach {place}."
 NO_DODGE = "Nothing you have lets you dodge."
 
@@ -141,13 +145,9 @@ class RollByCharacter(RecordingRoll):
         self.by_name = levels
         self.default = default
 
-    def __call__(self, character: Any, *_args: object, **kwargs: Any) -> MagicMock:
+    def __call__(self, character: Any, *_args: object, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
-        return MagicMock(
-            success_level=self.by_name.get(character.db_key, self.default),
-            outcome=None,
-            chart=None,
-        )
+        return make_check_result(self.by_name.get(character.db_key, self.default))
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
@@ -238,7 +238,6 @@ class _TheCellar(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=entry_kwargs.pop("attack_name", f"{name} strike"),
-            base_damage=STRIKE,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
@@ -270,6 +269,11 @@ class _TheCellar(JourneyCase):
 
 
 class DodgingAutomatically(_TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.ondrelle = self.fighter("Ondrelle", at=self.stage, blinks=True)
@@ -283,7 +287,9 @@ class DodgingAutomatically(_TheCellar):
 
         self.assertEqual(roll.extras(), [4, 2, 0])
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 3)
-        self.assertEqual(self.anima(self.ondrelle), 20 - 3 * 2)
+        # Each dodge casts Blink Step for 2 anima; each one after the first costs a rising
+        # step more (#5424): 12 percent of the 2, then 25 percent, each rounded up to 1.
+        self.assertEqual(self.anima(self.ondrelle), 20 - (2 + (2 + 1) + (2 + 1)))
         self.assertEqual(position_of(self.ondrelle), self.stage)  # no landing set: in place
 
     def test_her_defense_card_shows_what_the_dodge_added(self) -> None:
@@ -366,7 +372,8 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual(position_of(self.ondrelle), self.stage)
         self.assertEqual(self.anima(self.ondrelle), 18)  # the attempt was still paid
 
-    def test_turned_off_she_pays_nothing_and_gets_no_bonus(self) -> None:
+    def test_turned_off_with_only_a_technique_she_pays_nothing_and_gets_no_bonus(self) -> None:
+        """The switch stops magic: with nothing but Blink Step to dodge with, nothing answers."""
         told = self.web(self.ondrelle, "combat_dodge", dodge=False)
         self.assertEqual(told.detail.message, DODGE_OFF)
         self.blade("Archer", at=self.doorway)
@@ -374,18 +381,21 @@ class DodgingAutomatically(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [0])
+        # The defense roll, then the toughness roll that meets the hit it did not avoid.
+        self.assertEqual(roll.extras(), [0, 0])
         self.assertEqual(self.anima(self.ondrelle), 20)
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 0)
 
-    def test_the_plan_resets_each_round(self) -> None:
+    def test_the_stance_is_held_and_the_landing_and_reactions_reset_each_round(self) -> None:
+        """The stance persists across rounds (#5424): turned off, it stays off. The planned
+        landing and the count of reactions made are the round's own and reset."""
         self.blade("Archer", at=self.gallery)  # the fight goes on to round 2
         self.web(self.ondrelle, "combat_dodge", dodge=False)
         self.resolve(RecordingRoll())
         begin_declaration_phase(self.encounter)
 
         plan = self.participant(self.ondrelle)
-        self.assertTrue(plan.dodge_enabled)
+        self.assertFalse(plan.dodge_enabled)
         self.assertIsNone(plan.dodge_landing)
         self.assertEqual(plan.reactions_used, 0)
 
@@ -418,8 +428,7 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual({o["name"] for o in own["options"]}, {"Stage", "Floor", "Gallery"})
         self.assertEqual(
             own["cost_line"],
-            "Each dodge casts Blink Step: 2 anima and a roll whose strength is the bonus. "
-            "Each dodge after the first this round is harder.",
+            "Each defense casts Blink Step: 2 anima.",
         )
         self.assertEqual(
             own["techniques"],
@@ -437,6 +446,11 @@ class DodgingAutomatically(_TheCellar):
 
 
 class ReachAndCost(_TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_an_adjacent_dodge_cannot_plan_a_far_place(self) -> None:
         malvaine = self.fighter("Malvaine", at=self.doorway, capability=self.traversal, value=3)
 
@@ -454,7 +468,7 @@ class ReachAndCost(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [0])
+        self.assertEqual(roll.extras(), [0, 0])  # the defense roll, then the toughness roll
         self.assertEqual(self.anima(bram), 20)
 
     def test_an_acrobatic_dodge_costs_fatigue_not_anima(self) -> None:
@@ -470,7 +484,70 @@ class ReachAndCost(_TheCellar):
         self.assertEqual(self.anima(malvaine), 20)
 
 
+class MagicOffInDefense(_TheCellar):
+    """The switch turns off magic only (#5424): a trained dodge keeps answering."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def trained_blinker(self):
+        """She knows Blink Step (strength 4, 2 anima) and trains Tumble (strength 3, fatigue)."""
+        return self.fighter(
+            "Malvaine", at=self.stage, capability=self.traversal, value=3, blinks=True
+        )
+
+    def test_with_magic_on_the_stronger_technique_answers(self) -> None:
+        malvaine = self.trained_blinker()
+        self.blade("Archer", at=self.gallery)
+        roll = RecordingRoll(2)
+
+        self.resolve(roll)
+
+        self.assertEqual(roll.extras()[0], 4)
+        self.assertEqual(self.anima(malvaine), 18)
+
+    def test_trained_movement_still_dodges_and_no_anima_is_spent(self) -> None:
+        malvaine = self.trained_blinker()
+        self.blade("Archer", at=self.gallery)
+        self.web(malvaine, "combat_dodge", dodge=False)
+        roll = RecordingRoll(2)
+        fatigue = FatiguePool.objects.filter(character_sheet=malvaine.sheet_data).first()
+        tired_before = 0 if fatigue is None else fatigue.physical_current
+
+        self.resolve(roll)
+
+        self.assertEqual(roll.extras()[0], 3, "the trained movement's strength, not Blink Step's")
+        self.assertEqual(self.anima(malvaine), 20, "no anima is spent")
+        self.assertGreater(
+            FatiguePool.objects.get(character_sheet=malvaine.sheet_data).physical_current,
+            tired_before,
+            "the trained dodge costs fatigue as before",
+        )
+
+    def test_only_a_character_with_a_magic_way_to_defend_is_offered_the_switch(self) -> None:
+        malvaine = self.trained_blinker()
+        tumbler = self.fighter("Tumbler", at=self.stage, capability=self.traversal, value=3)
+        url = f"/api/combat/{self.encounter.pk}/"
+
+        def has_magic(viewer, character) -> bool:
+            payload = self.api(self.account_of(viewer)).get(url).json()
+            seat = self.participant(character).pk
+            return next(p for p in payload["participants"] if p["id"] == seat)["dodge_plan"][
+                "has_magic"
+            ]
+
+        self.assertTrue(has_magic(malvaine, malvaine), "Blink Step is a technique")
+        self.assertFalse(has_magic(tumbler, tumbler), "trained Tumble alone is not magic")
+
+
 class GettingClearOfAnAreaAttack(_TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.malvaine = self.fighter("Malvaine", at=self.floor, capability=self.traversal, value=3)
@@ -526,6 +603,11 @@ class PhaseStepFollowsTheDodgePlan(_TheCellar):
     """Phase Step is a dodge source against an NPC attack (#4676): her defense roll
     decides the hit, her plan decides the landing, and the ward's own cost is charged."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.bram = self.fighter("Bram", at=self.floor)
@@ -565,6 +647,11 @@ class PhaseStepFollowsTheDodgePlan(_TheCellar):
 class TwoGiftsOneProperty(_TheCellar):
     """A light-gift technique marked teleport dodges by blinking with nothing else authored,
     at its own price (#5066 verification 1); she picks which answers, and saves a default."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -644,6 +731,11 @@ class DodgingIntoSoulfray(_TheCellar):
     """At zero anima her dodge still casts and overspends into Soulfray while her box is
     ticked; in Soulfray her turn asks her to keep or stop (#5066 decision 13)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.soulfray = SoulfrayTemplateFactory()
@@ -689,6 +781,37 @@ class DodgingIntoSoulfray(_TheCellar):
 
         self.assertEqual(roll.extras(), [0])  # no dodge
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 0)
+
+    @tag("regression")
+    def test_with_magic_off_in_defense_her_turn_asks_nothing(self) -> None:
+        """Regression for #5424. "No magic in defense" drops her technique from every dodge,
+        yet her turn still asked whether to keep dodging into Soulfray, on the web payload and
+        on telnet. With magic back on, the same turn asks."""
+        ConditionInstanceFactory(
+            target=self.ondrelle, condition=self.soulfray, current_stage=self.fraying, severity=1
+        )
+        seat = self.participant(self.ondrelle).pk
+        url = f"/api/combat/{self.encounter.pk}/"
+
+        def check_in() -> dict | None:
+            payload = self.api(self.account_of(self.ondrelle)).get(url).json()
+            plan = next(p for p in payload["participants"] if p["id"] == seat)["dodge_plan"]
+            return plan["soulfray_check_in"]
+
+        self.watch(self.ondrelle)
+        self.web(self.ondrelle, "combat_dodge", dodge=False)
+
+        self.assertIsNone(check_in())
+        with self.captureOnCommitCallbacks(execute=True):
+            announce_soulfray_check_ins(self.encounter)
+        self.assertNotIn("You are in Soulfray", self.said(self.ondrelle))
+
+        self.web(self.ondrelle, "combat_dodge", dodge=True)
+
+        self.assertEqual(check_in()["stage_name"], "Fraying")
+        with self.captureOnCommitCallbacks(execute=True):
+            announce_soulfray_check_ins(self.encounter)
+        self.assertIn("You are in Soulfray (Fraying)", self.said(self.ondrelle))
 
     def test_she_can_choose_to_keep_dodging_into_it(self) -> None:
         ConditionInstanceFactory(

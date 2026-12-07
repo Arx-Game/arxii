@@ -8,7 +8,6 @@ option sources, ranking, pick budget, floor, castability, estimates and anchor D
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
 
@@ -23,7 +22,6 @@ from world.character_creation.constants import REQUIRED_STATS, STAT_DEFAULT_VALU
 from world.character_creation.factories import BeginningsFactory, BeginningTraditionFactory
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     GiftFactory,
     PathGiftGrantFactory,
@@ -39,6 +37,7 @@ from world.magic.types.technique_power import (
     TechniquePowerReport,
     ValuationProvenance,
 )
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
 from world.traits.constants import TraitType
 from world.traits.factories import (
@@ -422,12 +421,12 @@ class StartingKitRealEvaluatorSmokeTest(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckRankFactory(rank=0, min_points=0)
+        seed_modifier_value_tables()
         sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")
         ResultChartOutcomeFactory(chart=chart, outcome=sl1, min_roll=1, max_roll=50)
         ResultChartOutcomeFactory(chart=chart, outcome=sl3, min_roll=51, max_roll=100)
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.00"))
 
         cls.beginning = BeginningsFactory()
         cls.tradition = TraditionFactory()

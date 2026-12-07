@@ -15,8 +15,7 @@ def get_flee_config() -> FleeConfig:
 
     Uses cached_singleton() — never get_or_create — because this is authored
     content; a fabricated row would have no check_type and silently break flee
-    resolution. DoesNotExist propagates loudly. Mirrors
-    get_penetration_check_type.
+    resolution. DoesNotExist propagates loudly.
     """
     config = FleeConfig.objects.cached_singleton()
     if config is None:

@@ -30,6 +30,7 @@ from integration_tests.test_charged_rooms_journeys import (
     CARD_HARMS,
     FORCED,
     HARMED,
+    HARMED_BY,
     PRIMAL_WARNING,
     RALLY_MISSED,
     RALLY_SPENT,
@@ -331,6 +332,11 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
 
 # Fights ----------------------------------------------------------------------------------
 
+#: In a fight the level tables are seeded, so a flat harm meets the caster's toughness like any
+#: hit (#5424). Harm of 10 reads back as level 1, and a level 20 caster is far past the 2 levels
+#: of gap where mitigation tops out at 80 percent, so 10 less 80 percent is 2.
+HARMED_IN_A_FIGHT = f"{HARMED_BY} 2 damage."
+
 
 class _OrrinAtTheSecondStageInAFight(_PlaceFightCase):
     """Orrin, Celestial at the second stage, in the fight with a strand on Lantern Rebuke."""
@@ -361,8 +367,8 @@ class PayingACombatPullInAPlace(_OrrinAtTheSecondStageInAFight):
             result = self.web(orrin, "combat_pull", pull_tier=1, pull_thread_ids=[self.strand.pk])
 
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED))
-        self.assertEqual(self.health(orrin), 40)
+        self.assertPlaceLines(orrin, since, resisted("Failure", HARMED_IN_A_FIGHT))
+        self.assertEqual(self.health(orrin), 50 - 2)
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.status, RoundStatus.DECLARING)
 
@@ -416,7 +422,8 @@ class PayingACombatPullInAPlace(_OrrinAtTheSecondStageInAFight):
 
         self.assertEqual(accepted.status_code, 200, accepted.content)
         self.assertEqual(len(self.resists(seen)), 1)
-        self.assertEqual(self.health(orrin), 30)
+        # The Critical Failure's harm of 20 meets the same 80 percent: 20 less 80 percent is 4.
+        self.assertEqual(self.health(orrin), 50 - 4)
         self.assertEqual(self.pulls(), 1)
 
 

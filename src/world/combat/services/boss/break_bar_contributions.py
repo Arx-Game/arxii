@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.combat.constants import ClashFlavor, ClashResolution, EngagementLockStatus
 from world.combat.models import (
     Clash,
@@ -17,6 +18,34 @@ from world.combat.services.encounter.behavior_conditions import _new_behavior_al
 
 if TYPE_CHECKING:
     from datetime import datetime
+
+    from world.combat.types import CombatTechniqueResolution, CombatTechniqueResult
+
+
+def is_critical_hit(success_level: int | None) -> bool:
+    """Whether an attack roll's success level is a critical success (#5424).
+
+    The crit tier is the canonical one (``CRITICAL_SUCCESS_TIER_MIN_LEVEL``), the same
+    tier a clash reads, so the break bar and a clash never disagree about what a crit is.
+    """
+    return (success_level or 0) >= CRITICAL_SUCCESS_TIER_MIN_LEVEL
+
+
+def cast_was_critical(
+    combat_result: CombatTechniqueResult | CombatTechniqueResolution | None,
+) -> bool:
+    """Whether the cast's attack roll was a critical success.
+
+    A cast with no attack roll (a pipeline that did not run, or one that rolled none) was
+    not a crit. Mirrors ``cast_missed`` on the other end of the roll.
+    """
+    from world.combat.types import CombatTechniqueResult  # noqa: PLC0415
+
+    if not isinstance(combat_result, CombatTechniqueResult):
+        return False
+    use = combat_result.technique_use_result
+    check = use.resolution_result.check_result if use.resolution_result else None
+    return check is not None and is_critical_hit(check.success_level)
 
 
 def _pc_lock_hold_contributors(

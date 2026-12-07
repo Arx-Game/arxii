@@ -102,9 +102,9 @@ class DistinctionEffectRankSizeConstraintTests(TestCase):
             distinction=DistinctionFactory(max_rank=3), modifier_size=ModifierSize.MINOR
         )
 
-    def test_paramount_is_refused(self) -> None:
+    def test_a_size_above_major_is_refused(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
-            DistinctionEffectRankSizeFactory(effect=self.effect, size=ModifierSize.PARAMOUNT)
+            DistinctionEffectRankSizeFactory(effect=self.effect, size=ModifierSize.FULL)
 
     def test_rank_one_is_refused(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():

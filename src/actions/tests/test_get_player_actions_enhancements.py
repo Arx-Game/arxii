@@ -1,4 +1,4 @@
-"""Tests that get_player_actions folds in enhancements, target_spec, and strain."""
+"""Tests that get_player_actions folds in enhancements, and target_spec."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from world.magic.factories import (
     SoulfrayConfigFactory,
     TechniqueFactory,
 )
+from world.magic.models.anima import AnimaCostMultiplier
 
 
 def _make_social_template(name: str) -> object:
@@ -30,7 +31,7 @@ def _make_social_template(name: str) -> object:
 
 
 class GetPlayerActionsEnhancementsTests(TestCase):
-    """Each PlayerAction carries its enhancements + target_spec + strain."""
+    """Each PlayerAction carries its enhancements + target_spec."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -66,22 +67,6 @@ class GetPlayerActionsEnhancementsTests(TestCase):
         self.assertEqual(intimidate.target_spec.cardinality, TargetType.SINGLE)
         self.assertTrue(intimidate.target_spec.filters.in_same_scene)
         self.assertTrue(intimidate.target_spec.filters.exclude_self)
-
-    def test_strain_availability_present_when_anima_exists(self) -> None:
-        CharacterAnimaFactory(character=self.character.sheet_data, current=10, maximum=10)
-
-        actions = get_player_actions(self.character)
-        intimidate = next((a for a in actions if a.display_name == "Intimidate"), None)
-        self.assertIsNotNone(intimidate)
-        self.assertIsNotNone(intimidate.strain)
-        self.assertEqual(intimidate.strain.cap, 10)
-
-    def test_strain_absent_when_anima_missing(self) -> None:
-        """A character with no CharacterAnima row gets strain=None."""
-        actions = get_player_actions(self.character)
-        intimidate = next((a for a in actions if a.display_name == "Intimidate"), None)
-        self.assertIsNotNone(intimidate)
-        self.assertIsNone(intimidate.strain)
 
     def test_action_without_enhancements_has_empty_tuple(self) -> None:
         """A social action with no matching enhancements still carries enhancements=()."""
@@ -119,6 +104,8 @@ class GetPlayerActionsQueryCountTests(TestCase):
         # One config row: the control bonus and the Soulfray condition lookup (#4122) both
         # read it, and with a row present the second read is served from the identity map.
         SoulfrayConfigFactory()
+        # The anima cost table has a row, as in production, so its reads are cached.
+        AnimaCostMultiplier.objects.create(gap=0, multiplier=1)
         # A second template with no enhancement to ensure unmatched paths don't
         # add per-template queries.
         _make_social_template("Persuade")

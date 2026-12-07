@@ -301,7 +301,6 @@ class _TheHall(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Bandit strike",
-            base_damage=10,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

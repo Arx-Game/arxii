@@ -249,6 +249,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
     search_fields = ["name"]
     list_select_related = ["minimum_quality_tier", "image"]
     raw_id_fields = ["image", "weapon_damage_type"]
+    autocomplete_fields = ["crit_pool"]
     fieldsets = [
         (None, {"fields": ["name", "description", "is_active"]}),
         (
@@ -262,6 +263,8 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
                     "weapon_class",
                     "base_weapon_damage",
                     "weapon_damage_type",
+                    "item_level",
+                    "crit_pool",
                     "can_be_thrown",
                     "base_armor_soak",
                     "also_protects_against",
@@ -365,6 +368,7 @@ class _FamilyAdminBase(ItemTemplateFamilyAdminBase):
     list_filter = ["is_active", FamilyGearArchetypeFilter]
     list_select_related = ["minimum_quality_tier"]
     raw_id_fields = ["image", "weapon_damage_type"]
+    autocomplete_fields = ["crit_pool"]
 
 
 @admin.register(WeaponTemplate)
@@ -385,7 +389,18 @@ class WeaponTemplateAdmin(_FamilyAdminBase):
     list_select_related = ["minimum_quality_tier", "weapon_class", "weapon_damage_type"]
     fieldsets = [
         _FAMILY_TOP,
-        ("Weapon", {"fields": ["gear_archetype", *_WEAPON_FIELDS, "can_be_thrown"]}),
+        (
+            "Weapon",
+            {
+                "fields": [
+                    "gear_archetype",
+                    *_WEAPON_FIELDS,
+                    "item_level",
+                    "crit_pool",
+                    "can_be_thrown",
+                ]
+            },
+        ),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
         CREDIT_FIELDSET,
@@ -402,7 +417,7 @@ class ArmorTemplateAdmin(_FamilyAdminBase):
     list_display = ["name", "gear_archetype", "base_armor_soak", "is_active"]
     fieldsets = [
         _FAMILY_TOP,
-        ("Armor", {"fields": ["gear_archetype", *_ARMOR_FIELDS]}),
+        ("Armor", {"fields": ["gear_archetype", *_ARMOR_FIELDS, "item_level"]}),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
         CREDIT_FIELDSET,
@@ -425,7 +440,18 @@ class ShieldTemplateAdmin(_FamilyAdminBase):
     list_filter = ["is_active"]
     fieldsets = [
         _FAMILY_TOP,
-        ("Shield", {"fields": ["shield_gear_archetype", *_ARMOR_FIELDS, *_WEAPON_FIELDS]}),
+        (
+            "Shield",
+            {
+                "fields": [
+                    "shield_gear_archetype",
+                    *_ARMOR_FIELDS,
+                    *_WEAPON_FIELDS,
+                    "item_level",
+                    "crit_pool",
+                ]
+            },
+        ),
         _FAMILY_PHYSICAL,
         _FAMILY_RESONANCE,
         CREDIT_FIELDSET,

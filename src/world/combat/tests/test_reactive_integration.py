@@ -42,6 +42,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import apply_damage_to_participant, resolve_npc_attack
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -590,10 +591,15 @@ class DeathDeferredTest(TestCase):
 class AttackPreResolveCancellationTest(TestCase):
     """ATTACK_PRE_RESOLVE cancellation skips the attack."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def _build_npc_attack_setup(self):
         """Build minimal objects for resolve_npc_attack."""
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=20)
+        entry = ThreatPoolEntryFactory(pool=pool)
         encounter = CombatEncounterFactory()
         opponent = CombatOpponentFactory(encounter=encounter, health=100, max_health=100)
         action = CombatOpponentAction.objects.create(

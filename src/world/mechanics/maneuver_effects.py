@@ -10,6 +10,7 @@ both from 0334, and the seeder never writes the category, which is content.
 
 from world.mechanics.constants import (
     MANEUVER_EFFECT_CATEGORY_NAME,
+    MANEUVER_EFFECT_DEFAULT_SIZES,
     MANEUVER_EFFECT_DEFAULTS,
     ManeuverEffectKey,
 )
@@ -22,9 +23,9 @@ _CATEGORY_DESCRIPTION = (
 
 
 def ensure_maneuver_effect_rows() -> list[ManeuverEffect]:
-    """Get-or-create every catalog row with today's value.
+    """Get-or-create every catalog row with today's value and its placeholder size.
 
-    Idempotent. An edited base value is kept: only a missing row is written.
+    Idempotent. An edited base value or size is kept: only a missing row is written.
     """
     return [get_maneuver_effect(key) for key in ManeuverEffectKey]
 
@@ -41,6 +42,10 @@ def ensure_maneuver_effects() -> list[ManeuverEffect]:
 def get_maneuver_effect(key: str) -> ManeuverEffect:
     """The catalog row for ``key``, written with its default if it is missing."""
     effect, _ = ManeuverEffect.objects.get_or_create(
-        key=key, defaults={"base_value": MANEUVER_EFFECT_DEFAULTS[key]}
+        key=key,
+        defaults={
+            "base_value": MANEUVER_EFFECT_DEFAULTS[key],
+            "size": MANEUVER_EFFECT_DEFAULT_SIZES.get(key),
+        },
     )
     return effect

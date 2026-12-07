@@ -2,10 +2,9 @@
 
 Verifies:
 1. Endpoint shape — GET /api/actions/characters/<id>/available/ returns 200
-   with a paginated ``results`` list. Each entry exposes ``target_spec``,
-   ``enhancements``, and ``strain`` fields (any may be null per their
-   semantics — target_spec is None for SELF actions; strain is None when
-   the caster lacks a CharacterAnima row; enhancements may be an empty list).
+   with a paginated ``results`` list. Each entry exposes ``target_spec``
+   and ``enhancements`` fields (either may be empty per their semantics:
+   target_spec is None for SELF actions; enhancements may be an empty list).
 2. Old endpoint deleted — GET /api/action-requests/available/ returns 404.
 3. Query budget — with a non-trivial setup (3 techniques + 5 enhancements),
    the endpoint stays within the documented relaxed budget.
@@ -29,6 +28,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 
 def _make_social_template(name: str) -> object:
@@ -41,7 +41,7 @@ def _make_social_template(name: str) -> object:
 
 
 class UnifiedPlayerActionsEndpointShapeTests(TestCase):
-    """The unified endpoint exposes target_spec, enhancements, and strain on each entry."""
+    """The unified endpoint exposes target_spec and enhancements on each entry."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -91,14 +91,13 @@ class UnifiedPlayerActionsEndpointShapeTests(TestCase):
             "Expected at least one action in the paginated results.",
         )
 
-    def test_each_action_exposes_target_spec_enhancements_strain_fields(self) -> None:
-        """Every serialized action has target_spec, enhancements, strain keys."""
+    def test_each_action_exposes_target_spec_and_enhancements_fields(self) -> None:
+        """Every serialized action has target_spec and enhancements keys."""
         response = self.client.get(self._url())
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         for action in response.data["results"]:
             self.assertIn("target_spec", action)
             self.assertIn("enhancements", action)
-            self.assertIn("strain", action)
 
     def test_old_endpoint_returns_404(self) -> None:
         """The legacy /api/action-requests/available/ endpoint was removed."""
@@ -125,6 +124,8 @@ class UnifiedPlayerActionsQueryBudgetTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        # Production has the anima cost table; once it has a row the reads are cached.
+        seed_anima_cost_multipliers()
         cls.owner_account = AccountFactory()
         cls.owner_player_data = PlayerDataFactory(account=cls.owner_account)
 

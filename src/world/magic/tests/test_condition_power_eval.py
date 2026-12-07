@@ -25,6 +25,7 @@ from world.magic.types.technique_power import (
     ValuationProvenance,
 )
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -44,6 +45,7 @@ class ConditionPowerEvalTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckRankFactory(rank=0, min_points=0)
+        seed_modifier_value_tables()
         cls.sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         cls.sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")
@@ -159,10 +161,8 @@ class ReferenceFrameSharingTests(ConditionPowerEvalTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        from world.conditions.factories import DamageSuccessLevelMultiplierFactory
         from world.magic.factories import TechniqueFactory
 
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         # damage_profile=True (the factory default) makes this an "attack technique"
         # compute_reference_frame's median bootstrap picks up, so the reference is a
         # real nonzero figure rather than the trivial "no attack techniques" 0.0 case.

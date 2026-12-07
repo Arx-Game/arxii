@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import _resolve_npc_action, _resolve_pc_action
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import CombatTechniqueResolution, OpponentDamageResult
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
@@ -157,6 +158,11 @@ def _declare_npc_action(opponent, participant, entry):
 
 
 class NotableNpcCriticalHitRegardHookTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_notable_npc_critically_harming_pc_records_regard_event(self):
         npc_persona = PersonaFactory()
         encounter = CombatEncounterFactory(round_number=1)
@@ -170,7 +176,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
 
         # base_damage=50 drives health_after to -40 <= DEATH_HEALTH_THRESHOLD (0),
         # so dmg_result.death_eligible is True.
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=50, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())
@@ -194,7 +200,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
 
         # base_damage=10 leaves health_after=190 (well above the death threshold)
         # and effective_damage=10 (well under 50% of max_health) — neither flag fires.
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=10, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())
@@ -211,7 +217,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
         CharacterVitals.objects.create(character_sheet=pc_sheet, health=10, max_health=200)
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=pc_sheet)
 
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=50, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())

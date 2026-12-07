@@ -12,7 +12,7 @@ class PowerLedgerBuilderTests(SimpleTestCase):
         b.add(PowerStage.FLAT_MODIFIER, "fire buff", 20)  # 120
         b.multiply(PowerStage.MULTIPLIER, "Audere", 50)  # round(120 * 1.5) = 180
         b.add(PowerStage.ENVIRONMENT, "resonant node", 10)  # 190
-        b.set_value(PowerStage.PENETRATION, "ward", 0)  # bounced -> 0
+        b.set_value(PowerStage.REACTIVE, "ward", 0)  # set to 0
         ledger = b.clamp_floor().build()
         self.assertEqual(ledger.total, 0)
         self.assertEqual(ledger.entries[0].stage, PowerStage.BASE)

@@ -103,7 +103,6 @@ function makeParticipant(overrides: Partial<Participant> = {}): Participant {
     health: 8,
     max_health: 10,
     character_status: 'healthy',
-    available_strain: null,
     fatigue: null,
     active_conditions: [],
     audere_state: null,

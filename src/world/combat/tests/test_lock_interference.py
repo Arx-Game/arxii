@@ -46,13 +46,6 @@ class LockInterferenceTests(TestCase):
             apply_damage_to_opponent(self.opp, 50, source_sheet=self.duelist.character_sheet)
         fired.assert_not_called()
 
-    def test_fully_soaked_hit_does_not_fire(self) -> None:
-        self.opp.soak_value = 100
-        self.opp.save(update_fields=["soak_value"])
-        with patch("world.combat.engagement_locks.trigger_interference_drama") as fired:
-            apply_damage_to_opponent(self.opp, 10, source_sheet=self.interloper.character_sheet)
-        fired.assert_not_called()
-
     def test_surge_record_dedupes_the_whole_beat(self) -> None:
         DramaticSurgeRecord.objects.create(
             encounter=self.enc,

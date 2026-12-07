@@ -197,7 +197,6 @@ function makeStagingAction(registryKey: string, displayName: string): PlayerActi
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 

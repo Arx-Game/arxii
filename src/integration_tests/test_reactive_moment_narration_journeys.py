@@ -33,8 +33,7 @@ from django.urls import reverse
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from integration_tests.harness import JourneyCase, untouched_post
 from integration_tests.test_holding_the_line_journeys import (
-    GRACE_HEALTH,
-    GRACE_SWING,
+    GRACE_BAND_HEALTH,
     PC_HEALTH,
     _TheGuardedYard,
     _TheYard,
@@ -45,6 +44,7 @@ from world.checks.services import perform_check_with_modifiers
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.constants import EngagementLockStatus, ParticipantStatus
 from world.combat.factories import EngagementLockFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -154,6 +154,11 @@ class _TheYardWatched(_TheYard):
 class StrikeBackIsNarrated(_TheYardWatched):
     """A thorn ward on Cassian, with Brenna as its source, strikes the brute back."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.thorn_ward = ConditionTemplateFactory(
@@ -200,8 +205,10 @@ class StrikeBackIsNarrated(_TheYardWatched):
 
         self.assertRoomHeard(f"Cassian's Rotten Thorn strikes {BRUTE} back.", mark)
         self.brute.refresh_from_db()
-        # The brute's 50 health, less the 5 of the Thorn Ward in setUp and the 5 of this ward.
-        self.assertEqual(self.brute.health, 50 - 5 - 5)
+        # The brute's 50 health, less the Thorn Ward in setUp and this ward. Each 5 reads back
+        # as level 1 and meets the mook brute's toughness of 1, a gap of 0 that mitigates 40
+        # percent (the seeded row): 5 less 40 percent is 3.
+        self.assertEqual(self.brute.health, 50 - 3 - 3)
         self.assertNotIn("{hero}", " ".join(self._lines_since(mark)))
 
     def test_the_line_names_the_face_a_character_presents(self) -> None:
@@ -251,6 +258,11 @@ class StrikeBackIsNarrated(_TheYardWatched):
 class GuardIsNarrated(_TheYardWatched, _TheGuardedYard):
     """Brenna's standing guard over Cassian steps into the brute's swing."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         self._set_line(
             self.bodyguards_watch,
@@ -270,6 +282,11 @@ class GuardIsNarrated(_TheYardWatched, _TheGuardedYard):
 
 class ProvokeIsNarrated(_TheYardWatched):
     """A call-out laid on the brute by Brenna turns it from Cassian onto her."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         self._set_line(self.called_out, "provoke_narration", "{bearer} rounds on {source}!")
@@ -319,14 +336,18 @@ class ProvokeIsNarrated(_TheYardWatched):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the Endurance check type gates on #2698
 class GraceIsNarrated(SeededLevelLadderMixin, _TheYardWatched):
-    """A 3-round grace on Cassian, at 15 of 100 health, stops a knockout twice."""
+    """A 3-round grace on Cassian, one swing from the knockout band, stops a knockout twice."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         vitals = CharacterVitals.objects.get(character_sheet=self.cassian.sheet_data)
-        vitals.health = GRACE_HEALTH
+        # One swing takes Cassian to 13 of 100, inside the knockout band.
+        vitals.health = GRACE_BAND_HEALTH + self._blow(self.cassian)
         vitals.save(update_fields=["health"])
-        self.swing.base_damage = GRACE_SWING
-        self.swing.save(update_fields=["base_damage"])
         failure = self._knockout_pool_of(UnconsciousConditionFactory())
         steady = ConditionTemplateFactory(
             name="Steady Footing",
@@ -369,6 +390,11 @@ class GraceIsNarrated(SeededLevelLadderMixin, _TheYardWatched):
 
 class SpentIsNarrated(_TheYardWatched):
     """A once-only blessing on Brenna helps her offence roll and is used up."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

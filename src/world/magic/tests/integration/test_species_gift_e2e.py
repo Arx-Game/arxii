@@ -47,6 +47,7 @@ from world.character_creation.factories import CharacterDraftFactory, single_res
 from world.character_creation.services import finalize_magic_data
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, GiftKind, TargetKind
 from world.magic.factories import (
     GiftFactory,
@@ -371,6 +372,7 @@ class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_pool_and_cap_lanes()
+        seed_damage_levels()
         from world.conditions.factories import (
             ConditionResistanceModifierFactory,
             ConditionTemplateFactory,
@@ -427,7 +429,7 @@ class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
         vitals.health = 100
         vitals.save(update_fields=["health"])
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(participant, amount, damage_type=self.fire)
+            apply_damage_to_participant(participant, amount, damage_type=self.fire, flat=True)
         vitals.refresh_from_db()
         return vitals.health
 
@@ -451,26 +453,24 @@ class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
             character_sheet=sheet, health=100, max_health=100, base_max_health=100
         )
 
-        # The exact 87/90 below assume a 0 thread-survivability DR baseline (this dev
-        # seed never calls seed_thread_survivability_tuning) and no worn armor — so the
-        # only modifier on the 10 raw damage is the drawback vuln (and later the gift
-        # resistance). If either of those baselines is seeded, these numbers shift.
-        # Beat 3a: below the resistance threshold only the -3 vuln applies → 10 → 13.
-        self.assertEqual(
-            self._hit(vitals, participant, 10),
-            87,
-            "below threshold the drawback vulnerability is felt in full",
-        )
+        # A flat blow of 19 reads as level 2.0526 on the seeded damage ranges. The sheet's
+        # toughness mitigates it, and resistance counts as extra levels of that toughness
+        # (#5424), so a vulnerability takes less off the blow and a gift resistance that nets
+        # it takes the same as no resistance at all.
+        # Beat 3a: below the resistance threshold only the -3 vulnerability applies.
+        health_with_vulnerability = self._hit(vitals, participant, 19)
 
         # Beats 3b/5: raise the thread past the resistance threshold via the REAL
         # imbue path (this crossing also fires the variant discovery at 30).
         self._imbue_to(sheet, thread, _IMBUE_TARGET)
         self._assert_variant_and_discovery(sheet)
 
-        # Beat 3c: at/above threshold the +3 gift resistance nets the -3 vuln → 10 → 10.
-        self.assertEqual(
-            self._hit(vitals, participant, 10),
-            90,
+        # Beat 3c: at/above threshold the +3 gift resistance nets the -3 vulnerability, so
+        # the same blow takes less health than it did with the vulnerability felt in full.
+        health_netted = self._hit(vitals, participant, 19)
+        self.assertGreater(
+            health_netted,
+            health_with_vulnerability,
             "gift resistance nets the drawback vulnerability at the threshold",
         )
 

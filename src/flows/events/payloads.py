@@ -11,6 +11,7 @@ defeat the cache.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -105,6 +106,19 @@ class DamagePreApplyPayload:
     damage_type: DamageType | None
     source: DamageSource
     answers_consumed: int = 0
+    mitigation_ratio: Decimal = Decimal(1)
+
+    def before_mitigation(self, amount: int) -> int:
+        """``amount`` of this payload as it was before the target's toughness mitigated it.
+
+        A reflect, a redirect, an interpose or a companion's defence hands the blow to a second
+        holder, who mitigates it once by its own toughness (#5424). So what it is handed is the
+        blow before the first holder's toughness took its share: ``amount`` times
+        ``mitigation_ratio`` (1 for a blow that was never mitigated, so ``amount`` stands).
+        """
+        if amount <= 0 or self.mitigation_ratio <= 1:
+            return amount
+        return int((Decimal(amount) * self.mitigation_ratio).to_integral_value(ROUND_HALF_UP))
 
 
 @dataclass(frozen=True)

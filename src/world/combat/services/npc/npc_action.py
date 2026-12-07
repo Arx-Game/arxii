@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import CheckResult
+    from world.combat.services.damage_level import NpcBlow
     from world.conditions.models import ConditionTemplate
     from world.scenes.models import Interaction
 
@@ -59,15 +60,37 @@ def _npc_action_target_label(
     return ", ".join(names)
 
 
-def _flat_threat_damage(npc_action: CombatOpponentAction, opponent: CombatOpponent) -> int:
-    """Damage for a flat threat entry (no defense check), scaled like a defended hit.
+def _flat_threat_blow(
+    npc_action: CombatOpponentAction,
+    opponent: CombatOpponent,
+    target: CharacterSheet | CombatOpponent,
+    resistance_shift: int = 0,
+) -> NpcBlow:
+    """The blow of a flat threat entry (no defense check) on ``target`` (#5424)."""
+    from world.combat.services.damage_level import npc_blow  # noqa: PLC0415
 
-    The attacker's ``damage_multiplier`` (a boss enrage, a per-opponent scale) applies
-    here as it does in ``resolve_npc_attack``. Two steps, so the Decimal multiplier
-    never meets the float ``damage_scale`` in one multiplication (npc_attack.py).
+    return npc_blow(
+        opponent,
+        npc_action.threat_entry,
+        target,
+        damage_scale=npc_action.damage_scale,
+        resistance_shift=resistance_shift,
+    )
+
+
+def _flat_threat_damage(
+    npc_action: CombatOpponentAction,
+    opponent: CombatOpponent,
+    target: CharacterSheet | CombatOpponent,
+    resistance_shift: int = 0,
+) -> int:
+    """Damage for a flat threat entry (no defense check): the blow at the opponent's level
+    and the attack's own strength, less ``target``'s toughness (#5424).
+
+    The attacker's ``damage_multiplier`` (a boss enrage, a per-opponent scale) and the
+    wind-up ladder's ``damage_scale`` apply here as they do in ``resolve_npc_attack``.
     """
-    base_damage = int(npc_action.threat_entry.base_damage * opponent.damage_multiplier)
-    return int(base_damage * npc_action.damage_scale)
+    return _flat_threat_blow(npc_action, opponent, target, resistance_shift).damage
 
 
 def _resolve_npc_taunt_on_target(
@@ -130,14 +153,16 @@ def _resolve_npc_taunt_on_target(
     )
 
 
-def _npc_outgoing_damage(opponent: CombatOpponent, npc_action: CombatOpponentAction) -> int:
+def _npc_outgoing_damage(
+    opponent: CombatOpponent,
+    npc_action: CombatOpponentAction,
+    blow: NpcBlow,
+) -> int:
     """An undefended NPC hit's amount, after the attacker's damage-dealt rows (#4742, #4756)."""
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 
     return scaled_outgoing_damage(
-        opponent.objectdb,
-        _flat_threat_damage(npc_action, opponent),
-        npc_action.threat_entry.damage_type,
+        opponent.objectdb, blow.damage, npc_action.threat_entry.damage_type
     )
 
 
@@ -197,6 +222,7 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
     survivability pipeline, and queues any conditions for bulk apply by
     appending to ``outcome`` and ``condition_applications``.
     """
+    from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     # A successful escape protects for the rest of the round (#878). The
@@ -240,9 +266,15 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
             )
             dmg_result = defense.damage_result
         else:
+            # Her forms are cast as the blow lands and set the resistance it meets (#5066).
+            form_shift = blow_form_shift(target_participant, npc_action.threat_entry.damage_type)
+            blow = _flat_threat_blow(
+                npc_action, opponent, target_participant.character_sheet, form_shift
+            )
             dmg_result = _svc.apply_damage_to_participant(
                 target_participant,
-                _npc_outgoing_damage(opponent, npc_action),
+                _npc_outgoing_damage(opponent, npc_action, blow),
+                mitigation_ratio=blow.unmitigated_ratio,
                 damage_type=npc_action.threat_entry.damage_type,
                 source=opponent,
                 on_hit_pool=npc_action.threat_entry.on_hit_consequence_pool,
@@ -342,9 +374,11 @@ def _resolve_npc_action_on_opponent_target(  # noqa: PLR0913 - needs full resolu
     if npc_action.threat_entry.taunt_potency is not None:
         return
 
+    blow = _flat_threat_blow(npc_action, opponent, target_opponent)
     dmg_result = _svc.apply_damage_to_opponent(
         target_opponent,
-        _npc_outgoing_damage(opponent, npc_action),
+        _npc_outgoing_damage(opponent, npc_action, blow),
+        mitigation_ratio=blow.unmitigated_ratio,
         damage_type=npc_action.threat_entry.damage_type,
         source_sheet=_allegiance_credit_sheet(opponent, opponent.encounter),
     )

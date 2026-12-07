@@ -7,8 +7,10 @@ area cry, limited to bleeding enemies, shakes only the guards a bleeding conditi
 
 Every expected number is an authored value on a row built in ``setUp`` or the test:
 
-- Each player has 100 health. The brute's one entry swings for 12 at its highest threat,
-  and every defence roll is fixed at success level 0, which takes the swing in full.
+- Each player has 100 health. The brute's one entry swings at its highest threat, and every
+  defence roll is fixed at success level 0, which takes the swing in full. A swing is worth
+  ``npc_blow_damage`` to the player it lands on (the brute's level in its damage range, less
+  the player's toughness, #5424).
 - Threat with the brute: Cassian 30, Brenna 20, Ilse 10. So unbound it hits Cassian.
 - "Bound Oath" spares its source. Its source is Brenna.
 - "Bodyguard's Watch" (the source guards the bearer) sits on Cassian from Brenna.
@@ -55,6 +57,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatOpponentAction, CombatParticipant
 from world.combat.services import resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -78,7 +82,6 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 PC_HEALTH = 100
-BRUTE_SWING = 12
 GUARD_MORALE = 70
 CRY_MORALE = 40  # 30 base + 10 for the one success level past the minimum
 
@@ -116,9 +119,8 @@ class _TheYard(JourneyCase):
         self.ilse, self.ilse_seat = self.fighter("Ilse")
 
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(
+        self.swing = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=BRUTE_SWING,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )
@@ -148,6 +150,10 @@ class _TheYard(JourneyCase):
     def health(self, player: ObjectDB) -> int:
         return CharacterVitals.objects.get(character_sheet=player.sheet_data).health
 
+    def blow(self, player: ObjectDB) -> int:
+        """What the brute's swing is worth to ``player``, before any defence."""
+        return npc_blow_damage(self.brute, self.swing, player.sheet_data)
+
     def swing_targets(self) -> list[CombatParticipant]:
         action = CombatOpponentAction.objects.filter(opponent=self.brute, round_number=1).first()
         return [] if action is None else list(action.targets.all())
@@ -161,6 +167,11 @@ class _TheYard(JourneyCase):
 
 class TheBruteChooses(_TheYard):
     """Concealment and a bound oath both take a fighter out of the brute's choice."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -176,7 +187,7 @@ class TheBruteChooses(_TheYard):
         self.brute_round()
 
         self.assertEqual(self.swing_targets(), [self.cassian_seat])
-        self.assertEqual(self.health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self.health(self.cassian), PC_HEALTH - self.blow(self.cassian))
 
     def test_a_concealed_fighter_is_not_picked(self) -> None:
         self.lay(self.shadowed, on=self.cassian)
@@ -185,7 +196,7 @@ class TheBruteChooses(_TheYard):
 
         self.assertEqual(self.swing_targets(), [self.brenna_seat])
         self.assertEqual(self.health(self.cassian), PC_HEALTH)
-        self.assertEqual(self.health(self.brenna), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self.health(self.brenna), PC_HEALTH - self.blow(self.brenna))
 
     def test_with_everyone_concealed_the_brute_swings_at_nobody(self) -> None:
         for player in (self.brenna, self.cassian, self.ilse):
@@ -204,7 +215,7 @@ class TheBruteChooses(_TheYard):
         self.brute_round()
 
         self.assertEqual(self.swing_targets(), [self.ilse_seat])
-        self.assertEqual(self.health(self.ilse), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self.health(self.ilse), PC_HEALTH - self.blow(self.ilse))
         self.assertEqual(self.health(self.cassian), PC_HEALTH)
         self.assertEqual(self.health(self.brenna), PC_HEALTH)
 
@@ -243,6 +254,11 @@ class TheBruteChooses(_TheYard):
 
 class ACryForTheBleeding(_TheYard):
     """Ilse's area cry, limited to bleeding enemies, shakes only the guards that bleed."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

@@ -162,3 +162,37 @@ code's own output. Assert the line the player needs next, not only the row
 that changed (the `running-tests` rule: never assume player omniscience). A
 command that raises fails the test with its own exception; the handler's
 "there was an error" line is never a pass.
+
+## One scenario, many variations
+
+When many rules act on one situation, a journey per rule rebuilds the same world
+dozens of times and drifts from its siblings. Build the situation once and vary it.
+
+- **One scenario, built once.** The base class builds the world in
+  `setUpTestData`, so the database does the setup once for the whole class.
+- **A variation changes one piece inside the test's own savepoint.** A test binds a
+  tank to a different vow, points the boss at another attack, forces a roll or swaps
+  a piece of gear. Django rolls the change back when the test ends, so nothing is
+  rebuilt and nothing leaks into the next test.
+- **The class holds primary keys only.** A model instance held on the class outlives
+  the test that changed it, and the idmapper hands the same cached object to every
+  later test. Store `pk` values and re-fetch by key in an accessor method.
+- **Flush the idmapper on the last line of `setUpTestData`.** Building the scenario
+  warms the identity map with instances the tests must not reuse. Call
+  `flush_cache()` from `evennia.utils.idmapper.models` so every accessor reads the
+  row from the database.
+- **Opening the situation is a separate step from building it.** The build leaves the
+  world one step before it begins (a fight at round 0), and a method such as
+  `open_fight()` takes the step. A variation can then run a pre-fight step first.
+- **A bug's failing-first test is a variation of the scenario.** Tag it
+  `@tag("regression")` and begin its docstring `Regression for #<issue>.` A unit
+  test that repeats what the scenario already covers is not written.
+
+The worked example is the boss fight: `BossFightScenarioCase` in
+`src/integration_tests/test_boss_fight_scenario_journeys.py`, built from
+`BossFightScenarioFactory.create_full` in `world/combat/factories.py`. It holds a
+boss with three phases, a break bar and a lieutenant; one threat entry per attack
+shape; three tanks, each sworn to a vow of one defense style; a character with no
+threads or covenant; and a caster with a thread, resonances to burn and an Ultimate.
+Its accessors are `boss()`, `tank(style)`, `unthreaded()`, `caster()` and
+`threat(kind)`.

@@ -16,12 +16,9 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from world.checks.constants import ModifierLane
-from world.checks.modifier_models import ModifierLevelBaseline
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.covenants.added_effects import payload_prefetches
 from world.covenants.factories import (
@@ -47,7 +44,7 @@ from world.magic.types.technique_power import (
     ReferenceFrame,
     ValuationProvenance,
 )
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -57,6 +54,36 @@ from world.traits.factories import (
 from world.traits.models import ResultChart
 
 _PLACEHOLDER_REFERENCE = ReferenceFrame(outgoing_dpr=0.0, incoming_dpr=0.0, source_label="test")
+
+#: The seeded damage range at levels 10 to 13, written out by hand from the placeholder
+#: ladder (levels 1 to 8 are the spec table, each later level one and a half times the one
+#: before, rounded half up). The evaluator reads the middle of the range at a fractional level.
+_RANGE_AT_LEVEL = {10: (385, 576), 11: (577, 864), 12: (866, 1296), 13: (1299, 1944)}
+
+
+def _range_middle(level: Decimal) -> float:
+    """The middle of the seeded damage range at ``level`` between the whole levels 10 and 13.
+
+    Each end is the lower level's value plus the fraction of the step to the next level, rounded
+    half up as the lane read rounds it.
+    """
+    whole = int(level)
+    fraction = level - whole
+    ends = []
+    for end in (0, 1):
+        low = Decimal(_RANGE_AT_LEVEL[whole][end])
+        step = Decimal(_RANGE_AT_LEVEL[whole + 1][end]) - low
+        ends.append(int((low + fraction * step).quantize(Decimal(1), rounding="ROUND_HALF_UP")))
+    return sum(ends) / 2
+
+
+def _expected_damage_de(extra_levels: Decimal = Decimal(0)) -> float:
+    """E[DE] of one Large damage row: the default caster is level 10, the technique's Large
+    adds half a level (the check lane's level widths are equal), the Success band (SL 1) adds the
+    seeded 0.3 of a level and the critical band (SL 3 reads the SL 2 row) adds 1.0. The two
+    bands are 50% each."""
+    base = Decimal(10) + Decimal("0.5") + extra_levels
+    return 0.5 * _range_middle(base + Decimal("0.3")) + 0.5 * _range_middle(base + Decimal(1))
 
 
 class TechniquePowerEvalDamageTests(TestCase):
@@ -78,9 +105,8 @@ class TechniquePowerEvalDamageTests(TestCase):
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl1, min_roll=1, max_roll=50)
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl3, min_roll=51, max_roll=100)
 
-        # One multiplier row covering both bands (SL >= 1 -> x1.00) keeps the
-        # hand-computed expectation in test_one below simple.
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.00"))
+        # The seeded level tables carry the damage range and the impact grade shares.
+        seed_modifier_value_tables()
 
     def setUp(self) -> None:
         # ResultChart._chart_cache is a process-level dict, not
@@ -93,21 +119,16 @@ class TechniquePowerEvalDamageTests(TestCase):
         return TechniqueFactory(**kwargs)
 
     def test_one_damage_profile_matches_hand_computed_expectation(self) -> None:
-        """budget(SL1)=9, budget(SL3)=13; E[DE] = 0.5*9 + 0.5*13 = 11.0 (mult x1.00)."""
+        """The row's Large size and each band's impact grade set the level it is read at."""
         technique = self._technique(intensity=4)
         TechniqueDamageProfileFactory(
             technique=technique,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal("1.00"),
-            damage_per_extra_sl=2,
             minimum_success_level=1,
         )
 
         report = evaluate_technique(technique, EvalContext(), _PLACEHOLDER_REFERENCE)
 
-        budget_sl1 = 5 + int(Decimal("1.00") * 4) + 2 * max(0, 1 - 1)
-        budget_sl3 = 5 + int(Decimal("1.00") * 4) + 2 * max(0, 3 - 1)
-        expected_de = 0.5 * budget_sl1 * 1.0 + 0.5 * budget_sl3 * 1.0
+        expected_de = _expected_damage_de()
 
         self.assertEqual(report.baseline_power, 4)
         self.assertAlmostEqual(report.baseline_de, expected_de, places=9)
@@ -120,12 +141,8 @@ class TechniquePowerEvalDamageTests(TestCase):
         """amplified_power - baseline_power == int(blend) + int(specialty) at one level's
         width at the rung of a vow thread stored at thread_level (#5093)."""
         technique = self._technique(intensity=4)
-        TechniqueDamageProfileFactory(technique=technique, base_damage=5, minimum_success_level=1)
-        # Two CHECK baseline rows make a width: rungs 11 and 12, 8 points apart.
-        for level, baseline in ((11, 98), (12, 106)):
-            ModifierLevelBaseline.objects.create(
-                lane=ModifierLane.CHECK, level=level, baseline=baseline
-            )
+        TechniqueDamageProfileFactory(technique=technique, minimum_success_level=1)
+        # The seeded CHECK baseline rows make a width: rungs 11 and 12, 8 points apart.
         context = EvalContext(thread_level=110)
 
         report = evaluate_technique(technique, context, _PLACEHOLDER_REFERENCE)
@@ -145,19 +162,13 @@ class TechniquePowerEvalDamageTests(TestCase):
         technique = self._technique(intensity=4, windup_rounds=2)
         TechniqueDamageProfileFactory(
             technique=technique,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal("1.00"),
-            damage_per_extra_sl=2,
             minimum_success_level=1,
             uses_equipped_weapon=True,
         )
 
         report = evaluate_technique(technique, EvalContext(), _PLACEHOLDER_REFERENCE)
 
-        budget_sl1 = 5 + int(Decimal("1.00") * 4) + 2 * max(0, 1 - 1)
-        budget_sl3 = 5 + int(Decimal("1.00") * 4) + 2 * max(0, 3 - 1)
-        raw_de = 0.5 * budget_sl1 * 1.0 + 0.5 * budget_sl3 * 1.0
-        expected_de = raw_de / 3  # divided by (1 + windup_rounds)
+        expected_de = _expected_damage_de() / 3  # divided by (1 + windup_rounds)
 
         self.assertAlmostEqual(report.baseline_de, expected_de, places=9)
         self.assertIn("windup:2", report.flags)
@@ -165,14 +176,14 @@ class TechniquePowerEvalDamageTests(TestCase):
 
     def test_de_per_anima_uses_effective_control_delta_cost(self) -> None:
         technique = self._technique(intensity=4, control=6, anima_cost=10)
-        TechniqueDamageProfileFactory(technique=technique, base_damage=5, minimum_success_level=1)
+        TechniqueDamageProfileFactory(technique=technique, minimum_success_level=1)
 
         report = evaluate_technique(technique, EvalContext(), _PLACEHOLDER_REFERENCE)
 
         effective = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=4,
-            runtime_control=6,
+            intensity_level=4,
+            control_level=6,
             current_anima=1_000_000,
             lethal=True,
         )
@@ -243,22 +254,18 @@ class VowEffectTermTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # The same even two-band chart as TechniquePowerEvalDamageTests: SL 1 and SL 3,
-        # P=0.5 each, one x1.00 multiplier row.
-        seed_pool_and_cap_lanes()
+        # P=0.5 each, with the seeded level tables.
+        seed_modifier_value_tables()
         CheckRankFactory(rank=0, min_points=0)
         sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")
         ResultChartOutcomeFactory(chart=chart, outcome=sl1, min_roll=1, max_roll=50)
         ResultChartOutcomeFactory(chart=chart, outcome=sl3, min_roll=51, max_roll=100)
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.00"))
 
         cls.technique = TechniqueFactory(intensity=4, damage_profile=False, windup_rounds=1)
         TechniqueDamageProfileFactory(
             technique=cls.technique,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal("1.00"),
-            damage_per_extra_sl=2,
             minimum_success_level=1,
         )
         cls.role = CovenantRoleFactory()
@@ -267,7 +274,7 @@ class VowEffectTermTests(TestCase):
         ResultChart.clear_cache()
 
     def _damage_effect(self, *, unlock: int = 0, per_level: int = 0) -> VowAddedEffect:
-        """A vow row with one damage profile budgeted like the technique's own (11 DE)."""
+        """A vow row with one damage profile sized like the technique's own."""
         effect = VowAddedEffectFactory(
             covenant_role=self.role,
             unlock_thread_level=unlock,
@@ -275,9 +282,6 @@ class VowEffectTermTests(TestCase):
         )
         VowAddedEffectDamageProfileFactory(
             effect=effect,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal("1.00"),
-            damage_per_extra_sl=2,
             minimum_success_level=1,
         )
         return self._fetched([effect])[0]
@@ -302,8 +306,8 @@ class VowEffectTermTests(TestCase):
     def test_no_vow_effects_leaves_the_report_unchanged(self) -> None:
         own = evaluate_technique(self.technique, EvalContext(), _PLACEHOLDER_REFERENCE)
         self.assertEqual(self._report([]), own)
-        # The technique's own figures, by hand: 11 DE over (1 + windup 1).
-        self.assertAlmostEqual(own.baseline_de, 11.0 / 2)
+        # The technique's own figures, by hand: its one row's DE over (1 + windup 1).
+        self.assertAlmostEqual(own.baseline_de, _expected_damage_de() / 2)
         self.assertEqual([v.kind for v in own.valuations], ["damage"])
         empty = VowAddedEffectFactory(covenant_role=self.role, unlock_thread_level=70)
         self.assertEqual(self._report(self._fetched([empty]), level=9), own)
@@ -311,7 +315,7 @@ class VowEffectTermTests(TestCase):
     def test_a_vow_damage_row_adds_its_de_and_changes_no_cost(self) -> None:
         own = evaluate_technique(self.technique, EvalContext(), _PLACEHOLDER_REFERENCE)
         report = self._report([self._damage_effect()])
-        self.assertAlmostEqual(report.baseline_de, (11.0 + 11.0) / 2)
+        self.assertAlmostEqual(report.baseline_de, (_expected_damage_de() * 2) / 2)
         self.assertEqual([v.kind for v in report.valuations], ["damage", "vow damage"])
         self.assertEqual(report.valuations[1].label, "untyped damage")
         self.assertGreater(report.amplified_de, own.amplified_de)
@@ -319,14 +323,17 @@ class VowEffectTermTests(TestCase):
             with self.subTest(field=field):
                 self.assertEqual(getattr(report, field), getattr(own, field))
 
-    def test_the_level_bonus_raises_each_band_budget(self) -> None:
-        # Thread level 20 is 2 rungs above unlock 0, x 3 per rung = +6 budget per band: 11 + 6 = 17.
+    def test_the_level_bonus_raises_each_band_level(self) -> None:
+        # Thread level 20 is 2 rungs above unlock 0, x 3 per rung = +6 points per band. A level
+        # is 8 check points wide at the default caster's level, so the points are 0.75 of a level.
         report = self._report([self._damage_effect(per_level=3)], level=20)
-        self.assertAlmostEqual(report.valuations[1].value, 17.0)
+        self.assertAlmostEqual(
+            report.valuations[1].value, _expected_damage_de(extra_levels=Decimal("0.75"))
+        )
 
     def test_an_effect_below_its_unlock_is_priced_with_no_bonus(self) -> None:
         report = self._report([self._damage_effect(unlock=50, per_level=3)], level=20)
-        self.assertAlmostEqual(report.valuations[1].value, 11.0)
+        self.assertAlmostEqual(report.valuations[1].value, _expected_damage_de())
 
     def test_an_upgrade_replaces_its_base(self) -> None:
         base = self._damage_effect()

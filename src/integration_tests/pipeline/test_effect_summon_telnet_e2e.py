@@ -42,7 +42,6 @@ Mirror of setUp pattern from test_combat_cast_telnet_e2e.py.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -65,8 +64,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round, select_npc_actions
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import SUMMONING_CONDITION_NAME
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.magic.effect_palette_content import SUMMON_TECHNIQUE_NAME, ensure_effect_palette_content
 from world.magic.factories import CharacterAnimaFactory
@@ -109,20 +108,15 @@ class SummonSpiritTelnetE2ETests(TestCase):
         # from a prior test leaking stale instances (see project memory).
         idmapper_models.flush_cache()
 
-        # -- Damage multiplier rows (needed for resolve_round to apply damage) --
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        # -- Damage level rows (needed for resolve_round to read a blow's damage, #5424) --
+        seed_damage_levels()
 
         # -- ActionTemplate: required so _combat_actions surfaces the technique --
         ensure_technique_cast_content()
 
         # -- Summon Spirit technique + CONDITION_APPLIED wiring (Task 14a) --
         # ensure_effect_palette_content() seeds the full palette idempotently,
-        # including the Summon Spirit Technique, its ThreatPool (base_damage=6),
+        # including the Summon Spirit Technique, its ThreatPool (a level-only blow),
         # the Summoning ConditionTemplate, the FlowDefinition → summon_ally_on_condition
         # adapter, and the TriggerDefinition on CONDITION_APPLIED.
         ensure_effect_palette_content()
@@ -136,7 +130,7 @@ class SummonSpiritTelnetE2ETests(TestCase):
 
         # -- ENEMY mook with its own ThreatPool --
         enemy_pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=enemy_pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=enemy_pool)
         self.enemy = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

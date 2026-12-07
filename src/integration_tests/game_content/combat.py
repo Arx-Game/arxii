@@ -7,16 +7,12 @@ working unchanged. New code should import from ``world.seeds.game_content.combat
 
 from world.seeds.game_content.combat import (
     FleeSeedResult,
-    PenetrationContestResult,
     seed_encounter_beat_wiring,
     seed_flee_check,
-    seed_penetration_contest,
 )
 
 __all__ = [
     "FleeSeedResult",
-    "PenetrationContestResult",
     "seed_encounter_beat_wiring",
     "seed_flee_check",
-    "seed_penetration_contest",
 ]

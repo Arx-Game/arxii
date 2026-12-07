@@ -18,13 +18,14 @@ from django.db import transaction
 from django.db.models import Prefetch, Q, Sum
 
 from typeclasses.characters import Character
-from world.checks.constants import ModifierLane
+from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.display import (
     CheckCard,
     describe_check,
     hidden_consequence_ids,
     pool_rows,
 )
+from world.checks.levels import LevelTerm, levels_to_points
 from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
 from world.checks.services import difficulty_points, load_difficulty_tables
 from world.conditions.services import (
@@ -59,6 +60,12 @@ from world.mechanics.constants import (
     CapabilitySourceType,
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
+from world.mechanics.level_terms import (
+    COVENANT_LEVEL_TARGETS,
+    holder_level_of,
+    size_is_readable,
+    try_level_share,
+)
 from world.mechanics.models import (
     AestheticAxisConfig,
     Application,
@@ -1104,14 +1111,21 @@ def _carries_gear_stat(item: ItemInstance, target: ModifierTarget) -> bool:
     stat and keep the per-item walk unchanged.
     """
     from world.items.constants import (  # noqa: PLC0415
+        ARMOR_ARCHETYPES,
         ARMOR_SOAK_TARGET_NAME,
+        WEAPON_ARCHETYPES,
         WEAPON_DAMAGE_TARGET_NAME,
     )
 
+    template = item.template
+    # The damage and toughness a piece gives are read from its item level (#5424), so a piece
+    # with a level and no flat stat still carries the stat.
     if target.name == WEAPON_DAMAGE_TARGET_NAME:
-        return item.template.base_weapon_damage > 0
+        leveled = template.item_level is not None and template.gear_archetype in WEAPON_ARCHETYPES
+        return template.base_weapon_damage > 0 or leveled
     if target.name == ARMOR_SOAK_TARGET_NAME:
-        return item.template.base_armor_soak > 0
+        leveled = template.item_level is not None and template.gear_archetype in ARMOR_ARCHETYPES
+        return template.base_armor_soak > 0 or leveled
     return True
 
 
@@ -1313,7 +1327,138 @@ def covenant_level_bonus(sheet: object, target: ModifierTarget) -> int:
         is_secondary=False,
         left_at__isnull=True,
     ).select_related("covenant")
+    if config.size is not None:
+        # A sized bonus is a share of a level at the covenant's level (#5424), worth less to
+        # a holder above it. One on a combat target is a level term, not points.
+        if target.name in COVENANT_LEVEL_TARGETS and size_is_readable(config.size):
+            return 0
+        holder_level = holder_level_of(sheet)
+        shares = [
+            try_level_share(
+                config.size, modifier_level=max(1, m.covenant.level), holder_level=holder_level
+            )
+            for m in memberships
+        ]
+        if all(share is not None for share in shares):
+            return sum(levels_to_points(share, holder_level=holder_level) for share in shares)
     return sum(m.covenant.level * config.bonus_per_level for m in memberships)
+
+
+def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
+    """The engaged vow's role bonuses on ``target`` as level terms (#5424).
+
+    One term for each sized ``CovenantRoleBonus`` of an engaged PRIMARY role whose modifier
+    target is a combat target (``COVENANT_LEVEL_TARGETS``) reaching ``target``. The bonus is a
+    share of a level at the holder's own level, scaled by the existing gear blend: the average
+    over the worn gear of what ``covenant_role_bonus`` counts of the bonus on each piece (all
+    of it on gear the vow and style cover, only the surplus over the piece's own stat on
+    gear they do not). Naked, a character has no gear to blend and no term. Empty for a
+    character who is not engaged.
+    """
+    from world.covenants.models import CovenantRoleBonus  # noqa: PLC0415
+    from world.covenants.style_fit import style_gear_reach  # noqa: PLC0415
+
+    char = sheet.character
+    if not hasattr(char, "covenant_roles") or not hasattr(char, "equipped_items"):
+        return []
+    engaged_roles = char.covenant_roles.currently_engaged_primary_roles()
+    if not engaged_roles:
+        return []
+    names = [name for name, reaches in COVENANT_LEVEL_TARGETS.items() if reaches == target]
+    if not names:
+        return []
+    rows = list(
+        CovenantRoleBonus.objects.filter(
+            covenant_role__in=engaged_roles,
+            modifier_target__name__in=names,
+            size__isnull=False,
+        ).select_related("covenant_role", "modifier_target")
+    )
+    if not rows:
+        return []
+    holder_level = holder_level_of(sheet)
+    reach = style_gear_reach(char)
+    terms: list[LevelTerm] = []
+    for row in rows:
+        share = try_level_share(row.size, modifier_level=holder_level, holder_level=holder_level)
+        counted = _role_bonus_gear(char.equipped_items, row.modifier_target)
+        if share is None or not counted:
+            continue
+        points = levels_to_points(share, holder_level=holder_level)
+        if points > 0:
+            counted_points = sum(
+                _role_gear_share(row.covenant_role, points, item, row.modifier_target, reach)
+                for item in counted
+            )
+            levels = share * Decimal(counted_points) / Decimal(points * len(counted))
+        else:
+            # A share too small to be a whole point still counts in gear the vow covers.
+            covered = sum(
+                reach.allows(row.covenant_role, item.template.gear_archetype) for item in counted
+            )
+            levels = share * Decimal(covered) / Decimal(len(counted))
+        if levels:
+            terms.append(
+                LevelTerm(
+                    label=f"Vow: {row.covenant_role.name}",
+                    levels=levels,
+                    source_kind=ModifierSourceKind.CHARACTER,
+                )
+            )
+    return terms
+
+
+def covenant_level_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
+    """The engaged covenants' level bonuses on ``target`` as level terms (#5424).
+
+    One term for each sized ``CovenantLevelBonus`` on a combat target reaching ``target``, for
+    each engaged PRIMARY membership: a share of a level at the covenant's level, so a covenant
+    above its holder is worth more than its fraction and one below is worth less. Empty for a
+    character who is not engaged.
+    """
+    from world.covenants.models import (  # noqa: PLC0415
+        CharacterCovenantRole,
+        CovenantLevelBonus,
+    )
+
+    char = sheet.character
+    if not hasattr(char, "covenant_roles"):
+        return []
+    if not char.covenant_roles.currently_engaged_primary_roles():
+        return []
+    names = [name for name, reaches in COVENANT_LEVEL_TARGETS.items() if reaches == target]
+    if not names:
+        return []
+    bonuses = list(
+        CovenantLevelBonus.objects.filter(
+            modifier_target__name__in=names, size__isnull=False
+        ).select_related("modifier_target")
+    )
+    if not bonuses:
+        return []
+    memberships = list(
+        CharacterCovenantRole.objects.filter(
+            character_sheet=sheet, engaged=True, is_secondary=False, left_at__isnull=True
+        ).select_related("covenant")
+    )
+    holder_level = holder_level_of(sheet)
+    terms: list[LevelTerm] = []
+    for bonus in bonuses:
+        for membership in memberships:
+            share = try_level_share(
+                bonus.size,
+                modifier_level=max(1, membership.covenant.level),
+                holder_level=holder_level,
+            )
+            if share:
+                terms.append(
+                    LevelTerm(
+                        label="Covenant level",
+                        levels=share,
+                        source_kind=ModifierSourceKind.CHARACTER,
+                    )
+                )
+    return terms
 
 
 def role_base_bonus_for_target(
@@ -1333,6 +1478,16 @@ def role_base_bonus_for_target(
     config = CovenantRoleBonus.objects.filter(covenant_role=role, modifier_target=target).first()
     if config is None:
         return 0
+    if config.size is not None:
+        # A sized bonus is a share of a level (#5424). One on a combat target is a level term
+        # (``covenant_role_level_terms``) and adds no points here; one on any other target is
+        # that share read as points at the holder's level width.
+        if target.name in COVENANT_LEVEL_TARGETS and size_is_readable(config.size):
+            return 0
+        holder_level = max(1, character_level)
+        share = try_level_share(config.size, modifier_level=holder_level, holder_level=holder_level)
+        if share is not None:
+            return levels_to_points(share, holder_level=holder_level)
     return character_level * config.bonus_per_level
 
 

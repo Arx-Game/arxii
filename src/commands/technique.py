@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_choice
 
 if TYPE_CHECKING:
     from actions.models import ConsequencePool
@@ -184,6 +185,22 @@ class CmdTechnique(ArxCommand):
             msg = f"'{label}' must be an integer."
             raise CommandError(msg) from exc
 
+    @staticmethod
+    def _damage_size_required(value: str) -> int:
+        """Parse *value* as the name of a damage size (``large``); raise ``CommandError`` if not.
+
+        Only the sizes staff may author are accepted (a size above Major is reached through a
+        vow's size step, never authored).
+        """
+        from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize  # noqa: PLC0415
+
+        sizes = {
+            size.label.lower(): size.value
+            for size in ModifierSize
+            if size <= AUTHORABLE_SIZE_CEILING
+        }
+        return sizes[parse_choice("size", value, list(sizes))]
+
     def _split_payload_action(self, rest: str, usage: str) -> tuple[str, str]:
         """Split a ``<subverb> add|remove …`` payload command into (action, args).
 
@@ -248,8 +265,7 @@ class CmdTechnique(ArxCommand):
     def _draft_damage_lines(draft: TechniqueDraft) -> list[str]:
         """Render one status line per damage-profile row on *draft*."""
         return [
-            f"  Damage [{idx}]: {p.damage_type}  base={p.base_damage}"
-            f"  mult={p.damage_intensity_multiplier}"
+            f"  Damage [{idx}]: {p.damage_type}  size={p.damage_size_label}"
             for idx, p in enumerate(draft.damage_profiles.all().select_related("damage_type"), 1)
         ]
 
@@ -510,7 +526,7 @@ class CmdTechnique(ArxCommand):
         )
 
         usage = (
-            "Usage: technique damage add type=<n> base=<n> mult=<f>"
+            "Usage: technique damage add type=<n> size=<size name>"
             " | technique damage remove <row-id>"
         )
         action, args = self._split_payload_action(rest, usage)
@@ -526,16 +542,10 @@ class CmdTechnique(ArxCommand):
                 kw["type"],
                 not_found_msg=f"No damage type found for '{kw['type']}'.",
             )
-            base = self._int_required(kw.get("base", "0"), "base")
-            mult = self._float_required(kw.get("mult", "0"), "mult")
-            row = add_draft_damage_profile(
-                draft,
-                damage_type=damage_type,
-                base_damage=base,
-                damage_intensity_multiplier=mult,
-            )
+            size = self._damage_size_required(kw.get("size", ""))
+            row = add_draft_damage_profile(draft, damage_type=damage_type, damage_size=size)
             self.caller.msg(
-                f"Damage profile added [#{row.pk}]: {damage_type}  base={base}  mult={mult}"
+                f"Damage profile added [#{row.pk}]: {damage_type}  size={row.damage_size_label}"
             )
         elif action == "remove":  # noqa: STRING_LITERAL
             self._remove_payload_row(

@@ -189,7 +189,6 @@ function makeMoveAction(
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 

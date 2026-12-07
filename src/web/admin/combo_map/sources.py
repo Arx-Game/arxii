@@ -852,6 +852,14 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         label=_named(),
     ),
     ReaderSource(
+        "combo",
+        ComboDefinition,
+        "required_progress_condition",
+        Reads.CONDITION,
+        _fixed("offered as a finisher once every contributor has built it up"),
+        label=_named(),
+    ),
+    ReaderSource(
         "story beat",
         Beat,
         "required_condition_template",

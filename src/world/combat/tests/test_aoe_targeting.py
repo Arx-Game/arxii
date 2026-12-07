@@ -5,7 +5,6 @@ PASS once it is.  All damage-path tests run on the SQLite fast tier; condition-a
 tests that hit DISTINCT-ON are tagged @tag("postgres").
 """
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -23,7 +22,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -49,7 +48,7 @@ def _area_technique(base_power: int = 20) -> object:
         target_type=ActionTargetType.AREA,
         damage_profile=False,
     )
-    TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+    TechniqueDamageProfileFactory(technique=technique)
     return technique
 
 
@@ -63,7 +62,7 @@ def _single_technique(base_power: int = 20) -> object:
         target_type=ActionTargetType.SINGLE,
         damage_profile=False,
     )
-    TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+    TechniqueDamageProfileFactory(technique=technique)
     return technique
 
 
@@ -71,7 +70,7 @@ def _build_encounter_with_two_opponents(technique):
     """Build an encounter with two MOOK opponents and one participant."""
     encounter = CombatEncounterFactory(round_number=1)
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=10)
+    ThreatPoolEntryFactory(pool=pool)
     opponent_a = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
@@ -118,9 +117,10 @@ def _resolver(participant, action, *, offense_check_type=None):
 class AoEDamageExpansionTests(TestCase):
     """AREA technique damages ALL opponents via per-target _profile_damage."""
 
-    def setUp(self) -> None:
-        # Ensure a success-level multiplier so damage is > 0
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_area_technique_hits_both_opponents(self) -> None:
         """An AREA technique with SL=1 must produce damage results for BOTH opponents."""
@@ -194,7 +194,7 @@ class AoEDamageExpansionTests(TestCase):
         technique = _area_technique()
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -245,7 +245,7 @@ class AoEDamageExpansionTests(TestCase):
         technique = _area_technique()
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -299,7 +299,7 @@ class AoEDamageExpansionTests(TestCase):
             target_type=ActionTargetType.FILTERED_GROUP,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
 
         _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
             technique
@@ -328,9 +328,10 @@ class AoETargetPrerequisitesTests(TestCase):
     non-combat resolve_targets applies for AoE — not a raise.
     """
 
-    def setUp(self) -> None:
-        # Ensure a success-level multiplier so damage is > 0
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def _aerial_prerequisite(self):
         from world.mechanics.constants import PropertyHolder
@@ -377,7 +378,7 @@ class AoETargetPrerequisitesTests(TestCase):
             target_type=ActionTargetType.FILTERED_GROUP,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         prereq = self._aerial_prerequisite()
         technique.target_prerequisites.add(prereq)
 
@@ -474,7 +475,7 @@ class ResolveTargetsAoEExpansionTests(TestCase):
             target_type=ActionTargetType.AREA,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=5)
+        TechniqueDamageProfileFactory(technique=technique)
 
         ctx = get_active_round_context(sheet)
         assert ctx is not None

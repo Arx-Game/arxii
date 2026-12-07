@@ -402,12 +402,17 @@ class ThingsThatHappenInAScene(JourneyCase):
         self.addCleanup(ResultChart.clear_cache)
 
     def death_check_read_in_a_scene_of(self, name: str, level: int | None) -> dict[str, Any]:
-        """A captain's blow takes ``name`` to just below zero; the death line she reads."""
+        """A captain's blow takes ``name`` to just below zero; the death line she reads.
+
+        She stands at 1 health of 10000, so any blow that lands takes her below zero by less
+        than one percent, and the death check carries no depth scaling: only the scene's level
+        moves it.
+        """
         room = self.make_room(f"The Test Yard of {name}")
         player = self.make_player(name, room=room)
         sheet = player.sheet_data
         pool = ThreatPoolFactory(name=f"<Test blows at {name}>")
-        blow = ThreatPoolEntryFactory(pool=pool, name="<Test blow>", base_damage=40)
+        blow = ThreatPoolEntryFactory(pool=pool, name="<Test blow>")
         encounter = LethalDuelFactory.create(
             pc_sheet=sheet,
             room=room,
@@ -418,8 +423,8 @@ class ThingsThatHappenInAScene(JourneyCase):
         encounter.scene.save(update_fields=["level"])
         CharacterVitalsFactory(
             character_sheet=sheet,
-            health=35,
-            max_health=100,
+            health=1,
+            max_health=10000,
             life_state=CharacterLifeState.ALIVE,
         )
         CharacterAnimaFactory(character=sheet, current=20, maximum=20)

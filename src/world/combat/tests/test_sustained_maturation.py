@@ -14,12 +14,16 @@ is run alongside this module as this task's regression oracle.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
 
+from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.levels import value_at_level
 from world.checks.test_helpers import force_check_outcome
+from world.checks.types import round_half_up
 from world.combat.constants import (
     CONCENTRATION_CHECK_TYPE_NAME,
     ParticipantStatus,
@@ -44,6 +48,7 @@ from world.combat.services import (
     declare_action,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, RitualFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
@@ -679,6 +684,8 @@ class SustainedMaturationMissingDeclaredActionTests(TestCase):
 class SustainedMaturationCriticalFailureBudgetTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        # The pool reads the barrier-pool lane and the impact grade table (#5424).
+        seed_damage_levels()
         cls.concentration_category = CheckCategoryFactory(name="maturation-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category
@@ -687,7 +694,7 @@ class SustainedMaturationCriticalFailureBudgetTests(TestCase):
         cls.effect_type = EffectTypeFactory(base_power=None)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
-    def test_critical_failure_budget_zero_breaks_on_first_hit(self, mock_broadcast) -> None:  # noqa: ARG002
+    def test_a_hit_as_big_as_the_pool_breaks_on_the_first_hit(self, mock_broadcast) -> None:  # noqa: ARG002
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         participant = _make_participant(encounter)
         technique = TechniqueFactory(gift=self.gift, effect_type=self.effect_type, windup_rounds=2)
@@ -697,12 +704,17 @@ class SustainedMaturationCriticalFailureBudgetTests(TestCase):
             declare_action(participant, focused_action=technique, effort_level=EffortLevel.MEDIUM)
 
         sustained = SustainedAction.objects.get()
-        self.assertEqual(sustained.absorption_budget, 0)
+        # A critical failure adds no share of a level, so the pool is the lane's value at the
+        # technique's own level, never zero (nothing is fully immune).
+        self.assertEqual(
+            sustained.absorption_budget,
+            round_half_up(value_at_level(Decimal(technique.level), ModifierLane.BARRIER_POOL)),
+        )
 
-        # A single landing hit is already >= budget (0).
-        _apply_sustained_erosion_rider(participant, 10)
+        # A single landing hit as big as the whole pool wears it away.
+        _apply_sustained_erosion_rider(participant, sustained.absorption_budget)
         sustained.refresh_from_db()
-        self.assertEqual(sustained.downgrades, 1)
+        self.assertEqual(sustained.downgrades, sustained.absorption_budget)
 
         # Advance to the maturation round and mature it.
         encounter.round_number = 2
@@ -734,6 +746,8 @@ class SustainedDeclaringRoundSkipTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        # The pool reads the barrier-pool lane and the impact grade table (#5424).
+        seed_damage_levels()
         cls.concentration_category = CheckCategoryFactory(name="skip-wiring-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category

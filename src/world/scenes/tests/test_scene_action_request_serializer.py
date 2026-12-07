@@ -1,4 +1,4 @@
-"""Tests that SceneActionRequestSerializer (consent prompt) exposes strain_commitment."""
+"""Tests for the consent-prompt serializers: action name, combat risk level and stakes."""
 
 from django.test import TestCase, tag
 from django.utils import timezone
@@ -24,20 +24,6 @@ from world.scenes.tests.cast_test_helpers import (
     make_benign_castable_technique,
     make_hostile_castable_technique,
 )
-
-
-class SceneActionRequestSerializerStrainTests(TestCase):
-    """The GET serializer for SceneActionRequest exposes strain_commitment."""
-
-    def test_serializer_includes_strain_commitment(self) -> None:
-        request = SceneActionRequestFactory(strain_commitment=3)
-        data = SceneActionRequestSerializer(request).data
-        self.assertEqual(data["strain_commitment"], 3)
-
-    def test_serializer_strain_commitment_defaults_zero(self) -> None:
-        request = SceneActionRequestFactory()
-        data = SceneActionRequestSerializer(request).data
-        self.assertEqual(data["strain_commitment"], 0)
 
 
 class ConsentPromptActionNameTests(TestCase):

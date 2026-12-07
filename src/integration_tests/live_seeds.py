@@ -147,6 +147,11 @@ THROWN_SPEC_ARCHER = "Bandit archer"
 THROWN_SPEC_TECHNIQUE = "Wreathe the blade"
 THROWN_SPEC_STAFF = "strike_staff"
 THROWN_SPEC_ENCHANT_COST = 4
+#: The levels the e2e weapons and armor count at (placeholders): a weapon with no level is not a
+#: weapon in hand, so without them a strike would read no weapon (#5424).
+THROWN_SPEC_DAGGER_LEVEL = 2
+THROWN_SPEC_GREATSWORD_LEVEL = 3
+THROWN_SPEC_COAT_LEVEL = 2
 
 
 def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0915 - one fight
@@ -157,7 +162,6 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     as its one participant is ready. Also writes a two-handed sword template and an armor
     template for the admin half of the spec, and a staff account to open admin with.
     """
-    from decimal import Decimal  # noqa: PLC0415
 
     from allauth.account.models import EmailAddress  # noqa: PLC0415
     from django.test import override_settings  # noqa: PLC0415
@@ -196,7 +200,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         ConditionResistanceModifierFactory,
         ConditionTemplateFactory,
     )
-    from world.conditions.models import DamageSuccessLevelMultiplier, DamageType  # noqa: PLC0415
+    from world.conditions.models import DamageType  # noqa: PLC0415
     from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype  # noqa: PLC0415
     from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
     from world.items.models import EquippedItem, ItemTemplate  # noqa: PLC0415
@@ -214,6 +218,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
     from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
     from world.skills.factories import MagicSkillFactory  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
@@ -248,9 +253,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
 
     seed_check_resolution_tables()
     ensure_maneuver_effects()
-    DamageSuccessLevelMultiplier.objects.get_or_create(
-        min_success_level=1, defaults={"multiplier": Decimal("1.00"), "label": "Full"}
-    )
+    seed_modifier_value_tables()
     config = get_vitals_consequence_config()
     physical = DamageType.objects.filter(name="Physical").first() or DamageType.objects.create(
         name="Physical"
@@ -326,6 +329,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         name="Parrying dagger",
         gear_archetype=GearArchetype.MELEE_ONE_HAND,
         base_weapon_damage=8,
+        item_level=THROWN_SPEC_DAGGER_LEVEL,
         max_durability=20,
         can_be_thrown=True,
     )
@@ -337,11 +341,27 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         equipment_layer=EquipmentLayer.BASE,
     )
     greatsword: ItemTemplate = ItemTemplateFactory(
-        name="Greatsword", gear_archetype=GearArchetype.MELEE_TWO_HAND, base_weapon_damage=10
+        name="Greatsword",
+        gear_archetype=GearArchetype.MELEE_TWO_HAND,
+        base_weapon_damage=10,
+        item_level=THROWN_SPEC_GREATSWORD_LEVEL,
     )
     coat: ItemTemplate = ItemTemplateFactory(
-        name="Salamander-hide coat", gear_archetype=GearArchetype.LIGHT_ARMOR, base_armor_soak=2
+        name="Salamander-hide coat",
+        gear_archetype=GearArchetype.LIGHT_ARMOR,
+        base_armor_soak=2,
+        item_level=THROWN_SPEC_COAT_LEVEL,
     )
+    # A template an earlier run made has no level (the factory only fills a new row's fields),
+    # and a weapon with no level is not a weapon in hand (#5424).
+    for template, level in (
+        (dagger_template, THROWN_SPEC_DAGGER_LEVEL),
+        (greatsword, THROWN_SPEC_GREATSWORD_LEVEL),
+        (coat, THROWN_SPEC_COAT_LEVEL),
+    ):
+        if template.item_level != level:
+            template.item_level = level
+            template.save(update_fields=["item_level"])
 
     CastPowerLevel.objects.get_or_create(min_power=0, defaults={"level": 1})
     ModifierValue.objects.get_or_create(
@@ -363,10 +383,8 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     )
     TechniqueDamageProfileFactory(
         technique=technique,
-        base_damage=4,
+        damage_size=ModifierSize.SMALL,
         damage_type=fire,
-        damage_intensity_multiplier=Decimal(0),
-        damage_per_extra_sl=0,
         minimum_success_level=1,
         uses_equipped_weapon=True,
     )
@@ -2181,7 +2199,6 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
         ConditionInstanceFactory,
         ConditionTemplateFactory,
     )
-    from world.conditions.models import DamageSuccessLevelMultiplier  # noqa: PLC0415
     from world.magic.factories import (  # noqa: PLC0415
         CharacterAnimaFactory,
         CharacterAuraFactory,
@@ -2199,6 +2216,7 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
     from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
     from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
     from world.skills.factories import MagicSkillFactory  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
@@ -2233,9 +2251,7 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
         if entry is None:
             seed_check_resolution_tables()
             ensure_maneuver_effects()
-            DamageSuccessLevelMultiplier.objects.get_or_create(
-                min_success_level=1, defaults={"multiplier": 1, "label": "Full"}
-            )
+            seed_modifier_value_tables()
             get_vitals_consequence_config()
             CastPowerLevel.objects.get_or_create(min_power=0, defaults={"level": 1})
             willpower, _ = Trait.objects.get_or_create(
@@ -6244,6 +6260,223 @@ def seed_thread_perks_spec(*, username: str) -> ThreadPerksSeed:  # noqa: PLR091
         upgrade_holding_id=upgrade_holding.pk,
         staff_username=THREAD_PERKS_STAFF,
         staff_password=staff_password,
+    )
+
+
+@dataclass(frozen=True)
+class CombatLevelsSeed:
+    """What `frontend/e2e/evidence/combat-levels-5424.spec.ts` reads back (#5424)."""
+
+    fight_character_id: int
+    encounter_id: int
+    scene_id: int
+    scene_account: str
+    staff_account: str
+    password: str
+
+
+#: Every account the combat-levels spec signs in as shares the e2e password. The fight belongs to
+#: ``e2e_test_account``. The scene and the technique builder each get an account of their own, so
+#: the scene seed's selected character never changes the character the fight spec connects as.
+LEVELS_SPEC_PASSWORD = "TestPass123!"  # noqa: S105 - the public e2e password, throwaway databases
+LEVELS_SPEC_SCENE_ACCOUNT = "rt_5424_scene"
+LEVELS_SPEC_STAFF_ACCOUNT = "rt_5424_staff"
+LEVELS_SPEC_GIFT = "<placeholder> Builder gift"
+#: How much of the Fraying stage's draw is a row that can lose the character, against safe rows.
+LEVELS_SPEC_KILL_WEIGHT = 1
+LEVELS_SPEC_SAFE_WEIGHT = 3
+
+
+def _levels_account(username: str, *, staff: bool) -> AccountDB:
+    """A verified account with the shared e2e password, made once; staff when asked."""
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    seed_test_account(
+        username=username, email=f"{username}@example.com", password=LEVELS_SPEC_PASSWORD
+    )
+    account = AccountDB.objects.get(username=username)
+    account.is_staff = staff
+    account.is_superuser = staff
+    account.save()
+    return account
+
+
+def _levels_dodge_capability(sheet: CharacterSheet) -> None:
+    """Give the character a way to dodge: a traversal capability and a dodging application."""
+    from world.conditions.factories import CapabilityTypeFactory  # noqa: PLC0415
+    from world.mechanics.factories import (  # noqa: PLC0415
+        ModifierCategoryFactory,
+        MovementApplicationFactory,
+    )
+    from world.mechanics.models import (  # noqa: PLC0415
+        CharacterModifier,
+        ModifierSource,
+        ModifierTarget,
+    )
+
+    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    MovementApplicationFactory(name="Tumble", capability=traversal, dodges=True)
+    target, _ = ModifierTarget.objects.get_or_create(
+        name=f"capability_{traversal.pk}",
+        category=ModifierCategoryFactory(name="capability"),
+        defaults={
+            "description": "",
+            "display_order": 0,
+            "is_active": True,
+            "target_capability": traversal,
+        },
+    )
+    if not CharacterModifier.objects.filter(character=sheet, target=target).exists():
+        CharacterModifier.objects.create(
+            character=sheet, target=target, value=3, source=ModifierSource.objects.create()
+        )
+
+
+def _levels_magic_defense(sheet: CharacterSheet) -> None:
+    """Give the character Blink Step, a technique that answers her dodges: a magic way to defend.
+
+    The same shape as the dodging journey's Blink Step. Idempotent: a second run teaches nothing
+    twice.
+    """
+    from actions.factories import ActionTemplateFactory  # noqa: PLC0415
+    from world.areas.positioning.constants import CreatureTraversal  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.conditions.factories import CapabilityTypeFactory  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        CharacterTechniqueFactory,
+        TechniqueCapabilityGrantFactory,
+        TechniqueFactory,
+    )
+    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+    from world.mechanics.factories import (  # noqa: PLC0415
+        MovementApplicationFactory,
+        PropertyFactory,
+    )
+
+    if CharacterTechnique.objects.filter(character=sheet, technique__name="Blink Step").exists():
+        return
+    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    teleport = PropertyFactory(name="teleport")
+    MovementApplicationFactory(
+        name="Evade",
+        capability=traversal,
+        required_effect_property=teleport,
+        dodges=True,
+        way_of_moving=CreatureTraversal.BLINKS,
+    )
+    blink_step = TechniqueFactory(
+        name="Blink Step",
+        anima_cost=2,
+        intensity=1,
+        control=1,
+        action_template=ActionTemplateFactory(check_type=CheckTypeFactory(name="Blink Cast")),
+    )
+    blink_step.properties.add(teleport)
+    TechniqueCapabilityGrantFactory(
+        technique=blink_step, capability=traversal, base_value=4, intensity_multiplier=0
+    )
+    CharacterTechniqueFactory(character=sheet, technique=blink_step)
+
+
+def _levels_fight() -> tuple[int, int]:
+    """The thrown-strike fight made deadly, with a held dodge: (character id, encounter id).
+
+    The fight is declaring, round 1, and the character stands in the Lane able to dodge, by
+    trained Tumble and by Blink Step, so she has a magic way to defend. Every
+    run turns the dodge back on, points it at no landing and reopens the round, so the spec
+    always starts from a set dodge. Her anima is empty, so the strike's enchantment costs more
+    than she has and its Soulfray warning shows. A scene cast never shows the risk of losing
+    the character, because a scene cast is never lethal; a cast in a deadly fight does.
+    """
+    from world.combat.constants import RiskLevel  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.magic.models import CharacterAnima  # noqa: PLC0415
+
+    thrown = seed_thrown_strike_spec(username="e2e_test_account")
+    participant = CombatParticipant.objects.filter(encounter_id=thrown.encounter_id).get()
+    _levels_dodge_capability(participant.character_sheet)
+    _levels_magic_defense(participant.character_sheet)
+    encounter = participant.encounter
+    encounter.risk_level = RiskLevel.LETHAL
+    encounter.save(update_fields=["risk_level"])
+    participant.dodge_enabled = True
+    participant.dodge_landing = None
+    participant.save(update_fields=["dodge_enabled", "dodge_landing"])
+    anima = CharacterAnima.objects.get(character=participant.character_sheet)
+    anima.current = 0
+    anima.save(update_fields=["current"])
+    return thrown.character_id, thrown.encounter_id
+
+
+def _levels_loss_pool() -> object:
+    """A placeholder consequence pool with a row that can lose the character at every result."""
+    from actions.factories import (  # noqa: PLC0415
+        ConsequencePoolEntryFactory,
+        ConsequencePoolFactory,
+    )
+    from world.checks.factories import ConsequenceFactory  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    pool = ConsequencePoolFactory(name="<placeholder> Fraying draw")
+    for tier in CheckOutcome.objects.all():
+        for label, loss, weight in (
+            (f"<placeholder> Fraying loss {tier.name}", True, LEVELS_SPEC_KILL_WEIGHT),
+            (f"<placeholder> Fraying safe {tier.name}", False, LEVELS_SPEC_SAFE_WEIGHT),
+        ):
+            consequence = ConsequenceFactory(
+                outcome_tier=tier, label=label, character_loss=loss, weight=weight
+            )
+            ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+    return pool
+
+
+def _levels_soulfray_loss_risk() -> None:
+    """Give the shortfall seed's Fraying stage a pool whose rows can lose the character.
+
+    The warning reads the risk from that pool's own rows. Idempotent: a second run adds no
+    second pool.
+    """
+    from world.conditions.models import ConditionStage  # noqa: PLC0415
+
+    stage = ConditionStage.objects.get(name=SOULFRAY_SHORTFALL_STAGE)
+    if stage.consequence_pool_id is None:
+        stage.consequence_pool = _levels_loss_pool()
+        stage.save(update_fields=["consequence_pool"])
+
+
+def seed_combat_levels_spec() -> CombatLevelsSeed:
+    """Everything the #5424 evidence spec reads, in an ``rt_`` database only.
+
+    The combat panel: ``e2e_test_account``'s Strike Tester in a deadly fight, able to dodge,
+    with no anima left. The Soulfray rows: the Fraying stage's pool can lose the character
+    (a quarter of its weight). The scene: the shadow caster of
+    :func:`seed_soulfray_shortfall_spec`, owned by ``rt_5424_scene``. The technique builder: a
+    staff account, two damage types and a gift so the page loads. Idempotent.
+    """
+    from world.conditions.models import DamageType  # noqa: PLC0415
+    from world.magic.models import Gift  # noqa: PLC0415
+
+    _require_throwaway_database()
+    fight_character_id, encounter_id = _levels_fight()
+
+    _levels_account(LEVELS_SPEC_SCENE_ACCOUNT, staff=False)
+    scene = seed_soulfray_shortfall_spec(username=LEVELS_SPEC_SCENE_ACCOUNT)
+    _levels_soulfray_loss_risk()
+
+    _levels_account(LEVELS_SPEC_STAFF_ACCOUNT, staff=True)
+    for name in ("Physical", "Fire"):
+        DamageType.objects.get_or_create(name=name)
+    Gift.objects.get_or_create(name=LEVELS_SPEC_GIFT)
+
+    return CombatLevelsSeed(
+        fight_character_id=fight_character_id,
+        encounter_id=encounter_id,
+        scene_id=scene.scene_id,
+        scene_account=LEVELS_SPEC_SCENE_ACCOUNT,
+        staff_account=LEVELS_SPEC_STAFF_ACCOUNT,
+        password=LEVELS_SPEC_PASSWORD,
     )
 
 

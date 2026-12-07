@@ -8,8 +8,6 @@ production round driver.
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
@@ -27,9 +25,9 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance
 from world.items.factories import ItemTemplateFactory
@@ -54,11 +52,9 @@ PRICE_LEDGER_LABEL = "price power"
 class CombatPriceCheckedAtResolutionTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
         cls.needle = ItemTemplateFactory(name="Combat needle")
         cls.weary = ConditionTemplateFactory(name="Combat weary")
         cls.price = PriceFactory(power_bonus=9, inflicted_condition=cls.weary)
@@ -69,7 +65,7 @@ class CombatPriceCheckedAtResolutionTests(TestCase):
     def _declare(self):
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

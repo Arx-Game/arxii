@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from world.combat.models import CombatParticipant
+from world.combat.services.techniques.intensity import cast_missed
 from world.combat.types import CombatTechniqueResult
 
 if TYPE_CHECKING:
@@ -32,6 +33,8 @@ def _maybe_produce_insight_for_cast(
         return
     if not combat_result.technique_use_result.confirmed:
         return
+    if cast_missed(combat_result):
+        return  # a read comes from a cast that succeeded (#5424)
     try:
         from world.covenants.insight import maybe_produce_insight  # noqa: PLC0415
 

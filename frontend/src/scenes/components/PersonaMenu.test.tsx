@@ -129,7 +129,6 @@ const BASE_INTIMIDATE_ACTION = {
   },
   target_spec: null,
   enhancements: [],
-  strain: null,
 };
 
 function item(key: string, overrides: Partial<PersonaMenuItemData> = {}): PersonaMenuItemData {
@@ -671,7 +670,6 @@ describe('PersonaMenu', () => {
           },
           target_spec: null,
           enhancements: [],
-          strain: null,
         },
       ] as unknown as PersonaMenuData['scene_actions'],
     });
@@ -771,7 +769,6 @@ describe('PersonaMenu', () => {
           },
           target_spec: null,
           enhancements: [],
-          strain: null,
         },
       ] as unknown as PersonaMenuData['scene_actions'],
     });

@@ -15,3 +15,13 @@ class NotAWoundError(Exception):
     """
 
     user_message = "That condition isn't a mendable wound."
+
+
+class DeathCheckNotAuthored(Exception):
+    """Raised by roll_death_check() when the Mortal Resolve check type is not authored.
+
+    The check type is content-repo-owned (#2698). Combat's death tier skips when it is
+    missing; a caller that has no tier to skip reads this and decides for itself.
+    """
+
+    user_message = "The death check is not set up."

@@ -64,7 +64,6 @@ const authoredAction = {
   ref: authoredRef,
   target_spec: null,
   enhancements: [],
-  strain: null,
 };
 
 const menu = {

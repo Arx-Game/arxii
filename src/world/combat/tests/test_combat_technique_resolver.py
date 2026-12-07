@@ -14,7 +14,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -27,8 +27,9 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
+from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
 from world.combat.types import SpectacleShift
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory, DamageTypeFactory
+from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -47,6 +48,7 @@ from world.mechanics.factories import (
     PropertyDamageModifierFactory,
     PropertyFactory,
 )
+from world.traits.services import ensure_canonical_check_outcome
 
 
 def _ledger(power: int) -> PowerLedger:
@@ -63,7 +65,7 @@ def _build_resolver(
     """Helper to build a CombatTechniqueResolver with sane defaults."""
     encounter = CombatEncounterFactory(round_number=1)
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
@@ -271,19 +273,11 @@ class CombatTechniqueResolverRollCheckTests(TestCase):
 class CombatTechniqueResolverApplyDamageTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        # Seed the DamageSuccessLevelMultiplier lookup so get_damage_multiplier
-        # returns non-zero values under the new profiles-based pipeline.
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def test_apply_damage_returns_damage_results_when_target_alive(self) -> None:
         resolver = _build_resolver()
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
+        results = damage_dealt_by(resolver)
         self.assertEqual(len(results), 1)
         self.assertGreater(results[0].damage_dealt, 0)
 
@@ -292,31 +286,17 @@ class CombatTechniqueResolverApplyDamageTests(TestCase):
         target = resolver.action.focused_opponent_target
         target.status = OpponentStatus.DEFEATED
         target.save(update_fields=["status"])
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
+        self.assertEqual(damage_dealt_by(resolver), [])
 
     def test_apply_damage_returns_empty_on_miss(self) -> None:
         resolver = _build_resolver()
-        check = MagicMock(success_level=0, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
+        self.assertEqual(damage_dealt_by(resolver, "Failure"), [])
 
     def test_apply_damage_returns_empty_when_no_target(self) -> None:
         resolver = _build_resolver()
         # Remove the opponent target from the action
         resolver.action.focused_opponent_target = None
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
-
-    def test_apply_damage_half_on_partial_success(self) -> None:
-        resolver = _build_resolver(base_power=20)
-        check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(len(results), 1)
-        # half of 20 = 10, but actual damage_dealt may differ due to soak
-        self.assertGreater(results[0].damage_dealt, 0)
+        self.assertEqual(damage_dealt_by(resolver), [])
 
 
 class CombatTechniqueResolverApplyConditionsTests(TestCase):
@@ -592,18 +572,12 @@ class ApplyConditionsTests(TestCase):
 class CombatTechniqueResolverCallTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def test_call_returns_resolution_with_all_fields(self) -> None:
         resolver = _build_resolver(pull_flat_bonus=2, base_power=20)
 
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+        with force_every_check_outcome(ensure_canonical_check_outcome("Success")):
             result = resolver(power=5, ledger=_ledger(5))
 
         self.assertGreater(result.scaled_damage, 0)
@@ -615,6 +589,10 @@ class CombatTechniqueResolverCallTests(TestCase):
 
 class ApplyMoraleTests(TestCase):
     """The cast's own morale row shakes the opponent it resolves on (#4619)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
 
     def test_apply_morale_records_each_opponent_before_and_after(self) -> None:
         resolver = _build_resolver()
@@ -637,8 +615,7 @@ class ApplyMoraleTests(TestCase):
             technique=resolver.action.focused_action, base_morale=30, minimum_success_level=1
         )
 
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=1, outcome=None)
+        with force_every_check_outcome(ensure_canonical_check_outcome("Success")):
             result = resolver(power=0, ledger=_ledger(0))
 
         self.assertEqual(result.morale_shifts, [SpectacleShift(opponent.pk, "steady", "falter")])
@@ -692,6 +669,10 @@ class ApplyMoraleTests(TestCase):
 
 
 class SumActiveFlatBonusesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
+
     def test_returns_zero_when_no_pulls(self) -> None:
         from world.combat.services import _sum_active_flat_bonuses
 
@@ -703,32 +684,6 @@ class SumActiveFlatBonusesTests(TestCase):
                 cast_check=None,
             ),
             0,
-        )
-
-    def test_sums_flat_bonus_scaled_values_across_active_pulls(self) -> None:
-        from world.combat.factories import (
-            CombatPullFactory,
-        )
-        from world.combat.services import _sum_active_flat_bonuses
-        from world.magic.constants import EffectKind
-
-        resolver = _build_resolver()
-        pull = CombatPullFactory(
-            participant=resolver.participant,
-            round_number=resolver.participant.encounter.round_number,
-        )
-        _related_pull_effect(resolver, pull, kind=EffectKind.FLAT_BONUS, scaled_value=4)
-        _related_pull_effect(resolver, pull, kind=EffectKind.FLAT_BONUS, scaled_value=2)
-
-        resolver.participant.character_sheet.character.combat_pulls.invalidate()
-
-        self.assertEqual(
-            _sum_active_flat_bonuses(
-                resolver.participant,
-                technique=resolver.action.focused_action,
-                cast_check=None,
-            ),
-            6,
         )
 
     def test_ignores_non_flat_bonus_kinds(self) -> None:
@@ -770,6 +725,10 @@ class PullWideBonusTests(TestCase):
     (#5067). Unit-kept: no journey authors the distinction modifier that makes the row.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
+
     def test_counts_when_any_thread_of_the_pull_relates(self) -> None:
         from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
         from world.combat.services import _sum_active_flat_bonuses
@@ -808,78 +767,6 @@ class PullWideBonusTests(TestCase):
             )
 
             self.assertEqual(total, expected, with_related)
-
-
-class ResolverConsumesPowerTests(TestCase):
-    """CombatTechniqueResolver.__call__(power=N) uses injected power for scaling.
-
-    These tests establish the RED gate: higher power → larger damage budget;
-    lower power (or 0) → smaller/zero budget. The resolver's __call__ must
-    accept a `power` keyword argument and route it through _apply_damage and
-    _apply_conditions as the base intensity, augmented by INTENSITY_BUMP pulls.
-    """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
-
-    def _build_resolver_with_intensity_profile(self) -> CombatTechniqueResolver:
-        """Build a resolver whose technique has a damage profile that scales with intensity."""
-        from decimal import Decimal
-
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        resolver = _build_resolver(base_power=0)
-        # Remove any auto-seeded profile (base_power=0 may seed an empty one).
-        resolver.action.focused_action.damage_profiles.all().delete()
-        # Profile where budget = base_damage + intensity × multiplier.
-        # base_damage=10 so even power=0 produces a nonzero baseline.
-        TechniqueDamageProfileFactory(
-            technique=resolver.action.focused_action,
-            base_damage=10,
-            damage_intensity_multiplier=Decimal("1.0"),
-            minimum_success_level=1,
-        )
-        return resolver
-
-    def test_higher_power_yields_larger_scaled_damage(self) -> None:
-        """resolver(power=20) must produce more scaled_damage than resolver(power=0)."""
-        resolver = self._build_resolver_with_intensity_profile()
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
-            low_result = resolver(power=0, ledger=_ledger(0))
-
-        # Rebuild to get a fresh opponent with full health.
-        resolver_hi = self._build_resolver_with_intensity_profile()
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
-            high_result = resolver_hi(power=20, ledger=_ledger(20))
-
-        self.assertGreater(
-            high_result.scaled_damage,
-            low_result.scaled_damage,
-            "Higher injected power must produce larger scaled_damage.",
-        )
-
-    def test_zero_power_with_no_pulls_uses_base_damage_only(self) -> None:
-        """resolver(power=0) with no INTENSITY_BUMP pulls still returns damage from base_damage."""
-        resolver = self._build_resolver_with_intensity_profile()
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
-            result = resolver(power=0, ledger=_ledger(0))
-
-        # base_damage=10, intensity part=0×1.0=0 → budget=10 → damage > 0 after soak.
-        self.assertGreater(result.scaled_damage, 0)
 
 
 class BuildCombatResultTests(TestCase):
@@ -1061,47 +948,21 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # Seed the lookup table — without these, get_damage_multiplier returns 0.
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def test_skips_when_no_damage_profiles(self) -> None:
-        """Technique with no damage_profiles → _apply_damage returns []."""
+        """Technique with no damage_profiles deals nothing."""
 
         resolver = _build_resolver(base_power=20)
         # Remove the auto-seeded profile so there are none.
         resolver.action.focused_action.damage_profiles.all().delete()
         # Sanity: no profiles remain.
         self.assertEqual(resolver.action.focused_action.damage_profiles.count(), 0)
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
-
-    def test_single_component_full_success(self) -> None:
-        """1 profile base_damage=10; SL=2 → multiplier=1.0 → 10 budget → >0 damage after soak."""
-
-        resolver = _build_resolver(base_power=10)
-        # The auto-seeded profile has base_damage=10, damage_intensity_multiplier=0.
-        # SL=2 → multiplier=1.0 → budget=10 → scaled=10 → apply_damage_to_opponent.
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(len(results), 1)
-        self.assertGreater(results[0].damage_dealt, 0)
-
-    def test_single_component_partial_success(self) -> None:
-        """1 profile base_damage=20; SL=1 → multiplier=0.5 → 10 budget → >0 damage after soak."""
-        resolver = _build_resolver(base_power=20)
-        check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(len(results), 1)
-        self.assertGreater(results[0].damage_dealt, 0)
+        self.assertEqual(damage_dealt_by(resolver), [])
 
     def test_below_min_sl_yields_no_damage(self) -> None:
-        """Profile with minimum_success_level=2 is skipped when SL=1."""
+        """A profile whose minimum_success_level the attack does not reach is skipped: a
+        Success attack is level 1, so a profile asking for 2 waits for a critical one."""
         from world.magic.factories import TechniqueDamageProfileFactory
 
         resolver = _build_resolver(base_power=20)
@@ -1109,40 +970,13 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=20,
             minimum_success_level=2,
         )
-        check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
-
-    def test_intensity_scales_damage(self) -> None:
-        """A profile with damage_intensity_multiplier=1.0 produces more damage with
-        higher effective_power.  Passing effective_power=5 directly (simulating a pull bump)
-        must produce damage > 0."""
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        resolver = _build_resolver(base_power=0)
-        # Remove the auto-seeded profile (base_power=0, so none was seeded — safe).
-        resolver.action.focused_action.damage_profiles.all().delete()
-
-        # Seed a profile where damage = intensity × multiplier (base=0, mult=1.0).
-        TechniqueDamageProfileFactory(
-            technique=resolver.action.focused_action,
-            base_damage=0,
-            damage_intensity_multiplier=Decimal("1.0"),
-            minimum_success_level=1,
-        )
-
-        # Pass effective_power=5 directly (simulating power=0 + pull_bump=5).
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        # budget = 5 × 1.0 = 5 → damage > 0.
-        self.assertEqual(len(results), 1)
-        self.assertGreater(results[0].damage_dealt, 0)
+        self.assertEqual(damage_dealt_by(resolver, "Success"), [])
+        self.assertEqual(len(damage_dealt_by(resolver, "Critical Success")), 1)
 
     def test_multi_component_damage(self) -> None:
-        """2 profiles (default + fire) both apply at SL=2 → 2 OpponentDamageResults."""
+        """2 profiles (default + fire) both apply → 2 OpponentDamageResults."""
         from world.conditions.factories import DamageTypeFactory
         from world.magic.factories import TechniqueDamageProfileFactory
 
@@ -1151,12 +985,10 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         fire_damage_type = DamageTypeFactory(name="Fire")
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=5,
             damage_type=fire_damage_type,
             minimum_success_level=1,
         )
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
+        results = damage_dealt_by(resolver)
         self.assertEqual(len(results), 2)
         self.assertGreater(results[0].damage_dealt, 0)
         self.assertGreater(results[1].damage_dealt, 0)
@@ -1176,52 +1008,36 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         fire_damage_type = DamageTypeFactory(name="Fire2")
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=5,
             damage_type=fire_damage_type,
             minimum_success_level=1,
         )
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
         # Only 1 result: the second profile was skipped because target was defeated.
-        self.assertEqual(len(results), 1)
+        self.assertEqual(len(damage_dealt_by(resolver)), 1)
 
     def test_defeated_target_at_start_returns_empty(self) -> None:
-        """Target already DEFEATED before _apply_damage → returns []."""
+        """Target already DEFEATED before the damage → returns []."""
         resolver = _build_resolver(base_power=20)
         target = resolver.action.focused_opponent_target
         target.status = OpponentStatus.DEFEATED
         target.save(update_fields=["status"])
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=5)
-        self.assertEqual(results, [])
+        self.assertEqual(damage_dealt_by(resolver), [])
 
 
 class CombatPullLedgerTests(TestCase):
     """CombatTechniqueResolver.__call__ threads a PowerLedger through the resolver.
 
-    Verifies:
-    1. The result carries a ``power_ledger`` field.
-    2. With active INTENSITY_BUMP pulls, the ledger has a COMBAT_PULL entry
-       whose amount equals the sum of scaled_values.
-    3. ``power_ledger.total`` equals the effective intensity actually used
-       (power + pull_bonus).
-    4. With no pulls, COMBAT_PULL entry is absent (builder.add(0) no-ops)
-       and ``power_ledger.total == power``.
+    Verifies the result carries a ``power_ledger`` field, with no COMBAT_PULL entry and a
+    total equal to the injected power. A pull's boost is a level term on the rolls and on
+    the damage since #5424, never a second addition to the intensity.
     """
 
     @classmethod
     def setUpTestData(cls) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def _call_resolver(self, resolver: CombatTechniqueResolver, power: int):
         ledger = _ledger(power)
-        with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = MagicMock(success_level=2, outcome=None)
+        with force_every_check_outcome(ensure_canonical_check_outcome("Success")):
             return resolver(power=power, ledger=ledger)
 
     def test_result_carries_power_ledger_field(self) -> None:
@@ -1247,138 +1063,69 @@ class CombatPullLedgerTests(TestCase):
         result = self._call_resolver(resolver, power=10)
         self.assertEqual(result.power_ledger.total, 10)
 
-    def test_intensity_bump_pull_appends_combat_pull_entry(self) -> None:
-        """An INTENSITY_BUMP pull appends a COMBAT_PULL entry with the correct amount."""
-        from world.combat.factories import CombatPullFactory
-        from world.magic.constants import EffectKind, PowerStage
-
-        resolver = _build_resolver(base_power=10)
-        pull = CombatPullFactory(
-            participant=resolver.participant,
-            round_number=resolver.participant.encounter.round_number,
-        )
-        _related_pull_effect(resolver, pull, kind=EffectKind.INTENSITY_BUMP, scaled_value=5)
-        resolver.participant.character_sheet.character.combat_pulls.invalidate()
-
-        result = self._call_resolver(resolver, power=10)
-
-        stages = [e.stage for e in result.power_ledger.entries]
-        self.assertIn(PowerStage.COMBAT_PULL, stages)
-        pull_entry = next(
-            e for e in result.power_ledger.entries if e.stage == PowerStage.COMBAT_PULL
-        )
-        self.assertEqual(pull_entry.amount, 5)
-
-    def test_intensity_bump_pull_total_equals_power_plus_bump(self) -> None:
-        """power_ledger.total == power + sum(INTENSITY_BUMP scaled_values)."""
-        from world.combat.factories import CombatPullFactory
-        from world.magic.constants import EffectKind
-
-        resolver = _build_resolver(base_power=10)
-        pull = CombatPullFactory(
-            participant=resolver.participant,
-            round_number=resolver.participant.encounter.round_number,
-        )
-        _related_pull_effect(resolver, pull, kind=EffectKind.INTENSITY_BUMP, scaled_value=3)
-        _related_pull_effect(resolver, pull, kind=EffectKind.INTENSITY_BUMP, scaled_value=7)
-        resolver.participant.character_sheet.character.combat_pulls.invalidate()
-
-        result = self._call_resolver(resolver, power=10)
-        # total should be 10 + 3 + 7 = 20
-        self.assertEqual(result.power_ledger.total, 20)
-
-    def test_ledger_total_matches_effective_power_used_for_damage(self) -> None:
-        """power_ledger.total equals the effective_power forwarded to _apply_damage.
-
-        We verify indirectly: a profile with damage_intensity_multiplier=1.0 and
-        base_damage=0 produces damage == round(budget × multiplier) == effective_power.
-        Since power_ledger.total == effective_power, scaled_damage must reflect it.
-        """
-        from decimal import Decimal
-
-        from world.combat.factories import CombatPullFactory
-        from world.magic.constants import EffectKind
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        resolver = _build_resolver(base_power=0)
-        resolver.action.focused_action.damage_profiles.all().delete()
-        TechniqueDamageProfileFactory(
-            technique=resolver.action.focused_action,
-            base_damage=0,
-            damage_intensity_multiplier=Decimal("1.0"),
-            minimum_success_level=1,
-        )
-
-        pull = CombatPullFactory(
-            participant=resolver.participant,
-            round_number=resolver.participant.encounter.round_number,
-        )
-        _related_pull_effect(resolver, pull, kind=EffectKind.INTENSITY_BUMP, scaled_value=8)
-        resolver.participant.character_sheet.character.combat_pulls.invalidate()
-
-        result = self._call_resolver(resolver, power=0)
-
-        # ledger total == 0 + 8 == 8; budget = 8 × 1.0 = 8; scaled = 8 × 1.0 = 8
-        self.assertEqual(result.power_ledger.total, 8)
-        self.assertGreater(result.scaled_damage, 0)
-
 
 class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
-    """_profile_damage folds Property-driven damage bonuses into the budget (#1793)."""
+    """_profile_damage folds Property-driven damage bonuses into the damage level (#1793)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
+
+    def _profile_damage(self, resolver, opponent, profile):
+        from world.combat.services.damage_level import ImpactRoll
+
+        gatherer = resolver.damage_gatherer(inputs=None)
+        plan = resolver.plan_profile(
+            profile,
+            None,
+            opponent,
+            gatherer=gatherer,
+            weapon_item=None,
+            technique_bonus=TechniqueDamageBonus.none(),
+        )
+        (level,) = gatherer.levels([plan.part])
+        part = resolver.part_damage(
+            plan,
+            level,
+            opponent,
+            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
+        )
+        return part.amount, part.damage_type
+
+    def _fire_profile(self, resolver, name):
+        fire = DamageTypeFactory(name=name)
+        profile = TechniqueDamageProfileFactory(
+            technique=resolver.action.focused_action,
+            damage_type=fire,
+            minimum_success_level=1,
+        )
+        return fire, profile
 
     def test_profile_damage_adds_property_bonus(self) -> None:
         resolver = _build_resolver(base_power=0)
         opponent = resolver.action.focused_opponent_target
-        fire = DamageTypeFactory(name="Fire-crtest")
+        fire, profile = self._fire_profile(resolver, "Fire-crtest")
+        plain, _ = self._profile_damage(resolver, opponent, profile)
         flammable = PropertyFactory(name="flammable-crtest")
         ObjectPropertyFactory(object=opponent.objectdb, property=flammable)
         PropertyDamageModifierFactory(property=flammable, damage_type=fire, modifier_value=10)
-        profile = TechniqueDamageProfileFactory(
-            technique=resolver.action.focused_action,
-            damage_type=fire,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
 
-        scaled, resolved_type = resolver._profile_damage(
-            profile,
-            None,
-            opponent,
-            sl=1,
-            multiplier=Decimal(1),
-            effective_power=0,
-            technique_bonus=TechniqueDamageBonus.none(),
-        )
+        scaled, resolved_type = self._profile_damage(resolver, opponent, profile)
 
-        self.assertEqual(scaled, 15)  # base_damage(5) + property bonus(10)
+        self.assertGreater(scaled, plain)  # the property's 10 points join the damage level
         self.assertEqual(resolved_type, fire)
 
     def test_profile_damage_zero_bonus_when_no_property(self) -> None:
+        """A level 0 attacker's Success reads the level 1 range (10 to 15, so 13 at its
+        middle) at level 0.8 (0.3 for the Success and half a level for the Large row), against
+        a level 1 mook's toughness of 1: a gap of -0.2 takes 44 percent off 13 and 7 is left."""
         resolver = _build_resolver(base_power=0)
         opponent = resolver.action.focused_opponent_target
-        fire = DamageTypeFactory(name="Fire-crtest-2")
-        profile = TechniqueDamageProfileFactory(
-            technique=resolver.action.focused_action,
-            damage_type=fire,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
+        _fire, profile = self._fire_profile(resolver, "Fire-crtest-2")
 
-        scaled, _resolved_type = resolver._profile_damage(
-            profile,
-            None,
-            opponent,
-            sl=1,
-            multiplier=Decimal(1),
-            effective_power=0,
-            technique_bonus=TechniqueDamageBonus.none(),
-        )
+        scaled, _resolved_type = self._profile_damage(resolver, opponent, profile)
 
-        self.assertEqual(scaled, 5)
+        self.assertEqual(scaled, 7)
 
 
 class TechniqueDamageBonusTests(TestCase):

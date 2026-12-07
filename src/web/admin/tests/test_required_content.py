@@ -22,7 +22,7 @@ from world.game_clock.factories import GameClockFactory
 from world.magic.constants import GiftKind
 from world.magic.factories import ensure_soulfray_config
 from world.magic.services.drift import get_drift_config
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
+from world.seeds.modifier_values import seed_level_seam_tables, seed_pool_and_cap_lanes
 
 
 def _dep(key: str, probe: rc.ContentProbe, tier: rc.DependencyTier) -> rc.ContentDependency:
@@ -2696,20 +2696,25 @@ class TestNaturalWeaponTemplatesProbe(TestCase):
 class TestPoolLaneBaselinesProbe(TestCase):
     """The pool and cap lanes need a baseline row per level or their readers raise (#5093)."""
 
+    def _seed_every_lane(self) -> None:
+        """The eleven pool, cap and rung lanes plus the seven level-shape lanes (#5424)."""
+        seed_pool_and_cap_lanes()
+        seed_level_seam_tables()
+
     def test_a_database_with_no_rows_reports_every_lane(self) -> None:
         result = rc._probe_pool_lane_baselines()
         self.assertFalse(result.present)
-        self.assertEqual(len(result.missing), 11)
+        self.assertEqual(len(result.missing), 18)
 
     def test_the_seeded_rows_are_complete(self) -> None:
-        seed_pool_and_cap_lanes()
+        self._seed_every_lane()
         self.assertTrue(rc._probe_pool_lane_baselines().present)
 
     def test_a_deleted_level_is_reported(self) -> None:
         from world.checks.constants import ModifierLane
         from world.checks.modifier_models import ModifierLevelBaseline
 
-        seed_pool_and_cap_lanes()
+        self._seed_every_lane()
         ModifierLevelBaseline.objects.get(lane=ModifierLane.HOLLOW_MAX, level=7).delete()
         result = rc._probe_pool_lane_baselines()
         self.assertFalse(result.present)
@@ -2719,7 +2724,7 @@ class TestPoolLaneBaselinesProbe(TestCase):
         from world.checks.constants import ModifierLane
         from world.checks.modifier_models import ModifierLevelBaseline
 
-        seed_pool_and_cap_lanes()
+        self._seed_every_lane()
         ModifierLevelBaseline.objects.filter(lane=ModifierLane.VOW_EFFECT_DAMAGE).delete()
         result = rc._probe_pool_lane_baselines()
         self.assertFalse(result.present)

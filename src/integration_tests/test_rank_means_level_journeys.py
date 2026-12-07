@@ -26,7 +26,6 @@ not from the code.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -51,7 +50,6 @@ from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -100,9 +98,6 @@ class _LevelElevenField(JourneyCase):
         seed_check_resolution_tables()
         seed_modifier_value_tables()
         ensure_maneuver_effects()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         strength = StatTraitFactory(name="strength")
         StatTraitFactory(name="agility")
         unarmed_skill = SkillTraitFactory(name="Unarmed Combat")

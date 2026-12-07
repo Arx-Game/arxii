@@ -544,7 +544,7 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.ysmay, f"nominate remove pose {pose.pk}"),
         )
         self.assertIn(
-            "Target type must be one of: pose, journal.",
+            "'target type' must be one of: pose, journal, interaction.",
             self.telnet(self.ysmay, "nominate banana 5"),
         )
         self.assertIn("Target id must be a number.", self.telnet(self.ysmay, "nominate pose x"))

@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from commands.exceptions import CommandError
+from commands.parsing import parse_whole_number
 from commands.utils.held_resonance import held_resonance
 from commands.utils.thread_lookup import find_thread
 from world.magic.constants import MAX_RESONANCE_BURN
@@ -41,9 +42,9 @@ _GIVE_IN_PREFIX = "givein="
 # Separates a pulled thread from the resonance paying for it: ``pull=<thread>:<resonance>``.
 _PAYER_SEPARATOR = ":"
 # Keyword prefix for burning resonance with a pull when straining (#4736).
-_BURN_PREFIX = "stoke="
+_BURN_PREFIX = "burn="
 # How a burn is written; the usage text both a malformed burn and a stray ``resonance=`` get.
-_BURN_USAGE = "Write stoke=<resonance>:<points>, with a whole number of points, 0 or more."
+_BURN_USAGE = "Write burn=<resonance>:<points>, with a whole number of points, 0 or more."
 
 
 class PullParsingMixin:
@@ -115,10 +116,7 @@ class PullParsingMixin:
         """
         if beseech_val is None:
             return 0
-        if not beseech_val.isdigit():
-            msg = f"Invalid beseech amount '{beseech_val}' — must be a non-negative integer."
-            raise CommandError(msg)
-        return int(beseech_val)
+        return parse_whole_number("beseech", beseech_val)
 
     @classmethod
     def _extract_pull_keywords(
@@ -186,7 +184,7 @@ class PullParsingMixin:
     def _extract_burn_keyword(
         raw: str, *, has_pull: bool
     ) -> tuple[str, tuple[tuple[str, int], ...]]:
-        """Strip ``stoke=<resonance>:<points>[,<resonance>:<points>]`` from *raw* (#5347).
+        """Strip ``burn=<resonance>:<points>[,<resonance>:<points>]`` from *raw* (#5347).
 
         Order-independent, single token, like ``givein=``. Each part names one resonance
         she holds and how many points of it to burn.
@@ -211,15 +209,15 @@ class PullParsingMixin:
                 name = name.strip()
                 # isdecimal, not isdigit: "²" is a digit that int() refuses.
                 if not separator or not name or not points_str.isdecimal():
-                    msg = f"Invalid stoke '{entry}'. {_BURN_USAGE}"
+                    msg = f"Invalid burn '{entry}'. {_BURN_USAGE}"
                     raise CommandError(msg)
                 parts.append((name, int(points_str)))
         names = [name.lower() for name, _points in parts]
         if len(set(names)) != len(names):
-            msg = "Name each resonance you stoke once: stoke=<resonance>:<points>."
+            msg = "Name each resonance you burn once: burn=<resonance>:<points>."
             raise CommandError(msg)
         if sum(points for _name, points in parts) > MAX_RESONANCE_BURN:
-            msg = f"That is too much to stoke. {_BURN_USAGE}"
+            msg = f"That is too much to burn. {_BURN_USAGE}"
             raise CommandError(msg)
         if any(points > 0 for _name, points in parts) and not has_pull:
             from world.magic.exceptions import ResonanceBurnNeedsPull  # noqa: PLC0415

@@ -34,6 +34,7 @@ from world.combat.services import (
     _apply_passive_technique,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.models.techniques import ConditionTargetKind, Technique
 from world.scenes.constants import RoundStatus
@@ -177,7 +178,7 @@ class ShieldedConditionHalvesDamageTest(TestCase):
               Shielded reactive Trigger on the ally (bulk_create, in-transaction) →
         _refresh_participant_trigger_handlers refreshes the ally's TriggerHandler
             SYNCHRONOUSLY so the new Trigger is visible THIS round →
-        NPC fixed-damage attack → apply_damage_to_participant emits
+        NPC level-1 attack → apply_damage_to_participant emits
             DAMAGE_PRE_APPLY → ally's Shielded trigger fires MODIFY_PAYLOAD(0.5) →
         ally takes NPC_DAMAGE // 2.
 
@@ -190,7 +191,9 @@ class ShieldedConditionHalvesDamageTest(TestCase):
     (.distinct("condition_id")), which is PG-only; runs on the parity tier.
     """
 
-    NPC_DAMAGE = 40
+    # The level 1 opponent's blow reads the middle of the level 1 damage range (10 to 15), 13
+    # rounded, and the ally's toughness level 0 puts the gap at 1, which takes 25% off: 10.
+    NPC_DAMAGE = 10
 
     def _build_round(self, *, with_defend: bool):
         """Build an encounter with an ally; declare DEFEND on the defender iff asked.
@@ -222,11 +225,10 @@ class ShieldedConditionHalvesDamageTest(TestCase):
             max_health=100,
         )
 
-        # Fixed-damage, no-type NPC attack targeting the ally.
+        # No-type NPC attack targeting the ally.
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=self.NPC_DAMAGE,
             damage_type=None,
         )
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
@@ -252,6 +254,7 @@ class ShieldedConditionHalvesDamageTest(TestCase):
 
     def setUp(self):
         ensure_defend_content()
+        seed_damage_levels()
 
     def _ally_damage_taken(self, *, with_defend: bool) -> int:
         encounter, ally = self._build_round(with_defend=with_defend)

@@ -179,6 +179,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         extra_traits=extra_traits,
         extra_modifiers=extra_modifiers,
         stat_override=stat_override,
+        fatigue_penalty=fatigue_penalty,
     )
 
     forced_outcome = _consume_forced_outcome()
@@ -894,6 +895,45 @@ def _situational_perk_check_bonus(
     return sum_potency_scaled_magnitudes(scoped)
 
 
+def floor_check_outcome(result: CheckResult, floor_success_level: int) -> CheckResult:
+    """Raise a result that rolled below ``floor_success_level`` to the lowest outcome at it (#5424).
+
+    Only the outcome changes; the points stay as rolled, so everything that reads ``outcome``
+    sees the floored result. A result already at or above the floor, and a floor no outcome
+    reaches, come back unchanged. An Ultimate's cast roll floors at the lowest success, and the
+    impact roll of a landed attack floors under the attack's grade.
+    """
+    if result.outcome is not None and result.outcome.success_level >= floor_success_level:
+        return result
+    floor = (
+        CheckOutcome.objects.filter(success_level__gte=floor_success_level)
+        .order_by("success_level")
+        .first()
+    )
+    if floor is None:
+        return result
+    return result.with_outcome(floor)
+
+
+def cap_check_outcome(result: CheckResult, ceiling_success_level: int) -> CheckResult:
+    """Lower a result above ``ceiling_success_level`` to the highest outcome at it (#5424).
+
+    The mirror of ``floor_check_outcome``: only the outcome changes, the points stay as rolled. A
+    result already at or below the ceiling, and a ceiling no outcome sits at or under, come back
+    unchanged. A defender's toughness roll is capped by the grade of the blow it answers.
+    """
+    if result.outcome is None or result.outcome.success_level <= ceiling_success_level:
+        return result
+    ceiling = (
+        CheckOutcome.objects.filter(success_level__lte=ceiling_success_level)
+        .order_by("-success_level")
+        .first()
+    )
+    if ceiling is None:
+        return result
+    return result.with_outcome(ceiling)
+
+
 def _guarantee_floor(
     perk: "VowSituationalPerk",
     *,
@@ -1157,7 +1197,9 @@ def botch_immunity_sources(
             ModifierContribution(
                 source_kind=ModifierSourceKind.CONDITION, source_label=label, value=value
             )
-            for label, value in get_condition_modifier_breakdown(character_sheet, target)
+            for label, value in get_condition_modifier_breakdown(
+                character_sheet, target, unscaled=True
+            )
             if value != 0
         )
     return sources
@@ -1168,7 +1210,8 @@ def is_botch_immune(character_sheet: "CharacterSheet", check_type: "CheckType") 
 
     The spec's sum: ``get_modifier_total + get_condition_modifier_total`` over the active
     botch_immunity targets scoped to the check type or its category, positive. The amount
-    does not matter. No query once the target cache is built and no target is authored.
+    does not matter, and a condition's stage multiplier never scales it (#5424): immunity is
+    yes or no. No query once the target cache is built and no target is authored.
     """
     from world.conditions.services import get_condition_modifier_total  # noqa: PLC0415
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
@@ -1176,7 +1219,7 @@ def is_botch_immune(character_sheet: "CharacterSheet", check_type: "CheckType") 
 
     total = sum(
         get_modifier_total(character_sheet, target)
-        + get_condition_modifier_total(character_sheet, target)
+        + get_condition_modifier_total(character_sheet, target, unscaled=True)
         for target in ModifierTarget.botch_immunity_targets_for(check_type)
     )
     return total > 0

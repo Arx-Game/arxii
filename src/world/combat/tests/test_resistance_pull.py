@@ -25,6 +25,7 @@ from world.combat.factories import (
     CombatPullResolvedEffectFactory,
 )
 from world.combat.models import CombatPull, CombatPullResolvedEffect
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
@@ -175,6 +176,7 @@ class PulledResistanceDamagePathTests(TestCase):
     """A committed RESISTANCE snapshot reduces incoming combat damage."""
 
     def setUp(self) -> None:
+        seed_damage_levels()
         self.sheet = CharacterSheetFactory()
         self.fire = DamageTypeFactory(name="Fire")
         self.encounter = CombatEncounterFactory(round_number=1)
@@ -202,11 +204,24 @@ class PulledResistanceDamagePathTests(TestCase):
     def test_pulled_resistance_reduces_damage(self) -> None:
         from world.combat.services import apply_damage_to_participant
 
+        # A bare character of the same level with no pull, hit by the same flat blow.
+        bare_sheet = CharacterSheetFactory()
+        bare = CombatParticipantFactory(encounter=self.encounter, character_sheet=bare_sheet)
+        bare_vitals = CharacterVitals.objects.create(
+            character_sheet=bare_sheet, health=100, max_health=100, base_max_health=100
+        )
+        bare_sheet.character.location = self.encounter.room
+        bare_sheet.character.save()
+
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(self.participant, 20, damage_type=self.fire)
+            apply_damage_to_participant(self.participant, 20, damage_type=self.fire, flat=True)
+            apply_damage_to_participant(bare, 20, damage_type=self.fire, flat=True)
         self.vitals.refresh_from_db()
-        # 20 incoming − 12 pulled resistance = 8 damage → health 92.
-        self.assertEqual(self.vitals.health, 92)
+        bare_vitals.refresh_from_db()
+        # The pull's 12 points count as extra levels of toughness (#5424), which mitigate the
+        # blow, so the pulled character keeps more health than the bare one, and still loses some.
+        self.assertGreater(self.vitals.health, bare_vitals.health)
+        self.assertLess(self.vitals.health, 100)
 
 
 class FlatBonusPullNonRegressionTests(TestCase):

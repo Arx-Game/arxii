@@ -217,6 +217,12 @@ class ClashRoundDeclarationPullTests(TestCase):
 
     def test_clash_pull_visible_to_flat_bonus_read_path(self) -> None:
         """_sum_active_flat_bonuses reflects the CombatPull committed via the clash path."""
+        # A pull's flat bonus is read as levels now (#5424): the level tables must exist.
+        from world.seeds.modifier_values import seed_modifier_value_tables
+
+        seed_modifier_value_tables()
+        idmapper_models.flush_cache()
+
         data = _make_clash_pull_setup(effect_kind=EffectKind.FLAT_BONUS, flat_bonus_amount=3)
 
         commit_combat_pull(
@@ -360,7 +366,7 @@ class CmdClashCommitPullParsingTests(TestCase):
 
         cmd = CmdClashCommit.__new__(CmdClashCommit)
         cmd.caller = MagicMock()
-        cmd.args = "Goblin with Fireball strain=3"
+        cmd.args = "Goblin with Fireball effort=3"
         cmd._parsed = False
 
         cmd._parse_args()

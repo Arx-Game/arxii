@@ -57,7 +57,6 @@ function moveAction(positionId: number): PlayerAction {
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 

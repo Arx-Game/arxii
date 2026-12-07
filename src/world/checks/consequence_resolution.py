@@ -38,8 +38,12 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     *,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     interaction: Interaction | None = None,
+    rolled: CheckResult | None = None,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
+
+    ``rolled`` is a roll the caller already made (a death check rolled through its own seam,
+    #5424): it is used as the result and nothing is rolled again.
 
     Does NOT apply any effects. Returns an intermediate result that can be
     inspected, modified (future: rerolled), or applied.
@@ -52,8 +56,12 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     ``extra_traits`` adds skill terms to the roll (#4450). Selection is
     :func:`select_consequence_from_result`.
     """
-    check_result = perform_check(
-        character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
+    check_result = (
+        rolled
+        if rolled is not None
+        else perform_check(
+            character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
+        )
     )
     pending = select_consequence_from_result(character, check_result, consequences)
     landed = pending.check_result.outcome

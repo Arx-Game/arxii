@@ -41,7 +41,6 @@ const BASE_ACTION = {
   action_template: null,
   target_spec: null,
   enhancements: [],
-  strain: null,
 };
 
 /** The set-off action nobody has declared yet: a world interaction aimed at the oil. */

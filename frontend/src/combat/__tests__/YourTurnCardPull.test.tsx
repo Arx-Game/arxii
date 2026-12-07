@@ -74,7 +74,6 @@ const TECHNIQUE = {
   },
   target_spec: null,
   enhancements: [],
-  strain: null,
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],

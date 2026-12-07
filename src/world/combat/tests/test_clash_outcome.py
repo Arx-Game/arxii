@@ -18,8 +18,7 @@ class OutcomeToDeltaTests(TestCase):
 
     Default ClashConfig values used for the table below:
       power_scale              = 0.5
-      quality_multiplier_critical = 1.5   (level >= 3)
-      quality_multiplier_great    = 1.25  (level == 2)
+      quality_multiplier_critical = 1.5   (level >= 2)
       quality_multiplier_success  = 1.0   (level == 1)
       quality_multiplier_partial  = 0.5   (level == 0)
       quality_multiplier_failure  = 0.0   (level <= -1)
@@ -31,20 +30,12 @@ class OutcomeToDeltaTests(TestCase):
         cls.config = ClashConfigFactory()
 
     def test_critical_success(self) -> None:
-        """level >= 3, power=40 → round(40 * 1.5 * 0.5) = 30."""
-        outcome = CheckOutcomeFactory(success_level=3)
+        """level >= 2, power=40 → round(40 * 1.5 * 0.5) = 30."""
+        outcome = CheckOutcomeFactory(success_level=2)
         result = outcome_to_delta(check_outcome=outcome, power=40, config=self.config)
         expected = round(40 * Decimal("1.5") * Decimal("0.5"))
         self.assertEqual(result, expected)
         self.assertEqual(result, 30)
-
-    def test_great_success(self) -> None:
-        """level == 2, power=40 → round(40 * 1.25 * 0.5) = 25."""
-        outcome = CheckOutcomeFactory(success_level=2)
-        result = outcome_to_delta(check_outcome=outcome, power=40, config=self.config)
-        expected = round(40 * Decimal("1.25") * Decimal("0.5"))
-        self.assertEqual(result, expected)
-        self.assertEqual(result, 25)
 
     def test_success(self) -> None:
         """level == 1, power=40 → round(40 * 1.0 * 0.5) = 20."""
@@ -85,9 +76,9 @@ class OutcomeToDeltaTests(TestCase):
         self.assertLess(result, 0)
 
     def test_high_critical_clamps_to_critical_band(self) -> None:
-        """success_level=10 is treated the same as level=3 (critical band)."""
+        """success_level=10 is treated the same as level=2 (critical band)."""
         outcome_high = CheckOutcomeFactory(success_level=10)
-        outcome_crit = CheckOutcomeFactory(success_level=3)
+        outcome_crit = CheckOutcomeFactory(success_level=2)
         power = 40
         self.assertEqual(
             outcome_to_delta(check_outcome=outcome_high, power=power, config=self.config),
@@ -106,7 +97,7 @@ class OutcomeToDeltaTests(TestCase):
 
     def test_zero_power_always_zero(self) -> None:
         """Any tier with power=0 returns 0 (no power, no progress)."""
-        for level in (3, 2, 1, 0, -1):
+        for level in (2, 1, 0, -1):
             with self.subTest(level=level):
                 outcome = CheckOutcomeFactory(success_level=level)
                 self.assertEqual(

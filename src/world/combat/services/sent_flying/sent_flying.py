@@ -177,6 +177,8 @@ def _resolve_one_sent_flying_landing(
         return
 
     damage_type = DamageType.objects.filter(name=SENT_FLYING_IMPACT_DAMAGE_TYPE_NAME).first()
+    # The landing is a share of a blow her toughness already mitigated (the carrier holds the
+    # damage dealt), so it is not mitigated again (#5424).
     dmg_result = _svc.apply_damage_to_participant(
         participant,
         impact,

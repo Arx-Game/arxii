@@ -69,12 +69,13 @@ type DodgePlan = components['schemas']['DodgePlan'];
 
 const PLAN: DodgePlan = {
   enabled: true,
+  has_magic: true,
   landing_id: null,
   options: [
     { id: 13, name: 'Stage' },
     { id: 14, name: 'Gallery' },
   ],
-  cost_line: 'Each dodge costs 2 anima. Each dodge after the first this round is harder.',
+  cost_line: 'Each defense costs 2 anima.',
   techniques: [],
   technique_id: null,
   into_soulfray: false,
@@ -137,7 +138,7 @@ describe('DodgePlanPanel', () => {
     expect(screen.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Dodge to Gallery')).toBeInTheDocument();
     expect(screen.queryByText('Dodge to Stage')).not.toBeInTheDocument();
-    expect(screen.getByText("Don't dodge")).toBeInTheDocument();
+    expect(screen.getByText('No magic in defense')).toBeInTheDocument();
     expect(screen.getByTestId('dodge-cost')).toHaveTextContent(PLAN.cost_line);
   });
 
@@ -156,7 +157,7 @@ describe('DodgePlanPanel', () => {
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { position_id: 14 },
     });
-    await userEvent.click(screen.getByText("Don't dodge"));
+    await userEvent.click(screen.getByText('No magic in defense'));
     expect(dispatch).toHaveBeenLastCalledWith({
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { dodge: false },
@@ -209,7 +210,7 @@ describe('DodgePlanPanel dodge settings', () => {
 
   it('turns dodging into Soulfray on', async () => {
     const dispatch = renderPanel(TECHNIQUE_PLAN);
-    const toggle = screen.getByRole('switch', { name: 'Dodge even into Soulfray' });
+    const toggle = screen.getByRole('switch', { name: 'Defend even into Soulfray' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(toggle);
     expect(dispatch).toHaveBeenLastCalledWith({
@@ -228,6 +229,8 @@ describe('DodgePlanPanel dodge settings', () => {
         has_death_risk: true,
         anima_shortfall: 0,
         shortfall_line: '',
+        loss_risk: null,
+        loss_risk_line: '',
       },
     });
     const gate = screen.getByTestId('dodge-soulfray-check-in');
@@ -272,7 +275,7 @@ describe('DodgePlanPanel dodge settings', () => {
   it('locks every setting once her turn is locked', () => {
     renderPanel(TECHNIQUE_PLAN, ok(), true);
     expect(screen.getByRole('combobox', { name: 'Dodge with' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Dodge even into Soulfray' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Defend even into Soulfray' })).toBeDisabled();
     expect(
       screen.getByRole('switch', { name: 'Pull threads for defense when attacked' })
     ).toBeDisabled();

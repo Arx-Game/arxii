@@ -20,7 +20,7 @@ def is_technique_hostile(technique: Technique) -> bool:
     """Return True if the technique deals damage or applies enemy-targeting conditions.
 
     Hostile means the technique targets an adversary in some mechanical sense:
-    - It has at least one damage profile with base_damage > 0, OR
+    - It has at least one damage profile that deals damage (a size or an equipped weapon), OR
     - It applies a condition whose target_kind is ENEMY, OR
     - It strips a condition off a target whose target_kind is ENEMY, OR
     - It carries a morale effect row (morale lives only on enemy opponents).
@@ -47,7 +47,7 @@ def is_technique_hostile(technique: Technique) -> bool:
     times per cast, so the old shape cost up to eighteen queries for data the
     technique row was already holding.
     """
-    if any(profile.base_damage > 0 for profile in technique.cached_damage_profiles):
+    if any(profile.deals_damage for profile in technique.cached_damage_profiles):
         return True
     # A morale row only ever lands on enemy opponents (#4619).
     if technique.cached_morale_effect is not None:

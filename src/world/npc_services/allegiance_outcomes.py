@@ -11,12 +11,15 @@ break check at the charmer's tier.
 
 Break's difficulty (``attempt_allegiance_break``) is::
 
-    difficulty = max(0, strength - resistance - pressure)
+    difficulty = max(0, strength - resistance - pressure) + tier
     strength   = severity points (charm_strength_points) + caster level opposition
                  (_caster_level_opposition_points)
     resistance = the target's own level/traits opposing the break (compute_resist_increment)
     pressure   = the harm's post-soak damage, scaled by the target's max health
                  (harm_pressure_points)
+    tier       = the target's tier, as the extra levels of difficulty its toughness reads
+                 (_tier_difficulty_points, #5424): a boss's hold is harder to break than a
+                 mook's of the same level
 
 Both sides of the hold count a level now (fix round 2): the caster's level raises
 strength, the target's level raises resistance (which LOWERS difficulty -- a
@@ -176,6 +179,26 @@ def _caster_level_opposition_points(instance: ConditionInstance, check_type: Che
     return compute_obstacle_rating(caster, check_type)
 
 
+def _tier_difficulty_points(opponent: CombatOpponent) -> int:
+    """The points a boss's tier adds to the difficulty of breaking a hold on it (#5424).
+
+    The offset levels are the ones the opponent's toughness reads
+    (``OPPONENT_TIER_TOUGHNESS_LEVELS``), at the opponent's own level width, so a tier is as
+    hard to charm as it is to hurt. 0 where the level seam has no width.
+    """
+    from decimal import Decimal  # noqa: PLC0415
+
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import levels_to_points  # noqa: PLC0415
+    from world.combat.services.damage_level import OPPONENT_TIER_TOUGHNESS_LEVELS  # noqa: PLC0415
+
+    levels = OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    try:
+        return levels_to_points(levels, holder_level=max(1, opponent.level))
+    except ModifierConfigError:
+        return 0
+
+
 def attempt_allegiance_break(
     *,
     striker: CharacterSheet,
@@ -191,7 +214,10 @@ def attempt_allegiance_break(
     opposition (fix round 2 -- see ``_caster_level_opposition_points``). A strong
     hold (high severity, cast by a high-level caster) on a weak NPC is hard to
     break; a faded hold cast by a low-level caster on a strong-willed NPC breaks
-    easily. Success ends the hold through its settle pool at the striker's tier.
+    easily. The NPC's tier then adds its extra levels of difficulty on top
+    (``_tier_difficulty_points``, #5424), the same offset its toughness reads, so the roll
+    against a boss is harder than against a mook of its level. Success ends the hold
+    through its settle pool at the striker's tier.
     Failure: the hold stands and the NPC does not fight back.
 
     ``instance`` is the opponent's designating allegiance instance when the caller
@@ -232,7 +258,7 @@ def attempt_allegiance_break(
         opponent.objectdb, EffortLevel.MEDIUM, level_override=opponent.level
     )
     pressure = harm_pressure_points(damage_dealt, opponent.max_health) + extra_pressure
-    difficulty = max(0, strength - resistance - pressure)
+    difficulty = max(0, strength - resistance - pressure) + _tier_difficulty_points(opponent)
     check_result = perform_check(
         striker.character,
         check_type,

@@ -85,6 +85,7 @@ from world.magic.models.alterations import (
 )
 from world.magic.models.anima import (
     AnimaConfig,
+    AnimaCostMultiplier,
     AnimaRitualPerformance,
     CharacterAnima,
 )
@@ -344,6 +345,7 @@ __all__ = [
     "AffinityManager",
     # anima
     "AnimaConfig",
+    "AnimaCostMultiplier",
     # soulfray (#1207)
     "AnimaRitualBudgetAward",
     "AnimaRitualPerformance",

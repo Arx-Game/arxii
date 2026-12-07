@@ -6,7 +6,6 @@ persists a Narrator-authored OUTCOME ``Interaction`` and pushes interactions to
 the room over the WebSocket broadcast path.
 """
 
-from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
@@ -32,7 +31,7 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -51,14 +50,9 @@ class OutcomeBroadcastTest(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(
         self, *, pc_hit_text: str = "", npc_hit_text: str = "", mook_health: int = 50
@@ -70,7 +64,7 @@ class OutcomeBroadcastTest(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30, hit_narration=npc_hit_text)
+        entry = ThreatPoolEntryFactory(pool=pool, hit_narration=npc_hit_text)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -116,7 +110,7 @@ class OutcomeBroadcastTest(TestCase):
         return encounter
 
     def test_resolution_creates_and_broadcasts_outcome(self) -> None:
-        # mook_health=15: the PC's 20-damage hit (SL=2, full multiplier) defeats
+        # mook_health=1: any landed hit (it always deals at least 1, #5424) defeats
         # it this round, so the encounter actually completes as VICTORY and
         # reaches _broadcast_encounter_outcome (a synchronous
         # _broadcast_to_location plus a non-web text line, #4091 fix round 4).
@@ -124,7 +118,7 @@ class OutcomeBroadcastTest(TestCase):
         # ("...and_broadcasts_outcome") is proven only by the unrelated,
         # always-synchronous per-action ACTION-interaction push (#4091 fix
         # round 3 -- caught as a false positive in round 2's review).
-        encounter = self._setup_encounter(mook_health=15)
+        encounter = self._setup_encounter(mook_health=1)
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
             return make_check_result(2)

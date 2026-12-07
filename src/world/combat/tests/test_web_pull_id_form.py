@@ -30,7 +30,7 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
+from world.combat.constants import EncounterType, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -39,6 +39,7 @@ from world.combat.factories import (
 from world.combat.models import CombatPull
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import _sum_active_flat_bonuses, compute_intensity_for_clash
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -281,6 +282,11 @@ class ResolvePullFromKwargsTests(TestCase):
 class CombatCastWebPullTests(TestCase):
     """round_declaration carrying web-form IDs commits a CombatPull."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         idmapper_models.flush_cache()
 
@@ -491,11 +497,15 @@ class RefusedWebDeclarationTests(TestCase):
                 action_slot=CombatActionSlot.FOCUSED,
             ),
         )
-        # A strain far over her budget: the declaration is refused after the pull committed.
+        # A lethal duel she has not acknowledged: the declaration is refused after the pull
+        # committed.
+        encounter = data["encounter"]
+        encounter.encounter_type = EncounterType.DUEL
+        encounter.is_lethal = True
+        encounter.save()
         kwargs = {
             "effort_level": EffortLevel.MEDIUM,
             "confirm_soulfray_risk": True,
-            "strain_commitment": 10_000,
             **data["web_kwargs"],
         }
         resonance = CharacterResonance.objects.get(
@@ -507,7 +517,7 @@ class RefusedWebDeclarationTests(TestCase):
         with self.assertRaises(ActionDispatchError) as cm:
             data["ctx"].record_declaration(data["sheet"], player_action, kwargs)
 
-        self.assertEqual(cm.exception.code, ActionDispatchError.STRAIN_OVER_BUDGET)
+        self.assertEqual(cm.exception.code, ActionDispatchError.LETHAL_RISK_UNACKNOWLEDGED)
         self.assertFalse(CombatPull.objects.filter(participant=data["participant"]).exists())
         # The database was rolled back ...
         self.assertEqual(
@@ -523,6 +533,11 @@ class RefusedWebDeclarationTests(TestCase):
 
 class ClashWebPullTests(TestCase):
     """_dispatch_clash_contribution carrying web-form IDs commits a CombatPull."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()

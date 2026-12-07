@@ -65,13 +65,13 @@ class EnsureSummonContentSeedTests(TestCase):
             {"path": "target", "op": "==", "value": "self"},
         )
 
-        # 3. Exactly one ThreatPool with at least one entry carrying base_damage.
+        # 3. Exactly one ThreatPool with one entry that deals damage of a type.
         pools = ThreatPool.objects.filter(name=SUMMON_POOL_NAME)
         self.assertEqual(pools.count(), 1)
         pool = pools.get()
         entries = list(pool.entries.all())
         self.assertEqual(len(entries), 1)
-        self.assertGreater(entries[0].base_damage, 0)
+        self.assertIsNotNone(entries[0].damage_type)
 
         # 4. The flow's CALL_SERVICE_FUNCTION step carries the ThreatPool pk statically.
         steps = FlowStepDefinition.objects.filter(

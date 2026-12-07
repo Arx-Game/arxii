@@ -28,6 +28,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError as Django
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.offer_registry import find_handler, format_pending_listing, get_all_pending
+from commands.parsing import parse_choice
 from commands.pull_parsing import PullParsingMixin
 from commands.utils.invocation import invocation_choice_for, split_invocation
 from world.conditions.exceptions import TreatmentError
@@ -438,11 +439,7 @@ class _FeedingCommand(ConsentRequestCommand):
         mode = None
         if "=" in raw:
             raw, _, mode_token = raw.partition("=")
-            mode_key = mode_token.strip().lower()
-            if mode_key not in self._MODES:
-                msg = "Mode must be one of: sip, drink, gorge."
-                raise CommandError(msg)
-            mode = self._MODES[mode_key]
+            mode = self._MODES[parse_choice("mode", mode_token, list(self._MODES))]
             self.args = raw.strip()
         from world.roster.services.activity import is_player_character  # noqa: PLC0415
 

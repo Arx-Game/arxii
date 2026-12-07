@@ -39,13 +39,13 @@ class ActionDispatchError(Exception):
     TARGET_CONFLICT = "target_conflict"
     STILL_SUSTAINING = "still_sustaining"
     CANNOT_ACT = "cannot_act"
-    STRAIN_OVER_BUDGET = "strain_over_budget"
     LETHAL_RISK_UNACKNOWLEDGED = "lethal_risk_unacknowledged"
     CAST_INTO_STRIKE = "cast_into_strike"
     RESONANCE_NOT_ON_GIFT_THREAD = "resonance_not_on_gift_thread"
     RESONANCE_NOT_FOUND = "resonance_not_found"
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
+    CLASH_EFFORT_OUT_OF_RANGE = "clash_effort_out_of_range"
     # A goal, like or struggle named on a declaration is not the roller's own, or is not
     # active (#5381). Always raised with the refusal's own line from ``world.quirks``.
     CHECK_CONTEXT_REFUSED = "check_context_refused"
@@ -62,7 +62,7 @@ class ActionDispatchError(Exception):
         PARTICIPANT_MID_CROSSING: "A participant needs a moment; try again shortly.",
         BURN_NEEDS_PULL: ResonanceBurnNeedsPull.user_message,
         BURN_UNAVAILABLE: ResonanceBurnUnavailable.user_message,
-        BURN_NO_FALL_RATE: "No Fall rate is set up for stoking that resonance.",
+        BURN_NO_FALL_RATE: "No Fall rate is set up for burning that resonance.",
         BURN_INVALID: ResonanceBurnInvalid.user_message,
         PULL_NEEDS_SOULFRAY_CONSENT: (
             "Accept the Soulfray risk before pulling a thread on this cast."
@@ -75,7 +75,6 @@ class ActionDispatchError(Exception):
         TARGET_CONFLICT: "An action cannot target both an opponent and an ally.",
         STILL_SUSTAINING: "You are still holding a working together and cannot act.",
         CANNOT_ACT: "You are in no state to act.",
-        STRAIN_OVER_BUDGET: "You do not have the anima to push that hard.",
         LETHAL_RISK_UNACKNOWLEDGED: ("Acknowledge the lethal risk of this duel before acting."),
         CAST_INTO_STRIKE: "That technique enchants a Strike: pick Strike, then enchant with it.",
         RESONANCE_NOT_ON_GIFT_THREAD: ResonanceNotOnGiftThread.user_message,

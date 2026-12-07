@@ -2,9 +2,16 @@
 
 from django.test import TestCase
 
+from world.combat.test_helpers import seed_damage_levels
+
 
 class NpcConditionSourceCharacterTests(TestCase):
     """Conditions applied by NPC actions carry source_character (#2666)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_npc_action_conditions_carry_source_character(self):
         from evennia.utils.create import create_object
@@ -47,7 +54,7 @@ class NpcConditionSourceCharacterTests(TestCase):
         opponent.save(update_fields=["objectdb"])
 
         condition_template = ConditionTemplateFactory(name="TestPoison2666")
-        threat_entry = ThreatPoolEntryFactory(base_damage=5)
+        threat_entry = ThreatPoolEntryFactory()
         threat_entry.conditions_applied.add(condition_template)
         npc_action = CombatOpponentActionFactory(
             opponent=opponent,

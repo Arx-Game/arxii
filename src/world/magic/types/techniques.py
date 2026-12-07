@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.checks.types import CheckResult
     from world.conditions.models import ConditionStage
-    from world.magic.constants import PlaceStage
+    from world.magic.constants import LossRisk, PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.burn import SafeAmount
     from world.magic.types.drift import FocusOutcome
@@ -71,6 +71,9 @@ class SoulfrayWarning:
     stage_description: str
     has_death_risk: bool
     anima_shortfall: int = 0
+    # How dire the stage's risk of losing the character reads (#5424); None when the stage
+    # holds no row that can lose her or the context is not lethal.
+    loss_risk: LossRisk | None = None
 
     @property
     def shortfall_line(self) -> str:
@@ -84,6 +87,22 @@ class SoulfrayWarning:
             f"This costs {self.anima_shortfall} more anima than you have, "
             f"so it will leave you in {self.stage_name}."
         )
+
+    @property
+    def summary_text(self) -> str:
+        """The shortfall, the stage description and the loss risk, as one run of sentences."""
+        parts = (self.shortfall_line, self.stage_description, self.loss_risk_line)
+        return " ".join(part for part in parts if part)
+
+    @property
+    def loss_risk_line(self) -> str:
+        """The one line every surface shows for the risk of losing the character.
+
+        Empty when the stage holds no row that can lose her.
+        """
+        if self.loss_risk is None:
+            return ""
+        return str(self.loss_risk.label)
 
 
 @dataclass(frozen=True)
@@ -209,10 +228,7 @@ class TechniqueUseResult:
     was_audere: bool = False  # True if the character was in Audere during the cast
     resonance_involvements: tuple[ResonanceInvolvement, ...] = ()
     corruption_summary: object | None = None  # Placeholder for Task 3 CorruptionAccrualSummary
-    # Strain audit is carried by the inner result so every caller uses one source
-    # of truth, including non-lethal clamping and clash contributions.
-    declared_strain_commitment: int = 0
-    effective_strain_commitment: int = 0
+    #: The burn's power in the cast (its strain units, no curve), 0 with no burn (#5424).
     strain_power_bonus: int = 0
     #: The PRICE this cast paid (#4099), or ``None`` when it paid none: no price on
     #: the hold, or a consumed component the caster did not carry. Every narration

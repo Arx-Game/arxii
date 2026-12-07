@@ -28,7 +28,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -63,7 +63,7 @@ def _setup_pc_attacking_mook(
         round_number=1,
     )
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
@@ -108,6 +108,11 @@ def _setup_pc_attacking_mook(
 class AnimaDeductionTest(TestCase):
     """Combat-cast technique deducts anima cost from CharacterAnima.current."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_combat_cast_deducts_anima(self) -> None:
         participant, action, _opponent, anima, _technique, _ = _setup_pc_attacking_mook(
             technique_anima_cost=3,
@@ -126,7 +131,7 @@ class AnimaDeductionTest(TestCase):
             )
 
         anima.refresh_from_db()
-        # control_delta = 10 - 5 = 5; effective_cost = max(3 - 5, 0) = 0.
+        # Control 10 over intensity 5 is a gap of -5, past the table's -4 row: x0, so free.
         self.assertEqual(anima.current, 20)
 
     def test_combat_cast_with_high_intensity_deducts_anima(self) -> None:
@@ -147,12 +152,18 @@ class AnimaDeductionTest(TestCase):
             )
 
         anima.refresh_from_db()
-        # control_delta = 2 - 10 = -8; effective_cost = max(5 - (-8), 0) = 13.
-        self.assertEqual(anima.current, 7)
+        # Intensity 10 over control 2 is a gap of 8, past the table's 4 row: 5 x 5 = 25, more
+        # than her 20 anima, so the pool stops at 0.
+        self.assertEqual(anima.current, 0)
 
 
 class EventEmissionTest(TestCase):
     """PRE_CAST and CAST events fire during combat round resolution."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_pre_cast_emitted_in_combat(self) -> None:
         participant, action, _opponent, _, _, _ = _setup_pc_attacking_mook()
@@ -310,6 +321,11 @@ class ReactiveScarCancelTest(TestCase):
 class MishapTest(TestCase):
     """When intensity > control, mishap rider fires after the cast."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_mishap_path_invoked_on_control_deficit(self) -> None:
         participant, action, _opponent, _, _, _ = _setup_pc_attacking_mook(
             technique_intensity=15,
@@ -345,6 +361,11 @@ class MishapTest(TestCase):
 
 class FlatBonusPullCheckTest(TestCase):
     """Active FLAT_BONUS CombatPull rows feed extra_modifiers into perform_check."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_active_flat_bonus_pulls_added_to_extra_modifiers(self) -> None:
         from world.combat.factories import (
@@ -384,8 +405,9 @@ class FlatBonusPullCheckTest(TestCase):
             )
 
         kwargs = mock_perform.call_args.kwargs
-        # 3 + 1 from pulls; effort EffortLevel.MEDIUM is 0.
-        self.assertGreaterEqual(kwargs["extra_modifiers"], 4)
+        # One thread is read once (#5424): its larger boost of 3, not 3 + 1. Effort
+        # EffortLevel.MEDIUM is 0.
+        self.assertGreaterEqual(kwargs["extra_modifiers"], 3)
 
 
 class FullHappyPathTest(TestCase):
@@ -393,14 +415,7 @@ class FullHappyPathTest(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def test_full_happy_path(self) -> None:
         participant, action, opponent, _anima, _, _ = _setup_pc_attacking_mook(
@@ -446,110 +461,13 @@ class FullHappyPathTest(TestCase):
         self.assertTrue(result.technique_use_result.confirmed)
 
 
-class IdentityIntensityModifierRaisesCombatDamageTest(TestCase):
-    """Identity intensity CharacterModifier raises combat damage via injected power.
-
-    get_runtime_technique_stats sums CharacterModifier rows on the intensity
-    ModifierTarget into stats.intensity.  use_technique derives power from that
-    value and injects it into the resolver.  CombatTechniqueResolver.__call__
-    uses injected power (not technique.intensity) as its effective intensity seed,
-    so a caster with a +N identity intensity modifier must deal strictly more
-    opponent damage than an identical caster without that modifier.
-    """
+class CombatTargetPrerequisitesTest(TestCase):
+    """resolve_combat_technique enforces Technique.target_prerequisites (#1793)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
-
-    def _resolve_with_identity_modifier(self, *, identity_intensity_bonus: int) -> int:
-        """Run one resolve_combat_technique with or without an identity intensity modifier.
-
-        Returns the total damage dealt to the opponent.
-        """
-        from decimal import Decimal
-
-        from world.distinctions.factories import (
-            DistinctionEffectFactory,
-            DistinctionFactory,
-        )
-        from world.magic.factories import TechniqueDamageProfileFactory
-        from world.mechanics.constants import TECHNIQUE_STAT_CATEGORY_NAME, TECHNIQUE_STAT_INTENSITY
-        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
-        from world.mechanics.models import CharacterModifier, ModifierSource
-
-        # Base setup: intensity=5 so damage profile scaling is non-zero.
-        participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook(
-            technique_intensity=5,
-            technique_control=10,
-            technique_anima_cost=2,
-            base_power=0,  # No EffectType base_power — damage comes entirely from profile.
-            opponent_health=999,
-        )
-        # Replace the auto-seeded profile with one that has damage_intensity_multiplier=2.
-        # budget = base_damage(0) + effective_power × 2.0
-        # With identity_bonus=0: effective_power=5 → budget=10 → damage=10 (at SL=2, mult=1.0).
-        # With identity_bonus=10: effective_power=15 → budget=30 → damage=30.
-        technique.damage_profiles.all().delete()
-        TechniqueDamageProfileFactory(
-            technique=technique,
-            base_damage=0,
-            damage_intensity_multiplier=Decimal("2.0"),
-            minimum_success_level=1,
-        )
-
-        if identity_intensity_bonus > 0:
-            # Create a ModifierTarget for technique_stat intensity.
-            category = ModifierCategoryFactory(name=TECHNIQUE_STAT_CATEGORY_NAME)
-            target = ModifierTargetFactory(name=TECHNIQUE_STAT_INTENSITY, category=category)
-
-            # Create a DistinctionEffect pointing at that target (required by
-            # get_modifier_breakdown's source.distinction_effect access).
-            distinction = DistinctionFactory()
-            effect = DistinctionEffectFactory(
-                distinction=distinction,
-                target=target,
-                value_per_rank=identity_intensity_bonus,
-            )
-            source = ModifierSource.objects.create(distinction_effect=effect)
-            CharacterModifier.objects.create(
-                character=participant.character_sheet,
-                target=target,
-                value=identity_intensity_bonus,
-                source=source,
-            )
-
-        with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2)
-            result = resolve_combat_technique(
-                participant=participant,
-                action=action,
-                fatigue_category=ActionCategory.PHYSICAL,
-                cast_check=CastCheck(check_type=MagicMock(), extra_traits=()),
-                offense_check_fn=None,
-            )
-
-        return sum(r.damage_dealt for r in result.damage_results)
-
-    def test_identity_intensity_modifier_raises_damage(self) -> None:
-        """A caster WITH a +10 identity intensity modifier deals strictly more damage."""
-        damage_base = self._resolve_with_identity_modifier(identity_intensity_bonus=0)
-        damage_boosted = self._resolve_with_identity_modifier(identity_intensity_bonus=10)
-        self.assertGreater(
-            damage_boosted,
-            damage_base,
-            f"Expected boosted damage ({damage_boosted}) > base damage ({damage_base}).",
-        )
-
-
-class CombatTargetPrerequisitesTest(TestCase):
-    """resolve_combat_technique enforces Technique.target_prerequisites (#1793)."""
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_resolve_combat_technique_raises_when_target_missing_property(self) -> None:
         participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook()
@@ -662,16 +580,17 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
     real per-opponent filtering.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_area_cast_does_not_raise_when_primary_opponent_lacks_property(self) -> None:
-        from decimal import Decimal
-
         from world.magic.factories import TechniqueDamageProfileFactory
-
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
 
         encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         # opponent_a is the "primary" focused_opponent_target (the arbitrary
         # "first" resolved opponent for AoE dispatch) but does NOT carry the
         # required property.
@@ -707,7 +626,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
             target_type=ActionTargetType.AREA,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         prereq = PrerequisiteFactory(
             property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
         )
@@ -744,6 +663,11 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
     Task 4 review fix — previously hard-inert, target=None always passed to
     applicable_perks regardless of the real combat target).
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_target_favorably_disposed_perk_fires_against_persona_backed_opponent(self) -> None:
         from world.character_sheets.factories import CharacterSheetFactory

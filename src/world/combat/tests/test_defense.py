@@ -9,13 +9,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckType
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
-from world.combat.constants import (
-    DEFENSE_CRITICAL_MULTIPLIER,
-    DEFENSE_FULL_MULTIPLIER,
-    DEFENSE_REDUCED_MULTIPLIER,
-)
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -24,10 +19,8 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
-from world.combat.services import (
-    _damage_multiplier_for_success,
-    resolve_npc_attack,
-)
+from world.combat.services import resolve_npc_attack
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -55,36 +48,6 @@ from world.traits.models import ResultChart
 from world.vitals.models import CharacterVitals
 
 
-class DamageMultiplierTests(TestCase):
-    """Tests for _damage_multiplier_for_success."""
-
-    def test_great_success_no_damage(self) -> None:
-        self.assertEqual(_damage_multiplier_for_success(2), 0.0)
-        self.assertEqual(_damage_multiplier_for_success(3), 0.0)
-
-    def test_partial_success_reduced(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(1),
-            DEFENSE_REDUCED_MULTIPLIER,
-        )
-
-    def test_failure_full_damage(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(0),
-            DEFENSE_FULL_MULTIPLIER,
-        )
-
-    def test_critical_failure_extra(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(-1),
-            DEFENSE_CRITICAL_MULTIPLIER,
-        )
-        self.assertEqual(
-            _damage_multiplier_for_success(-3),
-            DEFENSE_CRITICAL_MULTIPLIER,
-        )
-
-
 class ResolveNpcAttackTests(TestCase):
     """Tests for resolve_npc_attack with mocked perform_check.
 
@@ -94,13 +57,18 @@ class ResolveNpcAttackTests(TestCase):
     non-deepcopyable (DbHolder), breaking setUpTestData's per-test deepcopy.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        self.entry = ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             threat_pool=pool,
@@ -120,54 +88,64 @@ class ResolveNpcAttackTests(TestCase):
         self.mock_check_type = MagicMock()
 
     def _make_mock_check(self, success_level: int) -> MagicMock:
-        mock_fn = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = success_level
-        mock_result.outcome = None
-        mock_fn.return_value = mock_result
-        return mock_fn
+        """Every roll the attack makes (the defense and the toughness roll) lands at
+        ``success_level``."""
+        for level in range(-1, 3):
+            CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
+        return MagicMock(return_value=make_check_result(success_level))
 
-    def test_great_success_no_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=2)
+    # The seeded tables fix every number below. The opponent is level 1 and the entry has no
+    # attack size, so the blow is damage level 1, whose range is 10 to 15 (the middle, 12.5,
+    # rounds half up to 13). The defender has no class, so her toughness is 0 and the gap is
+    # 1 - 0 = 1, where mitigation takes 25 percent: 13 x 0.75 = 9.75, which rounds to 10.
+    FULL_BLOW = 10
+    # A Success on the defense roll caps her toughness roll at Success, which takes 0.3 of a
+    # level (the seeded impact share) off the blow: level 0.7 still reads the level 1 range
+    # (13), and the gap 0.7 sits 70 percent of the way from 40 to 25 percent mitigation,
+    # 29.5 percent: 13 x 0.705 = 9.165, which rounds to 9.
+    CAPPED_AT_SUCCESS_BLOW = 9
+
+    def test_defense_success_or_better_avoids_the_hit(self) -> None:
+        for level in (1, 2):
+            result = resolve_npc_attack(
+                self.npc_action,
+                self.participant,
+                self.mock_check_type,
+                perform_check_fn=self._make_mock_check(success_level=level),
+            )
+            self.assertEqual(result.final_damage, 0)
+            self.assertEqual(result.damage_multiplier, 0.0)
+
+    def _make_rolls(self, defense: int, toughness: int) -> MagicMock:
+        """The defense roll lands at ``defense`` and the toughness roll after it at
+        ``toughness``."""
+        for level in range(-1, 3):
+            CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
+        return MagicMock(
+            side_effect=[make_check_result(defense), make_check_result(toughness)],
+        )
+
+    def test_partial_success_is_an_npc_success_that_caps_the_toughness_roll(self) -> None:
+        """A Partial Success is an NPC Success: it caps her toughness roll at Success, so a
+        critical toughness roll counts as a Success and takes that share of a level off."""
         result = resolve_npc_attack(
             self.npc_action,
             self.participant,
             self.mock_check_type,
-            perform_check_fn=mock_fn,
+            perform_check_fn=self._make_rolls(defense=0, toughness=2),
         )
-        self.assertEqual(result.final_damage, 0)
-        self.assertEqual(result.damage_multiplier, 0.0)
+        self.assertEqual(result.final_damage, self.CAPPED_AT_SUCCESS_BLOW)
 
-    def test_partial_success_half_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=1)
+    def test_a_miss_by_two_is_an_npc_crit_that_caps_the_toughness_roll_at_partial(self) -> None:
+        """A failure is an NPC crit: it caps her toughness roll at Partial Success, so the
+        blow's level does not drop however well she rolls."""
         result = resolve_npc_attack(
             self.npc_action,
             self.participant,
             self.mock_check_type,
-            perform_check_fn=mock_fn,
+            perform_check_fn=self._make_rolls(defense=-1, toughness=2),
         )
-        self.assertEqual(result.final_damage, 50)  # 100 * 0.5
-        self.assertEqual(result.damage_multiplier, DEFENSE_REDUCED_MULTIPLIER)
-
-    def test_failure_full_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=0)
-        result = resolve_npc_attack(
-            self.npc_action,
-            self.participant,
-            self.mock_check_type,
-            perform_check_fn=mock_fn,
-        )
-        self.assertEqual(result.final_damage, 100)
-
-    def test_critical_failure_extra_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=-1)
-        result = resolve_npc_attack(
-            self.npc_action,
-            self.participant,
-            self.mock_check_type,
-            perform_check_fn=mock_fn,
-        )
-        self.assertEqual(result.final_damage, 150)  # 100 * 1.5
+        self.assertEqual(result.final_damage, self.FULL_BLOW)
 
     def test_damage_applies_to_participant(self) -> None:
         """Health is reduced after the attack resolves."""
@@ -216,6 +194,11 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
     reason as ``ResolveNpcAttackTests`` above.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         ensure_level_ladder()
         self.check_type = CheckTypeFactory(name="NPC Defense Level Opposition")
@@ -223,12 +206,14 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
     def _resolve_and_capture_difficulty(
         self, *, attacker_level: int, defender_class_level: int
     ) -> tuple[int, object]:
+        for level in range(-1, 3):
+            CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
         """Resolve one NPC attack; return (captured target_difficulty, opponent)."""
         from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             threat_pool=pool,
@@ -254,13 +239,11 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
 
         def spy(character, check_type, *args, **kwargs) -> MagicMock:
             captured.append(kwargs.get("target_difficulty"))
-            result = MagicMock()
-            result.success_level = 0
-            result.outcome = None
-            return result
+            return make_check_result(0)
 
         resolve_npc_attack(npc_action, participant, self.check_type, perform_check_fn=spy)
-        self.assertEqual(len(captured), 1, "expected exactly one defensive check to roll")
+        # The first roll is the defense; a hit that lands is then met by her toughness roll.
+        self.assertGreaterEqual(len(captured), 1, "expected the defensive check to roll")
         return captured[0], opponent
 
     def test_difficulty_rises_with_attacking_opponents_level_not_defenders(self) -> None:
@@ -295,6 +278,11 @@ class DefensiveFashionWiringTests(TestCase):
     ResolveNpcAttackTests, and because the area-room / fashion chain are simplest
     to build per-test.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         from evennia_extensions.factories import ObjectDBFactory
@@ -374,7 +362,7 @@ class DefensiveFashionWiringTests(TestCase):
             scene=self.scene,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
         self.participant = CombatParticipantFactory(
             encounter=self.encounter,
@@ -393,11 +381,8 @@ class DefensiveFashionWiringTests(TestCase):
         captured: dict = {}
 
         def spy(character, check_type, *args, **kwargs) -> MagicMock:
-            captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            result = MagicMock()
-            result.success_level = 0
-            result.outcome = None
-            return result
+            captured.setdefault("extra_modifiers", kwargs.get("extra_modifiers", 0))
+            return make_check_result(0)
 
         return spy, captured
 
@@ -428,6 +413,11 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
     whose ``_chart``/force-outcome pattern this mirrors.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.character = CharacterFactory()
         self.sheet = CharacterSheetFactory(character=self.character)
@@ -441,7 +431,7 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
         CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
 
         self.pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=self.pool, base_damage=100)
+        self.entry = ThreatPoolEntryFactory(pool=self.pool)
 
         self.covenant = CovenantFactory()
         self.role = CovenantRoleFactory(covenant_type=self.covenant.covenant_type)
@@ -536,6 +526,11 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
     DbHolder/CombatNPC-ObjectDB reason as ``ResolveNpcAttackTests`` above.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         seed_check_resolution_tables()
         self.check_type = CheckTypeFactory(name="NPC Defense Condition Journey")
@@ -550,7 +545,7 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
         before the attack resolves."""
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool, level=15)
         if opponent_condition is not None:
             ConditionInstanceFactory(target=opponent.objectdb, condition=opponent_condition)
