@@ -143,6 +143,7 @@ def persona_face_url(persona: "Persona") -> str:
     from world.scenes.constants import PersonaType  # noqa: PLC0415
 
     if persona.persona_type == PersonaType.PRIMARY:
+        _load_what_covers(persona)
         alt_self = _active_alternate_self(persona) if _is_presented(persona) else None
         if alt_self is not None:
             # A self tied to a mask is that mask's picture, never the true face's (#4889).
@@ -158,6 +159,26 @@ def persona_face_url(persona: "Persona") -> str:
     if persona.persona_type != PersonaType.PRIMARY:
         return placeholder_portrait_url()
     return ""
+
+
+def _load_what_covers(persona: "Persona") -> None:
+    """Read the character's worn alternate self and kit disguise in one query (#5403).
+
+    Both are reverse one-to-ones the identity-mapped sheet keeps once read, a missing row
+    included, so this asks nothing where either list or an earlier read already loaded them.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    sheet = persona.character_sheet
+    if CharacterSheet.active_alternate_self.is_cached(sheet) or CharacterSheet.form_state.is_cached(
+        sheet
+    ):
+        return
+    list(
+        CharacterSheet.objects.filter(pk=sheet.pk).select_related(
+            "active_alternate_self__alternate_self", "form_state__active_fake_overlay"
+        )
+    )
 
 
 def _active_alternate_self(persona: "Persona") -> "AlternateSelf | None":
