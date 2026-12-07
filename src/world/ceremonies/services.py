@@ -147,8 +147,13 @@ def _validate_honorees_for_type(
             if ceremony_type.key == CeremonyTypeKey.SEANCE:
                 msg = "A seance needs at least one dead soul to call."
             raise CeremonyError(msg)
+        from world.scenes.constants import PersonaType  # noqa: PLC0415
+
         for face in faces:
-            if not is_dead(face.character_sheet):
+            # A face that is not the character's own never died (#5403): the answer is the
+            # one a living person of that name gets, whatever became of whoever wears it,
+            # so no rite for it opens, runs a will or calls the dead.
+            if face.persona_type != PersonaType.PRIMARY or not is_dead(face.character_sheet):
                 # The face's name (#5403): ``str(sheet)`` reads "Sheet for Hobb" (#3657).
                 msg = f"{face.name} still lives; the rite of passing is not theirs."
                 raise CeremonyError(msg)

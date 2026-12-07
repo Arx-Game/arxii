@@ -20,6 +20,7 @@ from world.achievements.services import grant_achievement
 from world.assets.factories import NPCAssetFactory
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
+from world.ceremonies.models import Ceremony
 from world.ceremonies.services import (
     finish_ceremony,
     open_ceremony,
@@ -82,6 +83,8 @@ from world.scenes.services import (
 )
 from world.scenes.speaker_queue_models import SpeakerQueueEntry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.vitals.constants import CharacterLifeState
+from world.vitals.factories import CharacterVitalsFactory
 from world.worship.factories import WorshippedBeingFactory
 from world.worship.models import WorshipDeclaration
 
@@ -639,6 +642,26 @@ class MaskedWeddingJourneyTests(_StagCase):
     def test_the_couple_read_their_own_marriage(self) -> None:
         self.assertEqual(self.spouses(self.rook, self.rook), 1)
         self.assertEqual(self.spouses(self.wren, self.wren), 1)
+
+
+@tag("regression")
+class MaskedFuneralJourneyTests(_StagCase):
+    """Regression for #5403. A funeral for the Stag says nothing about who wears the Stag."""
+
+    def test_a_dead_wearer_and_a_living_one_are_refused_alike(self) -> None:
+        CeremonyTypeFactory(key=CeremonyTypeKey.FUNERAL, name="Funeral")
+        WorshipDeclaration.objects.create(
+            character_sheet=self.ash.sheet_data, public_being=WorshippedBeingFactory()
+        )
+        living = self.telnet(self.ash, "ceremony/funeral Stag")
+        vitals = CharacterVitalsFactory(character_sheet=self.rook_sheet)
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.save()
+        dead = self.telnet(self.ash, "ceremony/funeral Stag")
+
+        self.assertIn("Stag still lives", living)
+        self.assertEqual(dead, living)
+        self.assertFalse(Ceremony.objects.exists())
 
 
 def _give(holder, name: str) -> None:

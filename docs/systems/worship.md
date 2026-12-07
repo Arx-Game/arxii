@@ -1199,7 +1199,8 @@ pool grant and the offerer's devotion bump (the god likes it more, so favor foll
 being/presented mapping: default = officiant's public declaration; explicit
 override naming their `secret_being` = twisted rite presenting the public
 front; any other override = open rite; validates honoree counts/liveness per
-type — FUNERAL/SEANCE need every honoree dead, CONVERSION needs exactly one
+type — FUNERAL/SEANCE need every honoree dead and named by their own face (any other
+face is answered as a living person, whoever wears it, #5403), CONVERSION needs exactly one
 honoree, the convert), `record_offering` (soft-destroys items via
 `destroy_consumed_item_instance` inside `give_up_item`, so the design and any resonance
 history outlive the offering, #4461; snapshots `item.legend_value` before destruction
