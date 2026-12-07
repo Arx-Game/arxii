@@ -26,6 +26,7 @@ from rest_framework.views import APIView
 from world.combat.constants import OpponentStatus
 from world.combat.models import ClashContribution, CombatRoundAction
 from world.combat.permissions import can_view_encounter_effects
+from world.conditions.control_loss import display_name_of
 from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSerializer
 
 if TYPE_CHECKING:
@@ -196,7 +197,7 @@ class _RoundActionEffects:
                 result.append(
                     EffectRow(
                         kind="status",
-                        label=f"{ally_character_sheet.character.db_key} {status_word}",
+                        label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
                         deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
                         is_critical=True,
                     )
@@ -235,7 +236,7 @@ class _RoundActionEffects:
         )
 
         for ci in condition_instances:
-            target_name = ci.target.db_key if ci.target_id else "target"
+            target_name = display_name_of(ci.target) if ci.target_id else "target"
             result.append(
                 EffectRow(
                     kind="condition",
@@ -272,7 +273,7 @@ class _RoundActionEffects:
         )
 
         for ci in interaction_conditions:
-            target_name = ci.target.db_key if ci.target_id else "target"
+            target_name = display_name_of(ci.target) if ci.target_id else "target"
             result.append(
                 EffectRow(
                     kind="synergy",
