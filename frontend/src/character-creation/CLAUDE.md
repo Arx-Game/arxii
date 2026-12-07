@@ -198,18 +198,23 @@ character-creation/
     │                        #   stage is a row of a button per option. Then this chapter's
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
-    │                        #   features, two across (`.feature-grid`), each an
+    │                        #   features, one to a line (`.feature-grid`), each an
     │                        #   `appearance/TraitBlock`, in the traits' `sort_order`
     │                        #   then name (the form-options view sorts them). Then the
-    │                        #   markings, then `appearance/StrikingFeatures` (#5283), and
-    │                        #   the physical description last, since it sums up the rest
-    │                        #   (owner ruling 2026-12-07). The side panel's
-    │                        #   "Striking features" row names each row ("Alluring eye
-    │                        #   color") or reads "None"
+    │                        #   markings, then `appearance/StrikingFeatures` (#5283), both
+    │                        #   under a smaller `h3.sub-h` heading as parts of Physical
+    │                        #   features, and the physical description last, since it
+    │                        #   sums up the rest (owner rulings 2026-12-07). The side
+    │                        #   panel lists every feature after Build ("not yet chosen"
+    │                        #   when empty), then Markings (names, or "None"), then a
+    │                        #   "Striking features" row that names each row ("Alluring
+    │                        #   eye color") or reads "None"
     ├── appearance/
-    │   ├── TraitBlock.tsx   # One feature: a `SwatchRow` for a colour (`trait_type`
-    │   │                    #   "color"; the chosen colour's name beside the trait's name),
-    │   │                    #   a dropdown for anything else. Options outside the ordinary
+    │   ├── TraitBlock.tsx   # One feature on one line: its name in a fixed left column
+    │   │                    #   (above the picker on a phone), then a `SwatchRow` for a
+    │   │                    #   colour (`trait_type` "color"; the chosen colour's name
+    │   │                    #   under the trait's name) or a dropdown for anything
+    │   │                    #   else. Options outside the ordinary
     │   │                    #   list (offered while the trait holds a striking feature)
     │   │                    #   are a dashed swatch or a "Striking" group
     │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below

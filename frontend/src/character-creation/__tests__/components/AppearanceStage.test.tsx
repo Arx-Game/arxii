@@ -204,12 +204,28 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('prints the chosen colour’s name beside the feature’s name', () => {
+  it('prints the chosen colour’s name under the feature’s name', () => {
     const chosen = createMockDraft({ ...draft, draft_data: { form_traits: { hair_color: 5 } } });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={chosen} />);
-    const heading = screen.getByRole('heading', { name: /Hair color/ });
-    expect(within(heading).getByText('Black')).toBeInTheDocument();
+    const swatches = screen.getByRole('group', { name: /Hair color/ });
+    const line = swatches.closest('.trait') as HTMLElement;
+    expect(within(line).getByText('Black')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Black' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lists every feature in the side panel, chosen or not, then the markings', () => {
+    const chosen = createMockDraft({ ...draft, draft_data: { form_traits: { hair_color: 5 } } });
+    const { container } = renderWithCharacterCreationProviders(
+      <AppearanceStage {...props} draft={chosen} />
+    );
+    const rail = container.querySelector('.record-rail') as HTMLElement;
+    const rows = Array.from(rail.querySelectorAll('.row')).map((row) => row.textContent);
+    const build = rows.findIndex((text) => text?.startsWith('Build'));
+    expect(rows.slice(build + 1, build + 4)).toEqual([
+      'Hair colorBlack',
+      'Earsnot yet chosen',
+      'MarkingsNone',
+    ]);
   });
 
   it('offers a feature that is not a colour as one dropdown and writes the pick', async () => {
@@ -559,12 +575,17 @@ describe('AppearanceStage (folio)', () => {
     expect(screen.getByLabelText('Name')).toHaveValue('');
   });
 
-  it('puts the markings and the striking features before the physical description', () => {
+  it('puts the markings and the striking features, as smaller headings, before the physical description', () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    const at = (name: string) => headings.findIndex((text) => text?.includes(name));
-    expect(at('Markings')).toBeLessThan(at('Striking features'));
-    expect(at('Striking features')).toBeLessThan(at('Physical description'));
+    const features = screen.getByRole('heading', { level: 2, name: 'Physical features' });
+    const markings = screen.getByRole('heading', { level: 3, name: 'Markings' });
+    const striking = screen.getByRole('heading', { level: 3, name: 'Striking features' });
+    const description = screen.getByRole('heading', { level: 2, name: 'Physical description' });
+    const follows = (later: Element, earlier: Element) =>
+      Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(markings, features)).toBe(true);
+    expect(follows(striking, markings)).toBe(true);
+    expect(follows(description, striking)).toBe(true);
   });
 
   it('emits no class hook that cg.css has no rule for (#3667 shape)', () => {
