@@ -182,7 +182,8 @@ class DistinctionsOnChecks(JourneyCase):
 
     def test_rank_steps_the_size_up_the_ladder(self) -> None:
         # The seed at level 6: Minor 1, Moderate 2, Large 4.
-        self.assertEqual([self.table.value(6, size) for size in ModifierSize.values[:3]], [1, 2, 4])
+        sizes = (ModifierSize.MINOR, ModifierSize.MODERATE, ModifierSize.LARGE)
+        self.assertEqual([self.table.value(6, size) for size in sizes], [1, 2, 4])
         fluent = self.distinction("Market Fluency", size=ModifierSize.MINOR, max_rank=3)
         self.step(fluent, (2, ModifierSize.MODERATE), (3, ModifierSize.LARGE))
 
