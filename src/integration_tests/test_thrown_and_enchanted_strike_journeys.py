@@ -28,6 +28,8 @@ damage only when it has a level of its own. So the journeys name relations, not 
 
 from __future__ import annotations
 
+from django.test import tag
+
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
@@ -45,6 +47,7 @@ from integration_tests.test_technique_effect_damage_journeys import (
     grant_damage_modifier,
 )
 from world.areas.positioning.factories import PositionFactory
+from world.areas.positioning.models import Position
 from world.areas.positioning.services import connect_positions, place_in_position
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
@@ -337,6 +340,31 @@ class EnchantingTheStrike(_ThrowingField):
         )
         self.assertEqual(hit_row["roll_breakdown"]["lines"][0]["label"], "Thrown Combat")
         self.assertIn("Wreathe the blade", [line["label"] for line in hit_row["modifiers"]])
+
+    @tag("regression")
+    def test_a_bare_handed_enchanted_strike_does_not_list_a_part_of_nothing(self) -> None:
+        """Regression for #5424. Bare hands have no size of their own, so beside the fire part
+        the physical part takes no slice of the damage and deals 0. The line the player is told
+        lists the parts that dealt damage: it never reads "0 physical" beside the fire."""
+        technique = self.wreathe_the_blade()
+        brawler = CombatOpponentFactory(
+            encounter=self.encounter, name="Bandit brawler", health=200, max_health=200
+        )
+        place_in_position(brawler.objectdb, Position.objects.get(room=self.steading, name="Lane"))
+
+        result = self.web(
+            self.hobb, "combat_strike", opponent_id=brawler.pk, technique_id=technique.pk
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+        before = CombatOpponent.objects.get(pk=brawler.pk).health
+        with self.forced_rolls("Success", "Success", "Success"):
+            resolve_round(self.encounter)
+        lost = before - CombatOpponent.objects.get(pk=brawler.pk).health
+
+        self.assertGreater(lost, 0)
+        told = self.shown_rolls()[-1]["roll_breakdown"]["result"]
+        self.assertNotIn("0 physical", told)
+        self.assertEqual(told, f"{lost} damage", "one part dealt damage, so nothing is split")
 
     def test_a_kind_wide_damage_modifier_counts_once_on_the_weapon_part(self) -> None:
         technique = self.wreathe_the_blade()

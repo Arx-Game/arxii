@@ -575,13 +575,19 @@ class StrikeLanding:
 
     @property
     def parts_text(self) -> str:
-        """ "3 physical, 7 fire": each part as dealt, when there is more than one."""
-        if len(self.damage_results) < 2:  # noqa: PLR2004 - one part needs no split
-            return ""
-        return ", ".join(
+        """ "3 physical, 7 fire": each part as dealt, when more than one dealt damage.
+
+        A part that dealt nothing is left out (bare hands have no size, so beside an enchantment
+        their part takes no slice), and so is the split when a single part is left.
+        """
+        dealt = [
             f"{result.damage_dealt} {label}"
             for result, label in zip(self.damage_results, self.part_labels, strict=True)
-        )
+            if result.damage_dealt > 0
+        ]
+        if len(dealt) < 2:  # noqa: PLR2004 - one part needs no split
+            return ""
+        return ", ".join(dealt)
 
 
 def _broadcast_strike(  # noqa: PLR0913 - one narration, its parts
