@@ -64,6 +64,7 @@ class ResolveTreatmentRequestTests(TestCase):
             target_effect=self.request.target_condition_instance,
             bond_thread=None,
             mend_cap_fraction=FIRST_AID_MEND_FRACTION,
+            mend_wound_target=None,
         )
 
     @patch("world.conditions.services.perform_treatment")
@@ -93,6 +94,7 @@ class ResolveTreatmentRequestTests(TestCase):
             target_effect=self.request.target_condition_instance,
             bond_thread=thread,
             mend_cap_fraction=FIRST_AID_MEND_FRACTION,
+            mend_wound_target=None,
         )
 
     @patch("world.conditions.services.perform_treatment")
