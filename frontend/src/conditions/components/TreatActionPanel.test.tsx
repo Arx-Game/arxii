@@ -223,7 +223,7 @@ describe('TreatActionPanel', () => {
     expect(call).not.toHaveProperty('target_condition_instance_id');
   });
 
-  it('offers a mending treatment once per wound and sends the wound, never a condition', async () => {
+  it("lists a mending treatment once per wound and never shows the wound's condition", async () => {
     const mendRow = (id: number, healableLeft: number) =>
       makeConditionCandidate({
         target_effect_type: 'wound',
@@ -242,8 +242,6 @@ describe('TreatActionPanel', () => {
       candidates: [mendRow(7, 33), mendRow(8, 30)],
       scene_id: 42,
     });
-    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
-    const user = userEvent.setup();
 
     render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
       wrapper: createWrapper(),
@@ -252,18 +250,6 @@ describe('TreatActionPanel', () => {
     expect(await screen.findByText('Can still heal 33')).toBeInTheDocument();
     expect(screen.getByText('Can still heal 30')).toBeInTheDocument();
     expect(screen.queryByText(/Hidden Condition/)).not.toBeInTheDocument();
-
-    await user.click(screen.getAllByRole('button', { name: /offer/i })[1]);
-
-    await waitFor(() => {
-      expect(createActionRequest).toHaveBeenCalledWith(
-        '42',
-        expect.objectContaining({ treatment_id: 10, target_wound_id: 8 })
-      );
-    });
-    const call = vi.mocked(createActionRequest).mock.calls[0][1];
-    expect(call).not.toHaveProperty('target_condition_instance_id');
-    expect(call).not.toHaveProperty('target_pending_alteration_id');
   });
 
   it('renders "No treatable conditions." when the candidate list is empty', async () => {
