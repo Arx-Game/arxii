@@ -300,6 +300,13 @@ class Discovery(SharedMemoryModel):
         "player's full discovery record is the union of their tenures' "
         "'discoveries' (primary) and 'shared_discoveries' (shared credit) (#3055).",
     )
+    discoverer_faces = models.ManyToManyField(
+        "arxii.Persona",
+        blank=True,
+        related_name="+",
+        help_text="The faces the discoverers wore when they discovered it (#5403): players "
+        "are shown these names.",
+    )
     discovered_at = models.DateTimeField(
         auto_now_add=True,
         help_text="When this achievement was first discovered",

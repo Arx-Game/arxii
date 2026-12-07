@@ -98,7 +98,7 @@ class DiscoveryAdmin(admin.ModelAdmin):
     """Admin for Discovery model."""
 
     list_display = ["achievement", "discovered_by_tenure", "discovered_at", "discoverer_count"]
-    autocomplete_fields = ["discovered_by_tenure", "shared_with_tenures"]
+    autocomplete_fields = ["discovered_by_tenure", "shared_with_tenures", "discoverer_faces"]
 
     def discoverer_count(self, obj: Discovery) -> int:
         """Return the number of discoverers (primary + shared) for this achievement."""

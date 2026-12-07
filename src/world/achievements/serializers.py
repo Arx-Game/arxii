@@ -49,13 +49,14 @@ class DiscoverySerializer(serializers.ModelSerializer):
         return obj.shared_with_tenures.exists()
 
     def get_discoverer_names(self, obj: Discovery) -> list[str]:
-        """Return display names of the tenures who discovered this achievement.
+        """The names of the faces that discovered this achievement (#5403).
 
-        Primary (``discovered_by_tenure``) plus shared co-discoverers
-        (``shared_with_tenures``), resolved through each tenure's roster entry to
-        the character's display name (#3055 -- there is no longer a
-        ``CharacterAchievement.discovery`` FK to walk).
+        A row made before the faces were recorded names the characters of the primary
+        (``discovered_by_tenure``) and shared (``shared_with_tenures``) tenures.
         """
+        faces = sorted(obj.discoverer_faces.all(), key=lambda face: face.pk)
+        if faces:
+            return [face.name for face in faces]
         shared_ids = obj.shared_with_tenures.values_list("id", flat=True)
         tenure_ids = [obj.discovered_by_tenure_id, *shared_ids]
         tenures = RosterTenure.objects.filter(id__in=tenure_ids).select_related(

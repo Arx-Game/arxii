@@ -5569,6 +5569,9 @@ gains a discoverable content item for the first time.
   ADR-0202), `apply_achievement_rewards(sheet, achievement)`,
   `get_stat(sheet, stat_def) -> int`, `increment_stat(sheet, stat_def, n) -> int`,
   `increment_stat_for_group(sheets, stat_def, n=1) -> None` (#3075, batch stat-check seam below)
+- **Discoverers are named by face (#5403):** `grant_achievement` records the face each
+  discoverer wore in `Discovery.discoverer_faces`, and `discoverer_names` reads those names
+  (an older row with none falls back to the tenures' character names).
 - **Display rule (#3063):** `DiscoverySerializer.shared` (`world/achievements/serializers.py`)
   is `True` iff `shared_with_tenures` is non-empty — the primary `discovered_by_tenure` FK is
   pure bookkeeping in the group case (it has to point somewhere) and must never be read as a

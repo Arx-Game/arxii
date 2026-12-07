@@ -15,6 +15,8 @@ from evennia.utils.ansi import strip_ansi
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
 from integration_tests.test_look_and_glance_journeys import _LookCase
+from world.achievements.factories import AchievementFactory
+from world.achievements.services import grant_achievement
 from world.assets.factories import NPCAssetFactory
 from world.consent.factories import SocialConsentCategoryFactory
 from world.events.constants import EventStatus
@@ -516,6 +518,14 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         rook = self.api(self.account_of(self.rook))
         mine = rook.get(f"{runway}?presenter={self.rook_sheet.pk}").json()["results"]
         self.assertEqual([r["presenter"] for r in mine], [self.rook_sheet.pk])
+
+    def test_a_first_discovery_is_credited_to_the_face_that_made_it(self) -> None:
+        found = AchievementFactory(hidden=False)
+        grant_achievement(found, [self.rook_sheet])
+
+        wren = self.api(self.account_of(self.wren))
+        seen = wren.get(f"/api/achievements/achievements/{found.pk}/").json()
+        self.assertEqual(seen["discovery"]["discoverer_names"], ["Stag"])
 
     def test_a_duel_challenge_keeps_the_face_it_was_sent_to(self) -> None:
         self.told("duel challenge Stag")

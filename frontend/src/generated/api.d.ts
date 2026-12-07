@@ -35086,12 +35086,10 @@ export interface components {
        */
       readonly discovered_at: string;
       /**
-       * @description Return display names of the tenures who discovered this achievement.
+       * @description The names of the faces that discovered this achievement (#5403).
        *
-       *     Primary (``discovered_by_tenure``) plus shared co-discoverers
-       *     (``shared_with_tenures``), resolved through each tenure's roster entry to
-       *     the character's display name (#3055 -- there is no longer a
-       *     ``CharacterAchievement.discovery`` FK to walk).
+       *     A row made before the faces were recorded names the characters of the primary
+       *     (``discovered_by_tenure``) and shared (``shared_with_tenures``) tenures.
        */
       readonly discoverer_names: string[];
       /**
