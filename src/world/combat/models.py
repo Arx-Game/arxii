@@ -366,6 +366,7 @@ def participant_payload_queryset() -> "QuerySet[CombatParticipant]":
             "character_sheet__character__display_data",
             "character_sheet__active_alternate_self",
             "character_sheet__active_alternate_self__alternate_self",
+            "character_sheet__form_state__active_fake_overlay",
             "character_sheet__character__object_position__position",
             "character_sheet__vitals",
             "character_sheet__fatigue",

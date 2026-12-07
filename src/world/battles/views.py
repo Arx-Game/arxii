@@ -100,6 +100,7 @@ class BattleViewSet(CharacterContextMixin, ReadOnlyModelViewSet):
                     "character_sheet__character__display_data",
                     "character_sheet__active_alternate_self",
                     "character_sheet__active_alternate_self__alternate_self",
+                    "character_sheet__form_state__active_fake_overlay",
                 ).prefetch_related(
                     # #2196: prefetch the character's active condition instances so
                     # resolve_thumbnail() doesn't fire per-participant queries.

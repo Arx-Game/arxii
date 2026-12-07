@@ -1431,6 +1431,7 @@ class Interaction(SharedMemoryModel):
             self.endorsements.select_related(
                 "endorser_sheet",
                 "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                "endorser_persona__character_sheet__form_state__active_fake_overlay",
                 "resonance",
             )
         )

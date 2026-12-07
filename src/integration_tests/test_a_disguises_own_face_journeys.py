@@ -21,6 +21,7 @@ from unittest.mock import PropertyMock, patch
 
 import cloudinary
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import tag
 from django.urls import reverse
 from evennia.utils.ansi import strip_ansi
 
@@ -37,7 +38,14 @@ from world.combat.factories import (
 from world.conditions.capability_content import AT_WILL_SHIFTING
 from world.conditions.factories import CapabilityTypeFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
-from world.forms.factories import ActiveAlternateSelfFactory, AlternateSelfFactory
+from world.forms.factories import (
+    ActiveAlternateSelfFactory,
+    AlternateSelfFactory,
+    CharacterFormFactory,
+    CharacterFormStateFactory,
+)
+from world.forms.models import ConcealmentLevel, DisguiseKind, FormType
+from world.forms.services import apply_disguise
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.items.factories import EquippedItemFactory
@@ -819,6 +827,36 @@ class TheMaskedFaceInFightsAndCastLists(DisguiseFaceCase):
             )
         for real in (self.real_url, villain_real):
             self.assertNotIn(real, str(payload))
+
+    @tag("regression")
+    def test_a_kit_disguise_over_her_own_face_sends_nobody_the_real_picture(self) -> None:
+        """Regression for #5403. The sheet and the fight still sent her real picture."""
+        self.telnet(self.ysmay, "persona Ysmay")
+        self.telnet(self.ysmay, "pose waits.")
+        encounter = CombatEncounterFactory(scene=self.scene, room=self.lantern)
+        CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
+        CombatParticipantFactory(encounter=encounter, character_sheet=self.hobb.sheet_data)
+        face = self.sheet.primary_persona
+        face.thumbnail = MediaFactory(player_data=self.player, cloudinary_public_id="own_face")
+        face.save(update_fields=["thumbnail"])
+        real = (self.real_url, face.thumbnail.cloudinary_url)
+        self.assertIn(face.thumbnail.cloudinary_url, str(self.hobb_reads_sheet()["personas"]))
+        true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
+        CharacterFormStateFactory(character=self.sheet, active_form=true_form)
+        kit = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
+
+        apply_disguise(
+            self.ysmay, kit, kind=DisguiseKind.MUNDANE, concealment_level=ConcealmentLevel.FULL
+        )
+
+        sent = {
+            "sheet": self.hobb_reads_sheet(),
+            "poses": self.feed_pictures()[1],
+            "fight": self.hobb_api().get(f"/api/combat/{encounter.pk}/").json(),
+        }
+        for where, payload in sent.items():
+            for url in real:
+                self.assertNotIn(url, str(payload), where)
 
     def test_a_story_npc_in_a_worn_form_shows_the_placeholder_in_the_cast_list(self) -> None:
         seed_default_gm_level_caps()

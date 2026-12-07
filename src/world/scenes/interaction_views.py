@@ -569,6 +569,7 @@ class InteractionViewSet(
             "persona__character_sheet__roster_entry",
             # #4889: ``persona_face_url`` asks which alternate self a presented face wears.
             "persona__character_sheet__active_alternate_self__alternate_self",
+            "persona__character_sheet__form_state__active_fake_overlay",
             "persona",
             "scene",
             "place",
@@ -589,9 +590,11 @@ class InteractionViewSet(
                 queryset=PoseEndorsement.objects.select_related(
                     "endorser_sheet",
                     "endorser_sheet__active_alternate_self__alternate_self",  # #4889
+                    "endorser_sheet__form_state__active_fake_overlay",
                     # #5290: the face the endorser wore; persona_face_url reads its sheet's
                     # presented face and worn alternate self.
                     "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                    "endorser_persona__character_sheet__form_state__active_fake_overlay",
                     "resonance",
                 ).prefetch_related(
                     Prefetch(

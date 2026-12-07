@@ -35,10 +35,11 @@ def resolve_thumbnail(
     1. Active condition's stage thumbnail (highest display_priority visible condition)
     2. Active condition's template thumbnail
     3. Active alternate self's thumbnail
-    4. Persona's Media thumbnail FK
+    4. Persona's Media thumbnail FK, skipped for a PRIMARY face that an alternate self or a
+       kit disguise covers (#5403)
     5. ObjectDisplayData.thumbnail fallback, skipped when ``persona`` is a face other
-       than the PRIMARY one or an alternate self is worn: the object's own image is the
-       true face a mask hides (#4802, #4889)
+       than the PRIMARY one, an alternate self is worn or a kit disguise lies over it: the
+       object's own image is the true face a mask hides (#4802, #4889, #5403)
     6. ``fallback_media`` (e.g. CombatOpponent.portrait for persona-less NPCs)
     7. The placeholder portrait, for a face that hides the real face and found no image
        above (#4889): never the real face, never nothing
@@ -75,8 +76,8 @@ def resolve_thumbnail(
             return alt_self_url
 
         # 4. Persona default. A PRIMARY face's own picture is the real one (a story NPC's
-        # worn look is copied onto it), so it is skipped while an alternate self is worn.
-        if persona.thumbnail_id is not None and not _worn_self_hides_primary(persona):
+        # worn look is copied onto it), so it is skipped while that face is covered.
+        if persona.thumbnail_id is not None and not _primary_face_covered(persona):
             return persona.thumbnail.cloudinary_url
 
     # 5. ObjectDisplayData fallback
@@ -135,8 +136,9 @@ def persona_face_url(persona: "Persona") -> str:
     A PRIMARY face that is presented while the character wears an alternate self shows that
     self's picture (when the self is tied to no mask), or the placeholder: never the real face
     (a story NPC's worn look is copied onto the face's own text copy, a player character's
-    look is its gallery's). Only a presented PRIMARY face asks which self is worn, so a list
-    of masks costs no query per row; a writer of a self's picture sets its persona's copy too.
+    look is its gallery's). A PRIMARY face under a kit disguise shows the placeholder too
+    (#5403). Only a presented PRIMARY face asks which self or kit is worn, so a list of masks
+    costs no query per row; a writer of a self's picture sets its persona's copy too.
     """
     from world.scenes.constants import PersonaType  # noqa: PLC0415
 
@@ -146,6 +148,8 @@ def persona_face_url(persona: "Persona") -> str:
             # A self tied to a mask is that mask's picture, never the true face's (#4889).
             if alt_self.thumbnail_id is not None and alt_self.persona_id is None:
                 return alt_self.thumbnail.cloudinary_url
+            return placeholder_portrait_url()
+        if _kit_disguised(persona):
             return placeholder_portrait_url()
     if persona.thumbnail_url:
         return persona.thumbnail_url
@@ -173,13 +177,24 @@ def _active_alternate_self(persona: "Persona") -> "AlternateSelf | None":
     return active.alternate_self
 
 
-def _worn_self_hides_primary(persona: "Persona") -> bool:
-    """Whether ``persona`` is the PRIMARY face and an alternate self is worn over it."""
+def _primary_face_covered(persona: "Persona") -> bool:
+    """Whether ``persona`` is the PRIMARY face under a worn alternate self or kit disguise."""
     from world.scenes.constants import PersonaType  # noqa: PLC0415
 
-    return (
-        persona.persona_type == PersonaType.PRIMARY and _active_alternate_self(persona) is not None
+    return persona.persona_type == PersonaType.PRIMARY and (
+        _active_alternate_self(persona) is not None or _kit_disguised(persona)
     )
+
+
+def _kit_disguised(persona: "Persona") -> bool:
+    """Whether a kit disguise lies over ``persona``, which only the face worn now has."""
+    from world.forms.services.appearance import worn_overlay  # noqa: PLC0415
+
+    try:
+        sheet = persona.character_sheet
+    except AttributeError:
+        return False
+    return sheet is not None and worn_overlay(sheet, persona) is not None
 
 
 def _is_presented(persona: "Persona") -> bool:
@@ -193,12 +208,10 @@ def _is_presented(persona: "Persona") -> bool:
 
 
 def _face_hides_true_face(persona: "Persona") -> bool:
-    """Whether the real face must not show for ``persona``: a mask, or a worn alternate self."""
+    """Whether the real face must not show for ``persona``: a mask, or a covered face."""
     from world.scenes.constants import PersonaType  # noqa: PLC0415
 
-    return (
-        persona.persona_type != PersonaType.PRIMARY or _active_alternate_self(persona) is not None
-    )
+    return persona.persona_type != PersonaType.PRIMARY or _primary_face_covered(persona)
 
 
 def _resolve_condition_thumbnail(
