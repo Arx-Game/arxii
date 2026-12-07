@@ -20,7 +20,7 @@ from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from world.character_sheets.types import SheetVisibility
-from world.forms.factories import CharacterFormFactory
+from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
 from world.forms.models import FormType
 from world.magic.factories import CharacterAuraFactory
 
@@ -76,13 +76,15 @@ class AMaskedSheetUsesMaskedPermissions(JourneyCase):
         self.assertIsNotNone(self.bob_reads_magic()["aura"])
 
         self.telnet(self.alice, "persona create Gray Fox")
+        self.telnet(self.alice, "persona Gray Fox")
 
         self.assertIsNone(self.bob_reads_magic())
 
     def test_a_kit_disguise_over_her_own_face_hides_it_as_a_mask_does(self) -> None:
+        # A character made in creation has a form state; this test character is given one.
+        true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
+        state = CharacterFormStateFactory(character=self.sheet, active_form=true_form)
         disguise = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
-        state = self.alice.form_state_or_none
-        self.assertIsNotNone(state)
         self.assertIsNotNone(self.bob_reads_magic()["aura"])
 
         state.active_fake_overlay = disguise
