@@ -28148,6 +28148,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/vitals/wounds/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
+     *
+     *     ``?character_sheet=<id>`` is required. Lists each wound still open (health left to heal)
+     *     and each minor wound still filling in its own round, major wounds first. A wound shows its
+     *     kind, round, size and how much can still be healed, never what condition it carries.
+     *     Open to the patient, a character in the same unfinished fight, and a character with the
+     *     patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
+     *     the project default.
+     */
+    get: operations['vitals_wounds_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/weather/conditions/': {
     parameters: {
       query?: never;
@@ -47522,6 +47548,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['WorshippedBeingRef'][];
     };
+    PaginatedWoundSummaryList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['WoundSummary'][];
+    };
     /** @description One visible parentage edge in a family tree payload. */
     ParentageEdge: {
       child_id: number;
@@ -53139,6 +53180,7 @@ export interface components {
       treatment_id?: number | null;
       target_condition_instance_id?: number | null;
       target_pending_alteration_id?: number | null;
+      target_wound_id?: number | null;
       bond_thread_id?: number | null;
       pull?: components['schemas']['CastPullRequestRequest'] | null;
       boon?: components['schemas']['BoonAskRequest'] | null;
@@ -56228,9 +56270,10 @@ export interface components {
     /**
      * @description * `condition` - condition
      *     * `alteration` - alteration
+     *     * `wound` - wound
      * @enum {string}
      */
-    TargetEffectTypeEnum: 'condition' | 'alteration';
+    TargetEffectTypeEnum: 'condition' | 'alteration' | 'wound';
     /** @description Read-only serializer for TargetFilters — boolean filter flags. */
     TargetFilters: {
       readonly in_same_scene: boolean;
@@ -57729,14 +57772,17 @@ export interface components {
      *     ``PendingAlteration`` serialization when ``target_effect_type ==
      *     'alteration'``. Modeled as a ``DictField`` because the two target
      *     serializers live in different apps; ``target_effect_type`` is the
-     *     discriminator the client switches on.
+     *     discriminator the client switches on. A mending treatment is offered per wound
+     *     (``target_effect_type == 'wound'``, #5436): ``wound`` is the wound and ``target_effect``
+     *     its matching condition, or null.
      */
     TreatmentCandidate: {
       readonly treatment: components['schemas']['TreatmentTemplate'];
       target_effect_type: components['schemas']['TargetEffectTypeEnum'];
       readonly target_effect: {
         [key: string]: unknown;
-      };
+      } | null;
+      readonly wound: components['schemas']['WoundSummary'] | null;
       bond_thread: number | null;
       scene_id: number;
     };
@@ -58836,6 +58882,27 @@ export interface components {
     WorshippedBeingRefRequest: {
       name: string;
     };
+    /**
+     * @description One wound a heal can name (#5436): its kind, round, size and what can still be healed.
+     *
+     *     Never names the wound's condition: what a wound does stays hidden until it is identified.
+     */
+    WoundSummary: {
+      readonly id: number;
+      kind: components['schemas']['WoundSummaryKindEnum'];
+      /** @description The round of that fight the wound landed in. Blank means the wound did not land in a fight, so its healable limit never shrinks. */
+      readonly created_round: number | null;
+      /** @description The size of the wound (the mend-cap basis). */
+      readonly damage_taken: number;
+      readonly healable_left: number;
+      readonly heals_next_round: boolean;
+    };
+    /**
+     * @description * `major` - Major
+     *     * `minor` - Minor
+     * @enum {string}
+     */
+    WoundSummaryKindEnum: 'major' | 'minor';
     /**
      * @description * `fresh` - Fresh
      *     * `strained` - Strained
@@ -97390,6 +97457,31 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CharacterVitals'];
+        };
+      };
+    };
+  };
+  vitals_wounds_list: {
+    parameters: {
+      query: {
+        character_sheet: number;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedWoundSummaryList'];
         };
       };
     };

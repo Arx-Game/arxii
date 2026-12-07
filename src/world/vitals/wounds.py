@@ -23,6 +23,10 @@ from world.vitals.constants import NEVER_TO_FULL_FRACTION, WoundKind
 from world.vitals.models import Wound
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
 
 
@@ -120,17 +124,60 @@ def is_open(wound: Wound) -> bool:
     return not is_filling(wound) and healable_left(wound) > 0
 
 
+def _listing_order(wound: Wound) -> tuple[bool, int, int]:
+    """Major wounds first, then by round, then oldest first."""
+    return (
+        wound.kind != WoundKind.MAJOR,
+        wound.created_round if wound.created_round is not None else 0,
+        wound.pk,
+    )
+
+
 def open_wounds(sheet: CharacterSheet) -> list[Wound]:
     """The sheet's open wounds, major first, then by round, then oldest first."""
     wounds = Wound.objects.filter(character_sheet=sheet).select_related("created_encounter")
+    return sorted((wound for wound in wounds if is_open(wound)), key=_listing_order)
+
+
+def listed_wounds(wounds: Iterable[Wound]) -> list[Wound]:
+    """The wounds a healer is shown: each open one, and each minor wound still filling.
+
+    A filling minor wound is listed so the picker can say it heals next round, though a heal
+    cannot reach it yet. Ordered as ``open_wounds`` is.
+    """
     return sorted(
-        (wound for wound in wounds if is_open(wound)),
-        key=lambda wound: (
-            wound.kind != WoundKind.MAJOR,
-            wound.created_round if wound.created_round is not None else 0,
-            wound.pk,
-        ),
+        (wound for wound in wounds if is_filling(wound) or healable_left(wound) > 0),
+        key=_listing_order,
     )
+
+
+def shares_scene_or_fight(requester: ObjectDB, patient_sheet_id: int) -> bool:  # noqa: OBJECTDB_PARAM - any played character may ask
+    """Whether the requester may read the patient's wounds (#5436).
+
+    True for the patient herself, for a character in the same unfinished fight (both active
+    participants), and for a character standing with the patient in a room that has an active
+    scene. Wounds are public to the people at the table, never to anyone else.
+    """
+    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    if requester.pk == patient_sheet_id:
+        return True
+    in_a_fight_together = (
+        CombatParticipant.objects.filter(
+            character_sheet_id=patient_sheet_id,
+            status=ParticipantStatus.ACTIVE,
+            encounter__participants__character_sheet_id=requester.pk,
+            encounter__participants__status=ParticipantStatus.ACTIVE,
+        )
+        .exclude(encounter__status=RoundStatus.COMPLETED)
+        .exists()
+    )
+    if in_a_fight_together:
+        return True
+    scene = Scene.objects.active_for_room(requester.location).first()
+    return scene is not None and scene.has_character_present({patient_sheet_id})
 
 
 def choose_mend_wound(target_sheet: CharacterSheet, chosen: Wound | None) -> Wound | None:

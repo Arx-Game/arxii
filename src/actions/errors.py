@@ -1,3 +1,4 @@
+from world.conditions.exceptions import WoundNotOpen, WoundNotThePatients
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
     ResonanceBurnNeedsPull,
@@ -46,6 +47,12 @@ class ActionDispatchError(Exception):
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
     CLASH_EFFORT_OUT_OF_RANGE = "clash_effort_out_of_range"
+    # A heal names a wound it cannot mend (#5436): no ally to name it for, not the ally's, not
+    # open, or a minor wound still filling in this round.
+    WOUND_NEEDS_ALLY = "wound_needs_ally"
+    WOUND_NOT_THE_TARGETS = "wound_not_the_targets"
+    WOUND_NOT_OPEN = "wound_not_open"
+    WOUND_FILLING = "wound_filling"
     # A goal, like or struggle named on a declaration is not the roller's own, or is not
     # active (#5381). Always raised with the refusal's own line from ``world.quirks``.
     CHECK_CONTEXT_REFUSED = "check_context_refused"
@@ -81,6 +88,10 @@ class ActionDispatchError(Exception):
         RESONANCE_NOT_FOUND: "Resonance not found.",
         VOLATILE_TARGET_INVALID: "That technique cannot be used to set that off.",
         VOLATILE_TARGET_CONFLICT: "Pick one: an opponent, or an object to set off.",
+        WOUND_NEEDS_ALLY: "Pick an ally before naming a wound.",
+        WOUND_NOT_THE_TARGETS: WoundNotThePatients.user_message,
+        WOUND_NOT_OPEN: WoundNotOpen.user_message,
+        WOUND_FILLING: "That wound heals next round.",
     }
     _FALLBACK = "That action could not be completed."
 

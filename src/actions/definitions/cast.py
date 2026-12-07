@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 _COMBAT_DECLARATION_KEYS: tuple[str, ...] = (
     "focused_opponent_target_id",
     "focused_ally_target_id",
+    "focused_wound_id",
     "volatile_object_target_id",
     "confirm_soulfray_risk",
     "fury_commitment_id",

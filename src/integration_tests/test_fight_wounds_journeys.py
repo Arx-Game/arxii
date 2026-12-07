@@ -16,6 +16,10 @@ because the share starts falling at the end of the round after the wound landed.
 Two healers, Aldo and Brin, stand in the room with Garrick. Aldo casts Field Mend, whose
 treatment mends the wound he is aimed at; Brin treats in the scene with Field Dressing. A
 healer tends a wound once, and a wound never heals past the share it had.
+
+Cade is in the fight beside Garrick, with Field Mend. He declares the heal in the round's
+declaration phase and names the wound, the way the web client's wound picker does, and the
+round resolves it. Mallory is in another room and in no fight: she may not read Garrick's wounds.
 """
 
 from __future__ import annotations
@@ -24,7 +28,11 @@ from django.test import override_settings
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.constants import ActionBackend
+from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
@@ -34,12 +42,19 @@ from world.checks.test_helpers import (
     force_check_outcome,
     force_every_check_outcome,
 )
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
-from world.combat.models import CombatEncounter
+from world.combat.constants import ParticipantStatus
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+)
+from world.combat.models import CombatEncounter, CombatRoundAction
+from world.combat.services import resolve_round
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import ConditionTemplateFactory, TreatmentTemplateFactory
 from world.conditions.models import TreatmentAttempt
 from world.conditions.services import remove_condition
+from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -75,6 +90,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
     success_pk: int
     aldo_pk: int
     brin_pk: int
+    cade_pk: int
+    mallory_pk: int
+    garrick_participant_pk: int
     scene_pk: int
     field_mend_pk: int
     field_dressing_pk: int
@@ -96,19 +114,27 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             base_max_health=MAX_HEALTH,
         )
         encounter = CombatEncounterFactory(room=room, status=RoundStatus.RESOLVING, round_number=1)
-        CombatParticipantFactory(encounter=encounter, character_sheet=garrick.sheet_data)
+        garrick_participant = CombatParticipantFactory(
+            encounter=encounter, character_sheet=garrick.sheet_data
+        )
+        CombatOpponentFactory(encounter=encounter, name="Ogre", health=300, max_health=300)
+        cls.garrick_participant_pk = garrick_participant.pk
         cls.encounter_pk = encounter.pk
         cls.garrick_pk = garrick.sheet_data.pk
         cls.failure_pk = CheckOutcome.objects.get(name="Failure").pk
         cls.success_pk = CheckOutcome.objects.get(name="Success").pk
         cls.scene_pk = SceneFactory(room=room).pk
         cls.build_the_healers(room)
+        CombatParticipantFactory(
+            encounter=encounter, character_sheet=CharacterSheet.objects.get(pk=cls.cade_pk)
+        )
+        cls.mallory_pk = cls.make_player("Mallory", room=cls.make_room("Elsewhere")).pk
         # The class holds keys only; nothing built above may be handed to a test warm.
         flush_cache()
 
     @classmethod
     def build_the_healers(cls, room) -> None:
-        """Aldo (a cast, Field Mend) and Brin (a scene treatment, Field Dressing), in the room."""
+        """Aldo and Cade (a cast, Field Mend) and Brin (a scene treatment, Field Dressing)."""
         torn_shoulder = ConditionTemplateFactory(name="Torn Shoulder")
         field_mend = TreatmentTemplateFactory(
             name="Field Mend Treatment",
@@ -150,7 +176,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             anima_cost=1,
             mend_on_success=500,
         )
-        for name in ("Aldo", "Brin"):
+        for name in ("Aldo", "Brin", "Cade"):
             healer = cls.make_player(name, room=room)
             CharacterAnimaFactory(character=healer.sheet_data, current=30, maximum=40)
             CharacterVitals.objects.create(
@@ -245,6 +271,34 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             },
             format="json",
             headers={"X-Character-ID": str(brin.pk)},
+        )
+
+    def cade_declares_field_mend(self, **wound_kwargs: int):
+        """Cade declares Field Mend at Garrick through the web client's combat dispatch."""
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT, technique_id=self.field_mend_pk, action_slot="focused"
+        )
+        return dispatch_player_action(
+            self.healer(self.cade_pk),
+            ref,
+            {
+                "effort_level": EffortLevel.MEDIUM,
+                "focused_ally_target_id": self.garrick_participant_pk,
+                **wound_kwargs,
+            },
+        )
+
+    def the_round_resolves(self) -> None:
+        with force_every_check_outcome(CheckOutcome.objects.get(pk=self.success_pk)):
+            resolve_round(self.encounter())
+
+    def wounds_listed_for(self, requester_pk: int):
+        """The wound list as the picker reads it: the endpoint, as ``requester`` plays."""
+        requester = self.healer(requester_pk)
+        return self.api(self.account_of(requester)).get(
+            reverse("vitals:wound-list"),
+            {"character_sheet": self.garrick_pk},
+            headers={"X-Character-ID": str(requester.pk)},
         )
 
     def garrick_accepts(self, offer_pk: int):
@@ -462,3 +516,180 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         offered = self.telnet(brin, f"treat Garrick {number}")
         self.assertIn("You offer to treat Garrick for Round 1 injuries", offered)
         self.assertEqual(SceneActionRequest.objects.get().target_wound, self.minor_wound())
+
+    # -- naming a wound in a fight ---------------------------------------------------
+
+    def garrick_hurt_in_every_round(self) -> tuple[Wound, Wound]:
+        """Round 1 hits of 12 and 9, round 2 hits of 45 and 41, round 3 a hit of 8 (the spec's
+        Verification 7), then the fight is in round 3. Returns the 45 wound and the minor wound."""
+        self.hit(12)
+        self.hit(9)
+        self.in_round(2)
+        self.hit(45, outcome_pk=self.failure_pk)
+        self.hit(41, outcome_pk=self.failure_pk)
+        self.in_round(3)
+        self.hit(8)
+        big = Wound.objects.get(character_sheet=self.garrick(), damage_taken=45)
+        return big, Wound.objects.get(
+            character_sheet=self.garrick(), kind=WoundKind.MINOR, created_round=1
+        )
+
+    def test_a_declared_heal_mends_the_wound_it_names_not_the_one_with_most_left(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(4, status=RoundStatus.DECLARING)
+        self.set_garrick_health(10)
+        self.assertGreater(healable_left(big), healable_left(minor))
+
+        declared = self.cade_declares_field_mend(focused_wound_id=minor.pk)
+
+        self.assertTrue(declared.deferred, declared)
+        action = CombatRoundAction.objects.get(
+            participant__character_sheet_id=self.cade_pk, round_number=4
+        )
+        self.assertEqual(action.focused_wound, minor)
+        self.the_round_resolves()
+        minor.refresh_from_db()
+        big.refresh_from_db()
+        self.assertGreater(minor.health_mended_total, 0)
+        self.assertEqual(big.health_mended_total, 0)
+        self.assertEqual(self.garrick_health(), 10 + minor.health_mended_total)
+
+    def test_a_declared_heal_naming_no_wound_mends_the_one_with_most_left(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(4, status=RoundStatus.DECLARING)
+        self.set_garrick_health(10)
+
+        self.cade_declares_field_mend()
+        self.the_round_resolves()
+
+        big.refresh_from_db()
+        minor.refresh_from_db()
+        self.assertGreater(big.health_mended_total, 0)
+        self.assertEqual(minor.health_mended_total, 0)
+
+    def test_a_wound_that_closes_before_the_round_resolves_falls_back_to_the_best(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(4, status=RoundStatus.DECLARING)
+        self.set_garrick_health(10)
+        self.cade_declares_field_mend(focused_wound_id=minor.pk)
+        # Another healer takes the last of the minor wound's share before the round resolves.
+        minor.health_mended_total += healable_left(minor)
+        minor.save(update_fields=["health_mended_total"])
+
+        self.the_round_resolves()
+
+        big.refresh_from_db()
+        self.assertGreater(big.health_mended_total, 0)
+
+    def test_a_declaration_naming_a_wound_it_cannot_mend_is_refused(self) -> None:
+        big, _minor = self.garrick_hurt_in_every_round()
+        filling = Wound.objects.get(character_sheet=self.garrick(), created_round=3)
+        spent = Wound.objects.create(
+            character_sheet=self.garrick(),
+            kind=WoundKind.MAJOR,
+            damage_taken=50,
+            health_mended_total=37,
+        )
+        aldos = Wound.objects.create(
+            character_sheet=CharacterSheet.objects.get(pk=self.aldo_pk),
+            kind=WoundKind.MAJOR,
+            damage_taken=50,
+        )
+        self.in_round(3, status=RoundStatus.DECLARING)
+        expected = {
+            "not theirs": (aldos, "That wound is not theirs."),
+            "nothing left": (spent, "That wound has nothing left to heal right now."),
+            "still filling": (filling, "That wound heals next round."),
+        }
+
+        for label, (wound, message) in expected.items():
+            with self.subTest(label), self.assertRaises(ActionDispatchError) as refused:
+                self.cade_declares_field_mend(focused_wound_id=wound.pk)
+            self.assertEqual(refused.exception.user_message, message)
+        with self.assertRaises(ActionDispatchError) as refused:
+            dispatch_player_action(
+                self.healer(self.cade_pk),
+                ActionRef(
+                    backend=ActionBackend.COMBAT,
+                    technique_id=self.field_mend_pk,
+                    action_slot="focused",
+                ),
+                {"effort_level": EffortLevel.MEDIUM, "focused_wound_id": big.pk},
+            )
+        self.assertEqual(refused.exception.user_message, "Pick an ally before naming a wound.")
+        with self.assertRaises(ActionDispatchError) as refused:
+            self.cade_declares_field_mend(focused_wound_id=0)
+        self.assertEqual(refused.exception.user_message, "That wound is not theirs.")
+        self.assertFalse(CombatRoundAction.objects.filter(round_number=3).exists())
+
+    def test_the_wound_list_shows_each_wound_with_its_size_and_what_can_still_be_healed(
+        self,
+    ) -> None:
+        self.garrick_hurt_in_every_round()
+
+        listed = self.wounds_listed_for(self.cade_pk)
+
+        self.assertEqual(listed.status_code, 200, listed.content)
+        rows = [
+            (
+                row["kind"],
+                row["created_round"],
+                row["damage_taken"],
+                row["healable_left"],
+                row["heals_next_round"],
+            )
+            for row in listed.json()["results"]
+        ]
+        self.assertEqual(
+            rows,
+            [
+                ("major", 2, 45, 33, False),
+                ("major", 2, 41, 30, False),
+                ("minor", 1, 21, 14, False),
+                ("minor", 3, 8, 6, True),
+            ],
+        )
+        for row in listed.json()["results"]:
+            self.assertEqual(
+                set(row),
+                {
+                    "id",
+                    "kind",
+                    "created_round",
+                    "damage_taken",
+                    "healable_left",
+                    "heals_next_round",
+                },
+            )
+
+    def test_the_wound_list_is_open_to_the_people_at_the_table_and_no_one_else(self) -> None:
+        self.garrick_hurt_in_every_round()
+
+        # Brin stands in the Gatehouse scene's room but not in the fight; Mallory is in neither.
+        self.assertEqual(self.wounds_listed_for(self.brin_pk).status_code, 200)
+        self.assertEqual(self.wounds_listed_for(self.garrick_pk).status_code, 200)
+        self.assertEqual(self.wounds_listed_for(self.mallory_pk).status_code, 403)
+
+        # Mallory, in another room, is let in once she is in Garrick's fight, and out again
+        # when she flees it.
+        mallory = CombatParticipantFactory(
+            encounter=self.encounter(),
+            character_sheet=CharacterSheet.objects.get(pk=self.mallory_pk),
+        )
+        self.assertEqual(self.wounds_listed_for(self.mallory_pk).status_code, 200)
+        mallory.status = ParticipantStatus.FLED
+        mallory.save(update_fields=["status"])
+        self.assertEqual(self.wounds_listed_for(self.mallory_pk).status_code, 403)
+
+    def test_the_wound_list_needs_a_patient_and_a_character_header(self) -> None:
+        self.garrick_hurt_in_every_round()
+        cade = self.healer(self.cade_pk)
+        client = self.api(self.account_of(cade))
+
+        no_patient = client.get(
+            reverse("vitals:wound-list"), headers={"X-Character-ID": str(cade.pk)}
+        )
+        no_header = client.get(reverse("vitals:wound-list"), {"character_sheet": self.garrick_pk})
+
+        self.assertEqual(no_patient.status_code, 400)
+        self.assertEqual(no_header.status_code, 403)
