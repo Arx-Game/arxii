@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from rest_framework import serializers
 
 from world.roster.models import RosterEntry
@@ -53,7 +55,7 @@ class FriendshipSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def to_representation(self, instance: Friendship) -> dict:
+    def to_representation(self, instance: Any) -> dict[str, Any]:  # type: ignore[invalid-method-override]
         """The tenure is sent only for a character's own face (#5403): any other face's
         tenure would say which character is behind it."""
         data = super().to_representation(instance)

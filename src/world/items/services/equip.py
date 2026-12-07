@@ -150,7 +150,7 @@ def _reconcile_sun_exposure(char_obj: object) -> None:
     reconcile_sun_exposure_safely(char_obj)
 
 
-def _recompute_body_persona_items_prestige(character_sheet: object) -> None:
+def _recompute_body_persona_items_prestige(character_sheet: CharacterSheet) -> None:
     """Re-credit ``prestige_from_items`` on the face being worn (#676, #5403).
 
     Equipment is body-keyed and the presented face is the one credited, so what a masked

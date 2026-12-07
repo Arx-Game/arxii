@@ -845,7 +845,7 @@ def steal(character: CharacterState, item: ItemState) -> None:
         from_persona_display=(
             worn_persona_of_sheet(previous_holder_sheet) if previous_holder_sheet else None
         ),
-        to_persona_display=worn_persona_of_sheet(taker_sheet),
+        to_persona_display=worn_persona_of_sheet(taker_sheet) if taker_sheet else None,
     )
     set_item_holder(item.instance, taker_sheet, event=event)
     character.obj.carried_items.invalidate()

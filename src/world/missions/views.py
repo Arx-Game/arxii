@@ -1114,6 +1114,9 @@ class MissionJournalViewSet(viewsets.ViewSet):
             msg = "No such character."
             raise NotFound(msg)
         invitee_persona = worn_persona_of_sheet(invitee_sheet)
+        if holder_persona is None or invitee_persona is None:
+            msg = "No such character."
+            raise NotFound(msg)
 
         try:
             invite = invite_to_mission(instance, holder_persona, invitee_persona)
