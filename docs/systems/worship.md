@@ -1292,7 +1292,10 @@ requires exactly one honoree who holds `title` (or staff/GM fiat — a
 non-holder without fiat is the contested-claim case, rejected rather than
 auto-resolved), and `finish_ceremony` mints the permanent `Coronation`
 record (`honoree_sheet`, `title`, unique together — one-off per title, not
-per person: a later coronation for a DIFFERENT title still works). Neither
+per person: a later coronation for a DIFFERENT title still works). `CeremonyHonoree` and
+`Coronation` also hold the face honored (`honoree_persona`, `honoree_face_name`): every card,
+list and deed names that face, the effects stay on the sheet, and a coronation of a face the
+officiant does not know to hold the title is refused (#5403). Neither
 type adds flat ceremony prestige beyond the shared honoree-renown pass every
 ceremony type gets — the event grandeur/prestige-influx pipeline (#2357) is
 what drives the real payoff, reading the same ceremony deed this pass

@@ -12,7 +12,9 @@ substrate exists; not two-party-confirm shaped).
 ## Models (`world/items/trade/models.py`)
 
 - **`TradeSession`** — `CharacterSheet`-keyed (#684: the body owns items, not
-  the account or a persona) `initiator_sheet`/`counterparty_sheet` pair;
+  the account or a persona) `initiator_sheet`/`counterparty_sheet` pair, each beside the
+  face that side trades as (`initiator_persona`/`counterparty_persona` and the kept face
+  names, #5403); every screen and the item's history name those faces;
   `status` (`PROPOSED` -> `ACTIVE` -> `COMPLETED`/`CANCELLED`);
   `initiator_confirmed`/`counterparty_confirmed`; plain
   `initiator_coppers`/`counterparty_coppers` columns (one scalar per side).

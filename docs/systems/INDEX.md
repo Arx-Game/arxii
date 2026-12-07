@@ -3532,7 +3532,7 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
 - **Nominations (#3738, ADR-0286):** `Nomination` (`models/nominations.py`) replaced `WeeklyVote`/`WeeklyVoteBudget`:
   an OOC act by the account off a pose or public journal from the current week the nominator could
   see; one per account per nominee per week however many pieces cited; no budget; invisible to the
-  nominee. `services/nominations.py` (`nominate`, `withdraw_nomination`, `nominations_by_account`,
+  nominee. A row names the face that was read (#5403). `services/nominations.py` (`nominate`, `withdraw_nomination`, `nominations_by_account`,
   `has_nominated`), `services/nomination_processing.py` (`stepped_xp`, `process_weekly_nominations`,
   `weekly_nomination_processing_task` on the weekly rollover: four paths, one stepped curve),
   `NominationViewSet` at `/api/progression/nominations/`. Frontend `NominateButton` + `NominationsPanel`.
@@ -3866,7 +3866,8 @@ restages until both confirm, atomic swap. Barter falls out for free; auction
 is deferred to its own follow-up (not two-party-confirm shaped).
 
 - **Models:** `TradeSession` (`CharacterSheet`-keyed, `PROPOSED`/`ACTIVE`/
-  `COMPLETED`/`CANCELLED`, plain coin columns per side), `TradeItemStake`
+  `COMPLETED`/`CANCELLED`, the face each side trades as (#5403), plain coin columns per side),
+  `TradeItemStake`
 - **Services:** `world.items.trade.services` — propose_trade/accept_trade/
   stake_item/unstake_item/set_coin_offer/confirm/cancel_trade/execute_trade
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
@@ -5056,7 +5057,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   helpers `block_services.account_block_active`/`blocked_player_ids_for` and
   `mute_services.account_muted`/`muted_player_ids_for`; `Friendship` is the positive
   connection primitive (`friend_services.py`) feeding the `FRIENDS_WHITELIST` consent mode
-  (`RIVALS` reads `relationships.services.mutual_hostile` instead since #3957). See `world/scenes/CLAUDE.md`'s Block/Mute entries and ADR-0204 for the full seam table.
+  (`RIVALS` reads `relationships.services.mutual_hostile` instead since #3957). A friend or
+  consent list row names a tenure and the face that was shown (#5403, ADR-5403-E). See `world/scenes/CLAUDE.md`'s Block/Mute entries and ADR-0204 for the full seam table.
 - **Perception & altered reality (#2997):** three axes for "who perceives what is
   real" — room-broadcast membership exclusion (Axis 1, `register_broadcast_exclusion`/
   `resolve_broadcast_exclusions` in `flows/service_functions/perception_registry.py`),
@@ -11346,7 +11348,8 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   presented ONLY, one-OPEN-per-location constraint, nullable scene/event/title FKs
   — `title` is CORONATION-only, nullable `worship_rite` FK — RITE-only, the TRUE being's tier
   3 rite (#3777), `quality_level`),
-  `CeremonyHonoree`, `CeremonyOffering` (item destroyed; snapshot), `CeremonySpeech`,
+  `CeremonyHonoree` (with the face honored, #5403), `CeremonyOffering` (item destroyed; snapshot),
+  `CeremonySpeech`,
   `CeremonyConfig` singleton (`get_ceremony_config`, PLACEHOLDER magnitudes),
   `WorshipConversionOffer` (#2361, one per PC-officiated Conversion honoree —
   PENDING/ACCEPTED/DECLINED + `is_sincere`, mirrors `SeanceManifestationOffer`).

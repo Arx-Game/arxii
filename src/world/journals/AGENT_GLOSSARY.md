@@ -16,13 +16,15 @@ live in `AGENT_GLOSSARY_MAP.md`.
   staff do — staff simply aren't filtered on the same stream, never routed to a separate read
   surface. _Avoid:_ "public"/"private" as interface copy — those are the model's words, not the
   reader's; the band on a black row says only "Black journal," nothing more.
-- **About** — `JournalEntry.about`, a nullable FK to `CharacterSheet` naming the one character an
-  entry is about (#3941), so the record of a tie reads as a sequence instead of being
+- **About** — `JournalEntry.about_persona`, the face an entry is about (#5403), shown by that
+  face's name (`about_face_name` is kept if the face is removed). `JournalEntry.about`, a
+  nullable FK to `CharacterSheet`, stays beside it for the person behind it. An entry is about
+  at most one (#3941), so the record of a tie reads as a sequence instead of being
   reconstructed from tags. Not a tag (no identity, no machinery) and not a
   `CharacterRelationship` (that needs the subject's mutual consent, which an entry written about
-  someone must never require). Filterable from both sides: `?about=<id>` alone is everything
-  written about that sheet; combined with the writer filter it narrows to one writer's entries
-  about that subject.
+  someone must never require). Filterable from both sides: `?about_persona=<id>` is everything
+  written about that face and `?about=<sheet id>` everything about the faces the reader knows
+  to be that character; combined with the writer filter either narrows to one writer.
 - **Introductions** — the three white journals character generation writes in the
   character's own voice (#3621), found by `JournalEntry.kind` (`JournalKind`): the **First
   Journal** (to the Great Archive of Vellichor; offered on an Arx start, otherwise written at

@@ -1329,6 +1329,7 @@
 **Foreign Keys:**
   - ceremony -> ceremonies.Ceremony [FK]
   - honoree_sheet -> character_sheets.CharacterSheet [FK]
+  - honoree_persona -> scenes.Persona [FK] (nullable)
 **Pointed to by:**
   - speeches <- ceremonies.CeremonySpeech
   - seance_offer <- ceremonies.SeanceManifestationOffer
@@ -1363,6 +1364,7 @@
 **Foreign Keys:**
   - ceremony -> ceremonies.Ceremony [OneToOne]
   - honoree_sheet -> character_sheets.CharacterSheet [FK]
+  - honoree_persona -> scenes.Persona [FK] (nullable)
   - title -> societies.Title [FK]
 
 ### OfferingSignal
@@ -1389,7 +1391,8 @@
 - `finish_ceremony(*, ceremony: world.ceremonies.models.Ceremony, sincere: bool | None = None) -> world.ceremonies.services.CeremonyFinish - Close the rite: quality roll, renown tallies, worship, funeral effects.`
 - `get_ceremony_config() -> world.ceremonies.models.CeremonyConfig - Get-or-create the first CeremonyConfig row (singleton-by-convention).`
 - `give_up_item(instance: 'ItemInstance', being: 'WorshippedBeing', *, reading: world.ceremonies.services.ItemReading, counted: bool, granted_by: 'CharacterSheet', reason: str) -> world.ceremonies.services.OfferedItem - Take an offered item out of play and, when it counts, feed ``being``'s pool.`
-- `open_ceremony(*, officiant_persona: 'Persona', type_key: str, honoree_sheets: 'list[CharacterSheet]', location_profile, being: 'WorshippedBeing | None' = None, scene=None, event=None, title=None, is_staff_fiat: bool = False, worship_rite: 'WorshipRite | None' = None) -> world.ceremonies.models.Ceremony - Open a ceremony at a location, recognizing zero or more honorees.`
+- `identity_revealed_to_viewer(persona: 'Persona', *, viewer_sheet: 'CharacterSheet | None', is_staff: 'bool' = False) -> 'bool' - Whether this viewer may see the real character behind ``persona`` (#1325, #4030).`
+- `open_ceremony(*, officiant_persona: 'Persona', type_key: str, honoree_sheets: 'list[CharacterSheet]' = (), honoree_faces: 'list[Persona] | None' = None, location_profile, being: 'WorshippedBeing | None' = None, scene=None, event=None, title=None, is_staff_fiat: bool = False, worship_rite: 'WorshipRite | None' = None) -> world.ceremonies.models.Ceremony - Open a ceremony at a location, recognizing zero or more honorees.`
 - `open_funeral_for(character_sheet: 'CharacterSheet') -> world.ceremonies.models.Ceremony | None - The OPEN funeral honoring this character, if any (the ghost container).`
 - `pending_conversion_offers_for_account(account: object) -> 'QuerySet[WorshipConversionOffer]' - Pending offers for characters currently held by the account, on open rites.`
 - `pending_seance_offers_for_account(account: object) -> 'QuerySet[SeanceManifestationOffer]' - PENDING seance offers addressed to any character this account has ever held (#2393).`
@@ -3756,6 +3759,7 @@
 **Foreign Keys:**
   - owner_tenure -> roster.RosterTenure [FK]
   - blocked_tenure -> roster.RosterTenure [FK]
+  - blocked_persona -> scenes.Persona [FK] (nullable)
   - category -> consent.SocialConsentCategory [FK]
 
 ### SocialConsentCategory
@@ -3783,24 +3787,26 @@
 **Foreign Keys:**
   - owner_tenure -> roster.RosterTenure [FK]
   - allowed_tenure -> roster.RosterTenure [FK]
+  - allowed_persona -> scenes.Persona [FK] (nullable)
   - category -> consent.SocialConsentCategory [FK]
 
 ### Service Functions
-- `add_social_consent_blacklist(owner_tenure: 'RosterTenure', blocked_tenure: 'RosterTenure', category: 'SocialConsentCategory') -> 'SocialConsentBlacklist' - Bar *blocked_tenure* from targeting *owner_tenure* in *category* (#1698).`
-- `add_social_consent_whitelist(owner_tenure: 'RosterTenure', allowed_tenure: 'RosterTenure', category: 'SocialConsentCategory') -> 'SocialConsentWhitelist'`
+- `add_social_consent_blacklist(owner_tenure: 'RosterTenure', blocked_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'SocialConsentBlacklist' - Bar ``face`` (default: that character's own), and the player behind it, from targeting`
+- `add_social_consent_whitelist(owner_tenure: 'RosterTenure', allowed_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'SocialConsentWhitelist' - Admit ``face`` (default: that character's own) to *category* (#544, #5403).`
 - `body_handling_category() -> 'SocialConsentCategory' - Lazy seeded row for the body-handling gate (#2852) — default-deny.`
-- `consent_blocks_targeting(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None') -> 'bool' - True if *owner_tenure*'s consent excludes *actor_tenure* for *category* (#1909/#2170).`
-- `consent_outcome(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None') -> 'ConsentOutcome' - ALLOW / ASK / REFUSE for *actor_tenure* acting on *owner_tenure* in *category* (#4187).`
+- `consent_blocks_targeting(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None', actor_persona: 'Persona | None' = None) -> 'bool' - True if *owner_tenure*'s consent excludes *actor_tenure* for *category* (#1909/#2170).`
+- `consent_outcome(*, owner_tenure: 'RosterTenure', category: 'SocialConsentCategory | None', actor_tenure: 'RosterTenure | None', actor_persona: 'Persona | None' = None) -> 'ConsentOutcome' - ALLOW / ASK / REFUSE for *actor_tenure* acting on *owner_tenure* in *category* (#4187).`
 - `decide_consent_block(rule_mode: 'str | None', *, actor_present: 'bool', whitelisted: 'bool', is_friend: 'bool', is_rival: 'bool') -> 'bool' - Per-category consent decision, given a pref exists with the master switch on.`
 - `effective_consent_mode(pref: 'SocialConsentPreference | None', category: 'SocialConsentCategory') -> 'str' - The ConsentMode governing *(pref, category)* after tree inheritance (#2170, #5412).`
 - `get_social_consent_summary(tenure: 'RosterTenure') -> 'dict'`
 - `receiving_stolen_goods_category() -> 'SocialConsentCategory' - Lazy seeded row for the hot-goods receipt gate (#1985) — default-deny.`
-- `remove_social_consent_blacklist(owner_tenure: 'RosterTenure', blocked_tenure: 'RosterTenure', category: 'SocialConsentCategory') -> 'bool'`
+- `remove_social_consent_blacklist(owner_tenure: 'RosterTenure', blocked_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'bool'`
 - `remove_social_consent_category_rule(preference: 'SocialConsentPreference', category: 'SocialConsentCategory') -> 'bool'`
-- `remove_social_consent_whitelist(owner_tenure: 'RosterTenure', allowed_tenure: 'RosterTenure', category: 'SocialConsentCategory') -> 'bool'`
+- `remove_social_consent_whitelist(owner_tenure: 'RosterTenure', allowed_tenure: 'RosterTenure', category: 'SocialConsentCategory', *, face: 'Persona | None' = None) -> 'bool'`
 - `set_social_consent_category_rule(preference: 'SocialConsentPreference', category: 'SocialConsentCategory', mode: 'str') -> 'SocialConsentCategoryRule'`
 - `set_social_consent_preference(tenure: 'RosterTenure', allow_social_actions: 'bool') -> 'SocialConsentPreference'`
 - `theft_category() -> 'SocialConsentCategory' - Lazy seeded row for the theft/antagonism gate (#1909) — default-deny.`
+- `worn_persona_of_sheet(sheet: 'CharacterSheet') -> 'Persona | None' - The face this character wears now, or None for a sheet with no persona.`
 
 
 ## world.contributors
@@ -4141,8 +4147,10 @@
 - `step_back_to_minor(*, membership: 'CharacterCovenantRole') -> 'None' - A core member unilaterally steps back to MINOR standing (#2992).`
 - `swear_core(*, membership: 'CharacterCovenantRole') -> 'None' - Upgrade a MINOR membership to CORE (#2992). Runs the level-band gate`
 - `swear_court_pact(*, covenant: 'Covenant', servant_sheet: 'CharacterSheet', granted_pull_cap: 'int') -> 'CourtPact' - Create an active CourtPact binding servant_sheet to covenant.`
+- `sworn_name(covenant: 'Covenant', sheet: 'CharacterSheet') -> 'str' - The name a covenant knows a member by: the face they swore as (#5403).`
 - `transfer_top(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', new_top_membership: 'CharacterCovenantRole') -> 'None' - Transfer the top rank (tier=1) from the actor to ``new_top_membership``.`
 - `validate_secondary_engage_rules(membership: 'CharacterCovenantRole') -> 'None' - Secondary-vow engage-time validation (#2641).`
+- `worn_name(sheet: 'CharacterSheet') -> 'str' - The name of the face this character wears: what others see them called (#5403).`
 
 
 ## world.currency
@@ -5435,6 +5443,7 @@
 **Foreign Keys:**
   - event -> events.Event [FK]
   - presenter -> character_sheets.CharacterSheet [FK]
+  - presenter_persona -> scenes.Persona [FK] (nullable)
   - outfit -> items.Outfit [FK] (nullable)
   - perceiving_society -> societies.Society [FK]
 **Pointed to by:**
@@ -5937,6 +5946,8 @@
 **Foreign Keys:**
   - initiator_sheet -> character_sheets.CharacterSheet [FK]
   - counterparty_sheet -> character_sheets.CharacterSheet [FK]
+  - initiator_persona -> scenes.Persona [FK] (nullable)
+  - counterparty_persona -> scenes.Persona [FK] (nullable)
 **Pointed to by:**
   - item_stakes <- items.TradeItemStake
 
@@ -6087,6 +6098,7 @@
 **Foreign Keys:**
   - author -> character_sheets.CharacterSheet [FK]
   - about -> character_sheets.CharacterSheet [FK] (nullable)
+  - about_persona -> scenes.Persona [FK] (nullable)
   - parent -> journals.JournalEntry [FK] (nullable)
   - revealed_by_settlement -> estates.EstateSettlement [FK] (nullable)
   - related_threads -> magic.Thread [M2M]
@@ -6112,9 +6124,9 @@
 - `award_xp(account: 'AccountDB', amount: 'int', reason: 'str' = ProgressionReason.SYSTEM_AWARD, description: 'str' = '', gm: 'AccountDB | None' = None, *, character: 'CharacterSheet | None') -> 'XPTransaction' - Award XP to an account, attributed to the character that earned it (#3748).`
 - `base_entries_queryset() -> 'QuerySet[JournalEntry]' - The annotated/prefetched base queryset every list-style journal read builds on.`
 - `can_retort(*, viewer_sheet: 'CharacterSheet | None', author: 'CharacterSheet') -> 'bool' - Whether ``viewer_sheet`` may Retort or Condemn ``author``'s entries (ADR-0307).`
-- `create_journal_entry(*, author: 'CharacterSheet', title: 'str', body: 'str', is_public: 'bool', tags: 'list[str] | None' = None, posthumous_override: 'str' = PosthumousOverride.INHERIT, award_weekly_xp: 'bool' = True, kind: 'str' = JournalKind.ENTRY, about: 'CharacterSheet | None' = None) -> 'JournalEntry' - Create a journal entry, optionally awarding weekly XP.`
+- `create_journal_entry(*, author: 'CharacterSheet', title: 'str', body: 'str', is_public: 'bool', tags: 'list[str] | None' = None, posthumous_override: 'str' = PosthumousOverride.INHERIT, award_weekly_xp: 'bool' = True, kind: 'str' = JournalKind.ENTRY, about: 'Persona | None' = None) -> 'JournalEntry' - Create a journal entry, optionally awarding weekly XP.`
 - `create_journal_response(*, author: 'CharacterSheet', parent: 'JournalEntry', response_type: 'ResponseType', title: 'str', body: 'str') -> 'JournalEntry' - Create a praise or retort response to a journal entry.`
-- `edit_journal_entry(*, entry: 'JournalEntry', title: 'str | None' = None, body: 'str | None' = None, posthumous_override: 'str | None' = None, about: 'CharacterSheet | None' = None, clear_about: 'bool' = False) -> 'JournalEntry' - Edit an existing journal entry. Sets edited_at timestamp for title/body edits.`
+- `edit_journal_entry(*, entry: 'JournalEntry', title: 'str | None' = None, body: 'str | None' = None, posthumous_override: 'str | None' = None, about: 'Persona | None' = None, clear_about: 'bool' = False) -> 'JournalEntry' - Edit an existing journal entry. Sets edited_at timestamp for title/body edits.`
 - `entry_visible_via_bequest(entry: 'JournalEntry', viewer_sheet: 'CharacterSheet | None') -> 'bool' - Whether ``viewer_sheet`` may read ``entry`` under a bequest grant (retrieve path).`
 - `exclude_blocked_and_muted_authors(queryset: 'QuerySet[JournalEntry]', *, viewer_account: 'Any') -> 'QuerySet[JournalEntry]' - Exclude blocked/muted authors' entries from a journal feed queryset (#2996 Decision 2).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
@@ -9345,6 +9357,7 @@
   - nominator -> evennia.AccountDB [FK]
   - game_week -> game_clock.GameWeek [FK]
   - nominee -> character_sheets.CharacterSheet [FK]
+  - nominee_persona -> scenes.Persona [FK] (nullable)
 
 ### PathIntent
 **Foreign Keys:**
@@ -10225,6 +10238,7 @@
 **Foreign Keys:**
   - friender_tenure -> roster.RosterTenure [FK]
   - friend_tenure -> roster.RosterTenure [FK]
+  - friend_persona -> scenes.Persona [FK] (nullable)
 
 ### Interaction
 **Foreign Keys:**
@@ -10339,6 +10353,8 @@
   - check_calls_issued <- checks.CheckCall
   - board_posts <- boards.BoardPost
   - board_posts_removed <- boards.BoardPost
+  - consent_whitelisted <- consent.SocialConsentWhitelist
+  - consent_blacklisted <- consent.SocialConsentBlacklist
   - owned_buildings <- buildings.Building
   - buildings_constructed <- buildings.Building
   - purchased_building_listings <- buildings.BuildingListing
@@ -10346,8 +10362,10 @@
   - permits_consumed <- buildings.BuildingPermitDetails
   - construction_projects_led <- buildings.BuildingConstructionDetails
   - ceremonies_officiated <- ceremonies.Ceremony
+  - ceremony_honors_named <- ceremonies.CeremonyHonoree
   - ceremony_offerings <- ceremonies.CeremonyOffering
   - ceremony_speeches <- ceremonies.CeremonySpeech
+  - coronations_named <- ceremonies.Coronation
   - sent_org_membership_offers <- societies.OrganizationMembershipOffer
   - received_org_membership_offers <- societies.OrganizationMembershipOffer
   - organization_memberships <- societies.OrganizationMembership
@@ -10367,6 +10385,7 @@
   - edicts_enacted <- societies.DomainEdict
   - witnessed_advancements <- progression.ClassLevelAdvancement
   - cohort_enrollments <- progression.CohortEnrollment
+  - nominations_naming <- progression.Nomination
   - targeted_for_random_scene <- progression.RandomSceneTarget
   - random_scene_completed_by <- progression.RandomSceneCompletion
   - anima_ritual_performances_given <- magic.AnimaRitualPerformance
@@ -10405,6 +10424,7 @@
   - gm_table_memberships <- gm.GMTableMembership
   - dedicated_items <- items.ItemInstance
   - keepsakes_of <- items.Keepsake
+  - fashion_presentations <- items.FashionPresentation
   - founded_styles <- items.Style
   - trendsetter_crownings <- items.Trendsetter
   - founded_vaults <- room_features.VaultDetails
@@ -10435,6 +10455,9 @@
   - market_sales <- items.MarketSale
   - vault_deposits <- items.VaultHolding
   - org_vault_events <- items.OrgVaultEvent
+  - trade_sessions_initiated_as <- items.TradeSession
+  - trade_sessions_received_as <- items.TradeSession
+  - journal_entries_naming <- journals.JournalEntry
   - heat_rows <- justice.PersonaHeat
   - frame_jobs_against <- justice.FrameJobDetails
   - lie_low_states <- justice.LieLowState
@@ -10465,6 +10488,7 @@
   - discoveries_as_linked <- scenes.PersonaDiscovery
   - blocks_from <- scenes.Block
   - blocks_against <- scenes.Block
+  - friendships_naming <- scenes.Friendship
   - muted_by <- scenes.Mute
   - interactions_written <- scenes.Interaction
   - interactions_targeted <- scenes.Interaction
@@ -10487,6 +10511,7 @@
   - secret_victimhoods <- secrets.SecretVictim
   - constructed_ships <- ships.ShipConstructionDetails
   - mentored_allocations <- skills.TrainingAllocation
+  - aggregate_contributions <- stories.AggregateBeatContribution
   - table_bulletin_posts <- stories.TableBulletinPost
   - table_bulletin_replies <- stories.TableBulletinReply
   - org_tasks_issued <- tasking.OrgTask
@@ -12103,6 +12128,7 @@
   - beat -> stories.Beat [FK]
   - character_sheet -> character_sheets.CharacterSheet [FK]
   - roster_entry -> roster.RosterEntry [FK] (nullable)
+  - persona -> scenes.Persona [FK] (nullable)
   - era -> stories.Era [FK] (nullable)
 
 ### AssistantGMClaim

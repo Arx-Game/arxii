@@ -64,7 +64,9 @@ consent preferences gating which social actions a character may receive (#1141).
 
 **Friends (`FRIENDS_WHITELIST`):** the friend check reads `scenes.Friendship`
 (`friend_services.is_friend`) — an OOC designation, category-independent, so an OOC friend
-passes every category. The owner having friended the actor (`friender_tenure=owner`) admits
+passes every category. A row names a tenure and one face (`friend_persona`,
+`friend_face_name`), and counts for that face alone (#5403, ADR-5403-E); a character sheet's
+friends-only sections and the login alerts read the same rows. The owner having friended the actor (`friender_tenure=owner`) admits
 them; the reverse direction does not.
 
 **Rivals (`RIVALS`, #2170/#3957):** the rival check reads

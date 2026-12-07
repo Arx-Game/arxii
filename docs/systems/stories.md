@@ -691,6 +691,7 @@ Per-character contribution ledger for AGGREGATE_THRESHOLD beats.
 |-------|------|-------|
 | `beat` | FK → Beat | `related_name="aggregate_contributions"` |
 | `character_sheet` | FK → CharacterSheet | Who contributed |
+| `persona` | FK → Persona (nullable) | The face worn when contributing; a completion lists that face (#5403) |
 | `roster_entry` | FK → RosterEntry (nullable) | Audit: which tenure was active |
 | `points` | PositiveIntegerField | |
 | `era` | FK → Era (nullable) | Active era at time of contribution |

@@ -80,7 +80,7 @@ from world.progression.types import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `Nomination` | One piece of this week's prose a player cited when nominating its writer for good RP (#3738); one account nominating one character in one week is one nomination however many rows | `nominator` (AccountDB), `game_week`, `nominee` (CharacterSheet), `target_type` (`NominationTargetType`: interaction, journal), `target_id`, `processed`, `created_at` |
+| `Nomination` | One piece of this week's prose a player cited when nominating its writer for good RP (#3738); one account nominating one character in one week is one nomination however many rows | `nominator` (AccountDB), `game_week`, `nominee` (CharacterSheet), `nominee_persona` and `nominee_face_name` (the face that was read, shown in every list, #5403), `target_type` (`NominationTargetType`: interaction, journal), `target_id`, `processed`, `created_at` |
 | `CharacterXP` | Per-character totals, partitioned by `transferable`: the attribution ledger (True) or the locked CG pool (False) — see below | `character`, `total_earned`, `total_spent`, `transferable` |
 | `CharacterXPTransaction` | Audit trail for character-level XP changes | `character`, `amount`, `reason` (ProgressionReason), `description`, `transferable`, `transaction_date` |
 
