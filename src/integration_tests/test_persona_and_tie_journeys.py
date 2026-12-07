@@ -33,7 +33,7 @@ from world.societies.membership_services import active_membership_for_persona
 from world.societies.models import OrganizationMembership, OrganizationReputation
 from world.societies.types import FAVORED_FLOOR, ReputationTier
 
-FACE = {"face_name": "Cambria", "concept": "A widow lately arrived", "quote": "", "never_do": ""}
+FACE = {"face_name": "Cambria", "concept": "A widow lately arrived", "quote": ""}
 SOBRIQUET = {"face_name": "The Lamplighter", "background": "Known in three cellars."}
 
 
@@ -69,15 +69,10 @@ class ASecondPersonaAndATie(FinalizationTestMixin, JourneyCase):
         self.offers = {
             card: DistinctionOfferFactory(
                 distinction=card,
-                chapter=OfferChapter.ACTORS_SHEET,
+                chapter=OfferChapter.PERSONALITY,
                 arrives_as=OfferArrival.CHOICE,
-                prompt=prompt,
             )
-            for card, prompt in (
-                (self.presumed_dead, "never_do"),
-                (self.alter_ego, "protect"),
-                (self.catspaw, "fear"),
-            )
+            for card in (self.presumed_dead, self.alter_ego, self.catspaw)
         }
         self.draft = self._create_base_draft(first_name="Maud")
         self.client = self.api(self.account)

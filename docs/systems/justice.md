@@ -205,7 +205,7 @@ NPC/automated by design tenet (#2378).
   A holder of the authorship secret exposes it at a hub (`expose_secret` + heat on the
   `false-accusation` CrimeKind scaled by the original accusation's level). The
   Tom/Bob/Fred rule: *defending the accused* (secrets' `refute_accusation`) is open to
-  all; *turning it on the author* requires the framer's own `hostile` consent.
+  all; *turning it on the author* requires the framer's own All Antagonism consent (#5412; it read Hostile before).
 - **Case file** (`case_file.py`): filed frame evidence sits OFF_GRID.
   `produce_case_evidence` (gated by `has_local_authority` — PLACEHOLDER: active org
   membership under the room's enforcing society; the real gate is #2378) re-materializes

@@ -97,6 +97,7 @@ if TYPE_CHECKING:
     from world.magic.types.marking import PendingMark
     from world.magic.types.reflection import PendingReflection
     from world.magic.types.soul_tether import PendingSineating
+    from world.quirks.types import CheckContext
 
 
 def _duplicate_entrance(pose_kind: str, scene: Scene | None, persona: Persona) -> bool:
@@ -209,6 +210,7 @@ def _seed_fresh_pose_caches(
         del interaction.cached_endorsements
         del interaction.cached_resonance_reaches
         del interaction.cached_act_marks
+        del interaction.cached_tagged_checks
         del interaction.cached_reaction_windows
         del interaction.cached_dramatic_moment_tags
         del interaction.cached_prompt_narrations
@@ -465,6 +467,41 @@ def _bad_request(detail: str) -> Response:
     return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _pose_tag_or_refusal(
+    persona: Persona, data: Mapping[str, Any]
+) -> tuple[CheckContext | None, Response | None]:
+    """The goal and the like or struggle a pose with no roll says it is about (#5381 call 95).
+
+    Checked before anything posts, like the pose's other riders: an entry that is not the
+    writer's own, or is not active, is the refusal returned. A retry of a pose that already
+    landed carried its tag the first time, so nothing is checked again.
+    """
+    if pose_already_submitted(persona, data["client_request_id"]):
+        return None, None
+    from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    try:
+        context = check_context_from_ids(
+            persona.character_sheet,
+            goal_id=data.get("tag_goal_id"),
+            quirk_id=data.get("tag_quirk_id"),
+        )
+    except QuirkError as exc:
+        return None, _bad_request(exc.user_message)
+    return context, None
+
+
+def _tag_posted_pose(persona: Persona, context: CheckContext | None, pose: Interaction) -> None:
+    """Record a posted pose's tag (#5381): one ``TaggedCheck`` with no roll, on first
+    acceptance only. Nothing is written for a pose with no tag, or in an ephemeral scene."""
+    if context is None:
+        return
+    from world.quirks.check_context import tag_interaction  # noqa: PLC0415
+
+    tag_interaction(persona.character_sheet, context, pose)
+
+
 class InteractionViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -525,6 +562,7 @@ class InteractionViewSet(
         from world.combat.models import CombatRoundAction  # noqa: PLC0415
         from world.gm.models import GMPromptNarration  # noqa: PLC0415
         from world.magic.models.dramatic_moment import DramaticMomentTag  # noqa: PLC0415
+        from world.quirks.models import TaggedCheck  # noqa: PLC0415
 
         base_qs = Interaction.objects.select_related(
             "persona__character_sheet",
@@ -576,6 +614,13 @@ class InteractionViewSet(
                     "marked_grant__resonance", "marked_grant__nullified_by"
                 ),
                 to_attr="cached_act_marks",
+            ),
+            # #5381: the tagged checks recorded on each row, with the entries they name, so
+            # the per-viewer check context costs no query per row.
+            Prefetch(
+                "tagged_checks",
+                queryset=TaggedCheck.objects.select_related("goal", "quirk").order_by("pk"),
+                to_attr="cached_tagged_checks",
             ),
             Prefetch(
                 "interaction_targets",
@@ -795,6 +840,8 @@ class InteractionViewSet(
         # A retry of a pose that already landed is the replay it is, and its reflection was
         # recorded the first time: it is not checked again (the deed it names is now taken).
         reflection, sineating, reach, mark, refusal = _checked_pose_deeds(persona, data)
+        pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data)
+        refusal = refusal or tag_refusal
         if refusal is not None:
             return refusal
 
@@ -830,6 +877,7 @@ class InteractionViewSet(
                 _link_explicit_action_ids(created, action_link_ids)
             else:
                 auto_link_pose_to_actions(created)
+            _tag_posted_pose(persona, pose_tag, created)
 
         client_request_id = data["client_request_id"]
         reply_data = data.get("reply_to")

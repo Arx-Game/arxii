@@ -4,6 +4,7 @@ from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import (
+    _UNKNOWN_CHAPTERS_LOGGED,
     FinalTouchesPrompt,
     OfferArrival,
     OfferChapter,
@@ -30,6 +31,7 @@ from world.character_creation.offers import (
     offers_for,
     reconcile_offer_picks,
     slate_state,
+    visible_offers,
 )
 from world.distinctions.factories import DistinctionFactory
 from world.magic.constants import GlimpseMemory, GlimpseTagAxis
@@ -219,22 +221,33 @@ class OffersForTests(TestCase):
         assert offers[0].opener_key == f"section:{frame.id}"
         assert offers[0].opener_label == "Frame"
 
-    def test_actors_sheet_offers_hang_off_a_prompt(self):
-        """Each actor's-sheet line names the question it answers (#3709)."""
-        haunted = DistinctionFactory(name="Haunted", cost_per_rank=10)
-        offer = DistinctionOfferFactory(
-            distinction=haunted, chapter=OfferChapter.ACTORS_SHEET, prompt="fear"
+    def test_the_personality_grid_lists_advantages_then_neutral_cards_then_disadvantages(self):
+        """#5381 (the owner's ruling on the card grid): one grid under three headings.
+        The page tells the three apart by the sign of ``cost_per_rank``; the server puts
+        them in that order, and staff's ``sort_order`` orders the cards inside a group."""
+        flaw = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Cowardly", cost_per_rank=-10),
+            chapter=OfferChapter.PERSONALITY,
+            sort_order=1,
         )
-        DistinctionOfferFactory(
-            distinction=DistinctionFactory(name="Unprompted"),
-            chapter=OfferChapter.ACTORS_SHEET,
-            prompt="",
+        neutral = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Bookish", cost_per_rank=0),
+            chapter=OfferChapter.PERSONALITY,
+            sort_order=2,
         )
-        draft = self._draft()
-        offers = offers_for(draft, OfferChapter.ACTORS_SHEET)
-        assert [o.offer_id for o in offers] == [offer.id]
-        assert offers[0].opener_key == "prompt:fear"
-        assert offers[0].opener_label == "What are you deathly afraid of?"
+        later_boon = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Charming", cost_per_rank=15),
+            chapter=OfferChapter.PERSONALITY,
+            sort_order=4,
+        )
+        boon = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Brave", cost_per_rank=10),
+            chapter=OfferChapter.PERSONALITY,
+            sort_order=3,
+        )
+        offers = offers_for(self._draft(), OfferChapter.PERSONALITY)
+        assert [o.offer_id for o in offers] == [boon.id, later_boon.id, neutral.id, flaw.id]
+        assert [o.cost_per_rank for o in offers] == [10, 15, 0, -10]
 
     def test_first_look_pins_sort_first_and_the_rest_follow_sort_order(self):
         """The draft's Beginning pins a line into the first look (#3709)."""
@@ -280,11 +293,9 @@ class OffersForTests(TestCase):
             target=ModifierTargetFactory(name="willpower"),
             value_per_rank=-1,
         )
-        under_rules = DistinctionOfferFactory(
-            distinction=secretive, chapter=OfferChapter.ACTORS_SHEET, prompt="never_do"
-        )
-        under_protect = DistinctionOfferFactory(
-            distinction=secretive, chapter=OfferChapter.ACTORS_SHEET, prompt="protect"
+        in_grid = DistinctionOfferFactory(distinction=secretive, chapter=OfferChapter.PERSONALITY)
+        in_appearance = DistinctionOfferFactory(
+            distinction=secretive, chapter=OfferChapter.APPEARANCE
         )
         draft = self._draft(
             distinctions=[
@@ -293,16 +304,19 @@ class OffersForTests(TestCase):
                     "distinction_name": "Secretive",
                     "rank": 1,
                     "cost": 25,
-                    "offer_ids": [under_rules.id],
-                    "sources": ["What would you never do?"],
+                    "offer_ids": [in_grid.id],
+                    "sources": ["Personality"],
                     "arrivals": ["choice"],
                 }
             ]
         )
-        by_id = {o.offer_id: o for o in offers_for(draft, OfferChapter.ACTORS_SHEET)}
-        assert by_id[under_rules.id].held is False
-        assert by_id[under_protect.id].held is True
-        assert by_id[under_rules.id].effect_line == "+Deception; -Willpower"
+        (grid_offer,) = offers_for(draft, OfferChapter.PERSONALITY)
+        (appearance_offer,) = offers_for(draft, OfferChapter.APPEARANCE)
+        assert grid_offer.offer_id == in_grid.id
+        assert grid_offer.held is False
+        assert appearance_offer.offer_id == in_appearance.id
+        assert appearance_offer.held is True
+        assert grid_offer.effect_line == "+Deception; -Willpower"
 
     def test_enemy_reason_opens_its_offers_and_the_degree_bundles_its_mark(self):
         """The enemy chapter's two openers: the picked reason, the picked degree (#3709)."""
@@ -402,19 +416,20 @@ class OffersForTests(TestCase):
         assert draft.draft_data["distinctions"] == []
         assert sorted(dropped) == ["Marked", "Old Grudge"]
 
-    def test_an_identity_line_shows_to_every_draft(self):
-        """#5255: the Identity chapter is its own opener, and a switched-off line is absent."""
+    def test_a_personality_line_shows_to_every_draft(self):
+        """#5381: the personality chapter is its own opener, and a switched-off line is
+        absent."""
         proud = DistinctionFactory(name="Proud", cost_per_rank=5)
-        line = DistinctionOfferFactory(distinction=proud, chapter=OfferChapter.IDENTITY)
+        line = DistinctionOfferFactory(distinction=proud, chapter=OfferChapter.PERSONALITY)
         DistinctionOfferFactory(
             distinction=DistinctionFactory(name="Meek"),
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             is_active=False,
         )
         line.full_clean()
-        (offer,) = offers_for(self._draft(), OfferChapter.IDENTITY)
+        (offer,) = offers_for(self._draft(), OfferChapter.PERSONALITY)
         assert offer.offer_id == line.id
-        assert offer.opener_label == "Identity"
+        assert offer.opener_label == "Personality"
         assert offer.opener_key == ""
 
     def test_a_route_closed_distinction_is_absent_from_the_chapter(self):
@@ -477,6 +492,36 @@ class OffersForTests(TestCase):
 
         with self.assertNumQueries(len(three_offers.captured_queries)):
             offers_for(draft, OfferChapter.APPEARANCE)
+
+
+class AnOfferUnderAChapterThatNoLongerExistsTests(TestCase):
+    """Staff may have authored a line under ``identity`` or ``actors_sheet`` before the
+    chapters became the personality grid (#5381). Such a line is never offered, and it
+    does not stop any draft's offers from being read."""
+
+    def test_the_line_is_skipped_and_logged_once_and_the_rest_are_offered(self):
+        draft = CharacterDraftFactory(
+            account=AccountFactory(), selected_beginnings=BeginningsFactory()
+        )
+        kept = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Pretty Princess"),
+            chapter=OfferChapter.PERSONALITY,
+        )
+        stale = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Old Identity Line"),
+            chapter=OfferChapter.PERSONALITY,
+        )
+        stale.chapter = "identity"
+        stale.save()
+        _UNKNOWN_CHAPTERS_LOGGED.discard("identity")
+
+        with self.assertLogs("world.character_creation.constants", level="WARNING") as logged:
+            assert set(visible_offers(draft)) == {kept.pk}
+            assert set(visible_offers(draft)) == {kept.pk}
+            assert stale.chapter_opener_fields == ()
+
+        assert len(logged.records) == 1
+        assert "'identity'" in logged.output[0]
 
 
 class SlateStateTests(TestCase):
@@ -554,11 +599,9 @@ class ReconcileTests(TestCase):
         assert entry["cost"] == 0
         assert entry["offer_ids"] == [self.bundle.id]
         # a pick of the same distinction on another stage becomes a second source, not a row
-        choice = DistinctionOfferFactory(
-            distinction=self.poor, chapter=OfferChapter.ACTORS_SHEET, prompt="fear"
-        )
+        choice = DistinctionOfferFactory(distinction=self.poor, chapter=OfferChapter.PERSONALITY)
         entry["offer_ids"].append(choice.id)
-        entry["sources"].append("What are you deathly afraid of?")
+        entry["sources"].append("Personality")
         entry["arrivals"].append("choice")
         draft.save(update_fields=["draft_data"])
         reconcile_offer_picks(draft)

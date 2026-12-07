@@ -13,3 +13,11 @@ class PublicGoalJournalFilterSet(django_filters.FilterSet):
     class Meta:
         model = GoalJournal
         fields = ["character_id"]
+
+
+class GoalJournalFilterSet(django_filters.FilterSet):
+    """Narrow a character's own journal entries to the ones about one goal."""
+
+    class Meta:
+        model = GoalJournal
+        fields = ["goal"]

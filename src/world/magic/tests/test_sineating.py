@@ -337,6 +337,18 @@ class SineatingRitualTests(SineatingCase):
         self.assertEqual(self.balance(self.sinner, self.resonance), 2)
         self.assertEqual(self.balance(self.sineater, self.primal), 2)
 
+    def test_a_tier_above_critical_success_needs_no_award_and_reads_the_one_below(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        self.outcomes["Spectacular Success"] = ensure_canonical_check_outcome("Spectacular Success")
+        request_sineating(self.sinner, self.sineater, 2)
+
+        # Sineating is still ready: the new tier is not one an award must be written for.
+        self.perform(2, "Spectacular Success")
+
+        # 2 x 5 x Critical Success's 1.50 = 15 each.
+        self.assertEqual(self.balance(self.sinner, self.resonance), 15)
+        self.assertEqual(self.balance(self.sineater, self.primal), 15)
+
     def test_the_sineater_takes_on_fewer_units_than_offered_and_never_more(self) -> None:
         request_sineating(self.sinner, self.sineater, 4)
 

@@ -660,3 +660,83 @@ describe('ChapterOffers fold, held state and effect line (#3709)', () => {
     expect(screen.getByText('20')).toHaveClass('cost');
   });
 });
+
+describe('ChapterOffers toned prices and group headings (#5381)', () => {
+  const free: VisibleOffer = {
+    ...silverTongue,
+    offer_id: 104,
+    distinction_id: 4,
+    name: 'Plain',
+    distinction_name: 'Plain',
+    cost_per_rank: 0,
+  };
+  const tone = (offer: VisibleOffer) => (offer.cost_per_rank > 0 ? 'costs' : 'other');
+
+  beforeEach(() => {
+    offersResponse = {
+      offers: [highborn, free, silverTongue],
+      terms: [],
+      glimpse_cards: [],
+    };
+  });
+
+  it('prints a toned price as a bare number in the tone of what the card is', () => {
+    const { container } = renderWithCharacterCreationProviders(
+      <div className="interview">
+        <ChapterOffers draft={createMockDraft()} chapter="glimpse" layout="grid" pricing="toned" />
+      </div>
+    );
+    const price = (name: string) =>
+      screen.getByText(name).closest('.stance')!.querySelector('.price')!;
+    // An advantage costs its points; a disadvantage gives them back, with no sign or word.
+    expect(price('Highborn')).toHaveTextContent(/^20$/);
+    expect(price('Highborn').firstElementChild).toHaveClass('advantage');
+    expect(price('Silver Tongue')).toHaveTextContent(/^25$/);
+    expect(price('Silver Tongue').firstElementChild).toHaveClass('disadvantage');
+    // A free card reads 0, where a signed price prints nothing.
+    expect(price('Plain')).toHaveTextContent(/^0$/);
+    expect(price('Plain').firstElementChild).toHaveClass('neutral');
+    expect(unreachableClasses(container)).toEqual([]);
+  });
+
+  it('a toned price on a ranked card is the price of the ranks held', () => {
+    offersResponse = { offers: [magicalScar], terms: [], glimpse_cards: [] };
+    draftDistinctions = [
+      {
+        ...otherChapterEntry,
+        distinction_id: magicalScar.distinction_id,
+        rank: 2,
+        offer_ids: [magicalScar.offer_id],
+      },
+    ];
+    renderWithCharacterCreationProviders(
+      <ChapterOffers draft={createMockDraft()} chapter="glimpse" layout="grid" pricing="toned" />
+    );
+    expect(screen.getByText('10')).toHaveClass('advantage');
+  });
+
+  it('groupHeading draws a group heading in place of "Group (count)"', () => {
+    const { container, unmount } = renderWithCharacterCreationProviders(
+      <ChapterOffers draft={createMockDraft()} chapter="glimpse" layout="grid" groupBy={tone} />
+    );
+    const headings = () =>
+      Array.from(container.querySelectorAll('.group-h')).map((heading) => heading.textContent);
+    expect(headings()).toEqual(['costs (1)', 'other (2)']);
+    unmount();
+
+    const second = renderWithCharacterCreationProviders(
+      <ChapterOffers
+        draft={createMockDraft()}
+        chapter="glimpse"
+        layout="grid"
+        groupBy={tone}
+        groupHeading={(group, count) => <em>{`${group.toUpperCase()} of ${count}`}</em>}
+      />
+    );
+    expect(
+      Array.from(second.container.querySelectorAll('.group-h')).map(
+        (heading) => heading.textContent
+      )
+    ).toEqual(['COSTS of 1', 'OTHER of 2']);
+  });
+});

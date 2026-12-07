@@ -334,7 +334,7 @@ export const IDENTITY_KEYS = [
   'social_rank',
   'family',
 ] as const;
-export const BACKGROUND_KEYS = ['concept', 'protect', 'fear', 'never_do', 'background'] as const;
+export const BACKGROUND_KEYS = ['concept', 'background'] as const;
 
 function sectionFilled(draft: NpcFormDraft, section: NpcSection): boolean {
   const sheet = draft.sheet as Record<string, unknown>;

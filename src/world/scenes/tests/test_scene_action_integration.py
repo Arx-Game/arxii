@@ -10,7 +10,7 @@ from django.test import TestCase
 
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.test_helpers import force_check_outcome
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -80,7 +80,7 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
         ensure_level_ladder()
 
         # Social action templates + check types + trait weights (creates stat traits too)
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.intimidate_template = next(t for t in templates if t.name == "Intimidate")
         cls.persuade_template = next(t for t in templates if t.name == "Persuade")
         cls.perform_template = next(t for t in templates if t.name == "Perform")
@@ -252,7 +252,7 @@ class TestTechniqueEnhancementValidation(_BaseActionIntegrationTest):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.flirt_template = next(t for t in templates if t.name == "Flirt")
 
         cls.scene = SceneFactory()
@@ -334,7 +334,7 @@ class TestMundaneActionConsequences(_BaseActionIntegrationTest):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.flirt_template = next(t for t in templates if t.name == "Flirt")
 
         cls.scene = SceneFactory()
@@ -381,7 +381,7 @@ class TestEnhancedActionResolution(_BaseActionIntegrationTest):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.flirt_template = next(t for t in templates if t.name == "Flirt")
 
         cls.scene = SceneFactory()

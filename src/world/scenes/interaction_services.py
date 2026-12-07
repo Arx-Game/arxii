@@ -855,6 +855,7 @@ def _build_interaction_payload(  # noqa: PLR0913 - payload needs all interaction
         dramatic_moment_tags=feed["dramatic_moment_tags"],
         act_marks=feed["act_marks"],
         pending_picks=feed["pending_picks"],
+        pending_actions=feed["pending_actions"],
         check_lines=feed["check_lines"],
     )
     payload["line"] = _line_for(payload, content)
@@ -934,6 +935,7 @@ def _feed_fields_payload(
             check_lines=[] if held is None else InteractionListSerializer().get_check_lines(held),
             act_marks=[],
             pending_picks=[],
+            pending_actions=[],
         )
     context: dict[str, Any] = {}
     if interaction.pose_kind == PoseKind.ENTRY and interaction.scene_id is not None:
@@ -954,6 +956,8 @@ def _feed_fields_payload(
         check_lines=serializer.get_check_lines(interaction),
         act_marks=serializer.get_act_marks(interaction),
         pending_picks=serializer.get_pending_picks(interaction),
+        # No viewer, so no line: the target of a pending action is named per viewer.
+        pending_actions=[],
     )
 
 

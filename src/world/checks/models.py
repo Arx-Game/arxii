@@ -73,6 +73,14 @@ class CheckCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     name = models.CharField(max_length=50, unique=True)
     description = models.TextField(blank=True)
     display_order = models.PositiveIntegerField(default=0)
+    is_social = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether a check in this category is a social check (#5381). A crashout on a "
+            "social check adds its fatigue to the social pool; on any other check it goes "
+            "to the mental pool."
+        ),
+    )
 
     objects = NaturalKeyManager()
 

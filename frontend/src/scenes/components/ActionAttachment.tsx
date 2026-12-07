@@ -6,15 +6,29 @@ import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
+import { usePersonaMenuQuery } from '@/game/persona-menu/personaMenuApi';
 import { useAvailableActionsQuery } from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
+import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
+
+/** Who the composer's line is addressed to first, when the room names their persona. */
+export interface AttachmentTarget {
+  name: string;
+  personaId: number;
+}
 
 interface ActionAttachmentProps {
   sceneId: string;
   attachment: ActionAttachmentInfo | null;
   onAttach: (action: ActionAttachmentInfo) => void;
   onDetach: () => void;
-  targetName?: string;
+  /**
+   * The first persona the composer's line is addressed to (#5381). With one chosen, the
+   * list also offers what the server lets this character do to them (the persona menu's
+   * own `scene_actions`), attached on that persona as the menu's "Attach to Pose" attaches
+   * it, so the composer shows the same set-up: effort, thread pull and aim.
+   */
+  target?: AttachmentTarget | null;
   /** Correlation id for the send that owns this attachment. */
   actionRequestId?: string | null;
 }
@@ -24,7 +38,7 @@ export function ActionAttachment({
   attachment,
   onAttach,
   onDetach,
-  targetName,
+  target = null,
   actionRequestId = null,
 }: ActionAttachmentProps) {
   const [open, setOpen] = useState(false);
@@ -41,6 +55,18 @@ export function ActionAttachment({
     enabled: open,
     staleTime: 30_000,
   });
+
+  // What may be done to the composer's target, asked of the server only while the list is
+  // open and someone is chosen.
+  const { data: targetMenu } = usePersonaMenuQuery(
+    characterId,
+    target?.personaId ?? 0,
+    open && target !== null
+  );
+  // The generated shape drifts from the hand-written `PlayerAction` (see `PersonaMenu`).
+  const targetActions = ((targetMenu?.scene_actions ?? []) as unknown as PlayerAction[]).filter(
+    (action) => action.prerequisite_met
+  );
 
   // #3760 demo-fidelity review Finding 2 — the attached action's own
   // acknowledged/pending identity (demo Screen 7's "✓ <name> · acknowledged"
@@ -76,7 +102,8 @@ export function ActionAttachment({
   );
   useActionResult(handleActionResult);
 
-  function handleSelect(action: PlayerAction, isTargeted: boolean) {
+  /** Attach an action; `on` is the persona it is done to, for one of the target's own. */
+  function handleSelect(action: PlayerAction, on: AttachmentTarget | null) {
     const techniqueId = action.ref.technique_id ?? undefined;
     const actionKey =
       action.ref.registry_key ??
@@ -85,18 +112,24 @@ export function ActionAttachment({
     onAttach({
       actionKey,
       name: action.display_name,
-      target: isTargeted ? targetName : undefined,
-      requiresTarget: isTargeted,
+      target: on?.name,
+      requiresTarget: on !== null,
       techniqueId,
+      ...(on !== null
+        ? {
+            targetPersonaId: on.personaId,
+            takesPull: takesThreadPull(action),
+            takesAim: takesAim(action),
+          }
+        : {}),
     });
     setOpen(false);
   }
 
-  const availableActions: { action: PlayerAction; targeted: boolean }[] = (data?.results ?? [])
+  const availableActions: PlayerAction[] = (data?.results ?? [])
     // Moves, stunts and GM placements live on the map and combat panels (#4675).
-    .filter((a) => a.prerequisite_met && !isMapOnlyAction(a))
-    .map((a) => ({ action: a, targeted: false }));
-  const hasActions = availableActions.length > 0;
+    .filter((a) => a.prerequisite_met && !isMapOnlyAction(a));
+  const hasActions = availableActions.length > 0 || targetActions.length > 0;
 
   return (
     <div className="flex items-center gap-1">
@@ -131,18 +164,34 @@ export function ActionAttachment({
           )}
           {data && hasActions && (
             <div className="space-y-1">
-              {availableActions.map(({ action, targeted }) => (
+              {target !== null && targetActions.length > 0 && (
+                <fieldset aria-label={target.name} className="m-0 min-w-0 space-y-1 border-0 p-0">
+                  <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">
+                    {target.name}
+                  </p>
+                  {targetActions.map((action) => (
+                    <button
+                      key={`on-${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}-${action.ref.technique_id ?? ''}`}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+                      onClick={() => handleSelect(action, target)}
+                    >
+                      <Zap className="h-3.5 w-3.5 shrink-0" />
+                      <span>{action.display_name}</span>
+                    </button>
+                  ))}
+                  {availableActions.length > 0 && <hr className="border-border" />}
+                </fieldset>
+              )}
+              {availableActions.map((action) => (
                 <button
                   key={`${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}-${action.ref.position_id ?? ''}-${action.ref.feature_id ?? ''}`}
                   type="button"
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => handleSelect(action, targeted)}
+                  onClick={() => handleSelect(action, null)}
                 >
                   <Zap className="h-3.5 w-3.5 shrink-0" />
                   <span>{action.display_name}</span>
-                  {targeted && (
-                    <span className="ml-auto text-xs text-muted-foreground">targeted</span>
-                  )}
                 </button>
               ))}
             </div>

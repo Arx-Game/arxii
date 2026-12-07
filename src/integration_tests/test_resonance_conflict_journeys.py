@@ -37,7 +37,7 @@ from world.checks import services as check_services
 from world.checks.factories import (
     CheckTypeFactory,
     CheckTypeTraitFactory,
-    create_social_action_templates,
+    create_consent_tagged_social_action_templates,
 )
 from world.checks.test_helpers import force_check_outcome
 from world.combat import services as combat_services
@@ -533,7 +533,9 @@ class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):
         self.seed_social_engagement()
         self.parlor = self.make_room("The Parlor")
         self.scene = SceneFactory(room=self.parlor)
-        flirt = next(t for t in create_social_action_templates() if t.name == "Flirt")
+        flirt = next(
+            t for t in create_consent_tagged_social_action_templates() if t.name == "Flirt"
+        )
         self.ysmay = self.make_player("Ysmay", room=self.parlor)
         self.hobb = self.make_player("Hobb", room=self.parlor)
         sheet = self.ysmay.sheet_data

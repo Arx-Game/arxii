@@ -110,7 +110,9 @@ issue bodies; the model decision is ADR-0132.
   `AnimaRitualBudgetAward` shape keyed additionally by tier, so three tiers tune once
   for every god; NOT an `OutcomeTierAward` subclass (that base's OneToOne allows one
   row per outcome). Every (tier, outcome) pair must be seeded; a missing row raises
-  `RiteAwardMissing` rather than paying 0. Seeded 3 × 5 PLACEHOLDER rows.
+  `RiteAwardMissing` rather than paying 0. Seeded 3 × 5 PLACEHOLDER rows. "Every outcome" is
+  Critical Success and below: an outcome above Critical Success with no row reads the nearest
+  lower success tier's (#5381, `docs/systems/checks.md`, "Outcome tiers and the lift").
 - `WorshipRitePerformance` (#3777) — one performance: `character_sheet`, `rite`,
   `game_week` FK, nullable `scene`, nullable OneToOne `ceremony` (set for a tier 3
   rite), `outcome_tier`, `resonance_granted`, `favor_granted`, `performed_at`. The

@@ -16,7 +16,7 @@ class SocialConsentCategorySerializer(serializers.ModelSerializer):
     """Read-only serializer for social consent categories.
 
     Exposes ``parent`` and ``default_mode`` (#2170) so the frontend can render the category
-    tree (nested by ``parent``) and show the root's inherited default; ``parent=None`` marks
+    tree (nested by ``parent``) and show each group's own default; ``parent=None`` marks
     a root group like "All Antagonism".
     """
 

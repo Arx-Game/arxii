@@ -125,6 +125,7 @@ import type {
   RoundComboSlot,
 } from '../types';
 import type { components } from '@/generated/api';
+import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
 
 const NO_RESONANCES: KindledResonance[] = [];
 
@@ -495,6 +496,10 @@ function buildFocusedJob(
       ? { confirm_soulfray_risk: true }
       : {};
 
+  // What the roll is about and the reverie spent on it (#5381); the server reads these on
+  // the focused declaration.
+  const checkContextKwargs = checkContextFields(focusedContext.checkContext ?? NO_CHECK_CONTEXT);
+
   // Strictly per-shape — never derive position_params from mere presence of
   // castPosition fields, since stale state from a previously-selected
   // technique can otherwise leak into a differently-shaped technique's
@@ -530,6 +535,7 @@ function buildFocusedJob(
         ...furyKwargs,
         ...castResonanceKwargs,
         ...positionKwargs,
+        ...checkContextKwargs,
       },
     });
 }

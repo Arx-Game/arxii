@@ -4,6 +4,9 @@
 **Superseded in part by ADR-5255** (#5255, 2026-11-21): the enemy is no longer asked of
 every draft. It is asked only of a draft holding a card that starts the character with
 one. The two scales, the prices, the degree marks and what finalize collects stand.
+**Superseded in part by #5381** (2026-12): the three Actor's Sheet questions are removed
+(ADR-5381-H), and goals have no domain (owner ruling 45: a goal has a title, a description
+and its own points). The enemy and the Introductions stand.
 
 **Context.** Character generation had no way for a player to give their character an
 antagonist that the world would act on, and no reason to: flaws bought nothing. The

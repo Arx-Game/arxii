@@ -89,6 +89,7 @@ import { LookDialog } from '@/game/persona-menu/LookDialog';
 import type { VisibleWornItem } from '@/inventory/api';
 import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
+import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
 import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
@@ -692,6 +693,8 @@ export function PersonaMenu({
                   requiresTarget: true,
                   techniqueId,
                   targetPersonaId: personaId,
+                  takesPull: takesThreadPull(action),
+                  takesAim: takesAim(action),
                 })
               }
             >

@@ -73,18 +73,6 @@ class OfferModelTests(TestCase):
         with self.assertRaises(ValidationError):
             offer.full_clean()
 
-    def test_actors_sheet_offer_needs_a_prompt(self):
-        """The actor's sheet and Appearance have openers now (#3709)."""
-        offer = DistinctionOffer(
-            distinction=DistinctionFactory(),
-            chapter=OfferChapter.ACTORS_SHEET,
-            arrives_as=OfferArrival.CHOICE,
-        )
-        with self.assertRaises(ValidationError):
-            offer.full_clean()
-        offer.prompt = "protect"
-        offer.full_clean()
-
     def test_enemy_offer_is_opened_by_a_reason_or_a_marking_degree(self):
         from world.character_creation.factories import EnemyReasonFactory
 
@@ -126,42 +114,45 @@ class OfferModelTests(TestCase):
         assert offer.opener_key == f"unlocked:{jailbird.pk}"
         assert offer.chapter_opener_fields == ("unlocked_by",)
 
-    def test_an_identity_offer_takes_no_opener(self):
-        """#5255: the Identity chapter is its own opener; any opener field is refused."""
+    def test_a_personality_offer_takes_no_opener(self):
+        """#5381: the personality chapter is its own opener; any opener field is refused."""
         offer = DistinctionOffer(
             distinction=DistinctionFactory(name="Indolent"),
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
         )
         offer.full_clean()
         assert offer.chapter_opener_fields == ()
         assert offer.opener_key == ""
-        offer.prompt = "never_do"
+        offer.enemy_degree = "destroy"
         with self.assertRaises(ValidationError):
             offer.full_clean()
 
-    def test_an_identity_offer_is_a_choice_and_a_card_has_one(self):
-        """#5255: every Identity line is open to every draft, so a bundled one would hand
-        the card to everyone; and with no opener a second line would be the same line."""
+    def test_a_personality_offer_is_a_choice_and_a_card_has_one(self):
+        """#5381: every personality line is open to every draft, so a bundled one would
+        hand the card to everyone; and with no opener a second line would be the same
+        line."""
         indolent = DistinctionFactory(name="Indolent")
         bundled = DistinctionOffer(
-            distinction=indolent, chapter=OfferChapter.IDENTITY, arrives_as=OfferArrival.BUNDLED
+            distinction=indolent,
+            chapter=OfferChapter.PERSONALITY,
+            arrives_as=OfferArrival.BUNDLED,
         )
         with self.assertRaises(ValidationError) as refused:
             bundled.full_clean()
         assert "arrives_as" in refused.exception.message_dict
 
-        DistinctionOfferFactory(distinction=indolent, chapter=OfferChapter.IDENTITY)
+        DistinctionOfferFactory(distinction=indolent, chapter=OfferChapter.PERSONALITY)
         second = DistinctionOffer(
-            distinction=indolent, chapter=OfferChapter.IDENTITY, arrives_as=OfferArrival.CHOICE
+            distinction=indolent, chapter=OfferChapter.PERSONALITY, arrives_as=OfferArrival.CHOICE
         )
         with self.assertRaises(ValidationError) as refused:
             second.full_clean()
-        assert "already placed on the Identity stage" in str(refused.exception)
+        assert "already in the personality grid" in str(refused.exception)
         with self.assertRaises(IntegrityError), transaction.atomic():
             second.save()
         # The same card is still free to be offered in another chapter.
-        DistinctionOfferFactory(distinction=indolent, chapter=OfferChapter.ACTORS_SHEET)
+        DistinctionOfferFactory(distinction=indolent, chapter=OfferChapter.APPEARANCE)
 
     def test_offer_name_defaults_to_distinction_name(self):
         offer = DistinctionOfferFactory(distinction=DistinctionFactory(name="Impoverished"))
@@ -224,7 +215,7 @@ class GlimpseOfferRuleTests(TestCase):
     def test_a_memory_state_opens_no_line_outside_the_glimpse(self):
         offer = DistinctionOffer(
             distinction=DistinctionFactory(),
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             glimpse_memory=GlimpseMemory.NO_MEMORY,
         )
         assert "not opened by this field" in self.refusal(offer)
@@ -262,14 +253,14 @@ class GlimpseOfferRuleTests(TestCase):
         DistinctionOfferFactory(
             distinction=card, chapter=OfferChapter.GLIMPSE, glimpse_tag=self.wonder
         )
-        elsewhere = DistinctionOffer(distinction=card, chapter=OfferChapter.IDENTITY)
+        elsewhere = DistinctionOffer(distinction=card, chapter=OfferChapter.PERSONALITY)
         assert "The Glimpse gives this card, so no other stage offers it." in self.refusal(
             elsewhere
         )
 
     def test_a_card_another_stage_offers_cannot_be_a_glimpse_card(self):
         card = DistinctionFactory(name="Proud")
-        DistinctionOfferFactory(distinction=card, chapter=OfferChapter.IDENTITY)
+        DistinctionOfferFactory(distinction=card, chapter=OfferChapter.PERSONALITY)
         assert "Another stage offers this card, so the Glimpse cannot give it." in (
             self.refusal(self.line(card, glimpse_tag=self.wonder))
         )

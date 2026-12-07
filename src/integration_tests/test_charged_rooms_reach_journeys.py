@@ -44,7 +44,7 @@ from integration_tests.test_charged_rooms_journeys import (
     resisted,
 )
 from integration_tests.test_losing_control_journeys import _CompelledMira
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
     EncounterType,
@@ -99,6 +99,7 @@ from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.scenes.constants import RoundStatus
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
 
@@ -119,7 +120,9 @@ class ArrivingByWakingOrDreaming(_AbyssalPlace):
         self.sleeping = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
 
     def asleep(self, who) -> None:
+        """Asleep and dreaming: a sleeper needs a condition that opens the dream side (#5381)."""
         apply_condition(target=who, condition=self.sleeping)
+        grant_dreamside_opening(who)
 
     def reflect(self, *, waking, dream, deep) -> None:
         DreamReflection.objects.create(
@@ -187,7 +190,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
     def setUp(self) -> None:
         super().setUp()
         self.seed_social_engagement()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         persuade = next(t for t in templates if t.name == "Persuade")
         self.stat = persuade.check_type.traits.first().trait
         self.scene = self.run_a_scene()

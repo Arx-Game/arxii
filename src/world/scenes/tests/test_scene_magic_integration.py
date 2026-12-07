@@ -15,7 +15,7 @@ from actions.factories import ConsequencePoolFactory
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.models import CharacterSheet
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.types import ExtraTraitTerm, ResolutionContext
 from world.classes.factories import PathFactory
 from world.conditions.factories import (
@@ -70,7 +70,7 @@ class SceneMagicTestMixin:
         # A PC-on-PC accept accrues good-sport credit, which reads this row (#4418).
         seed_social_engagement_kudos_category()
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.flirt_template = next(t for t in templates if t.name == "Flirt")
         cls.intimidate_template = next(t for t in templates if t.name == "Intimidate")
 

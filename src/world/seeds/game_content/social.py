@@ -72,7 +72,7 @@ class SocialContent:
         from world.checks.constants import EffectTarget, EffectType  # noqa: PLC0415
         from world.checks.factories import (  # noqa: PLC0415
             ConsequenceFactory,
-            create_social_action_templates,
+            create_consent_tagged_social_action_templates,
         )
         from world.checks.models import ConsequenceEffect  # noqa: PLC0415
         from world.seeds.game_content.checks import CheckContent  # noqa: PLC0415
@@ -101,7 +101,7 @@ class SocialContent:
         outcomes = check_system["outcomes"]
 
         # --- Action templates (includes check types + trait weights) ---
-        action_templates = create_social_action_templates()
+        action_templates = create_consent_tagged_social_action_templates()
         templates_by_key: dict[str, ActionTemplate] = {t.name.lower(): t for t in action_templates}
 
         # --- Check types (for result access) ---

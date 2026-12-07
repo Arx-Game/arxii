@@ -38,7 +38,7 @@ from world.worship.factories import (
     make_chosen,
 )
 from world.worship.models import DevotionStanding, WorshipRitePerformance
-from world.worship.rite_services import perform_worship_rite, rite_ap_cost
+from world.worship.rite_services import award_for, perform_worship_rite, rite_ap_cost
 
 
 class RiteTestBase(TestCase):
@@ -232,6 +232,14 @@ class PerformRiteTests(RiteTestBase):
             ActionPointPool.objects.filter(pk=self.pool.pk).values_list("current", flat=True).get()
         )
         self.assertEqual(stored, 10)
+
+    def test_a_tier_above_critical_success_needs_no_award_and_reads_the_one_below(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        lifted = CheckOutcomeFactory(name="Spectacular Success", success_level=3)
+
+        # The table still counts as complete, and a plain Success performs as before.
+        self.assertEqual(self._perform().favor_granted, 2)
+        self.assertEqual(award_for(self.rite, lifted), self.award)
 
     def test_rite_must_channel_its_own_beings_resonance(self) -> None:
         from django.core.exceptions import ValidationError

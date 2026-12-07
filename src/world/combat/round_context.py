@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 
     from world.magic.models import FuryTier, Resonance, Technique
     from world.magic.types.pull import CastPullDeclaration
+    from world.quirks.types import CheckContext
 
 # Encounter statuses that represent an ongoing (non-completed) combat.
 _ACTIVE_ENCOUNTER_STATUSES: frozenset[str] = frozenset(
@@ -179,6 +180,35 @@ def _resist_paid_pull(participant: CombatParticipant, kwargs: dict[str, Any]) ->
         resist_declared_pull(paid_pull, participant.character_sheet)
 
 
+def _named_fury(kwargs: dict[str, Any]) -> tuple[FuryTier | None, Resonance | None]:
+    """The fury tier and resonance a declaration names by id, each None when it names none."""
+    fury_commitment = None
+    fury_commitment_id = kwargs.get("fury_commitment_id")
+    if fury_commitment_id is not None:
+        from world.magic.models import FuryTier  # noqa: PLC0415
+
+        fury_commitment = FuryTier.objects.filter(pk=fury_commitment_id).first()
+
+    fury_resonance = None
+    fury_resonance_id = kwargs.get("fury_resonance_id")
+    if fury_resonance_id is not None:
+        from world.magic.models import Resonance  # noqa: PLC0415
+
+        fury_resonance = Resonance.objects.filter(pk=fury_resonance_id).first()
+    return fury_commitment, fury_resonance
+
+
+def _declared_effort(kwargs: dict[str, Any], existing: CombatRoundAction | None) -> str:
+    """The effort level named, else the existing row's, else Medium."""
+    from world.fatigue.constants import EffortLevel  # noqa: PLC0415
+
+    return (
+        kwargs.get(_EFFORT_LEVEL_KEY)
+        or (existing.effort_level if existing else None)
+        or EffortLevel.MEDIUM
+    )
+
+
 def _named_cast_resonance(resonance_id: Any) -> Resonance | None:
     """The Resonance a cast names by id, None when it names none (#5231).
 
@@ -193,6 +223,69 @@ def _named_cast_resonance(resonance_id: Any) -> Resonance | None:
         return Resonance.objects.get(pk=int(resonance_id))
     except (TypeError, ValueError, Resonance.DoesNotExist) as exc:
         raise ActionDispatchError(ActionDispatchError.RESONANCE_NOT_FOUND) from exc
+
+
+def _named_check_context(
+    participant: CombatParticipant, kwargs: dict[str, Any]
+) -> CheckContext | None:
+    """The check context a focused declaration names (#5381), or None when it names none.
+
+    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or struggle the action's
+    roll is about, and ``spend_reverie`` asks to spend a reverie on it: the three fields
+    every roll path names the same way. Nothing is drawn or taken here; the roll does that.
+
+    Raises:
+        ActionDispatchError: ``CHECK_CONTEXT_REFUSED`` with the refusal's own line when an
+            entry is not this character's own, or is not active.
+    """
+    from actions.kwarg_parsing import truthy_kwarg  # noqa: PLC0415
+    from world.quirks.check_context import (  # noqa: PLC0415
+        SPEND_REVERIE_FIELD,
+        TAG_GOAL_FIELD,
+        TAG_QUIRK_FIELD,
+        check_context_from_ids,
+    )
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    try:
+        return check_context_from_ids(
+            participant.character_sheet,
+            goal_id=kwargs.get(TAG_GOAL_FIELD),
+            quirk_id=kwargs.get(TAG_QUIRK_FIELD),
+            spend_reverie=truthy_kwarg(kwargs.get(SPEND_REVERIE_FIELD)),
+        )
+    except QuirkError as exc:
+        raise ActionDispatchError(
+            ActionDispatchError.CHECK_CONTEXT_REFUSED, user_message=exc.user_message
+        ) from exc
+
+
+def _carried_check_context(existing: CombatRoundAction | None) -> CheckContext | None:
+    """The check context the round's row already carries, for a passive call to keep (#5381).
+
+    The focused action and each passive arrive as separate calls that each rewrite the row,
+    and a rewrite drops the row's context (``upsert_round_action``). A passive call names
+    none of its own, so it reads the focused action's here and stores it again.
+    """
+    if existing is None:
+        return None
+    from world.quirks.check_context import read_stored_check_context  # noqa: PLC0415
+
+    return read_stored_check_context(combat_round_action=existing)
+
+
+def _keep_check_context(action: CombatRoundAction, check_context: CheckContext | None) -> None:
+    """Store ``check_context`` with the declared action until its roll (#5381).
+
+    Only a declared focused technique carries one: a row with no focused technique rolls
+    nothing the context could ride. The rewrite that produced ``action`` already dropped
+    whatever the row carried, so no context means nothing to do.
+    """
+    if check_context is None or action.focused_action_id is None:
+        return
+    from world.quirks.check_context import store_check_context  # noqa: PLC0415
+
+    store_check_context(check_context, combat_round_action=action)
 
 
 class CombatRoundContext(RoundContext):
@@ -578,21 +671,8 @@ class CombatRoundContext(RoundContext):
         from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
             DeclarationRefusedError,
         )
-        from world.fatigue.constants import EffortLevel  # noqa: PLC0415
 
-        fury_commitment = None
-        fury_commitment_id = kwargs.get("fury_commitment_id")
-        if fury_commitment_id is not None:
-            from world.magic.models import FuryTier  # noqa: PLC0415
-
-            fury_commitment = FuryTier.objects.filter(pk=fury_commitment_id).first()
-
-        fury_resonance = None
-        fury_resonance_id = kwargs.get("fury_resonance_id")
-        if fury_resonance_id is not None:
-            from world.magic.models import Resonance  # noqa: PLC0415
-
-            fury_resonance = Resonance.objects.filter(pk=fury_resonance_id).first()
+        fury_commitment, fury_resonance = _named_fury(kwargs)
 
         # The resonance the cast is to be worked in (#5231): the web body key and telnet's
         # variant= both arrive as preferred_resonance_id. declare_action refuses one the
@@ -604,7 +684,11 @@ class CombatRoundContext(RoundContext):
         self._refuse_unreachable_fury(participant, fury_commitment, fury_resonance)
 
         slot = player_action.ref.action_slot or CombatActionSlot.FOCUSED
+        # #5381: what the player says the focused action's roll is about. Read and checked
+        # before the pull is committed, so a refused entry charges nothing.
+        check_context = None
         if slot == CombatActionSlot.FOCUSED:
+            check_context = _named_check_context(participant, kwargs)
             self._validate_and_commit_focused_pull(participant, technique, cast_resonance, kwargs)
 
         # The frontend dispatches the focused action and each passive as SEPARATE
@@ -628,6 +712,9 @@ class CombatRoundContext(RoundContext):
             cast_positions,
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
         volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
+        # #5381: a passive call names no check context; it keeps the focused action's.
+        if slot != CombatActionSlot.FOCUSED:
+            check_context = _carried_check_context(existing)
 
         # The focused cast and each passive arrive as separate calls; a passive call names
         # no resonance and must not wipe the one the focused cast chose. The Gift's thread may
@@ -643,11 +730,7 @@ class CombatRoundContext(RoundContext):
                 else None
             )
 
-        effort = (
-            kwargs.get(_EFFORT_LEVEL_KEY)
-            or (existing.effort_level if existing else None)
-            or EffortLevel.MEDIUM
-        )
+        effort = _declared_effort(kwargs, existing)
 
         confirm_soulfray_risk: bool = bool(kwargs.get("confirm_soulfray_risk", False))
 
@@ -678,6 +761,7 @@ class CombatRoundContext(RoundContext):
         # #3771: a pull the cast's own door paid before this declaration is tested now that
         # the declaration is accepted. A client cannot send the instance the check asks for.
         _resist_paid_pull(participant, kwargs)
+        _keep_check_context(action, check_context)
 
         # AoE / FILTERED_GROUP: persist the full target set as join rows so the
         # resolver can iterate them without a round-trip to the declaration kwargs.

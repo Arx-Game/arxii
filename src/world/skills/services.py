@@ -645,17 +645,21 @@ def train_skill(
     )
 
 
-def _record_training_transaction(
+def _record_training_transaction(  # noqa: PLR0913 - one audit row's fields
     sheet: CharacterSheet,
     trait: Trait,
     amount: int,
     description: str,
     plateau_message: str | None,
+    *,
+    source: str = DevelopmentSource.TRAINING,
 ) -> None:
     """Write the ``DevelopmentTransaction`` audit row for a training award.
 
     Stamped with the current game week: the weekly rust pass reads it to exempt a
-    trait trained that week (#5010).
+    trait trained that week (#5010). ``source`` is ``TRAINING`` for training; a
+    specialization developed from another source (``develop_specialization``) names
+    its own, and is not exempted from rust by this row.
     """
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
 
@@ -664,7 +668,7 @@ def _record_training_transaction(
     DevelopmentTransaction.objects.create(
         character_sheet=sheet,
         trait=trait,
-        source=DevelopmentSource.TRAINING,
+        source=source,
         amount=amount,
         reason=ProgressionReason.SYSTEM_AWARD,
         description=description,
@@ -860,6 +864,54 @@ def _apply_development_to_specialization(
     return message
 
 
+def develop_specialization(
+    sheet: CharacterSheet,
+    specialization: Specialization,
+    dev_points: int,
+    *,
+    description: str,
+    source: str = DevelopmentSource.TRAINING,
+) -> str | None:
+    """Develop a specialization and record the audit transaction: the public door (#5381).
+
+    The one writer for development on a specialization: weekly training comes through
+    here, and so does a card's development for a successful check
+    (``world.quirks.rewards``). A specialization the character has no value in yet starts
+    at the base level, as weekly training has always started one. The points level it
+    with no XP boundary and stop at the band's skill cap
+    (``_apply_development_to_specialization``). One ``DevelopmentTransaction`` records
+    the points against the PARENT skill, because the ledger's trait column holds traits
+    and a specialization is not one; ``description`` should name the specialization.
+
+    Args:
+        sheet: The character developing the specialization.
+        specialization: The specialization to develop.
+        dev_points: Development points to apply.
+        description: The audit row's line.
+        source: The ``DevelopmentSource`` of the points. Only ``TRAINING`` exempts the
+            parent skill from that week's rust.
+
+    Returns:
+        A message naming the cap when points dissipated there, else ``None``.
+    """
+    with transaction.atomic():
+        spec_value, _created = CharacterSpecializationValue.objects.get_or_create(
+            character=sheet,
+            specialization=specialization,
+            defaults={"value": DP_BASE_LEVEL, "development_points": 0},
+        )
+        cap_message = _apply_development_to_specialization(spec_value, dev_points)
+        _record_training_transaction(
+            sheet,
+            specialization.parent_skill,
+            dev_points,
+            description,
+            cap_message,
+            source=source,
+        )
+    return cap_message
+
+
 def _allocation_skill(allocation: TrainingAllocation) -> Skill | Specialization:
     """The allocation's skill, or its specialization when it trains one."""
     return allocation.skill or allocation.specialization  # type: ignore[return-value]
@@ -995,18 +1047,8 @@ def process_weekly_training() -> None:
         if allocation.skill:
             train_skill(character, allocation.skill, dev_points, description=description)
         elif allocation.specialization:
-            spec_value, _created = CharacterSpecializationValue.objects.get_or_create(
-                character=character,
-                specialization=allocation.specialization,
-                defaults={"value": 10, "development_points": 0},
-            )
-            cap_message = _apply_development_to_specialization(spec_value, dev_points)
-            _record_training_transaction(
-                character,
-                allocation.specialization.parent_skill,
-                dev_points,
-                description,
-                cap_message,
+            develop_specialization(
+                character, allocation.specialization, dev_points, description=description
             )
         else:
             continue  # pragma: no cover — XOR constraint prevents this

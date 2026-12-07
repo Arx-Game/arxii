@@ -48,6 +48,8 @@ import type {
   TargetOption,
 } from './types';
 import type { PositionAdjacencyItem, PositionNode } from '@/combat/types';
+import { CheckContext } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT } from '@/quirks/checkContext';
 import { hopDistance, isPositionReachable, isTargetReachable } from '@/combat/reach';
 
 // ---------------------------------------------------------------------------
@@ -1052,6 +1054,18 @@ export function ActionDeclarationCard({
             <p className="text-xs text-muted-foreground">(no sheet context)</p>
           )}
         </Section>
+      )}
+
+      {/* The Context of the focused action's roll (#5381): a goal, a like or a struggle and a
+          reverie, beside the pull. Only the focused slot's declaration takes one. */}
+      {!leadingPicked && hasTechnique && actionContext.slot === 'focused' && (
+        <CheckContext
+          characterId={characterId}
+          value={actionContext.checkContext ?? NO_CHECK_CONTEXT}
+          onChange={(checkContext) => onContextChange({ ...actionContext, checkContext })}
+          disabled={readOnly}
+          defaultOpen
+        />
       )}
     </div>
   );

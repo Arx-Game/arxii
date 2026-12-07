@@ -155,6 +155,20 @@ class PerformRiteTests(DriftRiteTestBase):
         self.assertIsNone(Reflection.objects.get(pk=reflection.pk).rite)
         self.assertEqual(_balance(self.sheet, self.dread), 30)
 
+    def test_a_tier_above_critical_success_needs_no_share_and_reads_the_one_below(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        self.reflect_disown_dread()
+        self.set_shares(**{"Critical Success": "0.50"})
+        self.outcomes["Spectacular Success"] = ensure_canonical_check_outcome("Spectacular Success")
+
+        # The rite is still ready: the new tier is not one a share must be written for.
+        result = self.perform("Spectacular Success")
+
+        # The cap of 12 at Critical Success's half share: 6 Dread at 0.5 is 3 Dawnlight.
+        self.assertEqual(
+            result.lines, ("You disown your Drift Dread: 6 Drift Dread became 3 Drift Dawnlight.",)
+        )
+
     def test_a_roll_with_no_outcome_spends_nothing_and_leaves_the_reflection_waiting(self) -> None:
         reflection = self.reflect_disown_dread()
         roll = MagicMock(return_value=MagicMock(outcome=None))

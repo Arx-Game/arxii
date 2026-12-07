@@ -3,7 +3,7 @@
  * in place of the retired Distinctions stage.
  *
  * A chapter (the tradition step, the Glimpse, Lineage, Appearance, the
- * Actor's Sheet) asks `useDraftOffers(draft.id, chapter)` for its own
+ * personality grid) asks `useDraftOffers(draft.id, chapter)` for its own
  * visible/closed distinctions and hands them here. Selection reads
  * `useDraftDistinctions` (an offer is picked when a draft entry's
  * `offer_ids` includes it) and writes through `useSyncDistinctions`
@@ -118,10 +118,10 @@ interface ChapterOffersProps {
    */
   layout?: 'list' | 'grid';
   /**
-   * A grid in the reading column (#5255, the Identity stage's Personality): two cards
-   * across and one on a phone (`.stances.grid.pair`, the Glimpse's rule), where the
-   * default three across is too narrow for a description. A folded pair shows four
-   * cards at rest, two full rows, where the other layouts show three.
+   * A grid in the reading column (#5255): two cards across and one on a phone
+   * (`.stances.grid.pair`, the Glimpse's rule), where the default three across is too
+   * narrow for a description. A folded pair shows four cards at rest, two full rows,
+   * where the other layouts show three.
    */
   pair?: boolean;
   /**
@@ -147,9 +147,16 @@ interface ChapterOffersProps {
    * `interceptPick` runs before a card click changes a pick; returning true means the
    * caller handled it (the cover-story flow: the next click after a secret mark sets
    * the cover instead of swapping). `coverOfferId` draws that card dashed.
+   *
+   * The personality grid (#5381) adds two. `pricing="toned"` prints a grid card's price
+   * as a bare number coloured by what the card is: green for an advantage (it costs its
+   * points), red for a disadvantage (it gives them back) and `0` in the soft ink for a
+   * neutral card. `groupHeading` draws a group's heading in place of "Group (count)",
+   * so a caller can print its own words for a group's key and wrap them in `HelpWord`.
    */
   groupBy?: (offer: VisibleOffer) => string;
-  pricing?: 'words' | 'signed';
+  groupHeading?: (group: string, count: number) => ReactNode;
+  pricing?: 'words' | 'signed' | 'toned';
   terms?: OfferTerm[];
   interceptPick?: (offer: VisibleOffer, selected: boolean) => boolean;
   coverOfferId?: number | null;
@@ -197,6 +204,33 @@ function SignedPrice({ cost, rank }: { cost: number; rank: number }) {
   ) : (
     <span className="cost">{`\u2212${total}`}</span>
   );
+}
+
+/** A toned price (#5381): the number a personality card wears in its corner. The colour
+ * says which way the points go, and the card's group heading says it in words: green
+ * for an advantage, which costs its points, red for a disadvantage, which gives them
+ * back, and the soft ink for a neutral card's 0. */
+function TonedPrice({ cost, rank }: { cost: number; rank: number }) {
+  const total = cost * Math.max(rank, 1);
+  if (total === 0) return <span className="neutral">0</span>;
+  return <span className={total > 0 ? 'advantage' : 'disadvantage'}>{Math.abs(total)}</span>;
+}
+
+/** A grid card's price in its corner, or the list layouts' price line in words. */
+function CardPrice({
+  offer,
+  rank,
+  pricing,
+  words,
+}: {
+  offer: VisibleOffer;
+  rank: number;
+  pricing: 'words' | 'signed' | 'toned';
+  words: PriceWords;
+}) {
+  if (pricing === 'signed') return <SignedPrice cost={offer.cost_per_rank} rank={rank} />;
+  if (pricing === 'toned') return <TonedPrice cost={offer.cost_per_rank} rank={rank} />;
+  return <PriceLine offer={offer} rank={rank} words={words} />;
 }
 
 /** What stands before a term on the mechanics line: the signed magnitude (with a percent
@@ -618,6 +652,7 @@ export function ChapterOffers({
   maxPicks = null,
   pointsPicks = false,
   groupBy,
+  groupHeading,
   pricing = 'words',
   terms,
   interceptPick,
@@ -845,11 +880,7 @@ export function ChapterOffers({
         </span>
         <span className="price" id={`${about}-price`}>
           {offer.held && <span className="locked">{wordHeld ?? 'held'}</span>}
-          {pricing === 'signed' ? (
-            <SignedPrice cost={offer.cost_per_rank} rank={rank} />
-          ) : (
-            <PriceLine offer={offer} rank={rank} words={priceWords} />
-          )}
+          <CardPrice offer={offer} rank={rank} pricing={pricing} words={priceWords} />
         </span>
         {pips && (
           <RankPips offer={offer} rank={rank} reach={reach} saving={saving} onRank={setRank} />
@@ -917,7 +948,11 @@ export function ChapterOffers({
       )}
       {groups.map(([group, members]) => (
         <div key={group || '\u0000'} className="offer-group">
-          {group && <div className="group-h">{`${group} (${members.length})`}</div>}
+          {group && (
+            <div className="group-h">
+              {groupHeading ? groupHeading(group, members.length) : `${group} (${members.length})`}
+            </div>
+          )}
           <ul
             className={cn(
               'stances',
@@ -958,7 +993,7 @@ export function ChapterOffers({
       {folded.length > 0 && (
         <details className="more">
           <summary>{seeMore}</summary>
-          {/* A folded grid keeps its cards (#5255, the Identity stage's Personality). */}
+          {/* A folded grid keeps its cards (#5255). */}
           <ul className={cn('stances', layout === 'grid' && 'grid', pair && 'pair')}>
             {folded.map(renderOffer)}
           </ul>

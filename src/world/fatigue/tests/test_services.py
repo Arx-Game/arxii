@@ -12,7 +12,6 @@ from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.factories import StrainConfigFactory
 from world.fatigue.constants import (
     MIN_FATIGUE_COST,
-    REST_AP_COST,
     ActionCategory,
     EffortLevel,
     FatigueZone,
@@ -29,9 +28,9 @@ from world.fatigue.services import (
     get_fatigue_zone,
     get_full_status,
     get_or_create_fatigue_pool,
-    reset_fatigue,
     rest,
     should_check_collapse,
+    wipe_fatigue,
 )
 from world.fatigue.tests import setup_stat as _setup_stat
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
@@ -54,7 +53,7 @@ class GetOrCreateFatiguePoolTests(TestCase):
         assert pool.physical_current == 0
         assert pool.social_current == 0
         assert pool.mental_current == 0
-        assert pool.well_rested is False
+        assert pool.last_sleep_wipe_ic_date is None
 
     def test_returns_existing_pool(self):
         """Should return existing pool without creating a new one."""
@@ -105,20 +104,23 @@ class GetFatigueCapacityTests(TestCase):
         expected = 5 * 10 + 3 * 3
         assert capacity == expected
 
-    def test_well_rested_multiplier(self):
-        """Well-rested characters get 1.5x capacity."""
+    def test_resting_leaves_capacity_as_it_is(self):
+        """Rest "no longer gives a larger capacity the next day" (#5381 ruling 60)."""
         char = self.sheet.character
         _setup_stat(char, "stamina", 30, TraitCategory.PHYSICAL)
         _setup_stat(char, "willpower", 20, TraitCategory.META)
+        ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
 
-        pool = get_or_create_fatigue_pool(self.sheet)
-        pool.well_rested = True
-        pool.save()
+        assert rest(self.sheet).success is True
 
         capacity = get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL)
-        base = 3 * 10 + 2 * 3
-        expected = int(base * 1.5)
-        assert capacity == expected
+        assert capacity == 3 * 10 + 2 * 3
+
+    def test_reading_capacity_makes_no_fatigue_row(self):
+        """Capacity comes from stats and the settings row alone, so a read creates nothing."""
+        get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL)
+
+        assert not FatiguePool.objects.filter(character_sheet=self.sheet).exists()
 
     def test_zero_stats_gives_zero_capacity(self):
         """Characters with no stats have 0 capacity."""
@@ -143,33 +145,31 @@ class FatigueCapacityConfigTests(TestCase):
         _setup_stat(char, "willpower", 20, TraitCategory.META)
 
     def test_shipped_row_matches_the_old_constants(self):
-        """The singleton's defaults are the old 10 and 3 per stat point and 1.5x well rested."""
+        """The singleton's defaults are the old 10 and 3 per stat point; the regain is 30
+        percent of capacity and a Rest costs 25 action points (#5381 rulings 56 and 60)."""
         config = FatigueConfig.get_singleton()
         assert (config.stat_multiplier, config.willpower_multiplier) == (10, 3)
-        assert config.well_rested_percent == 150
+        assert (config.regain_percent, config.rest_ap_cost) == (30, 25)
 
     def test_row_multipliers_tune_capacity(self):
-        """Staff retune the stat terms and the well-rested percent in the one row."""
+        """Staff retune the stat terms in the one row."""
         config = FatigueConfig.get_singleton()
         config.stat_multiplier = 20
         config.willpower_multiplier = 5
-        config.well_rested_percent = 200
         config.save()
-        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL, well_rested=False) == 70
-        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL, well_rested=True) == 140
+        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL) == 70
 
     def test_level_bonus_row_adds_to_capacity(self):
         """The level's FATIGUE_LEVEL_BONUS baseline adds to the stat terms, like health."""
         ModifierLevelBaseline.objects.create(
             lane=ModifierLane.FATIGUE_LEVEL_BONUS, level=1, baseline=7
         )
-        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL, well_rested=False) == 43
-        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL, well_rested=True) == 64
+        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL) == 43
 
     def test_seeded_lanes_leave_capacity_unchanged(self):
         """The fatigue lane is not seeded: capacity is what it was before a level term."""
         seed_pool_and_cap_lanes()
-        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL, well_rested=False) == 36
+        assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL) == 36
 
 
 class GetFatigueZoneTests(TestCase):
@@ -435,8 +435,8 @@ class ShouldCheckCollapseTests(TestCase):
         assert result is True
 
 
-class ResetFatigueTests(TestCase):
-    """Tests for reset_fatigue."""
+class WipeFatigueTests(TestCase):
+    """Tests for wipe_fatigue, what Sleep and Rest do (#5381; was the dawn reset)."""
 
     def setUp(self):
         FatiguePool.flush_instance_cache()
@@ -445,26 +445,32 @@ class ResetFatigueTests(TestCase):
     def setUpTestData(cls):
         cls.sheet = CharacterSheetFactory()
 
-    def test_resets_all_pools_to_zero(self):
-        """All three fatigue pools should be set to 0."""
+    def test_wipes_all_pools_to_zero(self):
+        """All three fatigue pools should be set to 0, and what each got back returned."""
         pool = get_or_create_fatigue_pool(self.sheet)
         pool.physical_current = 20
         pool.social_current = 15
         pool.mental_current = 10
-        pool.well_rested = True
-        pool.rested_today = True
-        pool.dawn_deferred = True
         pool.save()
 
-        reset_fatigue(self.sheet)
+        wiped = wipe_fatigue(self.sheet)
 
         pool.refresh_from_db()
         assert pool.physical_current == 0
         assert pool.social_current == 0
         assert pool.mental_current == 0
-        assert pool.well_rested is False
-        assert pool.rested_today is False
-        assert pool.dawn_deferred is False
+        assert wiped == {"physical": 20, "social": 15, "mental": 10}
+
+    def test_a_wipe_leaves_the_sleep_date_alone(self):
+        """Only the Sleep wipe stores the date; a Rest does not use up the day's Sleep."""
+        pool = get_or_create_fatigue_pool(self.sheet)
+        pool.physical_current = 20
+        pool.save()
+
+        wipe_fatigue(self.sheet)
+
+        pool.refresh_from_db()
+        assert pool.last_sleep_wipe_ic_date is None
 
 
 class RestTests(TestCase):
@@ -478,20 +484,25 @@ class RestTests(TestCase):
     def setUpTestData(cls):
         cls.sheet = CharacterSheetFactory()
 
-    def test_rest_sets_flags(self):
-        """Resting sets well_rested and rested_today."""
+    def test_rest_wipes_fatigue(self):
+        """Rest "wipes all fatigue" (#5381 ruling 60)."""
         ActionPointPool.objects.create(
             character=self.sheet,
             current=200,
             maximum=200,
         )
+        pool = get_or_create_fatigue_pool(self.sheet)
+        pool.physical_current = 20
+        pool.social_current = 15
+        pool.mental_current = 10
+        pool.save()
 
         result = rest(self.sheet)
 
         assert result.success is True
-        pool = get_or_create_fatigue_pool(self.sheet)
-        assert pool.well_rested is True
-        assert pool.rested_today is True
+        assert result.message == "You rest and feel refreshed."
+        pool.refresh_from_db()
+        assert (pool.physical_current, pool.social_current, pool.mental_current) == (0, 0, 0)
 
     def test_rest_spends_ap(self):
         """Resting costs the configured AP amount."""
@@ -504,35 +515,52 @@ class RestTests(TestCase):
         rest(self.sheet)
 
         ap_pool.refresh_from_db()
-        assert ap_pool.current == 200 - REST_AP_COST
+        assert ap_pool.current == 200 - 25
 
-    def test_rest_fails_if_already_rested(self):
-        """Cannot rest twice in one day."""
+    def test_rest_cost_is_the_settings_row(self):
+        """Staff retune what a Rest costs in the one row."""
+        FatigueConfig.flush_instance_cache()
+        self.addCleanup(FatigueConfig.flush_instance_cache)
+        FatigueConfig.objects.create(pk=1, rest_ap_cost=40)
+        ap_pool = ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
+
+        rest(self.sheet)
+
+        ap_pool.refresh_from_db()
+        assert ap_pool.current == 160
+
+    def test_rest_has_no_daily_limit(self):
+        """Rest "has no daily limit" (#5381 ruling 60): twice is two wipes and 50 points."""
+        ap_pool = ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
+        pool = get_or_create_fatigue_pool(self.sheet)
+
+        for _ in range(2):
+            pool.physical_current = 20
+            pool.save()
+            result = rest(self.sheet)
+            assert result.success is True
+            pool.refresh_from_db()
+            assert pool.physical_current == 0
+
+        ap_pool.refresh_from_db()
+        assert ap_pool.current == 150
+
+    def test_rest_fails_if_insufficient_ap(self):
+        """Cannot rest without enough AP, and nothing is wiped."""
         ActionPointPool.objects.create(
             character=self.sheet,
-            current=200,
+            current=24,
             maximum=200,
         )
-
         pool = get_or_create_fatigue_pool(self.sheet)
-        pool.rested_today = True
+        pool.physical_current = 20
         pool.save()
 
         result = rest(self.sheet)
         assert result.success is False
-        assert "already rested" in result.message.lower()
-
-    def test_rest_fails_if_insufficient_ap(self):
-        """Cannot rest without enough AP."""
-        ActionPointPool.objects.create(
-            character=self.sheet,
-            current=REST_AP_COST - 1,
-            maximum=200,
-        )
-
-        result = rest(self.sheet)
-        assert result.success is False
-        assert "action points" in result.message.lower()
+        assert result.message == "Not enough action points. Resting costs 25 AP."
+        pool.refresh_from_db()
+        assert pool.physical_current == 20
 
 
 class GetFatiguePercentageTests(TestCase):
@@ -800,8 +828,7 @@ class GetFullStatusPoolParamTests(TestCase):
     def test_none_pool_returns_empty_defaults_without_creating(self) -> None:
         status = get_full_status(self.sheet, pool=None)
         self.assertFalse(FatiguePool.objects.filter(character_sheet=self.sheet).exists())
-        self.assertFalse(status["well_rested"])
-        self.assertFalse(status["rested_today"])
+        self.assertEqual(set(status), {category.value for category in ActionCategory})
         for category in ActionCategory:
             self.assertEqual(status[category.value]["current"], 0)
             self.assertGreater(status[category.value]["capacity"], 0)
@@ -809,8 +836,6 @@ class GetFullStatusPoolParamTests(TestCase):
     def test_preloaded_pool_is_used(self) -> None:
         pool = get_or_create_fatigue_pool(self.sheet)
         pool.physical_current = 5
-        pool.well_rested = True
         pool.save()
         status = get_full_status(self.sheet, pool=pool)
         self.assertEqual(status["physical"]["current"], 5)
-        self.assertTrue(status["well_rested"])

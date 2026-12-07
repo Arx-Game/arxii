@@ -428,6 +428,113 @@ describe('PrivacyPage', () => {
   });
 
   // -------------------------------------------------------------------------
+  // #5412 - a group's own default, the inherited wording, the blacklist in every mode
+  // -------------------------------------------------------------------------
+
+  /** A parent group, closed by default, with a child group that is open by default. */
+  const antagonismTree = [
+    {
+      ...mockCategories[1],
+      id: 40,
+      key: 'antagonism',
+      name: 'All Antagonism',
+      parent: null,
+      default_mode: 'friends_whitelist',
+    },
+    {
+      ...mockCategories[1],
+      id: 41,
+      key: 'intimidate',
+      name: 'Intimidate',
+      parent: 40,
+      default_mode: 'everyone',
+    },
+  ];
+
+  function renderTreeWithRules(
+    rules: Array<{ id: number; category: number; mode: string }>,
+    tree: typeof antagonismTree = antagonismTree
+  ) {
+    setupDefaultMocks();
+    vi.mocked(queries.useConsentCategories).mockReturnValue({
+      data: { count: tree.length, results: tree },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useConsentCategories>);
+    vi.mocked(queries.useCategoryRules).mockReturnValue({
+      data: { count: rules.length, results: rules.map((r) => ({ preference: 5, ...r })) },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useCategoryRules>);
+    renderWithProviders(<PrivacyPage />);
+    fireEvent.change(screen.getByLabelText('Character'), { target: { value: '1' } });
+  }
+
+  function rowOf(name: string): HTMLElement {
+    const row = screen.getByText(name).closest('[data-testid="category-row"]');
+    if (!row) throw new Error(`${name} row not rendered`);
+    return row as HTMLElement;
+  }
+
+  it('a group with no rule on its chain reads as its own default (#5412)', async () => {
+    renderTreeWithRules([]);
+    await waitFor(() => screen.getByText('Intimidate'));
+    const row = rowOf('Intimidate');
+    const labels = Array.from(row.querySelectorAll('option')).map((o) => o.textContent);
+    expect(labels[0]).toBe('Default (Everyone)');
+    expect(row.textContent).not.toMatch(/Inheriting/);
+    expect(row.textContent).not.toMatch(/All Antagonism/);
+  });
+
+  it('a group still reads as inheriting when a rule on its parent applies (#5412)', async () => {
+    renderTreeWithRules([{ id: 7, category: 40, mode: 'allowlist' }]);
+    await waitFor(() => screen.getByText('Intimidate'));
+    const row = rowOf('Intimidate');
+    const labels = Array.from(row.querySelectorAll('option')).map((o) => o.textContent);
+    expect(labels[0]).toBe('Inherit from parent (Allowlist only)');
+    expect(row.textContent).toContain('Inheriting Allowlist only from “All Antagonism”.');
+  });
+
+  it('shows each group of the seeded tree the default it is seeded with (#5412)', async () => {
+    // The shape the seed makes: All Antagonism closed to strangers, Hostile open apart from
+    // the blacklist, Theft closed again, each with a default of its own.
+    const seededTree = [
+      { ...antagonismTree[0] },
+      {
+        ...antagonismTree[1],
+        id: 42,
+        key: 'hostile',
+        name: 'Hostile',
+        default_mode: 'all_but_blacklist',
+      },
+      {
+        ...antagonismTree[1],
+        id: 43,
+        key: 'theft',
+        name: 'Theft',
+        default_mode: 'friends_whitelist',
+      },
+    ];
+    renderTreeWithRules([], seededTree);
+    await waitFor(() => screen.getByText('Hostile'));
+    const firstOption = (name: string) => rowOf(name).querySelector('option')?.textContent;
+
+    expect(firstOption('All Antagonism')).toBe('Default (Friends + whitelist)');
+    expect(firstOption('Hostile')).toBe('Default (Everyone except blacklist)');
+    expect(firstOption('Theft')).toBe('Default (Friends + whitelist)');
+    expect(screen.queryByText(/Inheriting/)).not.toBeInTheDocument();
+  });
+
+  it.each([['everyone'], ['friends_whitelist'], ['rivals'], ['allowlist'], ['all_but_blacklist']])(
+    'shows the blacklist manager under the %s mode (#5412)',
+    async (mode) => {
+      renderTreeWithRules([{ id: 8, category: 41, mode }]);
+      await waitFor(() => screen.getByText('Intimidate'));
+      expect(
+        within(rowOf('Intimidate')).getByPlaceholderText('Search character to bar...')
+      ).toBeInTheDocument();
+    }
+  );
+
+  // -------------------------------------------------------------------------
   // Add whitelist entry calls useAddWhitelist
   // -------------------------------------------------------------------------
 
@@ -455,8 +562,9 @@ describe('PrivacyPage', () => {
 
     await waitFor(() => romanticRow().getByPlaceholderText('Search character to add...'));
 
-    // Click "Zara" in the dropdown
-    const zaraButton = await romanticRow().findByRole('button', { name: 'Zara' });
+    // Click "Zara" in the allowlist's dropdown. The blacklist manager shows under every mode
+    // (#5412) and offers the same mocked search result after it, so take the first.
+    const [zaraButton] = await romanticRow().findAllByRole('button', { name: 'Zara' });
     await userEvent.click(zaraButton);
 
     expect(addMutate).toHaveBeenCalledWith(

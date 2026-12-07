@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
+import { emitActionResult } from '@/hooks/actionResultBus';
 import { StatusPanel } from './StatusPanel';
 import type { CharacterVitalsData } from '@/vitals/vitalsQueries';
 
@@ -48,9 +49,8 @@ const VITALS: CharacterVitalsData = {
     physical: { current: 2, capacity: 10, percentage: 20, zone: 'strained' },
     social: { current: 0, capacity: 8, percentage: 0, zone: 'fresh' },
     mental: { current: 0, capacity: 8, percentage: 0, zone: 'tired' },
-    well_rested: false,
-    rested_today: false,
   },
+  rest_ap_cost: 25,
   held_breath: [],
 };
 
@@ -223,6 +223,67 @@ describe('StatusPanel', () => {
       expect(executeActionMock).toHaveBeenCalledWith('Aria', 'withdraw_coins', { amount: 120 });
       // Implementation clears the text on dispatch (not on the result).
       expect(input).toHaveValue('');
+    });
+  });
+
+  // #5381: Rest, Sleep and Wake under the fatigue line
+  describe('rest, sleep and wake (#5381)', () => {
+    it("prints the server's cost on Rest, never a number of the page's", () => {
+      setQueries({ vitals: { ...VITALS, rest_ap_cost: 40 } });
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+      expect(screen.getByRole('button', { name: 'Rest 40 AP' })).toBeInTheDocument();
+    });
+
+    it("dispatches each of the three for this tab's character", async () => {
+      const user = userEvent.setup();
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      await user.click(screen.getByRole('button', { name: 'Rest 25 AP' }));
+      await user.click(screen.getByRole('button', { name: 'Sleep' }));
+      await user.click(screen.getByRole('button', { name: 'Wake' }));
+
+      expect(executeActionMock.mock.calls).toEqual([
+        ['Aria', 'rest', {}],
+        ['Aria', 'sleep', {}],
+        ['Aria', 'wake', {}],
+      ]);
+    });
+
+    it("shows the server's line for the outcome, and its refusal as an alert", async () => {
+      const user = userEvent.setup();
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      await user.click(screen.getByRole('button', { name: 'Rest 25 AP' }));
+      act(() =>
+        emitActionResult({ success: false, message: 'You can only rest at home.', data: null })
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent('You can only rest at home.');
+
+      await user.click(screen.getByRole('button', { name: 'Sleep' }));
+      // A new press clears the last line until its own answer arrives.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      act(() =>
+        emitActionResult({ success: true, message: 'You drift into sleep...', data: null })
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('You drift into sleep...');
+    });
+
+    it("takes no line from another action's result", () => {
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      act(() => emitActionResult({ success: true, message: 'You withdraw 3 silver.', data: null }));
+
+      expect(screen.queryByText('You withdraw 3 silver.')).not.toBeInTheDocument();
+    });
+
+    it('offers none of the three without a character to act as', () => {
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} />);
+      expect(screen.queryByRole('button', { name: /Rest/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Sleep' })).not.toBeInTheDocument();
     });
   });
 

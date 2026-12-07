@@ -17,4 +17,15 @@ describe('Regression for #5363. the floating actions button on a phone', () => {
       /@media \(min-width: 960px\)\s*\{\s*\.play-action-fab\s*\{\s*bottom:\s*1\.5rem;/
     );
   });
+
+  it("leaves the composer Context's chevron and last row clear of the button (#5381)", () => {
+    // The Context's header and body carry the classes the layout stylesheet pads on a phone.
+    const context = read('../../quirks/components/CheckContext.tsx');
+    expect(context).toContain("'check-context-toggle'");
+    expect(context).toContain('check-context-body');
+    const css = read('../../index.css');
+    expect(css).toMatch(
+      /@media \(max-width: 959px\)\s*\{\s*body:has\(\.play-action-fab\) \.play-composer-safe \.check-context-toggle,\s*body:has\(\.play-action-fab\) \.play-composer-safe \.check-context-body\s*\{\s*padding-right:\s*5rem;/
+    );
+  });
 });

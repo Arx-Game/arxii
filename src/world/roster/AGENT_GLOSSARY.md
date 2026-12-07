@@ -396,8 +396,7 @@ and priced, never that the player already holds it.
 **Opener** (#3675, #3709):
 The thing an offer line hangs off, which both gates it and groups it on the leaf: a
 chosen Glimpse tag (`glimpse_tag`), a picked Upbringing answer (`origin_choice`), a
-living tradition's schooling stance (`schooling_line`), the question it answers on the
-Actor's Sheet (`prompt`, `ActorSheetPrompt`), the enemy's picked reason (`enemy_reason`)
+living tradition's schooling stance (`schooling_line`), the enemy's picked reason (`enemy_reason`)
 or marking degree (`enemy_degree`, ruined or destroy) on the enemy chapter, or the
 section it sits in on Appearance (`appearance_section`). Every chapter's offers have
 one; `DistinctionOffer.chapter_opener_fields` names the kinds a chapter accepts (the enemy
@@ -458,7 +457,8 @@ grant path.
 **Chapter** (#3675):
 `DistinctionOffer.chapter` (`OfferChapter`): which CG section shows the offer -
 the Gift tradition step, the Glimpse, a Lineage answer, Appearance, or the
-Actor's Sheet. Not a CG stage: several offer chapters can live inside one CG
+personality grid on Final Touches (`personality`, #5381: a chapter that is its own
+opener). Not a CG stage: several offer chapters can live inside one CG
 stage (Gift holds both the tradition step and the Glimpse), and a stage may
 hold no offers at all.
 

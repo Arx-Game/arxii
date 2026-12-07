@@ -87,7 +87,7 @@ the woven thread.
   Blood and oath 6, Teaching 4; Kin warm), the five asymmetric
   counterpart pairs, the four tier rungs at 25/100/500/2000, the growth config and the
   starter reaction emoji (`world/seeds/relationship_scale.py`).
-- **Consumers wired:** consent's RIVALS mode and the scene picker sweep, journals'
+- **Consumers wired:** consent's RIVALS mode (the scene picker sweep was removed in #5412), journals'
   `can_retort` / `annotate_can_retort`, the combat bond bonus and the surge engine's
   grief/peril/hated-foe legs, magic thread anchors (`Thread.target_relationship`) with the
   tier-gated weave and the depth/gauge-keyed pull terms, social difficulty's affection bands,

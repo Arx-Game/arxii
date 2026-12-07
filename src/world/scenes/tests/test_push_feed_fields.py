@@ -71,6 +71,7 @@ FEED_FIELDS = (
     "check_lines",
     "act_marks",
     "pending_picks",
+    "pending_actions",
 )
 
 

@@ -74,8 +74,8 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
 
 | Domain | Status | Summary |
 |--------|--------|---------|
-| [Character Creation & Identity](character-creation.md) | skeleton | 11-stage CG flow, backstory, appearance, species, paths. CG-world content now seedable (#1333); admin Game Setup hub for clone hosts. |
-| [Character Progression & XP](character-progression.md) | in-progress | XP, skills, path steps, Audere Majora, power tiers, the Durance |
+| [Character Creation & Identity](character-creation.md) | skeleton | 11-stage CG flow, backstory, appearance, species, paths. CG-world content now seedable (#1333); admin Game Setup hub for clone hosts. **#5381:** Final Touches offers the personality cards in one grid and a player writes likes, struggles and goals; the three open questions are gone. |
+| [Character Progression & XP](character-progression.md) | in-progress | XP, skills, path steps, Audere Majora, power tiers, the Durance. **#5381:** goals without domains, likes and struggles, tagged checks, reveries, the crashout, and fatigue that comes back by a regain, Sleep and Rest. |
 | [Magic System](magic.md) | in-progress | Affinities, resonances, gifts, techniques, threads, spells |
 | [Capabilities & Challenges](capabilities-and-challenges.md) | in-progress | Properties, capabilities, applications, action generation, challenges, situations |
 | [Combat](combat.md) | in-progress | Party combat (Phases 1–9 + clash + web UI, now including the GM lifecycle panel [#3067: create/spawn NPC/manual round control/ready-toggle] + escalation/passives/aftermath complete; NPC-tier gap tracked), battle scenes, duels — champion-duel/battle staging still telnet-first |

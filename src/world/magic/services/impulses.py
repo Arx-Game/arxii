@@ -339,10 +339,11 @@ def _set_compulsion(
             template,
             severity=severity,
             source_description=f"{_COMPULSION_PREFIX}: {strongest.resonance.name}",
+            apply_build_rate=False,
         )
         return result.success, False
     if existing.severity < severity:
-        advance_condition_severity(existing, severity - existing.severity)
+        advance_condition_severity(existing, severity - existing.severity, apply_build_rate=False)
         return True, False
     return False, False
 

@@ -84,6 +84,47 @@ def _thread_relationship_target(thread: Thread) -> CharacterSheet | None:
     return thread.target_relationship.target
 
 
+#: The two kinds of thread anchored on a relationship: the tie itself and a capstone of it.
+RELATIONSHIP_THREAD_KINDS: frozenset[str] = frozenset(
+    {TargetKind.RELATIONSHIP_TRACK, TargetKind.RELATIONSHIP_CAPSTONE}
+)
+
+
+def is_relationship_thread(thread: Thread) -> bool:
+    """Whether ``thread`` is anchored on a relationship, the tie itself or a capstone of it."""
+    return thread.target_kind in RELATIONSHIP_THREAD_KINDS
+
+
+def holds_relationship_thread_toward(
+    owner_sheet: CharacterSheet, other_sheet: CharacterSheet
+) -> bool:
+    """Whether ``owner_sheet`` holds a live thread anchored on their own relationship toward
+    ``other_sheet`` (#5381): the tie itself or a capstone of it, not retired. One query.
+
+    The thread is one the owner wove; a thread ``other_sheet`` wove toward the owner does
+    not count. Read by ``world.checks.social_target.social_defense_tiers`` for the card
+    Trusting, whose social checks are easier for someone its holder has such a thread with.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    return (
+        Thread.objects.filter(owner=owner_sheet, retired_at__isnull=True)
+        .filter(
+            Q(
+                target_kind=TargetKind.RELATIONSHIP_TRACK,
+                target_relationship__target=other_sheet,
+            )
+            | Q(
+                target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+                target_capstone__relationship__target=other_sheet,
+            )
+        )
+        .exists()
+    )
+
+
 def relationship_bond_modulation(
     thread: Thread,
     target: ObjectDB,

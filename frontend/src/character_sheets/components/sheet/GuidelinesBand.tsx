@@ -1,23 +1,21 @@
 /**
- * Goals and guidelines (#3898) — the actor's-sheet answers, gated.
+ * The guidelines (#3898): the enemy's public line and the Introductions.
  *
- * These are the likes/dislikes/fears block every OC reference sheet carries, and Dan
- * ruled them private: a stranger should learn what a character would never do by
- * playing with them, or hear a version of it as rumor, not read it off a page. The
- * server already enforces that — `goals` arrives empty for anyone but the owner and
- * staff (#4106) — so this component renders whatever it is handed and never
- * re-implements the gate client-side.
+ * The server decides who reads them, so this component renders whatever it is handed and
+ * never re-implements the gate client-side. The band once opened with the goals and with
+ * three answers (what the character would never do, protects, fears): #5381 removed the
+ * answers and gave the goals, with the likes and struggles, sections of their own on the
+ * sheet (`@/quirks/components/sheet`), so the band is titled for what is left in it.
  *
- * Six prompts in a three-column grid keeps the band short even when every one is
- * answered, which is why they moved out of the front page's middle column.
+ * The prompts sit in a three-column grid, which keeps the band short even when every
+ * one is answered.
  */
 
-import type { CharacterSheetActorSheet, CharacterSheetGoal } from '@/character_sheets/api';
+import type { CharacterSheetActorSheet } from '@/character_sheets/api';
 import { Band } from './primitives';
 
 interface GuidelinesBandProps {
   block: CharacterSheetActorSheet;
-  goals: CharacterSheetGoal[];
 }
 
 /** One answer. Absent when unanswered — an empty prompt tells a reader nothing. */
@@ -31,33 +29,10 @@ function Prompt({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-/** A horizon's goals, numbered as the player numbered them. */
-function GoalsPrompt({ question, goals }: { question: string; goals: CharacterSheetGoal[] }) {
-  if (goals.length === 0) return null;
+export function GuidelinesBand({ block }: GuidelinesBandProps) {
   return (
-    <div className="refsheet-prompt">
-      <span className="refsheet-prompt-q">{question}</span>
-      <ol className="refsheet-prompt-a m-0 list-decimal pl-5">
-        {goals.map((goal) => (
-          <li key={`${goal.horizon}-${goal.ordinal}`}>{goal.notes || goal.domain}</li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-export function GuidelinesBand({ block, goals }: GuidelinesBandProps) {
-  const shortTerm = goals.filter((goal) => goal.horizon === 'short_term');
-  const longTerm = goals.filter((goal) => goal.horizon === 'long_term');
-
-  return (
-    <Band title="Goals and guidelines">
+    <Band title="Guidelines">
       <div className="refsheet-columns-3">
-        <Prompt question="They would never" answer={block.never_do} />
-        <Prompt question="Protects at all costs" answer={block.protect} />
-        <Prompt question="Deathly afraid of" answer={block.fear} />
-        <GoalsPrompt question="Wants, soon" goals={shortTerm} />
-        <GoalsPrompt question="Wants, someday" goals={longTerm} />
         <Prompt question="Against them" answer={block.enemy_public_line} />
       </div>
       {block.introductions.length > 0 && (

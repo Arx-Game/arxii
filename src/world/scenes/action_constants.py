@@ -2,6 +2,9 @@
 
 from django.db import models
 
+#: The longest aim a player may write on an action ("into leaving with her", #5381).
+ACTION_AIM_MAX_LENGTH = 120
+
 
 class ActionRequestStatus(models.TextChoices):
     """Status of a scene action request."""

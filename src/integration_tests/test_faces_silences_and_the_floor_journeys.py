@@ -135,7 +135,9 @@ class WearingAnotherFace(JourneyCase):
         self.assertIn("Guise bio for The Grey Lady:", told)
         self.assertIn("Concept: A widow of means", told)
         self.assertIn("Quote: Grief is a long road", told)
-        self.assertIn("Fear: (unset)", told)
+        # The three Actor's Sheet answers (never do, protect, fear) left with #5381.
+        self.assertIn("Background: (unset)", told)
+        self.assertNotIn("Fear:", told)
 
         told = self.telnet(self.ysmay, "persona profile Ysmay concept=Not a cover")
         self.assertIn(
@@ -554,7 +556,7 @@ class PressingSomeoneInAScene(JourneyCase):
         told = self.telnet(self.ysmay, "intimidate Hobb")
         (request,) = self.pending_for(self.hobb)
         self.assertIn(
-            f"You move to intimidate Hobb. Awaiting their response (request #{request.pk}).", told
+            f"You try to intimidate Hobb. Awaiting their response (request #{request.pk}).", told
         )
         self.assertEqual(request.initiator_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(request.action_key, "intimidate")

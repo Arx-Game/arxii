@@ -212,6 +212,32 @@ class RelationshipDepthTaskTests(TestCase):
         self.assertNotIn("batch_relationship_weekly_reset", source)
 
 
+class TaggedDevelopmentTaskTests(TestCase):
+    """The weekly processor for a card's development from tagged checks (#5381)."""
+
+    def test_calls_through_to_the_quirks_weekly_task(self) -> None:
+        from unittest.mock import patch
+
+        from world.game_clock.tasks import _run_tagged_development
+
+        with patch("world.quirks.rewards.weekly_tagged_development_task") as processed:
+            _run_tagged_development()
+
+        processed.assert_called_once()
+
+    def test_registered_in_the_weekly_rollover_after_the_nominations(self) -> None:
+        """It counts the week's nominations, so it runs after they are settled."""
+        import inspect
+
+        from world.game_clock.tasks import weekly_rollover_task
+
+        source = inspect.getsource(weekly_rollover_task)
+        self.assertIn("_run_tagged_development", source)
+        self.assertLess(
+            source.index("_run_nomination_processing"), source.index("_run_tagged_development")
+        )
+
+
 class BatchFormExpirationTests(TestCase):
     def test_deletes_expired_real_time_changes(self) -> None:
         from world.forms.factories import TemporaryFormChangeFactory

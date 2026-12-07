@@ -46,6 +46,9 @@ class ActionDispatchError(Exception):
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
     CLASH_EFFORT_OUT_OF_RANGE = "clash_effort_out_of_range"
+    # A goal, like or struggle named on a declaration is not the roller's own, or is not
+    # active (#5381). Always raised with the refusal's own line from ``world.quirks``.
+    CHECK_CONTEXT_REFUSED = "check_context_refused"
 
     _SAFE_MESSAGES = {
         TECHNIQUE_NOT_COMBAT_READY: "That technique cannot be used in combat.",

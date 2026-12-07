@@ -45,6 +45,7 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.companions.models import CompanionAbility
+from world.conditions.constants import BREAK_FREE_WORDS
 from world.conditions.models import (
     Compulsion,
     ConditionCapabilityEffect,
@@ -78,6 +79,7 @@ from world.covenants.models import (
     VowSituationalPerkSituation,
     WeaknessPoolEntry,
 )
+from world.distinctions.models import Distinction, DistinctionCrashoutCondition
 from world.forms.models import AlternateSelf
 from world.items.models import ItemTemplateProperty, ItemWornCondition
 from world.magic.audere import AudereThreshold
@@ -111,6 +113,11 @@ from world.magic.models.techniques import (
     TechniqueRemovedCondition,
 )
 from world.magic.specialization.models import TechniqueVariantAppliedCondition
+from world.mechanics.constants import (
+    CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+    CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+    CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+)
 from world.mechanics.models import (
     Application,
     ChallengeApproach,
@@ -125,6 +132,7 @@ from world.mechanics.models import (
 )
 from world.military.models import MilitaryUnit
 from world.pacts.models import PactOffer, PactPeriodDetails
+from world.quirks.models import QuirkConfig
 from world.room_features.models import DefenseProgressionDetails, RoomWardDetails
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.models import Persona
@@ -230,6 +238,36 @@ def _applies_or_intoxicates(row: Any) -> bool:
 
 def _backlash_falls_on_the_target_condition(row: Any) -> bool:
     return row.backlash_target_condition_id is None and row.backlash_severity_on_failure > 0
+
+
+def _crashout_where(row: Any) -> str:
+    """When a card's crashout row lands its condition on the card's holder (#5381)."""
+    about = "a failed roll about a goal" if row.needs_goal_tag else "any crashout"
+    return f"on the holder, on {about}"
+
+
+#: What a holder's percent on a condition percent target does to the condition, by the
+#: target's category (#5381). Read off ``world.conditions.services``: the build rate is
+#: applied in ``_built_severity``, the penalty percent in ``_check_modifier_for_target``,
+#: and nothing calls ``get_condition_control_percent_modifier`` yet.
+_CONDITION_PERCENT_DOES = {
+    CONDITION_INTENSITY_PERCENT_CATEGORY_NAME: (
+        "build rate: scales every gain of it on a character with a modifier on this "
+        "target; at -100 percent or lower none lands"
+    ),
+    CONDITION_PENALTY_PERCENT_CATEGORY_NAME: (
+        "penalty percent: scales each check penalty it gives a bearer with a modifier on "
+        "this target"
+    ),
+    CONDITION_CONTROL_PERCENT_CATEGORY_NAME: (
+        "control percent: totalled for a character with a modifier on this target; no "
+        "rule uses the total yet"
+    ),
+}
+
+
+def _condition_percent_does(row: Any) -> str:
+    return _CONDITION_PERCENT_DOES.get(row.category.name, row.category.name)
 
 
 def _pairing_label(pairing: Any) -> str:
@@ -540,6 +578,22 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         related=("species", "gift"),
     ),
     SetterSource(
+        "distinction",
+        Distinction,
+        "granted_condition",
+        _fixed("on its holder, once, when the distinction is gained"),
+        label=_named(),
+    ),
+    SetterSource(
+        "distinction crashout",
+        DistinctionCrashoutCondition,
+        "condition",
+        _crashout_where,
+        owner="distinction",
+        label=_named("distinction"),
+        related=("distinction",),
+    ),
+    SetterSource(
         "alternate self",
         AlternateSelf,
         "emergence_condition",
@@ -637,6 +691,13 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         "berserk_condition",
         _fixed("on the caster, as Berserk"),
         label=_fixed("Fury config"),
+    ),
+    SetterSource(
+        _CONFIG,
+        QuirkConfig,
+        "dismay_condition",
+        _fixed("on the roller, on any crashout"),
+        label=_fixed("Quirk config"),
     ),
     SetterSource(
         _CONFIG,
@@ -764,6 +825,15 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         Reads.CONDITION,
         _fixed("treats a character who has it"),
         label=_named(),
+    ),
+    ReaderSource(
+        "modifier target",
+        ModifierTarget,
+        "target_condition",
+        Reads.CONDITION,
+        _condition_percent_does,
+        label=_named(),
+        related=("category",),
     ),
     ReaderSource(
         "achievement stat",
@@ -904,7 +974,11 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(ConditionResonanceEffect, "stage", _OWN_EFFECT),
     ExcludedField(ConditionDamageInteraction, "condition", _OWN_EFFECT),
     ExcludedField(Compulsion, "condition", _OWN_EFFECT),
-    ExcludedField(ConditionStruggleBand, "condition", "the condition's own struggle outcome rows"),
+    ExcludedField(
+        ConditionStruggleBand,
+        "condition",
+        f"the condition's own {BREAK_FREE_WORDS} outcome rows",
+    ),
     ExcludedField(ControlLossTrigger, "vulnerability", _OWN_EFFECT),
     ExcludedField(ControlLossTrigger, "stage", _OWN_EFFECT),
     ExcludedField(SoulfrayConfig, "anima_zero_stage", "caps Soulfray's advance, no presence"),

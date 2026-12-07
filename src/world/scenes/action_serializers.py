@@ -31,6 +31,7 @@ from world.magic.services.technique_personalization import hold_display_name
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.roster.services.npc_lending import current_player_ids
 from world.scenes.action_constants import (
+    ACTION_AIM_MAX_LENGTH,
     ActionDelivery,
     ActionRequestStatus,
     BoonKind,
@@ -275,6 +276,11 @@ class TechniqueCastCreateSerializer(serializers.Serializer):
     # view passes this explicitly into request_technique_cast's soulfray_consented
     # kwarg so it no longer derives from confirm_soulfray_risk on the web path.
     soulfray_consented = serializers.BooleanField(required=False, default=False)
+    # #5381: what the caster says this cast is about, and a reverie to spend on it: the
+    # same three fields as every roll path.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    spend_reverie = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict) -> dict:
         """Cap fury by provocation; validate pull (#854)."""
@@ -624,9 +630,43 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
     resist_check_name = serializers.SerializerMethodField()
     ritual_partner_effect = serializers.SerializerMethodField()
     check_card = serializers.SerializerMethodField()
+    attempt_line = serializers.SerializerMethodField()
 
     def _resist_subject(self, obj: SceneActionRequest) -> tuple[SceneActionRequest, None]:
         return obj, None
+
+    def get_attempt_line(self, obj: SceneActionRequest) -> str:
+        """The sentence saying what the initiator is trying, with their aim (#5381).
+
+        "Sharlotte is trying to seduce Ser Aldric into leaving with her." The consent
+        prompt shows it where the target decides the difficulty or refuses. The same
+        builder writes the line a reader of the interaction sees; a request is sent only
+        to its initiator and its target, so both are named by the request's own personas.
+        Blank for a request with no action template or no target (a cast, an area action).
+        The target's pronouns are the ones the reader may read: the initiator's player reads
+        them as the initiator, anyone else this serializer is shown to as the target.
+        """
+        from world.scenes.pending_actions import attempt_line  # noqa: PLC0415
+
+        if obj.action_template_id is None or obj.target_persona_id is None:
+            return ""
+        request = self.context.get("request")
+        user = request.user if request is not None else None
+        viewer_sheet = None
+        if user is not None and user.is_authenticated:
+            reader = (
+                obj.initiator_persona
+                if _initiator_player_id(self.context, obj) == user.pk
+                else obj.target_persona
+            )
+            viewer_sheet = reader.character_sheet
+        return attempt_line(
+            obj,
+            actor_name=obj.initiator_persona.name,
+            target_name=obj.target_persona.name,
+            viewer_sheet=viewer_sheet,
+            is_staff=bool(user is not None and user.is_staff),
+        )
 
     @extend_schema_field(CheckCardSerializer(allow_null=True))
     def get_check_card(self, obj: SceneActionRequest) -> dict[str, Any] | None:
@@ -743,10 +783,14 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "resist_check_name",
             "ritual_partner_effect",
             "check_card",
+            "aim",
+            "attempt_line",
             "created_at",
             "resolved_at",
         ]
         read_only_fields = [
+            "aim",
+            "attempt_line",
             "id",
             "status",
             "combat_risk_level",
@@ -873,6 +917,33 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
     invoke_line = serializers.CharField(
         max_length=FAVOR_INVOCATION_LINE_MAX_LENGTH, required=False, allow_blank=True, default=""
     )
+    # #5381: what the initiator says this action's roll is about, and a reverie to spend
+    # on it. The same three fields on every roll path; the view checks the entries are the
+    # initiator's own and active, and nothing is taken until the roll happens.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    spend_reverie = serializers.BooleanField(required=False, default=False)
+    # #5381: what the initiator says the action is for, the tail of "<Actor> is trying to
+    # <act> ...". Optional, one line. Only an action on someone takes one.
+    aim = serializers.CharField(
+        max_length=ACTION_AIM_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    # #5381: the ``client_request_id`` of the pose, say, whisper or table talk this action
+    # was sent with. The view finds the initiator's own submission under it and stores
+    # that interaction on the request; its readers then read that the action is being
+    # tried. Omitted for an action sent with nothing.
+    interaction_request_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+    def validate_aim(self, value: str) -> str:
+        """One line of at most ``ACTION_AIM_MAX_LENGTH`` characters, stripped."""
+        from django.core.exceptions import ValidationError as DjangoValidationError  # noqa: PLC0415
+
+        from world.scenes.pending_actions import clean_aim  # noqa: PLC0415
+
+        try:
+            return clean_aim(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate(self, attrs: dict) -> dict:
         """Normalize target fields into ``target_ids``; cap fury.

@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from world.gm.models import GMPromptNarration
     from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
     from world.magic.models.dramatic_moment import DramaticMomentTag
+    from world.quirks.models import TaggedCheck
     from world.scenes.legend_murmur_handler import PersonaLegendMurmurHandler
     from world.scenes.persona_handlers import ScenePersonaHandler
     from world.scenes.place_models import InteractionReceiver
@@ -1388,6 +1389,18 @@ class Interaction(SharedMemoryModel):
         return list(
             self.marked_acts.select_related("marked_grant__resonance", "marked_grant__nullified_by")
         )
+
+    @PrunedCachedProperty
+    def cached_tagged_checks(self) -> list[TaggedCheck]:
+        """The tagged checks recorded on this row (#5381), each with its goal and quirk.
+
+        What its writer said the row, or a roll on it, is about, and whether a reverie was
+        spent. Fed by the interaction feed's ``Prefetch`` (``to_attr``
+        "cached_tagged_checks"), and a live query on first read otherwise. A tagged check's
+        save and delete clear it. Never serialized as it stands: who may read which part is
+        decided by ``world.quirks.readers.check_context_payload``.
+        """
+        return list(self.tagged_checks.select_related("goal", "quirk").order_by("pk"))
 
     @property
     def cached_resonance_reach(self) -> PoseResonanceReach | None:

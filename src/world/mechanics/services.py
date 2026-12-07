@@ -47,6 +47,8 @@ from world.mechanics.constants import (
     EQUIPMENT_RELEVANT_CATEGORIES,
     FAVOR_CATEGORY_NAMES,
     FEATURE_SOURCE_LABEL,
+    GEAR_PERCENT_CATEGORY_NAME,
+    GEAR_PERCENT_TARGET_NAMES,
     MANEUVER_EFFECT_CATEGORY_NAME,
     POWER_CATEGORY_NAME,
     POWER_MULTIPLIER_TARGET_NAME,
@@ -466,6 +468,37 @@ def _crafted_modifier_total(character: object, modifier_target: ModifierTarget) 
         return 0
 
 
+def gear_percent_bonus(
+    character: CharacterSheet, modifier_target: ModifierTarget, gear_total: int
+) -> int:
+    """What a card's gear percent adds to ``gear_total`` on allure or majesty (#5381).
+
+    ``gear_total`` is what the character's worn crafted pieces give ``modifier_target``
+    together. A target named for one of ``GEAR_PERCENT_TARGET_NAMES`` (without regard to
+    case: staff capitalise authored names) grows by the character's ``gear_percent`` lever
+    for that quality, on the summed total and rounded down: 5 from gear at +50 is 7, so
+    this returns 2. Cleans Up Well is +50. Returns 0, with no query, for any other target,
+    for a total of 0 or less (a card makes gear give more; it never deepens a penalty) and
+    for the lever targets themselves. With no lever authored it returns 0 too.
+
+    Every reader of the crafted term adds this once: ``get_modifier_total``, the sheet's
+    Bonuses band (``world.mechanics.bonuses``) and a roll's contributions
+    (``world.checks.services.modifier_target_contributions``).
+    """
+    if gear_total <= 0:
+        return 0
+    quality = modifier_target.name.lower()
+    if (
+        quality not in GEAR_PERCENT_TARGET_NAMES
+        or modifier_target.category.name == GEAR_PERCENT_CATEGORY_NAME
+    ):
+        return 0
+    from world.mechanics.levers import lever_total, scale_by_percent  # noqa: PLC0415
+
+    percent = lever_total(character, GEAR_PERCENT_CATEGORY_NAME, quality)
+    return scale_by_percent(gear_total, percent, floor=0) - gear_total
+
+
 def get_modifier_total(
     character,
     modifier_target: ModifierTarget,
@@ -508,6 +541,8 @@ def get_modifier_total(
         character, modifier_target, level_override=level_override
     )
     crafted_total = _crafted_modifier_total(character, modifier_target)
+    # #5381: a card's percent on what gear gives allure or majesty; this term only.
+    crafted_total += gear_percent_bonus(character, modifier_target, crafted_total)
     fashion_total = 0
     if perceiving_society is not None:
         fashion_total = fashion_outfit_bonus(character, modifier_target, perceiving_society)

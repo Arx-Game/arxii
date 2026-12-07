@@ -519,6 +519,10 @@ class PendingActionResolution:
     # The modifier breakdown the caller gathered for the main check, carried like
     # extra_traits so a paused GATED pipeline's resume rolls with the same one.
     breakdown: ModifierBreakdown | None = None
+    # Tiers the main check's result is lifted after it lands (#5381: 1 when the roller
+    # spent a reverie), carried like extra_modifiers so a paused GATED pipeline's resume
+    # lifts the same roll. 0 lifts nothing.
+    outcome_lift: int = 0
     # Once-only condition instances whose terms are folded into ``extra_modifiers`` but
     # whose roll has not happened yet (#4584). Set by the scene sites when the resolution
     # paused before its main check; the resume spends them right after that check rolls.
@@ -532,7 +536,6 @@ class TargetFilters:
     in_same_scene: bool = False
     exclude_self: bool = False
     must_be_conscious: bool = False
-    excluded_persona_ids: frozenset[int] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)

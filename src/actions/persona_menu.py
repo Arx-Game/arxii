@@ -16,10 +16,16 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from actions.constants import PersonaMenuGroupKey
+from actions.constants import ActionCategory, PersonaMenuGroupKey
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.registry import get_action
-from actions.types import PersonaMenu, PersonaMenuCondition, PersonaMenuGroup, PersonaMenuItem
+from actions.types import (
+    PersonaMenu,
+    PersonaMenuCondition,
+    PersonaMenuGroup,
+    PersonaMenuItem,
+    PlayerAction,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -80,13 +86,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         # #4030 fix wave (demo-order controller ruling): Identify sits with Challenge
         # in the conflict group, right after it -- Look | Challenge, Identify | scene
         # items | Mute, Block. Its own availability/reason is unchanged.
-        _registry_item(
-            actor,
-            "challenge",
-            "Challenge to a duel",
-            PersonaMenuGroupKey.CONFLICT,
-            {"target": persona.pk},
-        ),
+        *_challenge_items(actor, persona),
         _registry_item(
             actor,
             "identify",
@@ -138,7 +138,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                     available=True,
                 )
             )
-        scene_actions = _targeted_scene_actions(actor)
+        scene_actions = _targeted_scene_actions(actor, viewer_persona, persona)
     items += _social_items(viewer_persona)
     groups = [
         PersonaMenuGroup(key=PersonaMenuGroupKey.PERCEPTION),
@@ -159,6 +159,28 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         scene_actions=scene_actions,
         anima_ritual_available=anima_ritual_available,
     )
+
+
+def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """The Challenge row, absent when the target's master switch or a block closes it (#5412).
+
+    Every other reason a challenge cannot be sent (another room, yourself) keeps its row
+    with its reason. The two closed causes get no row at all, so the sender cannot tell
+    them apart from the menu any more than from the refusal sentence.
+    """
+    from actions.definitions.duels import challenge_is_closed  # noqa: PLC0415
+
+    if challenge_is_closed(actor, persona.character_sheet.character):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "challenge",
+            "Challenge to a duel",
+            PersonaMenuGroupKey.CONFLICT,
+            {"target": persona.pk},
+        )
+    ]
 
 
 def _registry_item(
@@ -288,15 +310,45 @@ def _viewer_can_gm(actor: ObjectDB, scene: Scene) -> bool:
     return bool(account.is_staff or scene.is_gm(account) or scene.is_owner(account))
 
 
-def _targeted_scene_actions(actor: ObjectDB) -> list:
+def _targeted_scene_actions(
+    actor: ObjectDB, viewer_persona: Persona | None, persona: Persona
+) -> list:
     """The viewer's own targeted actions (the list the scene menu has always shown).
 
-    The menu draws no check card, so none is built.
+    The menu draws no check card, so none is built. A social template action that the
+    target's consent settings close to the viewer is dropped without a word, and so are the
+    four Boon asks, which the menu cannot send (#5412). The settings are read once per consent
+    group. A viewer with no face in play can send no social action, so none is listed.
     """
     from actions.player_interface import get_player_actions  # noqa: PLC0415
+    from world.scenes.action_services import social_actions_closed_to_sender  # noqa: PLC0415
+    from world.scenes.boon_services import BOON_ACTION_KEYS  # noqa: PLC0415
 
-    actions = get_player_actions(actor, with_cards=False)
-    return [a for a in actions if a.target_spec is not None]
+    actions = [a for a in get_player_actions(actor, with_cards=False) if a.target_spec is not None]
+    social = [a for a in actions if _is_social_template_action(a)]
+    if not social:
+        return actions
+    closed: set[int] = set()
+    if viewer_persona is not None:
+        closed = social_actions_closed_to_sender(
+            initiator_persona=viewer_persona,
+            target_persona=persona,
+            action_templates=[t for t in (a.action_template for a in social) if t is not None],
+        )
+    dropped = {
+        id(a)
+        for a in social
+        if viewer_persona is None
+        or a.ref.registry_key in BOON_ACTION_KEYS
+        or (a.action_template is not None and a.action_template.pk in closed)
+    }
+    return [a for a in actions if id(a) not in dropped]
+
+
+def _is_social_template_action(action: PlayerAction) -> bool:
+    """True for an action driven by a social ActionTemplate (Flirt, Intimidate, a Boon ask)."""
+    template = action.action_template
+    return template is not None and template.category == ActionCategory.SOCIAL
 
 
 def _viewer_persona(actor: ObjectDB) -> Persona | None:

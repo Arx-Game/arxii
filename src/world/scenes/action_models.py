@@ -12,6 +12,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.fatigue.constants import EffortLevel
 from world.magic.models.commitments import CommittingDeclaration
 from world.scenes.action_constants import (
+    ACTION_AIM_MAX_LENGTH,
     ActionDelivery,
     ActionRequestStatus,
     CastPullTier,
@@ -87,6 +88,31 @@ class SceneActionRequest(CommittingDeclaration, DefenderConsentFields, SharedMem
     pose_text = models.TextField(
         blank=True,
         help_text="Freeform telling/pose echoed with the outcome (area/social actions).",
+    )
+    aim = models.CharField(
+        max_length=ACTION_AIM_MAX_LENGTH,
+        blank=True,
+        default="",
+        help_text=(
+            "What the initiator says the action is for, as the tail of the sentence "
+            "'<Actor> is trying to <act> ...' ('into leaving with her', 'to open the "
+            "gate'). Optional. Shown to the target on the consent prompt and to whoever "
+            "can see the interaction the action came with (#5381)."
+        ),
+    )
+    source_interaction = models.ForeignKey(
+        _INTERACTION_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_constraint=False,
+        related_name="attached_action_requests",
+        help_text=(
+            "The pose, say, whisper or table talk this action was sent with (#5381). "
+            "While the target has not answered, its readers, and nobody else, read that "
+            "the initiator is trying the action. Null for an action made with no "
+            "interaction, and in an ephemeral scene, which stores none."
+        ),
     )
     delivery = models.CharField(
         max_length=20,

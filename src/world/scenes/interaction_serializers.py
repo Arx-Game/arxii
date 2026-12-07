@@ -18,6 +18,7 @@ from world.magic.services.pose_marks import (
     act_marks_payload,
     pending_picks_payload,
 )
+from world.quirks.constants import EntryKind
 from world.scenes.constants import InteractionMode, PoseKind, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.line_rendering import render_line
@@ -35,6 +36,7 @@ from world.scenes.thread_services import thread_anchor_ids, thread_roots
 from world.scenes.types import (
     ActMarkPayload,
     NarratedEventPayload,
+    PendingActionPayload,
     PendingPickPayload,
     PersonaPayload,
     ReactionAggregation,
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from evennia_extensions.models import PlayerData
+    from world.scenes.action_models import SceneActionRequest
     from world.species.models import Language
 
 _MAX_POSE_LENGTH = 10_000
@@ -162,6 +165,32 @@ class InteractionReceiverSerializer(serializers.ModelSerializer):
         fields = ["id", "persona_name", "persona_id"]
 
 
+#: The shape of ``InteractionListSerializer.check_context`` (#5381), written out here so the
+#: scenes serializers hold no import of the quirks package (FK direction: quirks depends on
+#: scenes). It mirrors ``world.quirks.types.CheckContextPayload``.
+CHECK_CONTEXT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "nullable": True,
+    "properties": {
+        "tagged_check_id": {"type": "integer", "nullable": True},
+        "tags": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "entry_kind": {"type": "string", "enum": EntryKind.values},
+                    "id": {"type": "integer"},
+                    "name": {"type": "string"},
+                },
+                "required": ["entry_kind", "id", "name"],
+            },
+        },
+        "reverie_spent": {"type": "boolean"},
+    },
+    "required": ["tagged_check_id", "tags", "reverie_spent"],
+}
+
+
 class InteractionListSerializer(serializers.ModelSerializer):
     persona = serializers.SerializerMethodField()
     is_favorited = serializers.SerializerMethodField()
@@ -182,6 +211,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
     endorsable_resonances = serializers.SerializerMethodField()
     act_marks = serializers.SerializerMethodField()
     pending_picks = serializers.SerializerMethodField()
+    pending_actions = serializers.SerializerMethodField()
+    check_context = serializers.SerializerMethodField()
     reached_resonance = serializers.SerializerMethodField()
     pose_endorsers = serializers.SerializerMethodField()
     my_pose_endorsement = serializers.SerializerMethodField()
@@ -239,6 +270,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "endorsable_resonances",
             "act_marks",
             "pending_picks",
+            "pending_actions",
+            "check_context",
             "reached_resonance",
             "pose_endorsers",
             "my_pose_endorsement",
@@ -1048,6 +1081,61 @@ class InteractionListSerializer(serializers.ModelSerializer):
         GM and staff (#5327), from the one builder the live frame shares."""
         return pending_picks_payload(obj, self._pose_viewer())
 
+    def _pending_requests_by_interaction(self) -> "dict[int, list[SceneActionRequest]]":
+        """The pending action requests the rows of this page show, resolved once for the page."""
+        cache_key = "_pending_requests_by_interaction_cache"
+        if cache_key not in self.context:
+            from world.scenes.pending_actions import (  # noqa: PLC0415
+                pending_requests_by_interaction,
+            )
+
+            if self.parent is not None:
+                rows = list(self.parent.instance or [])
+            elif self.instance is not None:
+                rows = [self.instance]
+            else:
+                rows = []
+            self.context[cache_key] = pending_requests_by_interaction(
+                [row for row in rows if row is not None]
+            )
+        return self.context[cache_key]
+
+    def get_pending_actions(self, obj: Interaction) -> list[PendingActionPayload]:
+        """The actions this row's writer is trying on someone, still unanswered (#5381).
+
+        One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+        named as this viewer knows them and the actor as this row names them. It carries
+        the act, the target and the initiator's aim, and nothing else of the request.
+        The requests are the ones stored with this row (the pose, say, whisper or table
+        talk they were sent with), so whoever can read the row reads the line and nobody
+        else does; a reader who is not signed in gets none. One builder decides
+        (``world.scenes.pending_actions``).
+        """
+        viewer = self._pose_viewer()
+        if viewer is None:
+            return []
+        requests = self._pending_requests_by_interaction().get(obj.pk)
+        if not requests:
+            return []
+        from world.scenes.pending_actions import pending_actions_payload  # noqa: PLC0415
+
+        return pending_actions_payload(requests, viewer, actor_name=self.get_persona(obj)["name"])
+
+    @extend_schema_field(CHECK_CONTEXT_SCHEMA)
+    def get_check_context(self, obj: Interaction) -> dict[str, Any] | None:
+        """What this viewer reads of the row's check context (#5381), or None.
+
+        The goal and the like or struggle the row, or a roll on it, is about are sent to
+        their own player and to staff; that a reverie was spent is sent to the roller,
+        the scene's GM and staff; a very private row's record is its player's alone.
+        Everyone else, and the room-wide live frame, gets None. One builder decides
+        (``world.quirks.readers.check_context_payload``); never read
+        ``cached_tagged_checks`` into a payload anywhere else.
+        """
+        from world.quirks.readers import check_context_payload  # noqa: PLC0415
+
+        return cast("dict[str, Any] | None", check_context_payload(obj, self._pose_viewer()))
+
     def get_reached_resonance(self, obj: Interaction) -> dict | None:
         """The resonance the poser said this pose reaches for (#5308), or None."""
         reached = obj.cached_resonance_reach
@@ -1215,6 +1303,11 @@ class PoseSubmitSerializer(ReflectionFieldsMixin, SineatingFieldsMixin, ReachFie
             "reaction window (#904) when the pose belongs to a scene."
         ),
     )
+    # #5381 (call 95): what the writer says this pose is about, with no roll. The same
+    # field names as every roll path; the view checks the entries are the writer's own and
+    # active. It earns nothing and costs nothing, so there is no reverie field here.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
 
     target_names = serializers.ListField(
         child=serializers.CharField(),

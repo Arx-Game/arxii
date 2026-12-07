@@ -5106,7 +5106,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** @description Replace the goals; the point cap holds, the weekly revision limit does not. */
+    /** @description Set the active goals; the total and the limit for one goal hold for staff too. */
     put: operations['character_sheets_staff_goals_update'];
     post?: never;
     delete?: never;
@@ -8218,8 +8218,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8243,8 +8243,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8252,8 +8252,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8266,8 +8266,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -10547,7 +10547,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Rest command: spend AP for Well Rested bonus. */
+    /** @description Rest command: spend action points to wipe fatigue (#5381). */
     post: operations['fatigue_rest_create'];
     delete?: never;
     options?: never;
@@ -12386,50 +12386,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/goals/domains/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description ViewSet for listing goal domains.
-     *
-     *     Read-only endpoint for retrieving goal domain definitions.
-     *     Goal domains are ModifierTarget entries with category='goal'.
-     */
-    get: operations['goals_domains_list'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/goals/domains/{id}/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description ViewSet for listing goal domains.
-     *
-     *     Read-only endpoint for retrieving goal domain definitions.
-     *     Goal domains are ModifierTarget entries with category='goal'.
-     */
-    get: operations['goals_domains_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/goals/journals/': {
     parameters: {
       query?: never;
@@ -12437,7 +12393,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Get character's journal entries. */
+    /**
+     * @description Get character's journal entries, newest first. ``?goal=`` gives the entries
+     *     written about one goal.
+     */
     get: operations['goals_journals_retrieve'];
     put?: never;
     /**
@@ -12447,7 +12406,7 @@ export interface paths {
      *
      *     Request body:
      *         {
-     *             "domain": 1 (optional, goal domain ModifierTarget ID),
+     *             "goal": 1 (optional, the id of one of the character's own goals),
      *             "title": "My journey to power",
      *             "content": "Today I made progress...",
      *             "is_public": false
@@ -12490,13 +12449,36 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Get character's current goals with summary.
+     * @description Get the character's goals with the goal point numbers.
      *
-     *     Returns all goal allocations, total points, and revision status.
+     *     Returns every goal with its status, the points active goals use, the
+     *     character's total and the limit for one goal.
      */
     get: operations['goals_my_goals_retrieve'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/goals/my-goals/{id}/complete/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Mark one of the character's active goals completed.
+     *
+     *     The month's first completion pays XP; ``detail`` carries the line the
+     *     player reads and ``xp_awarded`` the amount (0 after the month's first).
+     */
+    post: operations['goals_my_goals_complete_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -12513,19 +12495,25 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description Update all goals at once.
+     * @description Set the character's active goals at once.
      *
      *     Request body:
      *         {
      *             "goals": [
-     *                 {"domain": 1, "points": 15, "notes": "Become Count"},
-     *                 {"domain": 5, "points": 10, "notes": "Protect my family"},
+     *                 {"id": 12, "title": "Become Count", "description": "...", "points": 15},
+     *                 {"title": "Protect my family", "points": 10},
      *                 ...
      *             ]
      *         }
      *
-     *     Uses domain IDs (not slugs) for standard DRF PrimaryKeyRelatedField handling.
-     *     Enforces weekly revision limit unless this is the first time setting goals.
+     *     A row with an ``id`` changes that goal in place; a row without one is a new
+     *     goal; an active goal left out is removed. The server checks the points
+     *     against the character's total and limit for one goal.
+     *
+     *     A row may also say who can see the goal (#5381): ``visibility`` (private or
+     *     public), ``is_shareable``, ``public_reach`` (rumor or well_known) and, for a
+     *     rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
+     *     visibility its goal has.
      */
     post: operations['goals_my_goals_update_create'];
     delete?: never;
@@ -21855,6 +21843,165 @@ export interface paths {
     patch: operations['protected_subjects_partial_update'];
     trace?: never;
   };
+  '/api/quirks/journals/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The journal entries a player has written about their character's likes and struggles
+     *     (#5381): a player writes about a like or a struggle as they write about a goal.
+     *
+     *     - list: the active character's entries about its quirks, newest first. ``?quirk=``
+     *       gives the entries about one quirk and ``?kind=`` the entries about one kind.
+     *     - create: write an entry about one of the character's own quirks
+     *
+     *     An entry is a goal journal entry (there is one journal), so it counts against the
+     *     same weekly XP cap and ``is_public`` decides who else reads it, through the public
+     *     journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
+     *     writer's own: the X-Character-ID header says which of the account's characters it is,
+     *     and nobody reads another character's here. The write runs the action telnet's
+     *     ``goal log`` runs.
+     */
+    get: operations['quirks_journals_list'];
+    put?: never;
+    /**
+     * @description Write an entry about one of the character's own likes or struggles.
+     *
+     *     ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
+     *     few entries a game week pay XP, counted together with the goal entries.
+     */
+    post: operations['quirks_journals_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/quirks/my-quirks/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The character's quirks. ``?kind=`` and ``?status=`` narrow the list. */
+    get: operations['quirks_my_quirks_list'];
+    put?: never;
+    /** @description Write a new like or struggle, private unless the request says otherwise. */
+    post: operations['quirks_my_quirks_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/quirks/my-quirks/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * @description Delete one quirk. A quirk with a record on it is refused: make it inactive
+     *     or hide it instead.
+     */
+    delete: operations['quirks_my_quirks_destroy'];
+    options?: never;
+    head?: never;
+    /**
+     * @description Change one quirk. A field left out keeps what the quirk has; hiding a quirk
+     *     or making it inactive is ``status``.
+     */
+    patch: operations['quirks_my_quirks_partial_update'];
+    trace?: never;
+  };
+  '/api/quirks/reveries/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description ``{"held": 2, "limit": 7}`` for the active character. */
+    get: operations['quirks_reveries_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/quirks/tagged-checks/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The record of a character's entries: each time a goal, a like or a struggle was named
+     *     on a roll or on an interaction (#5381 ruling 16).
+     *
+     *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+     *       the record of one entry.
+     *     - retrieve: one use
+     *     - partial_update: write the player's note on one of their own uses
+     *
+     *     A player reads their active character's record (the X-Character-ID header says which
+     *     character). Staff read any character's (``?character=`` narrows to one sheet), except
+     *     what was recorded on a very private interaction, or on one its writer has since
+     *     deleted: those are the player's alone. Nobody else reads a record at all, and only
+     *     the player writes the note.
+     */
+    get: operations['quirks_tagged_checks_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/quirks/tagged-checks/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The record of a character's entries: each time a goal, a like or a struggle was named
+     *     on a roll or on an interaction (#5381 ruling 16).
+     *
+     *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+     *       the record of one entry.
+     *     - retrieve: one use
+     *     - partial_update: write the player's note on one of their own uses
+     *
+     *     A player reads their active character's record (the X-Character-ID header says which
+     *     character). Staff read any character's (``?character=`` narrows to one sheet), except
+     *     what was recorded on a very private interaction, or on one its writer has since
+     *     deleted: those are the player's alone. Nobody else reads a record at all, and only
+     *     the player writes the note.
+     */
+    get: operations['quirks_tagged_checks_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** @description Write the note on one use. Only the player whose record it is may. */
+    patch: operations['quirks_tagged_checks_partial_update'];
+    trace?: never;
+  };
   '/api/reaction-emoji/': {
     parameters: {
       query?: never;
@@ -30104,6 +30251,7 @@ export interface components {
        *     * `action` - Action-anchored (minted by play)
        *     * `flavor` - Player flavor (unverified)
        *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+       *     * `entry` - Personal entry (a like, a struggle or a goal)
        */
       readonly provenance: components['schemas']['ProvenanceEnum'];
       readonly provenance_display: string;
@@ -30805,6 +30953,10 @@ export interface components {
       invoke_line: string;
       option_id: number;
       approach_id?: number | null;
+      tag_goal_id?: number | null;
+      tag_quirk_id?: number | null;
+      /** @default false */
+      spend_reverie: boolean;
     };
     /**
      * @description Nested battle prep on a beat (#3569); written through BeatSerializer only.
@@ -32635,6 +32787,7 @@ export interface components {
       readonly stats_points_remaining: number;
       /** @description Get total stat point budget (base + bonuses). */
       readonly stats_budget: number;
+      readonly goal_points: components['schemas']['DraftGoalPoints'];
       readonly starting_technique_picks: number;
       readonly resonance_creation_points: number;
       readonly magic_training: {
@@ -32840,6 +32993,8 @@ export interface components {
       wound_description: string;
       status: components['schemas']['CharacterVitalsStatusEnum'];
       fatigue: components['schemas']['VitalsFatigue'];
+      /** @description Action points one Rest costs (FatigueConfig.rest_ap_cost). */
+      rest_ap_cost: number;
       held_breath: components['schemas']['HeldBreath'][];
     };
     /**
@@ -33584,9 +33739,9 @@ export interface components {
       readonly severity: number;
       readonly effective_severity: number;
       /**
-       * @description The full length of the struggle meter the card draws severity against (#5353).
+       * @description The full length of the break free meter the card draws severity against (#5353).
        *
-       *     Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+       *     Severity is the break free meter: Break Free, Rally and treatment move it down, and at
        *     zero she is free. The bar's full length is the condition's highest stage threshold,
        *     or its present severity when that is higher (a condition with no stages draws a full
        *     bar until it moves). A stage with no threshold (one advanced by time, not severity)
@@ -35103,6 +35258,14 @@ export interface components {
     DraftDistinctionSyncResult: {
       distinctions: components['schemas']['DraftDistinctionEntry'][];
     };
+    /**
+     * @description The two numbers a draft's goals are checked against (#5381): the total of goal
+     *     points and the most one goal may hold, each after the cards the draft holds.
+     */
+    DraftGoalPoints: {
+      total: number;
+      limit: number;
+    };
     /** @description CG-authored body markings (#2985) — materialized at finalization. */
     DraftMarking: {
       readonly id: number;
@@ -36530,9 +36693,6 @@ export interface components {
     FeatureTypeReachEnum: 'adjacent' | 'any_place' | 'same_type' | 'elevated_adjacent';
     /**
      * @description * `background` - Background
-     *     * `never_do` - What would you never do?
-     *     * `protect` - What would you protect at all costs?
-     *     * `fear` - What are you deathly afraid of?
      *     * `concept` - Concept
      *     * `real_concept` - Real concept
      *     * `quote` - Quote
@@ -36542,16 +36702,7 @@ export interface components {
      * @enum {string}
      */
     FieldEnum:
-      | 'background'
-      | 'never_do'
-      | 'protect'
-      | 'fear'
-      | 'concept'
-      | 'real_concept'
-      | 'quote'
-      | 'obituary'
-      | 'description'
-      | 'glimpse';
+      'background' | 'concept' | 'real_concept' | 'quote' | 'obituary' | 'description' | 'glimpse';
     /**
      * @description One ask a held card raises at Final Touches (#4852, slice 6 of #4813); ``choices`` are
      *     the organizations an ``organization`` or ``tie`` ask picks from (#4856), else empty.
@@ -37750,30 +37901,27 @@ export interface components {
       current_episode?: number | null;
       is_active?: boolean;
     };
-    /** @description Serializer for goal domains (ModifierTarget with category='goal'). */
-    GoalDomain: {
-      readonly id: number;
-      /** @description Modifier target name */
-      readonly name: string;
-      /** @description Description of what this modifier target represents */
-      readonly description: string;
-      /** @description Order for display purposes within category (lower values appear first) */
-      readonly display_order: number;
-      /** @description Check if this domain is optional (doesn't require point allocation). */
-      readonly is_optional: boolean;
-    };
     /**
-     * @description Serializer for a single goal input in the update request.
+     * @description One active goal in the update request (#5381).
      *
-     *     Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+     *     ``id`` names a goal the character already holds, changed in place; a row with
+     *     none is a new goal. Whether the ``id`` is the character's own, and whether the
+     *     points fit the character's total and limit for one goal, is checked by
+     *     ``world.goals.services.set_character_goals``, which knows the character. The four
+     *     visibility fields are optional: a row that sends none keeps the visibility its goal
+     *     has.
      */
     GoalInputRequest: {
-      domain: number;
-      points: number;
+      visibility?: components['schemas']['Visibility076Enum'];
+      is_shareable?: boolean;
+      public_reach?: components['schemas']['PublicReachEnum'] | components['schemas']['BlankEnum'];
+      secret_level?:
+        (components['schemas']['SecretLevelEnum'] | components['schemas']['NullEnum']) | null;
+      id?: number | null;
+      title: string;
       /** @default  */
-      notes: string;
-      /** @default short_term */
-      horizon: components['schemas']['HorizonEnum'];
+      description: string;
+      points: number;
     };
     /**
      * @description * `plant` - Plant
@@ -38165,12 +38313,6 @@ export interface components {
       ap_left: number;
       ap_cap: number;
     };
-    /**
-     * @description * `short_term` - Short term
-     *     * `long_term` - Long term
-     * @enum {string}
-     */
-    HorizonEnum: 'short_term' | 'long_term';
     /**
      * @description One authored answer in an aspect catalog (#2079).
      *
@@ -38839,6 +38981,32 @@ export interface components {
         mine: boolean;
         can_answer: boolean;
       }[];
+      /**
+       * @description The actions this row's writer is trying on someone, still unanswered (#5381).
+       *
+       *     One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+       *     named as this viewer knows them and the actor as this row names them. It carries
+       *     the act, the target and the initiator's aim, and nothing else of the request.
+       *     The requests are the ones stored with this row (the pose, say, whisper or table
+       *     talk they were sent with), so whoever can read the row reads the line and nobody
+       *     else does; a reader who is not signed in gets none. One builder decides
+       *     (``world.scenes.pending_actions``).
+       */
+      readonly pending_actions: {
+        action_name: string;
+        target_name: string;
+        line: string;
+      }[];
+      readonly check_context: {
+        tagged_check_id: number | null;
+        tags: {
+          /** @enum {string} */
+          entry_kind: 'like' | 'struggle' | 'goal';
+          id: number;
+          name: string;
+        }[];
+        reverie_spent: boolean;
+      } | null;
       /** @description The resonance the poser said this pose reaches for (#5308), or None. */
       readonly reached_resonance: {
         [key: string]: unknown;
@@ -39107,6 +39275,32 @@ export interface components {
         mine: boolean;
         can_answer: boolean;
       }[];
+      /**
+       * @description The actions this row's writer is trying on someone, still unanswered (#5381).
+       *
+       *     One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+       *     named as this viewer knows them and the actor as this row names them. It carries
+       *     the act, the target and the initiator's aim, and nothing else of the request.
+       *     The requests are the ones stored with this row (the pose, say, whisper or table
+       *     talk they were sent with), so whoever can read the row reads the line and nobody
+       *     else does; a reader who is not signed in gets none. One builder decides
+       *     (``world.scenes.pending_actions``).
+       */
+      readonly pending_actions: {
+        action_name: string;
+        target_name: string;
+        line: string;
+      }[];
+      readonly check_context: {
+        tagged_check_id: number | null;
+        tags: {
+          /** @enum {string} */
+          entry_kind: 'like' | 'struggle' | 'goal';
+          id: number;
+          name: string;
+        }[];
+        reverie_spent: boolean;
+      } | null;
       /** @description The resonance the poser said this pose reaches for (#5308), or None. */
       readonly reached_resonance: {
         [key: string]: unknown;
@@ -39616,6 +39810,12 @@ export interface components {
       readonly allowed_genders: string[];
       readonly parent_names: string[];
     };
+    /**
+     * @description * `like` - Like
+     *     * `struggle` - Struggle
+     * @enum {string}
+     */
+    Kind04cEnum: 'like' | 'struggle';
     /**
      * @description * `tattoo` - Tattoo
      *     * `scar` - Scar
@@ -46062,6 +46262,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['PublicFeedItem'][];
     };
+    PaginatedQuirkJournalList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['QuirkJournal'][];
+    };
     PaginatedReactionEmojiList: {
       /** @example 123 */
       count: number;
@@ -46946,6 +47161,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['TableUpdateRequest'][];
+    };
+    PaginatedTaggedCheckList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['TaggedCheck'][];
     };
     PaginatedTaskOutcomeRouteList: {
       /** @example 123 */
@@ -48594,6 +48824,22 @@ export interface components {
       surge_text?: string;
     };
     /**
+     * @description A change to one quirk: any of its words, its status and who can see it.
+     *
+     *     A field left out keeps what the quirk has. The kind is not changed: a like does not
+     *     become a struggle.
+     */
+    PatchedQuirkUpdateRequest: {
+      visibility?: components['schemas']['Visibility076Enum'];
+      is_shareable?: boolean;
+      public_reach?: components['schemas']['PublicReachEnum'] | components['schemas']['BlankEnum'];
+      secret_level?:
+        (components['schemas']['SecretLevelEnum'] | components['schemas']['NullEnum']) | null;
+      name?: string;
+      description?: string;
+      status?: components['schemas']['Status274Enum'];
+    };
+    /**
      * @description Full serializer for RiskCalibration (#1770 pillar 5).
      *
      *     Staff-write / authenticated-read — enforced by IsStaffOrReadOnly on the
@@ -48652,7 +48898,7 @@ export interface components {
       preference?: number;
       category?: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -48709,9 +48955,6 @@ export interface components {
       concept?: string;
       real_concept?: string;
       quote?: string;
-      never_do?: string;
-      protect?: string;
-      fear?: string;
       obituary?: string;
       glimpse?: string;
       name?: string;
@@ -48753,9 +48996,6 @@ export interface components {
       name?: string;
       concept?: string;
       quote?: string;
-      never_do?: string;
-      protect?: string;
-      fear?: string;
       background?: string;
     };
     /** @description ``{"skills": {"<skill id>": n}, "specializations": {"<id>": n}}``. */
@@ -49081,6 +49321,10 @@ export interface components {
      */
     PatchedSystemErrorReportDetailRequest: {
       status?: components['schemas']['StatusD66Enum'];
+    };
+    /** @description The one thing a player writes on a record: their note. */
+    PatchedTaggedCheckNoteRequest: {
+      note?: string;
     };
     /** @description Staff authoring surface for per-tier payout routes. */
     PatchedTaskOutcomeRouteRequest: {
@@ -49962,22 +50206,8 @@ export interface components {
       readonly roster_entry: {
         [key: string]: number | string;
       } | null;
-      /**
-       * @description Whether this persona's character may be targeted by social actions.
-       *
-       *     Mirrors the challenge consent gate (``_tenure_blocks_actor`` with
-       *     ``category=None``): blocked only when the active tenure's
-       *     ``SocialConsentPreference`` has ``allow_social_actions=False``. Lets the
-       *     scene UI hide/disable the duel-challenge affordance for opted-out
-       *     characters (#1181); the backend still enforces the full gate at dispatch.
-       *     Defaults to True when there is no tenure or preference row.
-       */
-      readonly allow_social_actions: boolean;
       readonly guise_concept: string;
       readonly guise_quote: string;
-      readonly guise_never_do: string;
-      readonly guise_protect: string;
-      readonly guise_fear: string;
       readonly guise_background: string;
       readonly humiliation_mark: components['schemas']['HumiliationMark'] | null;
     };
@@ -50973,9 +51203,6 @@ export interface components {
        * @description Which Profile prose field this version belongs to.
        *
        *     * `background` - Background
-       *     * `never_do` - What would you never do?
-       *     * `protect` - What would you protect at all costs?
-       *     * `fear` - What are you deathly afraid of?
        *     * `concept` - Concept
        *     * `real_concept` - Real concept
        *     * `quote` - Quote
@@ -51148,9 +51375,10 @@ export interface components {
      *     * `action` - Action-anchored (minted by play)
      *     * `flavor` - Player flavor (unverified)
      *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+     *     * `entry` - Personal entry (a like, a struggle or a goal)
      * @enum {string}
      */
-    ProvenanceEnum: 'gm' | 'action' | 'flavor' | 'accusation';
+    ProvenanceEnum: 'gm' | 'action' | 'flavor' | 'accusation' | 'entry';
     /** @description One feed row — a deed or a scandal. Read-only; serializes a ``PublicFeedItem`` dataclass. */
     PublicFeedItem: {
       kind: components['schemas']['PublicFeedItemKindEnum'];
@@ -51182,6 +51410,12 @@ export interface components {
       | 'stature'
       | 'menace'
       | 'verdict';
+    /**
+     * @description * `rumor` - Rumor
+     *     * `well_known` - Well known
+     * @enum {string}
+     */
+    PublicReachEnum: 'rumor' | 'well_known';
     /**
      * @description Wire shape for the optional ``action_context`` block in a pull preview.
      *
@@ -51263,6 +51497,100 @@ export interface components {
       readonly stat_multiplier: string;
       /** @description Display ordering (lower = worse quality). */
       readonly sort_order: number;
+    };
+    /** @description One like or struggle, as its own player reads it. */
+    Quirk: {
+      readonly id: number;
+      /**
+       * @description A like or a struggle.
+       *
+       *     * `like` - Like
+       *     * `struggle` - Struggle
+       */
+      readonly kind: components['schemas']['Kind04cEnum'];
+      /** @description The quirk's name, in the player's words. */
+      readonly name: string;
+      /** @description The quirk at length, in the player's words. */
+      readonly description: string;
+      /**
+       * @description Active, set aside (inactive) or hidden from the player's own list.
+       *
+       *     * `active` - Active
+       *     * `inactive` - Inactive
+       *     * `hidden` - Hidden
+       */
+      readonly status: components['schemas']['Status274Enum'];
+      /**
+       * @description Private (the player and staff) or public.
+       *
+       *     * `private` - Private
+       *     * `public` - Public
+       */
+      readonly visibility: components['schemas']['Visibility076Enum'];
+      /** @description A private entry the character shares with chosen others. A flag only: the sharing itself is #4113. */
+      readonly is_shareable: boolean;
+      /**
+       * @description A public entry is a rumor or well known. Blank while private.
+       *
+       *     * `rumor` - Rumor
+       *     * `well_known` - Well known
+       */
+      readonly public_reach: components['schemas']['PublicReachEnum'];
+      readonly secret_level: number | null;
+      /** Format: date-time */
+      readonly created_at: string;
+      /** Format: date-time */
+      readonly updated_at: string;
+    };
+    /** @description A new like or struggle. */
+    QuirkCreateRequest: {
+      visibility?: components['schemas']['Visibility076Enum'];
+      is_shareable?: boolean;
+      public_reach?: components['schemas']['PublicReachEnum'] | components['schemas']['BlankEnum'];
+      secret_level?:
+        (components['schemas']['SecretLevelEnum'] | components['schemas']['NullEnum']) | null;
+      kind: components['schemas']['Kind04cEnum'];
+      name: string;
+      /** @default  */
+      description: string;
+    };
+    /**
+     * @description One journal entry about a like or a struggle, as its own player reads it (#5381).
+     *
+     *     The entry is a goal journal entry (``GoalJournal``); the quirk it is about is read
+     *     through its ``QuirkJournalLink``. The quirk is named as it reads now.
+     */
+    QuirkJournal: {
+      readonly id: number;
+      readonly quirk: number;
+      readonly quirk_name: string;
+      readonly quirk_kind: string;
+      readonly title: string;
+      readonly content: string;
+      /** @description Public journals can be read by other players. */
+      readonly is_public: boolean;
+      /** @description XP awarded for this journal entry. */
+      readonly xp_awarded: number;
+      /** Format: date-time */
+      readonly created_at: string;
+    };
+    /**
+     * @description A new journal entry about one of the writing character's likes or struggles.
+     *
+     *     ``quirk`` is one of the character's own: the view passes that character's quirks as
+     *     ``quirk_queryset`` in the context, so another character's quirk is refused as an
+     *     unknown id, the way ``GoalJournalCreateSerializer`` treats a goal.
+     */
+    QuirkJournalCreateRequest: {
+      quirk: number;
+      title: string;
+      content: string;
+      /** @description Public journals can be read by other players. */
+      is_public?: boolean;
+    };
+    /** @description The response of the list endpoint: the character's likes and struggles. */
+    QuirkList: {
+      quirks: components['schemas']['Quirk'][];
     };
     /**
      * @description Write serializer for declaring a rally: the ally, and optionally one of their resonances.
@@ -52085,6 +52413,11 @@ export interface components {
       /** @description Get effect type IDs, using cached property if available. */
       readonly allowed_effect_type_ids: number[];
     };
+    /** @description How many reveries the active character holds and the most they may hold. */
+    Reveries: {
+      held: number;
+      limit: number;
+    };
     /**
      * @description * `all_equal` - All Equal
      *     * `by_role` - By Role
@@ -52766,6 +53099,20 @@ export interface components {
        */
       readonly ritual_partner_effect: string;
       readonly check_card: components['schemas']['CheckCard'] | null;
+      /** @description What the initiator says the action is for, as the tail of the sentence '<Actor> is trying to <act> ...' ('into leaving with her', 'to open the gate'). Optional. Shown to the target on the consent prompt and to whoever can see the interaction the action came with (#5381). */
+      readonly aim: string;
+      /**
+       * @description The sentence saying what the initiator is trying, with their aim (#5381).
+       *
+       *     "Sharlotte is trying to seduce Ser Aldric into leaving with her." The consent
+       *     prompt shows it where the target decides the difficulty or refuses. The same
+       *     builder writes the line a reader of the interaction sees; a request is sent only
+       *     to its initiator and its target, so both are named by the request's own personas.
+       *     Blank for a request with no action template or no target (a cast, an area action).
+       *     The target's pronouns are the ones the reader may read: the initiator's player reads
+       *     them as the initiator, anyone else this serializer is shown to as the target.
+       */
+      readonly attempt_line: string;
       /** Format: date-time */
       readonly created_at: string;
       /**
@@ -52798,6 +53145,14 @@ export interface components {
       invoke_being_id?: number | null;
       /** @default  */
       invoke_line: string;
+      tag_goal_id?: number | null;
+      tag_quirk_id?: number | null;
+      /** @default false */
+      spend_reverie: boolean;
+      /** @default  */
+      aim: string;
+      /** Format: uuid */
+      interaction_request_id?: string | null;
     };
     /** @description Flat read payload for a pending additional-target consent row (#1177). */
     SceneActionTarget: {
@@ -53156,6 +53511,14 @@ export interface components {
       description?: string;
     };
     /**
+     * @description * `1` - Uncommon Knowledge
+     *     * `2` - Whispers
+     *     * `3` - Carefully Kept
+     *     * `4` - Dangerous Secret
+     * @enum {integer}
+     */
+    SecretLevelEnum: 1 | 2 | 3 | 4;
+    /**
      * @description * `identity` - Identity
      *     * `description` - Description
      *     * `background` - Background
@@ -53283,9 +53646,6 @@ export interface components {
       persona_id: number;
       concept?: string;
       quote?: string;
-      never_do?: string;
-      protect?: string;
-      fear?: string;
       background?: string;
     };
     /**
@@ -53594,7 +53954,7 @@ export interface components {
      * @description Read-only serializer for social consent categories.
      *
      *     Exposes ``parent`` and ``default_mode`` (#2170) so the frontend can render the category
-     *     tree (nested by ``parent``) and show the root's inherited default; ``parent=None`` marks
+     *     tree (nested by ``parent``) and show each group's own default; ``parent=None`` marks
      *     a root group like "All Antagonism".
      */
     SocialConsentCategory: {
@@ -53607,10 +53967,10 @@ export interface components {
       readonly description: string;
       /** @description Sort order in the consent UI. */
       readonly display_order: number;
-      /** @description Parent category in the consent tree (#2170); None = a root group. A category with no player rule of its own inherits its parent's effective mode, walking up to the root's default_mode. Lets a player set one node (e.g. 'All Antagonism') and have every category beneath it follow, overriding only where they want an exception. */
+      /** @description Parent category in the consent tree (#2170); None = a root group. A player rule on a group, or on any group above it, applies to it: the nearest rule wins. Lets a player set one node (e.g. 'All Antagonism') and have every category beneath it follow, overriding only where they want an exception. When the player has set no rule anywhere up the chain, the group's own default mode applies. */
       readonly parent: number | null;
       /**
-       * @description Targeting mode when NOTHING is set anywhere up this category's parent chain. Only consulted on the ROOT of a tree (a category with no parent) — a non-root category inherits its parent instead of consulting its own default_mode. EVERYONE is default-allow; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
+       * @description Targeting mode for a player who has set no rule on this group or on any group above it. A group under a parent uses its own default here, not its parent's: set it to open one group beneath a closed parent, or to close one beneath an open parent. EVERYONE is default-allow, and ALL_BUT_BLACKLIST reads the same because a blacklist row refuses in every mode; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -53631,7 +53991,7 @@ export interface components {
       preference: number;
       category: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -53647,7 +54007,7 @@ export interface components {
       preference: number;
       category: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -54785,6 +55145,13 @@ export interface components {
     Status110Enum:
       'submitted' | 'in_review' | 'revisions_requested' | 'approved' | 'denied' | 'withdrawn';
     /**
+     * @description * `active` - Active
+     *     * `inactive` - Inactive
+     *     * `hidden` - Hidden
+     * @enum {string}
+     */
+    Status274Enum: 'active' | 'inactive' | 'hidden';
+    /**
      * @description * `pending` - Pending
      *     * `accepted` - Accepted
      *     * `denied` - Denied
@@ -55749,6 +56116,7 @@ export interface components {
        *     * `action` - Action-anchored (minted by play)
        *     * `flavor` - Player flavor (unverified)
        *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+       *     * `entry` - Personal entry (a like, a struggle or a goal)
        */
       readonly provenance: components['schemas']['ProvenanceEnum'];
       readonly aware: boolean;
@@ -55819,6 +56187,40 @@ export interface components {
      * @enum {string}
      */
     TableUpdateStatusEnum: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'completed';
+    /**
+     * @description One use of an entry, as its record lists it (#5381 ruling 16): what it was about,
+     *     the scene, the check and its result where there was a roll, and the player's note.
+     *
+     *     A tag on an interaction with no roll has no check and no result. The entries are named
+     *     as they read now. The check is named from ``TaggedCheck.rolled_check``: the record's
+     *     own check, because a cast in a scene and a mission step store no roll, and the stored
+     *     roll's check where the record names none.
+     */
+    TaggedCheck: {
+      readonly id: number;
+      /** @description The goal this was about, when it named one. */
+      readonly goal: number | null;
+      readonly goal_title: string;
+      /** @description The like or struggle this was about, when it named one. */
+      readonly quirk: number | null;
+      readonly quirk_name: string;
+      readonly quirk_kind: string;
+      /** @description The interaction the roll or the tag belongs to. */
+      readonly interaction: number | null;
+      readonly scene_id: number;
+      readonly scene_name: string;
+      readonly check_name: string;
+      readonly outcome_name: string;
+      readonly success_level: number;
+      /** @description The goal's bonus this roll was made with. 0 when the day's budget was already used. The budget is counted from use (GoalBonusUsage), not from these rows. */
+      readonly goal_bonus: number;
+      /** @description Whether a reverie was taken for this roll. */
+      readonly reverie_spent: boolean;
+      /** @description What the player wrote about this use, in their own words. */
+      readonly note: string;
+      /** Format: date-time */
+      readonly created_at: string;
+    };
     /** @description POST body for the tale endpoint (#2047). */
     TaleRequestRequest: {
       text: string;
@@ -56206,6 +56608,10 @@ export interface components {
       cast_openly: boolean;
       /** @default false */
       soulfray_consented: boolean;
+      tag_goal_id?: number | null;
+      tag_quirk_id?: number | null;
+      /** @default false */
+      spend_reverie: boolean;
     };
     /**
      * @description What a technique does — the ONE shape every technique surface shares (#2898).
@@ -57823,6 +58229,12 @@ export interface components {
       can_request_gm: boolean;
     };
     /**
+     * @description * `private` - Private
+     *     * `public` - Public
+     * @enum {string}
+     */
+    Visibility076Enum: 'private' | 'public';
+    /**
      * @description * `default` - Default
      *     * `perceived_only` - Perceived Only
      *     * `very_private` - Very Private
@@ -57919,13 +58331,11 @@ export interface components {
       clue?: number | null;
       episode?: number | null;
     };
-    /** @description All three fatigue pools plus global flags. */
+    /** @description All three fatigue pools. */
     VitalsFatigue: {
       physical: components['schemas']['FatiguePoolStatus'];
       social: components['schemas']['FatiguePoolStatus'];
       mental: components['schemas']['FatiguePoolStatus'];
-      well_rested: boolean;
-      rested_today: boolean;
     };
     /** @description A detonatable object in the encounter room, for the redirect destination picker (#2210). */
     VolatileObject: {
@@ -74952,47 +75362,6 @@ export interface operations {
       };
     };
   };
-  goals_domains_list: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalDomain'][];
-        };
-      };
-    };
-  };
-  goals_domains_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this modifier target. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalDomain'];
-        };
-      };
-    };
-  };
   goals_journals_retrieve: {
     parameters: {
       query?: never;
@@ -75052,6 +75421,26 @@ export interface operations {
       query?: never;
       header?: never;
       path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  goals_my_goals_complete_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
       cookie?: never;
     };
     requestBody?: never;
@@ -88183,6 +88572,240 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StoryProtectedSubject'];
+        };
+      };
+    };
+  };
+  quirks_journals_list: {
+    parameters: {
+      query?: {
+        /**
+         * @description A like or a struggle.
+         *
+         *     * `like` - Like
+         *     * `struggle` - Struggle
+         */
+        kind?: 'like' | 'struggle';
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+        quirk?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedQuirkJournalList'];
+        };
+      };
+    };
+  };
+  quirks_journals_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuirkJournalCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuirkJournal'];
+        };
+      };
+    };
+  };
+  quirks_my_quirks_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuirkList'][];
+        };
+      };
+    };
+  };
+  quirks_my_quirks_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuirkCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Quirk'];
+        };
+      };
+    };
+  };
+  quirks_my_quirks_destroy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  quirks_my_quirks_partial_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['PatchedQuirkUpdateRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Quirk'];
+        };
+      };
+    };
+  };
+  quirks_reveries_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Reveries'][];
+        };
+      };
+    };
+  };
+  quirks_tagged_checks_list: {
+    parameters: {
+      query?: {
+        character?: number;
+        goal?: number;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+        quirk?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedTaggedCheckList'];
+        };
+      };
+    };
+  };
+  quirks_tagged_checks_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaggedCheck'];
+        };
+      };
+    };
+  };
+  quirks_tagged_checks_partial_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['PatchedTaggedCheckNoteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaggedCheck'];
         };
       };
     };

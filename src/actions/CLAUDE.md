@@ -19,9 +19,22 @@ They do not use the command system, dispatchers, or handlers.
 - **`base.py`**: `Action` dataclass — base class with `run()`, `execute()`, `check_availability()`
 - **`types.py`**: `ActionResult`, `ActionAvailability`, `ActionContext`, `TargetType`, `ActionInterrupted`
 - **`models.py`**: `ActionEnhancement` — explicit FK model linking sources to base actions
-- **`models/action_templates.py`**: `ActionTemplate` — includes `consent_category` (nullable FK →
-  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader); uncategorized
-  templates are gated only by the master `allow_social_actions` switch. See `docs/systems/consent.md`.
+- **`models/action_templates.py`**: `ActionTemplate` — `key` (#5381, ADR-5381-L; unique, nullable) holds
+  the registry key of the coded action that resolves through the row, and
+  `ActionTemplate.objects.for_action(key=, name=)` is the one lookup: by key, and by the seeded name
+  only for a row that holds no key. `Action.resolve_action_template()`,
+  `registry.social_action_for_template(template)`, the social action seeder and the consent seeder
+  use it, so the name a player reads is free to change ("Calm" is `restore_sense`). Never find a
+  template by its name in new code. `attempt_phrase` (#5381) is how the action reads while someone
+  is trying it on a target, with `{target}` in it ("calm {target} down"; `actions/attempt_phrases.py`
+  validates and renders it, `clean()` refuses an unknown placeholder), shown as "<Actor> is trying
+  to <phrase>." (`world/scenes/pending_actions.py`). Also includes `consent_category` (nullable FK →
+  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader). A contested
+  social template (category social, single target) with no category is refused against a player
+  character, whoever acts (#5412); any other uncategorized template is gated only by the master
+  `allow_social_actions` switch. A target's consent settings close a social action to a sender
+  through one decision, `social_action_closed_to_sender`, asked by the request service, by
+  `SocialConsentPrerequisite` and by the persona menu (#5412). See `docs/systems/consent.md`.
   `resist_check_type` (nullable FK → `CheckType`, #4418) is the check a PC rolls when a story NPC
   uses the template on them; see "Playing the cast" below.
 - **`kwarg_parsing.py`** (#4418): `truthy_kwarg(value)`. A yes/no kwarg arrives as a JSON bool on the
@@ -29,7 +42,9 @@ They do not use the command system, dispatchers, or handlers.
 - **`effect_configs.py`**: FK-backed config models (`ModifyKwargsConfig`, `AddModifierConfig`, `ConditionOnCheckConfig`)
 - **`effects/`**: Effect handler package — dispatch registry and typed handlers
 - **`enhancements.py`**: `get_involuntary_enhancements()` — query function for auto-applied enhancements
-- **`prerequisites.py`**: `Prerequisite` base class — `is_met(actor, target, context)`
+- **`prerequisites.py`**: `Prerequisite` base class with `is_met(actor, target, context)`;
+  `SocialConsentPrerequisite` gates every social template action (see "Prerequisite
+  implementations")
 - **`registry.py`**: Action lookup by key (`get_action`) and by target type (`get_actions_for_target_type`)
 - **`definitions/`**: Concrete action implementations grouped by category
   (e.g. `alterations.py` — `ResolveAlterationAction`, key `"resolve_alteration"`,
@@ -207,9 +222,52 @@ They do not use the command system, dispatchers, or handlers.
   a character whose compulsion has ended included, reverts freely. Shared by telnet and the web
   dispatcher;
   `fatigue.py` — `RestAction`, key `"rest"` (#1491/#1524), REGISTRY backend, `target_type=SELF`;
-  spend AP to gain `well_rested` for the next dawn reset. Gated by `CanRestPrerequisite`
-  (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
+  spend `FatigueConfig.rest_ap_cost` action points (25) to wipe fatigue, with no daily limit
+  (#5381). Gated by `CanRestPrerequisite` (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
   and the web `RestView`;
+  `dreams.py` — `SleepAction` (key `"sleep"`): since #5381 the first Sleep of an in-character
+  day also wipes fatigue (`world.fatigue.services.wipe_fatigue_on_sleep`), when the character
+  is not in a fight and the Sleeping condition landed; any other Sleep only sleeps. A sleeper
+  is on the dream side only while a condition opens it for her, so `descend`, `ascend` and
+  `dreamwalk` refuse a plain sleeper;
+  `goals.py` (#1350, reworked by #5381: goals have no domain and no weekly limit) — three
+  REGISTRY actions, all `target_type=SELF`, thin over `world.goals.services`, a `GoalError`
+  becoming a failure `ActionResult(exc.user_message)`: `SetCharacterGoalsAction` (key
+  `"set_character_goals"`, kwarg `goals`: every row `{id?, title, description, points}`
+  plus the four visibility keys; the service checks the points against the total
+  and the most one goal may hold), `LogGoalProgressAction` (`"log_goal_progress"`, kwargs
+  `goal`, `title`, `content`, `is_public`; the first entry of a week earns the goal source's
+  reverie; since the owner's ruling of 2026-12-06 it also takes `quirk`, a `Quirk`, and then
+  writes the entry about that like or struggle through
+  `world.quirks.services.log_quirk_entry`: one journal, the same weekly XP cap, no reverie;
+  a request that names a goal and a quirk is refused, ADR-5381-K) and `CompleteGoalAction` (`"complete_goal"`, kwarg `goal_id`, the actor's own
+  goal; the first completion of a real month pays `QuirkConfig.goal_completion_xp`). Shared
+  by telnet `CmdGoal` and the web `CharacterGoalViewSet` / `GoalJournalViewSet`;
+  `quirks.py` (#5381) — four REGISTRY actions, all `target_type=SELF`, `category="quirks"`,
+  a `QuirkError` becoming a failure `ActionResult(exc.user_message)`: `CreateQuirkAction`
+  (`"create_quirk"`, kwargs `kind`, `name`, `description` and the four visibility keys),
+  `UpdateQuirkAction` (`"update_quirk"`, kwargs `quirk_id` and any of `name`, `description`,
+  `status`, the visibility keys), `DeleteQuirkAction` (`"delete_quirk"`, kwarg `quirk_id`;
+  refused when the quirk has a record) and `AnnotateTaggedCheckAction`
+  (`"annotate_tagged_check"`, kwargs `tagged_check_id`, `note`: the player's note on one use
+  in their own record, over `world.quirks.check_context.set_tagged_check_note`). Each
+  resolves its id against the actor's own sheet, so another character's quirk or record is
+  "not found". Shared by telnet `CmdQuirk` (and `CmdGoal` for the note) and the web
+  `QuirkViewSet` / `TaggedCheckViewSet`. All seven goal and quirk keys are in
+  `OFFSCREEN_ACT_KEYS`;
+  **the check context on a roll (#5381):** an action that rolls for its player takes three
+  kwargs, named the same on every path: `tag_goal_id`, `tag_quirk_id` and `spend_reverie`.
+  `scene_checks.py`'s `check_context_from_kwargs(actor_sheet, kwargs)` turns them into a
+  `world.quirks.types.CheckContext`, None when the roll carries none, or a failed
+  `ActionResult` with the reason an entry was refused; `SceneSelfCheckAction` and
+  `AnswerCheckCallAction` pass it to `_perform_and_broadcast_self_check`, which opens it
+  just before the roll (`open_check_context`) and settles it once the roll is recorded
+  (`settle_check_context`) in one transaction. The scene action, the cast, the mission step
+  and the combat declaration read the same three fields in their own services (see
+  `docs/systems/quirks.md`); a combat declaration that names an entry not the roller's own
+  raises `ActionDispatchError.CHECK_CONTEXT_REFUSED`. `actions.services.start_action_resolution`
+  and `PendingActionResolution` carry `outcome_lift` (1 when a reverie was spent), so a
+  paused GATED resolution lifts the same roll when it resumes;
   `npc_services.py` — `StartNPCInteractionAction` / `ResolveNPCOfferAction` /
   `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), REGISTRY
   backend, `target_type=SELF`; thin wrappers around `world.npc_services.services.start_interaction`,
@@ -833,7 +891,9 @@ coupled to the action's kwarg names by the base class.
 - **`ChallengeTargetPrerequisite`** (#4030, `definitions/duels.py`), delegates to
   `challenge_refusal(actor, target)`, the one check `ChallengeAction.execute()` used to
   run inline; now both the prerequisite and the persona menu call it, so a challenge
-  item never shows as available when `run()` would refuse it.
+  item never shows as available when `run()` would refuse it. When the target's master
+  switch or a block closes the challenge, the refusal is the one `not_receptive_refusal`
+  sentence and the menu leaves the item out (`challenge_is_closed`, #5412).
 - **`IsGuidePrerequisite(or_gm=False)`** (#4418) - the acting account is an active `GuideProfile`
   (staff bypass). `or_gm=True` also admits any `GMProfile`, for the verbs both use
   (`answer_npc_loan`, `request_npc_borrow`). The account is the one puppeting the actor, so a
@@ -850,6 +910,13 @@ coupled to the action's kwarg names by the base class.
   shared by `SuccorAction`/`InterposeAction`'s `execute()` and their prerequisite. Resolves
   the ally by `ally_persona_id` (the persona menu's shape, which still works under a mask)
   or, for telnet, by character key via `ally_name`.
+- **`SocialConsentPrerequisite`** (#5412, ADR-5412-A), returned by
+  `_SocialTemplateAction.get_prerequisites()`. Reads `target_persona_id` from the
+  kwargs-via-context convention and asks `world.scenes.action_services.social_action_closed_to_sender`,
+  the same decision the request service asks, so `Action.run()` refuses a closed social action
+  with `<target> is not receptive.` (a contested template with no consent group reads "That
+  action can't be used on a player character yet."). It passes when no target is named or the
+  target persona does not resolve.
 
 ## Persona Menu (#4030)
 
@@ -863,7 +930,15 @@ and the model for any later per-target menu (items, room objects, exits).
   menu in four groups (`PersonaMenuGroupKey` in `constants.py`: perception, conflict, scene,
   social). A self-target gets only Look plus a notice that nothing here targets yourself; an
   empty group carries its own `empty_state` line (e.g. "Scene actions ... show here once a scene
-  is running") instead of vanishing silently.
+  is running") instead of vanishing silently. `_targeted_scene_actions` drops, without a word,
+  each social template action that the clicked persona's consent settings close to the viewer
+  (`social_actions_closed_to_sender`, read once per consent group) and the four Boon asks, which
+  the menu cannot send (no payload; issue #5430). The decision reads the face the target is
+  wearing, not the persona id in the URL, so the list is the same whichever of a character's
+  faces a client names. Consent is the one cause that removes an item
+  without a reason, because a reason would state the target's private setting (ADR-5412-A); an
+  item unavailable for any other reason still shows its reason. A viewer with no face in play is
+  listed no social action.
 - **`types.py`**: frozen dataclasses `PersonaMenu`/`PersonaMenuGroup`/`PersonaMenuItem`, next to
   `ActionAvailability`. Each item's `available`/`reason` **is** the result of calling the
   underlying action's `check_availability()` (via `get_action(key).check_availability(...)`,
@@ -905,8 +980,9 @@ GMs and Guides play Story NPCs; the actions are web tools over services, with no
 - **`mint_story_npc`** (`definitions/gm_npcs.py`) takes `as_template`.
 - **NPC actors on PCs.** `player_interface` does not offer whoever plays a Story NPC a contested
   social template that lacks `resist_check_type` or `consent_category`; the scenes service refuses
-  it too. Consent is skipped for a Story NPC's action only in a category not
-  `refusable_from_npcs`. Resolution is `actions.services.start_resisted_action_resolution`: the
+  it too. A player's consent settings are skipped for a Story NPC's action only in a category not
+  `refusable_from_npcs` (`social_actions_closed_to_sender`, #5412); a block or IC mute still
+  closes it. Resolution is `actions.services.start_resisted_action_resolution`: the
   PC rolls, the NPC never does. Flow and rules: `docs/systems/scenes.md`, `docs/systems/checks.md`.
 - **NPC-ness is the character's.** An action that needs "is this a PC" calls
   `world.roster.services.activity.is_player_character` / `is_story_npc`, never `db_account`

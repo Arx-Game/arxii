@@ -196,6 +196,7 @@ money bands rather than being one task.
 | Block finalize (lifted-block clear) | hourly | scenes (#1278) |
 | PoseSubmission ledger cleanup (`scenes.pose_submission_cleanup`) | hourly, `CLEANUP` | scenes (#3760) |
 | Weather roll + echo | 2h real (≈6 IC h) | weather (#1522) |
+| Fatigue regain (`fatigue.regain`) | 8h in-character (`FrequencyType.IC`) | fatigue (#5381; replaced the 8h real `fatigue.dawn_reset` wipe) |
 | Gossip heat decay | 24h real | secrets (#1572) |
 | Persona pursuit-heat decay | 24h real | justice (#1765) |
 | Justice sentence sweep (`justice.sentence_sweep`) | 24h real | justice (#2378) |

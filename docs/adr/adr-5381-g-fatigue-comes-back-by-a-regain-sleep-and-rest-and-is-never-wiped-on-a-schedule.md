@@ -1,0 +1,15 @@
+# ADR-5381-G: Fatigue comes back by a regain, Sleep and Rest, and is never wiped on a schedule
+
+A scheduled task, the dawn reset, used to wipe every character's fatigue every 8 real hours. For a character in a scene the wipe was put off (`dawn_deferred`) and run when the scene ended. Rest cost 10 action points once a day and gave a larger capacity after the next reset (`well_rested`). The owner replaced all of it (#5381 rulings 55 to 61) and summed up the result as "we have an AP mechanism to wipe fatigue, and a free one time gated". Three things bring fatigue back now.
+
+- **The regain.** Every 8 in-character hours each pool regains 30 percent of its capacity (`FatigueConfig.regain_percent`). It runs for every character, whether or not the character is in a scene.
+- **Sleep.** The first Sleep of an in-character day wipes all fatigue when the character is not in a fight. Any other Sleep only sleeps.
+- **Rest.** Rest costs 25 action points (`FatigueConfig.rest_ap_cost`) and wipes all fatigue. It has no daily limit and no longer changes capacity.
+
+A pool has a regain percent, which a card or a condition on the character can change, and it scales all three ways for that pool. Dismay cuts mental recovery by 25, 50 and 100 percent this way. Staff author that cut as rows on Dismay's levels, and no code names Dismay. The rest of #5381 leans on fatigue that lasts. A crashout adds a flat 10 fatigue and Dismay slows recovery, and a pool emptied on a schedule would make neither matter. The regain is an in-character task. It does not run while the clock is paused, and a clock jumped forward by any length runs it once. The game knows "the first Sleep of the day" from a stored in-character date (`FatiguePool.last_sleep_wipe_ic_date`). It compares that date with today's for difference, so a clock set back does not hold the wipe.
+
+The change removes the `fatigue.dawn_reset` task, the deferred reset on scene end and `reset_fatigue`. It also removes four columns: `FatiguePool.well_rested`, `rested_today` and `dawn_deferred`, and `FatigueConfig.well_rested_percent`. The four are play-state columns (ADR-0237), so no data is carried. A stale `fatigue.dawn_reset` task record stays on production and runs nothing.
+
+**Rejected.** The scheduled wipe was not kept beside the new recovery. The owner removed it in ruling 55, and a crashout's fatigue would be gone within 8 real hours whatever the character did. Rest was not left as a once-a-day act that gives a larger capacity the next day. Ruling 60 gives the paid wipe no daily limit, and Sleep, the free wipe, is the one that is gated.
+
+> Status: accepted · Source: issue #5381, rulings 54 to 62 and 66, calls 99 and 106 · Amends: ADR-0184 (its `recover_fatigue` stands; the "dawn-reset" it mentions is gone) · verify against `src/world/fatigue/services.py` (`regain_fatigue`, `wipe_fatigue_on_sleep`, `rest`, `fatigue_regain_percent`), `src/world/fatigue/tasks.py`, `src/world/game_clock/tasks.py` (`_register_fatigue_tasks`) and `src/actions/definitions/dreams.py` (`SleepAction`)

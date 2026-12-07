@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSourceKind
@@ -101,6 +102,7 @@ if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
     from world.mechanics.models import ModifierTarget
     from world.mechanics.types import TechniqueEffectContext
+    from world.quirks.types import OpenedCheckContext
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -283,6 +285,10 @@ class OffenseInputs:
     situation_ctx: SituationContext
     penalty: int
     stat_override: str | int | None
+    # #5381: the points a tagged like or struggle moves the difficulty, and the tiers a
+    # spent reverie lifts the result. Both 0 with no check context.
+    difficulty_shift: int = 0
+    outcome_lift: int = 0
 
 
 @dataclass(frozen=True)
@@ -315,10 +321,24 @@ class CombatTechniqueResolver:
     # The one resonance the cast is worked in (#5231), so a resonance-scoped damage or
     # condition modifier matches only it. None: the cast is not worked in a resonance.
     cast_resonance: Resonance | None = None
+    # The player's check context for this action, opened by the caller (#5381): the goal,
+    # like or struggle the roll is about and a spent reverie. None: the roll has none.
+    check_context: OpenedCheckContext | None = None
 
     def _roll_check(self) -> CheckResult:
         """Roll the offense check with effort + pull-bonus modifiers."""
         return self.roll_check_with_breakdown()[0]
+
+    def _check_context_terms(self) -> tuple[int, int, int]:
+        """What the player's check context adds to the offense roll (#5381).
+
+        The goal's bonus in points, the points a tagged like or struggle moves the
+        difficulty, and the tiers a spent reverie lifts the result. All 0 with no context.
+        """
+        opened = self.check_context
+        if opened is None:
+            return 0, 0, 0
+        return opened.extra_modifiers, opened.difficulty_shift, opened.outcome_lift
 
     def _weapon_archetype(self, character: Character) -> str | None:
         """The gear kind this roll is made with: the Strike's chosen weapon, else the
@@ -532,7 +552,11 @@ class CombatTechniqueResolver:
         # A strained compulsion resist (#4802) lands its penalty on this roll.
         from world.combat.compulsion import attack_compulsion_penalty  # noqa: PLC0415
 
-        extra_modifiers = breakdown.extra_modifiers_total - attack_compulsion_penalty(self.action)
+        # #5381: the goal's bonus, the tag's difficulty step and the reverie's lift.
+        context_bonus, context_difficulty, context_lift = self._check_context_terms()
+        extra_modifiers = (
+            breakdown.extra_modifiers_total - attack_compulsion_penalty(self.action) + context_bonus
+        )
 
         # #2536 Task 5: thread the live round context so CHECK_BONUS situational
         # perks can fire on the technique's own offense check — the check-side
@@ -559,6 +583,8 @@ class CombatTechniqueResolver:
             situation_ctx=situation_ctx,
             penalty=penalty,
             stat_override=self._stat_override(character, style_fit),
+            difficulty_shift=context_difficulty,
+            outcome_lift=context_lift,
         )
 
     def _roll_against(
@@ -585,10 +611,15 @@ class CombatTechniqueResolver:
             )
             if target is not None
             else unopposed_difficulty
-        )
+        ) + inputs.difficulty_shift
         # A Strike's hit roll is its own (#5026): a technique cast into it never floors it.
         ultimate_source = None if self.strike_weapon is not None else self.action.focused_action
-        result = check_fn(
+        # #5381: the lift is bound only when a reverie was taken, so a roll with no lift
+        # calls the check function exactly as it did before.
+        roll = (
+            partial(check_fn, outcome_lift=inputs.outcome_lift) if inputs.outcome_lift else check_fn
+        )
+        result = roll(
             character,
             self.offense_check_type,
             target_difficulty=target_difficulty,

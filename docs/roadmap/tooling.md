@@ -108,7 +108,7 @@ staff and the scene's GM running an event, a guild's invitation, a dormant banne
 kick, the web treasury verbs naming the covenant only, the bank's refusals and the collector's
 `deliver_collection`, and the material sale's refusals; two new journey classes type the
 coins (`withdraw coins`, `deposit`, `give <amount> to`, `steal`, `secure`) and the web trade,
-and a third talks a berserker down with `restore_sense` so the remove-condition effect has a
+and a third talks a berserker down with `restore_sense` (typed `calm` since #5381) so the remove-condition effect has a
 journey instead of a mock. The coins journey found `secure` raising after it set the policy
 (the room line was built from an item state with no key; the unit test had patched
 `msg_contents`) and a bare `withdraw coins` falling to the container usage; both fixed in
@@ -139,7 +139,9 @@ gained `covenant request-gm`, the GM queue, `gm claim` and `covenant withdraw-gm
 Its fourth step (2026-10-18) rules the consent group: `test_consent_preferences` is removed,
 `test_social_consent_enforcement` keeps only the no-actor branches and the batched sweep's
 query budget, `test_consent_rivals_sweep` only the batched sweep, and
-`test_block_target_exclusion` stays (the target picker's predicate over faces); the
+`test_block_target_exclusion` stays (the predicate over faces, now `social_control_excluded_target_ids`,
+which the social-action refusal reads since #5412; that change also removed the batched sweep, so
+`test_consent_rivals_sweep` became `test_consent_rivals_decision`); the
 body-handling journey gained `consent category` for every mode tried against the carry
 (everyone, all-but-blacklist, friends with the owner's friendship counting and the actor's
 not, rivals through `relationship declare` from both sides, the default), `consent off`/`on`,

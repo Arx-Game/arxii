@@ -214,10 +214,8 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
 
   const selectedMembership = membershipId || myMemberships[0]?.id || '';
   const heldDistinctions = sheetPayload?.distinctions ?? [];
-  const currentText =
-    field === 'background'
-      ? (sheetPayload?.story?.background ?? '')
-      : (sheetPayload?.actor_sheet?.[field as 'never_do' | 'protect' | 'fear'] ?? '');
+  // The background is the one prose field a player may ask to change (#5381).
+  const currentText = sheetPayload?.story?.background ?? '';
 
   if (myMemberships.length === 0) {
     return (

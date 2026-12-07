@@ -419,6 +419,10 @@ def _handle_soulfray_accumulation(  # noqa: PLR0913
     if soulfray_instance is None:
         result = apply_condition(target=character, condition=soulfray_template)
         soulfray_instance = result.instance
+        if soulfray_instance is None:
+            # Nothing landed: her build rate for Soulfray takes it to nothing (#5381), or
+            # the application was resisted, prevented or cancelled. No Soulfray was added.
+            return SoulfrayResult(severity_added=0, stage_name=None, stage_advanced=False)
         # apply_condition creates with severity=1. Use advance_condition_severity
         # to set the real severity and resolve the correct stage.
         advance_condition_severity(soulfray_instance, soulfray_severity - 1)

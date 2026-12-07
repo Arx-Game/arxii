@@ -48,8 +48,9 @@ def _consent_blocks_disfavor(*, target_persona: Persona, declarer_persona: Perso
     """Mirrors ``world.secrets.services.accusation_permitted``'s consent gate.
 
     A tenure-less target (NPC or no active tenure) is always antagonism-allowed,
-    matching the steal/frame gates; a played target must have opened their
-    ``hostile`` antagonism-consent category (#2170) to the declaring persona.
+    matching the steal/frame gates; a played target must have opened their All Antagonism
+    consent group (#2170, #5412) to the declaring persona. Hostile is not read: its own
+    default is open, and a player's Hostile setting covers Intimidate only.
     """
     from world.consent.models import SocialConsentCategory  # noqa: PLC0415
     from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
@@ -59,7 +60,7 @@ def _consent_blocks_disfavor(*, target_persona: Persona, declarer_persona: Perso
         return False
 
     try:
-        hostile = SocialConsentCategory.objects.get_by_natural_key(
+        antagonism = SocialConsentCategory.objects.get_by_natural_key(
             STANDING_DISFAVOR_CONSENT_CATEGORY_KEY
         )
     except SocialConsentCategory.DoesNotExist:
@@ -67,7 +68,7 @@ def _consent_blocks_disfavor(*, target_persona: Persona, declarer_persona: Perso
 
     return consent_blocks_targeting(
         owner_tenure=target_tenure,
-        category=hostile,
+        category=antagonism,
         actor_tenure=_active_tenure(declarer_persona),
     )
 

@@ -263,9 +263,6 @@ class DistinctionOfferFactory(factory_django.DjangoModelFactory):
         yes_declaration=factory.SubFactory(AppearanceSectionFactory),
         no_declaration=None,
     )
-    prompt = factory.LazyAttribute(
-        lambda o: "never_do" if o.chapter == OfferChapter.ACTORS_SHEET else ""
-    )
 
 
 class LifeBeatFactory(factory_django.DjangoModelFactory):

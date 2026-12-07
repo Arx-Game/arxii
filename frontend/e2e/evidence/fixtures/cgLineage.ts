@@ -200,6 +200,7 @@ export function buildDraft(upbringing: Upbringing) {
     has_existing_characters: false,
     stats_points_remaining: 0,
     stats_budget: 0,
+    goal_points: { total: 30, limit: 30 },
     starting_technique_picks: 0,
     age_min: 16,
     age_max: 60,

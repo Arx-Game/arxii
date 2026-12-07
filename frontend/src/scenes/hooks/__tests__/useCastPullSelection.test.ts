@@ -529,4 +529,37 @@ describe('useCastPullSelection', () => {
       expect(result.current.payerPicks).toEqual({});
     });
   });
+
+  describe("a scene action's pull (#5381)", () => {
+    const socialParams = { ...baseParams, selectedTechnique: null, social: true };
+
+    it('asks about the target with no technique, and leaves Gift threads out', () => {
+      const wrapper = createWrapper();
+      const { result } = renderHook(() => useCastPullSelection(socialParams), { wrapper });
+      expect(result.current.pullsContext).toEqual({
+        character_sheet_id: baseParams.characterId,
+        target_persona_id: baseParams.castTargetPersonaId,
+        scene_id: Number(baseParams.sceneId),
+        exclude_gift: true,
+      });
+    });
+
+    it('has no context until the action is being set up', () => {
+      const wrapper = createWrapper();
+      const { result } = renderHook(
+        () => useCastPullSelection({ ...socialParams, castOpen: false }),
+        { wrapper }
+      );
+      expect(result.current.pullsContext).toBeNull();
+    });
+
+    it('sends tier, threads and payers, previews no burn and never sends one', () => {
+      const wrapper = createWrapper();
+      const { result } = renderHook(() => useCastPullSelection(socialParams), { wrapper });
+      act(() => result.current.handlePullsChange({ 1: 2 }));
+      act(() => result.current.setBurnPoint(10, 3));
+      expect(mockUsePullBurnPreview).toHaveBeenLastCalledWith(null);
+      expect(result.current.buildPullPayload()).toEqual({ pull: { tier: 2, thread_ids: [1] } });
+    });
+  });
 });

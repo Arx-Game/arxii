@@ -7687,8 +7687,8 @@ paths:
   /api/character-sheets/{id}/staff-goals/:
     put:
       operationId: character_sheets_staff_goals_update
-      description: Replace the goals; the point cap holds, the weekly revision limit
-        does not.
+      description: Set the active goals; the total and the limit for one goal hold
+        for staff too.
       parameters:
       - in: path
         name: id
@@ -11945,8 +11945,8 @@ paths:
       description: |-
         ViewSet for consent antagonism-blacklist entries (#1698).
 
-        Blacklist entries bar specific tenures from targeting the owner when the owner's
-        category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+        A blacklist entry bars a specific tenure from targeting the owner in the entry's
+        category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
         player's own owner tenures. Write endpoints route through the shared REGISTRY action
         seam. The blocked party is never told.
       parameters:
@@ -12001,8 +12001,8 @@ paths:
       description: |-
         ViewSet for consent antagonism-blacklist entries (#1698).
 
-        Blacklist entries bar specific tenures from targeting the owner when the owner's
-        category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+        A blacklist entry bars a specific tenure from targeting the owner in the entry's
+        category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
         player's own owner tenures. Write endpoints route through the shared REGISTRY action
         seam. The blocked party is never told.
       parameters:
@@ -12029,8 +12029,8 @@ paths:
       description: |-
         ViewSet for consent antagonism-blacklist entries (#1698).
 
-        Blacklist entries bar specific tenures from targeting the owner when the owner's
-        category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+        A blacklist entry bars a specific tenure from targeting the owner in the entry's
+        category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
         player's own owner tenures. Write endpoints route through the shared REGISTRY action
         seam. The blocked party is never told.
       parameters:
@@ -12063,8 +12063,8 @@ paths:
       description: |-
         ViewSet for consent antagonism-blacklist entries (#1698).
 
-        Blacklist entries bar specific tenures from targeting the owner when the owner's
-        category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+        A blacklist entry bars a specific tenure from targeting the owner in the entry's
+        category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
         player's own owner tenures. Write endpoints route through the shared REGISTRY action
         seam. The blocked party is never told.
       parameters:
@@ -16317,7 +16317,7 @@ paths:
   /api/fatigue/rest/:
     post:
       operationId: fatigue_rest_create
-      description: 'Rest command: spend AP for Well Rested bonus.'
+      description: 'Rest command: spend action points to wipe fatigue (#5381).'
       tags:
       - fatigue
       security:
@@ -19565,57 +19565,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/GMTable'
           description: ''
-  /api/goals/domains/:
-    get:
-      operationId: goals_domains_list
-      description: |-
-        ViewSet for listing goal domains.
-
-        Read-only endpoint for retrieving goal domain definitions.
-        Goal domains are ModifierTarget entries with category='goal'.
-      tags:
-      - goals
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GoalDomain'
-          description: ''
-  /api/goals/domains/{id}/:
-    get:
-      operationId: goals_domains_retrieve
-      description: |-
-        ViewSet for listing goal domains.
-
-        Read-only endpoint for retrieving goal domain definitions.
-        Goal domains are ModifierTarget entries with category='goal'.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this modifier target.
-        required: true
-      tags:
-      - goals
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GoalDomain'
-          description: ''
   /api/goals/journals/:
     get:
       operationId: goals_journals_retrieve
-      description: Get character's journal entries.
+      description: |-
+        Get character's journal entries, newest first. ``?goal=`` gives the entries
+        written about one goal.
       tags:
       - goals
       security:
@@ -19632,7 +19587,7 @@ paths:
 
         Request body:
             {
-                "domain": 1 (optional, goal domain ModifierTarget ID),
+                "goal": 1 (optional, the id of one of the character's own goals),
                 "title": "My journey to power",
                 "content": "Today I made progress...",
                 "is_public": false
@@ -19663,9 +19618,31 @@ paths:
     get:
       operationId: goals_my_goals_retrieve
       description: |-
-        Get character's current goals with summary.
+        Get the character's goals with the goal point numbers.
 
-        Returns all goal allocations, total points, and revision status.
+        Returns every goal with its status, the points active goals use, the
+        character's total and the limit for one goal.
+      tags:
+      - goals
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/goals/my-goals/{id}/complete/:
+    post:
+      operationId: goals_my_goals_complete_create
+      description: |-
+        Mark one of the character's active goals completed.
+
+        The month's first completion pays XP; ``detail`` carries the line the
+        player reads and ``xp_awarded`` the amount (0 after the month's first).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
       tags:
       - goals
       security:
@@ -19677,19 +19654,25 @@ paths:
     post:
       operationId: goals_my_goals_update_create
       description: |-
-        Update all goals at once.
+        Set the character's active goals at once.
 
         Request body:
             {
                 "goals": [
-                    {"domain": 1, "points": 15, "notes": "Become Count"},
-                    {"domain": 5, "points": 10, "notes": "Protect my family"},
+                    {"id": 12, "title": "Become Count", "description": "...", "points": 15},
+                    {"title": "Protect my family", "points": 10},
                     ...
                 ]
             }
 
-        Uses domain IDs (not slugs) for standard DRF PrimaryKeyRelatedField handling.
-        Enforces weekly revision limit unless this is the first time setting goals.
+        A row with an ``id`` changes that goal in place; a row without one is a new
+        goal; an active goal left out is removed. The server checks the points
+        against the character's total and limit for one goal.
+
+        A row may also say who can see the goal (#5381): ``visibility`` (private or
+        public), ``is_shareable``, ``public_reach`` (rumor or well_known) and, for a
+        rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
+        visibility its goal has.
       tags:
       - goals
       security:
@@ -35199,6 +35182,300 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/quirks/journals/:
+    get:
+      operationId: quirks_journals_list
+      description: |-
+        The journal entries a player has written about their character's likes and struggles
+        (#5381): a player writes about a like or a struggle as they write about a goal.
+
+        - list: the active character's entries about its quirks, newest first. ``?quirk=``
+          gives the entries about one quirk and ``?kind=`` the entries about one kind.
+        - create: write an entry about one of the character's own quirks
+
+        An entry is a goal journal entry (there is one journal), so it counts against the
+        same weekly XP cap and ``is_public`` decides who else reads it, through the public
+        journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
+        writer's own: the X-Character-ID header says which of the account's characters it is,
+        and nobody reads another character's here. The write runs the action telnet's
+        ``goal log`` runs.
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - like
+          - struggle
+        description: |-
+          A like or a struggle.
+
+          * `like` - Like
+          * `struggle` - Struggle
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: quirk
+        schema:
+          type: number
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedQuirkJournalList'
+          description: ''
+    post:
+      operationId: quirks_journals_create
+      description: |-
+        Write an entry about one of the character's own likes or struggles.
+
+        ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
+        few entries a game week pay XP, counted together with the goal entries.
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuirkJournalCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuirkJournal'
+          description: ''
+  /api/quirks/my-quirks/:
+    get:
+      operationId: quirks_my_quirks_list
+      description: The character's quirks. ``?kind=`` and ``?status=`` narrow the
+        list.
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QuirkList'
+          description: ''
+    post:
+      operationId: quirks_my_quirks_create
+      description: Write a new like or struggle, private unless the request says otherwise.
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuirkCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quirk'
+          description: ''
+  /api/quirks/my-quirks/{id}/:
+    patch:
+      operationId: quirks_my_quirks_partial_update
+      description: |-
+        Change one quirk. A field left out keeps what the quirk has; hiding a quirk
+        or making it inactive is ``status``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedQuirkUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quirk'
+          description: ''
+    delete:
+      operationId: quirks_my_quirks_destroy
+      description: |-
+        Delete one quirk. A quirk with a record on it is refused: make it inactive
+        or hide it instead.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/quirks/reveries/:
+    get:
+      operationId: quirks_reveries_list
+      description: '``{"held": 2, "limit": 7}`` for the active character.'
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reveries'
+          description: ''
+  /api/quirks/tagged-checks/:
+    get:
+      operationId: quirks_tagged_checks_list
+      description: |-
+        The record of a character's entries: each time a goal, a like or a struggle was named
+        on a roll or on an interaction (#5381 ruling 16).
+
+        - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+          the record of one entry.
+        - retrieve: one use
+        - partial_update: write the player's note on one of their own uses
+
+        A player reads their active character's record (the X-Character-ID header says which
+        character). Staff read any character's (``?character=`` narrows to one sheet), except
+        what was recorded on a very private interaction, or on one its writer has since
+        deleted: those are the player's alone. Nobody else reads a record at all, and only
+        the player writes the note.
+      parameters:
+      - in: query
+        name: character
+        schema:
+          type: integer
+      - in: query
+        name: goal
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: quirk
+        schema:
+          type: integer
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTaggedCheckList'
+          description: ''
+  /api/quirks/tagged-checks/{id}/:
+    get:
+      operationId: quirks_tagged_checks_retrieve
+      description: |-
+        The record of a character's entries: each time a goal, a like or a struggle was named
+        on a roll or on an interaction (#5381 ruling 16).
+
+        - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+          the record of one entry.
+        - retrieve: one use
+        - partial_update: write the player's note on one of their own uses
+
+        A player reads their active character's record (the X-Character-ID header says which
+        character). Staff read any character's (``?character=`` narrows to one sheet), except
+        what was recorded on a very private interaction, or on one its writer has since
+        deleted: those are the player's alone. Nobody else reads a record at all, and only
+        the player writes the note.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggedCheck'
+          description: ''
+    patch:
+      operationId: quirks_tagged_checks_partial_update
+      description: Write the note on one use. Only the player whose record it is may.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTaggedCheckNoteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggedCheck'
+          description: ''
   /api/reaction-emoji/:
     get:
       operationId: reaction_emoji_list
@@ -49299,6 +49576,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+            * `entry` - Personal entry (a like, a struggle or a goal)
         provenance_display:
           type: string
           readOnly: true
@@ -50802,6 +51080,15 @@ components:
           type: integer
           minimum: 1
           nullable: true
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
+          type: boolean
+          default: false
       required:
       - option_id
     BeatStagedBattle:
@@ -54744,6 +55031,10 @@ components:
           type: integer
           description: Get total stat point budget (base + bonuses).
           readOnly: true
+        goal_points:
+          allOf:
+          - $ref: '#/components/schemas/DraftGoalPoints'
+          readOnly: true
         starting_technique_picks:
           type: integer
           readOnly: true
@@ -54848,6 +55139,7 @@ components:
       - family
       - final_touches_cards
       - final_touches_prompts
+      - goal_points
       - has_existing_characters
       - height_band
       - height_bands
@@ -55275,6 +55567,9 @@ components:
           $ref: '#/components/schemas/CharacterVitalsStatusEnum'
         fatigue:
           $ref: '#/components/schemas/VitalsFatigue'
+        rest_ap_cost:
+          type: integer
+          description: Action points one Rest costs (FatigueConfig.rest_ap_cost).
         held_breath:
           type: array
           items:
@@ -55285,6 +55580,7 @@ components:
       - health_percentage
       - held_breath
       - max_health
+      - rest_ap_cost
       - status
       - wound_description
     CharacterVitalsStatusEnum:
@@ -56935,9 +57231,9 @@ components:
         severity_scale:
           type: integer
           description: |-
-            The full length of the struggle meter the card draws severity against (#5353).
+            The full length of the break free meter the card draws severity against (#5353).
 
-            Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+            Severity is the break free meter: Break Free, Rally and treatment move it down, and at
             zero she is free. The bar's full length is the condition's highest stage threshold,
             or its present severity when that is higher (a condition with no stages draws a full
             bar until it moves). A stage with no threshold (one advanced by time, not severity)
@@ -60306,6 +60602,19 @@ components:
             $ref: '#/components/schemas/DraftDistinctionEntry'
       required:
       - distinctions
+    DraftGoalPoints:
+      type: object
+      description: |-
+        The two numbers a draft's goals are checked against (#5381): the total of goal
+        points and the most one goal may hold, each after the cards the draft holds.
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+      required:
+      - limit
+      - total
     DraftMarking:
       type: object
       description: CG-authored body markings (#2985) — materialized at finalization.
@@ -63271,9 +63580,6 @@ components:
     FieldEnum:
       enum:
       - background
-      - never_do
-      - protect
-      - fear
       - concept
       - real_concept
       - quote
@@ -63283,9 +63589,6 @@ components:
       type: string
       description: |-
         * `background` - Background
-        * `never_do` - What would you never do?
-        * `protect` - What would you protect at all costs?
-        * `fear` - What are you deathly afraid of?
         * `concept` - Concept
         * `real_concept` - Real concept
         * `quote` - Quote
@@ -65929,58 +66232,47 @@ components:
           type: boolean
       required:
       - story
-    GoalDomain:
-      type: object
-      description: Serializer for goal domains (ModifierTarget with category='goal').
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-          description: Modifier target name
-        description:
-          type: string
-          readOnly: true
-          description: Description of what this modifier target represents
-        display_order:
-          type: integer
-          readOnly: true
-          description: Order for display purposes within category (lower values appear
-            first)
-        is_optional:
-          type: boolean
-          description: Check if this domain is optional (doesn't require point allocation).
-          readOnly: true
-      required:
-      - description
-      - display_order
-      - id
-      - is_optional
-      - name
     GoalInputRequest:
       type: object
       description: |-
-        Serializer for a single goal input in the update request.
+        One active goal in the update request (#5381).
 
-        Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+        ``id`` names a goal the character already holds, changed in place; a row with
+        none is a new goal. Whether the ``id`` is the character's own, and whether the
+        points fit the character's total and limit for one goal, is checked by
+        ``world.goals.services.set_character_goals``, which knows the character. The four
+        visibility fields are optional: a row that sends none keeps the visibility its goal
+        has.
       properties:
-        domain:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        id:
           type: integer
-        points:
-          type: integer
-          minimum: 0
-        notes:
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
           type: string
           default: ''
-        horizon:
-          allOf:
-          - $ref: '#/components/schemas/HorizonEnum'
-          default: short_term
+        points:
+          type: integer
+          minimum: 1
       required:
-      - domain
       - points
+      - title
     GossipActionActionEnum:
       enum:
       - plant
@@ -66887,14 +67179,6 @@ components:
       - being_id
       - being_name
       - site
-    HorizonEnum:
-      enum:
-      - short_term
-      - long_term
-      type: string
-      description: |-
-        * `short_term` - Short term
-        * `long_term` - Long term
     HouseCharterOption:
       type: object
       description: |-
@@ -68279,6 +68563,74 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        pending_actions:
+          type: array
+          items:
+            type: object
+            description: |-
+              An action an interaction's writer is trying on someone, waiting for the target's
+              answer (#5381).
+
+              The action's name and the target as this viewer knows them, and ``line``, the sentence
+              a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+              composes and no client rebuilds. Nothing else of the request is here: no difficulty
+              and nothing of its check context. Built by
+              ``world.scenes.pending_actions.pending_actions_payload``.
+            properties:
+              action_name:
+                type: string
+              target_name:
+                type: string
+              line:
+                type: string
+            required:
+            - action_name
+            - line
+            - target_name
+          description: |-
+            The actions this row's writer is trying on someone, still unanswered (#5381).
+
+            One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+            named as this viewer knows them and the actor as this row names them. It carries
+            the act, the target and the initiator's aim, and nothing else of the request.
+            The requests are the ones stored with this row (the pose, say, whisper or table
+            talk they were sent with), so whoever can read the row reads the line and nobody
+            else does; a reader who is not signed in gets none. One builder decides
+            (``world.scenes.pending_actions``).
+          readOnly: true
+        check_context:
+          type: object
+          nullable: true
+          properties:
+            tagged_check_id:
+              type: integer
+              nullable: true
+            tags:
+              type: array
+              items:
+                type: object
+                properties:
+                  entry_kind:
+                    type: string
+                    enum:
+                    - like
+                    - struggle
+                    - goal
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                required:
+                - entry_kind
+                - id
+                - name
+            reverie_spent:
+              type: boolean
+          required:
+          - tagged_check_id
+          - tags
+          - reverie_spent
+          readOnly: true
         reached_resonance:
           type: object
           additionalProperties: {}
@@ -68329,6 +68681,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_context
       - check_lines
       - content
       - conversation
@@ -68346,6 +68699,7 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_actions
       - pending_picks
       - persona
       - place_name
@@ -68766,6 +69120,74 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        pending_actions:
+          type: array
+          items:
+            type: object
+            description: |-
+              An action an interaction's writer is trying on someone, waiting for the target's
+              answer (#5381).
+
+              The action's name and the target as this viewer knows them, and ``line``, the sentence
+              a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+              composes and no client rebuilds. Nothing else of the request is here: no difficulty
+              and nothing of its check context. Built by
+              ``world.scenes.pending_actions.pending_actions_payload``.
+            properties:
+              action_name:
+                type: string
+              target_name:
+                type: string
+              line:
+                type: string
+            required:
+            - action_name
+            - line
+            - target_name
+          description: |-
+            The actions this row's writer is trying on someone, still unanswered (#5381).
+
+            One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+            named as this viewer knows them and the actor as this row names them. It carries
+            the act, the target and the initiator's aim, and nothing else of the request.
+            The requests are the ones stored with this row (the pose, say, whisper or table
+            talk they were sent with), so whoever can read the row reads the line and nobody
+            else does; a reader who is not signed in gets none. One builder decides
+            (``world.scenes.pending_actions``).
+          readOnly: true
+        check_context:
+          type: object
+          nullable: true
+          properties:
+            tagged_check_id:
+              type: integer
+              nullable: true
+            tags:
+              type: array
+              items:
+                type: object
+                properties:
+                  entry_kind:
+                    type: string
+                    enum:
+                    - like
+                    - struggle
+                    - goal
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                required:
+                - entry_kind
+                - id
+                - name
+            reverie_spent:
+              type: boolean
+          required:
+          - tagged_check_id
+          - tags
+          - reverie_spent
+          readOnly: true
         reached_resonance:
           type: object
           additionalProperties: {}
@@ -68811,6 +69233,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_context
       - check_lines
       - content
       - conversation
@@ -68828,6 +69251,7 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_actions
       - pending_picks
       - persona
       - place_name
@@ -69997,6 +70421,14 @@ components:
       - family
       - id
       - parent_names
+    Kind04cEnum:
+      enum:
+      - like
+      - struggle
+      type: string
+      description: |-
+        * `like` - Like
+        * `struggle` - Struggle
     Kind363Enum:
       enum:
       - tattoo
@@ -81868,6 +82300,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PublicFeedItem'
+    PaginatedQuirkJournalList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuirkJournal'
     PaginatedReactionEmojiList:
       type: object
       required:
@@ -83225,6 +83680,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TableUpdateRequest'
+    PaginatedTaggedCheckList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggedCheck'
     PaginatedTaskOutcomeRouteList:
       type: object
       required:
@@ -86023,6 +86501,35 @@ components:
           type: string
           description: Room line when this character surges. {name} = primary-persona
             name.
+    PatchedQuirkUpdateRequest:
+      type: object
+      description: |-
+        A change to one quirk: any of its words, its status and who can see it.
+
+        A field left out keeps what the quirk has. The kind is not changed: a like does not
+        become a struggle.
+      properties:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status274Enum'
     PatchedRiskCalibrationRequest:
       type: object
       description: |-
@@ -86134,7 +86641,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConsentModeEnum'
           description: |-
-            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
 
             * `everyone` - Everyone
             * `ask` - Ask me each time
@@ -86219,12 +86726,6 @@ components:
           type: string
           maxLength: 255
         quote:
-          type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
           type: string
         obituary:
           type: string
@@ -86324,12 +86825,6 @@ components:
         concept:
           type: string
         quote:
-          type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
           type: string
         background:
           type: string
@@ -86864,6 +87359,12 @@ components:
       properties:
         status:
           $ref: '#/components/schemas/StatusD66Enum'
+    PatchedTaggedCheckNoteRequest:
+      type: object
+      description: 'The one thing a player writes on a record: their note.'
+      properties:
+        note:
+          type: string
     PatchedTaskOutcomeRouteRequest:
       type: object
       description: Staff authoring surface for per-tier payout routes.
@@ -88525,31 +89026,10 @@ components:
             - type: string
           nullable: true
           readOnly: true
-        allow_social_actions:
-          type: boolean
-          description: |-
-            Whether this persona's character may be targeted by social actions.
-
-            Mirrors the challenge consent gate (``_tenure_blocks_actor`` with
-            ``category=None``): blocked only when the active tenure's
-            ``SocialConsentPreference`` has ``allow_social_actions=False``. Lets the
-            scene UI hide/disable the duel-challenge affordance for opted-out
-            characters (#1181); the backend still enforces the full gate at dispatch.
-            Defaults to True when there is no tenure or preference row.
-          readOnly: true
         guise_concept:
           type: string
           readOnly: true
         guise_quote:
-          type: string
-          readOnly: true
-        guise_never_do:
-          type: string
-          readOnly: true
-        guise_protect:
-          type: string
-          readOnly: true
-        guise_fear:
           type: string
           readOnly: true
         guise_background:
@@ -88561,16 +89041,12 @@ components:
           nullable: true
           readOnly: true
       required:
-      - allow_social_actions
       - believed_deceased
       - character_sheet
       - description
       - display_name
       - guise_background
       - guise_concept
-      - guise_fear
-      - guise_never_do
-      - guise_protect
       - guise_quote
       - has_portrait
       - humiliation_mark
@@ -90793,9 +91269,6 @@ components:
             Which Profile prose field this version belongs to.
 
             * `background` - Background
-            * `never_do` - What would you never do?
-            * `protect` - What would you protect at all costs?
-            * `fear` - What are you deathly afraid of?
             * `concept` - Concept
             * `real_concept` - Real concept
             * `quote` - Quote
@@ -91149,12 +91622,14 @@ components:
       - action
       - flavor
       - accusation
+      - entry
       type: string
       description: |-
         * `gm` - GM/Staff authored (canon)
         * `action` - Action-anchored (minted by play)
         * `flavor` - Player flavor (unverified)
         * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+        * `entry` - Personal entry (a like, a struggle or a goal)
     PublicFeedItem:
       type: object
       description: One feed row — a deed or a scandal. Read-only; serializes a ``PublicFeedItem``
@@ -91199,6 +91674,14 @@ components:
         * `stature` - Stature
         * `menace` - Menace
         * `verdict` - Verdict
+    PublicReachEnum:
+      enum:
+      - rumor
+      - well_known
+      type: string
+      description: |-
+        * `rumor` - Rumor
+        * `well_known` - Well known
     PullActionContextRequest:
       type: object
       description: |-
@@ -91360,6 +91843,200 @@ components:
       - numeric_min
       - sort_order
       - stat_multiplier
+    Quirk:
+      type: object
+      description: One like or struggle, as its own player reads it.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/Kind04cEnum'
+          readOnly: true
+          description: |-
+            A like or a struggle.
+
+            * `like` - Like
+            * `struggle` - Struggle
+        name:
+          type: string
+          readOnly: true
+          description: The quirk's name, in the player's words.
+        description:
+          type: string
+          readOnly: true
+          description: The quirk at length, in the player's words.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status274Enum'
+          readOnly: true
+          description: |-
+            Active, set aside (inactive) or hidden from the player's own list.
+
+            * `active` - Active
+            * `inactive` - Inactive
+            * `hidden` - Hidden
+        visibility:
+          allOf:
+          - $ref: '#/components/schemas/Visibility076Enum'
+          readOnly: true
+          description: |-
+            Private (the player and staff) or public.
+
+            * `private` - Private
+            * `public` - Public
+        is_shareable:
+          type: boolean
+          readOnly: true
+          description: 'A private entry the character shares with chosen others. A
+            flag only: the sharing itself is #4113.'
+        public_reach:
+          allOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          readOnly: true
+          description: |-
+            A public entry is a rumor or well known. Blank while private.
+
+            * `rumor` - Rumor
+            * `well_known` - Well known
+        secret_level:
+          type: integer
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - id
+      - is_shareable
+      - kind
+      - name
+      - public_reach
+      - secret_level
+      - status
+      - updated_at
+      - visibility
+    QuirkCreateRequest:
+      type: object
+      description: A new like or struggle.
+      properties:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        kind:
+          $ref: '#/components/schemas/Kind04cEnum'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          default: ''
+      required:
+      - kind
+      - name
+    QuirkJournal:
+      type: object
+      description: |-
+        One journal entry about a like or a struggle, as its own player reads it (#5381).
+
+        The entry is a goal journal entry (``GoalJournal``); the quirk it is about is read
+        through its ``QuirkJournalLink``. The quirk is named as it reads now.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        quirk:
+          type: integer
+          readOnly: true
+        quirk_name:
+          type: string
+          readOnly: true
+        quirk_kind:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+        is_public:
+          type: boolean
+          readOnly: true
+          description: Public journals can be read by other players.
+        xp_awarded:
+          type: integer
+          readOnly: true
+          description: XP awarded for this journal entry.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - content
+      - created_at
+      - id
+      - is_public
+      - quirk
+      - quirk_kind
+      - quirk_name
+      - title
+      - xp_awarded
+    QuirkJournalCreateRequest:
+      type: object
+      description: |-
+        A new journal entry about one of the writing character's likes or struggles.
+
+        ``quirk`` is one of the character's own: the view passes that character's quirks as
+        ``quirk_queryset`` in the context, so another character's quirk is refused as an
+        unknown id, the way ``GoalJournalCreateSerializer`` treats a goal.
+      properties:
+        quirk:
+          type: integer
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content:
+          type: string
+          minLength: 1
+        is_public:
+          type: boolean
+          description: Public journals can be read by other players.
+      required:
+      - content
+      - quirk
+      - title
+    QuirkList:
+      type: object
+      description: 'The response of the list endpoint: the character''s likes and
+        struggles.'
+      properties:
+        quirks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quirk'
+      required:
+      - quirks
     RallyRequest:
       type: object
       description: |-
@@ -93094,6 +93771,18 @@ components:
       - id
       - name
       - power_bonus
+    Reveries:
+      type: object
+      description: How many reveries the active character holds and the most they
+        may hold.
+      properties:
+        held:
+          type: integer
+        limit:
+          type: integer
+      required:
+      - held
+      - limit
     RewardGroupRuleEnum:
       enum:
       - all_equal
@@ -94465,6 +95154,26 @@ components:
           - $ref: '#/components/schemas/CheckCard'
           nullable: true
           readOnly: true
+        aim:
+          type: string
+          readOnly: true
+          description: What the initiator says the action is for, as the tail of the
+            sentence '<Actor> is trying to <act> ...' ('into leaving with her', 'to
+            open the gate'). Optional. Shown to the target on the consent prompt and
+            to whoever can see the interaction the action came with (#5381).
+        attempt_line:
+          type: string
+          description: |-
+            The sentence saying what the initiator is trying, with their aim (#5381).
+
+            "Sharlotte is trying to seduce Ser Aldric into leaving with her." The consent
+            prompt shows it where the target decides the difficulty or refuses. The same
+            builder writes the line a reader of the interaction sees; a request is sent only
+            to its initiator and its target, so both are named by the request's own personas.
+            Blank for a request with no action template or no target (a cast, an area action).
+            The target's pronouns are the ones the reader may read: the initiator's player reads
+            them as the initiator, anyone else this serializer is shown to as the target.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -94478,6 +95187,8 @@ components:
       required:
       - action_interaction
       - action_name
+      - aim
+      - attempt_line
       - boon
       - check_card
       - combat_risk_level
@@ -94565,6 +95276,23 @@ components:
           type: string
           default: ''
           maxLength: 200
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
+          type: boolean
+          default: false
+        aim:
+          type: string
+          default: ''
+          maxLength: 120
+        interaction_request_id:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - action_key
       - scene
@@ -95354,6 +96082,18 @@ components:
       required:
       - id
       - name
+    SecretLevelEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      type: integer
+      description: |-
+        * `1` - Uncommon Knowledge
+        * `2` - Whispers
+        * `3` - Carefully Kept
+        * `4` - Dangerous Secret
     SectionEnum:
       enum:
       - identity
@@ -95616,12 +96356,6 @@ components:
           type: string
           maxLength: 255
         quote:
-          type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
           type: string
         background:
           type: string
@@ -96325,7 +97059,7 @@ components:
         Read-only serializer for social consent categories.
 
         Exposes ``parent`` and ``default_mode`` (#2170) so the frontend can render the category
-        tree (nested by ``parent``) and show the root's inherited default; ``parent=None`` marks
+        tree (nested by ``parent``) and show each group's own default; ``parent=None`` marks
         a root group like "All Antagonism".
       properties:
         id:
@@ -96352,17 +97086,18 @@ components:
           type: integer
           readOnly: true
           nullable: true
-          description: Parent category in the consent tree (#2170); None = a root
-            group. A category with no player rule of its own inherits its parent's
-            effective mode, walking up to the root's default_mode. Lets a player set
-            one node (e.g. 'All Antagonism') and have every category beneath it follow,
-            overriding only where they want an exception.
+          description: 'Parent category in the consent tree (#2170); None = a root
+            group. A player rule on a group, or on any group above it, applies to
+            it: the nearest rule wins. Lets a player set one node (e.g. ''All Antagonism'')
+            and have every category beneath it follow, overriding only where they
+            want an exception. When the player has set no rule anywhere up the chain,
+            the group''s own default mode applies.'
         default_mode:
           allOf:
           - $ref: '#/components/schemas/ConsentModeEnum'
           readOnly: true
           description: |-
-            Targeting mode when NOTHING is set anywhere up this category's parent chain. Only consulted on the ROOT of a tree (a category with no parent) — a non-root category inherits its parent instead of consulting its own default_mode. EVERYONE is default-allow; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
+            Targeting mode for a player who has set no rule on this group or on any group above it. A group under a parent uses its own default here, not its parent's: set it to open one group beneath a closed parent, or to close one beneath an open parent. EVERYONE is default-allow, and ALL_BUT_BLACKLIST reads the same because a blacklist row refuses in every mode; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
 
             * `everyone` - Everyone
             * `ask` - Ask me each time
@@ -96408,7 +97143,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConsentModeEnum'
           description: |-
-            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
 
             * `everyone` - Everyone
             * `ask` - Ask me each time
@@ -96432,7 +97167,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConsentModeEnum'
           description: |-
-            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+            EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
 
             * `everyone` - Everyone
             * `ask` - Ask me each time
@@ -98929,6 +99664,16 @@ components:
         * `approved` - Approved
         * `denied` - Denied
         * `withdrawn` - Withdrawn
+    Status274Enum:
+      enum:
+      - active
+      - inactive
+      - hidden
+      type: string
+      description: |-
+        * `active` - Active
+        * `inactive` - Inactive
+        * `hidden` - Hidden
     Status307Enum:
       enum:
       - pending
@@ -100986,6 +101731,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+            * `entry` - Personal entry (a like, a struggle or a goal)
         aware:
           type: boolean
           readOnly: true
@@ -101158,6 +101904,94 @@ components:
         * `rejected` - Rejected
         * `withdrawn` - Withdrawn
         * `completed` - Completed
+    TaggedCheck:
+      type: object
+      description: |-
+        One use of an entry, as its record lists it (#5381 ruling 16): what it was about,
+        the scene, the check and its result where there was a roll, and the player's note.
+
+        A tag on an interaction with no roll has no check and no result. The entries are named
+        as they read now. The check is named from ``TaggedCheck.rolled_check``: the record's
+        own check, because a cast in a scene and a mission step store no roll, and the stored
+        roll's check where the record names none.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        goal:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The goal this was about, when it named one.
+        goal_title:
+          type: string
+          readOnly: true
+        quirk:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The like or struggle this was about, when it named one.
+        quirk_name:
+          type: string
+          readOnly: true
+        quirk_kind:
+          type: string
+          readOnly: true
+        interaction:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The interaction the roll or the tag belongs to.
+        scene_id:
+          type: integer
+          readOnly: true
+        scene_name:
+          type: string
+          readOnly: true
+        check_name:
+          type: string
+          readOnly: true
+        outcome_name:
+          type: string
+          readOnly: true
+        success_level:
+          type: integer
+          readOnly: true
+        goal_bonus:
+          type: integer
+          readOnly: true
+          description: The goal's bonus this roll was made with. 0 when the day's
+            budget was already used. The budget is counted from use (GoalBonusUsage),
+            not from these rows.
+        reverie_spent:
+          type: boolean
+          readOnly: true
+          description: Whether a reverie was taken for this roll.
+        note:
+          type: string
+          readOnly: true
+          description: What the player wrote about this use, in their own words.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_name
+      - created_at
+      - goal
+      - goal_bonus
+      - goal_title
+      - id
+      - interaction
+      - note
+      - outcome_name
+      - quirk
+      - quirk_kind
+      - quirk_name
+      - reverie_spent
+      - scene_id
+      - scene_name
+      - success_level
     TaleRequestRequest:
       type: object
       description: POST body for the tale endpoint (#2047).
@@ -101949,6 +102783,15 @@ components:
           type: boolean
           default: false
         soulfray_consented:
+          type: boolean
+          default: false
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
           type: boolean
           default: false
       required:
@@ -105038,6 +105881,14 @@ components:
       - can_kick
       - can_manage_ranks
       - can_request_gm
+    Visibility076Enum:
+      enum:
+      - private
+      - public
+      type: string
+      description: |-
+        * `private` - Private
+        * `public` - Public
     Visibility352Enum:
       enum:
       - default
@@ -105281,7 +106132,7 @@ components:
       - recipient
     VitalsFatigue:
       type: object
-      description: All three fatigue pools plus global flags.
+      description: All three fatigue pools.
       properties:
         physical:
           $ref: '#/components/schemas/FatiguePoolStatus'
@@ -105289,16 +106140,10 @@ components:
           $ref: '#/components/schemas/FatiguePoolStatus'
         mental:
           $ref: '#/components/schemas/FatiguePoolStatus'
-        well_rested:
-          type: boolean
-        rested_today:
-          type: boolean
       required:
       - mental
       - physical
-      - rested_today
       - social
-      - well_rested
     VolatileObject:
       type: object
       description: A detonatable object in the encounter room, for the redirect destination

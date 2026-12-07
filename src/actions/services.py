@@ -112,6 +112,7 @@ def start_action_resolution(  # noqa: PLR0913
     effort_level: str | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     breakdown: ModifierBreakdown | None = None,
+    outcome_lift: int = 0,
 ) -> PendingActionResolution:
     """Start an action resolution pipeline and run it to completion or pause.
 
@@ -141,6 +142,11 @@ def start_action_resolution(  # noqa: PLR0913
     passed to ``perform_check`` (which carries it onto the result and does not read it) and
     stored on the pending record so a GATED resume carries the same one. ``None`` (the
     default) records no breakdown.
+
+    ``outcome_lift`` (#5381): how many tiers the main check's result is lifted after it
+    lands (1 when the roller spent a reverie), passed to ``perform_check`` and stored on
+    the pending record so a GATED resume lifts the same roll. Gates are unaffected. ``0``
+    (the default) lifts nothing.
     """
     pending = PendingActionResolution(
         template_id=template.pk,
@@ -157,6 +163,7 @@ def start_action_resolution(  # noqa: PLR0913
         effort_level=effort_level,
         extra_traits=tuple(extra_traits),
         breakdown=breakdown,
+        outcome_lift=outcome_lift,
     )
 
     if template.pipeline == Pipeline.GATED:
@@ -193,6 +200,7 @@ def start_action_resolution(  # noqa: PLR0913
         effort_level=effort_level,
         extra_traits=extra_traits,
         breakdown=breakdown,
+        outcome_lift=outcome_lift,
     )
     pending.main_result = main_result
     pending.current_phase = ResolutionPhase.MAIN_RESOLVED
@@ -322,6 +330,7 @@ def _resume_confirmed(
             effort_level=pending.effort_level,
             extra_traits=pending.extra_traits,
             breakdown=pending.breakdown,
+            outcome_lift=pending.outcome_lift,
         )
         pending.current_phase = ResolutionPhase.MAIN_RESOLVED
         # The main check just rolled with the condition terms the caller folded into
@@ -427,6 +436,7 @@ def _run_main_step(  # noqa: PLR0913
     effort_level: str | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     breakdown: ModifierBreakdown | None = None,
+    outcome_lift: int = 0,
 ) -> StepResult:
     """Run the main resolution step."""
     check_result = perform_check(
@@ -437,6 +447,7 @@ def _run_main_step(  # noqa: PLR0913
         effort_level=effort_level,
         extra_traits=extra_traits,
         breakdown=breakdown,
+        outcome_lift=outcome_lift,
     )
 
     if template.consequence_pool is None:

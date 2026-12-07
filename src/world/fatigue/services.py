@@ -2,7 +2,8 @@
 Fatigue system service functions.
 
 Handles capacity calculation, zone detection, penalty lookup, fatigue application,
-collapse checks, and rest mechanics.
+collapse checks, and how fatigue comes back: the regain every 8 in-character hours, the
+first Sleep of an in-character day, and Rest (#5381).
 """
 
 from __future__ import annotations
@@ -28,7 +29,6 @@ from world.fatigue.constants import (
     EXHAUSTION_DAMAGE_TYPE_NAME,
     FATIGUE_ENDURANCE_STAT,
     MIN_FATIGUE_COST,
-    REST_AP_COST,
     STRAIN_TENTHS_PER_POINT,
     ZONE_PENALTIES,
     ZONE_THRESHOLDS,
@@ -37,8 +37,13 @@ from world.fatigue.constants import (
 )
 from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.types import FatigueCollapseResult, RestResult
-from world.mechanics.constants import FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME
-from world.mechanics.levers import lever_total, scale_by_percent
+from world.mechanics.constants import (
+    FATIGUE_CAPACITY_CATEGORY_NAME,
+    FATIGUE_COST_CATEGORY_NAME,
+    FATIGUE_COST_TARGET_NAME,
+    FATIGUE_REGAIN_CATEGORY_NAME,
+)
+from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
@@ -49,6 +54,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.models import DamageType
+    from world.mechanics.models import ModifierTarget
 
 
 def get_or_create_fatigue_pool(character_sheet: CharacterSheet) -> FatiguePool:
@@ -66,64 +72,55 @@ def _get_stat_points(character_sheet: CharacterSheet, stat_name: str) -> int:
     return whole_stat_points(character_sheet.character.traits.get_trait_value(stat_name))
 
 
-def get_fatigue_capacity(
-    character_sheet: CharacterSheet,
-    category: str,
-    *,
-    well_rested: bool | None = None,
-) -> int:
+def get_fatigue_capacity(character_sheet: CharacterSheet, category: str) -> int:
     """Calculate max fatigue capacity for a category.
 
     Formula, like health (stat terms plus a per-level row, #5093):
     endurance_stat * stat_multiplier + willpower * willpower_multiplier
-    + the FATIGUE_LEVEL_BONUS lane's baseline at the character's level.
-    The multipliers are the ``FatigueConfig`` row. If well_rested: multiply by the row's
-    well-rested percent (150 = 1.5x, rounded down).
+    + the FATIGUE_LEVEL_BONUS lane's baseline at the character's level
+    + the pool's flat capacity lever (#5381 ruling 62: a card may raise capacity), never
+    below 0. The multipliers are the ``FatigueConfig`` row. Resting no longer changes it
+    (#5381). Reads no fatigue pool and creates none.
 
     Args:
         character_sheet: The character's sheet.
         category: ActionCategory value (physical/social/mental).
-        well_rested: Optional pre-resolved well_rested flag. Pass it when the
-            caller already has the FatiguePool loaded (e.g. via a prefetch) to
-            avoid an extra ``get_or_create_fatigue_pool`` query. When ``None``
-            (default) the pool is fetched/created and its flag is read.
 
     Returns:
         Integer fatigue capacity.
     """
-    return get_fatigue_capacities(character_sheet, (category,), well_rested=well_rested)[category]
+    return get_fatigue_capacities(character_sheet, (category,))[category]
 
 
 def get_fatigue_capacities(
     character_sheet: CharacterSheet,
     categories: Iterable[str] = tuple(FATIGUE_ENDURANCE_STAT),
-    *,
-    well_rested: bool | None = None,
 ) -> dict[str, int]:
     """Max fatigue capacity for each of ``categories``, reading the shared terms once.
 
-    The ``FatigueConfig`` row, the character's level bonus and the well-rested flag are the
-    same for every category, so a caller that needs several (a status block, a serializer)
-    asks for them together instead of paying for each lookup per category. See
-    ``get_fatigue_capacity`` for the formula and ``well_rested``.
+    The ``FatigueConfig`` row and the character's level bonus are the same for every
+    category, so a caller that needs several (a status block, a serializer) asks for them
+    together instead of paying for each lookup per category. See ``get_fatigue_capacity``
+    for the formula. The capacity levers of the pools asked about (category
+    ``fatigue_capacity``, one target named for each pool) are found in one query, which
+    returns nothing while staff have authored none.
     """
+    categories = tuple(categories)
     config = FatigueConfig.get_singleton()
     level_bonus = _level_bonus(character_sheet)
     willpower_value = _get_stat_points(character_sheet, PrimaryStat.WILLPOWER.value)
-    if well_rested is None:
-        well_rested = get_or_create_fatigue_pool(character_sheet).well_rested
+    levers = lever_totals(character_sheet, FATIGUE_CAPACITY_CATEGORY_NAME, categories)
 
     capacities: dict[str, int] = {}
     for category in categories:
         endurance_value = _get_stat_points(character_sheet, FATIGUE_ENDURANCE_STAT[category])
-        base_capacity = (
+        capacities[category] = max(
+            0,
             endurance_value * config.stat_multiplier
             + willpower_value * config.willpower_multiplier
             + level_bonus
+            + levers[category],
         )
-        if well_rested:
-            base_capacity = base_capacity * config.well_rested_percent // 100
-        capacities[category] = base_capacity
     return capacities
 
 
@@ -197,8 +194,7 @@ def get_fatigue_zone_readonly(character_sheet: CharacterSheet, category: str) ->
         raise ValueError(message)
     pool = FatiguePool.objects.filter(character_sheet=character_sheet).first()
     current = 0 if pool is None else pool.get_current(category)
-    well_rested = False if pool is None else pool.well_rested
-    capacity = get_fatigue_capacity(character_sheet, category, well_rested=well_rested)
+    capacity = get_fatigue_capacity(character_sheet, category)
     return _zone_from_percentage(_fatigue_percentage(current, capacity))
 
 
@@ -230,20 +226,77 @@ def get_fatigue_penalty(character_sheet: CharacterSheet, category: str) -> int:
     return ZONE_PENALTIES[zone]
 
 
-def fatigue_cost_for(character_sheet: CharacterSheet, base_cost: int, effort_level: str) -> int:
-    """What ``base_cost`` actually costs this character at ``effort_level``.
+def others_present(character_sheet: CharacterSheet) -> int:
+    """How many other played characters are in the character's room right now (#5381).
+
+    "Every other character in the room that has a sheet and is being played by someone at
+    that moment. An NPC a GM is playing counts." The room is where the character's object
+    stands; a character who is nowhere has nobody present.
+    """
+    from world.roster.services.npc_lending import played_sheets_in_room  # noqa: PLC0415
+
+    room = character_sheet.character.location
+    return sum(1 for sheet in played_sheets_in_room(room) if sheet.pk != character_sheet.pk)
+
+
+def social_presence_percent(character_sheet: CharacterSheet) -> int:
+    """The percent on social fatigue cost from who else is present (#5381).
+
+    The sum of ``SocialFatiguePresenceRule.percent_for`` over the cards the character
+    holds (``world.distinctions``; a cover story grants nothing, so its card is not read),
+    each at the number of others present (``others_present``). 0 for a character who holds
+    no such card, and the room is not counted then.
+    """
+    from world.distinctions.models import SocialFatiguePresenceRule  # noqa: PLC0415
+
+    rules = list(
+        SocialFatiguePresenceRule.objects.filter(
+            distinction__character_grants__character=character_sheet,
+            distinction__character_grants__is_cover=False,
+        ).distinct()
+    )
+    if not rules:
+        return 0
+    others = others_present(character_sheet)
+    return sum(rule.percent_for(others) for rule in rules)
+
+
+def fatigue_cost_percent(character_sheet: CharacterSheet, category: str) -> int:
+    """The percent more or less an action's fatigue costs this character in one pool.
+
+    Percentages add (#5381): the general fatigue cost lever (#4394), the pool's own lever
+    (category ``fatigue_cost``, the target named for the pool: Shy is +50 on ``social``),
+    and for the social pool the presence rule of each card the character holds
+    (``social_presence_percent``: Extrovert, Introvert). Shy and a 50 percent cut cancel.
+    The two lever targets are found in one query.
+    """
+    levers = lever_totals(
+        character_sheet, FATIGUE_COST_CATEGORY_NAME, (FATIGUE_COST_TARGET_NAME, category)
+    )
+    percent = levers[FATIGUE_COST_TARGET_NAME] + levers[category]
+    if category == ActionCategory.SOCIAL:  # noqa: STRING_LITERAL
+        percent += social_presence_percent(character_sheet)
+    return percent
+
+
+def fatigue_cost_for(
+    character_sheet: CharacterSheet, category: str, base_cost: int, effort_level: str
+) -> int:
+    """What ``base_cost`` actually costs this character's ``category`` pool at ``effort_level``.
 
     ``base_cost`` times the effort multiplier, at least ``MIN_FATIGUE_COST``, then scaled by
-    the character's fatigue-cost lever (#4394: a Tireless row's ``-10 fatigue_cost`` pays 9 of
-    10; the floor holds, an action is never free). ``apply_fatigue`` charges exactly this, and
-    a caller that must know the cost before charging it (a gain that shrinks to what its payer
-    can still pay, #5327) reads it here so the lever applies once.
+    the character's fatigue cost percent for that pool (``fatigue_cost_percent``; #4394: a
+    Tireless row's ``-10 fatigue_cost`` pays 9 of 10; the floor holds, an action is never
+    free). With no lever and no presence rule authored the cost is the same number it was
+    before either existed. ``apply_fatigue`` charges exactly this, and a caller that must
+    know the cost before charging it (a gain that shrinks to what its payer can still pay,
+    #5327) reads it here so the percent applies once.
     """
     multiplier = EFFORT_COST_MULTIPLIER[effort_level]
     actual_cost = max(MIN_FATIGUE_COST, int(base_cost * multiplier))
     return scale_by_percent(
         actual_cost,
-        lever_total(character_sheet, FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME),
+        fatigue_cost_percent(character_sheet, category),
         floor=MIN_FATIGUE_COST,
     )
 
@@ -290,7 +343,7 @@ def apply_fatigue(
     Returns:
         The actual fatigue cost applied.
     """
-    actual_cost = fatigue_cost_for(character_sheet, base_cost, effort_level)
+    actual_cost = fatigue_cost_for(character_sheet, category, base_cost, effort_level)
     add_fatigue_points(character_sheet, category, actual_cost)
     return actual_cost
 
@@ -298,9 +351,8 @@ def apply_fatigue(
 def recover_fatigue(character_sheet: CharacterSheet, category: str, amount: int) -> int:
     """Reduce one fatigue pool by up to *amount*, floored at zero (#2852).
 
-    The partial-recovery seam food and drink restore through — before this,
-    fatigue only went up (``apply_fatigue``) or all the way to zero at dawn
-    (``reset_fatigue``). Returns the amount actually recovered.
+    The partial-recovery seam food and drink restore through, and the one the 8-hour
+    regain uses (``regain_fatigue``, #5381). Returns the amount actually recovered.
     """
     if amount <= 0:
         return 0
@@ -378,7 +430,8 @@ def resolve_fatigue_collapse(
     endurance check the strain computed by attempt_power_through is applied to
     health via apply_exhaustion_damage regardless of the power-through outcome.
 
-    #2290: when the character is dreamside (Sleeping/Unconscious) and the
+    #2290: when the character is dreamside (``perceives_dreamside``: Unconscious, or
+    Sleeping while a condition opens the dream side, #5381) and the
     collapsing category is mental, the collapse routes through the Dream Peril
     consequence pool instead of the standard exhaustion damage path.
     """
@@ -671,30 +724,158 @@ def tick_fatigue_collapse_for_targets(
         _tick_fatigue_collapse_for_target(target)
 
 
-def reset_fatigue(character_sheet: CharacterSheet) -> None:
-    """Reset all fatigue pools to 0.
+def regain_targets() -> dict[str, ModifierTarget]:
+    """The authored regain target of each pool, by the pool's name; one query."""
+    return lever_targets(FATIGUE_REGAIN_CATEGORY_NAME, tuple(FATIGUE_ENDURANCE_STAT))
 
-    Clears dawn_deferred flag and resets rested_today. If the character
-    was well_rested, the bonus was already factored into capacity during
-    the day; this clears it for the next day.
+
+def fatigue_regain_percent(
+    character_sheet: CharacterSheet,
+    category: str,
+    *,
+    targets: dict[str, ModifierTarget] | None = None,
+) -> int:
+    """The percent more or less of one pool's fatigue this character gets back (#5381).
+
+    Two readings of the pool's regain target (category ``fatigue_regain``, one target named
+    for each pool) added together: the card lever, the walk every lever makes
+    (``get_modifier_total``), and the active conditions that carry a
+    ``ConditionModifierEffect`` on that target (``get_condition_modifier_total``). That is
+    how Dismay slows mental recovery by 25, 50 and 100 percent (ruling 66): rows staff
+    author on its three levels, and no rule here that names Dismay. 0 while the target is
+    not authored.
+
+    ``targets`` is the result of ``regain_targets`` for a caller that asks about several
+    pools or several characters.
+    """
+    from world.conditions.services import get_condition_modifier_total  # noqa: PLC0415
+    from world.mechanics.services import get_modifier_total  # noqa: PLC0415
+
+    if targets is None:
+        targets = regain_targets()
+    target = targets.get(category)
+    if target is None:
+        return 0
+    return get_modifier_total(character_sheet, target) + get_condition_modifier_total(
+        character_sheet, target
+    )
+
+
+def recovered_fatigue(amount: int, percent: int, current: int) -> int:
+    """What a recovery of ``amount`` gives back at ``percent`` more or less, from a pool
+    holding ``current`` fatigue (#5381).
+
+    ``amount`` scaled by ``100 + percent`` percent, a part of a point dropped. Never below
+    0, so a total of -100 or lower gives nothing back and never adds fatigue; never above
+    ``current``, so fatigue never goes below 0.
+    """
+    return max(0, min(current, scale_by_percent(amount, percent)))
+
+
+def regain_fatigue(
+    character_sheet: CharacterSheet,
+    *,
+    targets: dict[str, ModifierTarget] | None = None,
+) -> dict[str, int]:
+    """One regain for one character: each pool gets back a share of its capacity (#5381).
+
+    Ruling 56: every 8 in-character hours a character regains 30 percent of capacity.
+    The share is ``FatigueConfig.regain_percent`` of the pool's capacity, rounded down,
+    then more or less by ``fatigue_regain_percent`` for that pool, through
+    ``recover_fatigue``. A pool with no fatigue is not touched, and no pool row is made for
+    a character who has none. Returns what each pool got back, for the pools that got any.
+    """
+    pool = FatiguePool.objects.filter(character_sheet=character_sheet).first()
+    if pool is None:
+        return {}
+    tired = [category for category in FATIGUE_ENDURANCE_STAT if pool.get_current(category) > 0]
+    if not tired:
+        return {}
+    if targets is None:
+        targets = regain_targets()
+    regain_percent = FatigueConfig.get_singleton().regain_percent
+    capacities = get_fatigue_capacities(character_sheet, tired)
+    regained: dict[str, int] = {}
+    for category in tired:
+        amount = recovered_fatigue(
+            capacities[category] * regain_percent // 100,
+            fatigue_regain_percent(character_sheet, category, targets=targets),
+            pool.get_current(category),
+        )
+        recovered = recover_fatigue(character_sheet, category, amount)
+        if recovered:
+            regained[category] = recovered
+    return regained
+
+
+def wipe_fatigue(character_sheet: CharacterSheet) -> dict[str, int]:
+    """Wipe the character's fatigue: what Sleep and Rest do (#5381, rulings 57 and 60).
+
+    Each pool gets back all the fatigue it holds, more or less by
+    ``fatigue_regain_percent`` for that pool (``recovered_fatigue``). With nothing on a
+    pool's regain target the pool goes to 0. A condition that cuts mental regain by 25
+    percent leaves a quarter of the mental fatigue behind, and one that cuts it by 100
+    leaves all of it (ruling 66: with Woe a Sleep restores no mental fatigue). Returns what
+    each pool got back, for the pools that got any.
     """
     pool = get_or_create_fatigue_pool(character_sheet)
-    pool.physical_current = 0
-    pool.social_current = 0
-    pool.mental_current = 0
-    pool.dawn_deferred = False
-    pool.rested_today = False
-    pool.well_rested = False
-    pool.save()
+    targets = regain_targets()
+    wiped: dict[str, int] = {}
+    for category in FATIGUE_ENDURANCE_STAT:
+        current = pool.get_current(category)
+        if current <= 0:
+            continue
+        recovered = recovered_fatigue(
+            current,
+            fatigue_regain_percent(character_sheet, category, targets=targets),
+            current,
+        )
+        if recovered:
+            pool.set_current(category, current - recovered)
+            wiped[category] = recovered
+    if wiped:
+        pool.save()
+    return wiped
+
+
+@transaction.atomic
+def wipe_fatigue_on_sleep(character_sheet: CharacterSheet) -> bool:
+    """The Sleep wipe: the first Sleep of an in-character day wipes fatigue (#5381).
+
+    Ruling 57 and calls 99 and 106. The wipe happens when the character is not in a
+    fight (``world.magic.services.perks.in_a_fight``: an active fighter in a combat
+    encounter or a battle) and the in-character date differs from the date of the last
+    Sleep wipe stored on the pool. It then stores today's in-character date. Any other
+    Sleep sleeps and wipes nothing: a second one on the same in-character date, one in a
+    fight (which does not use up the day's wipe), and one on a game with no clock, which
+    has no in-character date. The date is compared for difference and not for "earlier",
+    so a clock staff set back to an earlier date does not hold the wipe until the calendar
+    passes the old date again. Returns whether the wipe happened.
+    """
+    from world.game_clock.services import get_ic_now  # noqa: PLC0415
+    from world.magic.services.perks import in_a_fight  # noqa: PLC0415
+
+    ic_now = get_ic_now()
+    if ic_now is None or in_a_fight(character_sheet):
+        return False
+    today = ic_now.date()
+    pool, _ = FatiguePool.objects.select_for_update().get_or_create(character_sheet=character_sheet)
+    if pool.last_sleep_wipe_ic_date == today:
+        return False
+    wipe_fatigue(character_sheet)
+    pool.last_sleep_wipe_ic_date = today
+    pool.save(update_fields=["last_sleep_wipe_ic_date"])
+    return True
 
 
 @transaction.atomic
 def rest(character_sheet: CharacterSheet) -> RestResult:
-    """Spend AP to rest, gaining well_rested for the next dawn reset.
+    """Spend action points to rest, which wipes fatigue (#5381, ruling 60).
 
-    Checks:
-    - Character has not already rested today
-    - Character can afford the AP cost
+    Costs ``FatigueConfig.rest_ap_cost`` action points (25), wipes fatigue
+    (``wipe_fatigue``), has no daily limit and leaves capacity as it is. The action
+    checks where the character is and that she is not in a fight
+    (``actions.definitions.fatigue.CanRestPrerequisite``).
 
     Args:
         character_sheet: The character's sheet.
@@ -702,27 +883,19 @@ def rest(character_sheet: CharacterSheet) -> RestResult:
     Returns:
         RestResult with success flag and message.
     """
-    # TODO: Add location check — rest should only be available at character's home
-    pool, _ = FatiguePool.objects.select_for_update().get_or_create(character_sheet=character_sheet)
-
-    if pool.rested_today:
-        return RestResult(success=False, message="You have already rested today.")
+    FatiguePool.objects.select_for_update().get_or_create(character_sheet=character_sheet)
+    cost = FatigueConfig.get_singleton().rest_ap_cost
 
     ap_pool = ActionPointPool.get_or_create_for_character(character_sheet.character)
-    if not ap_pool.spend(REST_AP_COST):
+    if not ap_pool.spend(cost):
         return RestResult(
             success=False,
-            message=f"Not enough action points. Resting costs {REST_AP_COST} AP.",
+            message=f"Not enough action points. Resting costs {cost} AP.",
         )
 
-    pool.well_rested = True
-    pool.rested_today = True
-    pool.save()
+    wipe_fatigue(character_sheet)
 
-    return RestResult(
-        success=True,
-        message="You rest and feel refreshed. You will have increased stamina tomorrow.",
-    )
+    return RestResult(success=True, message="You rest and feel refreshed.")
 
 
 def get_full_status(character_sheet: CharacterSheet, *, pool: FatiguePool | None) -> dict:
@@ -732,14 +905,13 @@ def get_full_status(character_sheet: CharacterSheet, *, pool: FatiguePool | None
         character_sheet: The character's sheet.
         pool: The character's FatiguePool, typically the instance-cached
             reverse accessor (``getattr(sheet, "fatigue", None)``). None means
-            no row exists: zeros + False flags. A read path never creates rows.
+            no row exists: zeros. A read path never creates rows.
 
     Returns:
-        Dictionary with per-category status and global flags.
+        Dictionary with per-category status.
     """
-    well_rested = pool.well_rested if pool else False
     status: dict = {}
-    capacities = get_fatigue_capacities(character_sheet, well_rested=well_rested)
+    capacities = get_fatigue_capacities(character_sheet)
     for category in ActionCategory:
         cat = category.value
         capacity = capacities[cat]
@@ -752,6 +924,4 @@ def get_full_status(character_sheet: CharacterSheet, *, pool: FatiguePool | None
             "percentage": round(pct, 1),
             "zone": zone,
         }
-    status["well_rested"] = well_rested
-    status["rested_today"] = pool.rested_today if pool else False
     return status

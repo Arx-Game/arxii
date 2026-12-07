@@ -172,6 +172,37 @@ describe('ConsentPrompt', () => {
     expect(screen.queryByText(/treat_condition/)).not.toBeInTheDocument();
   });
 
+  it("shows the server's sentence with the initiator's aim where the answer is given (#5381)", async () => {
+    const line = 'Sharlotte is trying to seduce Ser Aldric into leaving with her.';
+    vi.mocked(fetchPendingRequests).mockResolvedValue({
+      results: [
+        {
+          ...MOCK_REQUEST,
+          initiator_name: 'Sharlotte',
+          action_key: 'seduce',
+          action_name: 'Seduce',
+          aim: 'into leaving with her',
+          attempt_line: line,
+        },
+      ],
+    });
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    expect(await screen.findByTestId('consent-attempt-line')).toHaveTextContent(line);
+  });
+
+  it('shows no such sentence for a request with no aim (#5381)', async () => {
+    vi.mocked(fetchPendingRequests).mockResolvedValue({
+      results: [{ ...MOCK_REQUEST, aim: '', attempt_line: 'Gandalf is trying to intimidate you.' }],
+    });
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText(/on your character/)).toBeInTheDocument();
+    expect(screen.queryByTestId('consent-attempt-line')).not.toBeInTheDocument();
+  });
+
   it('asks to take part in their ritual and says what it will do to your fatigue (#5181)', async () => {
     vi.mocked(fetchPendingRequests).mockResolvedValue({
       results: [

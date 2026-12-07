@@ -801,9 +801,10 @@ through the same `dispatch_player_action` REGISTRY seam; `yield` stays on `comba
 - **Outgoing affordance (#1181):** a "Challenge to a duel" item on `PersonaContextMenu`,
   dispatching the `challenge` registry action with the target persona id. `ChallengeAction`
   resolves a Persona pk → character ObjectDB (web path; telnet/tests still pass ObjectDB).
-  `PersonaSerializer.allow_social_actions` mirrors the consent gate (`_tenure_blocks_actor`
-  with `category=None`) so the affordance hides for opted-out targets and for self; the
-  backend still enforces the full gate at dispatch.
+  `PersonaSerializer.allow_social_actions` mirrored the consent gate (`_tenure_blocks_actor`
+  with `category=None`) so the affordance hid for opted-out targets and for self; the
+  backend still enforces the full gate at dispatch. #5412 removed that field: the server now
+  leaves the Challenge item out of the persona menu itself.
 - **Crediting / threading fixes (#1182):** `_increment_completion_counters` credits a DUEL
   win only to `encounter.duel_winner` (loss to the other duelist; abandoned duel credits
   neither) instead of every ACTIVE participant; `commit_to_clash` threads

@@ -12,17 +12,28 @@
  * cache is itself a physical-world act (a coin item lands in your hands),
  * not a spend/use ability. The ruling above still holds everywhere else.
  *
+ * EXCEPTION (#5381): Rest, Sleep and Wake sit under the fatigue line. They are things
+ * the character does in the world, as taking a breath is, not a spend of a pool from a
+ * sheet: Rest costs action points (the cost is the server's, `rest_ap_cost` on the vitals
+ * payload) and wipes fatigue, Sleep puts the character to sleep (the first Sleep of an
+ * in-character day wipes fatigue, outside a fight) and Wake ends it. Each is dispatched
+ * for this tab's character over its socket, and the server's own line for the outcome
+ * (a refusal included: not at home, in a fight, too few action points) is shown under
+ * them. Nothing here says which of the three applies: the page is not told whether the
+ * character is asleep or whether the day's Sleep has been used.
+ *
  * Mirrors VitalsPanel's null-on-403/404 behavior: when the vitals query yields
  * null (viewer doesn't own this character), the whole panel renders nothing.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { RestButton } from '@/fatigue/components/RestButton';
 import { cn } from '@/lib/utils';
 import { formatCoppers, parseCoppers } from '@/lib/currency';
 import { useActionResult } from '@/hooks/actionResultBus';
@@ -72,21 +83,46 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   const queryClient = useQueryClient();
 
   const [withdrawText, setWithdrawText] = useState('');
+  // The server's line for the last Rest, Sleep or Wake (#5381). The result bus carries
+  // every action's result with nothing to say which action it answers, so the panel
+  // takes the first one to arrive after its own press.
+  const awaitingRecovery = useRef(false);
+  const [recoveryLine, setRecoveryLine] = useState<{ text: string; refused: boolean } | null>(null);
 
   // Withdraw/deposit/give-coins all land through the websocket action
   // dispatcher — invalidate the purse read on any successful action so the
   // balance stays live without a dedicated per-action payload shape.
   const handleActionResult = useCallback(
     (payload: ActionResultPayload) => {
+      if (awaitingRecovery.current) {
+        awaitingRecovery.current = false;
+        setRecoveryLine(
+          payload.message ? { text: payload.message, refused: !payload.success } : null
+        );
+      }
       if (!payload.success) return;
       queryClient.invalidateQueries({ queryKey: ['status', 'purse', characterId] }).catch(() => {});
       queryClient
         .invalidateQueries({ queryKey: ['character-vitals', characterId] })
         .catch(() => {});
+      // A Rest spends action points.
+      queryClient
+        .invalidateQueries({ queryKey: ['status', 'action-points', characterId] })
+        .catch(() => {});
     },
     [characterId, queryClient]
   );
   useActionResult(handleActionResult);
+
+  const handleRecovery = useCallback(
+    (action: 'rest' | 'sleep' | 'wake') => {
+      if (!characterName) return;
+      awaitingRecovery.current = true;
+      setRecoveryLine(null);
+      executeAction(characterName, action, {});
+    },
+    [characterName, executeAction]
+  );
 
   const handleWithdraw = useCallback(() => {
     if (!characterName) return;
@@ -172,6 +208,28 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
               </Badge>
             ))}
           </div>
+          {characterName && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <RestButton cost={vitals.rest_ap_cost} onRest={() => handleRecovery('rest')} />
+              <Button size="sm" variant="outline" onClick={() => handleRecovery('sleep')}>
+                Sleep
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => handleRecovery('wake')}>
+                Wake
+              </Button>
+            </div>
+          )}
+          {recoveryLine && (
+            <p
+              role={recoveryLine.refused ? 'alert' : 'status'}
+              className={cn(
+                'text-sm',
+                recoveryLine.refused ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            >
+              {recoveryLine.text}
+            </p>
+          )}
         </section>
 
         {animaBand && (

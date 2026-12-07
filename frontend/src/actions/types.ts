@@ -5,6 +5,8 @@
  * scenes and combat. See docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §4.
  */
 
+import type { CheckContextDraft } from '@/quirks/types';
+
 export type EffortLevel = 'VERY_LOW' | 'LOW' | 'MEDIUM' | 'HIGH' | 'VERY_HIGH';
 
 export type ActionSlot =
@@ -23,6 +25,11 @@ export interface ActionContext {
    */
   targetId?: number;
   effort: EffortLevel;
+  /**
+   * What the action's roll is about and whether a reverie is spent on it (#5381). Read on
+   * the focused slot only; absent is the idle context.
+   */
+  checkContext?: CheckContextDraft;
 }
 
 /**

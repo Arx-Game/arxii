@@ -80,7 +80,7 @@ class ManufacturingAScandal(JourneyCase):
         self.hobb = self.make_player("Hobb", room=self.tavern)
         # Antagonism is opt-in: the seeded category admits friends and the whitelist only.
         SocialConsentCategoryFactory(
-            key="hostile", name="Hostile", default_mode=ConsentMode.FRIENDS_WHITELIST
+            key="antagonism", name="All Antagonism", default_mode=ConsentMode.FRIENDS_WHITELIST
         )
         CrimeKindFactory(slug="theft", name="Theft")
 
@@ -103,7 +103,8 @@ class ManufacturingAScandal(JourneyCase):
         self.assertFalse(Secret.objects.filter(subject_sheet=self.hobb.sheet_data).exists())
 
         self.assertIn(
-            "Hostile set to everyone.", self.telnet(self.hobb, "consent category hostile=everyone")
+            "All Antagonism set to everyone.",
+            self.telnet(self.hobb, "consent category antagonism=everyone"),
         )
         told = self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
         self.assertIn("You mint a scandal against Hobb. Now to make it stick.", told)
@@ -143,7 +144,7 @@ class ManufacturingAScandal(JourneyCase):
         self.assertIn("Usage: accuse/denounce [<#>]", self.telnet(self.hobb, "accuse/denounce x"))
         self.assertIn("No fabrication #2.", self.telnet(self.hobb, "accuse/denounce 2"))
 
-        self.telnet(self.hobb, "consent category hostile=everyone")
+        self.telnet(self.hobb, "consent category antagonism=everyone")
         self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
         scandal = Secret.objects.get(subject_sheet=self.hobb.sheet_data)
         grant_secret_knowledge(roster_entry=self.hobb.sheet_data.roster_entry, secret=scandal)

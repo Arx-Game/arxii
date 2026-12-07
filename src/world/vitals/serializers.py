@@ -21,13 +21,11 @@ class FatiguePoolStatusSerializer(serializers.Serializer):
 
 
 class VitalsFatigueSerializer(serializers.Serializer):
-    """All three fatigue pools plus global flags."""
+    """All three fatigue pools."""
 
     physical = FatiguePoolStatusSerializer()
     social = FatiguePoolStatusSerializer()
     mental = FatiguePoolStatusSerializer()
-    well_rested = serializers.BooleanField()
-    rested_today = serializers.BooleanField()
 
 
 class HeldBreathSerializer(serializers.Serializer):
@@ -53,4 +51,7 @@ class CharacterVitalsSerializer(serializers.Serializer):
         ]
     )
     fatigue = VitalsFatigueSerializer()
+    rest_ap_cost = serializers.IntegerField(
+        help_text="Action points one Rest costs (FatigueConfig.rest_ap_cost)."
+    )
     held_breath = HeldBreathSerializer(many=True)

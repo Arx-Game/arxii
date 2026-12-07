@@ -73,8 +73,13 @@ def imbibe(
             active = instance
             break
     if active is None:
-        active = apply_condition(character, template, severity=potency)
-        severity = potency
+        # Each dose takes exactly one of these two branches, so the drinker's build rate
+        # for the intoxicant (#5381) scales it once. The severity is read back off the
+        # instance because the build rate, or a resist, may have changed what landed.
+        applied = apply_condition(character, template, severity=potency)
+        if applied.instance is None:
+            return ImbibeResult(False, 0, False, "The drink has no effect.")
+        severity = applied.instance.severity
     else:
         advance_condition_severity(active, potency)
         active.refresh_from_db()

@@ -90,15 +90,13 @@ def _presented_name(actor: ObjectDB, target: ObjectDB) -> str:
     return sdm.initialize_state_for_object(target).get_display_name(looker=looker)
 
 
-def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
-    """Why ``actor`` can't challenge ``target`` right now, or ``None`` if they can.
+def _not_closed_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
+    """The reason ``actor`` can't challenge ``target`` that has nothing to do with consent.
 
-    One check for two callers (#4030): ``ChallengeTargetPrerequisite`` (so ``run()`` and
-    the persona menu agree) and nothing else. Order and wording match the pre-#4030
-    inline checks, except that no message names the target's real key.
+    These are the checks that come before the target's settings: who and where the two
+    are. Each reason is shown to the sender in the persona menu and on a refusal.
     """
-    actor_sheet = _sheet(actor)
-    if actor_sheet is None:
+    if _sheet(actor) is None:
         return "You must be a real character to issue a duel challenge."
     if target is None:
         return "Challenge whom?"
@@ -108,21 +106,59 @@ def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
     target_room = target.db_location
     if actor_room is None or target_room is None or actor_room.pk != target_room.pk:
         return "You can only challenge someone in the same room."
-    target_sheet = _sheet(target)
-    if target_sheet is None:
+    if _sheet(target) is None:
         return "You can only challenge a real character to a duel."
-    if _consent_blocked(target_sheet, actor_sheet):
-        # Deliberately nameless (#4030): unlike the room/block refusals below, this one
-        # must hold even for an unmasked target — naming them here would tie "opted out
-        # of social targeting" to a specific identity, exactly what the preference guards.
-        return "They have opted out of social targeting and cannot be challenged."
+    return None
+
+
+def _challenge_closed(actor: ObjectDB, target: ObjectDB) -> bool:
+    """True when the target's master switch or a block between the two closes a challenge.
+
+    Both causes are read together so that nothing the sender sees can tell them apart
+    (#5412). Call it only after ``_not_closed_refusal`` found nothing.
+    """
     from world.scenes.block_services import sheet_blocked_for_viewer  # noqa: PLC0415
 
+    actor_sheet = _sheet(actor)
+    target_sheet = _sheet(target)
+    if actor_sheet is None or target_sheet is None:
+        return False
+    if _consent_blocked(target_sheet, actor_sheet):
+        return True
     actor_account = actor.account
-    if actor_account is not None and sheet_blocked_for_viewer(
+    return actor_account is not None and sheet_blocked_for_viewer(
         viewer_account=actor_account, sheet=target_sheet
-    ):
-        return f"You cannot challenge {_presented_name(actor, target)} to a duel."
+    )
+
+
+def challenge_is_closed(actor: ObjectDB, target: ObjectDB | None) -> bool:
+    """True when the master switch or a block closes the challenge, so the menu omits it.
+
+    The persona menu has no Challenge row for such a target, so a sender who sees every
+    social action missing cannot read from this row which cause it was (#5412, replacing
+    the two reasons #4030 chose). A challenge that fails for any other reason is not closed
+    and keeps its row and its reason.
+    """
+    if target is None or _not_closed_refusal(actor, target) is not None:
+        return False
+    return _challenge_closed(actor, target)
+
+
+def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
+    """Why ``actor`` can't challenge ``target`` right now, or ``None`` if they can.
+
+    One check for two callers (#4030): ``ChallengeTargetPrerequisite`` (so ``run()`` and
+    the persona menu agree) and nothing else. A challenge the master switch or a block
+    closes reads the one sentence every closed social action reads, with the name the
+    sender is shown for the target (#5412). It never names the target's real key.
+    """
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+
+    refusal = _not_closed_refusal(actor, target)
+    if refusal is not None:
+        return refusal
+    if target is not None and _challenge_closed(actor, target):
+        return NOT_RECEPTIVE_REFUSAL.format(target=_presented_name(actor, target))
     return None
 
 

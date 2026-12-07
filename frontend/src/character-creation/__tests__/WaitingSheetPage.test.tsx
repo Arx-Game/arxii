@@ -115,14 +115,13 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
     },
     story: { background: '', origin_story_state: 'not_started', origin_slots: [] },
     actor_sheet: {
-      never_do: '',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
     personas: [],
     theming: {},
@@ -221,6 +220,68 @@ describe('WaitingSheetPage', () => {
     expect(screen.getByText('Awaiting approval')).toHaveClass('refsheet-waiting');
     expect(screen.getByText('Human. Caretaker. Marrow. 24.')).toBeInTheDocument();
     expect(sheetAskedFor).toHaveBeenCalledWith(12);
+  });
+
+  it('shows the likes, struggles and goals read-only on the private sheet (#5381)', () => {
+    mockSheet = {
+      data: waitingSheet({
+        quirks: [
+          {
+            id: -1,
+            kind: 'like',
+            name: 'Risking herself',
+            description: 'An absolute daredevil who loves going all out.',
+            status: 'active',
+            visibility: 'public',
+            is_shareable: false,
+            public_reach: 'well_known',
+            secret_level: null,
+          },
+          {
+            id: -2,
+            kind: 'struggle',
+            name: 'Taking the bait',
+            description: '',
+            status: 'active',
+            visibility: 'private',
+            is_shareable: false,
+            public_reach: '',
+            secret_level: null,
+          },
+        ],
+        goals: [
+          {
+            id: -1,
+            title: 'Win the summer tourney',
+            description: '',
+            ordinal: 1,
+            points: 10,
+            status: 'active',
+            visibility: 'private',
+            is_shareable: false,
+            public_reach: '',
+            secret_level: null,
+          },
+        ],
+      }),
+      isLoading: false,
+    };
+    renderPage();
+    const entries = within(screen.getByRole('region', { name: 'Private sheet' })).getByTestId(
+      'read-only-entries'
+    );
+    expect(within(entries).getByRole('region', { name: 'Likes' })).toHaveTextContent(
+      'Risking herselfWell known'
+    );
+    expect(within(entries).getByRole('region', { name: 'Struggles' })).toHaveTextContent(
+      'Taking the baitPrivate'
+    );
+    expect(within(entries).getByRole('region', { name: 'Goals' })).toHaveTextContent(
+      '1. Win the summer tourney10 ptsPrivate'
+    );
+    // No character exists yet, so nothing here is written.
+    expect(within(entries).queryByRole('button')).not.toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining('/api/quirks/'));
   });
 
   it('offers no staff edit toggle, Journal or Friend, even to staff', () => {

@@ -1110,6 +1110,12 @@ class BeatResolveRequestSerializer(InvokeRequestFields):
 
     option_id = serializers.IntegerField(min_value=1)
     approach_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    # #5381: what the character says this step's roll is about, and a reverie to spend on
+    # it: the same three fields as every roll path. The view checks the entries are the
+    # character's own and active.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    spend_reverie = serializers.BooleanField(required=False, default=False)
 
 
 class MissionAbandonResultSerializer(serializers.Serializer):

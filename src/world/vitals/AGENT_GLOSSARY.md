@@ -13,8 +13,12 @@ An unconscious character's recovery loop: one Endurance check per round (`attemp
 _Avoid_: recovery timer, KO timer
 
 **Dreamside** (#2287):
-Where an unconscious character's perception goes: the liminal dream room replaces their room view and they miss room broadcasts. The dead are never dreamside — a ghost watches the waking room. The dream realm proper (#2290) replaces the placeholder room.
+Where an unconscious character's perception goes: the liminal dream room replaces their room view and they miss room broadcasts. The dead are never dreamside — a ghost watches the waking room. The dream realm proper (#2290) replaces the placeholder room. A sleeping character is dreamside only while a dreamside opening holds (below).
 _Avoid_: blackout, unconscious screen
+
+**Dreamside opening** (#5381):
+An active condition that lets a sleeper perceive the dream side: its template, or the stage it is at, carries the `opens_dreamside` property (`OPENS_DREAMSIDE_PROPERTY_NAME`). A gift or a magical effect gives it. Without one, sleep is rest and the sleeper stays in the waking room. An unconscious character needs none.
+_Avoid_: dream gate, dream key, "sleeping means dreaming"
 
 **Ghost interlude** (#2287, ADR-0131):
 The span between death and retire: the player keeps the puppet as a spectator (full perception, OOC/channels), IC verbs whitelisted (`DEAD_ALLOWED_ACTION_KEYS`), emit/pose bounded to recognized containers (death scene while active, IC day of death; funerals #2289 and seances #2290 later).

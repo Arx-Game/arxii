@@ -13,7 +13,7 @@ from world.roster.services.selection import selected_character
 
 
 class RestView(APIView):
-    """Rest command: spend AP for Well Rested bonus."""
+    """Rest command: spend action points to wipe fatigue (#5381)."""
 
     permission_classes = [IsAuthenticated]
 

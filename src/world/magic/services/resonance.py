@@ -57,13 +57,17 @@ from world.magic.services.threads import (
     compute_level_cap,
     get_imbue_cost_multiplier,
     get_pull_cost,
+    imbue_step_cost,
     is_thread_crossing_level,
     pull_cost_totals,
     pull_effect_points,
     pull_resonance_costs,
     recompute_max_health_with_threads,
+    relationship_imbue_percent,
+    relationship_pull_extras,
     relationship_side_from_row,
     thread_level_multiplier,
+    thread_pull_resonance_cost,
     thread_rung,
 )
 from world.magic.types import (
@@ -77,7 +81,6 @@ from world.magic.types import (
 from world.magic.types.pull import pull_payer
 from world.magic.types.resonance_checks import NO_GAIN_BONUS, GainBonus
 from world.mechanics.level_terms import holder_level_of
-from world.progression.services.dev_cost import dp_cost_for_step
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -592,18 +595,19 @@ def _check_imbue_level_advance(  # noqa: PLR0913
     character_sheet: CharacterSheet,
     *,
     amount: int,
-    imbue_multiplier: int,
+    step_cost: int,
     resonance: ResonanceModel,
 ) -> tuple[bool, str, list[str]]:
     """Evaluate whether a thread can advance to ``next_level``.
+
+    ``step_cost`` is what this level costs the thread (``imbue_step_cost``).
 
     Returns ``(should_advance, blocked_by, blocked_requirement_messages)``.
     When ``should_advance`` is ``False``, ``blocked_by`` names the gate that
     stopped advancement (or ``"NONE"`` if the bucket is simply exhausted and
     ``blocked_requirement_messages`` carries crossing-requirement failures.
     """
-    cost = dp_cost_for_step(thread.level) * imbue_multiplier
-    if thread.developed_points < cost:
+    if thread.developed_points < step_cost:
         if amount == 0:
             return False, "INSUFFICIENT_BUCKET", []
         return False, "NONE", []
@@ -690,7 +694,8 @@ def spend_resonance_for_imbuing(
     total: levelling spends ``developed_points`` and never lowers a row. The leading
     resonance is refreshed afterwards, so a resonance whose total overtakes the others
     becomes ``thread.resonance``. A level costs ``dp_cost_for_step(current_level)``, the
-    shared development cost curve, times the thread kind's imbue cost multiplier.
+    shared development cost curve, times the thread kind's imbue cost multiplier, and for
+    a thread anchored on a relationship a card's percent on top (#5381, ``imbue_step_cost``).
     Advancement continues until the bucket is exhausted, the next level hits an XP-lock gate,
     or the effective cap is reached.
 
@@ -745,20 +750,23 @@ def spend_resonance_for_imbuing(
     blocked_by: str = "NONE"
     blocked_requirement_messages: list[str] = []
     imbue_multiplier = get_imbue_cost_multiplier(thread.target_kind)
+    # #5381: a card's percent on what a relationship-anchored thread costs to grow; 0, with
+    # no query, for every other kind of thread.
+    imbue_percent = relationship_imbue_percent(thread)
     while True:
         next_level = thread.level + 1
+        cost = imbue_step_cost(thread.level, imbue_multiplier, imbue_percent)
         should_advance, blocked_by, blocked_requirement_messages = _check_imbue_level_advance(
             thread,
             next_level,
             cap,
             character_sheet,
             amount=amount,
-            imbue_multiplier=imbue_multiplier,
+            step_cost=cost,
             resonance=resonance,
         )
         if not should_advance:
             break
-        cost = dp_cost_for_step(thread.level) * imbue_multiplier
         thread.level = next_level
         thread.developed_points -= cost
 
@@ -1832,7 +1840,7 @@ def preview_resonance_pull(  # noqa: PLR0913
 
     _validate_pull_threads(threads, character_sheet, excluded_kinds)
 
-    totals = pull_cost_totals(tier, len(threads))
+    totals = pull_cost_totals(tier, len(threads), threads=threads)
     anima_cost = totals.anima
 
     # #1919: Anima waiver for social-action previews. When scene_id is provided,
@@ -1959,6 +1967,8 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
 
     tests = card_place_tests(character_sheet.character)
     each = get_pull_cost(tier, None).resonance_cost
+    # #5381: a card may add resonance to pulling a relationship-anchored thread.
+    extras = relationship_pull_extras(threads)
     held = list(
         CharacterResonance.objects.filter(character_sheet=character_sheet)
         .select_related("resonance")
@@ -1975,7 +1985,15 @@ def _payer_options_per_thread(  # noqa: PLR0913 - one preview's whole resolution
         ThreadPayerPreview(
             thread_id=thread.pk,
             options=_options_for_thread(
-                character_sheet, tier, thread, held, each, in_combat, target, kindled, place_hints
+                character_sheet,
+                tier,
+                thread,
+                held,
+                thread_pull_resonance_cost(each, extras.get(thread.pk, 0)),
+                in_combat,
+                target,
+                kindled,
+                place_hints,
             ),
         )
         for thread in threads
@@ -2248,7 +2266,7 @@ def _require_pull_declared(
         msg = "Must pull at least one thread."
         raise InvalidImbueAmount(msg)
 
-    totals = pull_cost_totals(tier, len(threads))
+    totals = pull_cost_totals(tier, len(threads), threads=threads)
 
     _validate_pull_threads_for_commit(threads, character_sheet, action_context)
     return totals

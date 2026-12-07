@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from world.checks.display import hidden_consequence_ids
 from world.checks.models import Consequence
+from world.checks.outcome_tiers import tier_read_by
 from world.checks.outcome_utils import filter_character_loss, select_weighted
 from world.checks.services import perform_check
 from world.checks.theater import deliver_wheel
@@ -110,6 +111,11 @@ def select_consequence_from_result(
     ``rows`` (every row as passed in) and ``hidden_ids``. A level with no rows keeps a
     synthetic unsaved ``Consequence``.
 
+    A tier above Critical Success that has no rows of its own draws among the rows of the
+    nearest lower success tier that has some (#5381, ``world.checks.outcome_tiers``). The
+    check result keeps the tier the roll landed on: the roll was that good, and only its
+    consequence is read from the lower tier.
+
     When no row of the landed level is eligible, selection falls back to the nearest level
     with an eligible row, the better level on a tie.
     """
@@ -119,7 +125,16 @@ def select_consequence_from_result(
     hidden_ids = hidden_consequence_ids(rows)
     outcome = check_result.outcome
     by_tier = _rows_by_tier(rows) if outcome is not None else []
-    landed_rows = next((tier_rows for tier, tier_rows in by_tier if tier == outcome), [])
+    # The tier whose rows this roll draws among: its own, or for a tier above Critical
+    # Success with none, the nearest lower success tier's.
+    read_tier = (
+        tier_read_by(outcome, [tier for tier, _ in by_tier]) if outcome is not None else None
+    )
+    landed_rows = (
+        next((tier_rows for tier, tier_rows in by_tier if tier == read_tier), [])
+        if read_tier is not None
+        else []
+    )
 
     if not landed_rows:
         selected = Consequence(
@@ -152,7 +167,7 @@ def select_consequence_from_result(
             )
             selected = filter_character_loss(character, select_weighted(nearest_rows), nearest_rows)
 
-    if selected.outcome_tier != outcome:
+    if selected.outcome_tier != read_tier:
         check_result = check_result.with_outcome(selected.outcome_tier)
     return PendingResolution(
         check_result=check_result,

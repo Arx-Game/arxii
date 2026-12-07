@@ -1,5 +1,68 @@
 # Character Creation & Identity
 
+## Built (2026-12-05, #5381: Final Touches offers personality cards in one grid, and a player writes likes, struggles and goals)
+
+Owner rulings 2026-11-28 to 2026-12-05. Previously Final Touches opened with three open
+questions and the personality cards sat on the Identity stage. The owner: the questions
+"are such big questions they are more likely to intimidate someone", and the purpose is to
+"let someone add depth to their character layer by layer". Now the page gives a player a
+few concrete choices to build on, and nothing on it asks an open question.
+
+- **The three questions are removed everywhere.** `Profile.never_do`, `protect` and `fear`
+  are gone (migration 0126; no profile on production held an answer), with their draft
+  keys, the sheet's three keys, the telnet `sheet` lines and the same three fields of a
+  cover persona's guise sheet. The owner may bring them back later.
+- **One grid of personality cards.** Final Touches shows the cards in the grid the Lineage
+  stage uses, under three headings: advantages, neutral cards and disadvantages. An
+  advantage's price is green and a disadvantage's is red. The grid reads one offer chapter,
+  `personality`, which replaced the `actors_sheet` and `identity` chapters. The Identity
+  stage offers no card. Staff place a card with the Distinction list's "Offer in the
+  personality grid" action or the Builder's `personality` paste token (ADR-5381-H).
+- **Likes and Struggles.** Under the grid a player writes likes and struggles in their own
+  words. Each has a name and a description of any length and no point value. A card never
+  writes one for the player. Both are new (`world/quirks`), and a player adds and changes them in
+  play with no limit.
+- **What the two kinds are called.** The negative quirk is a Struggle; the owner renamed it
+  from "Hang-up" on 2026-12-05. The names of a like, a struggle and a goal are written once
+  on the server (`EntryNames` in `world/secrets/constants.py`) and once on the web
+  (`frontend/src/quirks/labels.ts`), and every label, sentence and telnet word that names a
+  kind is built from those rows, so another rename is a change to one row on each side
+  (ADR-5381-I).
+- **Goals without domains.** A goal is a title, a long description and its points. Goal
+  domains, the once-a-week limit on moving points and the unused `GoalInstance` are gone.
+  An active goal holds at least 1 point and at most the limit for one goal. Active goals
+  together hold at most the character's total. The server checks both rules in the draft,
+  at finalize and in play. Both numbers start at 30 and a card can change either. The
+  heading shows the points used of the total. Before this no goal could be saved in
+  creation on production, because every goal needed a goal domain and none existed.
+- **Goals are one list (owner ruling 2026-12-06).** Previously a goal was short term or
+  long term, numbered within each, and Final Touches had two groups with an add button
+  each. Now a character's goals are one numbered list with one "Add goal" button, and a
+  goal is named by its number in play. `CharacterGoal.horizon` is removed (migrations 0130
+  to 0132, which renumber each character's goals with the short term ones first).
+- **Who can see an entry.** A like, a struggle and a goal are each Private or Public. A
+  private entry may be marked "Shareable" (a flag only: sharing with a chosen reader is
+  #4113). A public entry is a rumor, at one of the four secret levels the player picks,
+  or is well known. Finalize writes the entries and each rumor's secret once the character
+  stands in its start room (ADR-5381-D).
+- **The waiting sheet** shows the same likes, struggles and goals as the finished sheet,
+  and lists each rumor among the character's own secrets.
+
+Owed on production (in #5341): an offer line on the personality chapter for each card (the
+grid and its heading are hidden while no card is placed), the cards themselves and their
+effects, and help entries for Likes, Struggles, Goals and Reveries. Copy the owner has not
+written yet: the three group headings and the two legend sentences of the grid (seeded as
+placeholders), `finaltouches_intro`, which still reads "Questions for the character", the
+chapter title `finaltouches_heading`, which still reads "Actor's Sheet", and
+`finaltouches_how_note`, which still describes "a pool of thirty".
+
+Not built: a "Not Yet Implemented" mark on a card (the owner dropped it; the two addiction
+cards are takeable and do nothing until #5427), a card that starts an entry as legendary,
+and sharing an entry with a chosen reader (#4113). What a player does with these entries
+in play is in `docs/roadmap/character-progression.md`, "Goals, quirks and reveries".
+Details: `docs/systems/character_creation.md`, `docs/systems/quirks.md`,
+`docs/systems/goals.md`, ADR-5381-D and ADR-5381-H.
+
 ## Built (2026-12-02, #5394: the Path card names the stat and skill of the magic check, the Path's skill starts at 10, and the Anima Check leaves creation)
 
 Owner rulings 2026-12-01 and 2026-12-02. Previously the Magic stage ended with the Anima Check:
@@ -136,7 +199,7 @@ stale cached tenure list; a tenure's save now clears it. Each fix added a review
 `spent_at_creation`, and since #5315 the Appearance stage reads it: each point opens one more
 height band above the tallest selectable one.
 
-## Built (2026-11-21, #5255: the enemy is asked only of a card that starts with one; personality cards are picked on Identity)
+## Built (2026-11-21, #5255: the enemy is asked only of a card that starts with one; personality cards are picked on Identity) (the cards moved to Final Touches in #5381)
 
 Owner rulings 2026-11-21 on the last writing stages. The enemy section of Final Touches is
 no longer asked of every draft ("feels like a non-sequitur that wouldn't be applicable to
@@ -546,7 +609,7 @@ kind of mask (the `disguise_sight` lever, one target per `DisguiseKind`); since 
 the identification check against that kind and never reveals a face by itself. A face's own texts (`Persona.profile`, #1270) and a disguise's kind
 (`DisguiseKind`, #1110) were already built; this wired the two doors on top of them.
 
-## Built (2026-09-07, #3621: the Actor's Sheet)
+## Built (2026-09-07, #3621: the Actor's Sheet) (the three questions, goal domains and the short term and long term split removed by #5381)
 
 Final Touches replaced the free-text personality field with the Actor's Sheet: three
 questions ("What would you never do?", "What would you protect at all costs?", "What are

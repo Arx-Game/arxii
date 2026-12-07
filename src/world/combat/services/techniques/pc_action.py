@@ -28,6 +28,7 @@ from world.combat.services.techniques.entrance_moment import _maybe_suggest_entr
 from world.combat.services.techniques.insight import _maybe_produce_insight_for_cast
 from world.combat.services.techniques.intensity import cast_missed, record_miss_intensity
 from world.combat.services.techniques.kindled_deed import (
+    _technique_check,
     award_for_technique_cast,
     award_unrolled,
 )
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from world.combat.types import CombatTechniqueResolution
     from world.magic.models import Technique
     from world.magic.types.magic_skills import CastCheck
+    from world.quirks.types import OpenedCheckContext
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -75,13 +77,16 @@ def _run_combat_technique_pipeline(  # noqa: PLR0913 - the cast, its fatigue poo
     fatigue_category: str,
     offense_check_fn: PerformCheckFn | None,
     cast_check: CastCheck | None = None,
+    *,
+    check_context: OpenedCheckContext | None = None,
 ) -> CombatTechniqueResult:
     """Run the magic combat-technique pipeline for a single focused action.
 
     Rolls the cast check (check type plus the technique skill term and the Path's stats) via
     ``resolve_combat_technique``. ``cast_check`` is the check its caller already resolved
-    (``_combat_cast_check``); without one it is resolved here. Raises
-    ``ActionDispatchError(TECHNIQUE_NOT_COMBAT_READY)`` if the technique has no
+    (``_combat_cast_check``); without one it is resolved here. ``check_context`` is the
+    player's opened check context for this action (#5381), passed on to the offense roll.
+    Raises ``ActionDispatchError(TECHNIQUE_NOT_COMBAT_READY)`` if the technique has no
     action_template (not configured for combat use).
     """
     if cast_check is None:
@@ -94,6 +99,71 @@ def _run_combat_technique_pipeline(  # noqa: PLR0913 - the cast, its fatigue poo
         fatigue_category=fatigue_category,
         cast_check=cast_check,
         offense_check_fn=offense_check_fn,
+        check_context=check_context,
+    )
+
+
+def _open_action_check_context(
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    cast_check: CastCheck | None,
+) -> OpenedCheckContext | None:
+    """Open the check context the declared action carries, as its roll happens (#5381).
+
+    None when the action carries none, which is every action declared without one. The
+    goal's bonus is drawn and the reverie taken here, never when the action was declared;
+    with no reverie held by now the roll goes ahead without the lift. The stored context is
+    deleted as it opens, so one declared action is one tagged check, on its first roll.
+
+    An action the compulsion declared carries none: the player chose a context for the
+    action they declared, not for the one they were forced into (the compulsion deletes the
+    player's row, and its context with it, before declaring its own).
+    """
+    if cast_check is None or action.declared_by_compulsion:
+        return None
+    from world.quirks.check_context import open_stored_check_context  # noqa: PLC0415
+
+    return open_stored_check_context(
+        participant.character_sheet,
+        check_type=cast_check.check_type,
+        combat_round_action=action,
+    )
+
+
+def _release_action_check_context(opened: OpenedCheckContext | None) -> None:
+    """Hand back what an opened check context took, for a cast that never rolled (#5381).
+
+    A reverie is taken when the roll happens, so a cast stopped before its roll takes none.
+    The action is over, so the context is not stored again.
+    """
+    if opened is None:
+        return
+    from world.quirks.check_context import release_check_context  # noqa: PLC0415
+
+    release_check_context(opened)
+
+
+def _settle_action_check_context(
+    opened: OpenedCheckContext | None,
+    action: CombatRoundAction,
+    combat_result: CombatTechniqueResult | CombatTechniqueResolution | None,
+) -> None:
+    """Record the roll an opened check context rode, once the action's log row exists (#5381).
+
+    The tagged check points at the row the action printed and the roll stored against it.
+    In a scene whose role-play is not stored the row is not stored either, and no record is
+    written. A cast that went off without rolling hands the reverie back.
+    """
+    if opened is None:
+        return
+    check = _technique_check(combat_result) if combat_result is not None else None
+    if check is None:
+        _release_action_check_context(opened)
+        return
+    from world.quirks.check_context import settle_check_context  # noqa: PLC0415
+
+    settle_check_context(
+        opened, check, interaction=action.interaction, ephemeral=action.interaction is None
     )
 
 
@@ -291,6 +361,8 @@ def resolve_pc_technique(
     # combat_result is only set on magic-pipeline paths; the combo rider
     # path produces no CombatTechniqueResult.
     combat_result: CombatTechniqueResult | None = None
+    # #5381: the player's check context for this action, opened just before its roll.
+    opened_context: OpenedCheckContext | None = None
 
     # Combo-upgraded actions still run the magic pipeline (the contributor's
     # own technique resolves normally), AND get the combo rider appended.
@@ -311,15 +383,24 @@ def resolve_pc_technique(
     if run_pipeline:
         # Resolved here so the deed award below reads the terms the cast rolled (#5394).
         cast_check = _combat_cast_check(participant, technique)
+        opened_context = _open_action_check_context(participant, action, cast_check)
         combat_result = _svc._run_combat_technique_pipeline(  # noqa: SLF001 (test patch seam)
-            participant, action, technique, fatigue_category, offense_check_fn, cast_check
+            participant,
+            action,
+            technique,
+            fatigue_category,
+            offense_check_fn,
+            cast_check,
+            check_context=opened_context,
         )
         # The non-attack path returns a CombatTechniqueResolution, which carries no use result.
         if (
             isinstance(combat_result, CombatTechniqueResult)
             and not combat_result.technique_use_result.confirmed
         ):
-            # Stopped before it went off: like a fizzle, it costs nothing (#4801).
+            # Stopped before it went off: like a fizzle, it costs nothing (#4801), and the
+            # reverie the check context took for the roll goes back (#5381).
+            _release_action_check_context(opened_context)
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
         outcome.damage_results.extend(combat_result.damage_results)
@@ -366,6 +447,8 @@ def resolve_pc_technique(
         outcome=outcome,
         combat_result=combat_result,
     )
+    # #5381: after the log row exists, so the tagged check points at it and at its roll.
+    _settle_action_check_context(opened_context, action, combat_result)
 
     # Earned displays shake the enemy witnesses (#4147); the credit line follows the
     # action's own outcome line.

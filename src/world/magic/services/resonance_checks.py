@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.checks.models import CheckTypeTrait
+from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.types import ExtraTraitTerm
 from world.magic.models import Affinity, ResonanceCheckAward, ResonanceGainSourceStat
 from world.magic.types.resonance_checks import NO_GAIN_BONUS, GainBonus
@@ -108,10 +109,11 @@ def _roll_bonus_check(
 
 
 def _award_for(outcome: CheckOutcome | None) -> ResonanceCheckAward | None:
-    """The staff award row for ``outcome``'s tier, or None for no outcome or no row."""
+    """The staff award row for ``outcome``'s tier, or None for no outcome or no row. A
+    tier above Critical Success with no row reads the nearest lower success tier's (#5381)."""
     if outcome is None:
         return None
-    return ResonanceCheckAward.objects.filter(outcome_tier=outcome).first()
+    return nearest_tier_row(ResonanceCheckAward.objects.all(), outcome)
 
 
 def roll_gain_bonus(

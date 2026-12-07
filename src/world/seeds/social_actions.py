@@ -22,20 +22,27 @@ logger = logging.getLogger(__name__)
 
 _OUTCOME_PARTIAL_SUCCESS = "Partial Success"
 
-# (template_name, check_type_name, target_type, icon, difficulty_tier_modifier).
-# Seduce reuses the Seduction check but rolls one tier harder than Flirt (#1697).
+# (key, template_name, check_type_name, target_type, icon, difficulty_tier_modifier,
+# attempt_phrase).
+# ``key`` is the coded action's registry key and is how the row is found again (#5381):
+# the name is what a player reads, and staff may change it. Seduce reuses the Seduction
+# check but rolls one tier harder than Flirt (#1697).
+# ``attempt_phrase`` is PLACEHOLDER wording, the owner's to replace: how the action reads
+# while its target has not answered, "<Actor> is trying to <phrase>." (#5381). It is
+# written on a NEW row only; an existing row's phrase is staff's and is never changed
+# here. The two area actions have no target and never wait, so they have none.
 _SOCIAL_ACTION_TEMPLATES = [
-    ("Intimidate", "Intimidation", "single", "skull", 0),
+    ("intimidate", "Intimidate", "Intimidation", "single", "skull", 0, "intimidate {target}"),
     # Blackmail reuses the Intimidation check (coercion by threat), gated by the
     # `blackmail` consent category and resolved by the defender's plausibility band; on
     # success BlackmailAction mints Leverage founded on the pressed secret (#1680).
-    ("Blackmail", "Intimidation", "single", "lock", 0),
-    ("Persuade", "Persuasion", "single", "handshake", 0),
+    ("blackmail", "Blackmail", "Intimidation", "single", "lock", 0, "blackmail {target}"),
+    ("persuade", "Persuade", "Persuasion", "single", "handshake", 0, "persuade {target}"),
     # Boon (#2540): the structured social ask — a named payload (money / held item / vault
     # item / deed) riding the request, gated by the `boon` consent category; fulfillment
     # fires via the `boon` action resolver on a successful roll. Reuses the Persuasion
     # check.
-    ("Boon", "Persuasion", "single", "gift", 0),
+    ("boon", "Boon", "Persuasion", "single", "gift", 0, "ask a boon of {target}"),
     # #2540 slice 3 — the ask flavors: sibling templates over the same Boon payload,
     # each rolling its own check type. "Manipulation"/"Seduction"/"Intimidation" are
     # specializations, not CheckTypes (see seeds/social_checks.py) — Con a Boon rolls
@@ -43,24 +50,41 @@ _SOCIAL_ACTION_TEMPLATES = [
     # seeded name for that composition. Menace a Boon carries +1 like Seduce's
     # harder-than-Flirt precedent (Intimidate's own row stays 0 — Menace is the edgier
     # ask, not a mirror of Intimidate's modifier).
-    ("Con a Boon", "Con", "single", "gift", 0),
-    ("Charm a Boon", "Seduction", "single", "gift", 0),
-    ("Menace a Boon", "Intimidation", "single", "gift", 1),
-    ("Deceive", "Deceive", "single", "mask", 0),
-    ("Flirt", "Seduction", "single", "heart", 0),
+    ("boon_con", "Con a Boon", "Con", "single", "gift", 0, "talk {target} into a boon"),
+    (
+        "boon_charm",
+        "Charm a Boon",
+        "Seduction",
+        "single",
+        "gift",
+        0,
+        "charm a boon out of {target}",
+    ),
+    (
+        "boon_menace",
+        "Menace a Boon",
+        "Intimidation",
+        "single",
+        "gift",
+        1,
+        "menace {target} into a boon",
+    ),
+    ("deceive", "Deceive", "Deceive", "single", "mask", 0, "deceive {target}"),
+    ("flirt", "Flirt", "Seduction", "single", "heart", 0, "flirt with {target}"),
     # #2853 — the feeding skins; one tier harder like Seduce (PLACEHOLDER check reuse:
     # a dedicated predation check is a content follow-through on the spec issue).
-    ("Feed", "Seduction", "single", "droplet", 1),
-    ("Drain", "Seduction", "single", "sparkles", 1),
-    ("Seduce", "Seduction", "single", "flame", 1),
+    ("feed", "Feed", "Seduction", "single", "droplet", 1, "feed on {target}"),
+    ("drain", "Drain", "Seduction", "single", "sparkles", 1, "drain {target}"),
+    ("seduce", "Seduce", "Seduction", "single", "flame", 1, "seduce {target}"),
     # #2845 — talk a berserk ally down through force of personality and connection.
     # The removal effect itself is seeded by conditions.berserk_content (the
-    # ActionEnhancement + RemoveConditionOnCheckConfig targeting Berserk).
-    ("Restore to Sense", "Persuasion", "single", "sunrise", 0),
-    ("Perform", "Performance", "area", "music", 0),
-    ("Entrance", "Presence", "area", "sparkles", 0),
+    # ActionEnhancement + RemoveConditionOnCheckConfig targeting Berserk). Players read
+    # "Calm" (owner ruling 2026-12-06; it was "Restore to Sense"); the key is unchanged.
+    ("restore_sense", "Calm", "Persuasion", "single", "sunrise", 0, "calm {target} down"),
+    ("perform", "Perform", "Performance", "area", "music", 0, ""),
+    ("entrance", "Entrance", "Presence", "area", "sparkles", 0, ""),
 ]
-_ENTRANCE_TEMPLATE_NAME = "Entrance"
+_ENTRANCE_TEMPLATE_KEY = "entrance"
 _POOL_PREFIX = "Social"
 
 # The Boon ask and its three flavors share one outcome triple (read-only; only ever
@@ -115,7 +139,7 @@ _POOL_CONSEQUENCES: dict[str, list[tuple[str, str, int]]] = {
         (_OUTCOME_PARTIAL_SUCCESS, "Interest piqued but guarded", 2),
         ("Success", "Charm lands completely", 1),
     ],
-    "Restore to Sense": [
+    "Calm": [
         ("Failure", "The beast does not hear you", 1),
         (_OUTCOME_PARTIAL_SUCCESS, "A flicker of the person behind the rage", 2),
         ("Success", "Sense restored — the rage lets go", 1),
@@ -160,16 +184,34 @@ FLIRT_AFFECTION_SHIFT = 5
 SEDUCE_AFFECTION_SHIFT = 50
 
 
-def _success_consequence(action_name: str):
-    """Get-or-create the Success-tier Consequence for an action's pool, returning it + the pool."""
+def _seeded_pool_of(template):
+    """The seeded pool an existing template already resolves through, or None (#5381).
+
+    A pool is named after the action's name when it is first seeded. A template found
+    again by its key keeps that pool whatever the action is called now, so a renamed
+    action is not given a second pool on the next seed.
+    """
+    if template is None or template.consequence_pool_id is None:
+        return None
+    pool = template.consequence_pool
+    return pool if pool.name.startswith(f"{_POOL_PREFIX}: ") else None
+
+
+def _success_consequence(action_name: str, *, pool=None):
+    """Get-or-create the Success-tier Consequence for an action's pool, returning it + the pool.
+
+    ``pool`` is the seeded pool the action's template already has; with none, the pool is
+    found or made by the action's name.
+    """
     from actions.models import ConsequencePool, ConsequencePoolEntry  # noqa: PLC0415
     from world.checks.models import Consequence  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
 
-    pool, _ = ConsequencePool.objects.get_or_create(
-        name=f"{_POOL_PREFIX}: {action_name}",
-        defaults={"description": f"Consequence pool for the {action_name} social action."},
-    )
+    if pool is None:
+        pool, _ = ConsequencePool.objects.get_or_create(
+            name=f"{_POOL_PREFIX}: {action_name}",
+            defaults={"description": f"Consequence pool for the {action_name} social action."},
+        )
     success = None
     for outcome_name, label, weight in _POOL_CONSEQUENCES[action_name]:
         outcome, _ = CheckOutcome.objects.get_or_create(name=outcome_name)
@@ -188,7 +230,15 @@ def ensure_social_action_templates() -> dict[str, object]:
     from world.checks.models import CheckType  # noqa: PLC0415
 
     templates: dict[str, object] = {}
-    for name, check_type_name, target_type, icon, tier_modifier in _SOCIAL_ACTION_TEMPLATES:
+    for (
+        key,
+        name,
+        check_type_name,
+        target_type,
+        icon,
+        tier_modifier,
+        attempt_phrase,
+    ) in _SOCIAL_ACTION_TEMPLATES:
         check_type = CheckType.objects.filter(name=check_type_name).first()
         if check_type is None:
             # The check isn't seeded — "Presence" (Entrance) is a deliberate placeholder the
@@ -200,30 +250,38 @@ def ensure_social_action_templates() -> dict[str, object]:
                 check_type_name,
             )
             continue
-        pool, _success = _success_consequence(name)
-        template, _ = ActionTemplate.objects.get_or_create(
-            name=name,
-            defaults={
-                "check_type": check_type,
-                "consequence_pool": pool,
-                "target_type": target_type,
-                "icon": icon,
-                "category": "social",
-                "grants_entry_flourish": name == _ENTRANCE_TEMPLATE_NAME,
-                "difficulty_tier_modifier": tier_modifier,
-            },
-        )
-        # get_or_create won't update an existing row — keep pool/check_type/tier wired.
+        # Found by its key, so a row staff renamed is the same row (#5381); a row made
+        # before the key existed is found by the seeded name and given its key here.
+        template = ActionTemplate.objects.for_action(key=key, name=name)
+        pool, _success = _success_consequence(name, pool=_seeded_pool_of(template))
+        if template is None:
+            template = ActionTemplate.objects.create(
+                key=key,
+                name=name,
+                check_type=check_type,
+                consequence_pool=pool,
+                target_type=target_type,
+                icon=icon,
+                category="social",
+                grants_entry_flourish=key == _ENTRANCE_TEMPLATE_KEY,
+                difficulty_tier_modifier=tier_modifier,
+                attempt_phrase=attempt_phrase,
+            )
+        # An existing row is never renamed here, and its phrase is never written: its
+        # name and its phrase are staff's. Keep its key and
+        # its pool/check_type/tier wired.
         if (
-            template.consequence_pool_id != pool.pk
+            template.key != key
+            or template.consequence_pool_id != pool.pk
             or template.check_type_id != check_type.pk
             or template.difficulty_tier_modifier != tier_modifier
         ):
+            template.key = key
             template.consequence_pool = pool
             template.check_type = check_type
             template.difficulty_tier_modifier = tier_modifier
             template.save(
-                update_fields=["consequence_pool", "check_type", "difficulty_tier_modifier"]
+                update_fields=["key", "consequence_pool", "check_type", "difficulty_tier_modifier"]
             )
         templates[name] = template
     return templates

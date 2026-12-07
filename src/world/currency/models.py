@@ -856,6 +856,12 @@ class DistinctionPurseDrain(SharedMemoryModel):
     Parameterized rather than a hardcoded slug lookup because siblings are
     certain — a Spendthrift at 50%, a tithe-bound character at 10%. Each is a
     data row, not new code.
+
+    Two settings change the shape of the week's share (#5381, the card Somehow Always
+    Broke: "a random 1 to 100% each week from the whole purse, that week's income
+    included"). ``is_random`` makes the share a whole percent drawn once a week from 1 to
+    ``drain_percent``, kept on the week's ``PurseDrainWeek`` row. ``takes_whole_purse``
+    takes the share from the whole balance, and not only from what was carried over.
     """
 
     distinction = models.OneToOneField(
@@ -867,7 +873,24 @@ class DistinctionPurseDrain(SharedMemoryModel):
     drain_percent = models.PositiveSmallIntegerField(
         default=100,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
-        help_text="Percent of the drainable amount actually taken (100 = all of it).",
+        help_text=(
+            "Percent of the drainable amount actually taken (100 = all of it). With a "
+            "random share this is the most a week may take."
+        ),
+    )
+    is_random = models.BooleanField(
+        default=False,
+        help_text=(
+            "Each week takes a random whole percent from 1 to the drain percent, drawn once "
+            "for each holder and kept on that week's record."
+        ),
+    )
+    takes_whole_purse = models.BooleanField(
+        default=False,
+        help_text=(
+            "The share is taken from the whole balance, that week's income included. "
+            "Unticked, only what was carried over from before the week is drained."
+        ),
     )
     floor_coppers = models.PositiveBigIntegerField(
         default=0,
@@ -953,6 +976,14 @@ class PurseDrainWeek(SharedMemoryModel):
     amount_drained = models.PositiveBigIntegerField(
         default=0,
         help_text="What the drain actually took.",
+    )
+    percent_drawn = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The percent a random drain drew for this holder this week. Drawn once and "
+            "kept, so a rerun of the week takes the same share. Empty for a fixed drain."
+        ),
     )
     drained_at = models.DateTimeField(
         null=True,

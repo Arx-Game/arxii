@@ -44,10 +44,49 @@ class AllSocialCommandsRegisteredTests(TestCase):
                 self.assertEqual(cls.action_key, action_key)
                 self.assertTrue(issubclass(cls, ConsentRequestCommand))
 
+    def test_calm_is_the_word_typed_for_restore_sense(self) -> None:
+        """The command word is the action's name, Calm; its registry key is unchanged."""
+        from commands.consent import CmdRestoreSense
+
+        self.assertEqual(CmdRestoreSense.key, "calm")
+        self.assertEqual(CmdRestoreSense.action_key, "restore_sense")
+
     def test_ritual_command_has_no_perform_alias(self) -> None:
         from commands.ritual import CmdRitual
 
         self.assertNotIn("perform", CmdRitual.aliases)
+
+
+class AimParsingOnConsentCommandsTests(TestCase):
+    """``aim=<what for>`` is split off before the pull keywords and the target name (#5381).
+
+    The aim's text runs to the next pull keyword or the end of the line, so it may hold
+    spaces; what is left must be exactly what the command had without it.
+    """
+
+    def test_no_aim_leaves_the_line_alone(self) -> None:
+        self.assertEqual(CmdSeduce._extract_aim("Aldric"), ("Aldric", ""))
+
+    def test_the_aim_runs_to_the_end_of_the_line(self) -> None:
+        self.assertEqual(
+            CmdSeduce._extract_aim("Aldric aim=into leaving with her"),
+            ("Aldric", "into leaving with her"),
+        )
+
+    def test_the_aim_stops_at_a_pull_keyword(self) -> None:
+        rest, aim = CmdSeduce._extract_aim("Aldric aim=to open the gate pull=Ember Strand tier=2")
+        self.assertEqual(aim, "to open the gate")
+        self.assertEqual(rest, "Aldric pull=Ember Strand tier=2")
+
+    def test_the_aim_may_come_after_the_pull(self) -> None:
+        rest, aim = CmdSeduce._extract_aim("Aldric pull=Ember Strand aim=to open the gate")
+        self.assertEqual(aim, "to open the gate")
+        self.assertEqual(rest, "Aldric pull=Ember Strand")
+        _remainder, pull, _tier, _beseech = CmdSeduce._extract_pull_keywords(rest)
+        self.assertEqual(pull, "Ember Strand")
+
+    def test_a_word_that_ends_in_aim_is_not_the_keyword(self) -> None:
+        self.assertEqual(CmdSeduce._extract_aim("Claim=x"), ("Claim=x", ""))
 
 
 class PullParsingOnConsentCommandsTests(TestCase):

@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckCall, CheckType, Consequence
     from world.checks.types import CheckResult, ModifierBreakdown
+    from world.quirks.types import CheckContext
     from world.scenes.models import Interaction
     from world.worship.types import InvocationRequest
 
@@ -116,6 +117,36 @@ def _invocation_from_kwargs(
     try:
         return resolve_invocation_choice(actor_sheet, choice)
     except FavorInvocationRefused as exc:
+        return ActionResult(success=False, message=exc.user_message)
+
+
+def check_context_from_kwargs(
+    actor_sheet: CharacterSheet, kwargs: dict[str, Any]
+) -> CheckContext | ActionResult | None:
+    """What the roller adds to this roll from the action's kwargs (#5381), checked.
+
+    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or struggle the roll is
+    about, and ``spend_reverie`` spends a reverie on it: the three fields every roll path
+    names the same way. Returns None when the roll carries none of them, or a failed
+    ``ActionResult`` carrying the reason an entry was refused.
+    """
+    from actions.kwarg_parsing import truthy_kwarg  # noqa: PLC0415
+    from world.quirks.check_context import (  # noqa: PLC0415
+        SPEND_REVERIE_FIELD,
+        TAG_GOAL_FIELD,
+        TAG_QUIRK_FIELD,
+        check_context_from_ids,
+    )
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    try:
+        return check_context_from_ids(
+            actor_sheet,
+            goal_id=kwargs.get(TAG_GOAL_FIELD),
+            quirk_id=kwargs.get(TAG_QUIRK_FIELD),
+            spend_reverie=truthy_kwarg(kwargs.get(SPEND_REVERIE_FIELD)),
+        )
+    except QuirkError as exc:
         return ActionResult(success=False, message=exc.user_message)
 
 
@@ -203,12 +234,13 @@ def _tell_check_targets(
             )
 
 
-def _perform_and_broadcast_self_check(
+def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what rides on it
     actor: ObjectDB,
     actor_sheet: CharacterSheet,
     check_type: CheckType,
     band: str,
     invocation: InvocationRequest | None = None,
+    check_context: CheckContext | None = None,
 ) -> ActionResult:
     """Roll the check with every modifier and broadcast the roll's text line to the room.
 
@@ -229,6 +261,11 @@ def _perform_and_broadcast_self_check(
     The roll gathers the roller's modifiers through ``perform_check_with_modifiers``
     with the room's active scene (#4629), the same seam every other check uses; the
     favor bonus rides on top as ``extra_modifiers``.
+
+    ``check_context`` (#5381): the goal and the like or struggle the roller says this roll
+    is about, and a reverie spent on it. It is opened after the favor and immediately
+    before the roll, so a refused invocation costs nothing, and settled once the roll is
+    recorded against its Interaction. None rolls exactly as before.
     """
     from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
@@ -265,21 +302,53 @@ def _perform_and_broadcast_self_check(
         broadcast_invocation(outcome, persona=persona, scene=scene, location=actor.location)
         favor_bonus = outcome.bonus
         favor_lines = invocation_private_lines(outcome)
-    result = perform_check_with_modifiers(
-        actor,
-        check_type,
-        target_difficulty=gm_word_difficulty(band, scene_level(scene)),
-        extra_modifiers=favor_bonus,
-        scene=scene,
-    )
-    narration = result_text(result, who=persona.name)
-    record_interaction(
-        character=actor,
-        content=narration,
-        mode=InteractionMode.OUTCOME,
-        persona=persona,
-        on_created=roll_recorder(actor_sheet, result),
-    )
+    if check_context is None:
+        result = perform_check_with_modifiers(
+            actor,
+            check_type,
+            target_difficulty=gm_word_difficulty(band, scene_level(scene)),
+            extra_modifiers=favor_bonus,
+            scene=scene,
+        )
+        narration = result_text(result, who=persona.name)
+        record_interaction(
+            character=actor,
+            content=narration,
+            mode=InteractionMode.OUTCOME,
+            persona=persona,
+            on_created=roll_recorder(actor_sheet, result),
+        )
+    else:
+        from world.quirks.check_context import (  # noqa: PLC0415
+            open_check_context,
+            settle_check_context,
+        )
+
+        # One transaction from the reverie taken to the record written: a roll that
+        # raises gives the reverie back.
+        with transaction.atomic():
+            opened = open_check_context(actor_sheet, check_context, check_type=check_type)
+            result = perform_check_with_modifiers(
+                actor,
+                check_type,
+                target_difficulty=gm_word_difficulty(band, scene_level(scene))
+                + opened.difficulty_shift,
+                extra_modifiers=favor_bonus + opened.extra_modifiers,
+                scene=scene,
+                outcome_lift=opened.outcome_lift,
+            )
+            narration = result_text(result, who=persona.name)
+            interaction = record_interaction(
+                character=actor,
+                content=narration,
+                mode=InteractionMode.OUTCOME,
+                persona=persona,
+                on_created=roll_recorder(actor_sheet, result),
+            )
+            # No row came back: the scene is ephemeral, and nothing of the roll is stored.
+            settle_check_context(
+                opened, result, interaction=interaction, ephemeral=interaction is None
+            )
     # On commit, after the invocation's own lines (also delivered on commit).
     transaction.on_commit(lambda: _echo_to_telnet_bystanders(actor, narration))
     return ActionResult(success=True, message="\n".join([*favor_lines, narration]))
@@ -339,7 +408,12 @@ class SceneSelfCheckAction(Action):
         invocation = _invocation_from_kwargs(actor_sheet, kwargs)
         if isinstance(invocation, ActionResult):
             return invocation
-        return _perform_and_broadcast_self_check(actor, actor_sheet, check_type, band, invocation)
+        check_context = check_context_from_kwargs(actor_sheet, kwargs)
+        if isinstance(check_context, ActionResult):
+            return check_context
+        return _perform_and_broadcast_self_check(
+            actor, actor_sheet, check_type, band, invocation, check_context
+        )
 
 
 @dataclass
@@ -510,9 +584,12 @@ class AnswerCheckCallAction(Action):
         invocation = _invocation_from_kwargs(actor_sheet, kwargs)
         if isinstance(invocation, ActionResult):
             return invocation
+        check_context = check_context_from_kwargs(actor_sheet, kwargs)
+        if isinstance(check_context, ActionResult):
+            return check_context
         call = target_row.call
         result = _perform_and_broadcast_self_check(
-            actor, actor_sheet, call.check_type, call.band, invocation
+            actor, actor_sheet, call.check_type, call.band, invocation, check_context
         )
         if not result.success:
             return result

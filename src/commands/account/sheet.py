@@ -14,6 +14,12 @@ from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS
 from commands.command import split_switches
 from commands.exceptions import CommandError
 from world.roster.services.selection import selected_character
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    all_of_entries,
+)
 
 
 def _marital_status_line(target: Any) -> str:
@@ -36,8 +42,11 @@ def _marital_status_line(target: Any) -> str:
     return marital_status_of(node, viewer).label
 
 
-class CmdSheet(Command):  # ty: ignore[invalid-base]
-    """
+def sheet_help() -> str:
+    """The help a player reads for ``sheet``; it names the three kinds of entry by their
+    own names."""
+    entries = all_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES)
+    return f"""
     Display character sheet information (OOC).
 
     The sheet is the hub for a character; **sections** hang off it (mirroring the web tabs).
@@ -46,13 +55,20 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         @sheet [character]            - the overview
         sheet/<section> [character]   - a section (e.g. sheet/secret)
 
-    Bare ``sheet`` shows the demographic overview. ``sheet/secret`` shows your secrets (or, with
-    a character, the secrets you know about them). More sections (renown, relationships, society
-    standings, covenant, magic) join the same ``sheet/<section>`` pattern as they're built.
+    Bare ``sheet`` shows the demographic overview, with your {entries}.
+    ``sheet/known <character>`` shows what another character is known for. ``sheet/secret``
+    shows your secrets (or, with a character, the secrets you know about them). More
+    sections (renown, relationships, society standings, covenant, magic) join the same
+    ``sheet/<section>`` pattern as they're built.
 
     Staff can view any character's overview. Players can only view overviews of characters they
     control; sections enforce their own visibility (e.g. you only see secrets you've learned).
     """
+
+
+class CmdSheet(Command):  # ty: ignore[invalid-base]
+    # The help a player reads; ``sheet_help`` writes it.
+    __doc__ = sheet_help()
 
     key = "@sheet"
     aliases: ClassVar[list[str]] = ["sheet"]
@@ -195,8 +211,11 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         # Quote
         output.extend(self._build_quote_section(sheet_data))
 
-        # The Actor's Sheet answers and Background
-        output.extend(self._build_actor_sheet_background(sheet_data))
+        # Likes, struggles and goals
+        output.extend(self._build_entries_section(target))
+
+        # Background
+        output.extend(self._build_background(sheet_data))
 
         # Staff-only sections
         if self._account().is_staff:
@@ -328,24 +347,31 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         output.append("")
         return output
 
-    def _build_actor_sheet_background(self, sheet_data: Any) -> list[str]:
-        """Build the Actor's Sheet answers (#3621) and the background section."""
+    def _build_entries_section(self, target: Any) -> list[str]:
+        """The character's likes, struggles and goals (#5381), each line as ``quirk`` and
+        ``goal`` print it, with who can see an entry that is not private.
+
+        The overview is read only by the character's own player and by staff
+        (``_validate_target_and_permissions``), the two who read every entry on the web
+        sheet; anyone else reads ``sheet/known <character>``. A kind with nothing
+        written is left out, and so are hidden quirks.
+        """
+        from commands.goals import goal_list_lines  # noqa: PLC0415
+        from commands.quirks import quirk_list_lines  # noqa: PLC0415
+
+        sheet = target.character_sheet
+        output = quirk_list_lines(sheet.quirk_rows, skip_empty=True)
+        goals = sheet.goal_rows
+        if goals:
+            output.extend(goal_list_lines(sheet, goals))
+        if output:
+            output.append("")
+        return output
+
+    def _build_background(self, sheet_data: Any) -> list[str]:
+        """Build the background section."""
         output = []
         TRUNCATE_SUFFIX_LENGTH = 3  # "..."
-
-        # The three answers, each on its own line under its question.
-        answers = (
-            ("Would never", sheet_data.never_do),
-            ("Protects at all costs", sheet_data.protect),
-            ("Deathly afraid of", sheet_data.fear),
-        )
-        present = [(label, text) for label, text in answers if text]
-        if present:
-            output.append("|wActor's Sheet|n")
-            output.append("-" * 13)
-            for label, text in present:
-                output.extend(self._wrap_text(f"{label}: {text}", width=78))
-            output.append("")
 
         # Background (condensed view)
         if sheet_data.background:

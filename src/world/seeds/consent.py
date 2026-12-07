@@ -5,19 +5,29 @@ hang under, then tags each social ActionTemplate with its category. Idempotent �
 ``get_or_create`` / ``update_fields``, so re-runs are no-ops and staff edits to existing rows
 are preserved. Parents are applied in a second pass so already-seeded rows are adopted too.
 
-Category tree (#2170 — a leaf with no rule inherits its parent, up to the root's default):
-  All Antagonism (root, default FRIENDS_WHITELIST — antagonism is opt-in)
-    ├─ Hostile        → Intimidate
-    ├─ Blackmail      → Blackmail
-    ├─ Manipulative   → Deceive, Persuade        (a social imperative can force action)
-    └─ Theft          → (physical steal gate, #1909)
-  Romantic     → Flirt                            (root, EVERYONE — own intimacy opt-in axis)
-  General      → Perform, Entrance, Restore to Sense  (root, EVERYONE)
+Category tree (#2170, #5412: a player's rule on a group or on any group above it applies,
+nearest first; with no rule anywhere on the chain, the group's own default applies):
+  All Antagonism (root, FRIENDS_WHITELIST; framing and declared disfavor read this row)
+    ├─ Hostile        → Intimidate                 (ALL_BUT_BLACKLIST)
+    ├─ Blackmail      → Blackmail                  (ALL_BUT_BLACKLIST)
+    ├─ Manipulative   → Deceive, Persuade          (ALL_BUT_BLACKLIST; a social imperative
+    │                                               can force action)
+    ├─ Feeding & Draining → Feed, Drain            (ALL_BUT_BLACKLIST)
+    ├─ Boon Asks      → Boon and its three flavors (ALL_BUT_BLACKLIST)
+    ├─ Theft          → (physical steal gate, #1909)                   (FRIENDS_WHITELIST)
+    ├─ Receiving Stolen Goods, Espionage                               (FRIENDS_WHITELIST)
+    └─ Embezzlement, Secret Investigation                              (FRIENDS_WHITELIST)
+  Romantic     → Flirt, Seduce                    (root, EVERYONE; its own intimacy opt-in axis)
+  General      → Perform, Entrance, Calm  (root, EVERYONE)
 
 Every detriment-capable category hangs under All Antagonism (Apostate: anything usable to a
-character's detriment is gated antagonism). `theft` moves under it too — its effective default
-becomes the root's FRIENDS_WHITELIST (its own ALLOWLIST is kept only for the unseeded
-``services.theft_category`` fallback + the orphaned-row case).
+character's detriment is gated antagonism). A group's own default is what a player who set
+nothing gets (#5412): the social groups (Hostile, Manipulative, Blackmail, Feeding & Draining,
+Boon Asks) open to everyone except the player's blacklist, so a player has to act to close
+antagonism, and one All Antagonism setting closes all ten groups beneath it. Theft, receiving
+stolen goods, espionage, embezzlement and secret investigation stay friends and whitelist.
+The seed sets a default only when it creates a row, so production and every populated
+database keep their rows until staff edit them in the admin.
 """
 
 from __future__ import annotations
@@ -41,9 +51,9 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "to Friends + whitelist: only your OOC friends (and anyone you allow) may antagonise "
         "you until you widen it.",
         5,
-        # Apostate's ratified opt-in default (#2170): antagonism is opt-in — friends +
-        # whitelist only until the player widens it. This root value cascades to every
-        # antagonism category that has no rule of its own.
+        # Apostate's ratified opt-in default (#2170): friends + whitelist only until the
+        # player widens it. Framing and declared disfavor read this row itself (#5412). A
+        # group beneath it uses its own default; a player's rule on this row covers them all.
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -63,9 +73,9 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Hostile",
         "Threatening, coercive, or aggressive social actions.",
         20,
-        # Own default is moot while parented under All Antagonism — it inherits the root
-        # (FRIENDS_WHITELIST). Left EVERYONE so an orphaned row (root deleted) is legible.
-        ConsentMode.EVERYONE,
+        # Open until a player closes it. The blacklist refuses in every mode, so this
+        # behaves as Everyone does.
+        ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
     ),
@@ -74,9 +84,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Feeding & Draining",
         "Being fed upon — blood-drinking or essence drain (#2853).",
         25,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept opt-in so an
-        # orphaned row never reverts to EVERYONE.
-        ConsentMode.FRIENDS_WHITELIST,
+        # Open to everyone except the player's blacklist.
+        ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
     ),
@@ -85,9 +94,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Blackmail",
         "Coercion by threat of exposing a secret you hold about the target.",
         25,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept as the #1680 default
-        # so an orphaned row stays opt-in rather than reverting to EVERYONE.
-        ConsentMode.FRIENDS_WHITELIST,
+        # Open to everyone except the player's blacklist.
+        ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
     ),
@@ -99,9 +107,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "or a deed, backed by a social roll. The roll to extract is the antagonistic act; "
         "you can always simply be asked, and simply say no.",
         26,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept opt-in so an
-        # orphaned row stays gated (mirrors blackmail, #2540).
-        ConsentMode.FRIENDS_WHITELIST,
+        # Open to everyone except the player's blacklist (mirrors blackmail, #2540).
+        ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
     ),
@@ -113,9 +120,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Checked against the piloted Head of House; the collecting player must also "
         "deliberately opt in — it never happens by accident.",
         27,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept opt-in so an
-        # orphaned row stays gated. Dedicated category (not theft) — Apostate's
-        # ruling 2026-07-20.
+        # Stays friends and whitelist. Dedicated category (not theft), by Apostate's
+        # ruling of 2026-07-20.
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -127,8 +133,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Whether others may uncover your character's secrets through play — twisted "
         "rites, evidence trails, and similar investigation surfaces.",
         27,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept opt-in so an
-        # orphaned row stays gated (mirrors blackmail, #2289).
+        # Stays friends and whitelist (#2289).
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -138,11 +143,11 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Theft & Antagonism",
         "Stealing from you and your belongings.",
         27,
-        # Physical-theft gate (#1909). Now parented under All Antagonism, so its effective
-        # default is the root's FRIENDS_WHITELIST (friends may steal-in-RP by default) —
-        # Apostate's "no floors, fully inherit" call (#2170). Own value kept at ALLOWLIST so
-        # the lazy `theft_category()` fallback (unseeded) and any orphaned row stay strict.
-        ConsentMode.ALLOWLIST,
+        # Physical-theft gate (#1909). Friends and whitelist (friends may steal-in-RP by
+        # default), the value it has always had in practice through All Antagonism (#2170).
+        # The lazy `theft_category()` fallback, made only on an unseeded database, stays
+        # strict at ALLOWLIST.
+        ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
     ),
@@ -154,10 +159,10 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "bequeathed to you. Opting in acknowledges that reclamation RP may someday "
         "come looking for what you hold; your character stays honestly unaware.",
         28,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept at ALLOWLIST so the
-        # lazy `receiving_stolen_goods_category()` fallback (unseeded) and any orphaned
-        # row stay strict (mirrors theft, #1985).
-        ConsentMode.ALLOWLIST,
+        # Friends and whitelist, as through All Antagonism before. The lazy
+        # `receiving_stolen_goods_category()` fallback, made only on an unseeded database,
+        # stays strict at ALLOWLIST (mirrors theft, #1985).
+        ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
     ),
@@ -167,8 +172,9 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Deceptive, persuasive, or psychologically influencing social actions "
         "(a social imperative can force a character to act — gated antagonism, #2170).",
         30,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value moot while parented.
-        ConsentMode.EVERYONE,
+        # Open until a player closes it. The blacklist refuses in every mode, so this
+        # behaves as Everyone does.
+        ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
     ),
@@ -181,9 +187,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Defensive moves (sweeping your own rooms for informants) are never "
         "gated; this covers offense against the network you run.",
         32,
-        # Inherits All Antagonism (FRIENDS_WHITELIST); own value kept strict for
-        # the unseeded/orphaned-row fallback (mirrors theft).
-        ConsentMode.ALLOWLIST,
+        # Friends and whitelist, as through All Antagonism before (mirrors theft).
+        ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
     ),
@@ -228,24 +233,30 @@ _CATEGORY_PARENTS: dict[str, str] = {
     "espionage": "antagonism",
 }
 
-# ActionTemplate.name → category key
+# The coded action's registry key → category key. The action finds its own template
+# (``Action.resolve_action_template``: by the template's key, so a row staff renamed is
+# still tagged, #5381).
 _TEMPLATE_CATEGORY_MAP: dict[str, str] = {
-    "Flirt": "romantic",
-    "Intimidate": "hostile",
-    "Blackmail": "blackmail",
-    "Feed": "drain",
-    "Drain": "drain",
-    "Boon": "boon",
+    "flirt": "romantic",
+    # #5412: Seduce shares Flirt's group, so a player's Romantic setting, whitelist and
+    # blacklist apply to it. With no group it skipped them.
+    "seduce": "romantic",
+    "intimidate": "hostile",
+    "blackmail": "blackmail",
+    "feed": "drain",
+    "drain": "drain",
+    "boon": "boon",
     # #2540 slice 3 — the ask flavors share the base Boon's category (same
     # antagonism-parented opt-in covers every flavor of the same structured ask).
-    "Con a Boon": "boon",
-    "Charm a Boon": "boon",
-    "Menace a Boon": "boon",
-    "Deceive": "manipulative",
-    "Persuade": "manipulative",
-    "Perform": "general",
-    "Entrance": "general",
-    "Restore to Sense": "general",
+    "boon_con": "boon",
+    "boon_charm": "boon",
+    "boon_menace": "boon",
+    "deceive": "manipulative",
+    "persuade": "manipulative",
+    "perform": "general",
+    "entrance": "general",
+    # Calm (it was "Restore to Sense").
+    "restore_sense": "general",
 }
 
 
@@ -313,15 +324,15 @@ def _tag_action_templates(categories: dict[str, SocialConsentCategory]) -> None:
     Does not overwrite a template whose ``consent_category`` is already set
     to the correct value (avoids spurious UPDATE statements).
     """
-    from actions.models import ActionTemplate  # noqa: PLC0415
+    from actions.registry import get_action  # noqa: PLC0415
 
-    for template_name, category_key in _TEMPLATE_CATEGORY_MAP.items():
+    for action_key, category_key in _TEMPLATE_CATEGORY_MAP.items():
         category = categories.get(category_key)
-        if category is None:
+        action = get_action(action_key)
+        if category is None or action is None:
             continue
-        try:
-            template = ActionTemplate.objects.get(name=template_name)
-        except ActionTemplate.DoesNotExist:
+        template = action.resolve_action_template()
+        if template is None:
             continue
         if template.consent_category_id != category.pk:
             template.consent_category = category

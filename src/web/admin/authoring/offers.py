@@ -104,13 +104,13 @@ def preview_from_offers(offers: Iterable[DistinctionOffer]) -> PreviewLine | Non
 
 
 @dataclass(frozen=True)
-class IdentityPlacement:
-    """What ``offer_on_identity`` did with the cards it was given (#5255)."""
+class PersonalityPlacement:
+    """What ``offer_in_personality_grid`` did with the cards it was given (#5381)."""
 
     created: list[DistinctionOffer]
-    #: Cards with an active Identity line already.
+    #: Cards with an active personality line already.
     already: list[Distinction]
-    #: Cards whose Identity line staff switched off; left off.
+    #: Cards whose personality line staff switched off; left off.
     switched_off: list[Distinction]
     #: Cards that are not active; a player could not take one, so it is not placed.
     inactive: list[Distinction]
@@ -118,15 +118,16 @@ class IdentityPlacement:
     glimpse: list[Distinction] = field(default_factory=list)
 
 
-def offer_on_identity(
+def offer_in_personality_grid(
     distinctions: Iterable[Distinction], contributor: ContentContributor, user_id: int
-) -> IdentityPlacement:
-    """Place each card on the Identity stage, and say which were left as they were (#5255).
+) -> PersonalityPlacement:
+    """Place each card in the personality grid of Final Touches, and say which were left
+    as they were (#5381; built for the Identity stage by #5255 and repointed).
 
-    The Identity chapter takes no opener, so placing a card there is one offer line with
-    nothing else to choose; this is the many-at-once form of adding that row on the
-    Distinction Builder, for the Distinction list's "Offer on the Identity stage" action.
-    A card with an Identity line already is left as it is, a switched-off line included
+    The personality chapter takes no opener, so placing a card there is one offer line
+    with nothing else to choose; this is the many-at-once form of adding that row on the
+    Distinction Builder, for the Distinction list's "Offer in the personality grid" action.
+    A card with a personality line already is left as it is, a switched-off line included
     (running the action is no way round a line staff turned off), and so is a card that
     is not active. New lines are taken by choice, sorted after the lines already there in
     the order given, credited to ``contributor``, and logged once per card under
@@ -147,11 +148,11 @@ def offer_on_identity(
         )
         placed = dict(
             DistinctionOffer.objects.filter(
-                chapter=OfferChapter.IDENTITY, distinction__in=cards
+                chapter=OfferChapter.PERSONALITY, distinction__in=cards
             ).values_list("distinction_id", "is_active")
         )
         last = (
-            DistinctionOffer.objects.filter(chapter=OfferChapter.IDENTITY)
+            DistinctionOffer.objects.filter(chapter=OfferChapter.PERSONALITY)
             .order_by("-sort_order")
             .values_list("sort_order", flat=True)
             .first()
@@ -171,7 +172,7 @@ def offer_on_identity(
                 continue
             offer = DistinctionOffer.objects.create(
                 distinction=card,
-                chapter=OfferChapter.IDENTITY,
+                chapter=OfferChapter.PERSONALITY,
                 arrives_as=OfferArrival.CHOICE,
                 sort_order=next_order,
             )
@@ -183,6 +184,6 @@ def offer_on_identity(
                 user_id,
                 [offer.distinction for offer in created],
                 CHANGE,
-                change_message="Offered on the Identity stage (#5255)",
+                change_message="Offered in the personality grid (#5381)",
             )
-    return IdentityPlacement(created, already, switched_off, inactive, glimpse)
+    return PersonalityPlacement(created, already, switched_off, inactive, glimpse)

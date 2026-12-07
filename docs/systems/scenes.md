@@ -382,6 +382,74 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   the plain and the technique-enhanced (`_resolve_enhanced_action` → `use_technique`)
   branches (#1293): effort is a check-roll modifier, orthogonal to the technique's
   anima/intensity/fury levers (which scale cast power).
+- **Initiator says what the roll is about** (#5381): `tag_goal_id`, `tag_quirk_id` and
+  `spend_reverie` on the create request (and on the cast request). `create_action_request`
+  keeps them with the request in a `StoredCheckContext` (`world.quirks`), and
+  `_resolve_action_against_persona` opens it as the roll happens, on the plain and the
+  technique-enhanced branch, and settles it against the result line. The reverie and the
+  goal's bonus are taken at the roll, never at the declaration; a refused request takes
+  nothing. One request is one tagged check, on its first roll. `resolved_difficulty`
+  stays what the target chose: the tag's difficulty step is added only to the roll. See
+  `docs/systems/quirks.md`, "The check context".
+- **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
+  2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
+  interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,
+  and `line` reads "<Actor> is trying to <attempt phrase>[ <aim>]." ("Tehom is trying to
+  intimidate Ser Aldric.", "Sharlotte is trying to seduce Ser Aldric into leaving with
+  her."; placeholder wording, `pending_actions.ATTEMPT_LINE`).
+  - **The attempt phrase** is `ActionTemplate.attempt_phrase`, one staff-written field with
+    the target placed in it (`intimidate {target}`, `flirt with {target}`,
+    `calm {target} down`; `{they}`, `{them}` and `{their}` give the target's pronouns, the
+    neutral ones unless the reader may see who is behind the face the target presents,
+    `identity_revealed_to_viewer`: a mask or a named alternate identity whose link stays
+    hidden reads neutral). `ActionTemplate.clean` refuses an unknown placeholder and a
+    phrase with no `{target}`. A blank phrase reads as the action's name in lower case
+    followed by the target. `actions/attempt_phrases.py` holds the rules. The seeder writes a
+    starting phrase on a new row only; an existing row's phrase is staff's.
+  - **The aim** is `SceneActionRequest.aim`: one optional line of up to 120 characters the
+    initiator writes, the tail of the sentence. `clean_aim` checks it in the create
+    serializer and again in `create_action_request`, so telnet (`aim=<what for>`) is
+    covered. Only an action on someone takes one. The target reads the whole sentence on
+    the consent prompt (`SceneActionRequestSerializer.attempt_line`).
+  - **The stored link.** `SceneActionRequest.source_interaction` is the pose, say, whisper
+    or table talk the request was sent with. The web sends that send's `client_request_id`
+    as `interaction_request_id`; the view finds the initiator's own `PoseSubmission` under
+    it, and `create_action_request` checks the interaction is in the request's scene and
+    was written by a face of the initiator's own character. Nothing is guessed on read.
+  - **Who reads it.** The line rides that interaction's row, so its readers are that row's
+    readers and no second rule decides: the room for a pose or a say, the target and the
+    writer for a whisper, the table for table talk. How the action's result will be
+    delivered does not decide it. A request sent with no interaction (the action panel's
+    set-up card, a telnet verb) shows nothing until its result, and so does a request in an
+    ephemeral scene, which stores no interaction. A reader who is not signed in gets none.
+  - **Who reads the result.** A request that names no `delivery` and was sent with a
+    whisper, a mutter or table talk is routed like that interaction
+    (`_route_like_source_interaction`, called first by `_route_delivery`): the result
+    reaches the people recorded as having received the interaction, plus the target, and
+    nobody else. A pose or say to the room decides nothing, so the action row's
+    `default_delivery` applies there. The composer also names `delivery: "whisper"` (or
+    `"table_talk"`) on an action written in that mode (`carriedDelivery`,
+    `CommandInput.tsx`), because a scene that stores no interaction has none to follow;
+    where the interaction is stored, its recorded receivers still decide who is told
+    (`_source_interaction_decides`). Any other explicit `delivery`, or one that names its
+    own receivers, wins. Previously a whispered Seduce's result went to the whole room,
+    because the action's row routes to the room by default.
+  - The line carries the act, the target and the aim, never the difficulty, the effort or
+    the check context. The target is named as the reader knows them (`shown_names`, the
+    naming an act mark's label uses), so a mask stays a mask; the actor is the name the row
+    already gives. The room-wide live frame carries an empty list, and
+    `notify_request_interaction_changed` sends the ids-only `interaction_changed` frame to
+    the interaction's own audience when such a request is made, accepted or refused, so
+    each page reads the row again. After the answer the line is gone and the result is its
+    own row, as before. The lookup costs a feed page one query.
+- **A thread pull on a scene action** (#1919): the create request takes
+  `pull {tier, thread_ids, payers}` (`CastPullRequestSerializer`, no burn), kept as a
+  `SceneActionPullDeclaration` and charged once when the target accepts
+  (`_charge_primary_pull_flat_bonus` -> `_charge_social_pull` -> `spend_resonance_for_pull`),
+  its flat bonus joining the roll's modifiers. Only a request resolved through its
+  template's check is charged: a treatment, a standalone cast and a templateless ritual
+  resolve elsewhere. Since #5381 the web action panel sends it (see
+  `frontend/src/scenes/CLAUDE.md`).
 - **Defender authors difficulty** via a plausibility band (`DifficultyChoice`) at consent
   time — not the initiator. The defender's choice is stored as `difficulty_choice` on
   the per-target row (`DefenderConsentFields.difficulty_choice`, default `NORMAL`).
@@ -409,6 +477,36 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `RESIST_FATIGUE_BASE` units of social fatigue.
 - **NPC/area fallback.** When there is no consenting player, `difficulty_choice` defaults
   to its authored value (never an initiator pick); area actions use their own field.
+
+### A target's settings close a social action (#5412)
+
+Previously `create_action_request` read no consent setting, so a sender a player's settings
+excluded still opened a request and the target was asked anyway (a blacklisted sender who typed
+`intimidate Ysmay` still opened one). Now `_validate_request_preconditions` refuses, before any
+row exists, every social action that the target's settings close to the sender. The refusal
+runs right after `_refuse_untagged_action_on_pc`, through `_refuse_closed_social_targets`, for
+the primary target and every additional target; the request is refused whole and names the
+first closed target.
+
+- **The decision** is `social_action_closed_to_sender` (and `social_actions_closed_to_sender`
+  for several templates at once), in `world/scenes/action_services.py`. Its order, the disguise
+  rule and the block and IC mute rule are in `docs/systems/consent.md`.
+- **The sentence** is `NOT_RECEPTIVE_REFUSAL`, `<target> is not receptive.`, the same for a
+  group mode, a blacklist row, the master switch, a block and an IC mute. A contested social
+  template with no consent group keeps "That action can't be used on a player character yet.".
+  The 400 body is `{"detail": ["<name> is not receptive."]}`; nothing is written and the target
+  is told nothing. A blocked pair still gets its staff flag, written before the refusal.
+- **The scene payload says nothing of a target's settings.** `PersonaSerializer` sends no
+  persona-level `allow_social_actions`, so the scene detail and `/api/personas/` read the same
+  whether a character's master switch is on or off (#5412).
+- **Three callers ask the one decision.** The request service above; `SocialConsentPrerequisite`
+  on every `_SocialTemplateAction`, so `Action.run()` (websocket `execute_action`, REST
+  dispatch) refuses with the same sentence; and the persona menu, which drops a closed social
+  action for the clicked persona without a word and also drops the four Boon asks, which it
+  cannot send (issue #5430 covers their design).
+- **The action panel is unchanged.** `AvailableActionsView` still lists every social action and
+  the panel still shows its target picker for each. A closed pick reads the server's sentence as
+  an error toast, and so do the two "Attach to Pose" handlers.
 
 ### Models
 
@@ -470,12 +568,18 @@ unheld NPC.
   400, telnet `consent` answers in words). The request and target serializers expose
   `resist_only` and, when set, the template's resist check, so the response card offers
   Roll or Believe and no refusal.
-- `_refuse_untagged_npc_action_on_pc` refuses at creation when the template has no
+- `_refuse_untagged_action_on_pc` refuses at creation when the template has no
   `resist_check_type` or no `consent_category` ("That action can't be used by an NPC on a
-  player character yet."), so an untagged template (Seduce today) can never become
-  resist-only. `actions.player_interface` also stops offering such a template to whoever
-  plays an NPC. The Required content dashboard lists those templates under
-  `npc-resist-checks`.
+  player character yet."), so an untagged template can never become resist-only. Since
+  #5412 it also refuses a player character's contested social template with no
+  `consent_category` aimed at a player character ("That action can't be used on a player
+  character yet."), and the seed puts Seduce in Romantic. `actions.player_interface` also
+  stops offering such a template to whoever plays an NPC. The Required content dashboard lists
+  those templates under `npc-resist-checks`.
+- A Story NPC's action is not refused by a player's consent settings in a group that players
+  cannot refuse from NPCs (`social_actions_closed_to_sender` skips the consent read there);
+  in Romantic, the one group refusable from NPCs, the settings apply. A block or an IC mute
+  closes the action whoever sends it.
 
 **Cast list** (`cast_list_services.scene_cast_list`, `GET /api/scenes/{id}/cast-list/`).
 Derived, no table. Rows are `CastListEntry`: `kind` `npc` (a story NPC standing in the
@@ -1769,6 +1873,14 @@ reading the account's `cached_persona_ids` (one query per account per process, #
 so a places-list response never re-queries per row. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
+
+**A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
+`tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
+built for the one reader by `world.quirks.readers.check_context_payload`: the goal and
+the like or struggle go to their own player and to staff, "a reverie was spent" goes to
+the roller, the scene's GM and staff, a very private row's record is its player's alone,
+and everyone else gets `null`. The live `interaction` frame carries no such field. The
+rows come from `Interaction.cached_tagged_checks`, which the feed queryset prefetches.
 
 **Pose/action authorship is the worn face, derived server-side (#981 audit fix):**
 the client's `persona_id`/`initiator_persona` only *selects the acting character*

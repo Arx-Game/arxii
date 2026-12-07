@@ -579,5 +579,12 @@ def _standings(
             standings.append(points.standing)
         else:
             ranks = load_ranks() if ranks is None else ranks
-            standings.append(resolve_standing(points.total_points, difficulty, ranks=ranks))
+            standings.append(
+                resolve_standing(
+                    points.total_points,
+                    difficulty,
+                    ranks=ranks,
+                    roller_rank_shift=points.rank_shift,
+                )
+            )
     return standings

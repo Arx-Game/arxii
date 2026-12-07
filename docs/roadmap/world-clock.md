@@ -29,6 +29,7 @@ The central time engine that drives the living world. An anchor-based game clock
 - **Journal weekly reset:** `WeeklyJournalXP` uses `game_week` FK. `needs_reset()` / `reset_week()` compare FKs. Batch sweep resets all non-current-week trackers.
 - **Relationship weekly reset:** `CharacterRelationship` uses `game_week` FK for `developments_this_week` / `changes_this_week` counters.
 - **Nomination settlement (#3738):** `Nomination` uses a `game_week` FK. The week that just ended is settled during the weekly rollover (`weekly_nomination_processing_task`).
+- **Development from tagged checks (#5381):** `TaggedCheck` uses a `game_week` FK. The week that just ended is paid during the weekly rollover, straight after the nomination settlement (`world.quirks.rewards.weekly_tagged_development_task`). `week_services.get_previous_game_week()` is the one reader of "the week that just ended" for the weekly processors.
 - **Skill development:** `WeeklySkillUsage` uses `game_week` FK. Check-based DP accumulation + weekly rust processing.
 - **Random scenes:** `RandomSceneTarget` uses `game_week` FK. Generated during weekly rollover.
 - **Form expiration:** `TemporaryFormChange` with `expires_at` for real-time duration. `GAME_TIME` duration type placeholder exists.

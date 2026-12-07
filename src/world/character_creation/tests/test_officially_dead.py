@@ -22,9 +22,6 @@ FACE = {
     "face_name": "Cambria",
     "concept": "A marquessa's widow, lately arrived",
     "quote": "Grief keeps its own hours.",
-    "never_do": "Answer to the old name.",
-    "protect": "The house that buried me.",
-    "fear": "A face from before.",
     "background": "Cambria came to the city with the spring tide.",
 }
 
@@ -72,9 +69,6 @@ class OfficiallyDeadFinalizeTests(FinalizationTestMixin, TestCase):
         assert guise.pk != sheet.true_profile_id
         assert guise.concept == FACE["concept"]
         assert guise.quote == FACE["quote"]
-        assert guise.never_do == FACE["never_do"]
-        assert guise.protect == FACE["protect"]
-        assert guise.fear == FACE["fear"]
         assert guise.background == FACE["background"]
         # The true bio is untouched by the face's texts.
         assert sheet.true_profile.concept != FACE["concept"]

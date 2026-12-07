@@ -19,14 +19,12 @@ class FatiguePoolTests(TestCase):
         cls.sheet = CharacterSheetFactory()
 
     def test_creation_defaults(self) -> None:
-        """FatiguePool created with all pools at 0 and flags False."""
+        """FatiguePool created with all pools at 0 and no Sleep wipe recorded."""
         pool = FatiguePool.objects.create(character_sheet=self.sheet)
         assert pool.physical_current == 0
         assert pool.social_current == 0
         assert pool.mental_current == 0
-        assert pool.well_rested is False
-        assert pool.rested_today is False
-        assert pool.dawn_deferred is False
+        assert pool.last_sleep_wipe_ic_date is None
 
     def test_get_current_physical(self) -> None:
         """get_current returns physical fatigue value."""
