@@ -111,37 +111,19 @@ def _pact_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[d
 
 def _betrothal_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[str]:
     from world.societies.houses.models import Betrothal  # noqa: PLC0415
+    from world.societies.houses.pact_services import vows_read_as_standing  # noqa: PLC0415
 
-    houses = models.Q(senior_house=org) | models.Q(junior_house=org)
-    rows = Betrothal.objects.filter(houses, broken_at__isnull=True).select_related(
-        "kinsperson_a", "kinsperson_b", "senior_house", "junior_house"
-    )
-    veiled = _hidden_wedding_pairs(org, viewer_sheet)
+    rows = Betrothal.objects.filter(
+        models.Q(senior_house=org) | models.Q(junior_house=org),
+        broken_at__isnull=True,
+    ).select_related("kinsperson_a", "kinsperson_b", "senior_house", "junior_house")
     return [
         (
             f"{b.kinsperson_a.display_name} to {b.kinsperson_b.display_name} "
             f"({b.senior_house.name} & {b.junior_house.name})"
         )
-        for b in rows
-        if (b.wed_at is None and b.is_active)
-        or (b.wed_at is not None and {b.kinsperson_a_id, b.kinsperson_b_id} in veiled)
-    ]
-
-
-def _hidden_wedding_pairs(org: Organization, viewer_sheet: CharacterSheet | None) -> list[set[int]]:
-    """The couples wed under faces this reader may not read: still betrothed to them (#5403)."""
-    from world.roster.services.kinship import union_faces_known  # noqa: PLC0415
-    from world.societies.houses.models import MarriagePact  # noqa: PLC0415
-
-    pacts = MarriagePact.objects.filter(
-        models.Q(senior_house=org) | models.Q(junior_house=org),
-        dissolved_at__isnull=True,
-        union__made_under_faces=True,
-    ).select_related("union")
-    return [
-        set(pact.union.members.values_list("pk", flat=True))
-        for pact in pacts
-        if not union_faces_known(pact.union, viewer_sheet)
+        for b in vows_read_as_standing(rows, viewer_sheet)
+        if b.wed_at is not None or b.is_active
     ]
 
 

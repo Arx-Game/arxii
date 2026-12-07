@@ -71,7 +71,9 @@ from world.relationships.models import CharacterRelationship
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
-from world.roster.factories import UnionKindFactory
+from world.roster.constants import MembershipBasis
+from world.roster.factories import KinspersonFactory, UnionKindFactory
+from world.roster.models import FamilyMembership
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction
@@ -83,6 +85,8 @@ from world.scenes.services import (
 )
 from world.scenes.speaker_queue_models import SpeakerQueueEntry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.houses.pact_services import propose_betrothal
+from world.societies.tests.test_pacts import _house
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.factories import WorshippedBeingFactory
@@ -642,6 +646,58 @@ class MaskedWeddingJourneyTests(_StagCase):
     def test_the_couple_read_their_own_marriage(self) -> None:
         self.assertEqual(self.spouses(self.rook, self.rook), 1)
         self.assertEqual(self.spouses(self.wren, self.wren), 1)
+
+
+@tag("regression")
+class MaskedBetrothedWeddingJourneyTests(_StagCase):
+    """Regression for #5403. A promised pair wed under a mask still read as promised."""
+
+    def test_the_houses_read_the_promise_as_standing(self) -> None:
+        CeremonyTypeFactory(key=CeremonyTypeKey.WEDDING, name="Wedding")
+        UnionKindFactory(name="Marriage")
+        WorshipDeclaration.objects.create(
+            character_sheet=self.ash.sheet_data, public_being=WorshippedBeingFactory()
+        )
+        senior, leader = _house("Antler")
+        junior, _ = _house("Guest")
+        bride = KinspersonFactory(family=senior.family, sheet=self.rook_sheet)
+        groom = KinspersonFactory(family=junior.family, sheet=self.wren.sheet_data)
+        FamilyMembership.objects.create(
+            kinsperson=bride,
+            family=senior.family,
+            basis=MembershipBasis.BORN,
+            started_at="2020-01-01T00:00:00Z",
+        )
+        propose_betrothal(
+            proposer=leader,
+            kinsperson_a=bride,
+            kinsperson_b=groom,
+            senior_house=senior,
+            junior_house=junior,
+        )
+        bram = self.make_player("Bram", room=self.room)
+        url = f"/api/societies/organizations/{senior.pk}/dossier/"
+        promised = self.api(self.account_of(bram)).get(url).json()
+        listed = self.telnet(bram, "pact list")
+        ceremony = open_ceremony(
+            officiant_persona=self.ash.sheet_data.primary_persona,
+            type_key=CeremonyTypeKey.WEDDING,
+            honoree_faces=[self.stag, self.wren.sheet_data.primary_persona],
+            location_profile=RoomProfile.objects.get_or_create(objectdb=self.room)[0],
+        )
+        for honoree in ceremony.honorees.all():
+            account = self.account_of(honoree.honoree_sheet.character)
+            respond_to_wedding_consent_offer(
+                honoree.wedding_consent_offer, account=account, accept=True
+            )
+        finish_ceremony(ceremony=ceremony)
+
+        after = self.api(self.account_of(bram)).get(url).json()
+        self.assertEqual(after["betrothals"], promised["betrothals"])
+        self.assertEqual(after["pacts"], [])
+        self.assertEqual(self.telnet(bram, "pact list"), listed)
+        own = self.api(self.account_of(self.rook)).get(url).json()
+        self.assertEqual((own["betrothals"], len(own["pacts"])), ([], 1))
 
 
 @tag("regression")

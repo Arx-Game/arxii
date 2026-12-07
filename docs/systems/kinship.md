@@ -136,8 +136,9 @@ A wedding under a face (#5403): `record_union_faces` (called by the wedding
 rite) sets `Union.made_under_faces` and writes one `UnionFace` per spouse when
 either face is not its wearer's own. `fact_visible` then shows that union only
 to the two, to staff and to a viewer who knows every face
-(`union_faces_known`); the house dossier hides its marriage pact the same way
-and keeps listing the betrothal. The rite's own record
+(`union_faces_known`); the house dossier hides its marriage pact the same way,
+and the dossier and `pact list` keep listing the betrothal
+(`pact_services.vows_read_as_standing`). The rite's own record
 (`CeremonyHonoree`) names the faces, and the legal effects stay on the
 characters. A later wedding of the same pair under both own faces opens the
 record.
