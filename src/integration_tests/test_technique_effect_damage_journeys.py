@@ -15,8 +15,9 @@ Expected results come from the spec, not from running the code:
 * A "+4 damage" modifier scoped to gift Ember and to Fire raises a Fire hit from an Ember
   technique. A Fire hit from another gift and a Cold hit from an Ember technique stay as they
   were (the bonus is not added when any scope fails to match).
-* A kind-only "+2 damage" modifier counts once per damage profile, like a vow's damage bonus:
-  a technique with two profiles gains more from it than a technique with one.
+* A kind-only damage modifier counts once for the hit, however many damage profiles the
+  technique has (maintainer ruling 2026-12-07: the profiles share one hit level): a technique
+  with two profiles gains less than twice what a technique with one gains.
 * An area technique applies the modifier to each opponent it hits.
 * A "-50 damage" modifier cannot heal: a landed hit still deals at least 1, and less than it
   dealt unmodified.
@@ -202,18 +203,21 @@ class TechniqueDamageModifiers(_DamageField):
         self.assertEqual(self.strike(frost_fire), plain["frost fire"])
         self.assertEqual(self.strike(ember_cold), plain["ember cold"])
 
-    def test_bonus_applies_per_profile(self) -> None:
+    def test_bonus_counts_once_however_many_profiles_the_technique_has(self) -> None:
         twin = self.technique(self.ember, (6, self.fire), (4, self.cold))
         single = self.technique(self.ember, (6, self.fire))
         twin_plain = self.strike(twin)
         single_plain = self.strike(single)
-        grant_damage_modifier(self.sheet, "Any damage", 2)
+        # A +20 is large enough that rounding to whole health points cannot hide the rule.
+        grant_damage_modifier(self.sheet, "Any damage", 20)
 
         twin_gain = self.strike(twin) - twin_plain
         single_gain = self.strike(single) - single_plain
 
         self.assertGreater(single_gain, 0)
-        self.assertGreater(twin_gain, single_gain, "each profile counts the bonus")
+        # The two profiles share one hit level, so the modifier raises it once: counted for
+        # each profile it would double what the single-profile technique gains.
+        self.assertLess(twin_gain, 2 * single_gain, "the bonus counts once for the hit")
 
     def test_bonus_raises_the_hit_on_every_opponent_of_an_area_technique(self) -> None:
         second = CombatOpponentFactory(
