@@ -134,8 +134,10 @@ class VisibleWornServiceQueryCountTests(_SharedSetupMixin, TestCase):
         (one DB roundtrip), the service runs zero queries for items, slots,
         or facets.
         """
-        # Warm the handler explicitly.
+        # Warm the handler explicitly, and the items' own condition rows, which the
+        # concealment check reads once (#5403): the first call reads them.
         list(self.character_a.equipped_items)
+        visible_worn_items_for(self.character_a)
 
         with self.assertNumQueries(0):
             result = visible_worn_items_for(self.character_a)
@@ -176,8 +178,9 @@ class VisibleWornServiceQueryCountTests(_SharedSetupMixin, TestCase):
         # item_instance + template + quality_tier) + 1 prefetch for facets
         # + 1 prefetch for item styles (#1150) + 1 prefetch for template
         # slots + 1 prefetch for crafted recipes (#1567) + 1 prefetch for
-        # accents (#2878) = 6.
-        with self.assertNumQueries(6):
+        # accents (#2878) = 6, + 1 for the condition rows of every worn item's game object,
+        # which the concealment check reads once for all of them (#5403) = 7.
+        with self.assertNumQueries(7):
             result = visible_worn_items_for(cold_character)
         self.assertEqual(len(result), 1)
 

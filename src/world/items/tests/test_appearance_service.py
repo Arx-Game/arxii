@@ -28,6 +28,9 @@ class _Builder:
 
     @classmethod
     def _equip(cls, character, item, region, layer):
+        # Worn means carried: the wear flow refuses an item not on the wearer, and the
+        # worn list leaves out one whose game object has left her (#4184).
+        item.game_object.location = character
         return EquippedItem.objects.create(
             character=character.sheet_data,
             item_instance=item,

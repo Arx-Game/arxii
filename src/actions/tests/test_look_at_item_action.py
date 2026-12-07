@@ -45,9 +45,11 @@ class LookAtItemActionTests(TestCase):
             body_region=region,
             equipment_layer=layer,
         )
+        # Worn means carried: the worn list leaves out an item not on her (#4184).
         item_obj = ObjectDBFactory(
             db_key=f"{name}_obj",
             db_typeclass_path="typeclasses.objects.Object",
+            location=character,
         )
         item = ItemInstanceFactory(template=template, game_object=item_obj)
         EquippedItem.objects.create(
