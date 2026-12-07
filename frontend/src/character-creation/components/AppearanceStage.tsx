@@ -8,7 +8,7 @@
  *   of twelve month names a new player cannot place in the year is gone.
  * - Height band and build are dropdowns on one line with the height in inches.
  * - Each physical feature is one `TraitBlock` on a line of its own: a strip of swatches
- *   for a colour, a dropdown for anything else. The side panel lists every feature
+ *   for a color, a dropdown for anything else. The side panel lists every feature
  *   after Build, then the markings and the striking features.
  * - Markings and striking features take a smaller heading than Physical features,
  *   because they are parts of it; Physical description comes last.
@@ -402,7 +402,7 @@ export function AppearanceStage({
     }
   }
 
-  // The last striking feature came off a trait. A colour only a trait with one may
+  // The last striking feature came off a trait. A color only a trait with one may
   // hold is let go here; left in place, the stage would report it as not available to
   // the species.
   const handleTraitLeft = (traitName: string) => {

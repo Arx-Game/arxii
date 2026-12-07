@@ -87,10 +87,10 @@ character-creation/
 │   │                        #   the foot keeps one door, Select before and Clear after
 │   ├── InstrumentFrame.tsx  # InstrumentGroup/StatRow: labeled stat instruments
 │   ├── ChoiceRow.tsx        # Segmented choice: a few named options, one pressed (#3630)
-│   ├── SwatchRow.tsx        # A colour choice (#5241): one round swatch per option in the
-│   │                        #   option's own colour (`--swatch`, checked as #rrggbb before
+│   ├── SwatchRow.tsx        # A color choice (#5241): one round swatch per option in the
+│   │                        #   option's own color (`--swatch`, checked as #rrggbb before
 │   │                        #   it goes into a style), named on hover and to a screen
-│   │                        #   reader; an option with no colour is striped (`no-hue`), one
+│   │                        #   reader; an option with no color is striped (`no-hue`), one
 │   │                        #   outside the ordinary list dashed (`beyond`); `onPreview`
 │   │                        #   hands the caller the name under the pointer or the focus
 │   ├── Field.tsx            # Inscription label over a serif control on a hairline (#3630);
@@ -212,7 +212,7 @@ character-creation/
     ├── appearance/
     │   ├── TraitBlock.tsx   # One feature on one line: its name in a fixed left column
     │   │                    #   (above the picker on a phone), then a `SwatchRow` for a
-    │   │                    #   colour (`trait_type` "color"; the chosen colour's name
+    │   │                    #   color (`trait_type` "color"; the chosen color's name
     │   │                    #   under the trait's name) or a dropdown for anything
     │   │                    #   else. Options outside the ordinary
     │   │                    #   list (offered while the trait holds a striking feature)
@@ -723,7 +723,7 @@ and there are no tiers.
   later row on it shows the same words greyed as they are typed, and removing the first row
   hands the field to the next.
 - `onTraitLeft` fires when the last row comes off a trait, and the Appearance stage then
-  lets go of a colour only a trait with a striking feature may hold.
+  lets go of a color only a trait with a striking feature may hold.
 - Striking features are not picks. Their points are in the draft's own total, and
   `useShownPicks` re-prices only the cards (`picksCost`).
 

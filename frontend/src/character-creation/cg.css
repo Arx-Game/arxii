@@ -8,7 +8,7 @@
  * realm is an INK: `--primary`/`--accent` come from the realm tokens already
  * on <html data-realm>; the PAPER is pinned to Arx here (Decision 7) so the
  * ground never changes with the realm. Tokens that derive from the accent
- * (`--cg-rule`, the door colours) are declared on `.interview`, below the
+ * (`--cg-rule`, the door colors) are declared on `.interview`, below the
  * realm attribute, so they re-resolve per realm. Night literals are constant
  * in both themes (design law §1).
  */
@@ -2021,7 +2021,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* The line under the personality grid that says what the two colours mean. */
+/* The line under the personality grid that says what the two colors mean. */
 .interview p.legend {
   margin: 0.6rem 0 0;
   font-size: 0.9rem;
@@ -2510,7 +2510,7 @@
 
 /* The features, one to a line (owner ruling 2026-12-07): the name in a fixed column,
    the picker beside it, a hairline between features. Two across left lines half empty
-   wherever a dropdown sat beside a colour's full-width swatches. */
+   wherever a dropdown sat beside a color's full-width swatches. */
 .interview .feature-grid {
   margin-top: 0.6rem;
   border-top: 1px solid var(--cg-hairline);
@@ -2543,7 +2543,7 @@
   text-transform: uppercase;
   color: var(--cg-label);
 }
-/* The chosen colour's name, under the feature's name in the body face. */
+/* The chosen color's name, under the feature's name in the body face. */
 .interview .trait-chosen {
   font-family: 'EB Garamond', Georgia, serif;
   font-size: 1.1rem;
@@ -2582,7 +2582,7 @@
   color: var(--cg-accent);
   margin: 2rem 0 0.35rem;
 }
-/* One swatch per colour. `--swatch` is the option's own colour, set on the button. */
+/* One swatch per color. `--swatch` is the option's own color, set on the button. */
 .interview .swatch-row {
   display: flex;
   flex-wrap: wrap;
@@ -2597,7 +2597,7 @@
   background: var(--swatch);
   cursor: pointer;
 }
-/* No single colour (Prismatic, Mismatched) or none set yet: striped, so it is still
+/* No single color (Prismatic, Mismatched) or none set yet: striped, so it is still
    a swatch and still told apart from its neighbours. */
 .interview .swatch.no-hue {
   background: repeating-linear-gradient(
@@ -2606,7 +2606,7 @@
     var(--cg-hairline-strong) 0.28rem 0.44rem
   );
 }
-/* A colour the species does not list, reachable because the feature is distinctive
+/* A color the species does not list, reachable because the feature is distinctive
    (#3739): drawn apart. */
 .interview .swatch.beyond {
   border-style: dashed;
@@ -2901,7 +2901,7 @@
   margin: 0 auto;
 }
 /* Written under .strength-plate so they outrank `.entry-prose p`, which the step sits inside
-   and which would otherwise colour both lines the grey of body prose on the night plate. */
+   and which would otherwise color both lines the grey of body prose on the night plate. */
 .interview .strength-plate .strength-named {
   font-family: 'Cinzel', serif;
   font-weight: 600;

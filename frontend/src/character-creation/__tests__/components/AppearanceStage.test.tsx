@@ -57,7 +57,7 @@ vi.mock('../../queries', async (importOriginal) => ({
           trait: { id: 1, name: 'hair_color', display_name: 'Hair color', trait_type: 'color' },
           is_required: true,
           options: [black, prismatic],
-          // Blue is not a colour this species lists: only a trait with a striking
+          // Blue is not a color this species lists: only a trait with a striking
           // feature on it reaches it.
           all_options: [black, prismatic, blue],
         },
@@ -183,14 +183,14 @@ describe('AppearanceStage (folio)', () => {
     expect(screen.getByLabelText('Birthday month')).toHaveValue(3);
   });
 
-  it('offers a colour as swatches in its own colour and writes the pick', async () => {
+  it('offers a color as swatches in its own color and writes the pick', async () => {
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const hair = screen.getByRole('group', { name: /Hair color/ });
     const swatch = within(hair).getByRole('button', { name: 'Black' });
     expect(swatch).toHaveAttribute('title', 'Black');
     expect(swatch.style.getPropertyValue('--swatch')).toBe('#1c1a1a');
-    // No single colour: still a swatch, drawn striped.
+    // No single color: still a swatch, drawn striped.
     expect(within(hair).getByRole('button', { name: 'Prismatic' })).toHaveClass('no-hue');
     await user.click(swatch);
     expect(mutate).toHaveBeenCalledWith(
@@ -204,7 +204,7 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('prints the chosen colour’s name under the feature’s name', () => {
+  it('prints the chosen color’s name under the feature’s name', () => {
     const chosen = createMockDraft({ ...draft, draft_data: { form_traits: { hair_color: 5 } } });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={chosen} />);
     const swatches = screen.getByRole('group', { name: /Hair color/ });
@@ -228,7 +228,7 @@ describe('AppearanceStage (folio)', () => {
     ]);
   });
 
-  it('offers a feature that is not a colour as one dropdown and writes the pick', async () => {
+  it('offers a feature that is not a color as one dropdown and writes the pick', async () => {
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const ears = screen.getByRole('combobox', { name: 'Ears' });
@@ -520,7 +520,7 @@ describe('AppearanceStage (folio)', () => {
     expect(screen.getByText('Alluring hair color, Menacing hair color')).toBeInTheDocument();
   });
 
-  it('lets go of a colour only a striking trait may hold when its last row is removed', async () => {
+  it('lets go of a color only a striking trait may hold when its last row is removed', async () => {
     const user = userEvent.setup();
     vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
     const blueHaired = createMockDraft({
@@ -540,7 +540,7 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('keeps a colour the species lists when the last row is removed', async () => {
+  it('keeps a color the species lists when the last row is removed', async () => {
     const user = userEvent.setup();
     vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
     const blackHaired = createMockDraft({

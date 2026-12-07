@@ -3,13 +3,13 @@
  *
  * Each feature is one line (owner ruling 2026-12-07): its name in a fixed column on the
  * left, and its picker to the right. The features used to sit two across, where a
- * colour's swatches took the whole line and a dropdown took half, which left lines half
+ * color's swatches took the whole line and a dropdown took half, which left lines half
  * empty. On a narrow screen the name goes above its picker.
  *
- * The picker depends on what the feature is. A colour (`trait_type` "color") is a
- * strip of swatches, with the chosen colour's name under the feature's name; any
+ * The picker depends on what the feature is. A color (`trait_type` "color") is a
+ * strip of swatches, with the chosen color's name under the feature's name; any
  * other feature is one dropdown. Until #5241 both were a row of buttons, one per
- * option (27 for hair colour), and a page of such rows read as one block (owner
+ * option (27 for hair color), and a page of such rows read as one block (owner
  * ruling 2026-11-21).
  *
  * `options` is what the feature offers now: the species' own list plus anything a
@@ -50,7 +50,7 @@ export function TraitBlock({
 }: TraitBlockProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const key = `${trait.id}${idSuffix}`;
-  const isColour = trait.trait_type === 'color';
+  const isColor = trait.trait_type === 'color';
   const chosen = options.find((o) => o.id === selectedId) ?? null;
   const ordinary = options.filter((o) => ownIds.has(o.id));
   const beyond = options.filter((o) => !ownIds.has(o.id));
@@ -60,7 +60,7 @@ export function TraitBlock({
   return (
     <div className="trait">
       <div className="trait-name">
-        {isColour ? (
+        {isColor ? (
           <span className="trait-h" id={`trait-${key}`}>
             <HelpWord>{name}</HelpWord>
             {gloss}
@@ -72,11 +72,11 @@ export function TraitBlock({
           </label>
         )}
         {/* A dropdown shows its own choice; a strip of swatches has no words, so the
-            chosen colour (or the one under the pointer) is named here. */}
-        {isColour && <span className="trait-chosen">{preview ?? chosen?.display_name ?? ''}</span>}
+            chosen color (or the one under the pointer) is named here. */}
+        {isColor && <span className="trait-chosen">{preview ?? chosen?.display_name ?? ''}</span>}
       </div>
       <div className="trait-control">
-        {isColour ? (
+        {isColor ? (
           <SwatchRow
             labelledBy={`trait-${key}`}
             options={options.map((o) => ({
