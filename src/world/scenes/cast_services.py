@@ -84,7 +84,7 @@ if TYPE_CHECKING:
     from world.magic.services.fury import FuryResolution
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
-    from world.quirks.types import CheckContext
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.models import Interaction, Persona, Scene
 
 
@@ -745,6 +745,29 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     )
 
 
+def _settle_or_release_check_context(
+    opened: OpenedCheckContext,
+    request: SceneActionRequest,
+    result: EnhancedSceneActionResult,
+    pose: Interaction,
+) -> None:
+    """Settle the opened check context on the cast's roll, or release it when the cast made none.
+
+    The record hangs on the cast's attributed pose. A cast stores no roll of its own, so the
+    record keeps the result tier itself.
+    """
+    from world.quirks.check_context import (  # noqa: PLC0415
+        release_check_context,
+        settle_check_context,
+    )
+
+    main = result.action_resolution.main_result
+    if main is None:
+        release_check_context(opened, scene_action_request=request)
+        return
+    settle_check_context(opened, main.check_result, interaction=pose)
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -818,7 +841,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     from world.quirks.check_context import (  # noqa: PLC0415
         open_stored_check_context,
         release_check_context,
-        settle_check_context,
     )
 
     opened = open_stored_check_context(
@@ -889,13 +911,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
     if opened is not None:
-        main = result.action_resolution.main_result
-        if main is None:
-            release_check_context(opened, scene_action_request=request)
-        else:
-            # The record hangs on the cast's attributed pose. A cast stores no roll of
-            # its own, so the record keeps the result tier itself.
-            settle_check_context(opened, main.check_result, interaction=pose)
+        _settle_or_release_check_context(opened, request, result, pose)
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
 
