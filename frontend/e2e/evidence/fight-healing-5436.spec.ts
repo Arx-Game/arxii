@@ -107,15 +107,14 @@ function rowWith(list: Locator, detail: string): Locator {
 }
 
 /**
- * Scrolls the combat rail so the whole wound list and the Submit declarations button are in
- * frame, then checks both are inside the viewport so the screenshot shows them.
+ * Scrolls the combat rail so the whole wound list is in frame, and checks its first and last
+ * rows are inside the viewport so the screenshot shows them. The rail is taller than the
+ * window, so the Submit declarations button gets its own screenshot.
  */
 async function frameListAndSubmit(page: Page, picker: Locator) {
-  const submit = page.getByTestId('submit-declarations-btn');
-  await submit.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await picker.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(picker.getByRole('button').first()).toBeInViewport();
   await expect(picker.getByRole('button').last()).toBeInViewport();
-  await expect(submit).toBeInViewport();
 }
 
 test.describe.configure({ mode: 'serial' });
