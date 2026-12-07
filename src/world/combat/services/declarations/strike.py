@@ -433,7 +433,7 @@ def _roll_hit(
     replaces the weapon's, and its skill adds while it fits. ``enchantment`` is a
     technique cast into the Strike (#5026): its to-hit line is the one labelled line it
     adds to hit, and its technique roll, not this one, is the attack roll a perk scoped to
-    attack rolls boosts (#5092).
+    attack rolls boosts (#5092) and the one a pull and the vow's attack bonus count on.
     """
     extra = (enchantment.to_hit_contribution,) if enchantment and enchantment.to_hit else ()
     from world.checks.constants import LevelTarget  # noqa: PLC0415
@@ -443,17 +443,19 @@ def _roll_hit(
     )
     from world.mechanics.level_terms import covenant_roll_points  # noqa: PLC0415
 
-    # The vow's attack bonus boosts each attack once (ADR-5092): an enchanted Strike's
-    # technique roll is the attack that takes it, never its hit roll as well.
-    vow_attack_points = (
-        0
-        if enchantment is not None
-        else covenant_roll_points(participant.character_sheet, target=LevelTarget.ATTACK)
-    )
+    # The vow's attack bonus and the round's pulls boost each attack once (ADR-5092): an
+    # enchanted Strike's technique roll is the attack that takes them, and its grade sets the
+    # Strike's to-hit, so its hit roll takes neither as well (#5424).
+    if enchantment is None:
+        boost_points = strike_pull_bonus(participant, check_type=check_type) + covenant_roll_points(
+            participant.character_sheet, target=LevelTarget.ATTACK
+        )
+    else:
+        boost_points = 0
     resolver = CombatTechniqueResolver(
         participant=participant,
         action=action,
-        pull_flat_bonus=strike_pull_bonus(participant, check_type=check_type) + vow_attack_points,
+        pull_flat_bonus=boost_points,
         fatigue_category=ActionCategory.PHYSICAL,
         offense_check_type=check_type,
         offense_check_fn=None,

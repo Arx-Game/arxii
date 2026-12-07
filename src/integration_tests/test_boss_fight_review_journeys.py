@@ -33,6 +33,7 @@ from world.checks.test_helpers import (
 )
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier
+from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
 from world.combat.models import (
     BossPhase,
     CombatOpponent,
@@ -60,6 +61,7 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
+from world.magic.constants import EffectKind, TargetKind
 from world.magic.effect_palette_content import (
     ensure_force_field_content,
     ensure_reflect_content,
@@ -525,6 +527,70 @@ class ReviewVariations(BossFightScenarioCase):
         barrier.save()
         self.enchanted_strike(bypasses_wards=True)
         self.assertEqual(self.pool(barrier), full, "a bypassing weapon part leaves it whole")
+
+    def enchanted_strike_modifiers(self, *, pulled: int) -> list[tuple[int, int]]:
+        """The evasion tank's enchanted Strike, every roll a Success: the modifier points each
+        roll was handed, as ``(check type, points)`` in the order they were rolled. ``pulled`` is
+        the flat bonus of a pull committed this round through the tank's vow thread (0 commits
+        none)."""
+        ensure_maneuver_effects()
+        tank = self.tank("evasion")
+        if not hasattr(self, "sword"):
+            self.sword = self.arm(tank)
+        technique, _profile = self.weapon_technique(tank)
+        boss = self.fresh_round()
+        response = self.web(
+            tank,
+            "combat_strike",
+            opponent_id=boss.pk,
+            weapon_id=self.sword.pk,
+            technique_id=technique.pk,
+        )
+        self.assertTrue(response.detail.success, response.detail.message)
+        if pulled:
+            (thread,) = tank.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
+            encounter = self.encounter()
+            pull = CombatPullFactory(
+                participant=CombatParticipant.objects.get(
+                    character_sheet=tank.sheet_data, encounter=encounter
+                ),
+                tier=1,
+                round_number=encounter.round_number,
+            )
+            CombatPullResolvedEffectFactory(
+                pull=pull,
+                source_thread=thread,
+                kind=EffectKind.FLAT_BONUS,
+                authored_value=pulled,
+                level_multiplier=1,
+                scaled_value=pulled,
+                source_thread_level=thread.level,
+            )
+            tank.combat_pulls.invalidate()
+        with force_every_check_outcome(CheckOutcome.objects.get(name=SUCCESS)) as rolled:
+            resolve_round(self.encounter())
+        return [(call.check_type.pk, call.extra_modifiers or 0) for call in rolled.calls]
+
+    @tag("regression")
+    def test_a_pull_counts_once_on_an_enchanted_strike(self) -> None:
+        """Regression for #5424. A pull committed for an enchanted Strike boosts the technique
+        roll, whose grade sets the Strike's hit, and not the Strike's own hit roll as well: one
+        attack takes one boost.
+
+        The tank enchants a Strike twice, the second round with a flat 6 pull; each roll is
+        compared with the same roll of the round before, so no expected number is the code's.
+        """
+        before = self.enchanted_strike_modifiers(pulled=0)
+        after = self.enchanted_strike_modifiers(pulled=6)
+
+        self.assertEqual([kind for kind, _ in before], [kind for kind, _ in after])
+        technique_check = self.weapon_technique(self.tank("evasion"))[0].action_template.check_type
+        added = [
+            (kind, new - old)
+            for (kind, old), (_, new) in zip(before, after, strict=True)
+            if new != old
+        ]
+        self.assertEqual(added, [(technique_check.pk, 6)])
 
     def physical(self):
         return get_vitals_consequence_config().physical_damage_type
