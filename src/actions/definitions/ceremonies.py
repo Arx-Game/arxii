@@ -106,23 +106,40 @@ def _resolve_open_actor(actor: ObjectDB):
     return persona, profile, None
 
 
-def _resolve_face_by_name(actor: ObjectDB, name: str):
-    """The face ``name`` calls up: the one of that name, else the face worn (#5403)."""
+def _own_face_named(name: str):
+    """The PRIMARY face called ``name``, whatever its character wears: a known face (#5403)."""
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.scenes.known_faces import listed_faces_named  # noqa: PLC0415
+
+    return next(
+        (f for f in listed_faces_named(name) if f.persona_type == PersonaType.PRIMARY), None
+    )
+
+
+def _resolve_face_by_name(actor: ObjectDB, name: str, *, type_key: str):
+    """The face ``name`` calls up: the one of that name, else the face worn (#5403).
+
+    A rite for the dead also reaches a character by their own face's name when no one is
+    seen by it: the dead may lie masked.
+    """
+    from world.ceremonies.constants import CeremonyTypeKey  # noqa: PLC0415
     from world.scenes.known_faces import faces_named  # noqa: PLC0415
     from world.scenes.name_search import worn_persona_of_sheet  # noqa: PLC0415
 
     sheet = _resolve_sheet_by_name(actor, name)
     if sheet is None:
+        if type_key in (CeremonyTypeKey.FUNERAL, CeremonyTypeKey.SEANCE):
+            return _own_face_named(name)
         return None
     named = (face for face in faces_named(name) if face.character_sheet_id == sheet.pk)
     return next(named, None) or worn_persona_of_sheet(sheet)
 
 
-def _resolve_open_honorees(actor: ObjectDB, honoree_names: list[str]):
+def _resolve_open_honorees(actor: ObjectDB, honoree_names: list[str], *, type_key: str):
     """(faces, error) — resolves each honoree name or fails on the first miss."""
     honoree_faces = []
     for name in honoree_names:
-        face = _resolve_face_by_name(actor, name)
+        face = _resolve_face_by_name(actor, name, type_key=type_key)
         if face is None:
             return None, ActionResult(success=False, message=f"No character '{name}' found.")
         honoree_faces.append(face)
@@ -203,7 +220,9 @@ class OpenCeremonyAction(Action):
             return error
 
         type_key = kwargs.get("type_key", "")
-        honoree_faces, error = _resolve_open_honorees(actor, kwargs.get("honoree_names") or [])
+        honoree_faces, error = _resolve_open_honorees(
+            actor, kwargs.get("honoree_names") or [], type_key=type_key
+        )
         if error is not None:
             return error
         being, error = _resolve_open_being(kwargs.get("being_name"))
@@ -324,7 +343,7 @@ class CeremonySpeechAction(Action):
         target_honoree = None
         honoree_name = kwargs.get("honoree_name")
         if honoree_name:
-            face = _resolve_face_by_name(actor, honoree_name)
+            face = _resolve_face_by_name(actor, honoree_name, type_key=ceremony.ceremony_type.key)
             if face is not None:
                 # By face (#5403), or one the officiant has linked to it.
                 target_honoree = ceremony.honorees.filter(
