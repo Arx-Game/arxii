@@ -151,9 +151,16 @@ class BearingTheMasksBurdenJourneyTests(_StagCase):
         CharacterRelationshipFactory(source=wren, target=self.rook_sheet)
         scene = SceneFactory(room=self.room)
 
-        told = self.told("tether bear Stag resonance=Hunger")
-        self.assertIn("A Soul Tether forms between you and", told)
-        self.assertNamesOnlyTheMask(told, "tether bear")
+        # A tether binds two who know each other: none forms with a face she cannot place.
+        refused = self.told("tether bear Stag resonance=Hunger")
+        self.assertIn("Soul Tether formation failed.", refused)
+        self.assertNamesOnlyTheMask(refused, "tether bear, a stranger")
+        # They bind while he is barefaced, and he puts the mask on again.
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+        self.assertIn(
+            "A Soul Tether forms between you and", self.told("tether bear Rook resonance=Hunger")
+        )
+        self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
 
         PendingStageAdvanceOffer.objects.create(
             sinner_sheet=self.rook_sheet,

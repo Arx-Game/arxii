@@ -246,6 +246,7 @@ class ThreadAnchorTests(TestCase):
         )
         side = self.thread.target_relationship
         side.target = self.anchor
+        side.target_persona = self.anchor.primary_persona
         side.save()  # one-sided: the anchor never declared anything back
         # The bond is read by its depth (#5354): the depth that reaches tier 2.
         deepen_side_to_tier(side, 2)
@@ -312,6 +313,7 @@ class ConcealedPresenceTests(TestCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.resonance, as_track_thread=True)
         side = thread.target_relationship
         side.target = self.rival
+        side.target_persona = self.rival.primary_persona
         side.save()
         # The bond is read by its depth (#5354): the depth that reaches tier 2.
         deepen_side_to_tier(side, 2)
@@ -550,6 +552,7 @@ class MaskedNameTests(_FightCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.resonance, as_track_thread=True)
         side = thread.target_relationship
         side.target = anchor
+        side.target_persona = mask
         side.save()
         # The bond is read by its depth (#5354): the depth that reaches tier 1.
         deepen_side_to_tier(side, 1)
