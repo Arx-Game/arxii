@@ -1246,6 +1246,30 @@ def _without_outranked_boosts(
     ]
 
 
+def _base_scaled_value(
+    *,
+    authored: int | None,
+    sized_points: int | None,
+    multiplier: Decimal,
+    has_numeric_payload: bool,
+    worn_aggregate: Decimal | None,
+) -> int | None:
+    """What a pull effect is worth before the target's modulation, or None with no numbers.
+
+    A sized boost reads as its points; any other numeric row scales its authored amount by
+    ``multiplier``. A facet thread (``worn_aggregate`` set) scales either by what the owner
+    wears of that facet. round(), not int() truncation: ``thread_level_multiplier`` (#1718)
+    returns a fractional Decimal for levels 1-9, and rounding to the nearest int is fairer to
+    the player than always flooring.
+    """
+    if sized_points is not None:
+        return sized_points if worn_aggregate is None else round(sized_points * worn_aggregate)
+    if not has_numeric_payload:
+        return None
+    scaled = (authored or 0) * multiplier
+    return round(scaled) if worn_aggregate is None else round(scaled * worn_aggregate)
+
+
 def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' inputs
     thread: Thread,
     row: ThreadPullEffect,
@@ -1280,25 +1304,18 @@ def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' i
     if sized_points is not None:
         authored = stepped_size(row.size, extra_resonance)
 
-    # round(), not int() truncation: thread_level_multiplier (#1718) returns a
-    # fractional Decimal for levels 1-9, and rounding to the nearest int is fairer
-    # to the player than always flooring.
+    worn_aggregate = None
     if thread.target_kind == TargetKind.FACET:
         worn_aggregate = _worn_facet_aggregate(thread)
         if worn_aggregate is None:
             return None
-        if sized_points is not None:
-            base_scaled = round(sized_points * worn_aggregate)
-        else:
-            base_scaled = (
-                round((authored or 0) * multiplier * worn_aggregate)
-                if has_numeric_payload
-                else None
-            )
-    elif sized_points is not None:
-        base_scaled = sized_points
-    else:
-        base_scaled = round((authored or 0) * multiplier) if has_numeric_payload else None
+    base_scaled = _base_scaled_value(
+        authored=authored,
+        sized_points=sized_points,
+        multiplier=multiplier,
+        has_numeric_payload=has_numeric_payload,
+        worn_aggregate=worn_aggregate,
+    )
 
     if has_numeric_payload:
         base_scaled = apply_target_modulation(thread, target, row, base_scaled)
