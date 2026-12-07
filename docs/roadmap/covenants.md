@@ -940,7 +940,7 @@ dropped), and `CharacterVowFocusPick` was removed. The combat style work stays. 
   situational perks and action scaling (action scaling was later removed by #4783, and vow stat
   scaling carries the `focus_pick` instead); `CharacterSheet.combat_style`;
   `SituationRequirementMixin.condition_property`; `StandoffApproach.target_condition` /
-  `ally_condition`; `ConditionTemplate.spares_source`; `WoundDetails.created_encounter` /
+  `ally_condition`; `ConditionTemplate.spares_source`; `WoundDetails.created_encounter` (now `Wound`, #5436) /
   `created_round`. `DefenseStyle.GEAR_SOAK` is labelled "Mitigation". Migration
   `0328_vow_focus_picks_and_combat_styles` (schema-only).
 - **Situations**: `TARGET_HAS_CONDITION_PROPERTY`, `ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`,

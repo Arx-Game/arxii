@@ -31,10 +31,10 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ModifierContribution
     from world.combat.models import CombatOpponent
-    from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, AuraPowerConfig, Resonance, Technique
     from world.magic.types.burn import BurnResult
     from world.skills.models import Trait
+    from world.vitals.models import Wound
 
 PERCENT_SQUARED = 10_000
 EDGE_LABEL = "Affinity edge"
@@ -117,44 +117,36 @@ def edge_parts_for_cast(
     )
 
 
-def mended_wound_affinity(technique: Technique, target: ObjectDB | None) -> Affinity | None:  # noqa: OBJECTDB_PARAM - the cast's target, any object a sheet may sit behind
-    """The source affinity of the wound a Mend technique would close on ``target``, or None.
+def mended_wound_affinity(
+    technique: Technique,
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object a sheet may sit behind
+    chosen_wound: Wound | None = None,
+) -> Affinity | None:
+    """The source affinity of the wound a Mend technique would mend on ``target``, or None.
 
-    Reads the wound the technique's treatment would find on the target (the same lookup the
-    treatment makes) and its ``WoundDetails.source_affinity``. A wound from steel carries no
-    source, so it reads None and gives no edge.
+    The wound the caster named, else the target's most healable one (``choose_mend_wound``, the
+    choice the treatment makes), and its ``Wound.source_affinity``. A wound from steel carries
+    no source, so it reads None and gives no edge.
     """
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.magic.services.condition_application import (  # noqa: PLC0415
-        _find_treatment_target_effect,
-    )
+    from world.conditions.services import treatment_mends_wounds  # noqa: PLC0415
+    from world.vitals.wounds import choose_mend_wound  # noqa: PLC0415
 
     sheet = None if target is None else target.character_sheet
     if sheet is None:
         return None
-    for row in technique.cached_treatments:
-        effect = _find_treatment_target_effect(row.treatment_template, target, sheet)
-        if not isinstance(effect, ConditionInstance):
-            continue
-        affinity = wound_source_affinity(effect)
-        if affinity is not None:
-            return affinity
-    return None
+    rows = technique.cached_treatments
+    if not any(treatment_mends_wounds(row.treatment_template) for row in rows):
+        return None
+    wound = choose_mend_wound(sheet, chosen_wound)
+    return None if wound is None else wound_source_affinity(wound)
 
 
-def wound_source_affinity(wound: ConditionInstance) -> Affinity | None:
-    """The affinity a wound came from (its ``WoundDetails.source_affinity``), or None.
+def wound_source_affinity(wound: Wound) -> Affinity | None:
+    """The affinity a wound came from (its ``source_affinity``), or None.
 
     A wound from steel carries no source, so it reads None and gives no edge.
     """
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
-
-    details = (
-        WoundDetails.objects.filter(condition_instance=wound)
-        .select_related("source_affinity")
-        .first()
-    )
-    return None if details is None else details.source_affinity
+    return wound.source_affinity
 
 
 def is_mend_technique(technique: Technique) -> bool:
@@ -177,10 +169,12 @@ def skill_rank_in(affinity: Affinity, sheet: CharacterSheet | None) -> int:
 def edge_target_for_cast(
     technique: Technique,
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
+    chosen_wound: Wound | None = None,
 ) -> tuple[Affinity | None, bool, int]:
     """What a cast's edge is measured against: ``(affinity, is_wound, target_skill_rank)``.
 
-    A Mend technique reads the wound it would close. A hostile cast reads the target's own
+    A Mend technique reads the wound it would mend (the one named, else the most healable).
+    A hostile cast reads the target's own
     affinity (``entity_affinity``, an NPC's authored affinity first) and the target's skill in
     it. Any other cast, such as a buff on an ally, reads nothing, so it has no edge and no
     penalty. An NPC with no authored affinity and no sheet has no affinity, so no edge.
@@ -190,7 +184,7 @@ def edge_target_for_cast(
     if target is None:
         return None, False, 0
     if is_mend_technique(technique):
-        return mended_wound_affinity(technique, target), True, 0
+        return mended_wound_affinity(technique, target, chosen_wound), True, 0
     if not is_technique_hostile(technique):
         return None, False, 0
     affinity = entity_affinity(target)

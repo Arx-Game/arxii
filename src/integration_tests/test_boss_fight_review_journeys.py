@@ -86,7 +86,8 @@ from world.seeds.modifier_values import seed_modifier_value_tables
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 from world.vitals.services import get_vitals_consequence_config
 
 CHARACTER_LEVEL = 3
@@ -643,7 +644,12 @@ class ReviewVariations(BossFightScenarioCase):
         vitals.max_health = TANK_MAX_HEALTH
         vitals.health = TANK_HEALTH
         vitals.save()
-        wound = WoundDetails.objects.create(condition_instance=instance, damage_taken=WOUND_DAMAGE)
+        wound = Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=instance,
+            damage_taken=WOUND_DAMAGE,
+        )
         participant = CombatParticipant.objects.get(
             character_sheet=patient.sheet_data, encounter=self.encounter()
         )
@@ -665,7 +671,7 @@ class ReviewVariations(BossFightScenarioCase):
         self.assertEqual(response.status_code, 200, response.data)
         with force_every_check_outcome(CheckOutcome.objects.get(name=SUCCESS)):
             resolve_round(self.encounter())
-        return WoundDetails.objects.get(pk=wound.pk).health_mended_total
+        return Wound.objects.get(pk=wound.pk).health_mended_total
 
     @tag("regression")
     def test_vow_reaches_healing_and_barrier(self) -> None:

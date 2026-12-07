@@ -18,6 +18,7 @@ from actions.definitions.room_target_helpers import (
     emit_room_intent,
     room_target,
 )
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.target_resolution import resolve_menu_target, resolve_persona_pk_to_character
@@ -344,7 +345,7 @@ class LookAtItemAction(Action):
         try:
             owner = ObjectDB.objects.get(pk=owner_id)
         except ObjectDB.DoesNotExist:
-            return ActionResult(success=False, message="They aren't here.")
+            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
 
         visible = visible_worn_items_for(owner, observer=actor)
         item = self._find_by_name(

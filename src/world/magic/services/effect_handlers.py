@@ -519,6 +519,7 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
         apply_damage_to_participant,
         settle_wound_triggers,
     )
+    from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
 
     if isinstance(ref, CombatOpponent):
         apply_damage_to_opponent(
@@ -548,6 +549,8 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
             )
             # No knockout check follows a bounced hit, so its wound triggers roll now.
             settle_wound_triggers(participant, bounced)
+            # Reflected damage never runs the wound tier, so it lands in the minor wound.
+            record_minor_damage(participant.character_sheet, bounced.damage_dealt)
     # else: ref is None / Technique / unknown → payload already zeroed, no bounce
 
 

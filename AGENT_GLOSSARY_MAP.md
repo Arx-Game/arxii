@@ -39,7 +39,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
   (ADR-4091): Settle, Settle pool, Hold strength; and (ADR-4120) Settled round / Settle round
   effects
-- [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098) and Mend fraction (#4600)
+- [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098), Mend fraction (#4600), Wound, Minor wound, Major wound and Healable share (#5436)
 - [worship](src/world/worship/AGENT_GLOSSARY.md) - also holds the #4333 favor terms
   (ADR-4333-A): Favor, Invocation, Earning rate, Favor modifier; and the pledge terms (slice 2,
   ADR-4362): Pledge, Favor target, Deed, Sacrifice, Pledge credit, Closing rite, Lapse; and

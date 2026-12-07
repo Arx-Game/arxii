@@ -25,6 +25,7 @@ from world.vitals.constants import (
     WOUND_DESCRIPTIONS,
     WOUND_SCALING_PER_PERCENT_TENTHS,
     CharacterLifeState,
+    WoundKind,
 )
 
 # Cross-app FK string for the consequence pool model, referenced by several
@@ -354,35 +355,53 @@ class VitalsConsequenceConfig(SharedMemoryModel):
         return f"VitalsConsequenceConfig(pk={self.pk})"
 
 
-class WoundDetails(SharedMemoryModel):
-    """Mend-cap provenance for one applied wound ConditionInstance (#2644).
+class Wound(SharedMemoryModel):
+    """One injury a heal can mend: a major wound or one round's minor wound (#5436).
 
-    Stamped by the permanent-wound tier (``_record_wound_details`` in
-    ``services.py``) the moment a wound APPLY_CONDITION effect fires — never
-    authored directly. FK direction is specific->general (ADR-0010): this is
-    vitals-specific bookkeeping pointing at the general conditions primitive,
-    never the reverse.
+    A wound is its own record (ADR-5436), not a property of a condition. A major
+    wound is one blow that reached the major-wound threshold; it links to the
+    wound condition the wound check applied, or to nothing when the check passed.
+    A minor wound holds one character's damage below that threshold in one round of
+    one fight, and never has a condition. FK direction is specific->general
+    (ADR-0010): this is vitals bookkeeping pointing at the conditions primitive.
 
-    ``damage_taken`` is the debit that caused the wound (accumulated on
-    re-wounding the same instance — see ``_record_wound_details``).
-    ``health_mended_total`` is the running sum every ``mend_wound()`` call has
-    ever restored on this wound, across every healer. Each mend may raise it to
-    at most its own fraction of ``damage_taken`` (a technique's authored
-    ``mend_cap_fraction``, or first aid's ``FIRST_AID_MEND_FRACTION``, #4600), so
-    it never passes the highest fraction any mend used, and never
-    ``NEVER_TO_FULL_FRACTION * damage_taken`` (the attrition invariant,
-    ADR-0156). The per-healer "one tending each" bound lives one layer up, on
-    ``TreatmentAttempt``'s partial UniqueConstraint.
+    ``damage_taken`` is the size of the wound. ``health_mended_total`` is the running
+    sum every ``mend_wound()`` call has ever restored on this wound, across every
+    healer. Each mend may raise it to at most its own fraction of ``damage_taken``
+    (a technique's authored ``mend_cap_fraction``, or first aid's
+    ``FIRST_AID_MEND_FRACTION``, #4600), so it never passes the highest fraction any
+    mend used, and never ``NEVER_TO_FULL_FRACTION * damage_taken`` (the attrition
+    invariant, ADR-0156). The per-healer "one tending each" bound lives one layer up,
+    on ``TreatmentAttempt``'s partial UniqueConstraint.
     """
 
-    condition_instance = models.OneToOneField(
-        "arxii.ConditionInstance",
+    character_sheet = models.ForeignKey(
+        _CHARACTER_SHEET_FK,
         on_delete=models.CASCADE,
-        related_name="wound_details",
-        help_text="The wound ConditionInstance this provenance row describes.",
+        related_name="wounds",
+        help_text="The wounded character.",
+    )
+    kind = models.CharField(
+        max_length=10,
+        choices=WoundKind.choices,
+        help_text=(
+            "Major: one blow at or past the major-wound threshold. Minor: one round's "
+            "damage below that threshold."
+        ),
+    )
+    condition_instance = models.ForeignKey(
+        "arxii.ConditionInstance",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="wounds",
+        help_text=(
+            "The wound condition the wound check applied. Blank for a minor wound, for a "
+            "major wound whose check passed, and after the condition is cured or expires."
+        ),
     )
     damage_taken = models.PositiveIntegerField(
-        help_text="The damage debit that caused this wound (the mend-cap basis).",
+        help_text="The size of the wound (the mend-cap basis).",
     )
     health_mended_total = models.PositiveIntegerField(
         default=0,
@@ -424,10 +443,19 @@ class WoundDetails(SharedMemoryModel):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        # The table keeps the name it had as Wound, so the rename moves no rows.
+        db_table = "arxii_wounddetails"
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["character_sheet", "created_encounter", "created_round"],
+                condition=models.Q(kind=WoundKind.MINOR),
+                name="unique_minor_wound_per_sheet_fight_round",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"WoundDetails(instance={self.condition_instance_id}, damage={self.damage_taken})"
+        return f"Wound({self.kind}, damage={self.damage_taken}, round={self.created_round})"
 
 
 class CarriedBody(SharedMemoryModel):

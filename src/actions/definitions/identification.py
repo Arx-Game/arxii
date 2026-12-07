@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from actions.prerequisites import Prerequisite, resolve_actor_sheet
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import ActionResult, TargetFilters, TargetType
@@ -50,7 +51,7 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 
 _NO_TARGET_MESSAGE = "Identify whom?"
-_NOT_PRESENT_MESSAGE = "They aren't here."
+_NOT_PRESENT_MESSAGE = TARGET_NOT_HERE_MESSAGE
 _NOTHING_TO_SEE_MESSAGE = "Their face is their own; there is no mask to see through."
 
 
