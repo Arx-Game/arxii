@@ -27,7 +27,6 @@ from integration_tests.test_boss_fight_scenario_journeys import BossFightScenari
 from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import (
-    force_check_outcome,
     force_every_check_outcome,
     make_check_result,
 )
@@ -633,7 +632,8 @@ class ReviewVariations(BossFightScenarioCase):
 
     def mend(self, healer: ObjectDB, technique_pk: int, patient: ObjectDB) -> int:
         """Round of the healer casting Binding Light at the patient's fresh wound, every roll a
-        Success. Returns how much of the wound it mended."""
+        Success (the cast roll and the treatment's own roll both, so no roll is left to the
+        dice). Returns how much of the wound it mended."""
         self.fresh_round()
         ConditionInstance.objects.filter(target=patient, condition=self.wound_condition).delete()
         instance = ConditionInstanceFactory(
@@ -663,7 +663,7 @@ class ReviewVariations(BossFightScenarioCase):
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.data)
-        with force_check_outcome(CheckOutcome.objects.get(name=SUCCESS)):
+        with force_every_check_outcome(CheckOutcome.objects.get(name=SUCCESS)):
             resolve_round(self.encounter())
         return WoundDetails.objects.get(pk=wound.pk).health_mended_total
 
