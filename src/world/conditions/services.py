@@ -132,6 +132,7 @@ if TYPE_CHECKING:
     from actions.round_context import RoundContext
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
+    from world.conditions.handlers import ConditionHandler
     from world.covenants.models import CovenantRole
     from world.covenants.perks.context import SituationContext
     from world.items.models import ItemInstance
@@ -356,7 +357,7 @@ def get_active_conditions(
     )
 
     if not include_suppressed:
-        # Keep in sync with ConditionHandler._canonical_active_qs in handlers.py
+        # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
         qs = qs.filter(_not_suppressed_q())
 
     if category:
@@ -494,13 +495,42 @@ def passes_concealment_check(
         True if no active concealment exists or the observer has detected every
         active concealment instance on the target.
     """
-    concealments = active_concealments(target)
-    if not concealments.exists():
+    handler = _conditions_handler(target)
+    if handler is None:
+        concealments = active_concealments(target)
+        if not concealments.exists():
+            return True
+        actor_sheet = actor.character_sheet
+        if actor_sheet is None:
+            return False
+        return not concealments.exclude(detected_by=actor_sheet).exists()
+    # The target's own rows, filtered in Python, so a repeat read costs nothing (#5403).
+    concealing = _concealing_rows(handler)
+    if not concealing:
         return True
     actor_sheet = actor.character_sheet
     if actor_sheet is None:
         return False
-    return not concealments.exclude(detected_by=actor_sheet).exists()
+    return all(actor_sheet.pk in row.detected_by_ids for row in concealing)
+
+
+def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noqa: OBJECTDB_PARAM
+    """The target's condition handler, or None for a bare ObjectDB with no typeclass."""
+    from typeclasses.mixins import ObjectParent  # noqa: PLC0415
+
+    return target.conditions if isinstance(target, ObjectParent) else None
+
+
+def _concealing_rows(handler: "ConditionHandler") -> list[ConditionInstance]:
+    """The handler's active perception-concealing rows: the ``_concealing`` filter in Python."""
+    return [
+        row
+        for row in handler._rows  # noqa: SLF001 - the rows, unfiltered by suppression
+        if row.pk
+        and row.condition.category.conceals_from_perception
+        and not row.is_suppressed
+        and row.resolved_at is None
+    ]
 
 
 def register_detection(
@@ -510,6 +540,8 @@ def register_detection(
     """Record that observer_sheet has pierced target's active concealment(s) (#1225)."""
     for instance in active_concealments(target):
         instance.detected_by.add(observer_sheet)
+        # The one writer of detected_by: drop the pierced set a look reads (#5403).
+        instance.__dict__.pop("detected_by_ids", None)
 
 
 def _register_unseen_observer_if_concealing(
@@ -584,10 +616,37 @@ def concealed_from(
     active concealing condition (the ``active_concealments`` filter) that the observer has
     not detected (#1225). An observer with no sheet has detected nothing.
     """
-    concealing = _concealing(ConditionInstance.objects.filter(target_id__in=list(target_ids)))
-    if actor_sheet is not None:
-        concealing = concealing.exclude(detected_by=actor_sheet)
-    return frozenset(concealing.values_list("target_id", flat=True))
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from world.conditions.handlers import fill_condition_rows  # noqa: PLC0415
+
+    ids = list(target_ids)
+    # A target in memory answers from its own rows, read for all of them in one query the
+    # first time, so a repeat read is free (#5403).
+    handlers = {}
+    unread: list[int] = []
+    for target_id in ids:
+        target = ObjectDB.get_cached_instance(target_id)
+        handler = _conditions_handler(target) if target is not None else None
+        if handler is None:
+            unread.append(target_id)
+        else:
+            handlers[target_id] = handler
+    fill_condition_rows(list(handlers.values()))
+    unseen = {
+        target_id
+        for target_id, handler in handlers.items()
+        if any(
+            actor_sheet is None or actor_sheet.pk not in row.detected_by_ids
+            for row in _concealing_rows(handler)
+        )
+    }
+    if unread:
+        concealing = _concealing(ConditionInstance.objects.filter(target_id__in=unread))
+        if actor_sheet is not None:
+            concealing = concealing.exclude(detected_by=actor_sheet)
+        unseen.update(concealing.values_list("target_id", flat=True))
+    return frozenset(unseen)
 
 
 def _resolve_source_vow_anchor(
@@ -2973,7 +3032,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     """Active condition instances on many sheets, in one query and with no teardown (#4090).
 
     The pure-read sibling of ``get_active_conditions``: the canonical active predicate
-    (``ConditionHandler._canonical_active_qs``) plus skipping an in-game-time instance whose
+    (``world.conditions.handlers.is_active_at``) plus skipping an in-game-time instance whose
     ``expires_at`` has passed. It never tears an expired instance down, because readers
     (a serializer, a listener's comprehension) must not write. CharacterSheet shares
     ObjectDB's pk, so each instance's ``target_id`` is its sheet pk. ``condition`` and
@@ -2983,7 +3042,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     if not ids:
         return []
     now = timezone.now()
-    # Keep in sync with ConditionHandler._canonical_active_qs in handlers.py
+    # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
     return list(
         ConditionInstance.objects.filter(
             Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now),
@@ -3007,7 +3066,7 @@ def condition_modifier_totals_by_sheet(
     Two queries regardless of how many sheets: the active instances, then the matching
     template- and stage-level effects. CharacterSheet shares ObjectDB's pk, so a
     ConditionInstance's ``target_id`` is the sheet pk. Uses the canonical active predicate
-    (``ConditionHandler._canonical_active_qs``) and also skips an in-game-time instance
+    (``world.conditions.handlers.is_active_at``) and also skips an in-game-time instance
     whose ``expires_at`` has passed; unlike ``get_active_conditions`` it never tears an
     instance down, because readers (a serializer) must not write.
     """

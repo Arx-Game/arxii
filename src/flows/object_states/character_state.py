@@ -272,7 +272,6 @@ class CharacterState(BaseState):
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
         from actions.constants import ActionCategory  # noqa: PLC0415
-        from world.conditions.services import get_active_conditions  # noqa: PLC0415
         from world.fatigue.constants import FatigueZone  # noqa: PLC0415
         from world.fatigue.services import get_fatigue_zone  # noqa: PLC0415
         from world.magic.services.sight_reading import corruption_kept_from  # noqa: PLC0415
@@ -307,7 +306,7 @@ class CharacterState(BaseState):
         # depletion pick instead of listing separately: deep hunger (severity
         # 3+, PLACEHOLDER) outranks any tiredness wording.
         looking_at_self = looker is not None and hasattr(looker, "obj") and looker.obj == self.obj
-        active = _without_mage_scars(list(get_active_conditions(self.obj)), face)
+        active = _without_mage_scars(self.obj.conditions.current(), face)
         reveal = reveal if reveal is not None else self._viewer_reveal(looker, sheet)
         if face is not None:
             unseen = corruption_kept_from(
@@ -369,9 +368,10 @@ class CharacterState(BaseState):
         Names come from personas (``get_display_name`` / ``persona_names_for_sheets``),
         never ``str(participant)``.
         """
-        from world.npc_services.allegiance import allegiance_instance_on  # noqa: PLC0415
+        from world.npc_services.allegiance import designating_instance  # noqa: PLC0415
 
-        instance = allegiance_instance_on(self.obj)
+        # The character's own condition rows, so a repeat look reads nothing (#5403).
+        instance = designating_instance(self.obj.conditions.current())
         if instance is None:
             return ""
 

@@ -16,7 +16,7 @@ from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
 from world.conditions.services import can_perceive, concealed_from, passes_concealment_check
-from world.items.models import EquippedItem, ItemInstance
+from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.models import Persona
 from world.scenes.place_services import active_places
@@ -162,30 +162,26 @@ def resolve_worn_menu_items(
     if actor.pk != wearer.pk and not can_perceive(actor, wearer):
         return {}
 
-    items = list(
-        ItemInstance.objects.in_play()
-        .filter(pk__in=item_ids, holder_character_sheet=sheet, contained_in__isnull=True)
-        .select_related("template", "game_object")
-    )
+    # The wearer's cached equipment is the list of what is equipped: asking again costs
+    # nothing (#5403).
+    wanted = set(item_ids)
+    items = {
+        row.item_instance.pk: row.item_instance
+        for row in visible_worn_items_for(wearer, observer=actor)
+        if row.item_instance.pk in wanted
+        and row.item_instance.destroyed_at is None
+        and row.item_instance.holder_character_sheet_id == sheet.pk
+        and row.item_instance.contained_in_id is None
+    }
     if not items:
         return {}
-    equipped = set(
-        EquippedItem.objects.filter(character=sheet, item_instance__in=items).values_list(
-            "item_instance_id", flat=True
-        )
-    )
-    objects = [item.game_object for item in items if item.game_object is not None]
+    objects = [item.game_object for item in items.values() if item.game_object is not None]
     unseen = concealed_from(actor.character_sheet, [obj.pk for obj in objects]) if objects else ()
-    visible = {row.item_instance.pk for row in visible_worn_items_for(wearer, observer=actor)}
     return {
-        item.pk: item
-        for item in items
-        if item.pk in equipped
-        and item.pk in visible
-        and (
-            item.game_object is None
-            or (item.game_object.location == wearer and item.game_object.pk not in unseen)
-        )
+        pk: item
+        for pk, item in items.items()
+        if item.game_object is None
+        or (item.game_object.location == wearer and item.game_object.pk not in unseen)
     }
 
 

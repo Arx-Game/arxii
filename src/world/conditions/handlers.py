@@ -26,8 +26,10 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Prefetch
+from django.utils import timezone
 from django.utils.functional import cached_property
 
+from world.conditions.constants import DurationType
 from world.conditions.models import (
     ConditionDamageDealtModifier,
     ConditionInstance,
@@ -35,64 +37,110 @@ from world.conditions.models import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from flows.models.triggers import TriggerDefinition
     from typeclasses.characters import Character
     from world.achievements.models import ConditionStatRule
     from world.conditions.models import ConditionTemplate, DamageType
 
 
+def is_active_at(row: ConditionInstance, now: datetime) -> bool:
+    """Whether *row* is active at *now*: not suppressed, or its suppression has lapsed.
+
+    The Python form of ``world.conditions.services._not_suppressed_q``.
+    """
+    if not row.is_suppressed:
+        return True
+    return row.suppressed_until is not None and row.suppressed_until < now
+
+
+def is_lapsed_at(row: ConditionInstance, now: datetime) -> bool:
+    """Whether *row* is an in-game-time condition whose ``expires_at`` has passed (#2537)."""
+    return (
+        row.expires_at is not None
+        and now >= row.expires_at
+        and row.condition.default_duration_type == DurationType.INGAME_TIME
+    )
+
+
 class ConditionHandler:
-    """Generic cached handler for active ConditionInstance rows on any ObjectDB target.
+    """Generic cached handler for ConditionInstance rows on any ObjectDB target.
 
     Installed as ``cached_property`` on ``ObjectParent`` so every typeclassed
     object (Character, Room, Exit, Object) exposes ``obj.conditions``.
 
-    The "active" definition matches ``get_active_conditions`` exactly:
+    The handler keeps every row on the target, loaded once (#5403). What is active is
+    worked out from those rows in Python on every read, never cached, because whether a
+    row is active changes with the clock alone: a suppression lapses and an in-game-time
+    condition expires with no write. The "active" definition matches
+    ``get_active_conditions`` exactly:
+
     - Not suppressed (``is_suppressed=False``), OR suppression has expired
       (``suppressed_until`` is non-null and in the past).
     - No filter on ``resolved_at`` — consistent with get_active_conditions.
 
+    ``current()`` also leaves out an in-game-time condition whose ``expires_at`` has
+    passed, as ``active_condition_instances_by_sheet`` does, and never tears it down.
+
+    Writers: ``ConditionInstance.save()`` and ``delete()`` drop the rows of the target's
+    handler (``ConditionInstance._drop_target_rows``), so a service, the admin, a factory
+    and a cascade all reach it. A queryset or cascade delete nulls each deleted row's pk,
+    and a row with no pk is skipped on read.
+
     Usage::
 
-        instances = obj.conditions.active()          # cached list[ConditionInstance]
+        instances = obj.conditions.active()          # list[ConditionInstance], 0 queries warm
+        obj.conditions.current()                     # active and not expired
         obj.conditions.instances_for_templates({t1}) # Python filter, 0 queries
         obj.conditions.has_template(t)               # Python check, 0 queries
-        obj.conditions.invalidate()                  # drop cache; next .active() re-queries
+        obj.conditions.invalidate()                  # drop the rows; the next read reloads
     """
 
     def __init__(self, owner: Any) -> None:
         self._owner = owner
 
     @staticmethod
-    def _canonical_active_qs(owner: Any) -> Any:
-        """Return the canonical active-condition queryset for *owner*.
-
-        Extracted so subclasses can call this and layer extra prefetches on top,
-        keeping the filter predicate in exactly one place (parity with
-        ``get_active_conditions``).  Suppression-aware; no resolved_at gate.
-        """
-        from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
-
-        return ConditionInstance.objects.filter(
-            _not_suppressed_q(),
-            target=owner,
-        ).select_related(
+    def _canonical_rows_qs(owner: Any) -> Any:
+        """Every condition row on *owner* (an object, or a list of object ids), with what
+        each read walks joined in."""
+        rows = ConditionInstance.objects
+        found = (
+            rows.filter(target_id__in=owner)
+            if isinstance(owner, list)
+            else rows.filter(target=owner)
+        )
+        return found.select_related(
             "condition",
             "condition__category",
             "current_stage",
+            "source_item__template",
         )
 
     @cached_property
+    def _rows(self) -> list[ConditionInstance]:
+        return list(self._canonical_rows_qs(self._owner))
+
+    @property
     def _active(self) -> list[ConditionInstance]:
-        return list(self._canonical_active_qs(self._owner))
+        now = timezone.now()
+        return [row for row in self._rows if row.pk and is_active_at(row, now)]
 
     def active(self) -> list[ConditionInstance]:
         """Return all currently-active condition instances on this object.
 
-        First call executes one DB query; all subsequent calls return the
-        cached list without touching the database.
+        The first read of the rows costs one query; every later read filters them in
+        Python.
         """
         return self._active
+
+    def current(self) -> list[ConditionInstance]:
+        """The active instances minus any in-game-time one whose expiry has passed.
+
+        The pure read ``active_condition_instances_by_sheet`` makes: nothing is torn down.
+        """
+        now = timezone.now()
+        return [row for row in self._active if not is_lapsed_at(row, now)]
 
     def instances_for_templates(
         self,
@@ -141,12 +189,33 @@ class ConditionHandler:
         return total
 
     def invalidate(self) -> None:
-        """Drop the internal cache so the next ``active()`` call re-queries the DB.
+        """Drop the rows so the next read reloads them.
 
-        Called by condition mutation services (apply_condition, remove_condition,
-        bulk_apply_conditions, process_round_end, etc.).
+        ``ConditionInstance.save()`` and ``delete()`` call this for the target, so every
+        writer that goes through the model reaches it.
         """
-        self.__dict__.pop("_active", None)
+        self.__dict__.pop("_rows", None)
+
+
+def fill_condition_rows(handlers: list[ConditionHandler]) -> None:
+    """Load the rows of every handler in *handlers* that has none yet, in one query.
+
+    For a reader that asks about many objects at once (a worn list): each handler then
+    answers later reads from its own rows, and a handler with rows keeps them. A
+    character's handler loads its own rows, with the modifiers it joins in.
+    """
+    cold = {
+        handler._owner.pk: handler  # noqa: SLF001 - the handler's own owner
+        for handler in handlers
+        if type(handler) is ConditionHandler and "_rows" not in handler.__dict__
+    }
+    if not cold:
+        return
+    rows: dict[int, list[ConditionInstance]] = {pk: [] for pk in cold}
+    for row in ConditionHandler._canonical_rows_qs(list(cold)):  # noqa: SLF001
+        rows[row.target_id].append(row)
+    for pk, handler in cold.items():
+        handler.__dict__["_rows"] = rows[pk]
 
 
 def _sum_matching_modifiers(
@@ -185,7 +254,7 @@ class CharacterConditionHandler(ConditionHandler):
     ConditionResistanceModifier rows.  Installed on ``Character`` via its own
     ``cached_property``, shadowing the base ConditionHandler from ObjectParent.
 
-    The active-row filter is inherited from ``ConditionHandler._canonical_active_qs``
+    The rows query and the active filter are inherited from ``ConditionHandler``
     so the predicate is defined in exactly one place (parity with
     ``get_active_conditions`` is structural, not coincidental).
     """
@@ -195,9 +264,9 @@ class CharacterConditionHandler(ConditionHandler):
         self.character = character
 
     @cached_property
-    def _active(self) -> list[ConditionInstance]:
+    def _rows(self) -> list[ConditionInstance]:
         return list(
-            self._canonical_active_qs(self.character).prefetch_related(
+            self._canonical_rows_qs(self.character).prefetch_related(
                 Prefetch(
                     "condition__conditionresistancemodifier_set",
                     queryset=ConditionResistanceModifier.objects.select_related("damage_type"),

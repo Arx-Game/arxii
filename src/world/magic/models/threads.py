@@ -14,6 +14,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PrunedCachedProperty
 from world.magic.constants import (
     EffectKind,
     RegardPolarity,
@@ -960,6 +961,13 @@ class Thread(SharedMemoryModel):
                 check=(models.Q(target_kind=TargetKind.SANCTUM) | models.Q(slot_kind="")),
             ),
         ]
+
+    @PrunedCachedProperty
+    def cached_perk_holdings(self) -> list:
+        """Every perk this thread holds or held, with the perk joined in, loaded once
+        (#5403). A refunded row stays in the list; readers skip it by ``refunded_at``.
+        Cleared by any ``ThreadPerkHolding`` save, delete or bulk create."""
+        return list(self.perk_holdings.select_related("perk").order_by("pk"))
 
     def __str__(self) -> str:
         return f"Thread<{self.target_kind}> for {self.owner_id} ({self.resonance_id})"

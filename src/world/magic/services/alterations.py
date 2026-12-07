@@ -299,6 +299,27 @@ def editable_scars(sheet_ids: Iterable[int]) -> QuerySet[ConditionInstance]:
     ).select_related("condition__magical_alteration", "target__sheet_data")
 
 
+def mage_scars_by_condition(
+    condition_ids: Iterable[int],
+) -> dict[int, MagicalAlterationTemplate]:
+    """The Mage Scar of each of these condition templates that is one, by condition template
+    id. Read from the authored catalog kept whole in the identity map (#5403)."""
+    wanted = set(condition_ids)
+    if not wanted:
+        return {}
+    return {
+        template.condition_template_id: template
+        for template in MagicalAlterationTemplate.objects.cached_all()
+        if template.condition_template_id in wanted
+    }
+
+
+def scar_looks_of(sheet: CharacterSheet) -> dict[int, CharacterScarLook]:
+    """This character's own scar spots and texts, by scar template id, from the sheet's
+    cached rows (#5403)."""
+    return {row.scar_id: row for row in sheet.cached_scar_looks}
+
+
 def scar_looks_for(sheet_ids: Iterable[int]) -> dict[tuple[int, int], CharacterScarLook]:
     """These characters' own scar spots and texts, by (sheet id, scar template id)."""
     rows = CharacterScarLook.objects.filter(character_id__in=list(sheet_ids))

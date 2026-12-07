@@ -227,13 +227,14 @@ def _discovered_link(persona: Persona, viewer_sheet: CharacterSheet | None) -> P
     """The face the viewer's own ``PersonaDiscovery`` links to ``persona``, or None."""
     if viewer_sheet is None:
         return None
-    discovery = (
-        PersonaDiscovery.objects.filter(
-            Q(persona_id=persona.pk) | Q(linked_to_id=persona.pk),
-            discovered_by=viewer_sheet,
-        )
-        .select_related("persona", "linked_to")
-        .first()
+    # The viewer's own discoveries, cached on the sheet: asking again costs nothing (#5403).
+    discovery = next(
+        (
+            row
+            for row in viewer_sheet.cached_persona_discoveries
+            if persona.pk in (row.persona_id, row.linked_to_id)
+        ),
+        None,
     )
     if discovery is None:
         return None

@@ -36,6 +36,9 @@ rejects deletion outright instead of falling through to attribute-not-found.
 
 from __future__ import annotations
 
+from typing import Any, ClassVar
+
+from django.db import transaction
 from django.utils.functional import cached_property
 
 
@@ -70,3 +73,68 @@ def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
     parent = model.get_cached_instance(pk) if pk is not None else None
     if parent is not None:
         parent.__dict__.pop(name, None)
+        # A read from another thread between this pop and the write's commit would keep
+        # rows from before the write, so inside a transaction the name is popped again on
+        # commit, as ``RelatedCacheClearingMixin`` does.
+        if transaction.get_connection().in_atomic_block:
+            transaction.on_commit(lambda: parent.__dict__.pop(name, None))
+
+
+def pop_parent_list(model: type, entry: tuple[Any, ...], pk: Any) -> None:
+    """Pop one ``parent_cached_rows`` entry of ``model`` on the parent with ``pk``."""
+    field, name, *elsewhere = entry
+    if elsewhere:
+        parent_model = elsewhere[0]
+    else:
+        parent_model = model._meta.get_field(field).remote_field.model  # type: ignore[attr-defined]  # noqa: SLF001
+    pop_cached_rows(parent_model, pk, name)
+
+
+class PopsParentRowsMixin:
+    """The write side of a parent's ``PrunedCachedProperty`` row lists (#5403).
+
+    A child model names, in ``parent_cached_rows``, each foreign key whose parent keeps a
+    list of rows it is in, with the name of that list: ``[("persona", "cached_details_box")]``.
+    ``save()`` pops the list on the parent the row points at now and, when the key was
+    moved, on the parent it pointed at before; ``delete()`` pops it on the parent. Each pop
+    is ``pop_cached_rows``: one name, through the identity map, so a parent nobody loaded
+    costs nothing. A queryset or cascade delete skips ``delete()``, but it nulls each
+    deleted row's pk and ``PrunedCachedProperty`` drops such a row on read. A queryset
+    ``update_with_reason``, ``bulk_update_with_reason`` or ``bulk_create`` pops the same lists
+    (``core.managers``).
+
+    A third item names the model the list lives on when it is not the key's own target, for
+    a key whose value is also that model's pk: ``("character", "equipped_items", ObjectDB)``
+    for a sheet key and a handler kept on the character object.
+    """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._parent_row_ids = self._current_parent_ids()
+
+    def _current_parent_ids(self) -> dict[str, Any]:
+        return {
+            entry[0]: self.__dict__.get(self._meta.get_field(entry[0]).attname)  # type: ignore[attr-defined]
+            for entry in self.parent_cached_rows
+        }
+
+    def _pop_parent_rows(self, ids: dict[str, Any]) -> None:
+        for entry in self.parent_cached_rows:
+            pop_parent_list(type(self), entry, ids.get(entry[0]))
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)  # type: ignore[misc]
+        before, now = self._parent_row_ids, self._current_parent_ids()
+        self._pop_parent_rows(now)
+        moved = {field: pk for field, pk in before.items() if pk != now.get(field)}
+        if moved:
+            self._pop_parent_rows(moved)
+        self._parent_row_ids = now
+
+    def delete(self, *args: Any, **kwargs: Any) -> Any:
+        ids = self._current_parent_ids()
+        result = super().delete(*args, **kwargs)  # type: ignore[misc]
+        self._pop_parent_rows(ids)
+        return result

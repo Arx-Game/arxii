@@ -222,9 +222,15 @@ def _resolve_condition_thumbnail(
         # condition overrides entirely.
         if not isinstance(obj, ObjectDB):
             return None
-        from world.conditions.services import get_active_conditions  # noqa: PLC0415
+        from typeclasses.mixins import ObjectParent  # noqa: PLC0415
 
-        instances = list(get_active_conditions(obj))
+        if isinstance(obj, ObjectParent):
+            # The object's own condition rows: a repeat read costs nothing (#5403).
+            instances = obj.conditions.current()
+        else:
+            from world.conditions.services import get_active_conditions  # noqa: PLC0415
+
+            instances = list(get_active_conditions(obj))
 
     # Filter by visibility and sort by display_priority (highest first)
     visible = [

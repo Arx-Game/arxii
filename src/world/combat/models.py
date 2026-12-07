@@ -15,7 +15,11 @@ from django.utils.html import escape
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.areas.positioning.constants import NPC_TRAVERSAL_CHOICES
@@ -1515,10 +1519,14 @@ class ComboSignature(SharedMemoryModel):
         return f"{self.signature_name} ({self.covenant} / {self.combo})"
 
 
-class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
+class CombatParticipant(PopsParentRowsMixin, EncounterPayloadRowMixin, SharedMemoryModel):
     """A PC in a combat encounter."""
 
     encounter_cache_name = "participants_cached"
+    # The sheet's ``cached_combat_participations`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_combat_participations")
+    ]
 
     encounter = models.ForeignKey(
         CombatEncounter,

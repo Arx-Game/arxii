@@ -11,7 +11,7 @@ ConditionTemplate with formula-based severity/duration scaling.
 """
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -22,6 +22,7 @@ from django.utils.functional import cached_property
 from actions.constants import ActionCategory, ActionTargetType
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.contributors.models import CreditedContent
@@ -1569,13 +1570,16 @@ class StyleCapabilityRequirement(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.style.name} requires {self.capability.name} >= {self.minimum_value}"
 
 
-class CharacterTechnique(SharedMemoryModel):
+class CharacterTechnique(PopsParentRowsMixin, SharedMemoryModel):
     """
     Links a character to a Technique they know.
 
     Characters learn techniques under Gifts they know.
     Techniques can be taught individually.
     """
+
+    # The sheet's ``cached_techniques`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_techniques")]
 
     character = models.ForeignKey(
         "arxii.CharacterSheet",

@@ -8,12 +8,15 @@ Class and table names retain the "MagicalAlteration" prefix for DB
 stability; the player-facing label is "Mage Scar".
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.items.constants import BodyRegion
 from world.magic.constants import AlterationKind, AlterationTier, PendingAlterationStatus
 from world.magic.models.affinity import Affinity, Resonance
@@ -294,7 +297,7 @@ class PendingAlteration(SharedMemoryModel):
         return f"Pending Tier {self.tier} mage scar for {self.character} ({self.status})"
 
 
-class CharacterScarLook(SharedMemoryModel):
+class CharacterScarLook(PopsParentRowsMixin, SharedMemoryModel):
     """One character's own spot and sight text for one Mage Scar (#5403).
 
     One row per character and scar. The row is not part of the condition: removing the scar's
@@ -302,6 +305,9 @@ class CharacterScarLook(SharedMemoryModel):
     what the player wrote. A blank value uses the scar's own. Read through
     ``worn_scar_spot`` and ``worn_scar_sight_text``.
     """
+
+    # The sheet's ``cached_scar_looks`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_scar_looks")]
 
     character = models.ForeignKey(
         "arxii.CharacterSheet",

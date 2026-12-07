@@ -1,3 +1,6 @@
+from datetime import datetime
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
@@ -7,6 +10,7 @@ from django.utils.functional import cached_property
 from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
@@ -270,16 +274,14 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
     def __str__(self):
         return f"{self.species.name} - {self.trait.display_name}"
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_allowed_options(self) -> list["FormTraitOption"]:
         """
         Get allowed options for this species-trait combination.
 
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate: del instance.cached_allowed_options
+        The target for Prefetch(..., to_attr=); without a prefetch it loads itself, once
+        (#5403). The admin is the only writer of the options and pops this after it saves
+        them (``SpeciesFormTraitAdmin.save_related``); a deleted option drops out on read.
         """
         return list(self.allowed_options.all())
 
@@ -340,8 +342,11 @@ class DurationType(models.TextChoices):
     SCENE = "scene", "Scene-Based"
 
 
-class CharacterForm(SharedMemoryModel):
+class CharacterForm(PopsParentRowsMixin, SharedMemoryModel):
     """A saved set of form trait values for a character."""
+
+    # The sheet's ``cached_forms`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_forms")]
 
     character = models.ForeignKey(
         CHARACTER_SHEET_MODEL,
@@ -402,22 +407,29 @@ class CharacterForm(SharedMemoryModel):
             return f"{self.character}: {self.name}"
         return f"{self.character}: {self.get_form_type_display()}"
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_values(self) -> list["CharacterFormValue"]:
         """
         Get form values with related trait and option loaded.
 
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate: del instance.cached_values
+        The target for Prefetch(..., to_attr=); without a prefetch it loads itself. Cleared
+        by any ``CharacterFormValue`` save or delete (``PopsParentRowsMixin``, #5403), so a
+        look reads the form's values once.
         """
         return list(self.values.select_related("trait", "option"))
 
+    @PrunedCachedProperty
+    def cached_markings(self) -> list["FormMarking"]:
+        """The form's markings, oldest first, loaded once (#5403). Cleared by any
+        ``FormMarking`` save or delete."""
+        return list(self.markings.order_by("created_at", "pk"))
 
-class CharacterFormValue(SharedMemoryModel):
+
+class CharacterFormValue(PopsParentRowsMixin, SharedMemoryModel):
     """A single trait value within a character's form."""
+
+    # The form's ``cached_values`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("form", "cached_values")]
 
     form = models.ForeignKey(CharacterForm, on_delete=models.CASCADE, related_name="values")
     trait = models.ForeignKey(FormTrait, on_delete=models.CASCADE, related_name="character_values")
@@ -441,11 +453,17 @@ class CharacterFormValue(SharedMemoryModel):
         verbose_name = "Character Form Value"
         verbose_name_plural = "Character Form Values"
 
+    @PrunedCachedProperty
+    def cached_components(self) -> list["FormValueComponent"]:
+        """A blended value's components in order, loaded once (#5403). Cleared by any
+        ``FormValueComponent`` save or delete."""
+        return list(self.components.select_related("option").order_by("sort_order", "pk"))
+
     def __str__(self):
         return f"{self.form}: {self.trait.display_name}={self.option.display_name}"
 
 
-class FormMarking(SharedMemoryModel):
+class FormMarking(PopsParentRowsMixin, SharedMemoryModel):
     """A permanent skin feature of a specific body (#2985): tattoo, scar, brand,
     birthmark, or rune.
 
@@ -457,6 +475,9 @@ class FormMarking(SharedMemoryModel):
     the show verb). All writes go through
     ``world.forms.services.markings.grant_marking``.
     """
+
+    # The form's ``cached_markings`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("form", "cached_markings")]
 
     form = models.ForeignKey(
         CharacterForm,
@@ -820,8 +841,13 @@ class TemporaryFormChangeManager(GuardedSharedMemoryManager):
         return self.exclude(duration_type=DurationType.REAL_TIME, expires_at__lt=now)
 
 
-class TemporaryFormChange(SharedMemoryModel):
+class TemporaryFormChange(PopsParentRowsMixin, SharedMemoryModel):
     """A temporary override applied on top of the active form."""
+
+    # The sheet's ``cached_temporary_form_changes`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character", "cached_temporary_form_changes")
+    ]
 
     character = models.ForeignKey(
         CHARACTER_SHEET_MODEL,
@@ -855,6 +881,15 @@ class TemporaryFormChange(SharedMemoryModel):
             f"{self.option.display_name} ({self.get_duration_type_display()})"
         )
 
+    def is_lapsed_at(self, now: datetime) -> bool:
+        """Whether a real-time change has run out at ``now``: the
+        ``TemporaryFormChangeManager.active`` filter in Python."""
+        return (
+            self.duration_type == DurationType.REAL_TIME
+            and self.expires_at is not None
+            and self.expires_at < now
+        )
+
     def is_expired(self) -> bool:
         """Check if this temporary change has expired."""
         if self.duration_type == DurationType.UNTIL_REMOVED:
@@ -865,7 +900,7 @@ class TemporaryFormChange(SharedMemoryModel):
         return False
 
 
-class PersonaTraitDescriptor(SharedMemoryModel):
+class PersonaTraitDescriptor(PopsParentRowsMixin, SharedMemoryModel):
     """What one persona shows for one appearance trait (red hair -> 'Crimson').
 
     Scoped per ``(persona, trait)`` so one shared physical form can read differently
@@ -878,6 +913,9 @@ class PersonaTraitDescriptor(SharedMemoryModel):
     text through ``world.forms.services.clear_trait_descriptor``, which keeps a row that
     has a shown option.
     """
+
+    # The persona's ``cached_trait_descriptors`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_trait_descriptors")]
 
     persona = models.ForeignKey(
         SCENES_PERSONA_FK,
@@ -981,7 +1019,7 @@ class AppearanceChangeLog(SharedMemoryModel):
         return f"{self.form}: {self.trait.display_name} change"
 
 
-class FormValueComponent(SharedMemoryModel):
+class FormValueComponent(PopsParentRowsMixin, SharedMemoryModel):
     """One component color/value of a blended trait value (#2632).
 
     When a ``CharacterFormValue`` sits on its trait's ``composite_option``
@@ -992,6 +1030,9 @@ class FormValueComponent(SharedMemoryModel):
     what a witness genuinely sees, and hiding the components would leak less
     than reality warrants.
     """
+
+    # The value's ``cached_components`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("value", "cached_components")]
 
     value = models.ForeignKey(
         CharacterFormValue,
@@ -1054,7 +1095,7 @@ class CharacterKnownStyle(SharedMemoryModel):
         return f"sheet {self.character_sheet_id} knows {self.option.display_name}"
 
 
-class DetailsBox(SharedMemoryModel):
+class DetailsBox(PopsParentRowsMixin, SharedMemoryModel):
     """The physical details a persona shows in place of the real ones (#5403).
 
     A primary persona has no box: it reads the character sheet. A kit disguise has none of
@@ -1062,6 +1103,9 @@ class DetailsBox(SharedMemoryModel):
     A blank column is a line nobody filled in. What a box shows for a trait is the persona's
     ``PersonaTraitDescriptor`` rows, never a column here.
     """
+
+    # The persona's ``cached_details_box`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_details_box")]
 
     persona = models.OneToOneField(
         SCENES_PERSONA_FK,
@@ -1103,6 +1147,12 @@ class DetailsBox(SharedMemoryModel):
         verbose_name = "details box"
         verbose_name_plural = "details boxes"
 
+    @PrunedCachedProperty
+    def cached_hidden_features(self) -> list["HiddenFeature"]:
+        """How this box hides each of its parts, loaded once (#5403). Cleared by any
+        ``HiddenFeature`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.hidden_features.order_by("pk"))
+
     def __str__(self) -> str:
         return f"{self.persona.name}: details box"
 
@@ -1114,7 +1164,7 @@ class DetailsBox(SharedMemoryModel):
             raise ValidationError(msg)
 
 
-class HiddenFeature(SharedMemoryModel):
+class HiddenFeature(PopsParentRowsMixin, SharedMemoryModel):
     """How one persona hides one trait, marking, Mage Scar or corruption condition (#5403).
 
     A row names at most one of the four targets. A corruption condition hidden here keeps its
@@ -1122,6 +1172,9 @@ class HiddenFeature(SharedMemoryModel):
     A row with no target is one whose target was deleted: the target columns are SET_NULL so
     the player's words stay.
     """
+
+    # The box's ``cached_hidden_features`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("box", "cached_hidden_features")]
 
     box = models.ForeignKey(DetailsBox, on_delete=models.CASCADE, related_name="hidden_features")
     trait = models.ForeignKey(
@@ -1209,13 +1262,16 @@ class HiddenFeature(SharedMemoryModel):
         return f"box {self.box_id}: {self.how}"
 
 
-class LookResult(SharedMemoryModel):
+class LookResult(PopsParentRowsMixin, SharedMemoryModel):
     """One viewer's stored roll against one face, once per scene or per day (#5403).
 
     ``day`` is set only where there is no scene. Which details a lower success shows is
     not stored: it is drawn from this row. SQLite does not enforce the unique
     constraint (``nulls_distinct``), so the writer uses ``get_or_create``.
     """
+
+    # The viewer's ``cached_look_results`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("viewer", "cached_look_results")]
 
     viewer = models.ForeignKey(
         CHARACTER_SHEET_MODEL, on_delete=models.CASCADE, related_name="look_results"

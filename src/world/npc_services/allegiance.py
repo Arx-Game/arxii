@@ -59,7 +59,7 @@ def designating_instance(instances: Iterable[ConditionInstance]) -> ConditionIns
 
 
 def _active_q() -> Q:
-    # Same predicate as ConditionHandler._canonical_active_qs / get_active_conditions.
+    # Same predicate as world.conditions.handlers.is_active_at / get_active_conditions.
     return Q(is_suppressed=False) | Q(
         suppressed_until__isnull=False, suppressed_until__lt=timezone.now()
     )

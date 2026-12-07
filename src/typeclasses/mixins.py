@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Self, Union
 from django.utils.functional import cached_property
 
 from core.descriptors import ReverseOneToOneOrNone
+from evennia_extensions.cached_property import PrunedCachedProperty
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
@@ -59,6 +60,40 @@ class ObjectParent:
         from world.conditions.handlers import ConditionHandler
 
         return ConditionHandler(self)
+
+    @PrunedCachedProperty
+    def cached_behavior_packages(self: Union[Self, "DefaultObject"]) -> list:
+        """The behavior packages attached to this object, loaded once (#5403).
+
+        Every state built for the object reads them. ``BehaviorPackageInstance.save()``
+        and ``delete()`` drop the list; a queryset or cascade delete nulls the deleted
+        row's pk and the list skips it.
+        """
+        from behaviors.models import BehaviorPackageInstance
+
+        return list(BehaviorPackageInstance.objects.select_related("definition").filter(obj=self))
+
+    @PrunedCachedProperty
+    def cached_mission_givers(self: Union[Self, "DefaultObject"]) -> list:
+        """The mission givers bound to this object, loaded once (#5403).
+
+        Every look at the object asks whether it is a board or a detail giver.
+        ``MissionGiver`` saves and deletes drop the list (``PopsParentRowsMixin``).
+        """
+        from world.missions.models import MissionGiver
+
+        return list(MissionGiver.objects.filter(target=self).order_by("pk"))
+
+    def active_mission_giver(self: Union[Self, "DefaultObject"], giver_kind: str):
+        """The first active giver of ``giver_kind`` bound to this object, or None."""
+        return next(
+            (
+                giver
+                for giver in self.cached_mission_givers
+                if giver.giver_kind == giver_kind and giver.is_active
+            ),
+            None,
+        )
 
     @property
     def character_sheet(self: Union[Self, "DefaultObject"]) -> "CharacterSheet | None":

@@ -95,11 +95,9 @@ def _said_hidden_ids(sheet: CharacterSheet, persona: Persona | None = None) -> s
         face = persona or active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return set()
-    return set(
-        HiddenFeature.objects.filter(box__persona=face, marking__isnull=False).values_list(
-            "marking_id", flat=True
-        )
-    )
+    box = face.details_box_or_none
+    rows = box.cached_hidden_features if box is not None else []
+    return {row.marking_id for row in rows if row.marking_id is not None}
 
 
 def _face_markings(
@@ -114,9 +112,9 @@ def _face_markings(
 
     kit_worn = worn_overlay(sheet, persona) is not None
     form = presented_form(sheet, pierced=not kit_worn)
-    shown = list(form.markings.all()) if form is not None else []
+    shown = list(form.cached_markings) if form is not None else []
     true_form = presented_form(sheet, pierced=True) if kit_worn else None
-    beneath = list(true_form.markings.all()) if true_form is not None else []
+    beneath = list(true_form.cached_markings) if true_form is not None else []
     return shown, beneath
 
 

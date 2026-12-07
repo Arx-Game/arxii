@@ -153,7 +153,7 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
 
     The "active" predicate mirrors the canonical one in
     ``world.conditions.services.get_active_conditions`` (kept in sync with
-    ``ConditionHandler._canonical_active_qs`` per that module's own comment):
+    ``world.conditions.handlers.is_active_at`` per that module's own comment):
     a condition counts as active if it is not suppressed, OR its temporary
     suppression window has already lapsed.
     """

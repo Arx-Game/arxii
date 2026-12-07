@@ -23,7 +23,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
@@ -1892,6 +1892,13 @@ class SettleConfig(SharedMemoryModel):
         return "Settle config"
 
 
+def _drop_condition_rows(target_id: int | None) -> None:
+    """Drop the condition rows the identity-mapped target's handler keeps, if loaded."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    pop_cached_rows(ObjectDB, target_id, "conditions")
+
+
 class ConditionInstance(SharedMemoryModel):
     """
     An active condition on a character, object, or room.
@@ -2254,20 +2261,45 @@ class ConditionInstance(SharedMemoryModel):
         ),
     )
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Save, then drop the rows the target's condition handler keeps (#5403)."""
+        super().save(*args, **kwargs)
+        self._drop_target_rows()
+
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).
 
         Every removal path (healing, expiry, decay, waking, a bulk clear, combat upkeep)
         ends in this call, so the requests are settled in one place: an open one is
         expired because its wound is gone, and each keeps a snapshot of what it treated.
+        The target's condition handler drops its rows too (#5403).
         """
         from world.scenes.action_services import (  # noqa: PLC0415
             settle_treatment_requests_for_condition,
         )
 
+        target_id = self.target_id
         with transaction.atomic():
             settle_treatment_requests_for_condition(self)
-            return super().delete(*args, **kwargs)
+            result = super().delete(*args, **kwargs)
+            _drop_condition_rows(target_id)
+            return result
+
+    def _drop_target_rows(self) -> None:
+        _drop_condition_rows(self.target_id)
+
+    @cached_property
+    def detected_by_ids(self) -> frozenset[int]:
+        """The sheets that have pierced this concealment, read once (#5403).
+
+        ``register_detection``, the one writer of ``detected_by``, drops it.
+        """
+        through = type(self).detected_by.through
+        return frozenset(
+            through.objects.filter(conditioninstance_id=self.pk).values_list(
+                "charactersheet_id", flat=True
+            )
+        )
 
     class Meta:
         constraints = [

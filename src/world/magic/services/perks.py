@@ -11,7 +11,7 @@ perk's condition and the one place that reconciles it with that derived state.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from math import prod
 from typing import TYPE_CHECKING
@@ -633,10 +633,12 @@ def active_perk_levels_by_sheet(sheet_ids: Iterable[int]) -> dict[int, dict[int,
 
 def _active_by_thread_batched(
     holdings: Sequence[ThreadPerkHolding],
+    rows_by_thread: Mapping[int, list[_ResonanceRow]] | None = None,
 ) -> list[tuple[list[ThreadPerkHolding], set[int]]]:
     """Each thread's held rows beside its active perk ids, in a constant number of queries.
 
     ``holdings`` are held rows of any number of threads, each with its thread and perk loaded.
+    ``rows_by_thread`` is each thread's resonance rows from a caller that has them cached.
     """
     held_by_thread: dict[int, list[ThreadPerkHolding]] = {}
     for row in holdings:
@@ -646,8 +648,8 @@ def _active_by_thread_batched(
         for rows in held_by_thread.values()
         if any(row.perk.required_resonance_points for row in rows)
     ]
-    resonance_rows: dict[int, list[_ResonanceRow]] = {}
-    if needy:
+    resonance_rows: dict[int, list[_ResonanceRow]] = dict(rows_by_thread or {})
+    if needy and rows_by_thread is None:
         for thread_id, resonance_id, affinity_id, amount in ThreadResonance.objects.filter(
             thread_id__in=needy
         ).values_list("thread_id", "resonance_id", "resonance__affinity_id", "amount"):
@@ -1119,20 +1121,25 @@ def shown_perk_text(
     persona goes by, from a caller that has read its face; without them they are read only
     when a line will be filled.
     """
-    shown = set(
-        ThreadPerkShown.objects.filter(persona=persona).values_list("holding_id", flat=True)
-    )
+    # Every read here is a cached list, so a look that asks again costs nothing (#5403).
+    shown = {row.holding_id for row in persona.cached_shown_perks}
     if not shown:
         return ShownPerkText()
-    held = ThreadPerkHolding.objects.filter(
-        thread__owner_id=persona.character_sheet_id, thread__retired_at__isnull=True
-    )
-    if thread_id is not None:
-        held = held.filter(thread_id=thread_id)
-    holdings = list(held.held().select_related("thread__resonance", "perk"))
+    handler = persona.character_sheet.character.threads
+    threads = [thread for thread in handler.all() if thread_id is None or thread.pk == thread_id]
+    holdings = [
+        row for thread in threads for row in thread.cached_perk_holdings if row.refunded_at is None
+    ]
+    rows_by_thread = {
+        thread.pk: [
+            (resonance.pk, resonance.affinity_id, amount)
+            for resonance, amount in handler.rows_of(thread)
+        ]
+        for thread in threads
+    }
     active = {
         (rows[0].thread_id, perk_id)
-        for rows, perk_ids in _active_by_thread_batched(holdings)
+        for rows, perk_ids in _active_by_thread_batched(holdings, rows_by_thread)
         for perk_id in perk_ids
     }
     by_thread_perk = {(row.thread_id, row.perk_id): row for row in holdings}

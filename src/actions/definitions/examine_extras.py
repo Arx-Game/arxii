@@ -364,14 +364,9 @@ def _maybe_render_board_postings(obj, looker) -> str | None:
     postings by number (for ``mission take <n>``).
     """
     from world.missions.constants import GiverKind  # noqa: PLC0415
-    from world.missions.models import MissionGiver  # noqa: PLC0415
     from world.missions.services.boards import postings_for_giver  # noqa: PLC0415
 
-    giver = (
-        MissionGiver.objects.filter(target=obj, giver_kind=GiverKind.BOARD, is_active=True)
-        .prefetch_related("templates")  # noqa: PREFETCH_STRING
-        .first()
-    )
+    giver = obj.active_mission_giver(GiverKind.BOARD)
     if giver is None:
         return None
     postings = postings_for_giver(giver, looker)

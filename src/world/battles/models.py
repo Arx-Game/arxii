@@ -7,13 +7,14 @@ lifecycle, and per-participant declarations.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models
 
 from core.descriptors import ReverseOneToOneOrNone
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.battles.constants import (
     DEFAULT_MORALE,
     DEFAULT_ROUND_LIMIT,
@@ -534,8 +535,13 @@ class BattleRound(AbstractRound):
         return f"{self.battle.name} — round {self.round_number}"
 
 
-class BattleParticipant(SharedMemoryModel):
+class BattleParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A player character enlisted in a battle on one side."""
+
+    # The sheet's ``cached_battle_participations`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_battle_participations")
+    ]
 
     battle = models.ForeignKey(
         Battle,

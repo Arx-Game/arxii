@@ -26,7 +26,11 @@ from core.descriptors import ReverseOneToOneOrNone
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.checks.constants import ModifierSize
 from world.contributors.models import CreditedContent
@@ -1593,13 +1597,19 @@ def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     )
 
 
-class EquippedItem(SharedMemoryModel):
+class EquippedItem(PopsParentRowsMixin, SharedMemoryModel):
     """
     Tracks a currently equipped item on a character at a specific body region + layer.
 
     The unique constraint on (character, body_region, equipment_layer) ensures
     only one item per slot. Multi-region items create multiple EquippedItem rows.
     """
+
+    # The wearer's ``equipped_items`` handler, on the character object whose pk the sheet
+    # shares (#5403): an admin save or delete reaches it as the equip services do.
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("character", "equipped_items", ObjectDB)
+    ]
 
     character = models.ForeignKey(
         _CHARACTER_SHEET_FK,

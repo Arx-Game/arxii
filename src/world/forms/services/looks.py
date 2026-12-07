@@ -26,9 +26,11 @@ from dataclasses import dataclass
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.utils import timezone
 
 from core_management.permissions import is_staff_observer
+from evennia_extensions.cached_property import pop_cached_rows
 from world.checks.perception_services import perception_check_type, resolve_perception_check
 from world.forms.constants import LookResultKind
 from world.forms.models import CharacterForm, LookOutcomeAward, LookResult
@@ -71,14 +73,38 @@ class LookKey:
         }
 
     def stored(self, kind: str) -> LookResult | None:
-        """The roll already made for this key, if any."""
-        return LookResult.objects.filter(**self._lookup(kind)).first()
+        """The roll already made for this key, if any, from the viewer's cached rolls."""
+        lookup = self._lookup(kind)
+        persona_id = self.persona.pk
+        form_id = self.disguise_form.pk if self.disguise_form is not None else None
+        scene_id = self.scene.pk if self.scene is not None else None
+        return next(
+            (
+                row
+                for row in self.viewer.cached_look_results
+                if row.persona_id == persona_id
+                and row.disguise_form_id == form_id
+                and row.scene_id == scene_id
+                and row.day == lookup["day"]
+                and row.kind == kind
+            ),
+            None,
+        )
 
     def store(self, kind: str, success_level: int) -> tuple[LookResult, bool]:
         """Keep a roll, and say whether this call kept it. A roll already kept wins."""
-        return LookResult.objects.get_or_create(
+        kept, created = LookResult.objects.get_or_create(
             **self._lookup(kind), defaults={"success_level": success_level}
         )
+        if not created:
+            # A row the viewer's cached rolls missed: read them again next time.
+            pop_cached_rows(type(self.viewer), self.viewer.pk, "cached_look_results")
+        # The look that wrote the roll reads the viewer's rolls again now, and again once
+        # the write commits (after the save's own pop), so the next look reads none (#5403).
+        viewer = self.viewer
+        viewer.cached_look_results  # noqa: B018 - loads the cached list
+        transaction.on_commit(lambda: viewer.cached_look_results)
+        return kept, created
 
 
 def look_key(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> LookKey | None:
@@ -119,12 +145,13 @@ def chance_for_success_level(success_level: int) -> int:
     """
     if success_level < 0:
         return 0
-    award = (
-        LookOutcomeAward.objects.filter(outcome_tier__success_level=success_level)
-        .order_by("-detail_chance_percent")
-        .first()
-    )
-    return award.detail_chance_percent if award is not None else 0
+    # The authored table, kept whole in the identity map: asking again costs nothing.
+    chances = [
+        award.detail_chance_percent
+        for award in LookOutcomeAward.objects.cached_all("outcome_tier")
+        if award.outcome_tier.success_level == success_level
+    ]
+    return max(chances, default=0)
 
 
 def drawn_detail_keys(keys: Iterable[str], *, success_level: int, seed: str) -> frozenset[str]:

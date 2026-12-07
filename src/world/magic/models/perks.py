@@ -24,7 +24,7 @@ from django.db.models import F, Q
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.contributors.models import CreditedContent
@@ -516,7 +516,7 @@ class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):
         return self.filter(refunded_at__isnull=True)
 
 
-class ThreadPerkHolding(SharedMemoryModel):
+class ThreadPerkHolding(PopsParentRowsMixin, SharedMemoryModel):
     """One perk a thread holds (#4458): a purchase, the owner's own text and a refund date.
 
     ``points_spent`` is what the thread paid on the day it bought the perk, while the perk is
@@ -530,6 +530,9 @@ class ThreadPerkHolding(SharedMemoryModel):
     perk's condition is the one stored consequence, and ``sync_thread_perks`` is its only
     writer.
     """
+
+    # The thread's ``cached_perk_holdings`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("thread", "cached_perk_holdings")]
 
     thread = models.ForeignKey(
         THREAD_MODEL,
@@ -583,12 +586,15 @@ class ThreadPerkHolding(SharedMemoryModel):
         return f"{self.custom_name or self.perk.name} ({state})"
 
 
-class ThreadPerkShown(SharedMemoryModel):
+class ThreadPerkShown(PopsParentRowsMixin, SharedMemoryModel):
     """One held perk its player switched on for one persona (#5403).
 
     A perk shows on a persona only where this row exists. A refund keeps the row, and
     readers ignore it because they go through ``ThreadPerkHolding.objects.held()``.
     """
+
+    # The persona's ``cached_shown_perks`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_shown_perks")]
 
     holding = models.ForeignKey(
         "arxii.ThreadPerkHolding",

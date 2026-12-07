@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from importlib import import_module
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from django.db import models
 from django.utils.functional import cached_property
 from evennia.objects.models import ObjectDB
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 
 
 class BehaviorPackageDefinition(SharedMemoryModel):
@@ -43,8 +44,11 @@ class BehaviorPackageDefinition(SharedMemoryModel):
         return self.service_function
 
 
-class BehaviorPackageInstance(SharedMemoryModel):
+class BehaviorPackageInstance(PopsParentRowsMixin, SharedMemoryModel):
     """Active behavior package attached to an object."""
+
+    # The object's ``cached_behavior_packages`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("obj", "cached_behavior_packages")]
 
     definition = models.ForeignKey(
         BehaviorPackageDefinition,

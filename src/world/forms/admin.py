@@ -192,6 +192,11 @@ class SpeciesFormTraitAdmin(admin.ModelAdmin):
         ),
     ]
 
+    def save_related(self, request, form, formsets, change) -> None:
+        """Save the allowed options, then drop the row's cached list of them (#5403)."""
+        super().save_related(request, form, formsets, change)
+        form.instance.__dict__.pop("cached_allowed_options", None)
+
     def option_count(self, obj):
         """Show count of allowed options (or 'All' if unrestricted)."""
         count = obj.allowed_options.count()

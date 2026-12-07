@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 from actions.round_context import RoundContext
-from world.battles.constants import BattleActionKind, BattleParticipantStatus
+from world.battles.constants import BattleActionKind
 from world.battles.models import BattleParticipant
 from world.character_sheets.models import CharacterSheet
 from world.scenes.constants import RoundStatus
@@ -101,14 +101,12 @@ def resolve_battle_round_context(character: CharacterSheet) -> BattleRoundContex
         A ``BattleRoundContext`` wrapping the active participant, or ``None``
         if the character has no active battle participation.
     """
-    p = (
-        BattleParticipant.objects.filter(
-            character_sheet=character,
-            status=BattleParticipantStatus.ACTIVE,
-            battle__scene__is_active=True,
-        )
-        .select_related("battle")
-        .order_by("-battle__created_at")
-        .first()
-    )
+    # The sheet's cached ACTIVE enlistments, filtered by the battle's scene, so a repeat
+    # read costs nothing (#5403).
+    running = [
+        row
+        for row in character.cached_battle_participations
+        if row.battle.scene is not None and row.battle.scene.is_active
+    ]
+    p = max(running, key=lambda row: row.battle.created_at, default=None)
     return BattleRoundContext(p) if p is not None else None

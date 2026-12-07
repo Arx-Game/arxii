@@ -238,12 +238,10 @@ def _chosen_look_reveal(
 def _sight_choices(viewer_sheet: CharacterSheet) -> list[dict[str, Any]]:
     """The sights the viewer can cast before looking again, each with its status chips."""
     from world.checks.perception_services import perception_check_type  # noqa: PLC0415
-    from world.conditions.sight import sight_grants  # noqa: PLC0415
-    from world.magic.models.techniques import (  # noqa: PLC0415
-        ConditionTargetKind,
-        TechniqueAppliedCondition,
+    from world.magic.services.sight_reading import (  # noqa: PLC0415
+        known_sight_techniques,
+        self_sight_rows,
     )
-    from world.magic.services.sight_reading import known_sight_techniques  # noqa: PLC0415
 
     sights = known_sight_techniques(viewer_sheet)
     if not sights:
@@ -251,14 +249,11 @@ def _sight_choices(viewer_sheet: CharacterSheet) -> list[dict[str, Any]]:
     check = perception_check_type()
     raising: set[int] = set()
     if check is not None:
-        rows = TechniqueAppliedCondition.objects.filter(
-            technique_id__in=[sight.technique_id for sight in sights],
-            target_kind=ConditionTargetKind.SELF,
-        ).select_related("condition")
+        known = {sight.technique_id for sight in sights}
         raising = {
             row.technique_id
-            for row in rows
-            if sight_grants(row.condition)
+            for row in self_sight_rows()
+            if row.technique_id in known
             and any(
                 modifier.modifier_value > 0
                 and (

@@ -14,7 +14,11 @@ from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearingMixin
 from world.checks.constants import ModifierSize
 from world.magic.constants import LedgerOp, PowerStage
@@ -49,6 +53,7 @@ if TYPE_CHECKING:
 
     from world.checks.outcome_models import ConsequenceOutcome
     from world.combat.models import CombatRoundAction
+    from world.forms.models import DetailsBox
     from world.gm.models import GMPromptNarration
     from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
     from world.magic.models.dramatic_moment import DramaticMomentTag
@@ -644,6 +649,37 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.get_persona_type_display()})"
 
+    @PrunedCachedProperty
+    def cached_trait_descriptors(self) -> list:
+        """This face's words and values for appearance traits, with the trait and option
+        joined in, loaded once (#5403). Cleared by any ``PersonaTraitDescriptor`` save or
+        delete (``PopsParentRowsMixin``) and by this persona's own save."""
+        return list(self.trait_descriptors.select_related("trait", "option"))
+
+    @PrunedCachedProperty
+    def cached_details_box(self) -> list:
+        """This face's details box as a list of none or one, with its claims joined in,
+        loaded once (#5403). Cleared by any ``DetailsBox`` save or delete."""
+        from world.forms.models import DetailsBox  # noqa: PLC0415
+
+        return list(
+            DetailsBox.objects.filter(persona=self).select_related(
+                "shown_species", "shown_gender", "shown_pronouns", "shown_height_band"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_shown_perks(self) -> list:
+        """The held perks switched on for this face, loaded once (#5403). Cleared by any
+        ``ThreadPerkShown`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.shown_perks.order_by("pk"))
+
+    @property
+    def details_box_or_none(self) -> DetailsBox | None:
+        """This face's details box, or None, from ``cached_details_box``."""
+        rows = self.cached_details_box
+        return rows[0] if rows else None
+
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
         _pop_sheet_payload_personas(self.character_sheet_id)
@@ -721,12 +757,17 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return f"{self.name} ({char_name} #{tenure.player_number}, played by {account_name})"
 
 
-class PersonaDiscovery(SharedMemoryModel):
+class PersonaDiscovery(PopsParentRowsMixin, SharedMemoryModel):
     """Records that a character discovered two personas are the same person.
 
     Stores only raw discovery pairs. A service function handles resolution
     logic (what name to display, transitive chains, etc.).
     """
+
+    # The discoverer's ``cached_persona_discoveries`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("discovered_by", "cached_persona_discoveries")
+    ]
 
     persona = models.ForeignKey(
         Persona,
@@ -2142,8 +2183,13 @@ def get_face_placeholder_config() -> FacePlaceholderConfig:
     return obj
 
 
-class SceneRoundParticipant(SharedMemoryModel):
+class SceneRoundParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A character taking turns in a SceneRound."""
+
+    # The sheet's ``cached_scene_round_participations`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_scene_round_participations")
+    ]
 
     scene_round = models.ForeignKey(
         SceneRound, on_delete=models.CASCADE, related_name="participants"

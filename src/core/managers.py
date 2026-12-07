@@ -12,6 +12,7 @@ from evennia.utils.idmapper.manager import SharedMemoryManager
 
 from core.deletion import IdentityMapCollector
 from core.table_cache import forget_table_reads
+from evennia_extensions.cached_property import PopsParentRowsMixin, pop_parent_list
 
 
 class SharedMemoryWriteError(RuntimeError):
@@ -100,9 +101,13 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
 
     def update_with_reason(self, *, reason: str, **kwargs: Any) -> int:
         """Perform an intentional raw UPDATE after requiring its reason."""
+        # A row a parent keeps in a cached list is read again by that parent (#5403).
+        parents = _parent_list_ids(self)
         with _allow_shared_memory_write(reason):
             updated = super().update(**kwargs)
         forget_table_reads(self.model)
+        _pop_parent_lists(self.model, parents)
+        _pop_parent_lists(self.model, _parent_list_ids(self))
         return updated
 
     def bulk_update_with_reason(
@@ -114,16 +119,57 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
         reason: str,
     ) -> int:
         """Perform an intentional bulk UPDATE after requiring its reason."""
+        objs = list(objs)
         with _allow_shared_memory_write(reason):
             updated = super().bulk_update(objs, fields, batch_size=batch_size)
         forget_table_reads(self.model)
+        _pop_parent_lists_of(objs)
         return updated
 
     def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list[Any]:
         """Django's ``bulk_create``, which calls no ``save()``: drop the table's reads."""
         created = super().bulk_create(objs, *args, **kwargs)
         forget_table_reads(self.model)
+        _pop_parent_lists_of(created)
+        # New rows that skipped ``save()`` are not in the identity map, so a whole-table
+        # or singleton read that already ran must read the table again (#5403).
+        manager = self.model._default_manager  # noqa: SLF001 - Django's manager API
+        if isinstance(manager, CachedAllMixin):
+            manager.flush_all_cache()
+        if isinstance(manager, ArxSharedMemoryManager):
+            manager.flush_singleton_cache()
         return created
+
+
+def _pop_parent_lists_of(objs: list[Any]) -> None:
+    """Pop each parent list these rows belong to (``PopsParentRowsMixin``, #5403), for a
+    write that calls no ``save()``."""
+    for obj in objs:
+        if isinstance(obj, PopsParentRowsMixin):
+            obj._pop_parent_rows(obj._current_parent_ids())  # noqa: SLF001 - the mixin's own pair
+
+
+def _parent_list_ids(queryset: Any) -> dict[str, set[Any]]:
+    """The parents whose cached lists hold the rows of ``queryset``, by foreign key. Empty,
+    and no query, for a model no parent keeps a list of."""
+    model = queryset.model
+    if not issubclass(model, PopsParentRowsMixin):
+        return {}
+    fields = list(dict.fromkeys(entry[0] for entry in model.parent_cached_rows))
+    attnames = [model._meta.get_field(field).attname for field in fields]  # noqa: SLF001
+    found: dict[str, set[Any]] = {field: set() for field in fields}
+    for row in queryset.values_list(*attnames):
+        for field, value in zip(fields, row, strict=True):
+            found[field].add(value)
+    return found
+
+
+def _pop_parent_lists(model: Any, parents: dict[str, set[Any]]) -> None:
+    if not issubclass(model, PopsParentRowsMixin):
+        return
+    for entry in model.parent_cached_rows:
+        for pk in parents.get(entry[0], ()):
+            pop_parent_list(model, entry, pk)
 
 
 def _require_write_reason(reason: str) -> None:
@@ -255,9 +301,24 @@ class ArxSharedMemoryManager(CachedAllMixin, GuardedSharedMemoryManager):
                 return self.get(pk=pk)
             except self.model.DoesNotExist:
                 self.__dict__.pop("_singleton_pk", None)
-        instance = self.first()
+        dbclass = self.model.__dbclass__
+        if self.__dict__.get("_singleton_absent") is dbclass.__instance_cache__:
+            # The table was empty when last read. A row created since registers in the
+            # identity map on save, so it is found here with no query (#5403).
+            rows = [row for row in dbclass.__instance_cache__.values() if row.pk is not None]
+            if not rows:
+                return None
+            instance = min(rows, key=lambda row: row.pk)
+        else:
+            instance = self.first()
         if instance is not None:
+            self.__dict__.pop("_singleton_absent", None)
             self.__dict__["_singleton_pk"] = instance.pk
+        else:
+            # Remember the absence against this identity map, as ``cached_all`` remembers
+            # its load: a config row a fresh database lacks is not read again on every
+            # call (#5403). An identity-map flush swaps the dict and so asks again.
+            self.__dict__["_singleton_absent"] = dbclass.__instance_cache__
         return instance
 
     def flush_singleton_cache(self) -> None:
@@ -267,3 +328,4 @@ class ArxSharedMemoryManager(CachedAllMixin, GuardedSharedMemoryManager):
         test starts with a fresh singleton cache (mirroring a fresh process).
         """
         self.__dict__.pop("_singleton_pk", None)
+        self.__dict__.pop("_singleton_absent", None)

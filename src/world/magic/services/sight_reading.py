@@ -43,12 +43,12 @@ from world.items.services.appearance import covered_regions
 from world.magic.constants import SCAR_SHOWS_THROUGH_CLOTHING_TIER, SIGHT_UNCAST_SUCCESS_LEVEL
 from world.magic.models.alterations import MagicalAlterationTemplate
 from world.magic.models.techniques import (
-    CharacterTechnique,
     ConditionTargetKind,
     TechniqueAppliedCondition,
 )
 from world.magic.services.alterations import (
-    scar_looks_for,
+    mage_scars_by_condition,
+    scar_looks_of,
     worn_scar_sight_text,
     worn_scar_spot,
 )
@@ -152,12 +152,7 @@ def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
         return []
     wanted = {i.condition_id for i in instances}
     if templates is None:
-        templates = {
-            template.condition_template_id: template
-            for template in MagicalAlterationTemplate.objects.filter(
-                condition_template_id__in=wanted
-            )
-        }
+        templates = mage_scars_by_condition(wanted)
     else:
         templates = {key: value for key, value in templates.items() if key in wanted}
     if persona is None and templates:
@@ -175,9 +170,9 @@ def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
             ).values_list("scar_template_id", flat=True)
         )
     concealed = face_conceals_fully(sheet, persona)
-    looks = scar_looks_for([sheet.pk])
+    looks = scar_looks_of(sheet)
     spots = {
-        condition_id: worn_scar_spot(looks.get((sheet.pk, template.pk)), template)
+        condition_id: worn_scar_spot(looks.get(template.pk), template)
         for condition_id, template in templates.items()
     }
     covered = covered_regions(sheet.character) if any(spots.values()) else set()
@@ -196,7 +191,7 @@ def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
                 condition_id=instance.condition_id,
                 eye_line=_filled(condition.observer_description, persona.name, pronouns),
                 sight_line=_filled(
-                    worn_scar_sight_text(looks.get((sheet.pk, template.pk)), condition),
+                    worn_scar_sight_text(looks.get(template.pk), condition),
                     persona.name,
                     pronouns,
                 ),
@@ -488,17 +483,26 @@ def read_with_sight(
     )
 
 
+def self_sight_rows() -> list[TechniqueAppliedCondition]:
+    """Every authored row by which a technique puts a sight on its caster, from the catalog
+    kept whole in the identity map (#5403)."""
+    return [
+        row
+        for row in TechniqueAppliedCondition.objects.cached_all("condition")
+        if row.target_kind == ConditionTargetKind.SELF and sight_grants(row.condition)
+    ]
+
+
 def known_sight_techniques(sheet: CharacterSheet) -> list[SightTechnique]:
     """The techniques ``sheet`` knows that put a sight on the caster, by name."""
-    rows = TechniqueAppliedCondition.objects.filter(
-        technique__character_grants__character=sheet, target_kind=ConditionTargetKind.SELF
-    ).select_related("condition")
-    technique_ids = {row.technique_id for row in rows if sight_grants(row.condition)}
+    # The character's techniques and the authored applied conditions are both cached, so
+    # asking again costs nothing (#5403).
+    known_rows = sheet.cached_techniques
+    known_ids = {row.technique_id for row in known_rows}
+    technique_ids = {row.technique_id for row in self_sight_rows() if row.technique_id in known_ids}
     if not technique_ids:
         return []
-    known = CharacterTechnique.objects.filter(
-        character=sheet, technique_id__in=technique_ids
-    ).select_related("technique")
+    known = [row for row in known_rows if row.technique_id in technique_ids]
     return sorted(
         (SightTechnique(technique_id=row.technique_id, name=row.display_name) for row in known),
         key=lambda sight: (sight.name.lower(), sight.technique_id),

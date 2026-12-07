@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from django.utils import timezone
 from django.utils.functional import cached_property
 
 from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
@@ -36,12 +37,10 @@ from world.forms.models import (
     FormTrait,
     FormTraitOption,
     FormType,
-    FormValueComponent,
     HeightBand,
     HiddenFeature,
     PersonaTraitDescriptor,
     SpeciesFormTrait,
-    TemporaryFormChange,
     TraitType,
 )
 from world.forms.types import (
@@ -136,44 +135,43 @@ def get_height_band(height_inches: int) -> HeightBand | None:
 
     Returns None if no band matches the height.
     """
-    return HeightBand.objects.filter(
-        min_inches__lte=height_inches,
-        max_inches__gte=height_inches,
-    ).first()
+    # The authored bands, kept whole in the identity map: a repeat read costs nothing.
+    bands = sorted(HeightBand.objects.cached_all(), key=lambda band: band.pk)
+    return next(
+        (band for band in bands if band.min_inches <= height_inches <= band.max_inches), None
+    )
 
 
 # --- The body ---
 
 
-def _form_values(**filters: object) -> list[CharacterFormValue]:
-    return list(
-        CharacterFormValue.objects.filter(**filters)
-        .select_related("trait", "option")
-        .order_by("trait__sort_order", "pk")
-    )
+def _form_values(form: CharacterForm | None) -> list[CharacterFormValue]:
+    """The form's values in trait order, from the form's cached list (#5403)."""
+    if form is None:
+        return []
+    return sorted(form.cached_values, key=lambda v: (v.trait.sort_order, v.pk))
+
+
+def true_form(sheet: CharacterSheet) -> CharacterForm | None:
+    """The character's TRUE form, from the sheet's cached forms (#5403)."""
+    return next((form for form in sheet.cached_forms if form.form_type == FormType.TRUE), None)
 
 
 def _labels(values: list[CharacterFormValue]) -> dict[int, str]:
     """Each value's label by trait id, a blend reading as its components (#2632).
 
-    Queried by value pk and not prefetched onto the identity-mapped values. Only a value
-    holding its trait's composite option has components, so a body with no blend costs
-    nothing here.
+    Only a value holding its trait's composite option has components, each read once from
+    the value's cached list.
     """
-    blended = [v.pk for v in values if v.option_id == v.trait.composite_option_id]
-    components: dict[int, list[str]] = {}
-    if blended:
-        rows = (
-            FormValueComponent.objects.filter(value_id__in=blended)
-            .select_related("option")
-            .order_by("value_id", "sort_order")
+    labels = {}
+    for v in values:
+        parts = (
+            [row.option.display_name for row in v.cached_components]
+            if v.option_id == v.trait.composite_option_id
+            else []
         )
-        for row in rows:
-            components.setdefault(row.value_id, []).append(row.option.display_name)
-    return {
-        v.trait_id: "-".join(components[v.pk]) if v.pk in components else v.option.display_name
-        for v in values
-    }
+        labels[v.trait_id] = "-".join(parts) if parts else v.option.display_name
+    return labels
 
 
 def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
@@ -185,19 +183,18 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
     state = sheet.form_state_or_none
     active = state.active_form if state is not None else None
     if active is not None and active.form_type == FormType.TRUE:
-        true_values = _form_values(form=active)
+        true_values = _form_values(active)
         values = {v.trait_id: v for v in true_values}
     else:
-        true_values = _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
+        true_values = _form_values(true_form(sheet))
         values = {v.trait_id: v for v in true_values}
         if active is not None:
-            values.update({v.trait_id: v for v in _form_values(form=active)})
-    changes = list(
-        TemporaryFormChange.objects.active()
-        .filter(character_id=sheet.pk)
-        .select_related("trait", "option")
-        .order_by("created_at", "pk")
-    )
+            values.update({v.trait_id: v for v in _form_values(active)})
+    # A real-time change that has run out is skipped by its own clock, never cached.
+    now = timezone.now()
+    changes = [
+        change for change in sheet.cached_temporary_form_changes if not change.is_lapsed_at(now)
+    ]
 
     true_options = {v.trait_id: v.option_id for v in true_values}
 
@@ -229,9 +226,7 @@ def presented_form(character_sheet: CharacterSheet, *, pierced: bool) -> Charact
     state = character_sheet.form_state_or_none
     if state is not None and not pierced and state.active_fake_overlay is not None:
         return state.active_fake_overlay
-    return CharacterForm.objects.filter(
-        character_id=character_sheet.pk, form_type=FormType.TRUE
-    ).first()
+    return true_form(character_sheet)
 
 
 # --- The face ---
@@ -247,11 +242,9 @@ def _active_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
-_BOX_CLAIMS = ("shown_species", "shown_gender", "shown_pronouns", "shown_height_band")
-
-
-def _box(**filters: object) -> DetailsBox | None:
-    return DetailsBox.objects.filter(**filters).select_related(*_BOX_CLAIMS).first()
+def _box(persona: Persona) -> DetailsBox | None:
+    """The face's details box, from the persona's cached box (#5403)."""
+    return persona.details_box_or_none
 
 
 def worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterForm | None:
@@ -285,11 +278,9 @@ def _face(
     overlay = worn_overlay(sheet, persona)
     rows: list[PersonaTraitDescriptor] = []
     if persona is not None:
-        rows = list(
-            PersonaTraitDescriptor.objects.filter(persona=persona).select_related("trait", "option")
-        )
-    persona_box = None if primary else _box(persona=persona)
-    kit_values = _form_values(form=overlay) if overlay is not None else []
+        rows = list(persona.cached_trait_descriptors)
+    persona_box = None if primary or persona is None else _box(persona)
+    kit_values = _form_values(overlay)
     kit_labels = _labels(kit_values)
     kit = {
         v.trait_id: BodyValue(v.trait, v.option, kit_labels[v.trait_id], changed=True)
@@ -300,11 +291,9 @@ def _face(
     if persona_box is not None and read_hidden is not None:
         persona_hidden = {row.trait_id for row in read_hidden() if row.trait_id is not None}
     elif persona_box is not None:
-        persona_hidden = set(
-            HiddenFeature.objects.filter(box=persona_box, trait__isnull=False).values_list(
-                "trait_id", flat=True
-            )
-        )
+        persona_hidden = {
+            row.trait_id for row in persona_box.cached_hidden_features if row.trait_id is not None
+        }
 
     return _Face(
         primary=primary,
@@ -371,11 +360,14 @@ def _real_face(rows: Sequence[PersonaTraitDescriptor]) -> _Face:
 
 
 def _primary_rows(sheet: CharacterSheet) -> list[PersonaTraitDescriptor]:
-    return list(
-        PersonaTraitDescriptor.objects.filter(
-            persona__character_sheet_id=sheet.pk, persona__persona_type=PersonaType.PRIMARY
-        ).select_related("trait", "option")
-    )
+    """The primary face's words, from its cached rows (#5403)."""
+    from world.scenes.models import Persona  # noqa: PLC0415
+
+    try:
+        primary = sheet.primary_persona
+    except Persona.DoesNotExist:
+        return []
+    return list(primary.cached_trait_descriptors)
 
 
 def _covered_traits(sheet: CharacterSheet, traits: list[FormTrait]) -> set[int]:
@@ -492,26 +484,24 @@ def _species_parts(species: Species | None, traits: list[FormTrait]) -> dict[int
     if species is None or not traits:
         return {}
     wanted = {trait.pk: trait for trait in traits}
+    # The authored catalogs, kept whole in the identity map: a repeat read costs nothing.
+    chain = {s.pk for s in walk_species_chain(species)}
     allowed: dict[int, set[int]] = {}
-    for trait_id, option_id in SpeciesFormTrait.objects.filter(
-        species_id__in=[s.pk for s in walk_species_chain(species)],
-        trait_id__in=wanted,
-        is_available_in_cg=True,
-    ).values_list("trait_id", "allowed_options"):
-        allowed.setdefault(trait_id, set())
-        if option_id is not None:
-            allowed[trait_id].add(option_id)
+    for link in SpeciesFormTrait.objects.cached_all():
+        if link.species_id in chain and link.trait_id in wanted and link.is_available_in_cg:
+            allowed.setdefault(link.trait_id, set()).update(
+                option.pk for option in link.cached_allowed_options
+            )
     # No restriction means every option; only a feature's count is ever read.
-    open_ids = [
+    open_ids = {
         trait_id
         for trait_id, options in allowed.items()
         if not options and wanted[trait_id].trait_type == TraitType.FEATURE
-    ]
+    }
     if open_ids:
-        for trait_id, option_id in FormTraitOption.objects.filter(
-            trait_id__in=open_ids
-        ).values_list("trait_id", "pk"):
-            allowed[trait_id].add(option_id)
+        for option in FormTraitOption.objects.cached_all():
+            if option.trait_id in open_ids:
+                allowed[option.trait_id].add(option.pk)
     return {
         trait_id: len(options - {wanted[trait_id].unnatural_option_id})
         for trait_id, options in allowed.items()
@@ -621,7 +611,8 @@ def _box_traits(known: list[FormTrait]) -> list[FormTrait]:
     by_name = {trait.name: trait for trait in known}
     missing = [name for name, _label in BOX_TRAIT_LABELS if name not in by_name]
     if missing:
-        by_name.update({t.name: t for t in FormTrait.objects.filter(name__in=missing)})
+        # The authored traits, kept whole in the identity map: a repeat read costs nothing.
+        by_name.update({t.name: t for t in FormTrait.objects.cached_all() if t.name in missing})
     return [by_name[name] for name, _label in BOX_TRAIT_LABELS if name in by_name]
 
 
@@ -671,7 +662,8 @@ class FaceRead:
         markings, read once for all of them. Read only when one of them asks."""
         if self.persona is None:
             return []
-        return list(HiddenFeature.objects.filter(box__persona=self.persona))
+        box = _box(self.persona)
+        return list(box.cached_hidden_features) if box is not None else []
 
     @cached_property
     def _primary_rows(self) -> list[PersonaTraitDescriptor]:
@@ -781,11 +773,7 @@ class FaceRead:
     def conditions(self) -> list[ConditionInstance]:
         """The character's active conditions, read once for the marks, the corruption looks
         and the Status line."""
-        from world.conditions.services import (  # noqa: PLC0415
-            active_condition_instances_by_sheet,
-        )
-
-        return active_condition_instances_by_sheet([self.sheet.pk])
+        return self.sheet.character.conditions.current()
 
     @cached_property
     def scar_templates(self) -> dict[int, MagicalAlterationTemplate]:
@@ -793,17 +781,9 @@ class FaceRead:
 
         Read once for the marks and for keeping scars off the Status line.
         """
-        from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
+        from world.magic.services.alterations import mage_scars_by_condition  # noqa: PLC0415
 
-        condition_ids = {instance.condition_id for instance in self.conditions}
-        if not condition_ids:
-            return {}
-        return {
-            template.condition_template_id: template
-            for template in MagicalAlterationTemplate.objects.filter(
-                condition_template_id__in=condition_ids
-            )
-        }
+        return mage_scars_by_condition(instance.condition_id for instance in self.conditions)
 
     @cached_property
     def markings(self) -> FaceMarkings:
@@ -978,13 +958,8 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
     One box query for the whole set, so a page of masks costs no query per face.
     """
     overlays = {p.pk: worn_overlay(p.character_sheet, p) for p in personas}
-    mask_ids = [p.pk for p in personas if p.persona_type != PersonaType.PRIMARY]
-    boxes: list[DetailsBox] = []
-    if mask_ids:
-        boxes = list(
-            DetailsBox.objects.filter(persona_id__in=mask_ids).select_related(*_BOX_CLAIMS)
-        )
-    persona_boxes = {box.persona_id: box for box in boxes}
+    # Each mask's own cached box (#5403): a page of masks reads each box once, ever.
+    persona_boxes = {p.pk: _box(p) for p in personas if p.persona_type != PersonaType.PRIMARY}
 
     kinds = {}
     for persona in personas:

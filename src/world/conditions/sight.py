@@ -8,6 +8,7 @@ cast sights only.
 """
 
 from collections.abc import Iterable
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -22,8 +23,12 @@ if TYPE_CHECKING:
 
 
 def active_sight(sheet: "CharacterSheet") -> ActiveSight:
-    """The sights up on ``sheet`` now. A pure read: nothing is removed."""
-    return active_sights([sheet.pk]).get(sheet.pk, ActiveSight())
+    """The sights up on ``sheet`` now. A pure read: nothing is removed.
+
+    Read from the character's condition handler, so a repeat read costs nothing (#5403).
+    """
+    up = _sights_up(sheet.character.conditions.current(), timezone.now())
+    return up.get(sheet.pk, ActiveSight())
 
 
 def active_sights(sheet_ids: Iterable[int]) -> dict[int, ActiveSight]:
@@ -33,9 +38,13 @@ def active_sights(sheet_ids: Iterable[int]) -> dict[int, ActiveSight]:
     instances are left out. An expired sight stays in the table until the scheduler
     removes it, so the expiry is checked here.
     """
-    now = timezone.now()
+    return _sights_up(active_condition_instances_by_sheet(sheet_ids), timezone.now())
+
+
+def _sights_up(instances: Iterable["ConditionInstance"], now: datetime) -> dict[int, ActiveSight]:
+    """The sights among ``instances`` that are up at ``now``, by target id."""
     up: dict[int, list[ConditionInstance]] = {}
-    for instance in active_condition_instances_by_sheet(sheet_ids):
+    for instance in instances:
         if instance.resolved_at is not None:
             continue
         if instance.expires_at is not None and instance.expires_at <= now:
