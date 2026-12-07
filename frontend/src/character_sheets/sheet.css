@@ -731,6 +731,14 @@
   color: hsl(var(--muted-foreground));
   line-height: 1.4;
 }
+/* A card is narrow: a long label breaks inside it, or it lies over the next face's name. */
+.refsheet-face .refsheet-tags {
+  max-width: 100%;
+}
+.refsheet-face .refsheet-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* ---------- the private sheet (#4124) ---------- */
 
