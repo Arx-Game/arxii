@@ -15,6 +15,7 @@ from world.roster.serializers.tenures import RosterTenureSerializer
 from world.roster.services.activity import entry_is_story_npc, is_reserved_against
 from world.roster.services.gallery import portrait_url
 from world.roster.services.presence import room_name, session_count
+from world.scenes.persona_display import kit_hides_written_description
 
 
 class RosterEntrySerializer(serializers.ModelSerializer):
@@ -87,8 +88,15 @@ class RosterEntrySerializer(serializers.ModelSerializer):
         except AttributeError:
             return ""
 
-    def get_description(self, obj):
-        """Character's current description."""
+    def get_description(self, obj: RosterEntry) -> str:
+        """The current description; withheld from others under a kit disguise (#5403)."""
+        from world.character_sheets.serializers import _viewer_is_privileged  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if kit_hides_written_description(obj.character_sheet) and not _viewer_is_privileged(
+            obj.character_sheet, request.user if request else None
+        ):
+            return ""
         try:
             item_data = obj.character_sheet.character.item_data
             return item_data.get_display_description() or ""

@@ -157,7 +157,7 @@ from world.roster.models import Family, RosterTenure
 from world.roster.services.gallery import gallery_for, look_url, portrait_url
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
-from world.scenes.persona_display import mask_description
+from world.scenes.persona_display import kit_hides_written_description, mask_description
 from world.secrets.entry_visibility import (
     entries_shown_to_others,
     rumor_levels,
@@ -775,7 +775,8 @@ def _build_appearance(
       disguise reads none (#5403).
     - **Free-text ``description`` shows only when ``reveal_identity``.** A mask must not
       leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
-      who has not seen through it reads the mask's own description instead (#4033).
+      who has not seen through it reads the mask's own description instead (#4033). A kit
+      disguise over the primary face withholds it from all but the owner and staff (#5403).
 
     Reads prefetched form state and personas. Descriptor rows are read fresh by the
     resolver: a list cached on the identity-mapped persona would miss a later row.
@@ -795,7 +796,11 @@ def _build_appearance(
         build=(
             _id_name_or_null(sheet.build, name_field="display_name") if true_character else None
         ),
-        description=(sheet.additional_desc if reveal_identity else mask_description(active)),
+        description=(
+            sheet.additional_desc
+            if reveal_identity and (privileged or not kit_hides_written_description(sheet))
+            else mask_description(active)
+        ),
         form_traits=[
             FormTraitEntry(trait=t.trait_display, value=t.display) for t in reading.traits
         ],

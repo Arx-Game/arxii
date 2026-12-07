@@ -126,7 +126,11 @@ artist changes persona with an *identical* body; a curse changes the body and
   silhouette, never a letter and never the real face. A worn alternate self hides the real
   face the same way, and its picture reaches only the face presented now, and only a mask it is tied to (a true
   face presented over a worn self tied to a mask shows the placeholder). A kit disguise over the
-  true face hides its picture the same way, in every list (#5403). The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
+  true face hides its picture the same way, in every list (#5403). It also withholds the
+  written description from everyone but the character and staff, in `look`, on the sheet and in
+  the roster entry payload (`kit_hides_written_description`); the text is kept and reads again
+  once the kit comes off. No discovery lifts this, since a kit with no mask under it hides no
+  name. The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
   room's persistent state was built with, so a mask switch reaches its persona id and portrait.
   The sheet payload's
   real-character fields (`profile_picture`, `looks`, `viewer_is_friend`, `current_residence`)

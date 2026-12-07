@@ -73,14 +73,41 @@ def mask_description(persona: Persona | None) -> str:
     """The prose a viewer who has not seen through ``persona`` reads in place of the real one.
 
     A mask's own description (#4033), written by its player. The PRIMARY face has none: its
-    prose is the character's real description, which a viewer reads only when the identity
-    is revealed to them. Empty for a mask whose player wrote nothing. This and
-    ``identity_revealed_to_viewer`` are the whole rule; ``look`` and the character sheet
-    read it and nothing else does.
+    prose is the character's real description, which a viewer reads only when
+    ``written_description_revealed_to_viewer`` says so. Empty for a mask whose player wrote
+    nothing.
     """
     if persona is None or persona.persona_type == PersonaType.PRIMARY:
         return ""
     return persona.description
+
+
+def kit_hides_written_description(sheet: CharacterSheet) -> bool:
+    """Whether a kit disguise over the character's own face withholds their description (#5403).
+
+    The portrait and home are withheld the same way. The caller exempts the character and
+    staff. No ``PersonaDiscovery`` lifts it: with no mask under the kit there is no identity
+    link to discover. The text is kept and reads again once the kit comes off.
+    """
+    state = sheet.form_state_or_none
+    if state is None or state.active_fake_overlay_id is None:
+        return False
+    # The persona is read only under a kit. A kit over a mask follows the mask's own rule.
+    return sheet.active_persona_id is None or sheet.active_persona_id == sheet.primary_persona.pk
+
+
+def written_description_revealed_to_viewer(
+    persona: Persona,
+    *,
+    viewer_sheet: CharacterSheet | None,
+    is_staff: bool = False,
+) -> bool:
+    """Whether this viewer reads the real written description of ``persona``'s character."""
+    if _is_own_face(persona, viewer_sheet) or is_staff:
+        return True
+    if kit_hides_written_description(persona.character_sheet):
+        return False
+    return identity_revealed_to_viewer(persona, viewer_sheet=viewer_sheet)
 
 
 def _with_indefinite_article(name: str) -> str:

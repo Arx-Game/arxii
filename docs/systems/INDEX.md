@@ -2016,8 +2016,9 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   web dispatch; depends on #1044. **Look now gated the same way as the sheet (#4030,
   supersedes the "not wired" note that used to sit against the render-composition row):**
   `identity_revealed_to_viewer` (`world.scenes.persona_display`) is the one reveal rule
-  the character sheet's `_build_appearance` and `LookAction`/`CharacterState.get_display_desc`
-  both call, so a masked persona's real description no longer leaks through `look` for a
+  the character sheet and `LookAction`/`CharacterState.get_display_desc` both follow (`look`
+  through `written_description_revealed_to_viewer`, which adds that a kit disguise over the
+  primary face withholds the description, #5403), so a masked persona's real description no longer leaks through `look` for a
   viewer who hasn't seen through the mask (self, staff, and a discoverer still see it, exactly
   as the sheet already did). **Sight (#4396, #5337):** sight through a kind of mask
   (`disguise_sight` lever target per `DisguiseKind`) never reveals here: it eases the

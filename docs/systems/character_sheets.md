@@ -597,6 +597,9 @@ Appearance traits are NOT here: the legacy `Characteristic`/`CharacteristicValue
 **What the web sheet shows of a face (#5403).** The identity and appearance sections come from
 the one appearance resolver (`forms.services.appearance`, see `forms.md`). The owner, staff,
 and a viewer who has seen through a mask with no kit disguise over it read the real character.
+A kit disguise over the primary face also empties `appearance.description` for everyone but the
+owner and staff (`kit_hides_written_description`, which the roster entry's `description` reads
+too).
 Everyone else reads what the persona claims: age, gender, species and pronouns are the claimed
 values and null when unfilled, no birthday or build is sent, and the form traits and height
 band are the presented ones. `appearance.unknown_lines` names the details lines that read

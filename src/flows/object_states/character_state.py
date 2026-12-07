@@ -90,11 +90,11 @@ class CharacterState(BaseState):
     ) -> str:
         """The description, or nothing when the looker hasn't seen through the face (#4030).
 
-        A mask must not leak prose that names height, scars or hair; the character sheet
-        has hidden it since #1325 and ``look`` now follows the same rule
-        (``identity_revealed_to_viewer``). ``looker`` is typed like the sibling
-        ``get_display_worn``/``get_display_markings`` display components — it arrives via
-        ``return_appearance``'s ``**kwargs`` and isn't always a ``BaseState``.
+        A mask or a kit disguise must not leak prose that names height, scars or hair;
+        ``look`` and the character sheet follow the same rule
+        (``written_description_revealed_to_viewer``, #1325, #5403). ``looker`` is typed like
+        the sibling ``get_display_worn``/``get_display_markings`` display components — it
+        arrives via ``return_appearance``'s ``**kwargs`` and isn't always a ``BaseState``.
 
         A viewer who hasn't seen through the face reads the mask's own description in its
         place (#4033), empty when its player wrote none; the worn items and markings are
@@ -102,7 +102,7 @@ class CharacterState(BaseState):
         """
         if mode == GLANCE_MODE:
             return ""
-        if not self._identity_revealed_to(looker):
+        if not self._written_description_revealed_to(looker):
             return self._mask_description()
         return super().get_display_desc(mode=mode, **kwargs)
 
@@ -119,9 +119,11 @@ class CharacterState(BaseState):
         except Persona.DoesNotExist:
             return ""
 
-    def _identity_revealed_to(self, looker: "BaseState | object | None") -> bool:
+    def _written_description_revealed_to(self, looker: "BaseState | object | None") -> bool:
         from world.scenes.models import Persona  # noqa: PLC0415
-        from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+        from world.scenes.persona_display import (  # noqa: PLC0415
+            written_description_revealed_to_viewer,
+        )
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         if looker is not None and hasattr(looker, "obj") and looker.obj == self.obj:
@@ -136,7 +138,7 @@ class CharacterState(BaseState):
             # ``_presented_persona_name`` above, which falls back the same way (#4030 review).
             return True
         is_looker = isinstance(looker, CharacterState)
-        return identity_revealed_to_viewer(
+        return written_description_revealed_to_viewer(
             persona,
             viewer_sheet=looker._viewer_sheet() if is_looker else None,  # noqa: SLF001
             is_staff=looker._viewer_is_staff() if is_looker else False,  # noqa: SLF001

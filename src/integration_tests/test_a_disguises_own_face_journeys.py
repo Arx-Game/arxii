@@ -45,7 +45,7 @@ from world.forms.factories import (
     CharacterFormStateFactory,
 )
 from world.forms.models import ConcealmentLevel, DisguiseKind, FormType
-from world.forms.services import apply_disguise
+from world.forms.services import apply_disguise, remove_disguise
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.items.factories import EquippedItemFactory
@@ -543,6 +543,37 @@ class TheMasksOwnDescription(DisguiseFaceCase):
         self.assertNotIn(MASK_DESCRIPTION, told)
         sheet = self.hobb_reads_sheet()
         self.assertEqual(sheet["appearance"]["description"], REAL_DESCRIPTION)
+
+    @tag("regression")
+    def test_a_kit_disguise_over_her_own_face_withholds_her_written_description(self) -> None:
+        """Regression for #5403. A stranger still read her description under the kit."""
+        self.telnet(self.ysmay, "persona Ysmay")
+        true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
+        CharacterFormStateFactory(character=self.sheet, active_form=true_form)
+        kit = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
+        roster_url = f"/api/roster/entries/{self.sheet.roster_entry.pk}/"
+        apply_disguise(
+            self.ysmay, kit, kind=DisguiseKind.MUNDANE, concealment_level=ConcealmentLevel.FULL
+        )
+
+        for command in ("look Ysmay", "glance Ysmay"):
+            self.assertNotIn("scar", strip_ansi(self.telnet(self.hobb, command)), command)
+        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], "")
+        self.assertEqual(self.hobb_api().get(roster_url).json()["description"], "")
+        self.assertEqual(self.api().get(roster_url).json()["description"], "")
+        # She and staff still read it.
+        self.assertIn(REAL_DESCRIPTION, strip_ansi(self.telnet(self.ysmay, "look me")))
+        for reader in (self.account_of(self.ysmay), AccountFactory(is_staff=True)):
+            mine = self.api(reader).get(f"/api/character-sheets/{self.sheet.pk}/").json()
+            self.assertEqual(mine["appearance"]["description"], REAL_DESCRIPTION)
+            listed = self.api(reader).get(roster_url).json()
+            self.assertEqual(listed["description"], REAL_DESCRIPTION)
+
+        remove_disguise(self.ysmay)
+
+        self.assertIn(REAL_DESCRIPTION, strip_ansi(self.telnet(self.hobb, "look Ysmay")))
+        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], REAL_DESCRIPTION)
+        self.assertEqual(self.hobb_api().get(roster_url).json()["description"], REAL_DESCRIPTION)
 
 
 class TheFaceWithNoPortrait(DisguiseFaceCase):
