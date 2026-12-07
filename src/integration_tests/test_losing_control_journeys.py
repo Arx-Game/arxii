@@ -216,6 +216,11 @@ def _identity_values(payload: object) -> list[int]:
 
 
 class _ControlLossCase(JourneyCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # a landed swing is read off the level tables (#5424)
+
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
@@ -241,11 +246,6 @@ class _ControlLossCase(JourneyCase):
 
 
 class WoundTriggers(_ControlLossCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.field = self.make_room("The Field")
@@ -271,8 +271,12 @@ class WoundTriggers(_ControlLossCase):
         with self.captureOnCommitCallbacks(execute=True):
             settle_wound_triggers(self.seat, apply_damage_to_participant(self.seat, damage))
 
-    def brute_swings(self, outcome) -> MagicMock:
+    def brute_swings(self, outcome, *, level: int = 1) -> MagicMock:
         """A brute's swing through a real round, every roll landing on *outcome*.
+
+        The swing is read at the middle of its level's damage range, and Garrick's toughness is
+        too low to mitigate any of it from level 5 up, so the brute's *level* sets the damage:
+        level 5 takes 64 (the 51 to 76 range) and level 6 takes 95 (the 76 to 114 range).
 
         The round rolls the hit's knockout check before any wound trigger. Returns a spy
         on every roll, wherever it was made from.
@@ -289,7 +293,12 @@ class WoundTriggers(_ControlLossCase):
             target_selection=TargetSelection.SPECIFIC_ROLE,
         )
         brute = CombatOpponentFactory(
-            encounter=encounter, threat_pool=pool, health=500, max_health=500, soak_value=0
+            encounter=encounter,
+            threat_pool=pool,
+            health=500,
+            max_health=500,
+            soak_value=0,
+            level=level,
         )
         action = CombatOpponentActionFactory(opponent=brute, threat_entry=swing, round_number=1)
         action.targets.add(self.seat)
@@ -421,16 +430,16 @@ class WoundTriggers(_ControlLossCase):
 
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Endurance check type gates on #2698
     def test_a_hit_that_knocks_him_out_rolls_no_wound_trigger(self) -> None:
-        """N1: 100 to 15 is a knockout-band hit; the forced knockout lands first, so the
+        """N1: 100 to 5 is a knockout-band hit; the forced knockout lands first, so the
         unconscious Garrick never rolls the trigger his 50 percent line would fire."""
         unconscious = knock_out_condition()
         self.knockout_pool(unconscious)
         witness = self.make_player("Witness", room=self.field)
         self.watch(self.garrick, witness)
 
-        spy = self.brute_swings(self.failure)
+        spy = self.brute_swings(self.failure, level=6)
 
-        self.assertEqual(self.vitals.__class__.objects.get(pk=self.vitals.pk).health, 15)
+        self.assertEqual(self.vitals.__class__.objects.get(pk=self.vitals.pk).health, 100 - 95)
         self.assertTrue(
             any(i.condition_id == unconscious.pk for i in get_active_conditions(self.garrick))
         )
@@ -443,7 +452,7 @@ class WoundTriggers(_ControlLossCase):
         """N1, the other half: a passed knockout check leaves him able to act, so he rolls."""
         self.knockout_pool(knock_out_condition())
 
-        spy = self.brute_swings(self.success)
+        spy = self.brute_swings(self.success, level=6)
 
         self.assertEqual(self.trigger_rolls(spy), 1)
 
@@ -535,7 +544,7 @@ class WoundTriggers(_ControlLossCase):
         witness = self.make_player("Witness", room=self.field)
         self.watch(witness)
 
-        self.brute_swings(self.failure)
+        self.brute_swings(self.failure, level=5)
 
         self.assertIsNotNone(_berserk_of(self.garrick))
         line = "a hooded man fights to keep control."
