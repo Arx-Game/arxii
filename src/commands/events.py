@@ -75,11 +75,11 @@ _KEY_AMOUNT = "amount"
 _KEY_ORG = "org"
 
 # Multi-word value keys — their value runs until the next ``key=`` token.
-# ``name`` / ``desc`` are free text; ``room`` (room names often have spaces) and
-# ``when`` (``YYYY-MM-DD HH:MM`` contains a space) extend to the next ``key=``
-# rather than taking a single token. Invite target keys (persona=/org=/society=)
-# stay single-token so the "exactly one target" check stays unambiguous.
-_MULTIWORD_KEYS = frozenset({_KEY_NAME, _KEY_DESC, _KEY_ROOM, _KEY_WHEN})
+# ``name`` / ``desc`` are free text; ``room`` (room names often have spaces),
+# ``when`` (``YYYY-MM-DD HH:MM`` contains a space) and the invite names
+# (persona=/org=/society=/by=, #5403) extend to the next ``key=`` rather than taking
+# a single token. A second target is still its own ``key=``, so the "exactly one
+# target" check holds.
 
 # Parse-error labels (shared so the wording stays identical across call sites).
 _LABEL_EVENT_ID = "event id"
@@ -91,6 +91,10 @@ _INVITE_TARGET_TOKENS: dict[str, str] = {
     "organization": "organization",
     "society": "society",
 }
+
+_MULTIWORD_KEYS = frozenset(
+    {_KEY_NAME, _KEY_DESC, _KEY_ROOM, _KEY_WHEN, _KEY_BY, *_INVITE_TARGET_TOKENS}
+)
 
 
 def _parse_kwargs(rest: str) -> dict[str, str]:
