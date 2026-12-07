@@ -6599,6 +6599,38 @@ def _fight_healing_wounds(ally: CharacterSheet, encounter: object) -> None:
         )
 
 
+def _fight_healing_scene(
+    encounter: object,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the scene is attached to
+    seats: tuple[tuple[AccountDB, bool, bool], ...],
+) -> Scene:
+    """The room's one running scene, and the scene the fight belongs to.
+
+    The web client finds a fight through the scene the room is running (``/api/combat/?scene=``),
+    so the fight's own scene (the thrown strike seed's factory scene) is renamed and used as the
+    scene, never a second scene beside it: a second active scene is the one the room resolves to,
+    and the fight is then not found, so the Combat mode never appears. A scene an earlier run made
+    under the name is kept and the fight is pointed at it; every other scene in the room is ended.
+    """
+    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    fight_scene = encounter.scene
+    if fight_scene is not None and not Scene.objects.filter(name=FIGHT_HEALING_SCENE).exists():
+        fight_scene.name = FIGHT_HEALING_SCENE
+        fight_scene.description = "Wounded fighters, and a few hands to tend them."
+        fight_scene.save(update_fields=["name", "description"])
+    scene = _attested_scene(room, seats, name=FIGHT_HEALING_SCENE)
+    if encounter.scene_id != scene.pk:
+        encounter.scene = scene
+        encounter.save(update_fields=["scene"])
+    for other in Scene.objects.active_for_room(room).exclude(pk=scene.pk):
+        other.is_active = False
+        other.save(update_fields=["is_active"])
+    invalidate_active_scene_cache(room)
+    return scene
+
+
 def seed_fight_healing_spec() -> FightHealingSeed:
     """Everything the #5436 evidence spec reads, in an ``rt_`` database only.
 
@@ -6680,14 +6712,14 @@ def seed_fight_healing_spec() -> FightHealingSeed:
             (scene_account, scene_entry),
         ):
             set_selected_entry(PlayerData.objects.get(account=account), entry)
-        scene = _attested_scene(
+        scene = _fight_healing_scene(
+            encounter,
             room,
             (
                 (scene_account, False, True),
                 (healer_account, False, False),
                 (ally_account, False, False),
             ),
-            name=FIGHT_HEALING_SCENE,
         )
         for sheet, text in (
             (ally, "Brannoch Vale presses a hand to his side and keeps his feet."),
