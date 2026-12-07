@@ -17,9 +17,14 @@ strike her for 10 slashing each. She has no dodge.
   while riding a cast of hers, and a thread's standing tier-0 resistance she is not
   pulling, each soften the blow by their full amount with no roll and no anima.
 
-Expected values come from the spec (decision 18) and the rows built here: a full hit is the
-strike's 10 at the defence roll's multiplier, so each case compares her health lost against
-the same blow with no form.
+Expected values come from the spec (decision 18), the rows built here and the seeded level
+tables (#5424). A resistance is toughness: its points become a share of a level at her own
+level, and the blow's mitigation is read from the gap between the blow's level and her
+toughness. The blade swings at level 1, whose damage range is 10 to 15, so a blow is 13 at
+the middle (12.5 rounded up). She has no toughness of her own, so the unformed gap is 1 and
+mitigation takes off 25 percent (13 less 25 percent is 10). A level is 8 points wide at her
+level, so the form's 4 points are half a level (gap 0.5, 32.5 percent off, 9 lost) and a
+form's 6 points are three quarters of a level (gap 0.25, 36.25 percent off, 8 lost).
 """
 
 from __future__ import annotations
@@ -61,6 +66,9 @@ from world.scenes.constants import RoundStatus
 
 FORM_COST = 3
 FORM_RESISTANCE = 4
+UNFORMED_BLOW = 10  # 13 at the middle of level 1's 10 to 15 range, less 25 percent
+SOFTENED_BLOW = 9  # the form's 4 points are half a level of toughness: 32.5 percent off 13
+BETTER_SOFTENED_BLOW = 8  # a roll one level better makes the form 6 points: 36.25 percent off 13
 
 
 class _SmokeInTheCellar(_TheCellar):
@@ -157,14 +165,16 @@ class TheRollSetsHowMuch(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
 
     def test_a_better_roll_softens_more_and_a_failure_none(self) -> None:
         unformed = self.lost_without_form()
         self.wear_the_form()
         self.ysolde_health_reset()
         self.form_level = 2
-        self.assertEqual(self.hit(0), unformed - 6)  # 4 x 150 / 100
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(self.hit(0), BETTER_SOFTENED_BLOW)  # the form's 4 x 150 / 100 = 6 points
         self.ysolde_health_reset()
         self.form_level = 0
         anima_before = self.anima(self.ysolde)
@@ -183,7 +193,8 @@ class TheRollSetsHowMuch(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
         self.assertEqual(self.anima(self.ysolde), 20)
 
     def test_a_passives_condition_stays_flat_and_free(self) -> None:
@@ -203,7 +214,8 @@ class TheRollSetsHowMuch(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
         self.assertEqual(self.anima(self.ysolde), 20)
 
     def test_a_prices_inflicted_condition_stays_flat_and_free(self) -> None:
@@ -221,7 +233,8 @@ class TheRollSetsHowMuch(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
         self.assertEqual(self.anima(self.ysolde), 20)
 
 
@@ -270,7 +283,8 @@ class BaselineDefensesAreFree(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
         self.assertEqual(self.anima(self.ysolde), 20)
 
     def test_a_threads_standing_resistance_softens_a_blow_for_free(self) -> None:
@@ -292,5 +306,6 @@ class BaselineDefensesAreFree(_SmokeInTheCellar):
 
         lost = self.hit(0)
 
-        self.assertEqual(lost, unformed - FORM_RESISTANCE)
+        self.assertEqual(unformed, UNFORMED_BLOW)
+        self.assertEqual(lost, SOFTENED_BLOW)
         self.assertEqual(self.anima(self.ysolde), 20)
