@@ -4,7 +4,9 @@ Evennia's search matches a typed name against a character's key and aliases, whi
 real name. A character in a mask must not be found that way: someone typing every real name in
 the roster would learn who is under the mask. So a searcher finds a character by the name of
 the persona worn now, and by the real name only where the searcher may know who is under the
-face (their own character, staff, a face they have seen through, or a face that hides nothing).
+face (their own character, staff or a GM acting as a GM, a face they have seen through, or a
+face that hides nothing). A GM acts as a GM through a GM or staff character; the same person
+playing an ordinary character searches like any other player.
 
 ``ObjectParent.get_search_result`` calls ``narrow_to_worn_names`` on every result of a search,
 which is the one seam every typed lookup (look, glance, and any command that resolves a typed
@@ -16,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from core_management.permissions import is_staff_observer
+from typeclasses.characters import Character
 from world.scenes.models import Persona
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.services import active_persona_for_sheet
@@ -37,6 +40,16 @@ def _worn_persona(character: ObjectDB) -> Persona | None:
         return active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return None
+
+
+def _finds_by_real_name(viewer: ObjectDB) -> bool:
+    """Whether the viewer finds any character by real name: staff, or a GM acting as a GM.
+
+    A GM is recognised by the character doing the search (``is_story_runner``, true only for
+    the GM and staff typeclasses), never by the account's GM trust. Only a character carries
+    that flag; a room or an item that searches has none.
+    """
+    return is_staff_observer(viewer) or (isinstance(viewer, Character) and viewer.is_story_runner)
 
 
 def _real_name_hidden(character: ObjectDB, viewer_sheet: CharacterSheet | None) -> bool:
@@ -80,7 +93,8 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     The same rule ``narrow_to_worn_names`` applies to a search, for a command that matches a
     typed name against its own rows (a combat ally, a round participant): the name of the face
     worn now always matches, and the real name matches only where the viewer may know it
-    (their own character, staff, a face seen through, or a face that hides nothing).
+    (their own character, staff or a GM acting as a GM, a face seen through, or a face that
+    hides nothing).
     """
     wanted = typed.strip().lower()
     if not wanted:
@@ -90,7 +104,7 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
         return True
     if (
         character != viewer
-        and not is_staff_observer(viewer)
+        and not _finds_by_real_name(viewer)
         and _real_name_hidden(character, viewer.character_sheet)
     ):
         return False
@@ -123,11 +137,11 @@ def narrow_to_worn_names(
 
     A character whose real name the searcher may not know is dropped from ``results``; every
     character (other than the searcher) whose worn persona carries the typed name is added.
-    Staff, and a searcher who is looking at their own character, are left as Evennia found
-    them. ``candidates`` is None for a global search.
+    Staff, a GM acting as a GM, and a searcher who is looking at their own character, are left
+    as Evennia found them. ``candidates`` is None for a global search.
     """
     found = list(results)
-    if not isinstance(searchdata, str) or not searchdata.strip() or is_staff_observer(searcher):
+    if not isinstance(searchdata, str) or not searchdata.strip() or _finds_by_real_name(searcher):
         return found
     viewer_sheet = searcher.character_sheet
     kept = [obj for obj in found if obj == searcher or not _real_name_hidden(obj, viewer_sheet)]
