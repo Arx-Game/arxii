@@ -68,6 +68,25 @@ def _rounds_shrunk(wound: Wound) -> int:
     return max(0, wound.created_encounter.round_number - wound.created_round - 1)
 
 
+def wound_label(wound: Wound) -> str:
+    """The name a heal's picker gives a wound: never its condition's name (#5436).
+
+    "Major wound" for a wound that reached the major-wound size, "Round N injuries" for a
+    round's minor wound.
+    """
+    if wound.kind == WoundKind.MAJOR:
+        return "Major wound"
+    return f"Round {wound.created_round} injuries"
+
+
+def wound_summary(wound: Wound) -> str:
+    """One line for a wound in a text listing: its name, size and what can still be healed."""
+    return (
+        f"{wound_label(wound)} (round {wound.created_round}, size {wound.damage_taken}, "
+        f"can still heal {healable_left(wound)})"
+    )
+
+
 def wound_share(wound: Wound) -> Decimal:
     """The fraction of the wound's size a heal can still reach, before any mend (never below 0)."""
     from world.combat.services.reactions import reaction_tuning  # noqa: PLC0415

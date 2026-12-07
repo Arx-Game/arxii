@@ -22,6 +22,14 @@ class TreatmentParentMismatch(TreatmentError):
     )
 
 
+class WoundNotThePatients(TreatmentError):
+    user_message = "That wound is not theirs."
+
+
+class WoundNotOpen(TreatmentError):
+    user_message = "That wound has nothing left to heal right now."
+
+
 class NoSupportingBondThread(TreatmentError):
     user_message = "You need a supporting bond with the target to attempt this treatment."
 

@@ -409,12 +409,13 @@ class SceneActionRequest(CommittingDeclaration, DefenderConsentFields, SharedMem
             if (
                 self.target_condition_instance_id is None
                 and self.target_pending_alteration_id is None
+                and self.target_wound_id is None
             ):
                 raise ValidationError(
                     {
                         "treatment": (
                             "A treatment request must target a condition "
-                            "instance or pending alteration."
+                            "instance, a wound or a pending alteration."
                         ),
                     }
                 )

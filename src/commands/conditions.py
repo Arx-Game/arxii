@@ -8,7 +8,7 @@ from actions.definitions.conditions import answer_condition_consent
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from world.conditions.consent import held_nudges
-from world.conditions.constants import TARGET_EFFECT_CONDITION
+from world.conditions.constants import TARGET_EFFECT_CONDITION, TARGET_EFFECT_WOUND
 from world.conditions.serializers import condition_display_name
 from world.conditions.services import get_treatment_candidates
 from world.scenes.action_services import create_action_request
@@ -30,6 +30,14 @@ _NUDGE_NAME_MSG = "More than one nudge is waiting. Name the one you mean."
 _NO_SUCH_NUDGE_MSG = "No nudge named '{}' is waiting for your answer."
 _NUDGE_ANSWERS = {"accept": True, "decline": False}
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
+
+
+def _candidate_subject(candidate: dict[str, Any]) -> str:
+    """What a treatment offer is aimed at, in words: the wound it mends, else the effect."""
+    from world.vitals.wounds import wound_summary  # noqa: PLC0415
+
+    wound = candidate["wound"]
+    return wound_summary(wound) if wound is not None else str(candidate["target_effect"])
 
 
 class CmdTreatCondition(ArxCommand):
@@ -89,7 +97,11 @@ class CmdTreatCondition(ArxCommand):
         treatment = candidate["treatment"]
         target_effect = candidate["target_effect"]
         bond_thread = candidate.get("bond_thread")
-        is_condition_target = candidate["target_effect_type"] == TARGET_EFFECT_CONDITION
+        wound = candidate["wound"]
+        is_condition_target = candidate["target_effect_type"] in (
+            TARGET_EFFECT_CONDITION,
+            TARGET_EFFECT_WOUND,
+        )
 
         request = create_action_request(
             scene=scene,
@@ -99,11 +111,13 @@ class CmdTreatCondition(ArxCommand):
             treatment=treatment,
             target_condition_instance=(target_effect if is_condition_target else None),
             target_pending_alteration=(target_effect if not is_condition_target else None),
+            target_wound=wound,
             thread_used=bond_thread,
         )
 
         self.msg(
-            f"You offer to treat {target_persona.name} for {target_effect} with {treatment.name}. "
+            f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
+            f"with {treatment.name}. "
             f"Awaiting their response (request #{request.pk})."
         )
 
@@ -111,9 +125,8 @@ class CmdTreatCondition(ArxCommand):
         lines = [f"Treatable conditions on {target_persona.name}:"]
         for i, candidate in enumerate(candidates, start=1):
             treatment = candidate["treatment"]
-            effect = candidate["target_effect"]
             bond_note = " (requires bond thread)" if treatment.requires_bond else ""
-            lines.append(f"{i}. {treatment.name} on {effect}{bond_note}")
+            lines.append(f"{i}. {treatment.name} on {_candidate_subject(candidate)}{bond_note}")
         self.msg("\n".join(lines))
 
 

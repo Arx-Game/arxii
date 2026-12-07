@@ -34,11 +34,11 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
-    from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, Resonance, Technique, Thread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
+    from world.vitals.models import Wound
 
 _PERCENT = 100
 
@@ -313,7 +313,7 @@ def _kindled_lines(
 def _edge_target(
     technique: Technique,
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
-    wound: ConditionInstance | None,
+    wound: Wound | None,
 ) -> tuple[Affinity | None, bool, int]:
     """What the cast's edge is measured against: the named wound for a heal, else the target."""
     if wound is not None and is_mend_technique(technique):
@@ -339,7 +339,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     *,
     cast_pull: CastPullDeclaration,
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
-    wound: ConditionInstance | None,
+    wound: Wound | None,
     encounter: CombatEncounter | None,
     pull_power: int,
 ) -> CastPowerPreview:

@@ -1098,11 +1098,16 @@ def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> boo
 
     from world.vitals.models import Wound  # noqa: PLC0415
 
-    return Wound.objects.filter(
-        character_sheet_id=ctx.target.character_id,
-        condition_instance__is_suppressed=False,
-        source_affinity_id=wanted.pk,
-    ).exists()
+    # A wound with no condition (a minor wound, or a major one whose check was passed) counts;
+    # a wound whose condition is suppressed does not.
+    return (
+        Wound.objects.filter(
+            character_sheet_id=ctx.target.character_id,
+            source_affinity_id=wanted.pk,
+        )
+        .exclude(condition_instance__is_suppressed=True)
+        .exists()
+    )
 
 
 @register(Situation.ENEMY_WINDUP_UNDERWAY)
