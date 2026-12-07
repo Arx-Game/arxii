@@ -64,6 +64,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round, select_npc_actions
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import SUMMONING_CONDITION_NAME
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.magic.effect_palette_content import SUMMON_TECHNIQUE_NAME, ensure_effect_palette_content
@@ -107,7 +108,8 @@ class SummonSpiritTelnetE2ETests(TestCase):
         # from a prior test leaking stale instances (see project memory).
         idmapper_models.flush_cache()
 
-        # -- Damage multiplier rows (needed for resolve_round to apply damage) --
+        # -- Damage level rows (needed for resolve_round to read a blow's damage, #5424) --
+        seed_damage_levels()
 
         # -- ActionTemplate: required so _combat_actions surfaces the technique --
         ensure_technique_cast_content()

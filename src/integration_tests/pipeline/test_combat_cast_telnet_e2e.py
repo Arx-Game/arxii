@@ -32,7 +32,7 @@ from commands.combat import CmdDeclareTechnique
 from commands.combat_maneuvers import CmdCombat
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import make_check_result, recordable_check_double
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
