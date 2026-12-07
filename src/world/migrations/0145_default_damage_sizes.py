@@ -34,9 +34,25 @@ def default_damage_sizes(apps, schema_editor):
     has_budget = (
         Q(base_damage__gt=0) | Q(damage_intensity_multiplier__gt=0) | Q(damage_per_extra_sl__gt=0)
     )
+    # The migration check report prints what a data migration prints (#5125).
+    print()
     for model_name in _PROFILE_MODELS:
         model = apps.get_model("arxii", model_name)
-        model.objects.filter(damage_size__isnull=True).filter(has_budget).update(damage_size=_LARGE)
+        sized = (
+            model.objects.filter(damage_size__isnull=True)
+            .filter(has_budget)
+            .update(damage_size=_LARGE)
+        )
+        unsized = model.objects.filter(damage_size__isnull=True)
+        left_with_budget = unsized.filter(has_budget).count()
+        total = model.objects.count()
+        no_size = unsized.count()
+        print(
+            f"    {model_name}: {total} rows, {sized} set to Large, "
+            f"{total - no_size - sized} already sized, "
+            f"{no_size - left_with_budget} with no size and no budget, "
+            f"{left_with_budget} with a budget and no size"
+        )
 
 
 class Migration(migrations.Migration):
