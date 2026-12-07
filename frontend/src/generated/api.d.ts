@@ -19395,9 +19395,8 @@ export interface paths {
     /**
      * @description Faces a missive can be addressed to whose name contains ``search``.
      *
-     *     Primary and established faces, and any other face while it is worn, never a system
-     *     one; by name, at most ten; id and name only, never who plays them.
-     *     A search shorter than two characters finds nobody.
+     *     Primary and established, non-system personas, by name, at most ten; id and name
+     *     only, never who plays them. A search shorter than two characters finds nobody.
      */
     get: operations['missives_addressees_list'];
     put?: never;
