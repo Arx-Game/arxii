@@ -2288,19 +2288,6 @@ class ConditionInstance(SharedMemoryModel):
     def _drop_target_rows(self) -> None:
         _drop_condition_rows(self.target_id)
 
-    @cached_property
-    def detected_by_ids(self) -> frozenset[int]:
-        """The sheets that have pierced this concealment, read once (#5403).
-
-        ``register_detection``, the one writer of ``detected_by``, drops it.
-        """
-        through = type(self).detected_by.through
-        return frozenset(
-            through.objects.filter(conditioninstance_id=self.pk).values_list(
-                "charactersheet_id", flat=True
-            )
-        )
-
     class Meta:
         constraints = [
             models.UniqueConstraint(

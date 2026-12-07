@@ -511,7 +511,22 @@ def passes_concealment_check(
     actor_sheet = actor.character_sheet
     if actor_sheet is None:
         return False
-    return all(actor_sheet.pk in row.detected_by_ids for row in concealing)
+    return len(_detected_by(actor_sheet, concealing)) == len(concealing)
+
+
+def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -> set[int]:
+    """The pks among ``rows`` that ``actor_sheet`` has pierced: one query, and only when a
+    concealing row is on the thing looked at.
+
+    Not cached: ``detected_by`` is a plain many-to-many, and a write to it (the admin, a
+    shell, a test) runs through no hook that could drop a cached copy (#5403).
+    """
+    through = ConditionInstance.detected_by.through
+    return set(
+        through.objects.filter(
+            conditioninstance_id__in=[row.pk for row in rows], charactersheet_id=actor_sheet.pk
+        ).values_list("conditioninstance_id", flat=True)
+    )
 
 
 def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noqa: OBJECTDB_PARAM
@@ -540,8 +555,6 @@ def register_detection(
     """Record that observer_sheet has pierced target's active concealment(s) (#1225)."""
     for instance in active_concealments(target):
         instance.detected_by.add(observer_sheet)
-        # The one writer of detected_by: drop the pierced set a look reads (#5403).
-        instance.__dict__.pop("detected_by_ids", None)
 
 
 def _register_unseen_observer_if_concealing(
@@ -633,13 +646,17 @@ def concealed_from(
         else:
             handlers[target_id] = handler
     fill_condition_rows(list(handlers.values()))
+    concealing_by_target = {
+        target_id: rows
+        for target_id, handler in handlers.items()
+        if (rows := _concealing_rows(handler))
+    }
+    every_row = [row for rows in concealing_by_target.values() for row in rows]
+    pierced = _detected_by(actor_sheet, every_row) if actor_sheet and every_row else set()
     unseen = {
         target_id
-        for target_id, handler in handlers.items()
-        if any(
-            actor_sheet is None or actor_sheet.pk not in row.detected_by_ids
-            for row in _concealing_rows(handler)
-        )
+        for target_id, rows in concealing_by_target.items()
+        if any(row.pk not in pierced for row in rows)
     }
     if unread:
         concealing = _concealing(ConditionInstance.objects.filter(target_id__in=unread))

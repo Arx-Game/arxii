@@ -958,8 +958,20 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
     One box query for the whole set, so a page of masks costs no query per face.
     """
     overlays = {p.pk: worn_overlay(p.character_sheet, p) for p in personas}
-    # Each mask's own cached box (#5403): a page of masks reads each box once, ever.
-    persona_boxes = {p.pk: _box(p) for p in personas if p.persona_type != PersonaType.PRIMARY}
+    masks = [p for p in personas if p.persona_type != PersonaType.PRIMARY]
+    # Each mask's own cached box (#5403): the masks whose box nobody has read yet are read in
+    # one query and keep it, so a page reads each box once, ever.
+    cold = [p for p in masks if "cached_details_box" not in p.__dict__]  # noqa: STRING_LITERAL - the cached list's name
+    if cold:
+        found = {
+            box.persona_id: box
+            for box in DetailsBox.objects.filter(persona__in=cold).select_related(
+                "shown_species", "shown_gender", "shown_pronouns", "shown_height_band"
+            )
+        }
+        for persona in cold:
+            persona.cached_details_box = [found[persona.pk]] if persona.pk in found else []
+    persona_boxes = {p.pk: _box(p) for p in masks}
 
     kinds = {}
     for persona in personas:
