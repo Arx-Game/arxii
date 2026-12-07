@@ -3532,7 +3532,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     `pending_picks_payload`): the feed fills in each viewer's own `can_undo`, `mine` and `can_answer`, and the
     live frame, which has no viewer, carries both lists empty, then an ids-only `interaction_changed` frame
     makes each client refetch. A chip's label is built per reader (`pose_marks._act_text`): the actor reads her own
-    `label`; every other reader gets `act_phrase` plus the target under the name THAT reader knows (a mask
+    `label`; every other reader gets `act_phrase` plus the face the act was aimed at
+    (`RecordedAct.target_persona`, #5403) under the name THAT reader knows for it (a mask
     the reader has not seen through stays a mask, and staff see through every mask); the live frame carries
     the phrase alone and the refetch fills the name in; a target with no sheet (a game-run opponent, whose
     name is no secret) keeps its name for everyone. Telnet: `acts` prints each act as `<act id>. <label>

@@ -2849,7 +2849,8 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
     a fatigue line names a character by the name its reader knows (`shown_names`), and a tag line names the
     moment type, the resonance and the tagger's role ("Staff", "The scene's GM", "Someone"). A pose's chip
     shows the target through each READER's eyes (`pose_marks._act_text`: the actor reads `label`, everyone
-    else `act_phrase` plus the name they know, the live frame the phrase alone); never put the actor's
+    else `act_phrase` plus the face the act was aimed at, `target_persona` (#5403), under the name they
+    know for it, the live frame the phrase alone); never put the actor's
     `label` on a payload another player reads.
   - **A witness is never shown what is in someone's aura.** The Endorse menu on a pose that named no
     resonance lists every resonance, the same for every pose, and the pick waits for the poser. Entrance

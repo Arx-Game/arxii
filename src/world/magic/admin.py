@@ -4608,6 +4608,7 @@ class RecordedActAdmin(PlayRowAdmin):
     raw_id_fields = [
         "character_sheet",
         "target_sheet",
+        "target_persona",
         "check_type",
         "marked_grant",
         "marked_interaction",

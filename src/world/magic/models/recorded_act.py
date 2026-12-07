@@ -101,6 +101,17 @@ class RecordedAct(RelatedCacheClearingMixin, SharedMemoryModel):
             "Who the act was aimed at, when a person. An Abyssal gain from it tires this character."
         ),
     )
+    target_persona = models.ForeignKey(
+        "arxii.Persona",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "The face the act was aimed at (#5403): a pose's reader is shown this face, "
+            "not whoever it turns out to be."
+        ),
+    )
     fatigue_category = models.CharField(
         max_length=10,
         choices=ActionCategory.choices,

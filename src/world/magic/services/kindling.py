@@ -1594,6 +1594,8 @@ def _record_act(
     from django.db import transaction  # noqa: PLC0415
     from django.utils import timezone  # noqa: PLC0415
 
+    from world.relationships.faces import presented_face  # noqa: PLC0415
+
     suggested = sorted(
         (entry for entry in entries if entry.fed_tier is not None),
         key=lambda entry: -entry.fed_tier.rank,
@@ -1609,6 +1611,7 @@ def _record_act(
             check_type=check_type,
             stat=_term_stat(check_type, act),
             target_sheet=act.target,
+            target_persona=None if act.target is None else presented_face(act.target),
             fatigue_category=act_fatigue_category(act),
         )
         RecordedActSuggestion.objects.bulk_create(

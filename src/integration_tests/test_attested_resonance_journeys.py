@@ -430,14 +430,16 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
     def test_the_chip_names_the_target_as_each_reader_knows_them_and_a_mask_stays_a_mask(
         self,
     ) -> None:
-        # Daven took the act while Hale wore his own face, so he knows the target as Hale.
-        act = self.take_act(self.daven, self.hale, "Intimidated")
-        self.assertEqual(act.label, "Intimidated Hale")
-        # By the time the pose is read Hale wears the Owl Mask, which Ilsa has not seen through.
+        # Daven takes the act while Hale wears the Owl Mask, which Daven has not seen through.
         self.assertIn("You don a mask: 'Owl Mask'", self.telnet(self.hale, "persona mask Owl Mask"))
+        act = self.take_act(self.daven, self.hale, "Intimidated")
+        self.assertEqual(act.label, "Intimidated a person wearing an Owl Mask")
+        # The mask is off by the time the pose is read: the act stays the mask's (#5403).
+        own = self.hale.sheet_data.primary_persona
+        self.web(self.hale, "set_active_persona", persona_id=own.pk)
         posed = self.web_pose(
             self.daven,
-            "leans over the masked man.",
+            "remembers the masked man.",
             reach_act_id=act.pk,
             reach_resonance_id=self.cruelty.pk,
         )
@@ -445,9 +447,9 @@ class MarkingByTheWebAndAJournalEntry(_Attested):
         daven_reads = self.pose_row(self.daven, posed["id"])["act_marks"][0]["act_label"]
         ilsa_reads = self.pose_row(self.ilsa, posed["id"])["act_marks"][0]["act_label"]
 
-        # The actor reads the name she knows; a reader who has not seen through the mask reads
-        # the mask as the game words a stranger's view of one, never "Hale".
-        self.assertEqual(daven_reads, "Intimidated Hale")
+        # A reader who has not seen through the mask reads the mask as the game words a
+        # stranger's view of one, never "Hale".
+        self.assertEqual(daven_reads, "Intimidated a person wearing an Owl Mask")
         self.assertEqual(ilsa_reads, "Intimidated a person wearing an Owl Mask")
         self.assertNotIn("Hale", json.dumps(self.pose_row(self.ilsa, posed["id"]), default=str))
         # A reader who has seen through it, and staff, read the real name beside the mask.

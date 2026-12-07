@@ -50,12 +50,15 @@ def _act_text(act: RecordedAct, viewer: PoseViewer | None) -> str:
     """The act as ``viewer`` reads it on a pose: the phrase and the target as the viewer knows them.
 
     The label names the target as the ACTOR knows them, so only the actor's own account reads
-    it. Everyone else reads the act's phrase and the target's name through their own eyes, so a
-    mask they have not seen through stays a mask (staff see through every mask). The live frame
+    it. Everyone else reads the act's phrase and the face the act was aimed at
+    (``target_persona``, #5403) through their own eyes, so a mask they have not seen through
+    stays a mask (staff see through every mask). A row with no stored face reads the face the
+    target presents now. The live frame
     has no viewer and carries the phrase alone; the refetch fills the name in. An act aimed at
     no one, or at a target with no sheet, has no phrase and shows its label.
     """
     from world.magic.services.kindling import shown_names  # noqa: PLC0415
+    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
 
     if not act.act_phrase:
         return act.label
@@ -66,7 +69,13 @@ def _act_text(act: RecordedAct, viewer: PoseViewer | None) -> str:
     target_id = act.target_sheet_id
     if target_id is None:
         return act.act_phrase
-    name = shown_names(viewer.sheet, [target_id], is_staff=viewer.is_staff).get(target_id)
+    face = act.target_persona
+    if face is not None:
+        name, _ = resolve_display_for_viewer(
+            face, viewer_sheet=viewer.sheet, is_staff=viewer.is_staff
+        )
+    else:
+        name = shown_names(viewer.sheet, [target_id], is_staff=viewer.is_staff).get(target_id)
     return f"{act.act_phrase} {name}" if name else act.act_phrase
 
 

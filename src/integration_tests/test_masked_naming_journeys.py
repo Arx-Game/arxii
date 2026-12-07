@@ -43,12 +43,16 @@ from world.magic.factories import (
     CharacterAuraFactory,
     CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
+    KindledDeedAwardFactory,
     ResonanceFactory,
+    ResonanceGrantFactory,
     SceneEntryEndorsementFactory,
     ThreadWeavingUnlockFactory,
     wire_soul_tether_content,
 )
+from world.magic.models import RecordedAct
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
+from world.magic.services.kindling import award_scene_act
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.models import Missive
 from world.messengers.services import NO_SUCH_PERSONA
@@ -60,6 +64,7 @@ from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatur
 from world.room_features.models import VaultDetails
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.models import Interaction
 from world.scenes.services import (
     active_persona_for_sheet,
     create_mask,
@@ -538,6 +543,26 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         wren = self.api(self.account_of(self.wren))
         rows = wren.get("/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.wren.pk)).json()
         self.assertEqual([row["source_character_name"] for row in rows], ["Stag"])
+
+    def test_a_marked_deed_against_the_mask_stays_the_masks(self) -> None:
+        scene = SceneFactory(room=self.room)
+        self.telnet(self.ash, "pose takes a swing.")
+        KindledDeedAwardFactory(outcome_tier=self.success)
+        award_scene_act(
+            self.ash.sheet_data, self.rook_sheet, None, self.success, action_name="Struck"
+        )
+        act = RecordedAct.objects.get()
+        act.marked_grant = ResonanceGrantFactory(character_sheet=self.ash.sheet_data)
+        act.marked_interaction = Interaction.objects.get(scene=scene)
+        act.save()
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+
+        wren = self.api(self.account_of(self.wren))
+        [pose] = wren.get(f"/api/interactions/?scene={scene.pk}").json()["results"]
+        [mark] = pose["act_marks"]
+        self.assertTrue(mark["act_label"].startswith("Struck "), mark)
+        self.assertNotIn("Rook", mark["act_label"])
 
     def test_a_duel_challenge_keeps_the_face_it_was_sent_to(self) -> None:
         self.told("duel challenge Stag")
