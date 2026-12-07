@@ -273,6 +273,8 @@ class CastTechniqueActionTests(TestCase):
                 "has_death_risk": False,
                 "anima_shortfall": 0,
                 "shortfall_line": "",
+                "loss_risk": None,
+                "loss_risk_line": "",
             },
         )
 
