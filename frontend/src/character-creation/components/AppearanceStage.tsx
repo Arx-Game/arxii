@@ -782,9 +782,15 @@ export function AppearanceStage({
           {copy?.appearance_description_heading ?? 'Physical description'}
         </HelpWord>
       </h2>
-      <Field id="description" label="Physical description">
-        <textarea id="description" rows={6} {...register('description')} />
-      </Field>
+      {/* The heading names the box; a visible label under it said the same words again. */}
+      <div className="field">
+        <textarea
+          id="description"
+          rows={6}
+          aria-label="Physical description"
+          {...register('description')}
+        />
+      </div>
     </ChapterLeaf>
   );
 }
