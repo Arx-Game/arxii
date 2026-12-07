@@ -651,13 +651,10 @@ def _endorser_was_present(
         if endorser_account is None:
             return False
         return SceneParticipation.objects.filter(scene=scene, account=endorser_account).exists()
-    # Organic grid RP — check receivers. Need endorser's primary Persona.
-    try:
-        receiver_persona = endorser_sheet.primary_persona
-    except Persona.DoesNotExist:
-        return False
+    # Organic grid RP: the receiver row names the face worn at the time (#5403), so any
+    # face of the endorser's counts.
     return InteractionReceiver.objects.filter(
-        interaction=interaction, persona=receiver_persona
+        interaction=interaction, persona__character_sheet=endorser_sheet
     ).exists()
 
 

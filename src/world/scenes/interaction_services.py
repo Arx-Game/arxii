@@ -1585,9 +1585,11 @@ def can_view_interaction(
     5. Public -> everyone
     """
     is_writer = interaction.persona_id == persona.pk
+    # A receiver row names the face worn when it was heard (#5403), so any face of the
+    # same character counts.
     is_receiver = InteractionReceiver.objects.filter(
         interaction=interaction,
-        persona=persona,
+        persona__character_sheet_id=persona.character_sheet_id,
     ).exists()
     heard_it = is_receiver or is_writer
 
@@ -1737,7 +1739,7 @@ def mark_very_private(
     """
     is_receiver = InteractionReceiver.objects.filter(
         interaction=interaction,
-        persona=persona,
+        persona__character_sheet_id=persona.character_sheet_id,
     ).exists()
     is_writer = interaction.persona_id == persona.pk
 
