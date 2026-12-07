@@ -17,8 +17,9 @@ Three things a player sees in one fight in the yard, each through the real comba
   save costs more than the first, and her own declared action is untouched and rolled.
 - **The wound clock.** A brute's 60-point blow wounds Cassian in round 1. Ilse mends it
   through ``cast_technique`` in the same round (closes 45, the 0.75 ceiling x 60) or in
-  round 4 (closes 27: 0.75 - 3 x 0.10, x 60) with ``wound_cap_shrink_per_round`` set to
-  10 on the real ``MovementConfig`` row. A wound from a fight that has ended, mended in a
+  round 4 (closes 33: 0.75 - 2 x 0.10, x 60; round 2 is the wound's grace round, so it
+  shrinks in rounds 3 and 4) with ``wound_cap_shrink_per_round`` set to 10 on the real
+  ``MovementConfig`` row (#5436). A wound from a fight that has ended, mended in a
   new fight's round 4, closes 45: the clock belongs to the wound's own fight.
 
 Scripted, the way the existing combat journeys script them (``test_holding_the_line``,
@@ -539,10 +540,10 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
         self.assertEqual(details.damage_taken, self.wound)
         return details
 
-    def _mend_cap(self, rounds_since_wound: int) -> int:
+    def _mend_cap(self, rounds_shrunk: int) -> int:
         """What the mend may close: the authored cap fraction, less the shrink for each round
-        since the wound, of the wound's size, whole points."""
-        shrink = Decimal(SHRINK_PER_ROUND) / 100 * rounds_since_wound
+        the share has shrunk, of the wound's size, whole points."""
+        shrink = Decimal(SHRINK_PER_ROUND) / 100 * rounds_shrunk
         return int((MEND_CAP_FRACTION - shrink) * self.wound)
 
     def _mend(self) -> int:
@@ -578,7 +579,8 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
         self._wounded_in_round_one()
         self._advance_to_round_four(self.encounter)
 
-        fourth_round = self._mend_cap(3)
+        # Round 2 is the wound's grace round, so by round 4 its share has shrunk twice (#5436).
+        fourth_round = self._mend_cap(2)
         self.assertLess(fourth_round, self._mend_cap(0))
         self.assertEqual(self._mend(), fourth_round)
         self.assertEqual(self.health(self.cassian), PC_HEALTH - self.wound + fourth_round)
