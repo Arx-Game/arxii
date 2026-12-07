@@ -19,10 +19,23 @@ from django.test import tag
 from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
+from world.character_creation.factories import OriginTemplateSlotFactory
+from world.character_creation.models import CharacterOriginSlot
+from world.character_sheets.factories import ProfileFactory
+from world.character_sheets.models import PlateInk
 from world.character_sheets.types import SheetVisibility
+from world.classes.factories import PathFactory
+from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
 from world.forms.models import FormType
 from world.magic.factories import CharacterAuraFactory
+from world.progression.factories import CharacterPathHistoryFactory
+from world.relationships.constants import LabelAwareness
+from world.relationships.factories import CharacterRelationshipFactory, RelationshipLabelFactory
+from world.scenes.models import Persona
+from world.scenes.services import record_persona_discovery
+from world.worship.factories import WorshippedBeingFactory
+from world.worship.models import WorshipDeclaration
 
 
 @tag("regression")
@@ -46,6 +59,59 @@ class AMaskedSheetUsesMaskedPermissions(JourneyCase):
 
     def bob_reads_magic(self) -> Any:
         return self.read_sheet(self.account_of(self.bob))["magic"]
+
+    def record_her_life(self) -> None:
+        """Facts on her own record that none of the sheet's tiers cover."""
+        CharacterDistinctionFactory(
+            character=self.sheet, distinction=DistinctionFactory(name="<real distinction>")
+        )
+        CharacterPathHistoryFactory(character=self.sheet, path=PathFactory(name="<real path>"))
+        WorshipDeclaration.objects.create(
+            character_sheet=self.sheet,
+            public_being=WorshippedBeingFactory(name="<real god>"),
+        )
+        CharacterOriginSlot.objects.create(
+            sheet=self.sheet, slot=OriginTemplateSlotFactory(), value="<real childhood>"
+        )
+        tie = CharacterRelationshipFactory(source=self.sheet, summary="<real tie>")
+        RelationshipLabelFactory(relationship=tie, awareness=LabelAwareness.PUBLIC)
+        self.sheet.plate_ink = PlateInk.NIGHT
+        self.sheet.save(update_fields=["plate_ink"])
+
+    def assert_her_record_is_read(self, shown: dict[str, Any]) -> None:
+        for fact in ("<real distinction>", "<real path>", "<real god>", "<real tie>"):
+            self.assertIn(fact, str(shown))
+        self.assertEqual(shown["plate_ink"], PlateInk.NIGHT)
+
+    def test_a_mask_with_a_cover_story_sends_nothing_off_her_own_record(self) -> None:
+        self.record_her_life()
+        self.assert_her_record_is_read(self.read_sheet(self.account_of(self.bob)))
+        self.telnet(self.alice, "persona mask Owl Mask")
+        mask = Persona.objects.get(character_sheet=self.sheet, name="Owl Mask")
+        mask.profile = ProfileFactory(background="<cover story>")
+        mask.save(update_fields=["profile"])
+
+        shown = self.read_sheet(self.account_of(self.bob))
+
+        self.assertEqual(shown["story"]["background"], "<cover story>")
+        self.assertEqual(shown["story"]["origin_slots"], [])
+        self.assertEqual(
+            (shown["distinctions"], shown["path"], shown["ties"], shown["plate_ink"]),
+            ([], None, [], PlateInk.EMBER),
+        )
+        self.assertIsNone(shown["identity"]["worship"])
+        self.assertNotIn("<real", str(shown))
+        self.assert_her_record_is_read(self.read_sheet(self.account_of(self.alice)))
+
+    def test_knowing_who_wears_the_mask_does_not_open_her_distinctions(self) -> None:
+        self.record_her_life()
+        self.telnet(self.alice, "persona mask Owl Mask")
+        mask = Persona.objects.get(character_sheet=self.sheet, name="Owl Mask")
+        record_persona_discovery(mask, self.sheet.primary_persona, self.bob.sheet_data)
+
+        shown = self.read_sheet(self.account_of(self.bob))
+
+        self.assertEqual((shown["distinctions"], shown["path"]), ([], None))
 
     def test_a_worn_mask_hides_the_aura_the_player_showed_everyone(self) -> None:
         self.assertIsNotNone(self.bob_reads_magic()["aura"])

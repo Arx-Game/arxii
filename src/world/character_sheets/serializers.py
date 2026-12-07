@@ -22,11 +22,13 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.request import Request
 
+from world.character_creation.constants import OriginStoryState
 from world.character_sheets.models import (
     CharacterSheet,
     Gender,
     Heritage,
     MoodOption,
+    PlateInk,
     Profile,
     ProfileTextVersion,
     Pronouns,
@@ -2659,9 +2661,8 @@ class CharacterSheetSerializer(serializers.Serializer):
         # #1109 "private by default" behaviour until a player opens a section up.
         # #5403: while the character is masked the sheet uses masked permissions, so a tier
         # she opened to friends or everyone does not reach another viewer.
-        access = _viewer_access_level(
-            sheet, user, privileged, masked=_presents_a_mask(sheet, active)
-        )
+        masked = _presents_a_mask(sheet, active)
+        access = _viewer_access_level(sheet, user, privileged, masked=masked)
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
@@ -2698,7 +2699,7 @@ class CharacterSheetSerializer(serializers.Serializer):
         if not true_character:
             identity = _with_face_claims(identity, reading.claims)
 
-        return {
+        payload = {
             "id": sheet.pk,
             "can_edit": can_edit_character_sheet(user, roster_entry) if user else False,
             "identity": identity,
@@ -2768,6 +2769,28 @@ class CharacterSheetSerializer(serializers.Serializer):
             "ties": _build_ties(tie_sides, viewer_sheet, privileged=privileged),
             **_owner_only_sections(sheet, tie_sides, privileged=privileged),
         }
+        if masked and not privileged:
+            _withhold_her_own_record(payload)
+        return payload
+
+
+def _withhold_her_own_record(payload: dict[str, Any]) -> None:
+    """Blank what the sheet reads off a masked character's own record (#5403).
+
+    None of these has a visibility tier of its own, so masked permissions do not reach
+    them, and each would say who wears the face. A viewer who has seen through the mask
+    reads none of them either, as with the tiered sections.
+    """
+    payload["identity"].update(path=None, worship=None, vacancy=None)
+    payload["story"].update(origin_story_state=OriginStoryState.NOT_STARTED, origin_slots=[])
+    payload.update(
+        distinctions=[],
+        path=None,
+        known_for=[],
+        actor_sheet=ActorSheetSection(enemy_public_line="", enemy=None, introductions=[]),
+        ties=[],
+        plate_ink=PlateInk.EMBER,
+    )
 
 
 def _viewer_sheet_if_needed(
