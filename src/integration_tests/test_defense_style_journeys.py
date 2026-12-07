@@ -8,14 +8,13 @@ fighter's toughness (#5424). Worn armor and the mitigation leak no longer take p
 blow (armor is part of the toughness), so only the barrier style, a ward that rolls before it
 absorbs, is still decided here.
 
-- Barrier style, behind a 10-point force field: the ward rolls the attack's own defence check.
-  A partial success (level 1) takes half the blow and the rest lands. A clean one (level 2)
-  takes all of it. A failure takes none, and the ward keeps its whole buffer.
-- No style: the field absorbs without a roll, and only the defence roll is rolled (the
-  behavior before #4759). A vow carries no defense of its own (#4975).
+- Barrier style, behind a 100-point ward: the defence roll sets how much of the blow the ward
+  lets leak past it (30 percent at Partial Success, 15 at Success, 60 on a failure), and a
+  critical roll deflects the blow free. What leaks lands, less what toughness mitigates.
+- No style: the field absorbs without a roll, and only the defence roll and the toughness roll
+  after it are rolled (the behavior before #4759). A vow carries no defense of its own (#4975).
 
-The ward's share comes from the defence ladder in ``world.combat.constants`` (2 = no damage,
-1 = half). Every expected health is the blow's worth less what the ward took.
+The leak shares come from ``BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL`` in ``world.combat.constants``.
 """
 
 from __future__ import annotations
@@ -184,66 +183,91 @@ class _TheYard(JourneyCase):
 
 
 class TheBarrierRolls(_TheYard):
+    """A level 5 blade strikes Sel behind a 100-point ward. At that level the blow reads the
+    middle of the level 5 damage range, 64 (the range's ends 51 and 76 rounded, then halved),
+    and Sel's toughness of level 0 is four levels short of it, so toughness mitigates nothing:
+    the ward's share and what leaks past it are the whole of what is decided here. What leaks is
+    the share of what the ward would absorb that the defence roll sets
+    (``BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL``: 30 at Partial Success, 15 at Success, and 60 on
+    a failure), rounded down; a critical roll deflects the blow free."""
+
+    BLOW = 64
+
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         seed_damage_levels()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.sel = self.fighter("Sel", style=self.barrier)
+        self.ward_instance = self.ward(self.sel, buffer=WARD)
+        self.blade(level=5)
 
     def absorbed(self, ward: ConditionInstance, buffer: int) -> int:
         """How much of its ``buffer`` the ward took; a spent ward is gone."""
         left = ConditionInstance.objects.filter(pk=ward.pk).first()
         return buffer - (left.absorb_remaining if left is not None else 0)
 
-    def test_a_partial_roll_takes_half_the_blow(self) -> None:
-        sel = self.fighter("Sel", style=self.barrier)
-        ward = self.ward(sel, buffer=WARD)
-        self.blade()
-        blow = self.blow_to(sel)
-        roll = RollsInTurn({"Sel": [0, 1]})
-
+    def blow_with_defence_roll(self, defence_level: int) -> RollsInTurn:
+        """The blade strikes Sel; her defence roll lands at ``defence_level``, and her
+        toughness roll after it (when the blow reaches her) at Partial Success."""
+        roll = RollsInTurn({"Sel": [defence_level, 0]})
         self.resolve(roll)
+        return roll
 
-        self.assertEqual(roll.calls["Sel"], 2)  # the defence roll, then the ward's
-        took = self.absorbed(ward, WARD)
-        # Half the blow goes into the ward (the ladder's reduced rung, an odd point rounds
-        # either way) and the rest lands.
-        self.assertAlmostEqual(took, blow / 2, delta=1)
-        self.assertEqual(self.health(sel), HEALTH - (blow - took))
+    def test_a_partial_success_roll_leaks_thirty_percent_past_the_ward(self) -> None:
+        roll = self.blow_with_defence_roll(0)
 
-    def test_a_clean_roll_takes_all_of_it(self) -> None:
-        sel = self.fighter("Sel", style=self.barrier)
-        ward = self.ward(sel, buffer=WARD)
-        self.blade()
-        blow = self.blow_to(sel)
+        # The ward would take 64; 30 percent of that, 19, leaks and 45 is worn from the ward.
+        self.assertEqual(roll.calls["Sel"], 2)  # the defence roll, then her toughness roll
+        self.assertEqual(self.absorbed(self.ward_instance, WARD), 45)
+        self.assertEqual(self.health(self.sel), HEALTH - 19)
 
-        self.resolve(RollsInTurn({"Sel": [0, 2]}))
+    def test_a_success_roll_leaks_fifteen_percent_past_the_ward(self) -> None:
+        self.blow_with_defence_roll(1)
 
-        self.assertEqual(self.health(sel), HEALTH)
-        self.assertEqual(self.absorbed(ward, WARD), blow)
+        # 15 percent of 64, 9, leaks and 55 is worn from the ward.
+        self.assertEqual(self.absorbed(self.ward_instance, WARD), 55)
+        self.assertEqual(self.health(self.sel), HEALTH - 9)
 
-    def test_a_failed_roll_takes_none(self) -> None:
-        sel = self.fighter("Sel", style=self.barrier)
-        ward = self.ward(sel, buffer=WARD)
-        self.blade()
-        blow = self.blow_to(sel)
+    def test_a_critical_roll_deflects_the_blow_free(self) -> None:
+        roll = self.blow_with_defence_roll(2)
 
-        self.resolve(RollsInTurn({"Sel": [0, 0]}))
+        self.assertEqual(roll.calls["Sel"], 1)  # the defence roll only: no blow reached her
+        self.assertEqual(self.health(self.sel), HEALTH)
+        self.assertEqual(self.absorbed(self.ward_instance, WARD), 0)
 
-        self.assertEqual(self.health(sel), HEALTH - blow)
-        self.assertEqual(self.absorbed(ward, WARD), 0)
+    def test_a_failed_roll_leaks_sixty_percent_past_the_ward(self) -> None:
+        self.blow_with_defence_roll(-1)
+
+        # 60 percent of 64, 38, leaks and 26 is worn from the ward.
+        self.assertEqual(self.absorbed(self.ward_instance, WARD), 26)
+        self.assertEqual(self.health(self.sel), HEALTH - 38)
+
+
+class TheWardWithNoStyle(_TheYard):
+    """Bram has no combat style, so his ward absorbs without a roll."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_with_no_style_the_ward_absorbs_without_a_roll(self) -> None:
         bram = self.fighter("Bram")
         small_ward = 6
         ward = self.ward(bram, buffer=small_ward)
         self.blade()
-        blow = self.blow_to(bram)
-        self.assertGreater(blow, small_ward)
+        # A level 1 blade reads the middle of the level 1 range (10 to 15), 13; Bram's toughness
+        # of level 0 is a gap of 1, which takes 25 percent off: 9.75, rounded to 10.
+        blow = 10
         roll = RollsInTurn({"Bram": [0]})
 
         self.resolve(roll)
 
-        self.assertEqual(roll.calls["Bram"], 1)  # the defence roll only
+        # The defence roll and the toughness roll after it: the ward rolls nothing.
+        self.assertEqual(roll.calls["Bram"], 2)
         # The ward is spent on the blow and the rest of it lands.
         self.assertEqual(self.health(bram), HEALTH - (blow - small_ward))
         self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
