@@ -240,13 +240,7 @@ export function CharacterCreationPage() {
       case Stage.GIFT:
         return <GiftStage draft={draft} onRegisterBeforeLeave={registerBeforeLeave} />;
       case Stage.APPEARANCE:
-        return (
-          <AppearanceStage
-            draft={draft}
-            isStaff={isStaff}
-            onRegisterBeforeLeave={registerBeforeLeave}
-          />
-        );
+        return <AppearanceStage draft={draft} onRegisterBeforeLeave={registerBeforeLeave} />;
       case Stage.IDENTITY:
         return <IdentityStage draft={draft} onRegisterBeforeLeave={registerBeforeLeave} />;
       case Stage.FINAL_TOUCHES:

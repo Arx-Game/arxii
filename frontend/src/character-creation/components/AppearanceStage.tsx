@@ -31,7 +31,6 @@ import {
   useCGExplanations,
   useDraftOffers,
   useFormOptions,
-  useHeightBands,
   useUpdateDraft,
 } from '../queries';
 import { formatHeight } from '../utils';
@@ -57,7 +56,6 @@ import { cgRecord } from '../cgRecord';
 
 interface AppearanceStageProps {
   draft: CharacterDraft;
-  isStaff?: boolean;
   onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
@@ -129,21 +127,7 @@ function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[
   });
 }
 
-/** Staff see every band; a player sees the bands the draft is offered, which a taller
- *  height band card widens (#5315). */
-function bandsShown(
-  isStaff: boolean,
-  allBands: HeightBand[] | undefined,
-  draft: CharacterDraft
-): HeightBand[] {
-  return (isStaff ? allBands : draft.height_bands) ?? [];
-}
-
-export function AppearanceStage({
-  draft,
-  isStaff = false,
-  onRegisterBeforeLeave,
-}: AppearanceStageProps) {
+export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   // The chapter's own offers, read once here to know its sections (#3709); each
@@ -158,8 +142,9 @@ export function AppearanceStage({
     }
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
-  const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
-  const bandOptions = bandsShown(isStaff, heightBands, draft);
+  // The bands the draft is offered, which a taller height band card widens (#5315).
+  // Staff get the same list: the draft refuses any other band, staff included.
+  const bandOptions = draft.height_bands ?? [];
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
     draft.selected_species?.id,
@@ -420,10 +405,6 @@ export function AppearanceStage({
   };
   const strikingNames = strikingRowNames(draft, strikingChoices);
 
-  // Staff see the bands and builds players are not normally offered, marked.
-  const staffOnly = (selectable: boolean) =>
-    !selectable && isStaff ? ' (not normally offered)' : '';
-
   const rail = (
     <>
       <RecordRail
@@ -560,38 +541,31 @@ export function AppearanceStage({
       {ageHint && <p className="ledger-line">{ageHint}</p>}
 
       <div className="field-row">
-        {heightBandsLoading ? (
-          <p className="ledger-line" aria-busy="true">
-            Loading height bands…
-          </p>
-        ) : (
-          <Field
+        <Field
+          id="height-band"
+          label={copy?.appearance_height_heading ?? 'Height'}
+          hint={draft.height_band?.cg_hint || undefined}
+        >
+          <select
             id="height-band"
-            label={copy?.appearance_height_heading ?? 'Height'}
-            hint={draft.height_band?.cg_hint || undefined}
+            value={draft.height_band?.id ?? ''}
+            onChange={(e) => {
+              const band = bandOptions.find((b) => b.id === Number(e.target.value));
+              if (band) handleHeightBandSelect(band);
+            }}
           >
-            <select
-              id="height-band"
-              value={draft.height_band?.id ?? ''}
-              onChange={(e) => {
-                const band = bandOptions.find((b) => b.id === Number(e.target.value));
-                if (band) handleHeightBandSelect(band);
-              }}
-            >
-              {!draft.height_band && (
-                <option value="" disabled>
-                  Select
-                </option>
-              )}
-              {bandOptions.map((band) => (
-                <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
-                  {band.display_name}
-                  {staffOnly(band.is_cg_selectable)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+            {!draft.height_band && (
+              <option value="" disabled>
+                Select
+              </option>
+            )}
+            {bandOptions.map((band) => (
+              <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
+                {band.display_name}
+              </option>
+            ))}
+          </select>
+        </Field>
         {draft.height_band && (
           <Field
             id="height"
@@ -634,7 +608,6 @@ export function AppearanceStage({
               {(builds ?? []).map((build) => (
                 <option key={build.id} value={build.id}>
                   {build.display_name}
-                  {staffOnly(build.is_cg_selectable)}
                 </option>
               ))}
             </select>

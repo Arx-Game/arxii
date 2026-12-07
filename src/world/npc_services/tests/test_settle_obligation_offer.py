@@ -183,11 +183,9 @@ class SettleObligationLoopEndToEndTests(TestCase):
             name="Path of Steel"
         )
         height_band = CharacterDraft._meta.get_field("height_band").related_model.objects.get(
-            name="average_band"
+            name="average"
         )
-        build = CharacterDraft._meta.get_field("build").related_model.objects.get(
-            name="average_build"
-        )
+        build = CharacterDraft._meta.get_field("build").related_model.objects.get(name="average")
         tarot = TarotCard.objects.get(name="The Fool")
         # (#3617) An amnesiac Upbringing stands in for the retired orphan flag.
         unknown_upbringing = make_unknown_upbringing(beginnings)

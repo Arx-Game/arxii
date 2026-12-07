@@ -17,11 +17,9 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from world.forms.models import (
     AlternateSelf,
-    Build,
     CharacterForm,
     CharacterFormValue,
     FormTrait,
-    HeightBand,
 )
 from world.forms.serializers import (
     ActiveAlternateSelfResultSerializer,
@@ -100,9 +98,11 @@ class HeightBandViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        """Return CG-selectable bands by default, all for staff."""
-        if self.request.user.is_staff:
-            return HeightBand.objects.all()
+        """Return the CG-selectable bands, for staff too.
+
+        The draft only accepts a selectable band (``height_band_id``'s queryset), so
+        listing the rest to staff offered choices that failed when picked.
+        """
         return get_cg_height_bands()
 
 
@@ -115,9 +115,7 @@ class BuildViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        """Return CG-selectable builds by default, all for staff."""
-        if self.request.user.is_staff:
-            return Build.objects.all()
+        """Return the CG-selectable builds, for staff too (see ``HeightBandViewSet``)."""
         return get_cg_builds()
 
 
