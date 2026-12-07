@@ -87,6 +87,28 @@ class MaskedTargetNamingJourneyTests(_StagCase):
         ):
             self.assertNamesOnlyTheMask(self.told(line), line)
 
+    def test_a_friend_a_list_row_and_a_journal_stay_the_masks(self) -> None:
+        SocialConsentCategoryFactory(key="hugging", name="Hugging")
+        self.told("friend Stag")
+        self.told("consent blacklist add Stag to hugging")
+        self.web(
+            self.wren,
+            "create_journal_entry",
+            title="Antlers",
+            body="At the door.",
+            is_public=True,
+            about_persona_id=self.stag.pk,
+        )
+        # The mask comes off: what Wren recorded still names the face Wren saw.
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+
+        for line in ("friends", "consent blacklist list"):
+            told = self.told(line)
+            self.assertIn("Stag", told, line)
+            self.assertNotIn("Rook", told, line)
+        [entry] = self.api(self.account_of(self.wren)).get("/api/journals/entries/").data["results"]
+        self.assertEqual((entry["about_name"], entry["about"]), ("Stag", None))
+
     def test_poses_bumps_and_a_mutter_name_the_mask(self) -> None:
         SceneFactory(room=self.room)
         self.telnet(self.rook, "pose waves.")
