@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.db import IntegrityError, transaction
 
 from world.consent.constants import ConsentMode, ConsentOutcome
@@ -13,6 +15,10 @@ from world.consent.models import (
     SocialConsentWhitelist,
 )
 from world.roster.models import RosterTenure
+from world.scenes.name_search import worn_persona_of_sheet
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 
 def set_social_consent_preference(
@@ -50,38 +56,51 @@ def remove_social_consent_category_rule(
     return deleted > 0
 
 
+def _public_face(tenure: RosterTenure) -> Persona:
+    """The face a pick by tenure names: that character's own (the public roster entry)."""
+    return tenure.roster_entry.character_sheet.primary_persona
+
+
 @transaction.atomic
 def add_social_consent_whitelist(
     owner_tenure: RosterTenure,
     allowed_tenure: RosterTenure,
     category: SocialConsentCategory,
+    *,
+    face: Persona | None = None,
 ) -> SocialConsentWhitelist:
+    """Admit ``face`` (default: that character's own) to *category* (#544, #5403)."""
+    fields = {
+        "owner_tenure": owner_tenure,
+        "allowed_tenure": allowed_tenure,
+        "allowed_persona": face or _public_face(allowed_tenure),
+        "category": category,
+    }
     try:
-        entry, _ = SocialConsentWhitelist.objects.get_or_create(
-            owner_tenure=owner_tenure,
-            allowed_tenure=allowed_tenure,
-            category=category,
-        )
+        entry, _ = SocialConsentWhitelist.objects.get_or_create(**fields)
         return entry
     except IntegrityError:
-        return SocialConsentWhitelist.objects.get(
-            owner_tenure=owner_tenure,
-            allowed_tenure=allowed_tenure,
-            category=category,
-        )
+        return SocialConsentWhitelist.objects.get(**fields)
 
 
 def remove_social_consent_whitelist(
     owner_tenure: RosterTenure,
     allowed_tenure: RosterTenure,
     category: SocialConsentCategory,
+    *,
+    face: Persona | None = None,
 ) -> bool:
-    deleted, _ = SocialConsentWhitelist.objects.filter(
-        owner_tenure=owner_tenure,
-        allowed_tenure=allowed_tenure,
-        category=category,
-    ).delete()
-    return deleted > 0
+    face = face or _public_face(allowed_tenure)
+    rows = [
+        row
+        for row in owner_tenure.cached_consent_whitelist
+        if row.allowed_tenure_id == allowed_tenure.pk
+        and row.allowed_persona_id == face.pk
+        and row.category_id == category.pk
+    ]
+    for row in rows:
+        row.delete()
+    return bool(rows)
 
 
 @transaction.atomic
@@ -89,39 +108,47 @@ def add_social_consent_blacklist(
     owner_tenure: RosterTenure,
     blocked_tenure: RosterTenure,
     category: SocialConsentCategory,
+    *,
+    face: Persona | None = None,
 ) -> SocialConsentBlacklist:
-    """Bar *blocked_tenure* from targeting *owner_tenure* in *category* (#1698).
+    """Bar ``face`` (default: that character's own), and the player behind it, from targeting
+    *owner_tenure* in *category* (#1698, #5403).
 
     The "I'd rather not be antagonized by this specific person" surface. A row refuses the
-    actor in every mode, ahead of the whitelist and friendship (#5412). Weaker than a
+    player in every mode, ahead of the whitelist and friendship (#5412). Weaker than a
     scenes.Block; the blocked party is never told.
     """
+    fields = {
+        "owner_tenure": owner_tenure,
+        "blocked_tenure": blocked_tenure,
+        "blocked_persona": face or _public_face(blocked_tenure),
+        "category": category,
+    }
     try:
-        entry, _ = SocialConsentBlacklist.objects.get_or_create(
-            owner_tenure=owner_tenure,
-            blocked_tenure=blocked_tenure,
-            category=category,
-        )
+        entry, _ = SocialConsentBlacklist.objects.get_or_create(**fields)
         return entry
     except IntegrityError:
-        return SocialConsentBlacklist.objects.get(
-            owner_tenure=owner_tenure,
-            blocked_tenure=blocked_tenure,
-            category=category,
-        )
+        return SocialConsentBlacklist.objects.get(**fields)
 
 
 def remove_social_consent_blacklist(
     owner_tenure: RosterTenure,
     blocked_tenure: RosterTenure,
     category: SocialConsentCategory,
+    *,
+    face: Persona | None = None,
 ) -> bool:
-    deleted, _ = SocialConsentBlacklist.objects.filter(
-        owner_tenure=owner_tenure,
-        blocked_tenure=blocked_tenure,
-        category=category,
-    ).delete()
-    return deleted > 0
+    face = face or _public_face(blocked_tenure)
+    rows = [
+        row
+        for row in owner_tenure.cached_consent_blacklist
+        if row.blocked_tenure_id == blocked_tenure.pk
+        and row.blocked_persona_id == face.pk
+        and row.category_id == category.pk
+    ]
+    for row in rows:
+        row.delete()
+    return bool(rows)
 
 
 def decide_consent_block(
@@ -212,6 +239,7 @@ def consent_outcome(
     owner_tenure: RosterTenure,
     category: SocialConsentCategory | None,
     actor_tenure: RosterTenure | None,
+    actor_persona: Persona | None = None,
 ) -> ConsentOutcome:
     """ALLOW / ASK / REFUSE for *actor_tenure* acting on *owner_tenure* in *category* (#4187).
 
@@ -230,9 +258,11 @@ def consent_outcome(
     prerequisite and the persona menu ask it through
     ``world.scenes.action_services.social_actions_closed_to_sender`` (#5412).
 
-    A known actor with a blacklist row on the chain is refused first, in every mode, ahead of
-    the whitelist and friendship (#5412). An unknown actor (no tenure) is never on a list, so
-    only the mode decides.
+    A known actor whose PLAYER has a blacklist row on the chain is refused first, in every
+    mode, ahead of the whitelist and friendship (#5412, #5403): the row names one face and
+    binds the player behind it. The whitelist and friendship admit only the face they name,
+    ``actor_persona`` (default: the face the actor wears now). An unknown actor (no tenure) is
+    never on a list, so only the mode decides.
 
     A category that asks before acting (``asks_before_acting``, a makeover) resolves in
     :func:`_asking_outcome`: the whitelist allows whatever the mode, then ``ASK`` asks,
@@ -253,19 +283,19 @@ def consent_outcome(
         return ConsentOutcome.ALLOW  # uncategorized → master switch only
 
     chain = category.ancestor_chain()
-    if (
-        actor_tenure is not None
-        and SocialConsentBlacklist.objects.filter(
-            owner_tenure=owner_tenure, blocked_tenure=actor_tenure, category__in=chain
-        ).exists()
-    ):
-        return ConsentOutcome.REFUSE
+    if actor_tenure is not None:
+        if _blacklisted(owner_tenure, actor_tenure, chain):
+            return ConsentOutcome.REFUSE
+        actor_persona = actor_persona or worn_persona_of_sheet(
+            actor_tenure.roster_entry.character_sheet
+        )
+    actor = (actor_tenure, actor_persona)
     rule_mode = _effective_mode_from_chain(pref, chain)
     if category.asks_before_acting:
-        return _asking_outcome(owner_tenure, actor_tenure, chain, rule_mode)
+        return _asking_outcome(owner_tenure, actor, chain, rule_mode)
     if rule_mode == ConsentMode.ASK:
         rule_mode = ConsentMode.EVERYONE
-    if _ordinary_block(owner_tenure, actor_tenure, chain, rule_mode):
+    if _ordinary_block(owner_tenure, actor, chain, rule_mode):
         return ConsentOutcome.REFUSE
     return ConsentOutcome.ALLOW
 
@@ -275,6 +305,7 @@ def consent_blocks_targeting(
     owner_tenure: RosterTenure,
     category: SocialConsentCategory | None,
     actor_tenure: RosterTenure | None,
+    actor_persona: Persona | None = None,
 ) -> bool:
     """True if *owner_tenure*'s consent excludes *actor_tenure* for *category* (#1909/#2170).
 
@@ -282,14 +313,51 @@ def consent_blocks_targeting(
     outcome is not a block (the asking gate handles it itself).
     """
     return (
-        consent_outcome(owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure)
+        consent_outcome(
+            owner_tenure=owner_tenure,
+            category=category,
+            actor_tenure=actor_tenure,
+            actor_persona=actor_persona,
+        )
         == ConsentOutcome.REFUSE
+    )
+
+
+def _blacklisted(
+    owner_tenure: RosterTenure,
+    actor_tenure: RosterTenure,
+    chain: list[SocialConsentCategory],
+) -> bool:
+    """Whether any blacklist row on the chain names a face of the actor's player (#5403)."""
+    categories = {node.pk for node in chain}
+    return any(
+        row.category_id in categories
+        and row.blocked_tenure.player_data_id == actor_tenure.player_data_id
+        for row in owner_tenure.cached_consent_blacklist
+    )
+
+
+def _whitelisted(
+    owner_tenure: RosterTenure,
+    actor: tuple[RosterTenure | None, Persona | None],
+    chain: list[SocialConsentCategory],
+) -> bool:
+    """Whether the whitelist on the chain names the face the actor shows (#5403)."""
+    tenure, face = actor
+    if tenure is None or face is None:
+        return False
+    categories = {node.pk for node in chain}
+    return any(
+        row.category_id in categories
+        and row.allowed_tenure_id == tenure.pk
+        and row.allowed_persona_id == face.pk
+        for row in owner_tenure.cached_consent_whitelist
     )
 
 
 def _asking_outcome(
     owner_tenure: RosterTenure,
-    actor_tenure: RosterTenure | None,
+    actor: tuple[RosterTenure | None, Persona | None],
     chain: list[SocialConsentCategory],
     rule_mode: str | None,
 ) -> ConsentOutcome:
@@ -300,12 +368,7 @@ def _asking_outcome(
     unknown actor (no tenure: a staff puppet) is never on a list, so the mode decides and
     ``ASK`` still asks — the target gets to answer.
     """
-    if (
-        actor_tenure is not None
-        and SocialConsentWhitelist.objects.filter(
-            owner_tenure=owner_tenure, allowed_tenure=actor_tenure, category__in=chain
-        ).exists()
-    ):
+    if _whitelisted(owner_tenure, actor, chain):
         return ConsentOutcome.ALLOW
     if rule_mode == ConsentMode.ASK:
         return ConsentOutcome.ASK
@@ -313,14 +376,14 @@ def _asking_outcome(
         return ConsentOutcome.ALLOW
     if rule_mode == ConsentMode.ALLOWLIST:
         return ConsentOutcome.REFUSE
-    if _ordinary_block(owner_tenure, actor_tenure, chain, rule_mode):
+    if _ordinary_block(owner_tenure, actor, chain, rule_mode):
         return ConsentOutcome.REFUSE
     return ConsentOutcome.ALLOW
 
 
 def _ordinary_block(
     owner_tenure: RosterTenure,
-    actor_tenure: RosterTenure | None,
+    actor: tuple[RosterTenure | None, Persona | None],
     chain: list[SocialConsentCategory],
     rule_mode: str | None,
 ) -> bool:
@@ -332,6 +395,7 @@ def _ordinary_block(
     from world.relationships.services import mutual_hostile  # noqa: PLC0415
     from world.scenes.friend_services import is_friend as _is_friend  # noqa: PLC0415
 
+    actor_tenure, actor_face = actor
     if (
         actor_tenure is None
         or rule_mode is None
@@ -348,20 +412,20 @@ def _ordinary_block(
         )
 
     # Compute ONLY the signals the resolved mode consults. This gate is hot: the steal check
-    # runs it per item, so a default-deny mode costs one relational query (the whitelist), not
-    # four. The whitelist is chain-scoped (a parent entry admits for children). The blacklist
-    # query runs once, in consent_outcome, for every mode.
+    # runs it per item, and the lists are cached on the owner's tenure. The whitelist is
+    # chain-scoped (a parent entry admits for children).
     # FRIENDS_WHITELIST / RIVALS / ALLOWLIST all consult the whitelist first.
-    whitelisted = SocialConsentWhitelist.objects.filter(
-        owner_tenure=owner_tenure, allowed_tenure=actor_tenure, category__in=chain
-    ).exists()
+    whitelisted = _whitelisted(owner_tenure, actor, chain)
     friended = rivaled = False
     if not whitelisted and rule_mode == ConsentMode.FRIENDS_WHITELIST:
-        friended = _is_friend(owner_tenure=owner_tenure, friend_tenure=actor_tenure)
+        friended = _is_friend(
+            owner_tenure=owner_tenure, friend_tenure=actor_tenure, face=actor_face
+        )
     elif not whitelisted and rule_mode == ConsentMode.RIVALS:
         rivaled = mutual_hostile(
             owner_tenure.roster_entry.character_sheet,
             actor_tenure.roster_entry.character_sheet,
+            b_face=actor_face,
         )
     return _decide_consent_block(
         rule_mode,
@@ -427,12 +491,8 @@ def get_social_consent_summary(tenure: RosterTenure) -> dict:
     rules = SocialConsentCategoryRule.objects.filter(
         preference__tenure=tenure,
     ).select_related("category")
-    whitelist = SocialConsentWhitelist.objects.filter(
-        owner_tenure=tenure,
-    ).select_related("allowed_tenure", "category")
-    blacklist = SocialConsentBlacklist.objects.filter(
-        owner_tenure=tenure,
-    ).select_related("blocked_tenure", "category")
+    whitelist = tenure.cached_consent_whitelist
+    blacklist = tenure.cached_consent_blacklist
     return {
         "preference": preference,
         "rules": list(rules),

@@ -617,7 +617,7 @@ def _presents_a_mask(sheet: CharacterSheet, active: Persona | None) -> bool:
 
 
 def _viewer_access_level(
-    sheet: CharacterSheet, user: Any, privileged: bool, *, masked: bool = False
+    sheet: CharacterSheet, request: Request | None, privileged: bool, *, masked: bool = False
 ) -> int:
     """The viewer's section-visibility openness (#1271): 2=SELF, 1=FRIENDS, 0=PUBLIC.
 
@@ -625,15 +625,15 @@ def _viewer_access_level(
     check. While the character is ``masked`` (#5403), everyone else is below every tier
     (``SHEET_ACCESS_MASKED``): what she normally shows friends or everyone would give her
     away, so it is hidden from others until the mask comes off. A masked sheet pays no
-    allow-list query. For everyone else the FRIENDS check (is the viewer's account on the sheet
-    owner's ``PlayerAllowList``) runs at most once, and only when some section is
+    friends-list read. For everyone else the FRIENDS check (is the viewer's face on the sheet
+    owner's friends list) runs at most once, and only when some section is
     actually gated to FRIENDS.
 
     That short-circuit used to spare the all-default sheet entirely. It no longer does,
     and the change is deliberate: since #3906 the default sheet HAS a FRIENDS-gated
     section (``standing_visibility``), so a non-privileged viewer now always pays one
     indexed ``exists()``. That is the price of the ruling — standing is friends-by-
-    default, so the allow list is the answer and has to be read. Do not "restore" the
+    default, so the friends list is the answer and has to be read. Do not "restore" the
     saving by narrowing the tier list again; that is #3923.
 
     The tiers come from ``CharacterSheet.visibility_field_names()`` rather than a list
@@ -648,37 +648,36 @@ def _viewer_access_level(
         return 2
     if masked:
         return SHEET_ACCESS_MASKED
-    if user is None or not user.is_authenticated:
+    if request is None or not request.user.is_authenticated:
         return 0
     gated = tuple(getattr(sheet, field_name) for field_name in sheet.visibility_field_names())
     if SheetVisibility.FRIENDS not in gated:
-        return 0  # nothing is FRIENDS-gated → no need to resolve the allow list
-    roster_entry = sheet.roster_entry
-    current = roster_entry.current_tenure if roster_entry is not None else None
-    if current is None:
-        return 0
-
-    return 1 if _viewer_is_friend(sheet, user) else 0
+        return 0  # nothing is FRIENDS-gated → no need to resolve the friends list
+    return 1 if _viewer_is_friend(sheet, request) else 0
 
 
-def _viewer_is_friend(sheet: CharacterSheet, user: Any) -> bool:
-    """Is the viewer's account on the allow list of this character's current player.
+def _viewer_is_friend(sheet: CharacterSheet, request: Request | None) -> bool:
+    """Has this character's current player friended the face the viewer is showing (#5403)?
 
     The FRIENDS test for both the section tiers above and the Gallery's NSFW veil
-    (#4151: a friend sees every picture plain, a stranger sees NSFW ones veiled).
+    (#4151: a friend sees every picture plain, a stranger sees NSFW ones veiled). The viewer
+    is the character they are on, under the face it wears now.
     """
-    if user is None or not user.is_authenticated:
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+    from world.scenes.friend_services import is_friend  # noqa: PLC0415
+
+    if request is None or not request.user.is_authenticated:
         return False
     roster_entry = sheet.roster_entry
     current = roster_entry.current_tenure if roster_entry is not None else None
     if current is None:
         return False
-
-    from evennia_extensions.models import PlayerAllowList  # noqa: PLC0415
-
-    return PlayerAllowList.objects.filter(
-        owner=current.player_data, allowed_player__account_id=user.pk
-    ).exists()
+    viewer = resolve_viewer_sheet(request)
+    viewer_entry = viewer.roster_entry_or_none if viewer is not None else None
+    viewer_tenure = viewer_entry.current_tenure if viewer_entry is not None else None
+    if viewer_tenure is None:
+        return False
+    return is_friend(owner_tenure=current, friend_tenure=viewer_tenure)
 
 
 def _section_visible(access: int, visibility: str) -> bool:
@@ -2689,13 +2688,13 @@ class CharacterSheetSerializer(serializers.Serializer):
             sheet, active, user, privileged, viewer_sheet
         )
         # #1271: player-controlled visibility tier per mechanical section. ``access`` is the
-        # viewer's openness level (SELF=2 privileged, FRIENDS=1 allow-list, PUBLIC=0); a
+        # viewer's openness level (SELF=2 privileged, FRIENDS=1 friends list, PUBLIC=0); a
         # section shows when access meets its tier. Defaults are SELF, so this preserves the
         # #1109 "private by default" behaviour until a player opens a section up.
         # #5403: while the character is masked the sheet uses masked permissions, so a tier
         # she opened to friends or everyone does not reach another viewer.
         masked = _presents_a_mask(sheet, active)
-        access = _viewer_access_level(sheet, user, privileged, masked=masked)
+        access = _viewer_access_level(sheet, request, privileged, masked=masked)
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
@@ -2782,7 +2781,7 @@ class CharacterSheetSerializer(serializers.Serializer):
             # #5403: the raw aura. Another character's is read only with a sight.
             "theming": _build_theming(sheet) if privileged else ThemingSection(aura=None),
             "profile_picture": _build_profile_picture(sheet, active, shows_real_face),
-            **_build_face_details(sheet, user, privileged, access, shows_real_face),
+            **_build_face_details(sheet, request, privileged, access, shows_real_face),
             "plate_ink": sheet.plate_ink,
             # Worn things are visible things, so this is ungated by tier: what the viewer
             # can see decides, and a covered piece is owner-only.
@@ -2877,7 +2876,7 @@ def _bonus_and_secret_sections(
 
 def _build_face_details(
     sheet: CharacterSheet,
-    user: Any,
+    request: Request | None,
     privileged: bool,
     access: int,
     shows_real_face: bool,
@@ -2886,7 +2885,7 @@ def _build_face_details(
     return {
         # A real-face viewer on the friend list can see unveiled Gallery pictures (#4151).
         "viewer_is_friend": shows_real_face
-        and (privileged or access >= 1 or _viewer_is_friend(sheet, user)),
+        and (privileged or access >= 1 or _viewer_is_friend(sheet, request)),
         "current_residence": _build_current_residence(sheet) if shows_real_face else None,
         "looks": _build_looks(sheet) if shows_real_face else [],
     }

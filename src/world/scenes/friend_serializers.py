@@ -5,19 +5,23 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from world.roster.models import RosterEntry
-from world.scenes.models import Friendship
+from world.scenes.models import Friendship, Persona
 
 _NOT_YOUR_CHARACTER = "You can only friend as one of your own characters."
 
 
 class FriendshipCreateSerializer(serializers.Serializer):
-    """Add a friend by character (web-friendly): the friending character + the target character.
+    """Add a friend: the friending character, and either a face or a roster character.
 
-    ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+    ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+    ``friend_persona`` is a face the player was shown (#5403).
     """
 
     viewer = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all())
-    friend = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all())
+    friend = serializers.PrimaryKeyRelatedField(queryset=RosterEntry.objects.all(), required=False)
+    friend_persona = serializers.PrimaryKeyRelatedField(
+        queryset=Persona.objects.all(), required=False
+    )
     all_characters = serializers.BooleanField(default=False)
 
     def validate_viewer(self, value: RosterEntry) -> RosterEntry:
@@ -26,17 +30,34 @@ class FriendshipCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(_NOT_YOUR_CHARACTER)
         return value
 
+    def validate(self, attrs: dict) -> dict:
+        if attrs.get("friend") is None and attrs.get("friend_persona") is None:
+            raise serializers.ValidationError({"friend": "This field is required."})
+        return attrs
+
 
 class FriendshipSerializer(serializers.ModelSerializer):
-    """A friend row — the friended character's name + which of your characters friended."""
+    """A friend row: the friended face's name, and which of your characters friended it."""
 
-    friend_name = serializers.SerializerMethodField()
+    friend_name = serializers.CharField(source="shown_name", read_only=True)
 
     class Meta:
         model = Friendship
-        fields = ["id", "friender_tenure", "friend_tenure", "friend_name", "created_at"]
+        fields = [
+            "id",
+            "friender_tenure",
+            "friend_tenure",
+            "friend_persona",
+            "friend_name",
+            "created_at",
+        ]
         read_only_fields = fields
 
-    def get_friend_name(self, obj: Friendship) -> str:
-        character = obj.friend_tenure.roster_entry.character_sheet.character
-        return character.db_key if character is not None else "Unknown"
+    def to_representation(self, instance: Friendship) -> dict:
+        """The tenure is sent only for a character's own face (#5403): any other face's
+        tenure would say which character is behind it."""
+        data = super().to_representation(instance)
+        own = instance.friend_tenure.roster_entry.character_sheet.primary_persona
+        if instance.friend_persona_id != own.pk:
+            data["friend_tenure"] = None
+        return data

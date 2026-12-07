@@ -16,7 +16,6 @@ from evennia_extensions.factories import (
     CharacterFactory,
     RoomProfileFactory,
 )
-from evennia_extensions.models import PlayerAllowList
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_creation.factories import BeginningsFactory, RealmFactory
@@ -110,6 +109,7 @@ from world.roster.factories import (
 )
 from world.roster.models import HiddenCharacterArt
 from world.scenes.factories import PersonaFactory
+from world.scenes.tests.friend_helpers import befriend
 from world.secrets.factories import SecretFactory
 from world.skills.factories import (
     CharacterSpecializationValueFactory,
@@ -2217,7 +2217,6 @@ class TestLooksSection(TestCase):
         cls.player = PlayerDataFactory()
         cls.stranger = PlayerDataFactory()
         cls.friend = PlayerDataFactory()
-        PlayerAllowList.objects.create(owner=cls.player, allowed_player=cls.friend)
         cls.character = CharacterFactory(db_key="LooksChar")
         CharacterSheetFactory(character=cls.character)
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
@@ -2226,6 +2225,7 @@ class TestLooksSection(TestCase):
             roster_entry=cls.roster_entry,
             player_number=1,
         )
+        befriend(cls.player, cls.friend)
         cls.guarded_mood = MoodOptionFactory(name="Guarded")
         upload = "https://res.cloudinary.com/test/image/upload/"
 
@@ -2594,7 +2594,7 @@ class TestStandingAndCovenantSections(TestCase):
         default every character has -- it returned the PUBLIC rank without ever reading
         the allow list, and the friend was resolved as a stranger.
         """
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         standing = self._payload(self.friend)["standing"]
         assert [row["organization"] for row in standing["memberships"]] == ["House du Verane"]
         assert [row["organization"] for row in standing["reputations"]] == ["House du Verane"]
@@ -2606,7 +2606,7 @@ class TestStandingAndCovenantSections(TestCase):
 
         CharacterGoalFactory(character=self.sheet, title="Prove worthy", points=5, ordinal=1)
         CharacterGoalFactory(character=self.sheet, title="Find out who did it", points=5, ordinal=2)
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
 
         owner_goals = self._payload(self.player)["goals"]
         assert [g["title"] for g in owner_goals] == ["Prove worthy", "Find out who did it"], (
@@ -2622,7 +2622,7 @@ class TestStandingAndCovenantSections(TestCase):
         from world.character_creation.models import CharacterOriginSlot
 
         beat = LifeBeatFactory(name="The household")
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         assert self._payload(self.player)["beats"] == []
         # By pk, not ``self.sheet``: Django hands each test a deep copy of the class-level
         # row, and the clear has to land on the identity-mapped instance the view reads.
@@ -2639,7 +2639,7 @@ class TestStandingAndCovenantSections(TestCase):
         """#4106: favor shows as its label beside the title, and the default shows nothing."""
         from world.societies.constants import MembershipFavor
 
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         row = self._payload(self.friend)["standing"]["memberships"][0]
         assert row["favor"] == ""
         assert row["favor_note"] == ""
@@ -2682,7 +2682,7 @@ class TestStandingAndCovenantSections(TestCase):
             persona=self.persona, organization=self.house
         )
         OrganizationReputationEventFactory(reputation=reputation, tier_after="disliked")
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
 
         owner_row = self._payload(self.player)["standing"]["reputations"][0]
         assert owner_row["reasons"] == ["Disliked"]

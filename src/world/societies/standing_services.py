@@ -70,6 +70,7 @@ def _consent_blocks_disfavor(*, target_persona: Persona, declarer_persona: Perso
         owner_tenure=target_tenure,
         category=antagonism,
         actor_tenure=_active_tenure(declarer_persona),
+        actor_persona=declarer_persona,
     )
 
 

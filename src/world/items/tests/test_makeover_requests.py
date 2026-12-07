@@ -271,7 +271,7 @@ class LapseTests(MakeoverAskFixture):
 
 class MaskedStylistTests(MakeoverAskFixture):
     """A stylist asking under a mask: the ask shows the mask, and the remember shortcut
-    must not write a tenure-keyed list row the Privacy page would show under the real name."""
+    lists that face, never the character behind it (#5403)."""
 
     def setUp(self):
         super().setUp()
@@ -283,20 +283,20 @@ class MaskedStylistTests(MakeoverAskFixture):
         self.assertEqual(request.stylist_persona, self.mask)
         self.assertIn("Veiled stranger", describe_offer(request))
 
-    def test_always_on_a_masked_stylist_writes_no_whitelist_row(self):
+    def test_always_on_a_masked_stylist_lists_the_mask(self):
         request = self.offer()
         respond_to_makeover_request(request, accept=True, remember="always")
-        self.assertFalse(
-            SocialConsentWhitelist.objects.filter(owner_tenure=self.other_tenure).exists()
-        )
+        row = SocialConsentWhitelist.objects.get(owner_tenure=self.other_tenure)
+        self.assertEqual(row.allowed_persona, self.mask)
+        self.assertEqual(row.shown_as("the roster name"), "Veiled stranger")
         # The grant itself still happened.
         self.assertEqual(self.charges(), 7)
 
-    def test_never_on_a_masked_stylist_writes_no_blacklist_row(self):
+    def test_never_on_a_masked_stylist_lists_the_mask(self):
         request = self.offer()
         respond_to_makeover_request(request, accept=False, remember="never")
-        self.assertFalse(
-            SocialConsentBlacklist.objects.filter(owner_tenure=self.other_tenure).exists()
-        )
+        row = SocialConsentBlacklist.objects.get(owner_tenure=self.other_tenure)
+        self.assertEqual(row.blocked_persona, self.mask)
+        self.assertEqual(row.shown_as("the roster name"), "Veiled stranger")
         request.refresh_from_db()
         self.assertEqual(request.status, ActionRequestStatus.DENIED)

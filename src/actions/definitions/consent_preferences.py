@@ -27,6 +27,8 @@ _MSG_BLACKLIST_ADD_NOT_FOUND = "That character cannot be blacklisted."
 _MSG_BLACKLIST_REMOVE_NOT_FOUND = "That character is not on the blacklist."
 
 _MODE_DEFAULT = "default"
+# The field prefix of a whitelist row (a blacklist row's is "blocked").
+_ALLOWED_SIDE = "allowed"
 
 # Player-facing tokens for the internal ConsentMode values (accepted on input and shown
 # on output). EVERYONE is the default and shown verbatim.
@@ -44,24 +46,12 @@ def _display_mode(mode: str | None) -> str | None:
     return _MODE_DISPLAY.get(mode, mode)
 
 
-def _listed_as(actor: ObjectDB, tenure: Any) -> str:
-    """The listed character as the actor knows them (#5403).
-
-    The roster label ("1st player of <name>") carries the real name, so it is written only for
-    an actor who may know who is under the face that character wears.
-    """
-    from core_management.permissions import is_staff_observer  # noqa: PLC0415
-    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    sheet = tenure.roster_entry.character_sheet
-    if identity_revealed_to_viewer(
-        active_persona_for_sheet(sheet),
-        viewer_sheet=actor.character_sheet,
-        is_staff=is_staff_observer(actor),
-    ):
+def _listed_as(tenure: Any, face: Any) -> str:
+    """The listed face as the list shows it (#5403): the roster label for a character's own
+    face, else the face's name."""
+    if face.pk == tenure.roster_entry.character_sheet.primary_persona.pk:
         return str(tenure)
-    return sheet.character.get_display_name(actor)
+    return face.name
 
 
 def _resolve_owner_tenure(actor: ObjectDB, tenure_id: int | None):
@@ -94,6 +84,41 @@ def _resolve_category(key: str | None):
         return None, _MSG_NO_CATEGORY.format(key)
 
 
+def _resolve_owner_and_category(actor: ObjectDB, kwargs: dict[str, Any]):
+    """The owner tenure and category of a list op, as ``(tenure, category, error)``."""
+    tenure, err = _resolve_owner_tenure(actor, kwargs.get("tenure_id"))
+    if tenure is None:
+        return None, None, ActionResult(success=False, message=err)
+    if tenure.end_date is not None:
+        return None, None, ActionResult(success=False, message=_MSG_OWNER_INACTIVE)
+    category, err = _resolve_category(kwargs.get("category_key"))
+    if category is None:
+        return None, None, ActionResult(success=False, message=err)
+    return tenure, category, None
+
+
+def _named_face(kwargs: dict[str, Any]):
+    """The face a list op names, as ``(tenure, face)``; ``(None, None)`` for nobody.
+
+    ``persona_id`` is a face the actor was shown; the tenure is the run of the player behind
+    it. ``allowed_tenure_id`` is a pick from the public roster and names that character's own
+    face.
+    """
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+    from world.scenes.real_person import player_tenure_behind  # noqa: PLC0415
+
+    if kwargs.get("persona_id") is not None:
+        face = known_persona(kwargs["persona_id"])
+        tenure = player_tenure_behind(face)
+        return (tenure, face) if tenure is not None else (None, None)
+    try:
+        tenure = RosterTenure.objects.get(pk=kwargs.get("allowed_tenure_id"))
+    except RosterTenure.DoesNotExist:
+        return None, None
+    return tenure, tenure.roster_entry.character_sheet.primary_persona
+
+
 def _resolve_consent_targets(
     actor: ObjectDB,
     kwargs: dict[str, Any],
@@ -101,35 +126,58 @@ def _resolve_consent_targets(
     require_allowed_active: bool,
     not_found_message: str,
 ):
-    """Resolve the owner tenure, category, and other tenure for a whitelist/blacklist op.
+    """Resolve the owner tenure, category, and listed face for a whitelist/blacklist add.
 
-    Shared by the add/remove whitelist AND blacklist actions (the resolution is
-    identical — only the message wording differs). The other tenure is read from the
-    ``allowed_tenure_id`` kwarg regardless of list. Returns ``(targets, error)``: on
-    success ``targets`` is ``(tenure, category, other_tenure)`` and ``error`` is
-    ``None``; on failure ``targets`` is ``None`` and ``error`` is a failing
-    ``ActionResult`` the caller returns verbatim. ``require_allowed_active`` is False on
-    the remove path so a now-inactive character can still be taken off the list.
-    ``not_found_message`` is returned when no tenure matches the supplied id (each path
-    supplies its own wording).
+    Returns ``(targets, error)``: on success ``targets`` is
+    ``(tenure, category, other_tenure, face)`` and ``error`` is ``None``; on failure
+    ``targets`` is ``None`` and ``error`` is a failing ``ActionResult`` the caller returns
+    verbatim.
     """
-    tenure, err = _resolve_owner_tenure(actor, kwargs.get("tenure_id"))
-    if tenure is None:
-        return None, ActionResult(success=False, message=err)
-    if tenure.end_date is not None:
-        return None, ActionResult(success=False, message=_MSG_OWNER_INACTIVE)
-    category, err = _resolve_category(kwargs.get("category_key"))
-    if category is None:
-        return None, ActionResult(success=False, message=err)
-    from world.roster.models import RosterTenure  # noqa: PLC0415
-
-    try:
-        allowed_tenure = RosterTenure.objects.get(pk=kwargs.get("allowed_tenure_id"))
-    except RosterTenure.DoesNotExist:
+    tenure, category, error = _resolve_owner_and_category(actor, kwargs)
+    if error is not None:
+        return None, error
+    other_tenure, face = _named_face(kwargs)
+    if other_tenure is None:
         return None, ActionResult(success=False, message=not_found_message)
-    if require_allowed_active and allowed_tenure.end_date is not None:
+    if require_allowed_active and other_tenure.end_date is not None:
         return None, ActionResult(success=False, message=_MSG_ALLOWED_INACTIVE)
-    return (tenure, category, allowed_tenure), None
+    return (tenure, category, other_tenure, face), None
+
+
+def _remove_listed_face(
+    actor: ObjectDB, kwargs: dict[str, Any], *, side: str, not_found_message: str
+) -> ActionResult:
+    """Take a face off one of the actor's own consent lists (#5403).
+
+    The row is picked from the list itself, by ``entry_id`` or by the face or tenure named, so
+    a face that is gone or no longer worn can still be removed. ``side`` is the row's field
+    prefix (``allowed`` or ``blocked``).
+    """
+    list_name = "whitelist" if side == _ALLOWED_SIDE else "blacklist"
+    rows_attr = f"cached_consent_{list_name}"
+    tenure, category, error = _resolve_owner_and_category(actor, kwargs)
+    if error is not None:
+        return error
+    rows = [row for row in getattr(tenure, rows_attr) if row.category_id == category.pk]
+    if kwargs.get("entry_id") is not None:
+        rows = [row for row in rows if row.pk == kwargs["entry_id"]]
+    elif kwargs.get("persona_id") is not None:
+        rows = [row for row in rows if getattr(row, f"{side}_persona_id") == kwargs["persona_id"]]
+    else:
+        other_tenure, face = _named_face(kwargs)
+        rows = [
+            row
+            for row in rows
+            if other_tenure is not None
+            and getattr(row, f"{side}_tenure_id") == other_tenure.pk
+            and getattr(row, f"{side}_persona_id") == face.pk
+        ]
+    if not rows:
+        return ActionResult(success=False, message=not_found_message)
+    name = rows[0].shown_as(str(getattr(rows[0], f"{side}_tenure")))
+    for row in rows:
+        row.delete()
+    return ActionResult(success=True, message=f"{name} removed from {category.name} {list_name}.")
 
 
 @dataclass
@@ -243,15 +291,15 @@ class AddSocialConsentWhitelistAction(Action):
         )
         if error is not None:
             return error
-        tenure, category, allowed_tenure = targets
+        tenure, category, allowed_tenure, face = targets
         preference = tenure.social_consent_preference_or_none
         if preference is None:
             set_social_consent_preference(tenure, True)
-        add_social_consent_whitelist(tenure, allowed_tenure, category)
+        add_social_consent_whitelist(tenure, allowed_tenure, category, face=face)
         return ActionResult(
             success=True,
             message=(
-                f"{_listed_as(actor, allowed_tenure)} may target you with {category.name} actions."
+                f"{_listed_as(allowed_tenure, face)} may target you with {category.name} actions."
             ),
         )
 
@@ -272,23 +320,8 @@ class RemoveSocialConsentWhitelistAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.consent.services import remove_social_consent_whitelist  # noqa: PLC0415
-
-        targets, error = _resolve_consent_targets(
-            actor,
-            kwargs,
-            require_allowed_active=False,
-            not_found_message=_MSG_REMOVE_NOT_FOUND,
-        )
-        if error is not None:
-            return error
-        tenure, category, allowed_tenure = targets
-        removed = remove_social_consent_whitelist(tenure, allowed_tenure, category)
-        if not removed:
-            return ActionResult(success=False, message=_MSG_REMOVE_NOT_FOUND)
-        return ActionResult(
-            success=True,
-            message=f"{_listed_as(actor, allowed_tenure)} removed from {category.name} whitelist.",
+        return _remove_listed_face(
+            actor, kwargs, side="allowed", not_found_message=_MSG_REMOVE_NOT_FOUND
         )
 
 
@@ -321,15 +354,15 @@ class AddSocialConsentBlacklistAction(Action):
         )
         if error is not None:
             return error
-        tenure, category, blocked_tenure = targets
+        tenure, category, blocked_tenure, face = targets
         preference = tenure.social_consent_preference_or_none
         if preference is None:
             set_social_consent_preference(tenure, True)
-        add_social_consent_blacklist(tenure, blocked_tenure, category)
+        add_social_consent_blacklist(tenure, blocked_tenure, category, face=face)
         return ActionResult(
             success=True,
             message=(
-                f"{_listed_as(actor, blocked_tenure)} may no longer target you with "
+                f"{_listed_as(blocked_tenure, face)} may no longer target you with "
                 f"{category.name} actions."
             ),
         )
@@ -351,21 +384,6 @@ class RemoveSocialConsentBlacklistAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.consent.services import remove_social_consent_blacklist  # noqa: PLC0415
-
-        targets, error = _resolve_consent_targets(
-            actor,
-            kwargs,
-            require_allowed_active=False,
-            not_found_message=_MSG_BLACKLIST_REMOVE_NOT_FOUND,
-        )
-        if error is not None:
-            return error
-        tenure, category, blocked_tenure = targets
-        removed = remove_social_consent_blacklist(tenure, blocked_tenure, category)
-        if not removed:
-            return ActionResult(success=False, message=_MSG_BLACKLIST_REMOVE_NOT_FOUND)
-        return ActionResult(
-            success=True,
-            message=f"{_listed_as(actor, blocked_tenure)} removed from {category.name} blacklist.",
+        return _remove_listed_face(
+            actor, kwargs, side="blocked", not_found_message=_MSG_BLACKLIST_REMOVE_NOT_FOUND
         )

@@ -225,7 +225,14 @@ describe('CharacterCardDrawer', () => {
       mockNoSearchResult(false);
     });
 
-    it('renders the not-on-roster copy and no FriendButton or sheet data', () => {
+    it('renders the not-on-roster copy and no sheet data, and friends the face by id', () => {
+      const mutate = vi.fn();
+      mockAddFriend.mockReturnValue({
+        mutate,
+        isPending: false,
+        isSuccess: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useAddFriendMutation>);
       renderWithProviders(
         <CharacterCardDrawer
           persona={PERSONA}
@@ -235,7 +242,13 @@ describe('CharacterCardDrawer', () => {
         />
       );
       expect(screen.getByText(/this face isn't on the public roster/i)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /\+ friend/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /\+ friend alice/i }));
+      expect(mutate).toHaveBeenCalledWith({
+        viewer: 7,
+        friend: undefined,
+        friendPersona: PERSONA.id,
+        allCharacters: false,
+      });
       expect(screen.queryByRole('link', { name: /full profile/i })).not.toBeInTheDocument();
     });
   });

@@ -382,7 +382,9 @@ class TypedTakeOutStealTests(TestCase):
             assert any("SOCIALCONSENTCATEGORY" in q for q in sql), sql
             if phase != "absent":
                 assert any("SOCIALCONSENTCATEGORYRULE" in q for q in sql), sql
-                assert any("SOCIALCONSENTWHITELIST" in q for q in sql), sql
+            # The lists are cached on the owner's tenure (#5403): a read after a row is
+            # added loads them, and a repeat read asks nothing.
+            assert not allowed or any("SOCIALCONSENTWHITELIST" in q for q in sql), sql
             assert before == (
                 SocialConsentCategory.objects.count(),
                 OwnershipEvent.objects.count(),

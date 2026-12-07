@@ -276,21 +276,20 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         owner_tenure = serializer.validated_data["owner_tenure"]
-        allowed_tenure = serializer.validated_data["allowed_tenure"]
+        face = serializer.validated_data.get("allowed_persona")
+        listed_tenure = serializer.validated_data.get("allowed_tenure")
         category = serializer.validated_data["category"]
         actor = _get_actor(request)
+        named = {"persona_id": face.pk} if face else {"allowed_tenure_id": listed_tenure.pk}
         _dispatch_consent_action(
             actor,
             "add_social_consent_whitelist",
-            {
-                "tenure_id": owner_tenure.pk,
-                "allowed_tenure_id": allowed_tenure.pk,
-                "category_key": category.key,
-            },
+            {"tenure_id": owner_tenure.pk, "category_key": category.key, **named},
         )
+        face = face or listed_tenure.roster_entry.character_sheet.primary_persona
         instance = SocialConsentWhitelist.objects.get(
             owner_tenure=owner_tenure,
-            allowed_tenure=allowed_tenure,
+            allowed_persona=face,
             category=category,
         )
         output = self.get_serializer(instance)
@@ -305,7 +304,7 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
             "remove_social_consent_whitelist",
             {
                 "tenure_id": instance.owner_tenure_id,
-                "allowed_tenure_id": instance.allowed_tenure_id,
+                "entry_id": instance.pk,
                 "category_key": instance.category.key,
             },
         )
@@ -341,21 +340,20 @@ class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         owner_tenure = serializer.validated_data["owner_tenure"]
-        blocked_tenure = serializer.validated_data["blocked_tenure"]
+        face = serializer.validated_data.get("blocked_persona")
+        listed_tenure = serializer.validated_data.get("blocked_tenure")
         category = serializer.validated_data["category"]
         actor = _get_actor(request)
+        named = {"persona_id": face.pk} if face else {"allowed_tenure_id": listed_tenure.pk}
         _dispatch_consent_action(
             actor,
             "add_social_consent_blacklist",
-            {
-                "tenure_id": owner_tenure.pk,
-                "allowed_tenure_id": blocked_tenure.pk,
-                "category_key": category.key,
-            },
+            {"tenure_id": owner_tenure.pk, "category_key": category.key, **named},
         )
+        face = face or listed_tenure.roster_entry.character_sheet.primary_persona
         instance = SocialConsentBlacklist.objects.get(
             owner_tenure=owner_tenure,
-            blocked_tenure=blocked_tenure,
+            blocked_persona=face,
             category=category,
         )
         output = self.get_serializer(instance)
@@ -370,7 +368,7 @@ class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
             "remove_social_consent_blacklist",
             {
                 "tenure_id": instance.owner_tenure_id,
-                "allowed_tenure_id": instance.blocked_tenure_id,
+                "entry_id": instance.pk,
                 "category_key": instance.category.key,
             },
         )

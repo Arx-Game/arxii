@@ -498,6 +498,7 @@ class SocialConsentWhitelistViewSetTests(TestCase):
             "owner_tenure",
             "allowed_tenure",
             "allowed_tenure_name",
+            "allowed_persona",
             "category",
             "added_at",
         }
@@ -610,6 +611,7 @@ class SocialConsentBlacklistViewSetTests(TestCase):
             "owner_tenure",
             "blocked_tenure",
             "blocked_tenure_name",
+            "blocked_persona",
             "category",
             "added_at",
         }

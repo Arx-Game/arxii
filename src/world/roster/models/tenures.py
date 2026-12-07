@@ -11,6 +11,7 @@ from evennia.objects.models import ObjectDB
 
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.roster.managers import RosterTenureManager
 
@@ -103,6 +104,39 @@ class RosterTenure(RelatedCacheClearingMixin, SharedMemoryModel):
 
     # Custom manager
     objects = RosterTenureManager()
+
+    @PrunedCachedProperty
+    def cached_friendships_made(self) -> list:
+        """The friends this tenure has added, with the face each row names (#5403). Cleared by
+        any ``Friendship`` save or delete."""
+        return list(
+            self.friendships_made.select_related(
+                "friend_persona",
+                "friend_tenure__roster_entry__character_sheet__character",
+            ).order_by("pk")
+        )
+
+    @PrunedCachedProperty
+    def cached_consent_whitelist(self) -> list:
+        """This tenure's consent whitelist rows (#5403). Cleared by any row save or delete."""
+        return list(
+            self.social_consent_whitelist_owned.select_related(
+                "category",
+                "allowed_persona",
+                "allowed_tenure__roster_entry__character_sheet__character",
+            ).order_by("pk")
+        )
+
+    @PrunedCachedProperty
+    def cached_consent_blacklist(self) -> list:
+        """This tenure's consent blacklist rows (#5403). Cleared by any row save or delete."""
+        return list(
+            self.social_consent_blacklist_owned.select_related(
+                "category",
+                "blocked_persona",
+                "blocked_tenure__roster_entry__character_sheet__character",
+            ).order_by("pk")
+        )
 
     @property
     def display_name(self) -> str:

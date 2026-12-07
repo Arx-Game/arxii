@@ -10,6 +10,8 @@ from world.consent.models import (
     SocialConsentPreference,
     SocialConsentWhitelist,
 )
+from world.roster.models import RosterTenure
+from world.scenes.models import Persona
 
 
 class SocialConsentCategorySerializer(serializers.ModelSerializer):
@@ -110,8 +112,12 @@ class SocialConsentCategoryRuleSerializer(serializers.ModelSerializer):
 class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
     """Serializer for consent whitelist entries."""
 
-    allowed_tenure_name = serializers.CharField(
-        source="allowed_tenure.display_name", read_only=True
+    allowed_tenure_name = serializers.SerializerMethodField()
+    allowed_tenure = serializers.PrimaryKeyRelatedField(
+        queryset=RosterTenure.objects.all(), required=False
+    )
+    allowed_persona = serializers.PrimaryKeyRelatedField(
+        queryset=Persona.objects.all(), required=False
     )
 
     class Meta:
@@ -121,13 +127,30 @@ class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
             "owner_tenure",
             "allowed_tenure",
             "allowed_tenure_name",
+            "allowed_persona",
             "category",
             "added_at",
         )
         read_only_fields = ("id", "allowed_tenure_name", "added_at")
+        # The add is idempotent, and a uniqueness refusal would have to name the row.
+        validators: list = []
+
+    def get_allowed_tenure_name(self, obj: SocialConsentWhitelist) -> str:
+        return obj.shown_as(obj.allowed_tenure.display_name)
+
+    def to_representation(self, instance: SocialConsentWhitelist) -> dict:
+        """The tenure is sent only for a character's own face (#5403): any other face's
+        tenure would say which character is behind it."""
+        data = super().to_representation(instance)
+        own = instance.allowed_tenure.roster_entry.character_sheet.primary_persona
+        if instance.allowed_persona_id != own.pk:
+            data["allowed_tenure"] = None
+        return data
 
     def validate(self, attrs: dict) -> dict:
-        """Ensure the owner_tenure belongs to the requesting player."""
+        """Ensure the owner_tenure belongs to the requesting player, and a face is named."""
+        if attrs.get("allowed_tenure") is None and attrs.get("allowed_persona") is None:
+            raise serializers.ValidationError({"allowed_tenure": "This field is required."})
         request = self.context.get("request")
         if request is not None and hasattr(request.user, "player_data"):
             owner_tenure = attrs.get("owner_tenure")
@@ -147,8 +170,12 @@ class SocialConsentWhitelistSerializer(serializers.ModelSerializer):
 class SocialConsentBlacklistSerializer(serializers.ModelSerializer):
     """Serializer for consent antagonism-blacklist entries (#1698)."""
 
-    blocked_tenure_name = serializers.CharField(
-        source="blocked_tenure.display_name", read_only=True
+    blocked_tenure_name = serializers.SerializerMethodField()
+    blocked_tenure = serializers.PrimaryKeyRelatedField(
+        queryset=RosterTenure.objects.all(), required=False
+    )
+    blocked_persona = serializers.PrimaryKeyRelatedField(
+        queryset=Persona.objects.all(), required=False
     )
 
     class Meta:
@@ -158,13 +185,30 @@ class SocialConsentBlacklistSerializer(serializers.ModelSerializer):
             "owner_tenure",
             "blocked_tenure",
             "blocked_tenure_name",
+            "blocked_persona",
             "category",
             "added_at",
         )
         read_only_fields = ("id", "blocked_tenure_name", "added_at")
+        # The add is idempotent, and a uniqueness refusal would have to name the row.
+        validators: list = []
+
+    def get_blocked_tenure_name(self, obj: SocialConsentBlacklist) -> str:
+        return obj.shown_as(obj.blocked_tenure.display_name)
+
+    def to_representation(self, instance: SocialConsentBlacklist) -> dict:
+        """The tenure is sent only for a character's own face (#5403): any other face's
+        tenure would say which character is behind it."""
+        data = super().to_representation(instance)
+        own = instance.blocked_tenure.roster_entry.character_sheet.primary_persona
+        if instance.blocked_persona_id != own.pk:
+            data["blocked_tenure"] = None
+        return data
 
     def validate(self, attrs: dict) -> dict:
-        """Ensure the owner_tenure belongs to the requesting player."""
+        """Ensure the owner_tenure belongs to the requesting player, and a face is named."""
+        if attrs.get("blocked_tenure") is None and attrs.get("blocked_persona") is None:
+            raise serializers.ValidationError({"blocked_tenure": "This field is required."})
         request = self.context.get("request")
         if request is not None and hasattr(request.user, "player_data"):
             owner_tenure = attrs.get("owner_tenure")

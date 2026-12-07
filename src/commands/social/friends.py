@@ -16,6 +16,7 @@ from commands.exceptions import CommandError
 
 if TYPE_CHECKING:
     from world.roster.models import RosterTenure
+    from world.scenes.models import Persona
 
 _NO_IDENTITY = "You have no character identity to act with."
 _LOCK_ALL = "cmd:all()"
@@ -33,7 +34,9 @@ def _caller_tenure(command: ArxCommand) -> RosterTenure:
     return tenure
 
 
-def _target_tenure(command: ArxCommand, name: str) -> tuple[object, RosterTenure]:
+def _target_face(command: ArxCommand, name: str) -> tuple[object, RosterTenure, Persona]:
+    from world.scenes.name_search import worn_persona  # noqa: PLC0415
+
     target = command.search_or_raise(name)
     try:
         entry = target.sheet_data.roster_entry
@@ -41,10 +44,11 @@ def _target_tenure(command: ArxCommand, name: str) -> tuple[object, RosterTenure
         msg = f"You can't friend {target.get_display_name(command.caller)}."
         raise CommandError(msg) from exc
     tenure = entry.current_tenure if entry is not None else None
-    if tenure is None:
+    face = worn_persona(target)
+    if tenure is None or face is None:
         msg = f"You can't friend {target.get_display_name(command.caller)} right now."
         raise CommandError(msg)
-    return target, tenure
+    return target, tenure, face
 
 
 class CmdFriend(ArxCommand):
@@ -75,16 +79,20 @@ class CmdFriend(ArxCommand):
             self.msg("Usage: friend <character>  (or friend/all <character>).")
             return
         try:
-            target, target_tenure = _target_tenure(self, name)
+            target, target_tenure, face = _target_face(self, name)
             if _ALL in self.switches:
                 from evennia_extensions.models import PlayerData  # noqa: PLC0415
 
                 player_data, _ = PlayerData.objects.get_or_create(account=self.account)
-                add_friend_all_characters(player_data=player_data, friend_tenure=target_tenure)
+                add_friend_all_characters(
+                    player_data=player_data, friend_tenure=target_tenure, face=face
+                )
                 name = target.get_display_name(self.caller)
                 self.msg(f"All your characters now count {name} as a friend.")
             else:
-                add_friend(friender_tenure=_caller_tenure(self), friend_tenure=target_tenure)
+                add_friend(
+                    friender_tenure=_caller_tenure(self), friend_tenure=target_tenure, face=face
+                )
                 name = target.get_display_name(self.caller)
                 self.msg(f"You added {name} as a friend (from this character).")
         except CommandError as err:
@@ -106,15 +114,26 @@ class CmdUnfriend(ArxCommand):
 
     def func(self) -> None:
         from world.scenes.friend_services import remove_friend  # noqa: PLC0415
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
         name = (self.args or "").strip()
         if not name:
             self.msg("Usage: unfriend <character>.")
             return
         try:
-            target, target_tenure = _target_tenure(self, name)
-            remove_friend(friender_tenure=_caller_tenure(self), friend_tenure=target_tenure)
-            name = target.get_display_name(self.caller)
+            caller_tenure = _caller_tenure(self)
+            # The list first: a friended face may not be here, or not be worn now.
+            listed = rows_with_face_named(
+                caller_tenure.cached_friendships_made, name, face=lambda row: row.friend_persona
+            )
+            if listed:
+                name = listed[0].shown_name
+                for row in listed:
+                    row.delete()
+            else:
+                target, target_tenure, face = _target_face(self, name)
+                remove_friend(friender_tenure=caller_tenure, friend_tenure=target_tenure, face=face)
+                name = target.get_display_name(self.caller)
             self.msg(f"You removed {name} as a friend (from this character).")
         except CommandError as err:
             self.msg(str(err))
@@ -132,21 +151,12 @@ class CmdFriends(ArxCommand):
     locks = _LOCK_ALL
 
     def func(self) -> None:
-        from world.scenes.friend_services import friended_tenures_for  # noqa: PLC0415
-
         try:
             caller_tenure = _caller_tenure(self)
         except CommandError as err:
             self.msg(str(err))
             return
-        tenures = friended_tenures_for(caller_tenure).select_related(
-            "roster_entry__character_sheet__character"
-        )
-        names = [
-            tenure.roster_entry.character_sheet.character.key
-            for tenure in tenures
-            if tenure.roster_entry.character_sheet.character is not None
-        ]
+        names = [row.shown_name for row in caller_tenure.cached_friendships_made]
         if not names:
             self.msg("This character has no friends listed.")
             return

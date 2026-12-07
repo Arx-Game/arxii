@@ -70,6 +70,9 @@ class SocialConsentWhitelistFactory(DjangoModelFactory):
 
     owner_tenure = factory.SubFactory(_ROSTER_TENURE_FACTORY)
     allowed_tenure = factory.SubFactory(_ROSTER_TENURE_FACTORY)
+    allowed_persona = factory.LazyAttribute(
+        lambda o: o.allowed_tenure.roster_entry.character_sheet.primary_persona
+    )
     category = factory.SubFactory(SocialConsentCategoryFactory)
 
 
@@ -79,6 +82,9 @@ class SocialConsentBlacklistFactory(DjangoModelFactory):
 
     owner_tenure = factory.SubFactory(_ROSTER_TENURE_FACTORY)
     blocked_tenure = factory.SubFactory(_ROSTER_TENURE_FACTORY)
+    blocked_persona = factory.LazyAttribute(
+        lambda o: o.blocked_tenure.roster_entry.character_sheet.primary_persona
+    )
     category = factory.SubFactory(SocialConsentCategoryFactory)
 
 

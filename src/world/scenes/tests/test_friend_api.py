@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
+from world.scenes.friend_services import add_friend
 from world.scenes.models import Block, Friendship
 
 
@@ -51,7 +52,7 @@ class FriendApiTests(APITestCase):
         # Another player's friendship must not appear in my list.
         other_player = PlayerDataFactory(account=AccountFactory())
         other_friender = RosterTenureFactory(player_data=other_player)
-        Friendship.objects.create(friender_tenure=other_friender, friend_tenure=self.target_tenure)
+        add_friend(friender_tenure=other_friender, friend_tenure=self.target_tenure)
         self.assertEqual(self.client.get(reverse("friend-list")).data["results"], [])
 
     def test_blocked_pair_rejected_with_a_neutral_failure(self) -> None:

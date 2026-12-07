@@ -934,7 +934,7 @@ class Block(SharedMemoryModel):
         return self.pending_removal_at is None or self.pending_removal_at > timezone.now()
 
 
-class Friendship(SharedMemoryModel):
+class Friendship(PopsParentRowsMixin, SharedMemoryModel):
     """An OOC friend designation — a trusted-RP-partner list, Block's positive twin (#1727).
 
     This is an **out-of-character** list (MMO friends-list style: people you like, have chemistry
@@ -949,7 +949,16 @@ class Friendship(SharedMemoryModel):
     characters, and the target is a character, not the person behind it — neither side outs alts).
     "Friend from all my characters" fans out into one row per *your current tenure*, each
     independently removable.
+
+    **The friend end is a face** (#5403, ADR-5403-E): ``friend_persona`` is the face that was
+    shown when the friend was added, and ``friend_tenure`` the run of the player behind it.
+    Access, alerts and admission follow that face alone.
     """
+
+    # The friender tenure's ``cached_friendships_made`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("friender_tenure", "cached_friendships_made")
+    ]
 
     friender_tenure = models.ForeignKey(
         ROSTER_TENURE_MODEL,
@@ -963,18 +972,45 @@ class Friendship(SharedMemoryModel):
         related_name="friendships_received",
         help_text="The friended character's tenure (a specific player's run of that character).",
     )
+    friend_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="friendships_naming",
+        help_text="The face that was friended.",
+    )
+    friend_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="The friended face's name, still shown if that face is removed.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["friender_tenure", "friend_tenure"], name="unique_friendship"
+                fields=["friender_tenure", "friend_tenure", "friend_persona"],
+                condition=models.Q(friend_persona__isnull=False),
+                name="unique_friendship_face",
             ),
         ]
         indexes = [models.Index(fields=["friend_tenure"])]
 
     def __str__(self) -> str:
-        return f"{self.friender_tenure} → {self.friend_tenure}"
+        return f"{self.friender_tenure} → {self.shown_name}"
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.friend_persona is not None and not self.friend_face_name:
+            self.friend_face_name = self.friend_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def shown_name(self) -> str:
+        """The friended face's name; the stored one once the face is removed."""
+        if self.friend_persona is not None:
+            return self.friend_persona.name
+        return self.friend_face_name
 
 
 class Mute(SharedMemoryModel):

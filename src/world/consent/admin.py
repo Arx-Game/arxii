@@ -82,7 +82,7 @@ class SocialConsentWhitelistAdmin(admin.ModelAdmin):
         "owner_tenure__roster_entry__character__db_key",
         "allowed_tenure__roster_entry__character__db_key",
     ]
-    raw_id_fields = ["owner_tenure", "allowed_tenure", "category"]
+    raw_id_fields = ["owner_tenure", "allowed_tenure", "allowed_persona", "category"]
 
 
 @admin.register(SocialConsentBlacklist)
@@ -95,4 +95,4 @@ class SocialConsentBlacklistAdmin(admin.ModelAdmin):
         "owner_tenure__roster_entry__character__db_key",
         "blocked_tenure__roster_entry__character__db_key",
     ]
-    raw_id_fields = ["owner_tenure", "blocked_tenure", "category"]
+    raw_id_fields = ["owner_tenure", "blocked_tenure", "blocked_persona", "category"]

@@ -285,8 +285,9 @@ class DenyBlacklistTests(TestCase):
         respond_to_action_request(action_request=request, decision=ConsentDecision.DENY)
         assert not SocialConsentBlacklist.objects.exists()
 
-    def test_a_masked_initiator_is_never_remembered(self) -> None:
-        """#4189: the row would name the character behind the mask on the Privacy page."""
+    def test_a_masked_initiator_is_listed_as_the_face_it_showed(self) -> None:
+        """#5403: the row names the face, never the character behind it."""
+        faces = set()
         for persona_type in (PersonaType.ESTABLISHED, PersonaType.TEMPORARY, PersonaType.ALTERNATE):
             mask = PersonaFactory(
                 character_sheet=self.initiator.character_sheet, persona_type=persona_type
@@ -297,7 +298,8 @@ class DenyBlacklistTests(TestCase):
             )
             request.refresh_from_db()
             assert request.status == ActionRequestStatus.DENIED
-        assert not SocialConsentBlacklist.objects.exists()
+            faces.add(mask.pk)
+        assert {row.blocked_persona_id for row in SocialConsentBlacklist.objects.all()} == faces
 
     def test_deny_blacklist_no_category_is_noop(self) -> None:
         request = self._request(with_category=False)

@@ -8,7 +8,7 @@ from django.test import tag
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
-from evennia_extensions.models import PlayerAllowList, PlayerData
+from evennia_extensions.models import PlayerData
 from world.character_sheets.types import SheetVisibility
 from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
 from world.forms.models import FormType
@@ -16,6 +16,7 @@ from world.magic.factories import CharacterAuraFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import PersonaFactory
+from world.scenes.tests.friend_helpers import befriend
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -63,9 +64,8 @@ class MaskedSheetPermissionTests(APITestCase):
     def test_a_friends_magic_section_is_hidden_from_a_friend_while_masked(self) -> None:
         self.sheet.magic_visibility = SheetVisibility.FRIENDS
         self.sheet.save(update_fields=["magic_visibility"])
-        PlayerAllowList.objects.create(
-            owner=PlayerData.objects.get(account=self.alice),
-            allowed_player=PlayerData.objects.get(account=self.bob),
+        befriend(
+            PlayerData.objects.get(account=self.alice), PlayerData.objects.get(account=self.bob)
         )
         self._put_on_mask()
         self.assertIsNone(self._magic(self.bob))
@@ -116,9 +116,8 @@ class MaskedSheetPermissionTests(APITestCase):
         """The tier that defaults to FRIENDS follows the masked permissions as magic does."""
         primary = self.sheet.primary_persona
         OrganizationMembershipFactory(persona=primary, organization=OrganizationFactory())
-        PlayerAllowList.objects.create(
-            owner=PlayerData.objects.get(account=self.alice),
-            allowed_player=PlayerData.objects.get(account=self.bob),
+        befriend(
+            PlayerData.objects.get(account=self.alice), PlayerData.objects.get(account=self.bob)
         )
         wear_kit_disguise = self._kit_disguise()
         self.assertEqual(len(self._payload(self.bob)["standing"]["memberships"]), 1)

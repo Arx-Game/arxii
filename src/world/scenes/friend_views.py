@@ -23,6 +23,7 @@ from evennia_extensions.models import PlayerData
 from world.scenes.friend_serializers import FriendshipCreateSerializer, FriendshipSerializer
 from world.scenes.friend_services import add_friend, add_friend_all_characters
 from world.scenes.models import Friendship
+from world.scenes.real_person import player_tenure_behind
 
 _NO_ACTIVE_TENURE = "That character has no active tenure to friend."
 
@@ -46,7 +47,9 @@ class FriendshipViewSet(
     def get_queryset(self) -> QuerySet[Friendship]:
         return Friendship.objects.filter(
             friender_tenure__player_data__account=self.request.user
-        ).select_related("friend_tenure__roster_entry__character_sheet__character")
+        ).select_related(
+            "friend_persona", "friend_tenure__roster_entry__character_sheet__character"
+        )
 
     def get_serializer_class(self) -> type[serializers.BaseSerializer]:
         return FriendshipCreateSerializer if self.action == "create" else FriendshipSerializer
@@ -56,16 +59,23 @@ class FriendshipViewSet(
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         # Resolve each character (RosterEntry) to its current tenure — friendships are tenure-based.
-        friend_tenure = data["friend"].current_tenure
+        face = data.get("friend_persona")
+        friend_tenure = (
+            player_tenure_behind(face) if face is not None else data["friend"].current_tenure
+        )
         viewer_tenure = data["viewer"].current_tenure
         if friend_tenure is None or viewer_tenure is None:
             raise serializers.ValidationError(_NO_ACTIVE_TENURE)
         try:
             if data["all_characters"]:
                 player_data, _ = PlayerData.objects.get_or_create(account=request.user)
-                add_friend_all_characters(player_data=player_data, friend_tenure=friend_tenure)
+                add_friend_all_characters(
+                    player_data=player_data, friend_tenure=friend_tenure, face=face
+                )
                 return Response(status=status.HTTP_201_CREATED)
-            friendship = add_friend(friender_tenure=viewer_tenure, friend_tenure=friend_tenure)
+            friendship = add_friend(
+                friender_tenure=viewer_tenure, friend_tenure=friend_tenure, face=face
+            )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
         return Response(FriendshipSerializer(friendship).data, status=status.HTTP_201_CREATED)

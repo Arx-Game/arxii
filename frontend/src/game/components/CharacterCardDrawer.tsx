@@ -40,7 +40,7 @@ export interface CharacterCardDrawerProps {
  * `RosterListPage` uses) and only accepts an EXACT name match (the filter itself
  * is `icontains` server-side). No match — a disguise, a temporary persona, or an
  * unlisted character — renders name + avatar + "This face isn't on the public
- * roster." and no sheet data, no FriendButton. Never resolve through
+ * roster." and no sheet data. Never resolve through
  * `receiver_persona_ids`, scene participation, or any other non-public linkage.
  *
  * Quick actions: "Declare a tie" (#3957) leads to the VIEWER's own tie page in declare
@@ -56,7 +56,10 @@ export interface CharacterCardDrawerProps {
  * character, pre-addressed to their live tenure
  * (`entry.tenures.find(t => t.end_date === null)`) - hidden when there's no
  * live tenure, since a vacant character has no one to address (same gating
- * philosophy as the FriendButton viewer-required gate below).
+ * philosophy as the FriendButton's own viewer-required gate).
+ *
+ * The FriendButton is offered for any face on a card (#5403): a friendship names the face
+ * shown, sent by persona id, and never says who is behind it.
  *
  * "Send a missive" (#3289) opens `MissiveComposeDialog` addressed to the clicked persona.
  * It is offered for any face, roster match or not: addressing is by persona, and the
@@ -162,13 +165,11 @@ export function CharacterCardDrawer({
             </SheetHeader>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {matchId != null && (
-                <FriendButton
-                  viewerEntryId={viewerEntryId}
-                  targetEntryId={matchId}
-                  targetName={persona.name}
-                />
-              )}
+              <FriendButton
+                viewerEntryId={viewerEntryId}
+                targetPersonaId={persona.id}
+                targetName={persona.name}
+              />
               <Button type="button" variant="outline" size="sm" onClick={handleWhisper}>
                 Whisper
               </Button>
