@@ -2054,7 +2054,11 @@ class SocialModifierSeamTests(TestCase):
         condition = RelationshipConditionFactory(name="Attracted To")
         condition.gates_modifiers.add(modifier.target)
         rel = CharacterRelationshipFactory(
-            source=target_sheet, target=initiator_sheet, is_active=True
+            source=target_sheet,
+            target=initiator_sheet,
+            source_persona=row.target_persona,
+            target_persona=request.initiator_persona,
+            is_active=True,
         )
         rel.conditions.add(condition)
 
