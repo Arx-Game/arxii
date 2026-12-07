@@ -285,9 +285,35 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
         super().clean()
         self._validate_privacy_against_room()
 
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        # The room this row was loaded in, so a save that moves it clears both rooms.
+        self._location_id_loaded = self.__dict__.get("location_id")
+
     def save(self, *args: object, **kwargs: object) -> None:
         self._validate_privacy_against_room()
         super().save(*args, **kwargs)
+        # A scene that starts, ends or moves changes what the room's cached active scene
+        # should be, whoever saved it (an admin save included, #5403).
+        self._forget_room_scene()
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        result = super().delete(*args, **kwargs)
+        self._forget_room_scene()
+        return result
+
+    def _forget_room_scene(self) -> None:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            invalidate_active_scene_cache,
+        )
+
+        for room_id in {self.location_id, self._location_id_loaded} - {None}:
+            room = ObjectDB.get_cached_instance(room_id)
+            if room is not None:
+                invalidate_active_scene_cache(room)
+        self._location_id_loaded = self.location_id
 
     def finish_scene(self) -> None:
         """Mark the scene as finished and stop recording new messages.

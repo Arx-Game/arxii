@@ -19,11 +19,13 @@ from datetime import timedelta
 import re
 import traceback
 from typing import Any
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
+from rest_framework.test import APIClient
 
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
@@ -35,9 +37,10 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.conditions.constants import DurationType as ConditionDurationType
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, remove_condition
 from world.forms.constants import MarkingKind
 from world.forms.factories import (
     CharacterFormFactory,
@@ -48,13 +51,16 @@ from world.forms.factories import (
 )
 from world.forms.models import (
     DetailsBox,
+    DurationType as FormDurationType,
     FormType,
     HiddenFeature,
     LookOutcomeAward,
     PersonaTraitDescriptor,
+    SourceType,
+    TemporaryFormChange,
     TraitType,
 )
-from world.forms.services import apply_disguise
+from world.forms.services import apply_disguise, remove_disguise
 from world.forms.services.markings import ensure_true_form, grant_marking
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -63,6 +69,8 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.items.models import EquippedItem
+from world.items.services.equip import unequip_item
 from world.magic.factories import (
     MagicalAlterationTemplateFactory,
     ThreadFactory,
@@ -73,12 +81,24 @@ from world.magic.services.perks import set_perk_shown
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory
+from world.scenes.level_services import scene_for_character
 from world.scenes.services import create_mask, record_persona_discovery, set_active_persona
 from world.species.factories import SpeciesFactory
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CheckOutcome
 
 HAIR_WORDS = "<windswept>"
+FLUSH = "<flushed line>"
+#: Where view and game code lives: a query run from here is the look's own.
+VIEW_CODE = ("actions/", "world/", "flows/", "typeclasses/", "core/", "evennia_extensions/")
+#: What the request machinery runs on a repeat request, outside any view code: the session
+#: read, and the session save Django makes in a savepoint.
+REQUEST_MACHINERY = [
+    "django_session",
+    'SAVEPOINT "',
+    'UPDATE "django_session" SET "session_data" = %s, "expire_dat',
+    'RELEASE SAVEPOINT "',
+]
 SCAR_EYE = "<scar eye line>"
 PERK_LOOK = "<perk look line>"
 GARMENT = "<cloak>"
@@ -119,7 +139,7 @@ def _make_player(name: str, room) -> Any:
     return character
 
 
-class LookingTwiceScene(TestCase):
+class _TheLantern(TestCase):
     """Wren looks at Rook in the Lantern while a scene runs."""
 
     def setUp(self) -> None:
@@ -241,6 +261,10 @@ class LookingTwiceScene(TestCase):
             self.run_action(viewer, key)
             self.assertFree(lambda key=key: self.run_action(viewer, key), f"{label}: second {key}")
 
+
+class LookingTwiceScene(_TheLantern):
+    """The second look and the second glance, in each scene, read nothing."""
+
     # -- repeats ------------------------------------------------------------------------
 
     def test_a_bare_face(self) -> None:
@@ -309,6 +333,36 @@ class LookingTwiceScene(TestCase):
         with force_every_check_outcome(self.success):
             self.assert_repeats_are_free(self.wren, "no scene")
 
+    def test_the_http_request(self) -> None:
+        """The REST dispatch request a browser sends, measured whole: its second run
+        reads only what the request's own authentication reads."""
+        client = APIClient()
+        client.force_login(self.wren.db_account)
+        url = f"/api/actions/characters/{self.wren.pk}/dispatch/"
+        body = {
+            "ref": {"backend": "registry", "registry_key": "look"},
+            "kwargs": {"target_persona_id": self.worn.pk},
+        }
+        with force_every_check_outcome(self.success):
+            first = client.post(url, body, format="json")
+            self.assertEqual(first.status_code, 200, first.data)
+            recorder = _Recorder()
+            with connection.execute_wrapper(recorder):
+                second = client.post(url, body, format="json")
+        self.assertEqual(second.status_code, 200, second.data)
+        # The request machinery (the session read, and its save) runs outside any view
+        # code; everything the view and the look run is cached.
+        in_the_view = [
+            table
+            for table, frames in recorder.queries
+            if any(frame.startswith(VIEW_CODE) for frame in frames)
+        ]
+        self.assertEqual(in_the_view, [], recorder.report())
+        machinery = [table for table, _frames in recorder.queries]
+        self.assertEqual(len(machinery), len(REQUEST_MACHINERY), recorder.report())
+        for ran, expected in zip(machinery, REQUEST_MACHINERY, strict=True):
+            self.assertTrue(ran.startswith(expected), recorder.report())
+
     def test_a_second_viewer(self) -> None:
         hobb = _make_player("Hobb", self.room)
         with force_every_check_outcome(self.success):
@@ -317,7 +371,171 @@ class LookingTwiceScene(TestCase):
             self.assertFree(lambda: self.web(hobb, "look"), "second viewer")
 
 
-class _Unused:
-    """Placeholder so imports read used until the write variations land."""
+class WritesShowOnTheNextLook(_TheLantern):
+    """Each write a look reads, made after a look has filled every cache: the next look
+    shows the new state. A cache its writer does not clear fails here."""
 
-    unused = (ConditionInstance, timedelta)
+    def look(self, viewer=None) -> str:
+        """A look Wren (or ``viewer``) makes, with every check a success."""
+        with force_every_check_outcome(self.success):
+            return self.run_action(viewer or self.wren, "look")
+
+    def warm_then(self, write: Callable[[], Any], viewer=None) -> str:
+        """Look, make ``write``, then look again: the second look's text."""
+        self.look(viewer)
+        write()
+        return self.look(viewer)
+
+    def test_equipping_and_unequipping(self) -> None:
+        self.assertIn(f"{GARMENT}0", self.look())
+        after = self.warm_then(lambda: unequip_item(equipped_item=self.garments[0]))
+        self.assertNotIn(f"{GARMENT}0", after)
+        # A bare queryset delete, as a shell or a cascade makes, drops the row too.
+        after = self.warm_then(lambda: EquippedItem.objects.filter(pk=self.garments[1].pk).delete())
+        self.assertNotIn(f"{GARMENT}1", after)
+        # An admin-style save of a new row puts it on.
+        item = self.garments[0].item_instance
+        after = self.warm_then(
+            lambda: EquippedItem.objects.create(
+                character=self.sheet,
+                item_instance=item,
+                body_region=BodyRegion.TORSO,
+                equipment_layer=EquipmentLayer.OUTER,
+            )
+        )
+        self.assertIn(f"{GARMENT}0", after)
+
+    def test_scars_and_conditions(self) -> None:
+        self.assertIn(SCAR_EYE, self.look())
+        after = self.warm_then(lambda: remove_condition(self.rook, self.scar_condition))
+        self.assertNotIn(SCAR_EYE, after)
+        after = self.warm_then(lambda: apply_condition(self.rook, self.scar_condition))
+        self.assertIn(SCAR_EYE, after)
+
+    def test_a_condition_running_out_by_time(self) -> None:
+        flushed = ConditionTemplateFactory(
+            name="<flushed>",
+            observer_description=FLUSH,
+            is_visible_to_others=True,
+            default_duration_type=ConditionDurationType.INGAME_TIME,
+        )
+        apply_condition(self.rook, flushed)
+        instance = ConditionInstance.objects.get(target=self.rook, condition=flushed)
+        instance.expires_at = timezone.now() + timedelta(hours=1)
+        instance.save(update_fields=["expires_at"])
+        self.assertIn(FLUSH, self.look())
+        # Nothing is written: the clock alone moves past the expiry.
+        later = timezone.now() + timedelta(hours=2)
+        with patch("world.conditions.handlers.timezone.now", return_value=later):
+            self.assertNotIn(FLUSH, self.look())
+
+    def test_a_hidden_part_and_the_details_box(self) -> None:
+        set_active_persona(self.sheet, self.mask)
+        hidden = HiddenFeature.objects.get(box=self.box)
+        self.assertNotIn(SCAR_EYE, self.look_failing())
+        hidden.delete()
+        self.assertIn(SCAR_EYE, self.look_failing())
+        HiddenFeature.objects.create(box=self.box, scar_template=self.scar, how="<how>")
+        self.assertNotIn(SCAR_EYE, self.look_failing())
+        self.box.shown_age = 99
+        self.look_failing()
+        self.box.save(update_fields=["shown_age"])
+        self.assertIn("99", self.look_failing())
+
+    def look_failing(self) -> str:
+        with force_every_check_outcome(self.failure):
+            return self.run_action(self.wren, "look")
+
+    def test_changing_persona_and_putting_on_a_kit(self) -> None:
+        self.assertNotIn("Stag Mask", self.look())
+        self.assertIn(
+            "Stag Mask", self.warm_then(lambda: set_active_persona(self.sheet, self.mask))
+        )
+        kit = CharacterFormFactory(
+            character=self.sheet, form_type=FormType.DISGUISE, persona=self.mask
+        )
+        CharacterFormValueFactory(form=kit, trait=self.hair, option=self.brown)
+        self.assertIn("<Brown>", self.warm_then(lambda: apply_disguise(self.rook, kit)))
+        self.assertNotIn("<Brown>", self.warm_then(lambda: remove_disguise(self.rook)))
+
+    def test_the_body_and_the_words_for_it(self) -> None:
+        self.assertIn(HAIR_WORDS, self.look())
+
+        def new_words() -> None:
+            self.words.text = "<wild>"
+            self.words.save(update_fields=["text"])
+
+        self.assertIn("<wild>", self.warm_then(new_words))
+
+        def dye() -> None:
+            self.hair_value.option = self.brown
+            self.hair_value.save(update_fields=["option"])
+
+        self.assertIn("<Brown>", self.warm_then(dye))
+
+        def tint() -> None:
+            TemporaryFormChange.objects.create(
+                character=self.sheet,
+                trait=self.hair,
+                option=self.red,
+                source_type=SourceType.SYSTEM,
+                duration_type=FormDurationType.UNTIL_REMOVED,
+            )
+
+        self.assertIn("<Red>", self.warm_then(tint))
+
+    def test_perks_shown_and_their_words(self) -> None:
+        self.assertIn(PERK_LOOK, self.look())
+
+        def rewrite() -> None:
+            self.holding.custom_look_text = "<new perk line>"
+            self.holding.save(update_fields=["custom_look_text"])
+
+        self.assertIn("<new perk line>", self.warm_then(rewrite))
+
+        def staff_text() -> None:
+            self.holding.custom_look_text = ""
+            self.holding.save(update_fields=["custom_look_text"])
+            self.holding.perk.look_text = "<staff perk line>"
+            self.holding.perk.save(update_fields=["look_text"])
+
+        self.assertIn("<staff perk line>", self.warm_then(staff_text))
+        hide = lambda: set_perk_shown(  # noqa: E731
+            self.holding, self.sheet.primary_persona, shown=False
+        )
+        self.assertNotIn("<staff perk line>", self.warm_then(hide))
+
+    def test_a_discovery(self) -> None:
+        set_active_persona(self.sheet, self.mask)
+        self.assertNotIn("Rook", self.look())
+        after = self.warm_then(
+            lambda: record_persona_discovery(
+                self.mask, self.sheet.primary_persona, self.wren.sheet_data
+            )
+        )
+        self.assertIn("Rook", after)
+
+    def test_moving_away(self) -> None:
+        self.look()
+        self.rook.move_to(ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room"), quiet=True)
+        with force_every_check_outcome(self.success):
+            result = get_action("look").run(self.wren, target=self.rook)
+        self.assertFalse(result.success)
+
+    def test_scene_end_start_and_joining_a_fight(self) -> None:
+        wren_sheet = self.wren.sheet_data
+        self.look()
+        self.assertEqual(scene_for_character(self.wren), self.scene)
+        self.scene.is_active = False
+        self.scene.date_finished = timezone.now()
+        self.scene.save()
+        self.look()
+        self.assertIsNone(scene_for_character(self.wren))
+        fight_scene = SceneFactory(room=None)
+        encounter = CombatEncounterFactory(room=self.room, scene=fight_scene)
+        CombatParticipantFactory(encounter=encounter, character_sheet=wren_sheet)
+        self.look()
+        self.assertEqual(scene_for_character(self.wren), fight_scene)
+        encounter.completed_at = timezone.now()
+        encounter.save(update_fields=["completed_at"])
+        self.assertIsNone(scene_for_character(self.wren))

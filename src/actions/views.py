@@ -1,5 +1,6 @@
 """Views for the actions API."""
 
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from evennia.objects.models import ObjectDB
@@ -25,6 +26,15 @@ from web.api.permissions import IsCharacterOwner
 from world.checks.display import attach_template_cards
 
 
+def _character_or_404(character_id: int) -> ObjectDB:
+    """The character the URL names, through the identity map: a loaded one costs no query
+    (#5403). ``get_object_or_404`` builds a queryset and would always query."""
+    try:
+        return ObjectDB.objects.get(pk=character_id)
+    except ObjectDB.DoesNotExist as exc:
+        raise Http404 from exc
+
+
 class ActionsPagination(PageNumberPagination):
     """Standard pagination for actions endpoints."""
 
@@ -45,7 +55,7 @@ class AvailableActionsView(ListAPIView):
     pagination_class = ActionsPagination
 
     def get_queryset(self) -> list[PlayerAction]:
-        character = get_object_or_404(ObjectDB, pk=self.kwargs["character_id"])
+        character = _character_or_404(self.kwargs["character_id"])
         actions = get_player_actions(character)
         attach_template_cards(character, actions)
         return actions
@@ -64,7 +74,7 @@ class PersonaMenuView(APIView):
     def get(self, request: Request, character_id: int, persona_id: int) -> Response:
         from world.scenes.models import Persona  # noqa: PLC0415
 
-        character = get_object_or_404(ObjectDB, pk=character_id)
+        character = _character_or_404(character_id)
         persona = get_object_or_404(
             Persona.objects.select_related("character_sheet__character"), pk=persona_id
         )
@@ -92,7 +102,7 @@ class DispatchActionView(APIView):
 
     def post(self, request: Request, character_id: int) -> Response:
         """Dispatch the given action ref for character_id."""
-        character = get_object_or_404(ObjectDB, pk=character_id)
+        character = _character_or_404(character_id)
 
         serializer = DispatchActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
