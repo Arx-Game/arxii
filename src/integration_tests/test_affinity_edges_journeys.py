@@ -25,11 +25,11 @@ The maintainer's rules (2026-11-29):
 Numbers staff set here: the edge is 25 percent (``AuraPowerConfig.affinity_edge_percent``), and
 no bonus check is configured, so every worth roll is 100 percent. Hand-worked from the spec:
 
-* A burn of 10 points, all reached (a Critical Success on the strain roll), buys 95 power on a
-  technique of intensity 20 (the strain curve is 10 a point for five points, then 9). The power
-  is shared out by the points each part burned: 6 of 10 is 95 * 6 // 10 = 57, 4 of 10 is
-  95 * 4 // 10 = 38. A part's edge is its power times 25 percent, rounded down: 57 * 25 // 100
-  is 14.
+* A burn of 10 points, all reached (a Critical Success on the strain roll), is 10 strain units
+  (an affinity's burn value is 1 here), and a burn's strain units carry no curve of their own
+  (#5424): each unit is a point of power. The power is the points each part burned: 6 of 10 is
+  6, 4 of 10 is 4. A part's edge is its power times 25 percent, rounded down: 6 * 25 // 100
+  is 1.
 * A defence roll carries the edge percent of one difficulty level
   (``difficulty_points(1)``): her edge over an attacker her affinity beats is added to the roll,
   and an attacker's edge over her is taken off it.
@@ -210,13 +210,13 @@ class ACelestialCastAgainstWhatItBeats(_AFightWhereAffinitiesMeet):
 
         entries = self.burn_and_cast(ysmay, self.strike, [(self.mercy, 6), (self.devotion, 4)])
 
-        # The Celestial part is 95 * 6 // 10 = 57 power and Celestial beats the Abyss:
-        # 57 * 25 // 100 = 14. The Primal part beats nothing here and gains nothing.
+        # The Celestial part is 6 power and Celestial beats the Abyss: 6 * 25 // 100 = 1. The
+        # Primal part beats nothing here and gains nothing.
         self.assertEqual(
-            self.edge_lines(entries), [("Edge against an Abyssal target, Celestial part", 14)]
+            self.edge_lines(entries), [("Edge against an Abyssal target, Celestial part", 1)]
         )
         # The combat log shows the cast's power as rows, the edge among them.
-        self.assertIn(("Celestial edge", 14), self.power_rows)
+        self.assertIn(("Celestial edge", 1), self.power_rows)
         self.assertEqual(self.power_rows[0][0], "Technique")
 
     def test_the_same_cast_against_a_primal_opponent_gains_no_edge(self) -> None:
@@ -232,11 +232,11 @@ class ACelestialCastAgainstWhatItBeats(_AFightWhereAffinitiesMeet):
 
         entries = self.burn_and_cast(ysmay, self.strike, [(self.mercy, 4), (self.cruelty, 6)])
 
-        # Against a Primal target only the Abyssal part has an edge: 95 * 6 // 10 = 57 power,
-        # 57 * 25 // 100 = 14. The Celestial part's 38 power gains nothing, and nothing is
+        # Against a Primal target only the Abyssal part has an edge: 6 power,
+        # 6 * 25 // 100 = 1. The Celestial part's 4 power gains nothing, and nothing is
         # taken from it. The line reads as the approved design shows it.
         self.assertEqual(
-            self.edge_lines(entries), [("Edge against a Primal target, Abyssal part", 14)]
+            self.edge_lines(entries), [("Edge against a Primal target, Abyssal part", 1)]
         )
         self.assertTrue(all(row["amount"] >= 0 for row in entries), entries)
 
