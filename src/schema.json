@@ -63887,7 +63887,9 @@ components:
         The ``presenter`` is resolved from the requesting account in the view, never supplied
         by the client.
 
-        Read: all fields are present; read-only fields cannot be supplied.
+        Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+        is the face that presented; ``presenter`` (its character) is null unless the viewer may
+        link that face to it (#5403).
       properties:
         id:
           type: integer
@@ -63896,7 +63898,13 @@ components:
           type: integer
         presenter:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
+          description: The presenting character, when the viewer may link the face
+            to it.
+          readOnly: true
+        presenter_name:
+          type: string
+          description: The presenting face's name; empty once that face has been removed.
           readOnly: true
         outfit:
           type: integer
@@ -63926,6 +63934,7 @@ components:
       - id
       - perceiving_society
       - presenter
+      - presenter_name
     FashionPresentationRequest:
       type: object
       description: |-
@@ -63938,7 +63947,9 @@ components:
         The ``presenter`` is resolved from the requesting account in the view, never supplied
         by the client.
 
-        Read: all fields are present; read-only fields cannot be supplied.
+        Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+        is the face that presented; ``presenter`` (its character) is null unless the viewer may
+        link that face to it (#5403).
       properties:
         event:
           type: integer

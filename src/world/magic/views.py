@@ -2091,7 +2091,7 @@ class PoseEndorsementViewSet(
             )
         except EndorsementValidationError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PoseEndorsementSerializer(changed).data)
+        return Response(self.get_serializer(changed).data)
 
     @extend_schema(request=None, responses={200: PoseEndorsementSerializer})
     @action(detail=True, methods=["post"])
@@ -2102,7 +2102,7 @@ class PoseEndorsementViewSet(
             accepted = accept_pose_proposal(endorsement, request.user)
         except EndorsementValidationError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PoseEndorsementSerializer(accepted).data)
+        return Response(self.get_serializer(accepted).data)
 
     @extend_schema(request=None, responses={204: None})
     @action(detail=True, methods=["post"])

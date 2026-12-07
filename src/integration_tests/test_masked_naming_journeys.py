@@ -21,7 +21,11 @@ from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
-from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.factories import (
+    FashionPresentationFactory,
+    ItemInstanceFactory,
+    ItemTemplateFactory,
+)
 from world.items.models import Keepsake
 from world.justice.constants import EvidenceState
 from world.justice.factories import CrimeEvidenceFactory
@@ -33,6 +37,7 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
     ResonanceFactory,
+    SceneEntryEndorsementFactory,
     ThreadWeavingUnlockFactory,
     wire_soul_tether_content,
 )
@@ -454,6 +459,30 @@ class NamedAlterEgoPayloadJourneyTests(_StagCase):
         staff = AccountFactory(is_staff=True)
         face = self.api(staff).get(f"/api/personas/{self.vess.pk}/").json()
         self.assertEqual(face["character_sheet"], self.rook_sheet.pk)
+
+
+@tag("regression")
+class MaskedRecordPayloadJourneyTests(_StagCase):
+    """Regression for #5403. A record about the Stag names no character to a stranger."""
+
+    def test_an_entry_endorsement_and_a_runway_row_stay_the_masks(self) -> None:
+        row = SceneEntryEndorsementFactory(
+            endorsee_sheet=self.rook_sheet, persona_snapshot=self.stag
+        )
+        shown = FashionPresentationFactory(presenter=self.rook_sheet, presenter_persona=self.stag)
+        wren = self.api(self.account_of(self.wren))
+
+        endorsement = wren.get(f"/api/magic/scene-entry-endorsements/{row.pk}/").json()
+        self.assertIsNone(endorsement["endorsee_sheet"])
+        runway = "/api/items/fashion-presentations/"
+        [listed] = wren.get(f"{runway}?event={shown.event_id}").json()["results"]
+        self.assertEqual((listed["presenter"], listed["presenter_name"]), (None, "Stag"))
+        by_sheet = wren.get(f"{runway}?presenter={self.rook_sheet.pk}").json()
+        self.assertEqual(by_sheet["results"], [])
+
+        rook = self.api(self.account_of(self.rook))
+        mine = rook.get(f"{runway}?presenter={self.rook_sheet.pk}").json()["results"]
+        self.assertEqual([r["presenter"] for r in mine], [self.rook_sheet.pk])
 
 
 def _give(holder, name: str) -> None:

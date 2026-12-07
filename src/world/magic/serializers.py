@@ -91,6 +91,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.endorsement import EndorsementBase
 from world.magic.models.fall_redemption import ConversionType
 from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
@@ -103,6 +104,7 @@ from world.magic.services.alterations import (
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
+from world.scenes.persona_display import sheet_id_for_request
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
@@ -2275,7 +2277,26 @@ class RitualPerformRequestSerializer(serializers.Serializer):
 # =============================================================================
 
 
-class PoseEndorsementSerializer(serializers.ModelSerializer):
+class _EndorsementFacesMixin:
+    """An endorsement row names each character only to a viewer who may link the face (#5403)."""
+
+    context: dict
+
+    def to_representation(self, instance: EndorsementBase) -> dict:
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        data["endorsee_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        )
+        # No stored endorser face: a row from before it was recorded, shown as the badge does.
+        if instance.endorser_persona_id is not None:
+            data["endorser_sheet"] = sheet_id_for_request(
+                request, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
+            )
+        return data
+
+
+class PoseEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for PoseEndorsement create + read (Spec C Task 23).
 
     Write: accepts ``interaction`` + ``resonance`` PKs from the request body. ``resonance`` is
@@ -2343,7 +2364,7 @@ class ChangePoseEndorsementSerializer(serializers.Serializer):
 # =============================================================================
 
 
-class SceneEntryEndorsementSerializer(serializers.ModelSerializer):
+class SceneEntryEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for SceneEntryEndorsement create + read (Spec C Task 24).
 
     Write: accepts ``endorsee_sheet`` + ``scene`` + ``resonance`` PKs from the
@@ -2397,7 +2418,7 @@ class SceneEntryEndorsementSerializer(serializers.ModelSerializer):
 # =============================================================================
 
 
-class StylePresentationEndorsementSerializer(serializers.ModelSerializer):
+class StylePresentationEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for StylePresentationEndorsement create + read (Phase C Task C3, #1152).
 
     Write: accepts ``endorsee_sheet`` + ``scene`` + ``resonance`` PKs from the

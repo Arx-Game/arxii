@@ -36849,13 +36849,17 @@ export interface components {
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
      *     by the client.
      *
-     *     Read: all fields are present; read-only fields cannot be supplied.
+     *     Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+     *     is the face that presented; ``presenter`` (its character) is null unless the viewer may
+     *     link that face to it (#5403).
      */
     FashionPresentation: {
       readonly id: number;
       event: number;
-      /** @description The character this sheet belongs to */
-      readonly presenter: number;
+      /** @description The presenting character, when the viewer may link the face to it. */
+      readonly presenter: number | null;
+      /** @description The presenting face's name; empty once that face has been removed. */
+      readonly presenter_name: string;
       /** @description The outfit presented (record-keeping; the check reads equipped items). */
       outfit?: number | null;
       readonly perceiving_society: number;
@@ -36876,7 +36880,9 @@ export interface components {
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
      *     by the client.
      *
-     *     Read: all fields are present; read-only fields cannot be supplied.
+     *     Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+     *     is the face that presented; ``presenter`` (its character) is null unless the viewer may
+     *     link that face to it (#5403).
      */
     FashionPresentationRequest: {
       event: number;

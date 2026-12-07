@@ -26,7 +26,7 @@ the interaction feed stays query-bounded.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q
 import inflect
@@ -290,3 +290,24 @@ def identity_revealed_to_viewer(
     if not persona.is_fake_name:
         return persona.persona_type == PersonaType.PRIMARY
     return _discovered_link(persona, viewer_sheet) is not None
+
+
+def sheet_id_for_request(request: Any, *, sheet_id: int, face: Persona | None) -> int | None:
+    """``sheet_id`` when this request's viewer may link ``face`` to it, else None (#5403).
+
+    For a payload that carries a record's character beside the face it was made with. The
+    account that plays the character and staff get it; anyone else only when
+    ``identity_revealed_to_viewer`` allows. No face (a removed mask, or no request) hides it.
+    """
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    user = request.user if request is not None else None
+    if user is None or not user.is_authenticated:
+        return None
+    if user.is_staff or sheet_id in user.played_character_sheet_ids:
+        return sheet_id
+    if face is None or not identity_revealed_to_viewer(
+        face, viewer_sheet=resolve_viewer_sheet(request)
+    ):
+        return None
+    return sheet_id

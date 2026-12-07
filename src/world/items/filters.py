@@ -9,6 +9,7 @@ declarations. Only the catalog viewsets (QualityTier, InteractionType,
 ItemTemplate) and the visible-worn endpoint still use FilterSets.
 """
 
+from django.db.models import QuerySet
 import django_filters
 
 from world.forms.models import FormMarking
@@ -20,6 +21,7 @@ from world.items.models import (
     ItemTemplate,
     QualityTier,
 )
+from world.scenes.constants import PersonaType
 
 
 class QualityTierFilter(django_filters.FilterSet):
@@ -93,9 +95,24 @@ class FashionPresentationFilter(django_filters.FilterSet):
     who is presenting there.
     """
 
+    presenter = django_filters.NumberFilter(method="filter_presenter")
+
     class Meta:
         model = FashionPresentation
         fields = ["event", "presenter"]
+
+    def filter_presenter(
+        self, queryset: QuerySet[FashionPresentation], name: str, value: int
+    ) -> QuerySet[FashionPresentation]:
+        """One character's presentations; those under another face only to them (#5403)."""
+        queryset = queryset.filter(presenter_id=value)
+        user = self.request.user
+        if user.is_staff or value in user.played_character_sheet_ids:
+            return queryset
+        return queryset.filter(
+            presenter_persona__persona_type=PersonaType.PRIMARY,
+            presenter_persona__is_fake_name=False,
+        )
 
 
 class LabStationFilter(django_filters.FilterSet):

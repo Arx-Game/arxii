@@ -55,6 +55,7 @@ const PRESENTATIONS: FashionPresentation[] = [
     id: 10,
     event: 9,
     presenter: 3, // Alice — the viewer
+    presenter_name: 'Alice',
     outfit: null,
     perceiving_society: 1,
     base_score: 5,
@@ -64,7 +65,8 @@ const PRESENTATIONS: FashionPresentation[] = [
   {
     id: 11,
     event: 9,
-    presenter: 4, // someone else
+    presenter: null, // someone else, under a face the viewer cannot link
+    presenter_name: 'Stag',
     outfit: null,
     perceiving_society: 1,
     base_score: 3,
@@ -94,14 +96,14 @@ describe('FashionPresentationPanel', () => {
     const rows = screen.getByTestId('fashion-rows');
     expect(rows).toHaveTextContent('Alice');
     expect(rows).toHaveTextContent('Acclaim: 8');
-    expect(rows).toHaveTextContent('Presenter #4');
+    expect(rows).toHaveTextContent('Stag');
     expect(rows).toHaveTextContent('Acclaim: 15');
   });
 
   it('hides the Judge button on the viewer own row but shows it for others', () => {
     useEventPresentationsQueryMock.mockReturnValue({ data: PRESENTATIONS, isLoading: false });
     render(<FashionPresentationPanel eventId={9} />);
-    // Only one Judge button — for presenter #4, not the viewer's own row.
+    // Only one Judge button — for the other row, not the viewer's own.
     const judgeButtons = screen.getAllByRole('button', { name: 'Judge' });
     expect(judgeButtons).toHaveLength(1);
     fireEvent.click(judgeButtons[0]);

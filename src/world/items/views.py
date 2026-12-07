@@ -1592,6 +1592,7 @@ class FashionPresentationViewSet(
     queryset = FashionPresentation.objects.select_related(
         "event",
         "presenter",
+        "presenter_persona",
         "outfit",
         "perceiving_society",
     ).order_by("-created_at")
@@ -1658,7 +1659,7 @@ class FashionJudgementViewSet(
         serializer.is_valid(raise_exception=True)
         judge = _resolve_actor_sheet(request, body_key="judge_sheet_id")
         endorsement = serializer.save(judge=judge)
-        read = PresentationEndorsementSerializer(endorsement)
+        read = PresentationEndorsementSerializer(endorsement, context={"request": request})
         return Response(read.data, status=status.HTTP_201_CREATED)
 
 
