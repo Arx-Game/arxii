@@ -6619,7 +6619,7 @@ def seed_fight_healing_spec() -> FightHealingSeed:
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.areas.positioning.models import Position  # noqa: PLC0415
     from world.areas.positioning.services import place_in_position  # noqa: PLC0415
-    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
+    from world.combat.constants import PaceMode, ParticipantStatus  # noqa: PLC0415
     from world.combat.factories import CombatParticipantFactory  # noqa: PLC0415
     from world.combat.models import (  # noqa: PLC0415
         CombatEncounter,
@@ -6665,11 +6665,14 @@ def seed_fight_healing_spec() -> FightHealingSeed:
         _fight_healing_wounds(ally, encounter)
 
         # Round 3, declaring, nothing declared yet: a second run starts from the same screen.
+        # The pace is manual: declaring does not mark her ready, so the screen is not locked
+        # after she declares and a reload shows the declaration with the pickers still open.
         for action in CombatRoundAction.objects.filter(participant__encounter=encounter):
             action.delete()
         encounter.round_number = FIGHT_HEALING_ROUND
         encounter.status = RoundStatus.DECLARING
-        encounter.save(update_fields=["round_number", "status"])
+        encounter.pace_mode = PaceMode.MANUAL
+        encounter.save(update_fields=["round_number", "status", "pace_mode"])
 
         for account, entry in (
             (healer_account, healer_entry),
