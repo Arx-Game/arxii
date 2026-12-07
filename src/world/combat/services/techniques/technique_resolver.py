@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import partial
 from typing import TYPE_CHECKING
@@ -289,6 +289,22 @@ class OffenseInputs:
     # spent reverie lifts the result. Both 0 with no check context.
     difficulty_shift: int = 0
     outcome_lift: int = 0
+
+    def with_extra_roll_terms(
+        self, extra_modifiers: int, extra_traits: tuple[ExtraTraitTerm, ...]
+    ) -> OffenseInputs:
+        """These inputs with more flat points and more skill terms added to the roll."""
+        return OffenseInputs(
+            breakdown=self.breakdown,
+            extra_modifiers=self.extra_modifiers + extra_modifiers,
+            offense_traits=self.offense_traits + extra_traits,
+            style_fit=self.style_fit,
+            situation_ctx=self.situation_ctx,
+            penalty=self.penalty,
+            stat_override=self.stat_override,
+            difficulty_shift=self.difficulty_shift,
+            outcome_lift=self.outcome_lift,
+        )
 
 
 @dataclass(frozen=True)
@@ -810,8 +826,6 @@ class CombatTechniqueResolver:
         Skips profiles that deal zero damage and aborts early if the target is
         defeated mid-loop (can happen when a preceding profile triggers a kill).
         """
-        results: list[OpponentDamageResult] = []
-        weapon_landed = False
         # What the target carries is read before its first profile lands (#4823), so a
         # condition one profile consumes does not change the next profile's bonus.
         technique_bonus.read_opponent(target.objectdb)
@@ -822,40 +836,15 @@ class CombatTechniqueResolver:
             if sl >= profile.minimum_success_level and profile.deals_damage
         ]
         if not hits:
-            return results, False
-        # The weapon's part is dealt once per target (#5026): never once per typed weapon
-        # profile, and not at all when an untyped weapon profile already folds it in.
-        weapon_part_due = not any(
-            profile.uses_equipped_weapon and profile.damage_type is None for profile, _ in hits
+            return [], False
+        plans = self._plan_hit_parts(
+            hits,
+            weapon,
+            target,
+            gatherer=gatherer,
+            weapon_item=weapon_item,
+            technique_bonus=technique_bonus,
         )
-        # Every part of the hit is planned before any lands, so the parts share one damage
-        # level (#5424): the weapon's typed part comes before the profile that splits it off.
-        plans: list[tuple[PartPlan, bool]] = []
-        for profile, budget_bonus in hits:
-            if weapon is not None and weapon_part_due and splits_weapon_part(profile, weapon):
-                weapon_part_due = False
-                plans.append(
-                    (
-                        self.plan_weapon_part(
-                            profile, weapon, gatherer=gatherer, weapon_item=weapon_item
-                        ),
-                        True,
-                    )
-                )
-            plans.append(
-                (
-                    self.plan_profile(
-                        profile,
-                        weapon,
-                        target,
-                        gatherer=gatherer,
-                        weapon_item=weapon_item,
-                        budget_bonus=budget_bonus,
-                        technique_bonus=technique_bonus,
-                    ),
-                    False,
-                )
-            )
         levels = gatherer.levels([plan.part for plan, _ in plans])
         # One impact roll for the hit, against the toughness of every part's type weighted by
         # the slice of the hit it takes, so the order the parts were authored in changes nothing.
@@ -873,6 +862,36 @@ class CombatTechniqueResolver:
                 ),
             )
         )
+        results, weapon_landed = self._land_parts(
+            target,
+            plans,
+            levels,
+            impact=impact,
+            weapon=weapon,
+            amplify_percent=amplify_percent,
+        )
+        if results:
+            self._fire_crit_pools(attack, target, weapon_item)
+        return results, weapon_landed
+
+    def _land_parts(  # noqa: PLR0913
+        self,
+        target: CombatOpponent,
+        plans: list[tuple[PartPlan, bool]],
+        levels: list[DamageLevel],
+        *,
+        impact: ImpactRoll,
+        weapon: WeaponContribution | None,
+        amplify_percent: int,
+    ) -> tuple[list[OpponentDamageResult], bool]:
+        """Land each planned part on ``target`` at its damage level, in order.
+
+        Returns the damage results and whether a part that uses the equipped weapon landed. A
+        part that scales to no damage is skipped, and landing stops once the target is
+        defeated by a preceding part.
+        """
+        results: list[OpponentDamageResult] = []
+        weapon_landed = False
         for (plan, is_weapon_part), level in zip(plans, levels, strict=True):
             if is_weapon_part:
                 # A typed weapon profile deals the weapon's damage as the weapon's own type,
@@ -907,9 +926,53 @@ class CombatTechniqueResolver:
                 )
             )
             weapon_landed = weapon_landed or (profile.uses_equipped_weapon and weapon is not None)
-        if results:
-            self._fire_crit_pools(attack, target, weapon_item)
         return results, weapon_landed
+
+    def _plan_hit_parts(  # noqa: PLR0913
+        self,
+        hits: list[tuple[AbstractDamageProfile, int]],
+        weapon: WeaponContribution | None,
+        target: CombatOpponent,
+        *,
+        gatherer: DamageGatherer,
+        weapon_item: ItemInstance | None,
+        technique_bonus: TechniqueDamageBonus,
+    ) -> list[tuple[PartPlan, bool]]:
+        """Plan every part of a hit on ``target``, each with whether it is the weapon's part."""
+        # The weapon's part is dealt once per target (#5026): never once per typed weapon
+        # profile, and not at all when an untyped weapon profile already folds it in.
+        weapon_part_due = not any(
+            profile.uses_equipped_weapon and profile.damage_type is None for profile, _ in hits
+        )
+        # Every part of the hit is planned before any lands, so the parts share one damage
+        # level (#5424): the weapon's typed part comes before the profile that splits it off.
+        plans: list[tuple[PartPlan, bool]] = []
+        for profile, budget_bonus in hits:
+            if weapon is not None and weapon_part_due and splits_weapon_part(profile, weapon):
+                weapon_part_due = False
+                plans.append(
+                    (
+                        self.plan_weapon_part(
+                            profile, weapon, gatherer=gatherer, weapon_item=weapon_item
+                        ),
+                        True,
+                    )
+                )
+            plans.append(
+                (
+                    self.plan_profile(
+                        profile,
+                        weapon,
+                        target,
+                        gatherer=gatherer,
+                        weapon_item=weapon_item,
+                        budget_bonus=budget_bonus,
+                        technique_bonus=technique_bonus,
+                    ),
+                    False,
+                )
+            )
+        return plans
 
     def _fire_crit_pools(
         self, attack: CheckResult, target: CombatOpponent, weapon_item: ItemInstance | None
@@ -1595,11 +1658,7 @@ class CombatTechniqueResolver:
         # The heal's bond bonus and skills ride the first roll only: the attacks on the other
         # targets of a mixed cast keep the cast's own inputs. Its wound sets the difficulty only
         # when no opponent is targeted, since an opponent's evasion sets the difficulty then.
-        heal_inputs = replace(
-            inputs,
-            extra_modifiers=inputs.extra_modifiers + heal.extra_modifiers,
-            offense_traits=inputs.offense_traits + heal.extra_traits,
-        )
+        heal_inputs = inputs.with_extra_roll_terms(heal.extra_modifiers, heal.extra_traits)
         check_result = self._roll_against(
             heal_inputs,
             self.action.focused_opponent_target,
