@@ -266,10 +266,12 @@ def create_lethal_duel_challenge(
         raise ValueError(msg)
 
     from world.combat.models import DuelChallenge  # noqa: PLC0415
+    from world.relationships.faces import presented_face  # noqa: PLC0415
 
     return DuelChallenge.objects.create(
         challenger_sheet=None,
         challenged_sheet=challenged_sheet,
+        challenged_persona=presented_face(challenged_sheet),
         room=room,
         is_lethal=True,
         opponent_name=opponent_name,

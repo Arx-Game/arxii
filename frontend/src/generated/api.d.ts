@@ -35704,7 +35704,6 @@ export interface components {
       readonly id: number;
       readonly challenger: components['schemas']['_DuelParticipantIdentity'] | null;
       readonly challenged: components['schemas']['_DuelParticipantIdentity'];
-      /** @default pending */
       readonly status: components['schemas']['DuelChallengeStatusEnum'];
       /** @description True iff this is a GM-initiated lethal duel proposal (#3068) — a climactic PC-vs-significant-NPC confrontation. Accepting routes through create_lethal_duel instead of create_pvp_duel. */
       readonly is_lethal: boolean;
@@ -59232,14 +59231,12 @@ export interface components {
       created_at: string;
     };
     /**
-     * @description Compact identity for one side of a DuelChallenge (CharacterSheet id + name).
+     * @description Compact identity for one side of a DuelChallenge (CharacterSheet id + face name).
      *
-     *     Note: CharacterSheet's primary key is the ``character`` OneToOneField, so
-     *     there is no ``.id`` attribute — ``source="pk"`` reads ``.pk`` explicitly.
+     *     ``id`` is null unless the viewer may link the face to its character (#5403).
      */
     _DuelParticipantIdentity: {
-      readonly id: number;
-      /** @description The name of the face the duellist wears (#5403). */
+      readonly id: number | null;
       readonly name: string;
     };
     /** @description Persona's fame state for the renown tab header. */

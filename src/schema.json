@@ -61492,8 +61492,8 @@ components:
         challenger:
           allOf:
           - $ref: '#/components/schemas/_DuelParticipantIdentity'
-          readOnly: true
           nullable: true
+          readOnly: true
         challenged:
           allOf:
           - $ref: '#/components/schemas/_DuelParticipantIdentity'
@@ -61502,7 +61502,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/DuelChallengeStatusEnum'
           readOnly: true
-          default: pending
         is_lethal:
           type: boolean
           readOnly: true
@@ -108349,17 +108348,16 @@ components:
     _DuelParticipantIdentity:
       type: object
       description: |-
-        Compact identity for one side of a DuelChallenge (CharacterSheet id + name).
+        Compact identity for one side of a DuelChallenge (CharacterSheet id + face name).
 
-        Note: CharacterSheet's primary key is the ``character`` OneToOneField, so
-        there is no ``.id`` attribute — ``source="pk"`` reads ``.pk`` explicitly.
+        ``id`` is null unless the viewer may link the face to its character (#5403).
       properties:
         id:
           type: integer
           readOnly: true
+          nullable: true
         name:
           type: string
-          description: The name of the face the duellist wears (#5403).
           readOnly: true
       required:
       - id

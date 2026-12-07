@@ -209,7 +209,12 @@ class DuelChallengeViewSet(ReadOnlyModelViewSet):
         return (
             DuelChallenge.objects.filter(status=DuelChallengeStatus.PENDING)
             .filter(Q(challenger_sheet_id__in=played_ids) | Q(challenged_sheet_id__in=played_ids))
-            .select_related("challenger_sheet__character", "challenged_sheet__character")
+            .select_related(
+                "challenger_sheet__character",
+                "challenged_sheet__character",
+                "challenger_persona",
+                "challenged_persona",
+            )
             .order_by("-created_at")
         )
 
@@ -256,7 +261,7 @@ class DuelChallengeViewSet(ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        response_serializer = DuelChallengeSerializer(challenge)
+        response_serializer = self.get_serializer(challenge)
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 

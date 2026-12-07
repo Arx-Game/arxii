@@ -190,10 +190,13 @@ def create_challenge(
     (e.g. a telnet command) can reuse the creation seam.
     """
     from world.combat.models import DuelChallenge  # noqa: PLC0415
+    from world.relationships.faces import presented_face  # noqa: PLC0415
 
     return DuelChallenge.objects.create(
         challenger_sheet=challenger_sheet,
         challenged_sheet=challenged_sheet,
+        challenger_persona=presented_face(challenger_sheet),
+        challenged_persona=presented_face(challenged_sheet),
         room=room,
     )
 

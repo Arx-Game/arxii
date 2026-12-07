@@ -154,7 +154,8 @@ function resolveChallenged(
 ): { characterId: number; characterName: string } {
   const entry = myRosterEntries.find((e) => e.character_id === challenge.challenged.id);
   return {
-    characterId: entry?.character_id ?? challenge.challenged.id,
+    // The inbox row is the viewer's own character, whose id is always sent.
+    characterId: entry?.character_id ?? challenge.challenged.id!,
     characterName: entry?.name ?? challenge.challenged.name,
   };
 }

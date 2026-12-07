@@ -117,7 +117,8 @@ function resolveChallenger(
   myRosterEntries: MyRosterEntry[]
 ): { characterId: number; characterName: string } | null {
   if (challenge.challenger === null) return null;
-  const challengerId = challenge.challenger.id;
+  // An outgoing row's challenger is the viewer's own character, whose id is always sent.
+  const challengerId = challenge.challenger.id!;
   const challengerName = challenge.challenger.name;
   const entry = myRosterEntries.find((e) => e.character_id === challengerId);
   return {

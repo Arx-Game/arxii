@@ -127,7 +127,12 @@ class DuelChallengeInboxTests(TestCase):
         qs = (
             DuelChallenge.objects.filter(status=DuelChallengeStatus.PENDING)
             .filter(Q(challenger_sheet_id__in=played_ids) | Q(challenged_sheet_id__in=played_ids))
-            .select_related("challenger_sheet__character", "challenged_sheet__character")
+            .select_related(
+                "challenger_sheet__character",
+                "challenged_sheet__character",
+                "challenger_persona",
+                "challenged_persona",
+            )
         )
         with self.assertNumQueries(1):
             data = DuelChallengeSerializer(list(qs), many=True).data

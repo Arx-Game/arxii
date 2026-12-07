@@ -10805,6 +10805,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   constructor to call. `world.combat.duels.SIGNIFICANT_NPC_TIERS` (promoted from a
   `create_lethal_duel`-local constant, #3068) is the one significant-NPC-tier source of
   truth both the service layer and `ProposeLethalDuelSerializer` validate against.
+  **A challenge is between faces (#5403):** `challenger_persona` and `challenged_persona`
+  hold the faces worn when it was sent; the web inbox and `duel` name those faces, and the
+  inbox sends a duellist's sheet id only to a viewer who may link the face.
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:

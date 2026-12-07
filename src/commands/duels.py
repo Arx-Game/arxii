@@ -23,6 +23,8 @@ from commands.exceptions import CommandError
 
 if TYPE_CHECKING:
     from actions.types import ActionRef
+    from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona
 
 # subverb -> registry action key. ``risk`` is the short verb for acknowledge-risk.
 _SUBVERBS: dict[str, str] = {
@@ -127,6 +129,18 @@ class CmdDuel(DispatchCommand):
 
         return _active_duel_participant(self.caller)
 
+    def _duellist_name(self, sheet: CharacterSheet, face: Persona | None) -> str:
+        """The face the challenge was made with, as the caller sees it (#5403).
+
+        A row with no stored face reads the face worn now.
+        """
+        if face is None:
+            return sheet.character.get_display_name(self.caller)
+        from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
+
+        name, _ = resolve_display_for_viewer(face, viewer_sheet=self.caller.character_sheet)
+        return name
+
     def _show_status_hub(self) -> None:
         """Print the caller's pending challenges and current duel state."""
         lines = [
@@ -136,13 +150,18 @@ class CmdDuel(DispatchCommand):
         outgoing = self._outgoing_challenge()
         participant = self._active_duel()
         if incoming is not None:
-            challenger = incoming.challenger_sheet.character.get_display_name(self.caller)
+            # A GM's lethal challenge has no PC challenger.
+            challenger = (
+                incoming.opponent_name
+                if incoming.challenger_sheet is None
+                else self._duellist_name(incoming.challenger_sheet, incoming.challenger_persona)
+            )
             lines.append(
                 f"Pending challenge from {challenger} (#{incoming.pk}) — "
                 "duel accept / duel decline."
             )
         if outgoing is not None:
-            challenged = outgoing.challenged_sheet.character.get_display_name(self.caller)
+            challenged = self._duellist_name(outgoing.challenged_sheet, outgoing.challenged_persona)
             lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
         if participant is not None:
             if participant.encounter.is_lethal:

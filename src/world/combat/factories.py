@@ -1444,6 +1444,15 @@ class DuelChallengeFactory(factory_django.DjangoModelFactory):
     challenged_sheet = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
     status = DuelChallengeStatus.PENDING
 
+    # The faces the challenge was made between, as the duel actions record them (#5403).
+    @factory.lazy_attribute
+    def challenger_persona(self) -> object:
+        return self.challenger_sheet.primary_persona if self.challenger_sheet else None
+
+    @factory.lazy_attribute
+    def challenged_persona(self) -> object:
+        return self.challenged_sheet.primary_persona
+
     @factory.lazy_attribute
     def room(self) -> object:
         from evennia import create_object

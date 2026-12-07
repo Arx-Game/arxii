@@ -74,7 +74,8 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.scenes.constants import RoundStatus
-from world.scenes.name_search import worn_name
+from world.scenes.name_search import worn_name, worn_persona_of_sheet
+from world.scenes.persona_display import sheet_id_for_request
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
     StandoffSummarySerializer,
@@ -1563,22 +1564,13 @@ class DuelWinnerSerializer(serializers.Serializer):
 
 
 class _DuelParticipantIdentitySerializer(serializers.Serializer):
-    """Compact identity for one side of a DuelChallenge (CharacterSheet id + name).
+    """Compact identity for one side of a DuelChallenge (CharacterSheet id + face name).
 
-    Note: CharacterSheet's primary key is the ``character`` OneToOneField, so
-    there is no ``.id`` attribute — ``source="pk"`` reads ``.pk`` explicitly.
+    ``id`` is null unless the viewer may link the face to its character (#5403).
     """
 
-    id = serializers.IntegerField(source="pk", read_only=True)
-    name = serializers.SerializerMethodField()
-
-    def get_name(self, obj: object) -> str:
-        """The name of the face the duellist wears (#5403)."""
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-        if isinstance(obj, CharacterSheet):
-            return worn_name(obj)
-        return ""
+    id = serializers.IntegerField(allow_null=True, read_only=True)
+    name = serializers.CharField(read_only=True)
 
 
 class DuelChallengeSerializer(serializers.ModelSerializer):
@@ -1597,13 +1589,8 @@ class DuelChallengeSerializer(serializers.ModelSerializer):
     ``opponent_name`` instead whenever ``is_lethal`` is true.
     """
 
-    # allow_null=True (#3068): challenger_sheet is null for a GM-initiated lethal
-    # challenge — declared so the OpenAPI schema (and generated TS type) is honest
-    # about the `| null` a lethal row actually renders, not just documented in prose.
-    challenger = _DuelParticipantIdentitySerializer(
-        source="challenger_sheet", read_only=True, allow_null=True
-    )
-    challenged = _DuelParticipantIdentitySerializer(source="challenged_sheet", read_only=True)
+    challenger = serializers.SerializerMethodField()
+    challenged = serializers.SerializerMethodField()
 
     class Meta:
         model = DuelChallenge
@@ -1620,6 +1607,27 @@ class DuelChallengeSerializer(serializers.ModelSerializer):
             "resulting_encounter",
         ]
         read_only_fields = fields
+
+    # allow_null=True (#3068): challenger_sheet is null for a GM-initiated lethal
+    # challenge, so the OpenAPI schema (and the TS type) says `| null`.
+    @extend_schema_field(_DuelParticipantIdentitySerializer(allow_null=True))
+    def get_challenger(self, obj: DuelChallenge) -> dict[str, object] | None:
+        if obj.challenger_sheet_id is None:
+            return None
+        return self._duellist(obj.challenger_sheet, obj.challenger_persona)
+
+    @extend_schema_field(_DuelParticipantIdentitySerializer())
+    def get_challenged(self, obj: DuelChallenge) -> dict[str, object]:
+        return self._duellist(obj.challenged_sheet, obj.challenged_persona)
+
+    def _duellist(self, sheet: CharacterSheet, face: Persona | None) -> dict[str, object]:
+        """The face the challenge was made with (#5403), never whoever it turns out to be.
+
+        A row with no stored face (made before it was recorded) reads the face worn now.
+        """
+        face = face or worn_persona_of_sheet(sheet)
+        sheet_id = sheet_id_for_request(self.context.get("request"), sheet_id=sheet.pk, face=face)
+        return {"id": sheet_id, "name": face.name if face is not None else sheet.character.db_key}
 
 
 class ThreatPoolSerializer(serializers.ModelSerializer):

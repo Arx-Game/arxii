@@ -295,12 +295,15 @@ def identity_revealed_to_viewer(
 def sheet_id_for_request(request: Any, *, sheet_id: int, face: Persona | None) -> int | None:
     """``sheet_id`` when this request's viewer may link ``face`` to it, else None (#5403).
 
-    For a payload that carries a record's character beside the face it was made with. The
-    account that plays the character and staff get it; anyone else only when
-    ``identity_revealed_to_viewer`` allows. No face (a removed mask, or no request) hides it.
+    For a payload that carries a record's character beside the face it was made with. A
+    PRIMARY face is linked for everyone. The account that plays the character and staff get
+    the id for any face; anyone else only when ``identity_revealed_to_viewer`` allows. No
+    face (a removed mask) hides it from them.
     """
     from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
 
+    if face is not None and identity_revealed_to_viewer(face, viewer_sheet=None):
+        return sheet_id
     user = request.user if request is not None else None
     if user is None or not user.is_authenticated:
         return None

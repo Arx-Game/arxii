@@ -5048,6 +5048,22 @@ class DuelChallenge(SharedMemoryModel):
         related_name="duel_challenges_received",
         help_text="The PC who was challenged.",
     )
+    challenger_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that issued the challenge (#5403): the inbox names this face.",
+    )
+    challenged_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was challenged (#5403): the challenger reads this face.",
+    )
     room = models.ForeignKey(
         OBJECTS_OBJECTDB_MODEL,
         on_delete=models.PROTECT,

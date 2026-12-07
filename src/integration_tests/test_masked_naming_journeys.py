@@ -496,6 +496,17 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         mine = rook.get(f"{runway}?presenter={self.rook_sheet.pk}").json()["results"]
         self.assertEqual([r["presenter"] for r in mine], [self.rook_sheet.pk])
 
+    def test_a_duel_challenge_keeps_the_face_it_was_sent_to(self) -> None:
+        self.told("duel challenge Stag")
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+
+        self.assertNamesOnlyTheMask(self.told("duel"), "duel")
+        wren = self.api(self.account_of(self.wren))
+        [row] = wren.get("/api/combat/duel-challenges/").json()["results"]
+        self.assertEqual(row["challenged"], {"id": None, "name": "Stag"})
+        self.assertEqual(row["challenger"]["id"], self.wren.sheet_data.pk)
+
 
 def _give(holder, name: str) -> None:
     """An item called ``name`` in ``holder``'s hands."""
