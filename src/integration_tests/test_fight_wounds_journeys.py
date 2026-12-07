@@ -66,7 +66,7 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
-from world.scenes.models import SceneActionRequest
+from world.scenes.models import Scene, SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
@@ -693,3 +693,126 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
 
         self.assertEqual(no_patient.status_code, 400)
         self.assertEqual(no_header.status_code, 403)
+
+    # -- the telnet verbs ------------------------------------------------------------
+
+    def test_the_wounds_command_lists_each_wound_by_the_number_a_cast_takes(self) -> None:
+        self.garrick_hurt_in_every_round()
+
+        listed = self.telnet(self.healer(self.cade_pk), "wounds Garrick")
+
+        self.assertEqual(
+            listed.splitlines(),
+            [
+                "Wounds on Garrick:",
+                "1. Major wound (round 2, size 45, can still heal 33)",
+                "2. Major wound (round 2, size 41, can still heal 30)",
+                "3. Round 1 injuries (round 1, size 21, can still heal 14)",
+                "4. Round 3 injuries (round 3, size 8, heals next round)",
+            ],
+        )
+        self.assertNotIn("Torn Shoulder", listed)
+
+    def test_the_wounds_command_is_open_to_the_table_and_refuses_everyone_else(self) -> None:
+        self.garrick_hurt_in_every_round()
+        brin = self.healer(self.brin_pk)
+        mallory = self.healer(self.mallory_pk)
+
+        self.assertIn("Major wound", self.telnet(brin, "wounds Garrick"))
+        self.assertIn("Major wound", self.telnet(self.garrick().character, "wounds Garrick"))
+        # With the scene over, Brin is in the room but at no table with Garrick.
+        for scene in Scene.objects.filter(is_active=True):
+            scene.is_active = False
+            scene.save(update_fields=["is_active"])
+        self.assertEqual(
+            self.telnet(brin, "wounds Garrick"), "You are not in a scene or a fight with Garrick."
+        )
+        self.assertIn("Major wound", self.telnet(self.healer(self.cade_pk), "wounds Garrick"))
+        # Mallory stands in another room, so she cannot even find Garrick to look at.
+        self.assertIn("Could not find 'Garrick'", self.telnet(mallory, "wounds Garrick"))
+        self.assertIn("Usage: wounds <name>", self.telnet(self.healer(self.cade_pk), "wounds"))
+        # The ogre is in the room but is not a character, so it has no wounds to list.
+        self.assertEqual(
+            self.telnet(self.healer(self.cade_pk), "wounds Ogre"),
+            "Ogre has no character identity.",
+        )
+
+    def test_a_character_with_no_wound_a_heal_can_reach_says_so(self) -> None:
+        told = self.telnet(self.healer(self.cade_pk), "wounds Garrick")
+
+        self.assertEqual(told, "Garrick has no wounds a heal can reach.")
+
+    def cade_casts_field_mend(self, tail: str) -> str:
+        return self.telnet(self.healer(self.cade_pk), f"cast Field Mend at Garrick{tail}")
+
+    def test_a_cast_naming_a_wound_number_mends_that_wound(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(3, status=RoundStatus.DECLARING)
+        self.set_garrick_health(10)
+
+        self.cade_casts_field_mend(" wound=3")
+
+        action = CombatRoundAction.objects.get(
+            participant__character_sheet_id=self.cade_pk, round_number=3
+        )
+        self.assertEqual(action.focused_wound, minor)
+        self.the_round_resolves()
+        big.refresh_from_db()
+        minor.refresh_from_db()
+        self.assertGreater(minor.health_mended_total, 0)
+        self.assertEqual(big.health_mended_total, 0)
+
+    def test_a_cast_naming_no_wound_mends_the_one_with_the_most_left(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(3, status=RoundStatus.DECLARING)
+        self.set_garrick_health(10)
+
+        self.cade_casts_field_mend("")
+
+        action = CombatRoundAction.objects.get(
+            participant__character_sheet_id=self.cade_pk, round_number=3
+        )
+        self.assertIsNone(action.focused_wound)
+        self.the_round_resolves()
+        big.refresh_from_db()
+        minor.refresh_from_db()
+        self.assertGreater(big.health_mended_total, 0)
+        self.assertEqual(minor.health_mended_total, 0)
+
+    def test_a_cast_naming_a_wound_it_cannot_take_is_refused_and_declares_nothing(self) -> None:
+        self.garrick_hurt_in_every_round()
+        self.in_round(3, status=RoundStatus.DECLARING)
+        refused = {
+            " wound=9": "There is no wound 9 on that list. Type 'wounds <name>' to see it.",
+            " wound=0": "'wound' must be a whole number of 1 or more.",
+            " wound=two": "'wound' must be a whole number of 1 or more.",
+            " wound=4": "That wound heals next round.",
+        }
+
+        for tail, message in refused.items():
+            with self.subTest(tail):
+                self.assertIn(message, self.cade_casts_field_mend(tail))
+        self.assertIn(
+            "Name who to heal with 'at' before naming a wound.",
+            self.telnet(self.healer(self.cade_pk), "cast Field Mend wound=1"),
+        )
+        self.assertFalse(CombatRoundAction.objects.filter(round_number=3).exists())
+
+    def test_a_scene_cast_after_the_fight_mends_the_wound_it_names(self) -> None:
+        big, minor = self.garrick_hurt_in_every_round()
+        self.in_round(5, status=RoundStatus.COMPLETED)
+        self.set_garrick_health(10)
+        self.assertGreater(healable_left(big), healable_left(minor))
+        # Garrick is addressable in the scene once he has posed.
+        self.telnet(self.garrick().character, "pose leans on his spear, bleeding.")
+
+        with (
+            force_every_check_outcome(CheckOutcome.objects.get(pk=self.success_pk)),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.cade_casts_field_mend(" wound=3")
+
+        big.refresh_from_db()
+        minor.refresh_from_db()
+        self.assertGreater(minor.health_mended_total, 0)
+        self.assertEqual(big.health_mended_total, 0)

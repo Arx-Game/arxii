@@ -30,6 +30,9 @@ _NUDGE_NAME_MSG = "More than one nudge is waiting. Name the one you mean."
 _NO_SUCH_NUDGE_MSG = "No nudge named '{}' is waiting for your answer."
 _NUDGE_ANSWERS = {"accept": True, "decline": False}
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
+_WOUNDS_USAGE_MSG = "Usage: wounds <name>"
+_WOUNDS_NOT_SHARED_MSG = "You are not in a scene or a fight with {name}."
+_NO_WOUNDS_MSG = "{name} has no wounds a heal can reach."
 
 
 def _candidate_subject(candidate: dict[str, Any]) -> str:
@@ -127,6 +130,52 @@ class CmdTreatCondition(ArxCommand):
             treatment = candidate["treatment"]
             bond_note = " (requires bond thread)" if treatment.requires_bond else ""
             lines.append(f"{i}. {treatment.name} on {_candidate_subject(candidate)}{bond_note}")
+        self.msg("\n".join(lines))
+
+
+class CmdWounds(ArxCommand):
+    """List the wounds a heal can mend on a character (#5436).
+
+    Usage:
+        wounds <name>
+
+    Each line is numbered, with the wound's round, its size and how much of it a heal can
+    still mend. A number is what ``cast <technique> at <name> wound=<n>`` takes to mend that
+    wound. A heal with no wound named mends the wound with the most left to heal. A minor
+    wound still collecting damage this round says it heals next round. Open to the person
+    herself, to anyone in the same fight, and to anyone in the same scene.
+    """
+
+    key = "wounds"
+    locks = "cmd:all()"
+    action = None
+    help_category = "Conditions"
+
+    def _execute(self) -> None:
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.vitals.wounds import (  # noqa: PLC0415
+            listed_wounds_of,
+            shares_scene_or_fight,
+            wound_summary,
+        )
+
+        name = self.require_args(_WOUNDS_USAGE_MSG)
+        target = self.search_or_raise(name)
+        # A character's sheet shares its pk; an object that is not a character has none.
+        sheet = CharacterSheet.objects.filter(pk=target.pk).first()
+        if sheet is None:
+            raise CommandError(_TARGET_NO_IDENTITY_MSG.format(target))
+        if not shares_scene_or_fight(self.caller, sheet.pk):
+            raise CommandError(
+                _WOUNDS_NOT_SHARED_MSG.format(name=target.get_display_name(self.caller))
+            )
+        wounds = listed_wounds_of(sheet)
+        if not wounds:
+            self.msg(_NO_WOUNDS_MSG.format(name=target.get_display_name(self.caller)))
+            return
+        lines = [f"Wounds on {target.get_display_name(self.caller)}:"]
+        for number, wound in enumerate(wounds, start=1):
+            lines.append(f"{number}. {wound_summary(wound)}")
         self.msg("\n".join(lines))
 
 

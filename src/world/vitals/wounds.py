@@ -84,11 +84,12 @@ def wound_label(wound: Wound) -> str:
 
 
 def wound_summary(wound: Wound) -> str:
-    """One line for a wound in a text listing: its name, size and what can still be healed."""
-    return (
-        f"{wound_label(wound)} (round {wound.created_round}, size {wound.damage_taken}, "
-        f"can still heal {healable_left(wound)})"
-    )
+    """One line for a wound in a text listing: its name, size and what can still be healed.
+
+    A minor wound still collecting damage in its own round says it heals next round.
+    """
+    left = "heals next round" if is_filling(wound) else f"can still heal {healable_left(wound)}"
+    return f"{wound_label(wound)} (round {wound.created_round}, size {wound.damage_taken}, {left})"
 
 
 def wound_share(wound: Wound) -> Decimal:
@@ -148,6 +149,14 @@ def listed_wounds(wounds: Iterable[Wound]) -> list[Wound]:
     return sorted(
         (wound for wound in wounds if is_filling(wound) or healable_left(wound) > 0),
         key=_listing_order,
+    )
+
+
+def listed_wounds_of(sheet: CharacterSheet) -> list[Wound]:
+    """The wounds a healer is shown for one character, in the order the web list and the telnet
+    ``wounds`` listing number them (``listed_wounds`` over all of the sheet's wounds)."""
+    return listed_wounds(
+        Wound.objects.filter(character_sheet=sheet).select_related("created_encounter")
     )
 
 
