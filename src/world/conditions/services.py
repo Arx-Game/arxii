@@ -2654,6 +2654,7 @@ def get_condition_modifier_total(
     modifier_target: "ModifierTarget",
     *,
     unscaled: bool = False,
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> int:
     """Sum active-condition contributions to a mechanics ModifierTarget (#636).
 
@@ -2670,14 +2671,21 @@ def get_condition_modifier_total(
         character_sheet: The character whose conditions are read.
         modifier_target: The mechanics.ModifierTarget to total contributions for.
         unscaled: Skip the stage and severity scaling.
+        active_conditions: The character's active condition instances when the caller has
+            already loaded them; read here otherwise.
 
     Returns:
         Integer sum of matching condition-effect contributions (0 when none).
     """
     target = character_sheet.character
     total = 0
+    # A caller that already loaded the active conditions passes them, so they are not read
+    # again in the same request.
+    instances = (
+        active_conditions if active_conditions is not None else get_active_conditions(target)
+    )
 
-    for instance in get_active_conditions(target):
+    for instance in instances:
         query = Q(condition=instance.condition)
         if instance.current_stage:
             query |= Q(stage=instance.current_stage)
@@ -2694,6 +2702,7 @@ def get_condition_modifier_breakdown(
     modifier_target: "ModifierTarget",
     *,
     unscaled: bool = False,
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> list[tuple[str, int]]:
     """Per-source sibling of get_condition_modifier_total (#639 power ledger).
 
@@ -2706,8 +2715,11 @@ def get_condition_modifier_breakdown(
     """
     target = character_sheet.character
     rows: list[tuple[str, int]] = []
+    instances = (
+        active_conditions if active_conditions is not None else get_active_conditions(target)
+    )
 
-    for instance in get_active_conditions(target):
+    for instance in instances:
         query = Q(condition=instance.condition)
         if instance.current_stage:
             query |= Q(stage=instance.current_stage)
