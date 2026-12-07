@@ -124,6 +124,10 @@ export interface ActionDeclarationCardProps {
    * Each one is an action in itself: choosing it declares it.
    */
   rowPicks?: RowPick[];
+  /**
+   * Shown under the target list: combat's wound picker for a heal aimed at an ally (#5436).
+   */
+  targetExtra?: React.ReactNode;
 }
 
 export interface RowPick {
@@ -764,6 +768,7 @@ export function ActionDeclarationCard({
   threadPull,
   leadingPick,
   rowPicks,
+  targetExtra,
   castResonanceId = null,
 }: ActionDeclarationCardProps) {
   // Fetch available techniques for this character.
@@ -877,14 +882,14 @@ export function ActionDeclarationCard({
   }, [revertNotice]);
 
   function handleTechniqueSelect(techniqueId: number) {
-    onContextChange({ ...actionContext, techniqueId });
+    onContextChange({ ...actionContext, techniqueId, woundId: undefined });
   }
 
   function handleTargetChange(
     targetKind: ActionContext['targetKind'],
     targetId: number | undefined
   ) {
-    onContextChange({ ...actionContext, targetKind, targetId });
+    onContextChange({ ...actionContext, targetKind, targetId, woundId: undefined });
   }
 
   function handleEffortChange(effort: EffortLevel) {
@@ -989,6 +994,7 @@ export function ActionDeclarationCard({
           actorPositionId={actorPositionId}
           positionAdjacency={positionAdjacency}
         />
+        {targetExtra}
       </Section>
 
       {/* Position section (#2206) — only when the selected technique targets positions */}

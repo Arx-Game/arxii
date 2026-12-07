@@ -72,7 +72,7 @@ if TYPE_CHECKING:
     from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
     from world.scenes.models import Interaction, Scene
-    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
+    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, Wound
 
 logger = logging.getLogger(__name__)
 
@@ -674,46 +674,47 @@ def _wound_source_affinity(
     return entity_affinity(source_character)
 
 
-def _record_wound_details(
+def _record_major_wound(
     character_sheet: CharacterSheet,
-    wounds: list[ConditionTemplate],
+    templates: list[ConditionTemplate],
     damage_dealt: int,
     *,
     source_affinity: Affinity | None,
-) -> None:
-    """Stamp WoundDetails (mend-cap provenance) onto each applied wound instance (#2644).
+) -> Wound | None:
+    """Record the major wound one hit at or past the threshold makes (#5436).
 
-    Looks up the active instance apply_condition just created for each wound
-    template (synchronous — apply_resolution has already run by the time this
-    is called). Re-wounding an already-active wound (stacking/refresh reuses
-    the same ConditionInstance) accumulates the extra damage onto the same
-    WoundDetails row rather than minting a second one — a second grievous hit
-    on the same wound legitimately raises its total mend cap.
+    Every such hit is a wound of its own, whether or not its wound check applied a
+    condition: a second blow never adds to an earlier wound, so each goes stale on its
+    own schedule. ``templates`` are the wound conditions the check applied (empty when it
+    passed); the wound links to the active instance ``apply_condition`` just made for the
+    first of them (synchronous: ``apply_resolution`` has already run by now), or to no
+    condition. The wound is stamped with the fight and round it landed in, if any.
     """
-    if not wounds or damage_dealt <= 0:
-        return
+    if damage_dealt <= 0:
+        return None
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.constants import WoundKind  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
 
-    character = character_sheet.character
-    for template in wounds:
-        instance = get_active_conditions(character, condition=template).first()
-        if instance is None:
-            continue
-        details, created = WoundDetails.objects.get_or_create(
-            condition_instance=instance,
-            defaults={"damage_taken": damage_dealt, "source_affinity": source_affinity},
-        )
-        if created:
-            # A wound landing in a fight records its fight and round (#4810).
-            from world.combat.services.damage.damage import (  # noqa: PLC0415
-                stamp_combat_wound_origin,
-            )
+    instance = None
+    for template in templates:
+        instance = get_active_conditions(character_sheet.character, condition=template).first()
+        if instance is not None:
+            break
+    wound = Wound.objects.create(
+        character_sheet=character_sheet,
+        kind=WoundKind.MAJOR,
+        condition_instance=instance,
+        damage_taken=damage_dealt,
+        source_affinity=source_affinity,
+    )
+    # A wound landing in a fight records its fight and round (#4810).
+    from world.combat.services.damage.damage import (  # noqa: PLC0415
+        stamp_combat_wound_origin,
+    )
 
-            stamp_combat_wound_origin(details, character_sheet)
-        else:
-            details.damage_taken += damage_dealt
-            details.save(update_fields=["damage_taken"])
+    stamp_combat_wound_origin(wound, character_sheet)
+    return wound
 
 
 def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier input
@@ -745,12 +746,12 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     if wounds:
         result.wounds_applied.extend(wounds)
         result.modifier_breakdown = wound_breakdown
-        _record_wound_details(
-            character_sheet,
-            wounds,
-            damage_dealt,
-            source_affinity=_wound_source_affinity(damage_type, source_character),
-        )
+    _record_major_wound(
+        character_sheet,
+        wounds,
+        damage_dealt,
+        source_affinity=_wound_source_affinity(damage_type, source_character),
+    )
     _record_combat_outcome(
         character_sheet,
         wound_check_type,
@@ -762,34 +763,17 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     )
 
 
-def _rounds_since_wound(details: WoundDetails, target_sheet: CharacterSheet) -> int:
-    """Rounds since the wound landed, when this mend is in the fight it landed in.
-
-    Zero for a wound with no recorded round, and for a mend outside that fight
-    (another fight, or after it ended): the clock ticks between rounds of the
-    wound's own fight only (ratified decision 11 in #4759).
-    """
-    if details.created_round is None or details.created_encounter_id is None:
-        return 0
-    from world.combat.services.damage.damage import combat_wound_origin  # noqa: PLC0415
-
-    origin = combat_wound_origin(target_sheet)
-    if origin is None or origin.encounter.pk != details.created_encounter_id:
-        return 0
-    return max(0, origin.round_number - details.created_round)
-
-
 @transaction.atomic
 def mend_wound(
     healer_sheet: CharacterSheet,  # noqa: ARG001 - signature parity, see docstring
     target_sheet: CharacterSheet,
-    wound_instance: ConditionInstance,
+    wound: Wound,
     amount: int,
     cap_fraction: Decimal | None = None,
 ) -> int:
-    """Raise a wounded target's health, double-bounded (#2644 — the attrition invariant).
+    """Raise a wounded target's health by mending one wound, double-bounded (#2644).
 
-    ``healer_sheet`` is accepted but unused inside this function — kept for
+    ``healer_sheet`` is accepted but unused inside this function: kept for
     call-site parity with ``perform_treatment`` (helper, target, effect,
     amount) and reserved for future healer-side provenance/logging on this
     seam; it plays no role in either bound described below.
@@ -801,11 +785,12 @@ def mend_wound(
       exactly one tending per wound, ever (an incompetent healer cannot burn
       the wound's only chance for everyone else). It is enforced by
       ``TreatmentAttempt``'s partial UniqueConstraint on
-      ``(helper, target_condition_instance)`` where the template sets
+      ``(helper, target_wound)`` (or ``(helper, target_condition_instance)`` when no wound is
+      named) where the template sets
       ``once_per_wound_per_helper``, not by this function.
     - **Bound 2 (here): the mend fraction.** This mend may raise the total ever
       mended on *this* wound, across every healer who has ever tended it, to at
-      most ``cap_fraction x wound_details.damage_taken`` (#4600). The fraction
+      most ``cap_fraction x wound.damage_taken`` (#4600). The fraction
       is the mend's own: a healing technique authors it on its treatment row,
       and a mundane treatment (first aid) through the scene ``treat`` path
       passes ``FIRST_AID_MEND_FRACTION``. ``None`` means the ceiling, and a
@@ -814,40 +799,30 @@ def mend_wound(
       passes the highest fraction any mend on the wound used: a low mend after
       a high one finds no room. Nothing new is stored. The remainder is
       permanent attrition, by design.
-    - **The healing clock (#4810):** a mend in the fight the wound landed in
-      loses ``MovementConfig.wound_cap_shrink_per_round`` percent of its fraction for
-      each round since
-      ``WoundDetails.created_round``. A wound from another fight, or with no
-      recorded round, never shrinks.
+    - **The healing clock (#4810, #5436):** the fraction also loses
+      ``MovementConfig.wound_cap_shrink_per_round`` percent for each round since the end
+      of the round after the wound landed, read from the wound's own fight and held at
+      that fight's last round once it is over (``world.vitals.wounds.wound_share``). A
+      wound that did not land in a fight never shrinks.
 
     Also clamps to ``target_sheet.vitals.max_health``. Mends
-    ``min(amount, remaining_fraction_cap, room_to_max_health)`` — 0 is a legal,
+    ``min(amount, remaining_fraction_cap, room_to_max_health)``: 0 is a legal,
     non-error result (a wound already at its cap, or a target already at full
     health), never an exception.
 
     Raises:
-        NotAWoundError: ``wound_instance`` has no ``WoundDetails`` — it isn't a
-            wound (e.g. a plain debuff condition). Never callable outside the
-            treatment flow; this is not a general condition-severity API.
+        NotAWoundError: ``wound`` belongs to a different character than ``target_sheet``.
     """
     from world.vitals.exceptions import NotAWoundError  # noqa: PLC0415
+    from world.vitals.wounds import wound_share  # noqa: PLC0415
 
-    try:
-        details = wound_instance.wound_details
-    except (AttributeError, ObjectDoesNotExist) as exc:
-        raise NotAWoundError from exc
+    if wound.character_sheet_id != target_sheet.pk:
+        raise NotAWoundError
 
     fraction = NEVER_TO_FULL_FRACTION if cap_fraction is None else cap_fraction
-    fraction = min(fraction, NEVER_TO_FULL_FRACTION)
-    from world.combat.services.reactions import reaction_tuning  # noqa: PLC0415
-
-    shrink_per_round = Decimal(reaction_tuning().wound_cap_shrink_per_round) / 100
-    fraction = max(
-        Decimal(0),
-        fraction - shrink_per_round * _rounds_since_wound(details, target_sheet),
-    )
-    cap_total = int(fraction * details.damage_taken)
-    remaining_cap = max(0, cap_total - details.health_mended_total)
+    fraction = min(fraction, wound_share(wound))
+    cap_total = int(fraction * wound.damage_taken)
+    remaining_cap = max(0, cap_total - wound.health_mended_total)
     if remaining_cap <= 0 or amount <= 0:
         return 0
 
@@ -859,8 +834,8 @@ def mend_wound(
 
     vitals.health += mended
     vitals.save(update_fields=["health"])
-    details.health_mended_total += mended
-    details.save(update_fields=["health_mended_total"])
+    wound.health_mended_total += mended
+    wound.save(update_fields=["health_mended_total"])
     return mended
 
 
@@ -969,10 +944,16 @@ def _process_wound_tier(  # noqa: PLR0913
 ) -> None:
     """Resolve the permanent-wound tier of a damage event.
 
-    Skips when wound difficulty is non-positive, the pool is missing, or the
-    endurance CheckType is unauthored (seeding gap).
+    A hit below the major-wound threshold adds to the character's minor wound for the
+    round (#5436). A hit at or past it makes a major wound of its own. The wound check
+    is skipped when wound difficulty is non-positive, the pool is missing, or the
+    endurance CheckType is unauthored (seeding gap), and the hit still makes its major
+    wound, with no condition.
     """
+    from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
+
     if not _reaches_wound(damage_dealt, vitals.max_health):
+        record_minor_damage(character_sheet, damage_dealt)
         return
     wound_difficulty = calculate_wound_difficulty(
         damage=damage_dealt,
@@ -980,10 +961,16 @@ def _process_wound_tier(  # noqa: PLR0913
         level=level_for_character_scene(character_sheet.character),
     )
     wound_pool = _wound_pool(damage_type)
-    if wound_difficulty <= 0 or wound_pool is None:
-        return
-    endurance_check_type = _ensure_endurance_check_type()
-    if endurance_check_type is None:
+    endurance_check_type = (
+        _ensure_endurance_check_type() if wound_difficulty > 0 and wound_pool is not None else None
+    )
+    if endurance_check_type is None or wound_pool is None:
+        _record_major_wound(
+            character_sheet,
+            [],
+            damage_dealt,
+            source_affinity=_wound_source_affinity(damage_type, source_character),
+        )
         return
     _apply_wound_tier(
         character_sheet=character_sheet,
@@ -2388,10 +2375,25 @@ def _apply_round_tick_damage(
 
     round_ctx = get_active_round_context(sheet)
 
+    # A tick is one hit however many damage types it carries (#5436): each entry lowers
+    # health, then the tick's total is judged once against the major-wound threshold. The
+    # largest entry's type routes the wound and death pools.
+    landed: list[tuple[DamageType, int]] = []
     for damage_type, amount in result.damage_dealt:
         if amount <= 0:
             continue
-        _apply_tick_entry_to_sheet(target, sheet, vitals, round_ctx, damage_type, amount)
+        effective = _apply_tick_entry_to_sheet(
+            target, sheet, vitals, round_ctx, damage_type, amount
+        )
+        if effective > 0:
+            landed.append((damage_type, effective))
+    if not landed:
+        return
+    process_damage_consequences(
+        character_sheet=sheet,
+        damage_dealt=sum(effective for _type, effective in landed),
+        damage_type=max(landed, key=lambda entry: entry[1])[0],
+    )
 
 
 def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it reads
@@ -2401,12 +2403,13 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
     round_ctx: RoundContext | None,
     damage_type: DamageType,
     amount: int,
-) -> None:
-    """Apply one (damage type, amount) entry of a round tick to a character with vitals.
+) -> int:
+    """Lower a character's health by one (damage type, amount) entry of a round tick.
 
     The entry is cut by the target's Succor cover (#1744), then by thread damage reduction
-    and toughness, before it lowers health and runs the survivability pipeline. An entry
-    reduced to nothing by cover or reduction does nothing.
+    and toughness, before it lowers health. Returns the health taken (0 for an entry
+    reduced to nothing by cover or reduction). The caller runs the survivability pipeline
+    once on the tick's total.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
@@ -2424,7 +2427,7 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
         multiplier = round_ctx.get_cover_for(sheet, damage_type, amount)
         covered_amount = int(amount * multiplier)
         if covered_amount <= 0:
-            return
+            return 0
     # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
     # so DR + the three save baselines share one wardrobe walk (#1267).
     with coherence_cache_scope():
@@ -2434,7 +2437,7 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
             else covered_amount
         )
         if effective <= 0:
-            return
+            return 0
         # The tick is a flat amount (#5424): its level is read back from the damage ranges
         # and the target's toughness mitigates it, as it does any hit. The target's
         # damage-type resistance (condition and gift-thread) counts in that toughness.
@@ -2447,11 +2450,7 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
         )
         vitals.health -= effective
         vitals.save(update_fields=["health"])
-        process_damage_consequences(
-            character_sheet=target.sheet_data,
-            damage_dealt=effective,
-            damage_type=damage_type,
-        )
+        return effective
 
 
 def _apply_round_tick_damage_to_opponent(

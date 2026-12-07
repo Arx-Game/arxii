@@ -63,7 +63,8 @@ from world.traits.factories import (
     StatTraitFactory,
 )
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 WOUND_DAMAGE = 20
 ILSE_HEALTH = 10
@@ -135,7 +136,12 @@ class TwoHealersTendOneWound(JourneyCase):
         self.wound = ConditionInstanceFactory(
             target=self.ilse, condition=wound_condition, severity=1
         )
-        WoundDetails.objects.create(condition_instance=self.wound, damage_taken=WOUND_DAMAGE)
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=self.wound,
+            damage_taken=WOUND_DAMAGE,
+        )
 
     # -- setup helpers ----------------------------------------------------------
 
@@ -198,7 +204,7 @@ class TwoHealersTendOneWound(JourneyCase):
 
     def mended_on_the_wound(self) -> int:
         return (
-            WoundDetails.objects.filter(condition_instance=self.wound)
+            Wound.objects.filter(condition_instance=self.wound)
             .values_list("health_mended_total", flat=True)
             .get()
         )
@@ -276,7 +282,9 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         self.wound = ConditionInstanceFactory(
             target=self.ilse, condition=wound_condition, severity=1
         )
-        WoundDetails.objects.create(
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
             condition_instance=self.wound,
             damage_taken=WOUND_DAMAGE,
             source_affinity=self.abyssal,
@@ -355,7 +363,7 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         self.assertEqual(self.edges(second), [("Edge against an Abyssal wound", 5)])
         self.assertEqual(self.mended_by(self.aldo), 8)
         self.assertEqual(self.mended_by(self.sera), 6)
-        total = WoundDetails.objects.filter(condition_instance=self.wound)
+        total = Wound.objects.filter(condition_instance=self.wound)
         self.assertEqual(total.values_list("health_mended_total", flat=True).get(), 14)
         vitals = CharacterVitals.objects.filter(character_sheet=self.ilse.sheet_data)
         self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 14)

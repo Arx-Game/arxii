@@ -1087,22 +1087,34 @@ def target_affinity(ctx: SituationContext, params: SituationParams) -> bool:
 def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     """True when ``ctx.target`` carries a wound caused by ``params.affinity`` (#5347).
 
-    The wound's cause is the ``source_affinity`` stamped on its ``WoundDetails`` the moment
+    The wound's cause is the ``source_affinity`` stamped on its ``Wound`` the moment
     the wound was applied. This is what lets a healer's perk answer a wound by the affinity
     that made it. ``affinity`` is required; without it or without a target it never holds.
-    One query.
+    One query, plus the tuning row the healable share reads.
     """
     wanted = params.affinity
     if wanted is None or ctx.target is None:
         return False
 
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
+    from world.vitals.wounds import healable_left, is_filling  # noqa: PLC0415
 
-    return WoundDetails.objects.filter(
-        condition_instance__target_id=ctx.target.character_id,
-        condition_instance__is_suppressed=False,
+    # The target still carries a wound while its condition is on and not suppressed, or while
+    # a heal can still reach it (#5436): a minor wound, or a major one whose check was passed,
+    # has no condition. A wound that is healed, or whose share has run out, is no longer one.
+    wounds = Wound.objects.filter(
+        character_sheet_id=ctx.target.character_id,
         source_affinity_id=wanted.pk,
-    ).exists()
+    ).select_related("condition_instance", "created_encounter")
+    for wound in wounds:
+        condition = wound.condition_instance
+        if condition is not None:
+            if not condition.is_suppressed:
+                return True
+            continue
+        if is_filling(wound) or healable_left(wound) > 0:
+            return True
+    return False
 
 
 @register(Situation.ENEMY_WINDUP_UNDERWAY)

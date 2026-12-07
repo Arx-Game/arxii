@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from actions.prerequisites import (
     NO_ACTIVE_CHARACTER_MESSAGE,
     HasCharacterSheetPrerequisite,
@@ -46,7 +47,7 @@ MOOD_SENSE_SPECIALIZATION_NAME = "Empathy"
 MOOD_SENSE_CHECK_TYPE_NAME = "Sense Mood"
 
 _NO_TARGET_MESSAGE = "Sense whose mood?"
-_NOT_PRESENT_MESSAGE = "They aren't here."
+_NOT_PRESENT_MESSAGE = TARGET_NOT_HERE_MESSAGE
 _NO_SHEET_MESSAGE = "There's no one there to read."
 _NO_EMPATHY_MESSAGE = "You lack the empathy to read others."
 _NO_CHECK_TYPE_MESSAGE = "You reach for the feeling, but the sense isn't yours to draw on yet."

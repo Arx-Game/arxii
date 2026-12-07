@@ -28,9 +28,9 @@ from world.conditions.models import ConditionInstance, TreatmentTemplate
 from world.conditions.services import perform_treatment
 from world.magic.factories import CharacterAnimaFactory
 from world.scenes.factories import SceneFactory
-from world.vitals.constants import WOUND_CRIPPLING_NAME, CharacterLifeState
+from world.vitals.constants import WOUND_CRIPPLING_NAME, CharacterLifeState, WoundKind
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.models import WoundDetails
+from world.vitals.models import Wound
 from world.vitals.services import advance_bleed_out, attempt_wake, retire_character
 
 
@@ -199,7 +199,12 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
         CharacterAnimaFactory(character=helper, current=20, maximum=20)
         wound_template = ConditionTemplateFactory(name=WOUND_CRIPPLING_NAME)
         wound = ConditionInstanceFactory(target=target.character, condition=wound_template)
-        WoundDetails.objects.create(condition_instance=wound, damage_taken=60)
+        Wound.objects.create(
+            character_sheet=wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=60,
+        )
         scene = SceneFactory()
         treatment = TreatmentTemplate.objects.get(key="treat_crippling_wound")
         treatment.scene_required = False

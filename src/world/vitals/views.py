@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import cast
 
+from django.db.models import QuerySet
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
+from rest_framework import mixins, viewsets
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -19,8 +22,12 @@ from world.fatigue.services import get_full_status
 from world.gm.permissions import HasGMTrust
 from world.roster.models import RosterEntry
 from world.scenes.models import Scene
-from world.vitals.serializers import CharacterVitalsSerializer
+from world.vitals.filters import WoundFilter
+from world.vitals.models import Wound
+from world.vitals.permissions import SharesSceneOrFightWithPatient
+from world.vitals.serializers import CharacterVitalsSerializer, WoundSummarySerializer
 from world.vitals.services import derive_character_status
+from world.vitals.wounds import listed_wounds
 
 
 class CharacterVitalsView(APIView):
@@ -124,3 +131,28 @@ class CharacterVitalsView(APIView):
             ],
         }
         return Response(CharacterVitalsSerializer(payload).data)
+
+
+class WoundViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
+
+    ``?participant=<combat participant id>`` is required: the fight payload hides every other
+    participant's sheet id, so the patient's sheet is resolved server-side. A participant that
+    does not exist or shares no fight or scene with the requester answers 403. Lists each wound
+    still open (health left to heal) and each minor wound still filling in its own round, major
+    wounds first. A wound shows its kind, round, size and how much can still be healed, never
+    what condition it carries.
+    Open to the patient, a character in the same unfinished fight, and a character with the
+    patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
+    the project default.
+    """
+
+    queryset = Wound.objects.select_related("created_encounter")
+    serializer_class = WoundSummarySerializer
+    permission_classes = [IsAuthenticated, SharesSceneOrFightWithPatient]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = WoundFilter
+
+    def filter_queryset(self, queryset: QuerySet[Wound]) -> list[Wound]:  # ty: ignore[invalid-method-override]
+        """The filter's wounds, narrowed to those a healer is shown (open or filling)."""
+        return listed_wounds(super().filter_queryset(queryset))

@@ -25,8 +25,9 @@ from world.conditions.factories import (
 from world.conditions.services import perform_treatment
 from world.scenes.factories import SceneFactory
 from world.traits.factories import CheckOutcomeFactory
+from world.vitals.constants import WoundKind
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.models import WoundDetails
+from world.vitals.models import Wound
 
 
 def _make_check_result(success_level: int):
@@ -73,7 +74,12 @@ class WoundTreatmentMendTests(TestCase):
             condition=wound_template,
             severity=severity,
         )
-        WoundDetails.objects.create(condition_instance=target_effect, damage_taken=damage_taken)
+        Wound.objects.create(
+            character_sheet=target_effect.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=target_effect,
+            damage_taken=damage_taken,
+        )
         return helper_sheet, target_sheet, scene, treatment, target_effect
 
     @patch("world.checks.services.perform_check")
@@ -114,7 +120,7 @@ class WoundTreatmentMendTests(TestCase):
         )
 
         self.assertEqual(result.health_mended, 30)
-        details = WoundDetails.objects.get(condition_instance=target_effect)
+        details = Wound.objects.get(condition_instance=target_effect)
         self.assertEqual(details.health_mended_total, 30)
 
     @patch("world.checks.services.perform_check")
@@ -232,7 +238,12 @@ class WoundTreatmentPowerLegTests(TestCase):
             condition=wound_template,
             severity=severity,
         )
-        WoundDetails.objects.create(condition_instance=target_effect, damage_taken=damage_taken)
+        Wound.objects.create(
+            character_sheet=target_effect.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=target_effect,
+            damage_taken=damage_taken,
+        )
         return helper_sheet, target_sheet, scene, treatment, target_effect
 
     @patch("world.checks.services.perform_check")
@@ -242,7 +253,7 @@ class WoundTreatmentPowerLegTests(TestCase):
         (no power_intensity argument at all) result exactly.
 
         Each variant gets its own fresh wound/helper so mend_wound()'s cumulative
-        never-to-full cap on one WoundDetails row can't mask the comparison.
+        never-to-full cap on one Wound row can't mask the comparison.
         """
         mock_check.return_value = _make_check_result(success_level=1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()

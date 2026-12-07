@@ -43,7 +43,8 @@ from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 TREATMENT_ANIMA = 5
 
@@ -92,7 +93,12 @@ class _AldoHealsIlseByCasting(JourneyCase):
         self.aldo = self.player("Aldo", anima=self.aldos_anima)
         grant_technique(self.aldo.sheet_data.primary_persona, self.technique)
         wound = ConditionInstanceFactory(target=self.ilse, condition=wound_condition, severity=1)
-        WoundDetails.objects.create(condition_instance=wound, damage_taken=20)
+        Wound.objects.create(
+            character_sheet=wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=20,
+        )
         self.watch(self.aldo, self.ilse)
 
     def player(self, name: str, *, anima: int):

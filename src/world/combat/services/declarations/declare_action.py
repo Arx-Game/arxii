@@ -14,6 +14,7 @@ from world.combat.models import (
 )
 from world.combat.services.declarations.declaration_validation import (
     DeclarationRefusedError,
+    _validate_focused_wound,
     _validate_no_pending_sustained,
     _validate_passive_slot,
     _validate_target_kind_alignment,
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from world.areas.positioning.models import Position
     from world.magic.models import FuryTier, Resonance, Technique
+    from world.vitals.models import Wound
 
 
 def refuse_resonance_off_thread(
@@ -88,6 +90,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     cast_position_b: Position | None = None,
     cast_resonance: Resonance | None = None,
     volatile_object_target: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any object may be volatile
+    focused_wound: Wound | None = None,
 ) -> CombatRoundAction:
     """Declare a PC's action for the current round.
 
@@ -98,6 +101,8 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     - Round number must match encounter's current round.
     - The passive slot matching the focused_category must be None.
     - focused_opponent_target and focused_ally_target are mutually exclusive.
+    - focused_wound (#5436) needs a focused_ally_target and must be that ally's, open, and not a
+      minor wound still filling in this round (``_validate_focused_wound``).
     - focused_action's condition_applications target_kinds must match the supplied target.
     - A pure-damage technique (base_power, no condition rows) requires focused_opponent_target,
       unless the cast is aimed at a volatile object (#4154), which is then its only target:
@@ -168,6 +173,8 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
         msg = "Action cannot target both an opponent and an ally."
         raise DeclarationRefusedError(msg, code=ActionDispatchError.TARGET_CONFLICT)
 
+    _validate_focused_wound(focused_ally_target, focused_wound)
+
     _validate_volatile_target(
         participant,
         focused_action,
@@ -209,6 +216,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
             "effort_level": effort_level,
             "focused_opponent_target": focused_opponent_target,
             "focused_ally_target": focused_ally_target,
+            "focused_wound": focused_wound,
             "physical_passive": physical_passive,
             "social_passive": social_passive,
             "mental_passive": mental_passive,

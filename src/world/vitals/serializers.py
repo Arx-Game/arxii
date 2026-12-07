@@ -8,7 +8,39 @@ from world.vitals.constants import (
     DERIVED_STATUS_DEAD,
     DERIVED_STATUS_DYING,
     DERIVED_STATUS_INCAPACITATED,
+    WoundKind,
 )
+from world.vitals.models import Wound
+from world.vitals.wounds import healable_left, is_filling
+
+
+class WoundSummarySerializer(serializers.ModelSerializer):
+    """One wound a heal can name (#5436): its kind, round, size and what can still be healed.
+
+    Never names the wound's condition: what a wound does stays hidden until it is identified.
+    """
+
+    kind = serializers.ChoiceField(choices=WoundKind.choices)
+    healable_left = serializers.SerializerMethodField()
+    heals_next_round = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Wound
+        fields = [
+            "id",
+            "kind",
+            "created_round",
+            "damage_taken",
+            "healable_left",
+            "heals_next_round",
+        ]
+        read_only_fields = fields
+
+    def get_healable_left(self, wound: Wound) -> int:
+        return healable_left(wound)
+
+    def get_heals_next_round(self, wound: Wound) -> bool:
+        return is_filling(wound)
 
 
 class FatiguePoolStatusSerializer(serializers.Serializer):

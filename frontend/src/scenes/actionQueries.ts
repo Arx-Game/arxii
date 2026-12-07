@@ -131,12 +131,14 @@ export async function createActionRequest(
     effort_level?: string;
     /**
      * Treat-condition flow (#1486): the candidate treatment to attempt on the
-     * target.  target_condition_instance_id and target_pending_alteration_id
-     * are mutually exclusive — set the one matching target_effect_type.
+     * target.  target_condition_instance_id, target_pending_alteration_id and
+     * target_wound_id (#5436) are mutually exclusive — set the one matching
+     * target_effect_type.
      */
     treatment_id?: number;
     target_condition_instance_id?: number;
     target_pending_alteration_id?: number;
+    target_wound_id?: number;
     bond_thread_id?: number;
     /**
      * Technique-driven combat entrance (#2183): the freshly-created ENTRY pose
@@ -190,6 +192,7 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'treatment_id', body.treatment_id);
   copyDefinedField(requestBody, 'target_condition_instance_id', body.target_condition_instance_id);
   copyDefinedField(requestBody, 'target_pending_alteration_id', body.target_pending_alteration_id);
+  copyDefinedField(requestBody, 'target_wound_id', body.target_wound_id);
   copyDefinedField(requestBody, 'bond_thread_id', body.bond_thread_id);
   copyDefinedField(requestBody, 'entry_interaction_id', body.entry_interaction_id);
   copyDefinedField(requestBody, 'boon', body.boon);

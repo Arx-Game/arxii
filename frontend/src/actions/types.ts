@@ -24,6 +24,11 @@ export interface ActionContext {
    * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154).
    */
   targetId?: number;
+  /**
+   * The wound of an 'ally' target that a heal mends (#5436): a Wound id, sent as
+   * focused_wound_id. Combat only; cleared whenever the technique or the target changes.
+   */
+  woundId?: number;
   effort: EffortLevel;
   /**
    * What the action's roll is about and whether a reverie is spent on it (#5381). Read on

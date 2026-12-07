@@ -384,6 +384,10 @@ class PlayerAction:
     enchants_strike: bool = False
     enchant_damage_types: tuple[str, ...] = ()
 
+    # #5436: a technique tagged Mend. Aimed at an ally, the combat screen lists the ally's
+    # wounds so the healer names the one it mends.
+    mends: bool = False
+
 
 class ActionInterrupted(Exception):
     """Raised when a trigger stops an action's intent event."""

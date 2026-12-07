@@ -8,7 +8,7 @@ split is in target resolution, not in condition application.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 import logging
@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from world.magic.models.techniques import Technique
     from world.magic.services.healing import CastRoll
     from world.scenes.models import Scene
+    from world.vitals.models import Wound
 
 logger = logging.getLogger(__name__)
 
@@ -492,6 +493,44 @@ class _TreatmentContext:
     technique_name: str
     #: The cast roll a heal rides (#5424); None makes the treatment roll its own check.
     cast_roll: CastRoll | None = None
+    #: The wound the caster named for each patient, keyed by the patient's object pk (#5436).
+    chosen_wounds: Mapping[int, Wound] | None = None
+
+
+@dataclass(frozen=True)
+class _TreatmentAim:
+    """What a treatment is aimed at on one patient (#5436).
+
+    ``wound`` is the wound a mending treatment mends, and ``effect`` the condition (or
+    pending alteration) it eases: None when the wound has no matching condition.
+    """
+
+    wound: Wound | None
+    effect: Any
+
+
+def _treatment_aim(
+    treatment: Any, target: Any, target_sheet: Any, chosen: Wound | None
+) -> _TreatmentAim | None:
+    """What ``treatment`` is aimed at on ``target``, or None when it would skip them.
+
+    A mending treatment (#5436) aims at the wound the caster named when it is the patient's and
+    open, else the patient's most healable wound, and eases that wound's own condition when it
+    matches the treatment. A patient with no open wound is treated as before: the treatment's
+    matching condition, mending nothing. Any other treatment aims at its matching effect.
+    """
+    from world.conditions.services import (  # noqa: PLC0415
+        treatment_effect_for_wound,
+        treatment_mends_wounds,
+    )
+    from world.vitals.wounds import choose_mend_wound  # noqa: PLC0415
+
+    if treatment_mends_wounds(treatment):
+        wound = choose_mend_wound(target_sheet, chosen)
+        if wound is not None:
+            return _TreatmentAim(wound, treatment_effect_for_wound(treatment, wound))
+    effect = _find_treatment_target_effect(treatment, target, target_sheet)
+    return None if effect is None else _TreatmentAim(None, effect)
 
 
 def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentContext) -> Any:
@@ -502,8 +541,9 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
     if target_sheet is None:
         return None
     treatment = row.treatment_template
-    target_effect = _find_treatment_target_effect(treatment, target, target_sheet)
-    if target_effect is None:
+    chosen = (context.chosen_wounds or {}).get(target.pk)
+    aim = _treatment_aim(treatment, target, target_sheet, chosen)
+    if aim is None:
         return None
     bond_thread = _resolve_treatment_bond_thread(
         treatment, target, target_sheet, context.candidate_threads
@@ -519,12 +559,13 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         caster_sheet=context.caster_sheet,
         target_sheet=target_sheet,
         scene=context.scene,
-        target_effect=target_effect,
+        target_effect=aim.effect,
         bond_thread=bond_thread,
         power_intensity=context.effective_power,
         mend_cap_fraction=row.mend_cap_fraction,
         treated_with=context.technique_name,
         cast_roll=context.cast_roll,
+        mend_wound_target=aim.wound,
     )
 
 
@@ -538,6 +579,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     scene: Scene,
     treatment_rows: Iterable | None = None,
     cast_roll: CastRoll | None = None,
+    chosen_wounds: Mapping[int, Wound] | None = None,
 ) -> list:
     """Perform technique-authored treatments on pre-resolved targets.
 
@@ -576,6 +618,9 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
             caster stays the helper.
         cast_roll: The cast's own roll (#5424). A row that authors a mend rides it instead
             of rolling a treatment check: its grade and roll set the amount healed.
+        chosen_wounds: The wound the caster named for each patient, keyed by the patient's
+            object pk (#5436). A row that mends heals that wound when it is the patient's and
+            open, else the patient's most healable one.
 
     Returns:
         List of ``TreatmentOutcome`` for successful treatments. Empty when no
@@ -598,7 +643,13 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
 
     treatment_context = _TreatmentContext(
-        caster_sheet, scene, candidate_threads, effective_power, technique.name, cast_roll
+        caster_sheet,
+        scene,
+        candidate_threads,
+        effective_power,
+        technique.name,
+        cast_roll,
+        chosen_wounds,
     )
     results: list = []
     for row in rows:
@@ -618,6 +669,7 @@ def heal_roll_inputs(
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     vow_effects: Iterable[FiredVowEffect] = (),
+    chosen_wounds: Mapping[int, Wound] | None = None,
 ) -> HealRollInputs:
     """What the heal rows add to the cast roll, worked out before it is rolled.
 
@@ -629,7 +681,9 @@ def heal_roll_inputs(
     treatment authors one counts. A patient the treatment would skip (no wound to treat, no
     bond thread when one is required, no character sheet) adds nothing. A row that authors no
     mend adds nothing, and no such row at all returns the empty inputs, so the roll is the
-    cast's own.
+    cast's own. A patient's wound is the one the caster named for them (``chosen_wounds``, keyed
+    by the patient's object pk, #5436), else their most healable; its own condition, when it
+    matches the treatment, sets the difficulty, and a wound with none rolls the treatment's own.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.conditions.services import treatment_mends  # noqa: PLC0415
@@ -653,7 +707,11 @@ def heal_roll_inputs(
     for row in rows:
         for target in targets.get(row.target_kind, []):
             terms = _patient_heal_terms(
-                row.treatment_template, target, caster_sheet, candidate_threads
+                row.treatment_template,
+                target,
+                caster_sheet,
+                candidate_threads,
+                (chosen_wounds or {}).get(target.pk),
             )
             if terms is None:
                 continue
@@ -681,12 +739,12 @@ class _PatientHealTerms:
 
 
 def _patient_heal_terms(
-    treatment: Any, target: Any, caster_sheet: Any, candidate_threads: list
+    treatment: Any, target: Any, caster_sheet: Any, candidate_threads: list, chosen: Wound | None
 ) -> _PatientHealTerms | None:
     """What ``target`` adds to the heal roll, or None when the treatment would skip them.
 
     A patient with no character sheet, no wound to treat, or no bond thread when the treatment
-    requires one is skipped and adds nothing.
+    requires one is skipped and adds nothing. ``chosen`` is the wound the caster named.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
@@ -698,14 +756,14 @@ def _patient_heal_terms(
     target_sheet = CharacterSheet.objects.filter(character=target).first()
     if target_sheet is None:
         return None
-    effect = _find_treatment_target_effect(treatment, target, target_sheet)
-    if effect is None:
+    aim = _treatment_aim(treatment, target, target_sheet, chosen)
+    if aim is None:
         return None
     bond = _resolve_treatment_bond_thread(treatment, target, target_sheet, candidate_threads)
     if bond is _BOND_NOT_FOUND:
         return None
     return _PatientHealTerms(
-        difficulty=_treatment_difficulty(treatment, target, effect),
+        difficulty=_treatment_difficulty(treatment, target, aim.effect),
         bond_bonus=(
             _treatment_bond_bonus(treatment, caster_sheet, target_sheet)
             if treatment.bonus_per_bond_depth > 0
@@ -812,6 +870,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     mend_cap_fraction: Decimal | None = None,
     treated_with: str = "",
     cast_roll: CastRoll | None = None,
+    mend_wound_target: Wound | None = None,
 ) -> Any:
     """Perform a single treatment on a target, catching ``TreatmentError``.
 
@@ -821,7 +880,8 @@ def _perform_treatment_for_target(  # noqa: PLR0913
         caster_sheet: The caster's ``CharacterSheet`` (treatment helper).
         target_sheet: The target's ``CharacterSheet``.
         scene: The active ``Scene``.
-        target_effect: The matched ``ConditionInstance`` or ``PendingAlteration``.
+        target_effect: The matched ``ConditionInstance`` or ``PendingAlteration``, or None
+            for a wound with no matching condition (#5436).
         bond_thread: The resolved bond ``Thread``, or ``None`` if not required.
         power_intensity: The caster's effective intensity, forwarded to
             ``perform_treatment`` to scale the mend amount via
@@ -831,6 +891,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             ``None`` means the never-to-full ceiling.
         treated_with: The technique name a patient reads when a place condition moves.
         cast_roll: The cast roll a heal rides (#5424), forwarded to ``perform_treatment``.
+        mend_wound_target: The wound a mending treatment mends (#5436).
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
@@ -855,6 +916,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             mend_cap_fraction=mend_cap_fraction,
             treated_with=treated_with,
             cast_roll=cast_roll,
+            mend_wound_target=mend_wound_target,
         )
         # A success that moved a place condition told them inside perform_treatment; the
         # scene's own offer path tells a failure in its pose. A cast tells it here (#5363).
