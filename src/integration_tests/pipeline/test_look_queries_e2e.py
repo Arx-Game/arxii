@@ -22,7 +22,7 @@ from typing import Any
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 from rest_framework.test import APIClient
@@ -622,3 +622,20 @@ class WritesShowOnTheNextLook(_TheLantern):
         # Deleting the concealing condition cascades its detections away with it.
         hiding.delete()
         self.assertIn(cloak, self.worn_on_web())
+
+    @tag("regression")
+    def test_a_concealed_worn_item_in_the_look_text(self) -> None:
+        """Regression for #5403. The look's "Wearing:" line, which telnet shows, named a
+        concealed garment to a viewer who had not detected it; only the web's worn rows
+        left it out. Both now read one list."""
+        cloak = f"{GARMENT}0"
+        hiding = self.conceal(self.garments[0].item_instance.game_object)
+        told = self.look()
+        self.assertIn(f"{GARMENT}1", told)
+        self.assertNotIn(cloak, told)
+        self.assertNotIn(cloak, self.worn_on_web())
+        hiding.detected_by.add(self.wren.sheet_data)
+        self.assertIn(cloak, self.look())
+        self.assertIn(cloak, self.worn_on_web())
+        # She knows what she is wearing.
+        self.assertIn(cloak, self.look(self.rook))

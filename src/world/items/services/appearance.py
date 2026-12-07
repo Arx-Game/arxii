@@ -63,7 +63,11 @@ def visible_worn_items_for(
         - ``observer is character`` (looking at yourself), OR
         - ``observer`` is a staff user (via ``is_staff_observer``).
 
-    ``observer=None`` (the default) applies hiding.
+    Outside that bypass an item is also left out while its game object carries a
+    concealing condition the observer has not detected (#1225). This is the one list of
+    what a viewer sees worn: the telnet "Wearing:" line, the web look's worn rows and the
+    worn-item menu all read it (#5403). ``observer=None`` (the default) applies hiding and
+    has detected nothing.
     """
     bypass_hiding = observer is character or is_staff_observer(observer)
 
@@ -83,15 +87,32 @@ def visible_worn_items_for(
             for row in rows
         ]
 
+    shown = [row for row in rows if _slot_shows(rows, row)]
+    unseen = _concealed_worn(shown, observer)
     return [
         VisibleWornItem(
             item_instance=row.item_instance,
             body_region=row.body_region,
             equipment_layer=row.equipment_layer,
         )
-        for row in rows
-        if _slot_shows(rows, row)
+        for row in shown
+        if row.item_instance.game_object_id not in unseen
     ]
+
+
+def _concealed_worn(rows: list[EquippedItem], observer: object | None) -> frozenset[int]:
+    """The game-object ids among ``rows`` that ``observer`` cannot perceive (#5403).
+
+    Free on a repeat: each game object is loaded once onto its cached item, and
+    ``concealed_from`` reads their cached condition rows.
+    """
+    from world.conditions.services import concealed_from  # noqa: PLC0415
+
+    objects = [row.item_instance.game_object for row in rows if row.item_instance.game_object_id]
+    if not objects:
+        return frozenset()
+    sheet = observer.character_sheet if isinstance(observer, ObjectDB) else None
+    return concealed_from(sheet, [obj.pk for obj in objects])
 
 
 def _slot_shows(rows: list[EquippedItem], row: EquippedItem) -> bool:
