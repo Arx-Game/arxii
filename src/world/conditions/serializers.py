@@ -356,9 +356,9 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return None
 
     def get_severity_scale(self, obj: ConditionInstance) -> int:
-        """The full length of the struggle meter the card draws severity against (#5353).
+        """The full length of the break free meter the card draws severity against (#5353).
 
-        Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+        Severity is the break free meter: Break Free, Rally and treatment move it down, and at
         zero she is free. The bar's full length is the condition's highest stage threshold,
         or its present severity when that is higher (a condition with no stages draws a full
         bar until it moves). A stage with no threshold (one advanced by time, not severity)

@@ -43,7 +43,7 @@ class LookWithACastSightTests(TestCase):
         apply_technique_conditions(
             technique=technique,
             success_level=2,
-            eff_intensity=1,
+            effective_power=1,
             targets_by_kind={ConditionTargetKind.SELF: [self.viewer.character]},
             source_character=self.viewer.character,
         )

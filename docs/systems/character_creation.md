@@ -66,7 +66,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | `BeginningTradition` | Maps traditions to beginnings, with which slate line each reads (#3675); `CreditedContent` because `own_wording` is player-facing prose | `beginning`, `tradition`, `state`, `own_wording`, `sort_order`, `written_by`, `written_on`, `reviewed_by`, `reviewed_on` |
 | `TraditionStateLine` | The standard line for one `TraditionState` and the drawback it carries (#3675) | `state`, `entry_line`, `carries` |
 | `SchoolingLine` | One stance under a tradition whose state opens stances (LIVING_MASTERS ranks 0-2, TEACHERS_GONE ranks 0-1, #4457) and what it grants (#3675); the Magic-skill training points it gives are its `grants` distinction's `magic_training_points` effect at its rank (#4659; the `magic_skill_floor` column was dropped) | `rank`, `name`, `player_line`, `grants` |
-| `DistinctionOffer` | Where a distinction is shown in CG, what opens it there, how it arrives, and which Beginnings pin it into the first look (#3675, #3709) | `distinction`, `chapter` (`OfferChapter`, now with `enemy`, `backgrounds`, `final_touches` (#4846) and `identity` (#5255, which takes no opener)), `arrives_as`, exactly one opener of the chapter's kind: `glimpse_tag`/`origin_choice`/`schooling_line`/`prompt` (`ActorSheetPrompt`)/`enemy_reason`/`enemy_degree` (ruined or destroy)/`appearance_section`/`beat` (#4124)/`unlocked_by` (#4846, Final Touches: the card a draft must hold for the line to show; never the line's own distinction); `first_look` (M2M `Beginnings` through `OfferFirstLook`); `opener_key`, `chapter_opener_fields`, `set_openers` |
+| `DistinctionOffer` | Where a distinction is shown in CG, what opens it there, how it arrives, and which Beginnings pin it into the first look (#3675, #3709) | `distinction`, `chapter` (`OfferChapter`, now with `enemy`, `backgrounds`, `final_touches` (#4846) and `personality` (#5381, which takes no opener and replaced `actors_sheet` and `identity`)), `arrives_as`, exactly one opener of the chapter's kind: `glimpse_tag`/`origin_choice`/`schooling_line`/`enemy_reason`/`enemy_degree` (ruined or destroy)/`appearance_section`/`beat` (#4124)/`unlocked_by` (#4846, Final Touches: the card a draft must hold for the line to show; never the line's own distinction); `first_look` (M2M `Beginnings` through `OfferFirstLook`); `opener_key`, `chapter_opener_fields`, `set_openers` |
 | `EnemyReason` | Why an enemy wants the character to fail, as staff wrote it once for every enemy (#3709); the enemy chapter's opener | `name`, `player_line`, `fits` (`EnemyReasonFits`: person/group/either), `sort_order`, `is_active`, credit |
 | `AppearanceSection` | A heading Appearance groups its offers under (#3709); one of the Appearance chapter's two openers | `name`, `player_line`, `sort_order`, credit |
 | `OfferFirstLook` | One Beginning pinning one offer line into the few shown at rest (#3709); `preselected` (#4865) makes the pin part of the beginning's suggested life | `offer`, `beginning` (unique together), `preselected` |
@@ -100,8 +100,8 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 6 | Gift | Tradition, gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
 | 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
-| 9 | Identity | `first_name` in draft_data; the Personality block offers the `identity` chapter's cards (#5255), all optional |
-| 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the Actor's Sheet, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
+| 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
+| 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and struggles, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
 
 ---
@@ -269,24 +269,41 @@ goes through this module, never the model directly. `BACKGROUNDS` (#4124) is the
 chapter a beat's answers live in; `beat_pool` / `beats_for` / `taken_beat_ids` /
 `one_of_beat_conflicts` are its beat-side readers. `FINAL_TOUCHES` (#4846) is the chapter
 a held card unlocks lines in; `held_distinction_ids` / `final_touches_prompts` are its
-readers (see "The Final Touches chapter" below). `IDENTITY` (#5255, owner ruling
-2026-11-21) is the chapter the Identity stage's Personality block reads: it is its own
-opener, so a line there sets no opener field (`DistinctionOffer.chapter_opener_fields` is
-empty and `clean()` refuses any), every active line shows to every draft, and its
-`opener_label` is the chapter's own name. Because every line is open to everyone, a line
-there is always a choice (`clean()` refuses bundled and carried), and a card has at most
-one (the partial unique constraint `distinctionoffer_one_identity_line`; with no opener a
-second line would be the same line, drawn twice and sharing one natural key). A line's `group` is the heading its card is
-listed under. Staff place cards there three ways: a row on the Distinction Builder, the
-paste table's `identity` or `identity:<heading>` token for a new card, and, for cards that
-already exist, the Distinction list's "Offer on the Identity stage" action
-(`web.admin.authoring.offers.offer_on_identity`, superusers only like the Builder and the
-paste: one line per selected card; a card already placed, one whose line is switched off
-and one that is not active are left as they are and named; the lines are credited to the
-operator, who is linked to a contributor on the spot when they have none; one admin log
-entry per card). No migration places them: an offer line is authored content. The
-Required content row `character_creation.identity_cards` flags a stage with no active
-line a player can choose.
+readers (see "The Final Touches chapter" below). `PERSONALITY` (#5381, owner rulings 4
+and 5; stored value `personality`) is the chapter of the one grid of personality cards on
+Final Touches. It replaced two chapters: `actors_sheet`, whose lines hung off one of the
+three Actor's Sheet questions through `DistinctionOffer.prompt` (`ActorSheetPrompt`,
+#3709), and `identity`, the Identity stage's Personality block (#5255). Both are gone,
+with the column and the enum; the offers endpoint answers 400 to either old value. A line
+still stored under either (staff may have authored one before the deploy) is moved to
+`personality` by migration 0139 where its card has no personality line, and is otherwise
+skipped by the readers (`offer_chapter_or_none`, logged once), never raised on. The
+chapter is its own opener, as Identity's was: a line there sets no opener field
+(`DistinctionOffer.chapter_opener_fields` is empty and `clean()` refuses any), every
+active line shows to every draft, and its `opener_label` is the chapter's own name.
+Because every line is open to everyone, a line there is always a choice (`clean()`
+refuses bundled and carried), and a card has at most one (the partial unique constraint
+`distinctionoffer_one_personality_line`; with no opener a second line would be the same
+line, drawn twice and sharing one natural key).
+
+The grid lists its cards under three headings, advantages, neutral cards and
+disadvantages (owner ruling 2026-12-05). The page tells the three apart by the sign of
+`VisibleOffer.cost_per_rank` (a price, zero, points back), which every offer already
+carried; no field was added. `offers_for` returns the chapter in that order
+(`personality_group_order`), then by staff's `sort_order`, so the page's `groupBy` meets
+the groups in the order it heads them. A personality line's `group` is not read.
+
+Staff place cards there three ways: a row on the Distinction Builder, the paste table's
+`personality` token for a new card (it takes no heading: a value after it is refused),
+and, for cards that already exist, the Distinction list's "Offer in the personality grid"
+action (`web.admin.authoring.offers.offer_in_personality_grid`, built for Identity by
+#5255 and repointed; superusers only like the Builder and the paste: one line per
+selected card; a card already placed, one whose line is switched off and one that is not
+active are left as they are and named; the lines are credited to the operator, who is
+linked to a contributor on the spot when they have none; one admin log entry per card).
+No migration places them: an offer line is authored content. The Required content row
+`character_creation.personality_cards` flags a grid with no active line a player can
+choose.
 
 ```python
 from world.character_creation.offers import (
@@ -533,18 +550,41 @@ Review stage under "Background"; written at finalize as `Profile.background` wor
 word. A second face (the Officially dead door, A second face) writes its own in its door,
 "The story the world knows", to that face's own `Profile`.
 
-**The three questions.** "What would you never do?", "What would you protect at all
-costs?", "What are you deathly afraid of?" (`ACTOR_SHEET_QUESTIONS`; wording and the
-example lines are CG copy keys `finaltouches_<key>_prompt` / `_example`). Stored in
-`draft_data` as `never_do` / `protect` / `fear`; finalize writes them to
-`Profile.never_do` / `protect` / `fear`, versioned prose fields (`ProfileTextField`) that
-the update-request flow and `ProfileAdmin` route through `update_profile_text`. Cover
-personas answer the same three questions on their guise sheet (`set_persona_profile`).
+**The three questions are gone (#5381, owner ruling 4, ADR-5381-H).** "What would you never do?",
+"What would you protect at all costs?" and "What are you deathly afraid of?" were removed
+everywhere on the server: `Profile.never_do` / `protect` / `fear` (migration 0126; no
+profile held an answer), their `ProfileTextField` members, the draft keys and their
+validation, the finalize write, the three keys of the sheet's `actor_sheet` block (which
+keeps the enemy and the Introductions) and of the waiting sheet, the telnet `sheet`
+lines, and the same three fields of a cover persona's guise sheet
+(`set_persona_profile` takes concept, quote and background). The owner may bring them
+back later. In their place Final Touches offers the personality cards in one grid (see
+"Distinction offers" above), under the copy key `finaltouches_personality_heading`. The
+grid's three group headings are `finaltouches_personality_advantages`, `_neutral` and
+`_disadvantages`, the line under it that says what the two price colours mean is
+`finaltouches_personality_legend_advantage` and `_legend_disadvantage`, and the two quirk
+sections are headed by `finaltouches_likes_heading` and `finaltouches_struggles_heading`.
+All seven are seeded in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`) with
+the words the page falls back to. The three group headings and the two legend sentences
+carry the seed's `PLACEHOLDER: Apostate rewrite` mark.
 
-**Goals.** `draft_data.goals` rows carry `horizon` (`GoalHorizon`: short term, long term);
-finalize numbers them within each horizon in list order (`CharacterGoal.ordinal`), keeps a
-goal with words and no points as a note to yourself, and drops an empty row. Any number of
-goals may share a domain; the domain bonus sums across them (see [goals.md](goals.md)).
+**Goals.** `draft_data.goals` rows are `{title, description, points}` and the four
+visibility keys (#5381); finalize numbers them from 1 in list order
+(`CharacterGoal.ordinal`). A draft's goals are one list with one "Add goal" button: short
+term and long term were removed on the owner's ruling of 2026-12-06, and a `horizon` key
+an older draft still holds is dropped the next time the draft is saved. Every goal a draft holds becomes an
+active goal, so each holds at least 1 point and the set passes `validate_goal_points`.
+Goal domains are gone (see [goals.md](goals.md)).
+
+**Likes and struggles (#5381).** `draft_data.quirks` rows are `{kind, name, description}`
+(`kind` is `like` or `struggle`) and the four visibility keys (`visibility`, `is_shareable`,
+`public_reach`, `secret_level`). The draft's save runs the checks play runs
+(`_validate_quirks`, `clean_visibility_choice`); a draft may hold any number. Finalize
+writes them in `_write_entry_visibility`, called from `_write_actor_sheet` once the
+character stands in its start room: it creates the `Quirk` rows and sets each public goal's
+visibility, and a rumor's `Secret` is authored there, a level 1 rumor with its gossip row
+at the start room's area, as a Whispers line is. `draft_quirk_rows` and `draft_goal_rows`
+are the read halves the waiting sheet shares (see [quirks.md](quirks.md)).
 
 **The enemy a card starts the character with (#3621; asked only of a card since #5255,
 ADR-5255).** The section shows only to a draft holding a card whose
@@ -586,7 +626,7 @@ realm-reach group whose
 destroy).
 
 **Officially dead (#4396; gated by a card since #4856).** `draft_data.officially_dead` is null or `{face_name, concept,
-quote, never_do, protect, fear, background}` (`OFFICIALLY_DEAD_KEY`, every value text,
+quote, background}` (`OFFICIALLY_DEAD_KEY`, every value text,
 validated by `_validate_face`, the same check `alter_ego` gets); the heading and frame are CG copy keys
 `officially_dead_heading` / `officially_dead_intro`. A blank face name takes nothing. The
 door opens only to a draft holding a card with a worn `scenes.DistinctionPersonaGrant`
@@ -637,8 +677,9 @@ re-picking Jailbird keeps the text). Finalize (`_write_final_touches_doors`, bot
 writes one staff-only `justice.CharacterCrimeNote` (sheet, kind, the stripped line) only
 while a held card still asks the question; no `PersonaHeat`, no `DeedCrimeTag`, no Legend
 row come of it (decision 6 of #4813), and no serializer carries the note. The
-leaf (#4848, the frontend half of the slice) mounts the chapter between the Actor's Sheet
-questions and the goals in `FinalTouchesStage`: `ChapterOffers chapter="final_touches"` for the
+leaf (#4848, the frontend half of the slice) mounts the chapter under the goals and
+before the enemy in `FinalTouchesStage` (the personality grid leads straight into likes,
+struggles and goals, #5381 ruling 6): `ChapterOffers chapter="final_touches"` for the
 lines and, per prompt in `final_touches_prompts`, its block (`crime`: a select over
 `crime_kinds` and a `CRIME_LINE_MAX_LENGTH` line, saved as `draft_data.crime` in the stage's one
 PATCH on leave, `null` when no kind is picked); the section is absent when nothing is unlocked.

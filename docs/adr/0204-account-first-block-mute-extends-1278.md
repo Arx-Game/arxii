@@ -49,3 +49,8 @@ moderation state, and does not alter system-authored action outcomes.
 > Status: accepted · Source: #2996 (extends #1278) · Related: ADR-0009 (no signals — every seam
 > is an explicit service-function/query-helper call), ADR-0007 (no JSON fields — `Mute` gained
 > two real columns, not a config blob)
+
+Note (2026-12-06, #5412): the "scene target picker" the first sentence says #1278 wired a block into
+never reached a player. Since #5412 a block and an IC mute are enforced for social actions in
+`social_action_closed_to_sender` (`world/scenes/action_services.py`), which the request service,
+the action's prerequisite and the persona menu ask.

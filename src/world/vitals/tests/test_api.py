@@ -12,7 +12,7 @@ from world.conditions.factories import (
     BleedingOutConditionFactory,
     ConditionInstanceFactory,
 )
-from world.fatigue.models import FatiguePool
+from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.fatigue.tests import setup_stat
 from world.roster.factories import RosterTenureFactory
@@ -65,8 +65,18 @@ class CharacterVitalsViewTests(APITestCase):
             self.assertIn("capacity", response.data["fatigue"][cat])
             self.assertIn("percentage", response.data["fatigue"][cat])
             self.assertIn("zone", response.data["fatigue"][cat])
-        self.assertIn("well_rested", response.data["fatigue"])
-        self.assertIn("rested_today", response.data["fatigue"])
+        self.assertEqual(set(response.data["fatigue"]), {"physical", "social", "mental"})
+
+    def test_payload_carries_what_a_rest_costs(self) -> None:
+        """The page prints Rest's cost from here (#5381), so a retuned cost shows at once."""
+        response = self.client.get(self.url)
+        self.assertEqual(response.data["rest_ap_cost"], 25)
+
+        # The row is identity-mapped and the test's rollback does not reach that map.
+        self.addCleanup(FatigueConfig.flush_instance_cache)
+        FatigueConfig.objects.update_or_create(pk=1, defaults={"rest_ap_cost": 40})
+        response = self.client.get(self.url)
+        self.assertEqual(response.data["rest_ap_cost"], 40)
 
     def test_staff_sees_other_character(self) -> None:
         self.client.force_authenticate(user=self.staff_account)

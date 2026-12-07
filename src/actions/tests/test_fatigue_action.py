@@ -7,7 +7,6 @@ from django.test import TestCase
 from actions.definitions.fatigue import RestAction
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
-from world.fatigue.constants import REST_AP_COST
 from world.fatigue.models import FatiguePool
 from world.fatigue.services import get_or_create_fatigue_pool
 
@@ -33,36 +32,49 @@ class RestActionTests(TestCase):
         )
 
     def test_rest_succeeds(self) -> None:
-        """Resting sets well_rested and rested_today, spends AP."""
+        """Resting wipes fatigue (#5381 ruling 60)."""
         self._create_ap_pool(200)
-        result = RestAction().run(actor=self.character)
-        self.assertTrue(result.success)
-        self.assertIn("rest", result.message.lower())
         pool = get_or_create_fatigue_pool(self.sheet)
-        self.assertTrue(pool.well_rested)
-        self.assertTrue(pool.rested_today)
+        pool.physical_current = 20
+        pool.social_current = 15
+        pool.mental_current = 10
+        pool.save()
+
+        result = RestAction().run(actor=self.character)
+
+        self.assertTrue(result.success)
+        self.assertEqual(result.message, "You rest and feel refreshed.")
+        pool.refresh_from_db()
+        self.assertEqual(
+            (pool.physical_current, pool.social_current, pool.mental_current), (0, 0, 0)
+        )
 
     def test_rest_spends_ap(self) -> None:
         """Resting deducts the configured AP cost."""
         ap_pool = self._create_ap_pool(200)
         RestAction().run(actor=self.character)
         ap_pool.refresh_from_db()
-        self.assertEqual(ap_pool.current, 200 - REST_AP_COST)
+        self.assertEqual(ap_pool.current, 200 - 25)
 
-    def test_rest_fails_when_already_rested(self) -> None:
-        """Cannot rest twice in one day."""
-        self._create_ap_pool(200)
+    def test_rest_twice_is_two_wipes(self) -> None:
+        """Rest "has no daily limit" (#5381 ruling 60): two Rests, two wipes, 50 points."""
+        ap_pool = self._create_ap_pool(200)
         pool = get_or_create_fatigue_pool(self.sheet)
-        pool.rested_today = True
-        pool.save()
 
-        result = RestAction().run(actor=self.character)
-        self.assertFalse(result.success)
-        self.assertIn("already rested", result.message.lower())
+        for _ in range(2):
+            pool.physical_current = 20
+            pool.save()
+            result = RestAction().run(actor=self.character)
+            self.assertTrue(result.success)
+            pool.refresh_from_db()
+            self.assertEqual(pool.physical_current, 0)
+
+        ap_pool.refresh_from_db()
+        self.assertEqual(ap_pool.current, 150)
 
     def test_rest_fails_with_insufficient_ap(self) -> None:
         """Cannot rest without enough AP."""
-        self._create_ap_pool(REST_AP_COST - 1)
+        self._create_ap_pool(24)
         result = RestAction().run(actor=self.character)
         self.assertFalse(result.success)
         self.assertIn("action points", result.message.lower())

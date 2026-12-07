@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.magic.models import FuryTier
     from world.magic.types import CastCheck, TechniqueUseResult
+    from world.quirks.types import OpenedCheckContext
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -58,13 +59,14 @@ def _build_combat_result(
     )
 
 
-def resolve_combat_technique(
+def resolve_combat_technique(  # noqa: PLR0913 - the cast, its check and the player's context
     *,
     participant: CombatParticipant,
     action: CombatRoundAction,
     fatigue_category: str,
     cast_check: CastCheck,
     offense_check_fn: PerformCheckFn | None,
+    check_context: OpenedCheckContext | None = None,
 ) -> CombatTechniqueResult:
     """Route a damage-path combat technique through use_technique.
 
@@ -76,6 +78,10 @@ def resolve_combat_technique(
 
     ``cast_check`` is the caster's resolved cast: the check type the offense roll uses and
     the skill terms (the technique skill) it adds (#4450).
+
+    ``check_context`` is the player's check context for this action, already opened by the
+    caller (#5381): the offense roll adds its goal bonus, moves its difficulty and lifts
+    its result. The caller settles it; None rolls exactly as before.
 
     Soulfray warning is auto-confirmed at round resolution time —
     frontend handles preview before submission.
@@ -115,6 +121,7 @@ def resolve_combat_technique(
         offense_check_fn=offense_check_fn,
         offense_extra_traits=cast_check.extra_traits,
         cast_resonance=cast_resonance,
+        check_context=check_context,
     )
 
     targets = _build_affected_targets(participant, action)

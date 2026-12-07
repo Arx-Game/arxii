@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from actions.base import Action
 from actions.definitions.accusations import (
     DenounceFramerAction,
@@ -329,7 +331,11 @@ from actions.definitions.gm_story import (
     RunBeatAction,
 )
 from actions.definitions.gm_summon_offers import AcceptGMSummonAction, DeclineGMSummonAction
-from actions.definitions.goals import LogGoalProgressAction, SetCharacterGoalsAction
+from actions.definitions.goals import (
+    CompleteGoalAction,
+    LogGoalProgressAction,
+    SetCharacterGoalsAction,
+)
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from actions.definitions.identification import IdentifyAction
 from actions.definitions.imbue import ImbueAction
@@ -523,6 +529,12 @@ from actions.definitions.projects import (
     DonateToProjectAction,
     LaunchPropagandaCampaignAction,
     StoryContributeAction,
+)
+from actions.definitions.quirks import (
+    AnnotateTaggedCheckAction,
+    CreateQuirkAction,
+    DeleteQuirkAction,
+    UpdateQuirkAction,
 )
 from actions.definitions.relationships import (
     AdvanceLabelAwarenessAction,
@@ -771,6 +783,9 @@ from actions.definitions.worship import (
     TakePledgeAction,
 )
 from actions.types import TargetType
+
+if TYPE_CHECKING:
+    from actions.models import ActionTemplate
 
 # All base action instances. Each is a singleton — actions are stateless.
 _ALL_ACTIONS: list[Action] = [
@@ -1046,6 +1061,11 @@ _ALL_ACTIONS: list[Action] = [
     SetRetortConsentAction(),
     SetCharacterGoalsAction(),
     LogGoalProgressAction(),
+    CompleteGoalAction(),
+    CreateQuirkAction(),
+    UpdateQuirkAction(),
+    DeleteQuirkAction(),
+    AnnotateTaggedCheckAction(),
     EngageCovenantMembershipAction(),
     DisengageCovenantMembershipAction(),
     LeaveCovenantAction(),
@@ -1497,12 +1517,12 @@ ACTIONS_BY_TARGET_TYPE: dict[TargetType, list[Action]] = {}
 for _action in _ALL_ACTIONS:
     ACTIONS_BY_TARGET_TYPE.setdefault(_action.target_type, []).append(_action)
 
-# Social ActionTemplate-backed singletons indexed by their ``template_name``.
-# An ActionTemplate has only a unique ``name`` (no key/slug column), so the scene
-# layer uses this map to translate a template name back to its registry action —
-# both to derive the dispatch ``action_key`` (#1172: "Restore to Sense" → the
-# "restore_sense" key, which a naive ``name.lower()`` would mangle) and to resolve
-# the ActionTemplate for a consent request.
+# Social ActionTemplate-backed singletons indexed by their ``template_name``, the name
+# the seed gives a new row. A template names its coded action by its ``key`` column
+# (#5381), and ``social_action_for_template`` reads that first; this map is how a row
+# that holds no key (one made by name, before the column existed or by a test factory)
+# is still translated back to its registry action, so the dispatch ``action_key`` is
+# never a mangled ``name.lower()`` (#1172).
 SOCIAL_ACTIONS_BY_TEMPLATE_NAME: dict[str, Action] = {
     a.template_name: a
     for a in (
@@ -1534,6 +1554,17 @@ SOCIAL_ACTIONS_BY_TEMPLATE_NAME: dict[str, Action] = {
 def get_action(key: str) -> Action | None:
     """Look up an action by its key."""
     return ACTIONS_BY_KEY.get(key)
+
+
+def social_action_for_template(template: ActionTemplate) -> Action | None:
+    """The coded action an ActionTemplate resolves through, or None (#5381).
+
+    By the template's own ``key`` when it holds one, so the row's name is free to change.
+    A row that holds no key is matched by its name (``SOCIAL_ACTIONS_BY_TEMPLATE_NAME``).
+    """
+    if template.key:
+        return ACTIONS_BY_KEY.get(template.key)
+    return SOCIAL_ACTIONS_BY_TEMPLATE_NAME.get(template.name)
 
 
 def get_actions_for_target_type(target_type: TargetType) -> list[Action]:

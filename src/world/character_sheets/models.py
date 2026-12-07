@@ -202,12 +202,6 @@ class Profile(SharedMemoryModel):
         help_text="Hidden/secret character concept (staff field)",
     )
     quote = models.TextField(blank=True, help_text="Character quote/motto")
-    # The Actor's Sheet (#3621): three answers about what the character does, in place of
-    # the free-text personality field. Versioned prose (ProfileTextField), public on the
-    # sheet; anything private about them is a Secret, never a toggle.
-    never_do = models.TextField(blank=True, help_text="What would you never do?")
-    protect = models.TextField(blank=True, help_text="What would you protect at all costs?")
-    fear = models.TextField(blank=True, help_text="What are you deathly afraid of?")
     background = models.TextField(blank=True, help_text="Character background story")
     obituary = models.TextField(
         blank=True,
@@ -276,9 +270,6 @@ _PROFILE_BIO_FIELDS: tuple[str, ...] = (
     "concept",
     "real_concept",
     "quote",
-    "never_do",
-    "protect",
-    "fear",
     "background",
     "obituary",
 )
@@ -348,7 +339,7 @@ class ProfileTextVersion(SharedMemoryModel):
 
     Every write path to a versioned field (table-request approval, staff/admin
     edit) snapshots through ``services.update_profile_text``; nothing may
-    overwrite ``Profile.background`` or an Actor's Sheet answer silently. Full text per
+    overwrite ``Profile.background`` or another prose field silently. Full text per
     version (not diffs). The first post-CG write also captures the CG-approved
     original as the initial row, so the earliest version is always the CG text.
 
@@ -745,7 +736,7 @@ class CharacterSheet(SharedMemoryModel):
     )
 
     # Descriptive Text Fields
-    # NOTE: quote / the Actor's Sheet answers / background / obituary moved to Profile
+    # NOTE: quote / background / obituary moved to Profile
     # (#1270) and are
     # exposed via forwarding properties below. additional_desc stays — it is appearance
     # text (read by _build_appearance), distinct from the narrative bio.
@@ -869,30 +860,6 @@ class CharacterSheet(SharedMemoryModel):
     @quote.setter
     def quote(self, value: str) -> None:
         self._ensure_true_profile().quote = value
-
-    @property
-    def never_do(self) -> str:
-        return self.true_profile.never_do if self.true_profile is not None else ""
-
-    @never_do.setter
-    def never_do(self, value: str) -> None:
-        self._ensure_true_profile().never_do = value
-
-    @property
-    def protect(self) -> str:
-        return self.true_profile.protect if self.true_profile is not None else ""
-
-    @protect.setter
-    def protect(self, value: str) -> None:
-        self._ensure_true_profile().protect = value
-
-    @property
-    def fear(self) -> str:
-        return self.true_profile.fear if self.true_profile is not None else ""
-
-    @fear.setter
-    def fear(self, value: str) -> None:
-        self._ensure_true_profile().fear = value
 
     @property
     def background(self) -> str:
@@ -1135,9 +1102,15 @@ class CharacterSheet(SharedMemoryModel):
 
     @PrunedCachedProperty
     def goal_rows(self) -> list:
-        """The character's goals, numbered within their horizons (#3621). Cleared by any
+        """The character's goals in number order (#3621, #5381). Cleared by any
         CharacterGoal save or delete through its related_cache_fields (ADR-0278, #4106)."""
-        return list(self.goals.select_related("domain").order_by("horizon", "ordinal"))
+        return list(self.goals.order_by("ordinal"))
+
+    @PrunedCachedProperty
+    def quirk_rows(self) -> list:
+        """The character's likes and struggles, oldest first within each kind (#5381).
+        Cleared by any Quirk save or delete through its related_cache_fields."""
+        return list(self.quirks.order_by("kind", "id"))
 
     @PrunedCachedProperty
     def enemy_rows(self) -> list[CharacterEnemy]:

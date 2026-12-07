@@ -21,6 +21,7 @@
  */
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useDispatchPlayerAction } from '@/combat/queries';
@@ -36,6 +37,10 @@ import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
 import { useCheckCard, useDifficultyWords, usePlayerCheckTypeCatalog } from '@/checks/queries';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
+import { CheckContext } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
+import { refreshReveries } from '@/quirks/queries';
+import type { CheckContextDraft } from '@/quirks/types';
 
 const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
@@ -141,6 +146,9 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
   const activeEntry = usePlayedRosterEntry();
   const characterId = activeEntry?.character_id ?? null;
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
+  // What the roll is about and whether a reverie is spent on it (#5381).
+  const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
+  const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
   const [checkTypeId, setCheckTypeId] = useState<number | null>(null);
@@ -179,11 +187,15 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
           ...(invocation
             ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line }
             : {}),
+          ...checkContextFields(checkContext),
         },
       })
       .then((result) => {
         reportResult(result, 'Check rolled.');
-        if (!isDispatchFailure(result)) setInvocation(null);
+        if (isDispatchFailure(result)) return;
+        setInvocation(null);
+        setCheckContext(NO_CHECK_CONTEXT);
+        refreshReveries(queryClient);
       })
       .catch(() => toast.error('Could not roll that check.'));
   }
@@ -232,6 +244,12 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
             ))}
           </select>
         </div>
+        <CheckContext
+          characterId={characterId}
+          value={checkContext}
+          onChange={setCheckContext}
+          disabled={dispatch.isPending}
+        />
         <div className="flex flex-wrap items-center justify-between gap-2">
           {card && checkTypeId !== null ? (
             <div className="min-w-0 flex-1">

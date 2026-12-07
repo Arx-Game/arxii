@@ -24,7 +24,6 @@ from world.distinctions.models import CharacterDistinction
 from world.forms.constants import MarkingKind
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.forms.models import CharacterFormValue, FormMarking
-from world.goals.factories import GoalDomainFactory
 from world.goals.models import CharacterGoal
 from world.items.constants import BodyRegion
 from world.magic.factories import (
@@ -100,7 +99,7 @@ class StaffBuildsACompleteSheetTests(TestCase):
         )
         send("put", "staff-beginnings", {"beginnings": self.beginnings.pk})
         send("patch", "staff-path", {"path": self.path.pk, "level": 1})
-        send("put", "staff-goals", {"goals": [{"domain": GoalDomainFactory().pk, "points": 1}]})
+        send("put", "staff-goals", {"goals": [{"title": "Win", "points": 1}]})
         send(
             "put",
             "staff-worship",

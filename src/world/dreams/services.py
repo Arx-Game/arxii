@@ -139,14 +139,17 @@ def end_dreamwalk(sheet: CharacterSheet) -> ObjectDB | None:
 def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     """Bonded characters ``sheet`` could dreamwalk to right now (#3003).
 
-    Narrows to "currently dreaming" with a single bulk query (an active
+    Narrows to "asleep or unconscious" with a single bulk query (an active
     Sleeping/Unconscious ConditionInstance, alive sheets only — both
     conditions are UNTIL_CURED, so there is no lazy in-game-time expiry to
-    replicate here), then applies ``has_dream_bond`` per remaining
-    candidate. That per-candidate check is bounded by how many characters
-    are dreaming right now, not by the size of the character table, so it
-    does not reintroduce a query-per-row scan — and it reuses the existing
-    bond logic rather than re-deriving Thread/soul-tether rules in bulk.
+    replicate here), then applies ``has_dream_bond`` and
+    ``perceives_dreamside`` per remaining candidate. A sleeper holding no
+    condition that opens the dream side is not dreaming (#5381), and the
+    dreamwalk action would refuse her, so she is not offered. Those
+    per-candidate checks are bounded by how many characters are asleep
+    right now, not by the size of the character table, so they do not
+    reintroduce a query-per-row scan — and they reuse the existing bond
+    logic rather than re-deriving Thread/soul-tether rules in bulk.
 
     The "active" predicate mirrors the canonical one in
     ``world.conditions.services.get_active_conditions`` (kept in sync with
@@ -180,7 +183,13 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
         .exclude(pk=sheet.pk)
         .exclude(vitals__life_state=CharacterLifeState.DEAD)
     )
-    return [candidate for candidate in candidates if has_dream_bond(sheet, candidate)]
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    return [
+        candidate
+        for candidate in candidates
+        if has_dream_bond(sheet, candidate) and perceives_dreamside(candidate)
+    ]
 
 
 def has_dream_bond(source_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:

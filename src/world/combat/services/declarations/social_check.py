@@ -72,6 +72,7 @@ def _social_combat_difficulty(
     actor_sheet: CharacterSheet,
     check_type: CheckType,
     effort_level: str = EffortLevel.MEDIUM,
+    subtle: bool = False,
 ) -> SocialDifficulty:
     """Grade a social-combat check against an opponent (#2015, #4145).
 
@@ -79,6 +80,9 @@ def _social_combat_difficulty(
     one grade: Composure defense via ``compute_resist_increment`` plus
     ``MINDLESS_MORALE_RESISTANCE`` for a mindless target (a high resistance tier, not a
     wall). Rally targets an ally and never grades here.
+
+    ``subtle`` (#5381) is passed on for the target's ``subtle_tier`` card term; the verb
+    roll sets it for the maneuvers in ``SUBTLE_SOCIAL_MANEUVERS``.
 
     ``target_level=target.level`` (whole-branch-review fix, #2707): an ephemeral
     ``CombatOpponent`` has no ``CharacterClassLevel`` rows, so without the override it
@@ -95,8 +99,16 @@ def _social_combat_difficulty(
         target_level=target.level,
         resist_effort=effort_level,
         mindless_resistance=0 if tier_has_morale(target) else MINDLESS_MORALE_RESISTANCE,
+        subtle=subtle,
     ).floored()
 
+
+#: The social verbs that rely on subtlety (#5381, the card Oblivious: "Flirt, Seduce,
+#: Blackmail, Demoralize and Taunt"). A combat verb has no delivery setting to read, so the
+#: two are named here; Parley is plain speech and is not one.
+SUBTLE_SOCIAL_MANEUVERS: frozenset[str] = frozenset(
+    {CombatManeuver.DEMORALIZE, CombatManeuver.TAUNT}
+)
 
 # What a social verb's deed reads as, by the maneuver that made it.
 _VERB_DEED_WORDS = {
@@ -121,7 +133,10 @@ def _social_verb_success_level(
     if check_type is None or not check_type.is_active:
         return 0
     graded = _social_combat_difficulty(
-        target, actor_sheet=participant.character_sheet, check_type=check_type
+        target,
+        actor_sheet=participant.character_sheet,
+        check_type=check_type,
+        subtle=action.maneuver in SUBTLE_SOCIAL_MANEUVERS,
     )
     result = roll_social_check(
         participant,

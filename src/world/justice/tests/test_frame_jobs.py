@@ -130,10 +130,12 @@ class StartFrameJobTests(FrameJobFixture):
 
     def test_consent_blocked_patsy_refuses_the_start(self):
         tenure = RosterTenureFactory()
-        hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
         pref = SocialConsentPreferenceFactory(tenure=tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=antagonism, mode=ConsentMode.ALLOWLIST
         )
         with self.assertRaises(EvidenceError):
             self._start(subject_persona=tenure.roster_entry.character_sheet.primary_persona)
@@ -170,12 +172,14 @@ class ResolveFrameJobTests(FrameJobFixture):
     def test_consent_is_rechecked_at_completion(self):
         tenure = RosterTenureFactory()
         subject_sheet = tenure.roster_entry.character_sheet
-        hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
         project = self._start(subject_persona=subject_sheet.primary_persona)
         # The patsy locks down between start and completion.
         pref = SocialConsentPreferenceFactory(tenure=tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=antagonism, mode=ConsentMode.ALLOWLIST
         )
         resolve_frame_job(project, self.success)
         assert not Secret.objects.filter(subject_sheet=subject_sheet).exists()

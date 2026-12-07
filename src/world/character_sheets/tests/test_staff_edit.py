@@ -179,10 +179,10 @@ class StaffEditEndpointTests(TestCase):
 
     def test_restore_is_staff_only_and_adds_a_version(self) -> None:
         profile = self.sheet.true_profile
-        profile.fear = ""
-        profile.save(update_fields=["fear"])
-        first = update_profile_text(profile, ProfileTextField.FEAR, "Fire.")
-        update_profile_text(profile, ProfileTextField.FEAR, "Water.")
+        profile.obituary = ""
+        profile.save(update_fields=["obituary"])
+        first = update_profile_text(profile, ProfileTextField.OBITUARY, "Fire.")
+        update_profile_text(profile, ProfileTextField.OBITUARY, "Water.")
         restore = f"/api/character-sheets/{self.sheet.pk}/profile-text-versions/{first.pk}/restore/"
 
         self.client.force_authenticate(user=self.player.account)
@@ -191,8 +191,8 @@ class StaffEditEndpointTests(TestCase):
         self.client.force_authenticate(user=self.staff)
         response = self.client.post(restore)
         assert response.status_code == 200, response.content[:800]
-        assert response.data["staff_edit"]["prose"]["fear"] == "Fire."
-        assert ProfileTextVersion.objects.filter(profile=profile, field="fear").count() == 3
+        assert response.data["staff_edit"]["prose"]["obituary"] == "Fire."
+        assert ProfileTextVersion.objects.filter(profile=profile, field="obituary").count() == 3
 
 
 class TenureScopedHistoryTests(TestCase):

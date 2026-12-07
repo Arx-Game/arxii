@@ -1,5 +1,6 @@
 import type { CheckLineData } from '@/checks/types';
 import type { components } from '@/generated/api';
+import type { CheckContextPayload } from '@/quirks/types';
 
 export interface RosterEntryRef {
   id: number;
@@ -48,12 +49,6 @@ export interface ScenePersona {
    * scene (#4888).
    */
   character_sheet?: number | null;
-  /**
-   * Whether this persona's character may be socially targeted. Mirrors the
-   * challenge consent gate; the scene UI hides the duel-challenge affordance when
-   * false (#1181). Defaults to true server-side.
-   */
-  allow_social_actions?: boolean;
 }
 
 /** Compact public representation of a room position (id + name). */
@@ -519,6 +514,13 @@ export type ActMark = components['schemas']['InteractionList']['act_marks'][numb
  */
 export type PendingPick = components['schemas']['InteractionList']['pending_picks'][number];
 
+/**
+ * An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+ * `line` is the sentence the server wrote for this viewer, the target named as the viewer
+ * knows them. Only on a row read over REST: a live frame always carries none.
+ */
+export type PendingAction = components['schemas']['InteractionList']['pending_actions'][number];
+
 export interface Interaction {
   id: number;
   /**
@@ -588,6 +590,15 @@ export interface Interaction {
   act_marks?: ActMark[];
   /** Picks waiting for the poser's answer, for the people who may see them (#5327). */
   pending_picks?: PendingPick[];
+  /** Actions the writer is trying, not yet answered by their target (#5381); absent is none. */
+  pending_actions?: PendingAction[];
+  /**
+   * What this viewer may read of the goal, like or struggle the row's roll (or the pose itself)
+   * was about, and whether a reverie was spent on it (#5381). Null for a viewer the server
+   * sends nothing to, and absent on a live frame, which never carries it: the row is read
+   * again for the people it concerns.
+   */
+  check_context?: CheckContextPayload | null;
   pose_endorsers: EndorserBadge[];
   my_pose_endorsement: {
     id: number;

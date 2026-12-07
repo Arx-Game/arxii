@@ -322,6 +322,25 @@ def create_social_action_templates() -> list[ActionTemplate]:
     return templates
 
 
+def create_consent_tagged_social_action_templates() -> list[ActionTemplate]:
+    """Create the social ActionTemplates, each in the consent group the real seed gives it.
+
+    A contested social template with no consent group is refused against a player character
+    (#5412), so a test that sends Flirt or Intimidate at a player character needs the groups
+    the game seeds: Flirt in Romantic, Intimidate in Hostile, Persuade in Manipulative and
+    Perform in General. This builds the templates as create_social_action_templates does,
+    then runs the consent seed that tags them.
+
+    Returns:
+        List of the ActionTemplate instances, tagged in place.
+    """
+    from world.seeds.consent import seed_social_consent_categories
+
+    templates = create_social_action_templates()
+    seed_social_consent_categories()
+    return templates
+
+
 def create_social_consequence_pools() -> dict[str, ConsequencePool]:
     """Create one ConsequencePool per social action, each seeded with 3 Consequences.
 

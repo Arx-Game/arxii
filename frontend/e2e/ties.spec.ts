@@ -241,6 +241,8 @@ function sheetPayload(ties: unknown[], tiesApThisWeek: number | null) {
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
     personas: [],
     theming: {},
@@ -624,6 +626,22 @@ async function mockApi(page: Page, scenario: Scenario): Promise<{ shiftRequests:
     }
     if (path === '/api/roster/mail/unread-count/') {
       return route.fulfill({ json: { count: 0 } });
+    }
+    // The owner's sheet reads her likes, struggles and goals from their own endpoints
+    // (#5381); this cast holds none.
+    if (path === '/api/quirks/my-quirks/') {
+      return route.fulfill({ json: { quirks: [] } });
+    }
+    if (path === '/api/goals/my-goals/') {
+      return route.fulfill({
+        json: {
+          goals: [],
+          points_used: 0,
+          points_total: 30,
+          points_remaining: 30,
+          point_limit: 30,
+        },
+      });
     }
     return route.fulfill({ status: 404, json: { detail: 'Not provided by this fixture.' } });
   });

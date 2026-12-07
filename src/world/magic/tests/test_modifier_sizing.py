@@ -60,6 +60,27 @@ class CastLevelTableTests(SimpleTestCase):
 
         self.assertEqual(table.level_for(effective_power=0, success_level=0), 1)
 
+    def test_a_tier_above_critical_success_reads_the_nearest_lower_shift(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        self.assertEqual(self.TABLE.level_for(effective_power=20, success_level=3), 8)
+        self.assertEqual(self.TABLE.level_for(effective_power=20, success_level=4), 8)
+
+    def test_a_tier_above_critical_success_with_its_own_row_reads_it(self) -> None:
+        table = CastLevelTable(power_levels=((0, 1),), outcome_shifts={2: 2, 3: 5})
+
+        self.assertEqual(table.level_for(effective_power=0, success_level=3), 6)
+        self.assertEqual(table.level_for(effective_power=0, success_level=4), 6)
+
+    def test_a_lifted_tier_never_reads_a_partial_success_or_a_failure(self) -> None:
+        table = CastLevelTable(power_levels=((0, 4),), outcome_shifts={0: -1, -1: -2})
+
+        self.assertEqual(table.level_for(effective_power=0, success_level=3), 4)
+
+    def test_a_missing_row_at_or_below_critical_success_still_shifts_nothing(self) -> None:
+        table = CastLevelTable(power_levels=((0, 4),), outcome_shifts={1: 1})
+
+        self.assertEqual(table.level_for(effective_power=0, success_level=2), 4)
+
 
 class SizedBuffLandsTests(TestCase):
     """A cast stamps the level and size, and the check reads the value table."""
@@ -94,7 +115,7 @@ class SizedBuffLandsTests(TestCase):
         apply_technique_conditions(
             technique=self.technique,
             success_level=success_level,
-            eff_intensity=power,
+            effective_power=power,
             targets_by_kind={ConditionTargetKind.ALLY: [self.ally_sheet.character]},
             source_character=self.caster,
         )

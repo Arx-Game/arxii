@@ -29,7 +29,6 @@ def _answer(beat, name: str, cost: int, *, group: str = "", **distinction_kwargs
         chapter=OfferChapter.BACKGROUNDS,
         beat=beat,
         appearance_section=None,
-        prompt="",
         group=group,
         distinction=DistinctionFactory(
             name=name, cost_per_rank=cost, max_rank=1, **distinction_kwargs

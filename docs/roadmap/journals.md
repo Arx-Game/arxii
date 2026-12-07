@@ -27,7 +27,13 @@ IC writing by players — journals, praises, retorts, and weekly XP awards. Jour
   the web `JournalEntryViewSet` and the telnet `CmdJournal` (`journal`
   command — `write`/`respond`/`edit` subverbs) dispatch through `action.run()`
   rather than calling services directly. Goals have the same convergence
-  (`set_character_goals` / `log_goal_progress` Actions + `CmdGoal`).
+  (`set_character_goals` / `log_goal_progress` / `complete_goal` Actions + `CmdGoal`).
+  Since #5381 written progress is recorded against one goal (`GoalJournal.goal`, no goal
+  domain), and the first entry of a week that names a goal earns a reverie. A player also
+  writes the same kind of entry about a like or a struggle (owner ruling 2026-12-06): it
+  is a `GoalJournal` row with a `QuirkJournalLink` in `world/quirks`, paid from the same
+  weekly cap, earning no reverie (ADR-5381-K; `GET/POST /api/quirks/journals/`, telnet
+  `goal log like=<n>`). The web has the hooks and no page yet.
 - **REST API** — full CRUD with pagination, author/tag filtering, owner-only editing
 - **Achievement stats** — emits `journals.total_written`, `journals.total_public`, praise/retort stats
 - **JournalError** — custom exception with explicit user-safe message constants
@@ -147,7 +153,7 @@ IC writing by players — journals, praises, retorts, and weekly XP awards. Jour
 - **A game-wide display of the week's most nominated journal** — the payout already runs
   (`progression.constants.MOST_NOMINATED_JOURNAL_XP`); no UI surfaces the week's winner (#3941
   out of scope, a future feature)
-- **GoalJournal removal** — remove old goal-specific journals once migrated (ThreadJournal already removed; see Thread linking above)
+- **GoalJournal removal** — remove old goal-specific journals once migrated (ThreadJournal already removed; see Thread linking above). Since #5381 `GoalJournal` also holds the entries about a like or a struggle (through `QuirkJournalLink`), so a migration into `world/journals` has to carry that link and the shared weekly XP cap with it
 - **In-life investigation/magic access to private journals (#3287, deferred)** — the clue-grant seam exists (`clues/services.py`) but needs authored Clue content + a ruling on whether living-character journal secrecy is ever pierceable; no physical relic-book item either (no consumer today)
 
 ## Notes

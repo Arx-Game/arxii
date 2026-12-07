@@ -165,9 +165,12 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # categories: the fatigue level bonus lane's baselines, and the FatigueConfig row
         # (a database that has no row re-reads it; a seeded one serves it from the
         # idmapper cache). Own row only, so it does not scale with the participant count.
+        # The capacity levers (#5381, "a card may raise capacity") add one more to that own
+        # row: the three pools' capacity targets, found in one query that returns nothing
+        # while staff have authored none.
         # The viewer's own declared set-off (#4154) adds one: their challenge declaration for
         # the round, read only when the viewer has a participant here.
-        with self.assertNumQueries(24):
+        with self.assertNumQueries(25):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

@@ -2,7 +2,7 @@
  * SheetPanel (#3898) — the front of the character sheet. Only the rows a reading
  * needs are filled in; the rest of the payload is the serializer's empty shape.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
@@ -55,14 +55,13 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
-      never_do: '',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
     personas: [],
     theming: {},
@@ -311,5 +310,87 @@ describe('SheetPanel', () => {
   it('has no Bonuses band when the payload carries none', () => {
     renderSheet(payload({ family: null }));
     expect(screen.queryByText('Bonuses')).not.toBeInTheDocument();
+  });
+
+  it('lists what the character is known for on the public sheet (#5381)', () => {
+    const sheet = payload({ family: null });
+    sheet.known_for = [
+      {
+        entry_kind: 'like',
+        id: 11,
+        name: 'Risking herself',
+        description: 'An absolute daredevil who loves going all out.',
+        public_reach: 'well_known',
+      },
+    ];
+    renderSheet(sheet);
+    const known = screen.getByRole('region', { name: 'Known for' });
+    expect(known).toHaveTextContent('Risking herselfWell known');
+    // Nothing of the owner's: no private sheet, no section to work on.
+    expect(screen.queryByText('Private sheet')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('own-entries')).not.toBeInTheDocument();
+  });
+
+  it('gives a reader who is sent every entry the read-only sections on the private sheet (#5381)', () => {
+    // Staff on another's sheet, and the waiting sheet: the payload carries `quirks` and
+    // `goals`, and nothing here can be written.
+    const sheet = payload({ family: null });
+    sheet.quirks = [
+      {
+        id: 13,
+        kind: 'struggle',
+        name: 'Taking the bait',
+        description: 'Challenge her and she will rise to it, whatever it costs.',
+        status: 'active',
+        visibility: 'public',
+        is_shareable: false,
+        public_reach: 'rumor',
+        secret_level: 1,
+      },
+    ];
+    sheet.goals = [
+      {
+        id: 3,
+        title: 'Win the summer tourney',
+        description: '',
+        ordinal: 1,
+        points: 10,
+        status: 'active',
+        visibility: 'private',
+        is_shareable: false,
+        public_reach: '',
+        secret_level: null,
+      },
+    ];
+    renderSheet(sheet);
+    const privateSheet = screen.getByRole('region', { name: 'Private sheet' });
+    const entries = within(privateSheet).getByTestId('read-only-entries');
+    expect(within(entries).getByRole('region', { name: 'Struggles' })).toHaveTextContent(
+      'Taking the baitRumor: Uncommon Knowledge'
+    );
+    expect(within(entries).getByRole('region', { name: 'Goals' })).toHaveTextContent(
+      '1. Win the summer tourney10 ptsPrivate'
+    );
+    expect(within(entries).queryByRole('button')).not.toBeInTheDocument();
+    // The goals are no longer repeated in a band on the public sheet.
+    expect(screen.queryByText('Guidelines')).not.toBeInTheDocument();
+  });
+
+  it('shows the guidelines band for an Introduction alone (#5381)', () => {
+    const sheet = payload({ family: null });
+    sheet.actor_sheet.introductions = [
+      {
+        id: 4,
+        kind: 'whispers',
+        title: 'Whispers',
+        body: 'They say she never lost a wager she meant to win.',
+        created_at: '2026-12-01T00:00:00Z',
+      },
+    ];
+    renderSheet(sheet);
+    expect(screen.getByText('Guidelines')).toBeInTheDocument();
+    expect(
+      screen.getByText('They say she never lost a wager she meant to win.')
+    ).toBeInTheDocument();
   });
 });

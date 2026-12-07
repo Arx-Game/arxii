@@ -138,7 +138,7 @@ def _effect_target_check(distinction: Distinction) -> tuple[str, str]:
 def _opener_checks(distinction: Distinction) -> list[tuple[str, str]]:
     """An offer line whose chapter wants an opener and has none is never shown (#3709).
 
-    An Identity line wants none (#5255): the chapter accepts no opener field.
+    A personality line wants none (#5381): the chapter accepts no opener field.
     """
     offers = DistinctionOffer.objects.filter(distinction=distinction, is_active=True)
     return [

@@ -17,8 +17,20 @@ An ordinal (`SecretLevel`: Uncommon Knowledge, Whispers, Carefully Kept, Dangero
 _Avoid_: tier, severity, depth.
 
 **Secret Provenance**:
-Where a secret came from (`SecretProvenance`: GM-authored, action-anchored, or player-flavor), read as a canonicity spectrum from canon down to unverified flavor. It drives the anchor-scales-with-level rule and OOC attribution; it is attribution, not a trust-warning.
+Where a secret came from (`SecretProvenance`: GM-authored, action-anchored, or player-flavor, plus the two player-authored exceptions that may sit at any level: an accusation, and a personal entry, the rumor of a like, a struggle or a goal, #5381), read as a canonicity spectrum from canon down to unverified flavor. It drives the anchor-scales-with-level rule and OOC attribution; it is attribution, not a trust-warning.
 _Avoid_: source, origin, trust level.
+
+**Entry visibility** (#5381):
+Who can see a like, a struggle or a goal (an Entry, quirks glossary): Private or Public (`EntryVisibility`), with a Shareable flag on a private one (the sharing itself is #4113). The four columns come from `VisibleEntry` and are written only by `set_entry_visibility` (`world/secrets/entry_visibility.py`). What each kind of entry is called is held in this package too (`EntryNames` in `constants.py`; the term is Entry names in the quirks glossary).
+_Avoid_: privacy level, sheet tier (that is `SheetVisibility`, a section's tier), secret level (a rumor's own level)
+
+**Public reach** (`PublicReach`, #5381):
+Which of the two public kinds an entry is: a Rumor, found by digging, or Well known, shown on the sheet. Legendary is ruled and not built.
+_Avoid_: Reach (that is how far a gossiped rumor has climbed, below), public tier, fame
+
+**Rumor (of an entry)** (#5381):
+An entry its player made public as a rumor. It is a `Secret` about the character with provenance `PERSONAL_ENTRY`, at the Secret Level the player chose; another character sees the entry on the sheet once they hold `SecretKnowledge` of it. Only a level 1 rumor is gossiped.
+_Avoid_: public secret, whisper (a Whispers line is character creation's own), leak
 
 **SecretKnowledge**:
 A roster-scoped record that one character holds a given secret, so knowledge follows the character across players. Holding the row is the fact layer; `knows_category` and `knows_consequences` are partial-knowledge layers that unlock independently and monotonically, so a secret's Unknown layers can persist per-knower even after the fact is out.
@@ -33,7 +45,7 @@ The highest area a rumor has climbed to; every social hub inside it hears the ru
 _Avoid_: region, gossip region, regional heat, scope.
 
 **Smear**:
-The one-move Level-1 accusation through the rumor mill (`plant_smear`, #1825): a single Gossip roll gates hub + skill + the target's hostile consent, mints the ACCUSATION secret, seeds its gossip heat at the hub's area, and plants the counter-clue whose difficulty the same roll sets. A miss mints nothing.
+The one-move Level-1 accusation through the rumor mill (`plant_smear`, #1825): a single Gossip roll gates hub + skill + the target's All Antagonism consent group, mints the ACCUSATION secret, seeds its gossip heat at the hub's area, and plants the counter-clue whose difficulty the same roll sets. A miss mints nothing.
 _Avoid_: slander (no such verb), gossip attack.
 
 **Rebuttal**:

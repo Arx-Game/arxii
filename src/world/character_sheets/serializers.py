@@ -9,13 +9,13 @@ in the future when the frontend needs it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import contextlib
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
-from django.db.models import Model, QuerySet
+from django.db.models import Model, QuerySet, prefetch_related_objects
 from django.db.models.query import Prefetch
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
@@ -57,6 +57,7 @@ from world.character_sheets.types import (
     IdNameRef,
     IntroductionEntry,
     KeyringEntry,
+    KnownForEntry,
     KnownUltimateEntry,
     LookEntry,
     MagicCheckSection,
@@ -74,6 +75,7 @@ from world.character_sheets.types import (
     PersonaEntry,
     ProfileTextField,
     PronounsData,
+    QuirkEntry,
     ResonanceBalanceEntry,
     SheetVisibility,
     SkillEntry,
@@ -154,6 +156,11 @@ from world.roster.services.gallery import gallery_for, look_url, portrait_url
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 from world.scenes.persona_display import mask_description
+from world.secrets.entry_visibility import (
+    entries_shown_to_others,
+    rumor_levels,
+    visibility_keys_of,
+)
 from world.secrets.own import own_secret_entries
 from world.skills.models import CharacterSpecializationValue, Skill
 from world.skills.services import is_skill_at_xp_boundary, skill_rating
@@ -528,16 +535,27 @@ _APPEARANCE_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 
 
 def _resolve_active_persona(sheet: CharacterSheet) -> Persona | None:
-    """The presented face, resolved from prefetched ``cached_personas`` (0 queries).
+    """The presented face, resolved from prefetched ``cached_personas`` (0 queries, unless
+    the worn face was made after the list was read: then the list is read again).
 
     Mirrors ``scenes.services.active_persona_for_sheet`` (the ``active_persona`` FK,
     else the PRIMARY persona) but reads the prefetch so the builder stays query-free.
     """
     personas: list[Persona] = sheet.cached_personas
     active_id = sheet.active_persona_id
-    if active_id is not None:
-        return next((p for p in personas if p.pk == active_id), None)
-    return next((p for p in personas if p.persona_type == PersonaType.PRIMARY), None)
+    if active_id is None:
+        return next((p for p in personas if p.persona_type == PersonaType.PRIMARY), None)
+    worn = next((p for p in personas if p.pk == active_id), None)
+    if worn is None:
+        # The list is a ``to_attr`` prefetch kept on the shared sheet instance, and Django
+        # does not run one again while the attribute is there (ADR-0263). A face made since
+        # the list was read is missing from it, and reading "the worn face is not in the
+        # list" as "no face" showed the real character behind a new alternate identity
+        # (#5381). Read the list again, once, and look for the worn face in it.
+        sheet.__dict__.pop("cached_personas", None)
+        prefetch_related_objects([sheet], *_PERSONAS_PREFETCH_RELATED)
+        worn = next((p for p in sheet.cached_personas if p.pk == active_id), None)
+    return worn
 
 
 def _presented_bio_profile(
@@ -1516,17 +1534,121 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
     """Build the goals section from the sheet's cached goal rows.
 
     The caller decides whether the viewer gets the section at all (the owner and
-    staff only, #4106); this builds every row for one who does.
+    staff only); this builds every row for one who does, with who can see each goal
+    (#5381). Anyone else reads the goals they may see in ``_build_known_for``.
     """
+    goals = sheet.goal_rows
+    levels = rumor_levels(goals)
     return [
         GoalEntry(
-            domain=goal.domain.name,
-            horizon=goal.horizon,
+            id=goal.pk,
+            title=goal.title,
+            description=goal.description,
             ordinal=goal.ordinal,
             points=goal.points,
-            notes=goal.notes,
+            status=goal.status,
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
         )
-        for goal in sheet.goal_rows
+        for goal in goals
+        for seen_by in (visibility_keys_of(goal, levels),)
+    ]
+
+
+def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
+    """The character's likes and struggles for the owner and staff (#5381): every row,
+    inactive and hidden ones included. The caller gates on ``privileged``."""
+    quirks = sheet.quirk_rows
+    levels = rumor_levels(quirks)
+    return [
+        QuirkEntry(
+            id=quirk.pk,
+            kind=quirk.kind,
+            name=quirk.name,
+            description=quirk.description,
+            status=quirk.status,
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
+        )
+        for quirk in quirks
+        for seen_by in (visibility_keys_of(quirk, levels),)
+    ]
+
+
+def _build_known_for(
+    sheet: CharacterSheet, request: Request | None, *, identity_revealed: bool
+) -> list[KnownForEntry]:
+    """``known_for`` for the web sheet: the viewer's character is the one the request
+    is on, and ``identity_revealed`` is the sheet's own ``reveal_identity``."""
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    return known_for(
+        sheet,
+        viewer_sheet=lambda: resolve_viewer_sheet(request),
+        identity_revealed=identity_revealed,
+    )
+
+
+def known_for(
+    sheet: CharacterSheet,
+    *,
+    viewer_sheet: Callable[[], CharacterSheet | None],
+    identity_revealed: bool,
+) -> list[KnownForEntry]:
+    """The likes, struggles and goals a viewer who is neither the character's player nor
+    staff may read (#5381 rulings 17 to 21): one list, likes first, then struggles, then
+    goals.
+
+    Called by the web sheet (``_build_known_for``) and by telnet ``sheet/known``, so the
+    two faces read one rule. ``identity_revealed`` says whether this viewer may see the
+    character behind the face it presents (``identity_revealed_to_viewer``, the rule
+    ``look`` and the sheet share). It is required, and the list is empty without it:
+    under a mask the viewer has not seen through, or a named alternate identity, the
+    list would name the character behind the face. Only an active entry is listed. A
+    well known entry is everyone's; a rumor is shown only when the character the viewer
+    is on has learned its secret (``entries_shown_to_others``, the one read rule); a
+    private entry never is. ``viewer_sheet`` is called only when an active entry is a
+    rumor, so a sheet with none never reads the viewer's own character.
+    """
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+    from world.quirks.constants import EntryKind, QuirkStatus  # noqa: PLC0415
+
+    if not identity_revealed:
+        return []
+    quirks = [quirk for quirk in sheet.quirk_rows if quirk.status == QuirkStatus.ACTIVE]
+    goals = [goal for goal in sheet.goal_rows if goal.status == GoalStatus.ACTIVE]
+    candidates = [entry for entry in (*quirks, *goals) if not entry.is_private]
+    if not candidates:
+        return []
+    viewer = viewer_sheet() if any(entry.is_rumor for entry in candidates) else None
+    shown = {id(entry) for entry in entries_shown_to_others(candidates, viewer_sheet=viewer)}
+    return [
+        *(
+            KnownForEntry(
+                entry_kind=quirk.kind,
+                id=quirk.pk,
+                name=quirk.name,
+                description=quirk.description,
+                public_reach=quirk.public_reach,
+            )
+            for quirk in quirks
+            if id(quirk) in shown
+        ),
+        *(
+            KnownForEntry(
+                entry_kind=EntryKind.GOAL,
+                id=goal.pk,
+                name=goal.title,
+                description=goal.description,
+                public_reach=goal.public_reach,
+            )
+            for goal in goals
+            if id(goal) in shown
+        ),
     ]
 
 
@@ -1540,24 +1662,19 @@ _ACTOR_SHEET_PREFETCH_RELATED: tuple[str | Prefetch, ...] = ()
 def _build_actor_sheet(
     sheet: CharacterSheet,
     *,
-    bio_profile: Profile | None,
     reveal_identity: bool,
     privileged: bool,
 ) -> ActorSheetSection:
     """The Actor's Sheet block (#3621).
 
-    The three answers read from the presented face's profile, so a cover persona shows
-    its own. The enemy and the Introductions are the real sheet's: the public line and
-    the entries show only when the presented identity is revealed (a mask must not leak
+    The enemy and the Introductions are the real sheet's: the public line and the
+    entries show only when the presented identity is revealed (a mask must not leak
     them), and the full enemy row only to the owner, staff and the assigned GM.
     """
     enemies = sheet.enemy_rows
     enemy = enemies[0] if enemies else None
     entries = sheet.introductions
     return ActorSheetSection(
-        never_do=bio_profile.never_do if bio_profile is not None else "",
-        protect=bio_profile.protect if bio_profile is not None else "",
-        fear=bio_profile.fear if bio_profile is not None else "",
         enemy_public_line=enemy.public_line if enemy is not None and reveal_identity else "",
         enemy=(
             EnemyEntry(
@@ -2500,8 +2617,6 @@ class CharacterSheetSerializer(serializers.Serializer):
     def to_representation(self, instance: Any) -> dict[str, Any]:
         sheet: CharacterSheet = instance
         request: Request | None = self.context.get("request")
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
         roster_entry = sheet.roster_entry
         user = request.user if request else None
 
@@ -2520,8 +2635,7 @@ class CharacterSheetSerializer(serializers.Serializer):
         # discoveries and sight decide what a mask reveals, and whose audience each tie card
         # takes. Read only when something asks: a mask to a non-privileged viewer, or a tie;
         # a plain face with no ties never reads the viewer's player data.
-        masked = active is not None and active.is_fake_name and not privileged
-        viewer_sheet = resolve_viewer_sheet(request) if masked or tie_sides else None
+        viewer_sheet = _viewer_sheet_if_needed(request, active, privileged, tie_sides)
         display_name, reveal_identity = _resolve_presented_identity(
             sheet, active, user, privileged, viewer_sheet
         )
@@ -2537,9 +2651,11 @@ class CharacterSheetSerializer(serializers.Serializer):
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
-        # Goals have no tier (#4106): the owner's and staff's, never a friend's or the
-        # public's. A per-viewer grant for showing a private part of a sheet is its own
-        # design question, not a tier.
+        # Goals, likes and struggles have no tier: each entry says who can see it
+        # (#5381, replacing #4106's "never public"). The owner and staff read every
+        # entry in ``goals`` and ``quirks``; anyone else reads ``known_for``, the well
+        # known entries and the rumors their own character has learned. Sharing a
+        # private entry with chosen others is #4113 and is not built.
         show_goals = privileged
         # #3906 — the only tier defaulting to FRIENDS rather than SELF.
         show_standing = _section_visible(access, sheet.standing_visibility)
@@ -2589,8 +2705,13 @@ class CharacterSheetSerializer(serializers.Serializer):
             # Story reads from the presented face's profile (cover identities show their own).
             "story": _build_story(sheet=sheet, bio_profile=bio_profile, privileged=privileged),
             "goals": _build_goals(sheet) if show_goals else [],
-            # The beats of the life (#4124): the private sheet's, owner and staff only.
-            "beats": _build_beats(sheet) if privileged else [],
+            # What another viewer may read of the three (#5381): never under a mask or
+            # a hidden alt, where the list would name the character behind the face.
+            "known_for": (
+                []
+                if privileged
+                else _build_known_for(sheet, request, identity_revealed=reveal_identity)
+            ),
             # #3906 — Ties' rail. Standing rides its own tier; covenant roles are
             # public, the way the Titles block beside them has always been, but only
             # for a revealed identity (#4207).
@@ -2600,7 +2721,6 @@ class CharacterSheetSerializer(serializers.Serializer):
             ),
             "actor_sheet": _build_actor_sheet(
                 sheet,
-                bio_profile=bio_profile,
                 reveal_identity=reveal_identity,
                 privileged=privileged,
             ),
@@ -2619,12 +2739,6 @@ class CharacterSheetSerializer(serializers.Serializer):
             # Worn things are visible things, so this is ungated by tier — only the
             # layer walk decides, and only a covered piece is owner-only.
             "worn": _build_worn(sheet, privileged=privileged),
-            # #4898 — claws, a bite or horns a gift gave them. The sheet's own mechanics,
-            # so owner and staff only; anyone else sees them under Wearing.
-            "natural_weapons": _build_natural_weapons(sheet) if privileged else [],
-            # #4921: how the character was taught to fight, with its skill value. The
-            # sheet's own mechanics, so owner and staff only, like the natural weapons.
-            "combat_style": _build_combat_style(sheet) if privileged else None,
             # Ties' Mentors block. Owner and staff only, like the covenant roles it
             # sits beside.
             "mentors": _build_mentors(sheet, privileged=privileged),
@@ -2638,8 +2752,40 @@ class CharacterSheetSerializer(serializers.Serializer):
             # read the SAME loaded sides, so the block costs one query on a sheet with
             # no ties rather than one per consumer plus their batched reads.
             "ties": _build_ties(tie_sides, viewer_sheet, privileged=privileged),
-            "ties_ap_this_week": _ties_ap_this_week(tie_sides) if privileged else None,
+            **_owner_only_sections(sheet, tie_sides, privileged=privileged),
         }
+
+
+def _viewer_sheet_if_needed(
+    request: Request | None,
+    active: Persona | None,
+    privileged: bool,
+    tie_sides: list[Any],
+) -> CharacterSheet | None:
+    """Who is looking, as which of their own characters (#3957, #4413), read only when
+    something asks: a mask to a non-privileged viewer, or a tie."""
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    masked = active is not None and active.is_fake_name and not privileged
+    return resolve_viewer_sheet(request) if masked or tie_sides else None
+
+
+def _owner_only_sections(
+    sheet: CharacterSheet, tie_sides: list[Any], *, privileged: bool
+) -> dict[str, Any]:
+    """The payload's sections only the owner and staff read, empty for anyone else.
+
+    Beats (#4124), the likes and struggles (#5381), claws, a bite or horns a gift gave them
+    (#4898), how the character was taught to fight with its skill value (#4921) and the
+    weekly AP total of the ties block (#3957).
+    """
+    return {
+        "quirks": _build_quirks(sheet) if privileged else [],
+        "beats": _build_beats(sheet) if privileged else [],
+        "natural_weapons": _build_natural_weapons(sheet) if privileged else [],
+        "combat_style": _build_combat_style(sheet) if privileged else None,
+        "ties_ap_this_week": _ties_ap_this_week(tie_sides) if privileged else None,
+    }
 
 
 def _bonus_and_secret_sections(
@@ -2847,7 +2993,7 @@ def _staff_estate_rows(sheet: CharacterSheet) -> dict[str, Any]:
 
 
 #: The cover-bio fields a guise carries, in the order the editor shows them.
-GUISE_FIELDS = ("concept", "quote", "never_do", "protect", "fear", "background")
+GUISE_FIELDS = ("concept", "quote", "background")
 
 
 def _staff_group_rows(sheet: CharacterSheet) -> dict[str, Any]:
@@ -3023,9 +3169,6 @@ class StaffEditSerializer(serializers.Serializer):
     concept = serializers.CharField(allow_blank=True, required=False, max_length=255)
     real_concept = serializers.CharField(allow_blank=True, required=False, max_length=255)
     quote = serializers.CharField(allow_blank=True, required=False)
-    never_do = serializers.CharField(allow_blank=True, required=False)
-    protect = serializers.CharField(allow_blank=True, required=False)
-    fear = serializers.CharField(allow_blank=True, required=False)
     obituary = serializers.CharField(allow_blank=True, required=False)
     glimpse = serializers.CharField(allow_blank=True, required=False)
     name = serializers.CharField(required=False, max_length=255)

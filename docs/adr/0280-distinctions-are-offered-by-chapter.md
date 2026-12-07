@@ -58,4 +58,6 @@ would have let a Beginning quietly reprice a drawback out of step with its own
 one. `own_wording` replaces only the words; the price always reads through to the
 carried/granted `Distinction`.
 
+**Amended by ADR-5381-H (2026-12).** The chapter list changed: `actors_sheet` is gone with the three questions, and `personality` is the one chapter of the personality grid on Final Touches. It takes no opener, and a card has at most one line there.
+
 **Amended by ADR-4979 (2026-11-03).** The route's closed list is honored silently: `closed_reason`, `closed_for` and the chapters' closed hint are gone, and a closed card is absent for the player with nothing in its place.

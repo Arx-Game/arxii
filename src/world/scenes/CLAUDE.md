@@ -36,7 +36,11 @@ the unified Persona identity system, and non-combat scene rounds.
   `blocked_persona`) with an `account_level` opt-in; keyed on `PlayerData` so it follows the person
   across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
   `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
-  Wired into the profile gate (404), the scene target picker, and feed visibility. The cron-clear
+  Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
+  mute closes a social action to the sender through `social_action_closed_to_sender`
+  (`action_services.py`, #5412): the request service, `SocialConsentPrerequisite` and the persona
+  menu all ask it, and the sender reads the same neutral line as for a consent setting; the staff
+  flag a blocked request wrote is still written. The cron-clear
   (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
   Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has
   You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s
@@ -293,6 +297,27 @@ the unified Persona identity system, and non-combat scene rounds.
   The page refetches that row per viewer, so the frame never carries viewer-specific data.
 - **`scene_entry_endorsements_for(scene)`** (#4508): the scene's entry endorsers by sheet, shared
   by the feed, the single-pose retrieve and the live `interaction` frame's `entry_endorsers`.
+
+### `pending_actions.py` (#5381)
+- **What an interaction shows of an action its target has not answered** (ADR-5381-M). A request
+  stores the pose, say, whisper or table talk it was sent with
+  (`SceneActionRequest.source_interaction`; `create_action_request(source_interaction=, aim=)`
+  checks it is the initiator's own writing in the scene), and nothing is guessed on read.
+  `pending_requests_by_interaction(rows)` finds, in one query for a feed page, the PENDING requests
+  stored with each row, and `pending_actions_payload(requests, viewer, actor_name=)` builds the
+  feed's `pending_actions` (`InteractionListSerializer.get_pending_actions`): the action's name, the
+  target as the viewer knows them (`shown_names`) and the sentence, "<Actor> is trying to <attempt
+  phrase>[ <aim>]." (`attempt_line`; the phrase is `ActionTemplate.attempt_phrase`, rendered by
+  `actions/attempt_phrases.py`; the aim is `SceneActionRequest.aim`, checked by `clean_aim`). The
+  line rides the row, so the row's readers are its readers: never add a visibility rule here.
+  `own_attempt_line` is the telnet answer ("You try to calm Hobb down.") and
+  `SceneActionRequestSerializer.attempt_line` the consent prompt's sentence.
+  `notify_request_interaction_changed` is called by `create_action_request` and
+  `respond_to_action_request` so readers read the row again. Never put anything else of the request
+  in that payload: no difficulty, no check context. The result follows the same interaction:
+  a request with no explicit `delivery` that was sent with a whisper, a mutter or table talk
+  is routed to that interaction's receivers and the target
+  (`action_services._route_like_source_interaction`), never to the room.
 
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,

@@ -351,6 +351,20 @@ reputation.get_tier().display_name  # "Favored"
 
 ### OrganizationReputationEvent: why a reputation moved (#4448)
 
+**The loss lever and the fame lever (#5381).** `scale_gain=True` on either bump function
+means the change is raw and takes the lever for its sign, once: a gain takes the gain lever
+(#4394) and a loss takes `reputation_loss` / `general` (`reputation_loss_percent`,
+`scale_reputation_loss`; Shameless is +100, and at -100 or lower nothing is lost). The
+award loops (a renown award's societies, `apply_archetype_society_reputation`,
+`extend_deed_awareness`) scale their own changes through `ReputationLevers` before writing
+with `scale_gain=False`, so a deed records what moved and nothing is scaled twice. A ripple
+to a related organization, a character-creation seed and a staff edit
+(`set_organization_reputation`, the admin) pass `scale_gain=False` and are never scaled.
+`reverse_secret_exposure` gives back the unscaled amount. Fame gained takes `fame_gain` /
+`general` through `fame_gain_for(persona, amount)`, called at the four places fame is
+added (a renown award, a spread deed, a mission report, a paid fame display); decay and a
+loss are never scaled, and a renown award still reports the deed's own fame.
+
 Every change to an organization's reputation of a persona is recorded. `bump_organization_reputation(persona, organization, delta, *, cause, <citation>, scale_gain=True)` is the one writer; in the same transaction as the clamped value change it writes one `OrganizationReputationEvent` (`cause`, the applied `amount`, `tier_before`/`tier_after`, and the citation the cause needs). No event is written when the clamp changes nothing. `clean()` enforces the citation per cause (`NpcRegardEvent`'s shape):
 
 | Cause (`OrganizationReputationCause`) | Cites | Writer |
@@ -536,8 +550,9 @@ Gates, in order:
 2. **Target validity** — the target must be able to hold organization reputation at
    all (`is_established_or_primary`); else `InvalidStandingTargetError`.
 3. **Consent (DISFAVOR only)** — DISFAVOR is antagonism and routes through the
-   #2170 antagonism-consent seam: the target's `hostile` `SocialConsentCategory`
-   rule must admit the declaring persona (`world.consent.services
+   #2170 antagonism-consent seam: the target's All Antagonism `SocialConsentCategory`
+   (`STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` = `ANTAGONISM_CATEGORY_KEY`, #5412; it read
+   Hostile before) must admit the declaring persona (`world.consent.services
    .consent_blocks_targeting`) — the same category
    `world.secrets.services.accusation_permitted` consults for the frame-job
    denounce gate, reused rather than minting a new category. FAVOR is pure

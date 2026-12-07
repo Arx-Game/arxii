@@ -210,6 +210,77 @@ describe('ReviewStage', () => {
     expect(screen.queryByText('choice')).not.toBeInTheDocument();
   });
 
+  it('lists the likes, struggles and goals written on Final Touches, read-only (#5381)', async () => {
+    const onStageSelect = vi.fn();
+    renderReview(
+      {
+        ...mockCompleteDraft,
+        draft_data: {
+          ...mockCompleteDraft.draft_data,
+          quirks: [
+            {
+              kind: 'like',
+              name: 'Risking herself',
+              description: 'An absolute daredevil who loves going all out.',
+              visibility: 'public',
+              is_shareable: false,
+              public_reach: 'well_known',
+              secret_level: null,
+            },
+            {
+              kind: 'struggle',
+              name: 'Taking the bait',
+              description: '',
+              visibility: 'public',
+              is_shareable: false,
+              public_reach: 'rumor',
+              secret_level: 1,
+            },
+            // A row with no name is one the stage does not save, and is not listed.
+            {
+              kind: 'struggle',
+              name: ' ',
+              description: '',
+              visibility: 'private',
+              is_shareable: false,
+              public_reach: '',
+              secret_level: null,
+            },
+          ],
+          goals: [{ title: 'Win the summer tourney', description: '', points: 10 }],
+        },
+      },
+      { onStageSelect }
+    );
+
+    const rows = (name: string) =>
+      within(screen.getByRole('list', { name })).getAllByRole('listitem');
+    expect(rows('Likes').map((row) => row.textContent)).toEqual(['Risking herselfWell known']);
+    expect(rows('Struggles').map((row) => row.textContent)).toEqual([
+      'Taking the baitRumor: Uncommon Knowledge',
+    ]);
+    // A goal saved with no visibility keys reads as private.
+    expect(rows('Goals').map((row) => row.textContent)).toEqual([
+      'Win the summer tourney10 ptsPrivate',
+    ]);
+    // Nothing is edited here: the one door opens the stage that asks for them.
+    expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
+    // The Background, when written, has a door of the same name above; this is the last.
+    const doors = screen.getAllByRole('button', { name: 'Edit in Final Touches' });
+    await userEvent.click(doors[doors.length - 1]);
+    expect(onStageSelect).toHaveBeenCalledWith(Stage.FINAL_TOUCHES);
+  });
+
+  it('prints no list of likes, struggles or goals when the draft holds none (#5381)', () => {
+    renderReview({
+      ...mockCompleteDraft,
+      draft_data: { ...mockCompleteDraft.draft_data, background: '', quirks: [], goals: [] },
+    });
+    expect(screen.queryByRole('list', { name: 'Likes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Goals' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit in Final Touches' })).not.toBeInTheDocument();
+  });
+
   it('prints no distinctions ledger when the draft carries none', () => {
     draftDistinctions = [];
     renderReview(mockCompleteDraft);

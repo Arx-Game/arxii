@@ -466,7 +466,19 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   prose lines.
 - **`CommandInput.tsx`**: Textarea input with Enter to submit, Shift+Enter for
   newline, command history. An accepted scene pose reads the "Attaching" chips again
-  (`useRefreshPendingUnlinkedActions`, #3771), since the Server linked the actions it carried. **The label is the truth (#3857):** `GamePage`'s
+  (`useRefreshPendingUnlinkedActions`, #3771), since the Server linked the actions it carried.
+  **The Context (#5381):** the pose footer holds one `CheckContext` (`frontend/src/quirks/`) where the
+  resonance mark's row sat. It opens on a press and holds the mark (`ReachRow`), a goal and a like or
+  struggle; the entries show only for a scene pose, which is the endpoint that takes them
+  (`tag_goal_id`, `tag_quirk_id` on `submit-pose`). With an action attached it also offers the reverie,
+  and all three fields go to `onSubmitAction(action, clientRequestId, context)` and none with the pose,
+  so the roll is recorded once. An attached action on someone also shows its set-up there (effort,
+  thread pull, what it is for; `AttachedActionSetUp`, see `frontend/src/scenes/CLAUDE.md`), with the
+  Context opened on it, and for a say, a whisper or table talk too, which have no other footer;
+  `context` then carries `effort_level`, `pull` and `aim` as well. `clientRequestId` is the send's
+  own id, which the page passes to the server so the action is stored with that send; the action
+  goes out once the send is acknowledged, whether it went over REST or the socket. A tagged pose that lands is read again (`refreshSceneFeedRow`), since
+  the live frame carries no tag. **The label is the truth (#3857):** `GamePage`'s
   `effectiveComposerMode` derives Pose for the room anchor whenever no mode is
   chosen (a fresh connection, the reset on every character or scene change), so a
   typed line is `pose <line>` and never a raw command by accident; picking a mode

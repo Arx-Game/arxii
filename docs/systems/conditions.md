@@ -61,7 +61,12 @@ from world.conditions.types import (
 
 **Charm / Calm content (#1590).** The `Charm` `ConditionCategory` (`alters_behavior=True`) and
 `Charmed` / `Calm` templates are seeded idempotently by `ensure_charm_content()` in
-`world.conditions.charm_content`, aggregated via `ensure_conditions_content()`.
+`world.conditions.charm_content`, aggregated via `ensure_conditions_content()`. A new Calm row
+is described "Calmed down and no longer aggressive." (the owner's wording, #5381); the seed
+never rewrites a row that exists, so on a database that already holds Calm staff change the
+description in the admin. The Calm condition is not the Calm action: the action
+(`RestoreSenseAction`, key `restore_sense`, typed `calm <character>`) talks a Berserk
+character down and applies no condition.
 `alters_behavior` is the PC-consent gate (ADR-0024's PC consent gate does not apply to an NPC
 target, since charm on an NPC alters a non-player's behavior). See ADR-0058 for the two-tier
 NPC disposition model.
@@ -250,6 +255,8 @@ item back on).
 from world.conditions.services import (
     # Core operations
     apply_condition,               # Apply with stacking/interaction handling (atomic)
+    apply_condition_once,          # Apply unless an unresolved instance is already there
+                                   # (a species gift's condition, a card's granted one, #5381)
     remove_condition,              # Remove condition (optionally just one stack / incl. suppressed)
     remove_conditions_by_category, # Remove all in a category
     clear_all_conditions,          # Bulk removal with filters
@@ -292,9 +299,13 @@ from world.conditions.services import (
     suppress_condition,            # Temporarily disable effects
     unsuppress_condition,          # Re-enable effects
 
-    # Distinction-based percentage modifiers
-    get_condition_control_percent_modifier,    # Control loss rate modifier
-    get_condition_penalty_percent_modifier,    # Check penalty modifier
+    # A card's percent on one condition (#5381); each takes (character_sheet, condition)
+    get_condition_build_rate_percent_modifier, # How fast the condition builds on the character
+    get_condition_penalty_percent_modifier,    # How hard its check penalties land on the character
+    get_condition_control_percent_modifier,    # Control loss rate; no rule reads it yet
+    severity_at_build_rate,        # The build rate arithmetic: (amount, percent) -> amount gained
+    has_condition_property,        # Does an active condition (or its current stage) carry a named Property
+    set_stage_from_severity,       # Put an instance at the stage its severity reached, after a first application (#5381)
 
     # Treatment (player surface)
     get_treatment_candidates,    # Discover which treatments can target which effects
@@ -330,6 +341,78 @@ seam: a permanent condition (e.g. a species benefit condition, see
 `ConditionCheckModifier` for the resist check type raises the target's roll —
 "math, not a boolean," per ADR-0073's tenet extended to the condition-application
 axis.
+
+### A card's percent on a condition (#5381, ADR-5381-B, ADR-5381-C) [BUILT & WIRED]
+
+A card can change two things about one condition for the character who holds the card:
+how fast the condition builds, and how hard its check penalties land. Both are percentage
+points, and percentages from several cards add before anything is scaled.
+
+**The lever names its condition by a link.** A lever is a `ModifierTarget` in one of the
+three condition percent categories (`CONDITION_PERCENT_CATEGORY_NAMES` in
+`world/mechanics/constants.py`: `condition_intensity_percent` for the build rate,
+`condition_penalty_percent`, `condition_control_percent`) whose `target_condition` FK is
+the `ConditionTemplate`. The target's name plays no part, so renaming a condition keeps
+its lever. A condition has at most one target in each category (a partial unique
+constraint), `clean()` requires the link in these categories and refuses it in every
+other, and the Required content row `condition-percent-targets-linked` lists a target
+with no link. `ModifierTarget.get_for_condition(category_name, condition_id)` answers
+from a cached map, so a condition nobody wrote a lever for costs no query. The total is
+`get_modifier_total` on that target, the walk every lever uses.
+
+**Build rate.** `_built_severity(target, condition, amount)` scales an amount of severity
+by the bearer's total, and three functions call it, each once for one gain:
+`apply_condition` and `bulk_apply_conditions` for an application, and
+`advance_condition_severity` for a later gain. Every caller of those three is therefore
+scaled, and nothing is scaled twice (`imbibe` applies the first dose and advances each
+later one). `decay_condition_severity` never reads it. The result rounds up
+(`severity_at_build_rate`), the rule a resisted share already follows, so a gain at any
+rate above -100 lands at 1 or more. At a total of -100 or lower the gain is 0: an
+application fires no `CONDITION_PRE_APPLY`, rolls no resist, makes no instance and
+returns `success=False` with `message="does not build"`, and an advance adds nothing.
+A bearer with no character sheet has no cards and takes the full amount. A caller that
+reads `result.instance` handles the case where there is none: Soulfray's first accrual
+returns a result that adds nothing (`_handle_soulfray_accumulation`), and a crashout
+(`world.quirks.check_context.run_crashout`) builds the next condition.
+
+A caller that sets the severity to an exact value worked out elsewhere passes
+`apply_build_rate=False` to `apply_condition` or `advance_condition_severity`. The callers
+that move a condition to a value held in another counter pass it: hunger (Ravenous,
+`magic/services/appetites.py`), sunlight (`species/services.py`), a place's stage
+(`magic/services/place_conditions.py`), a compulsion's stage (`magic/services/impulses.py`)
+and a stage's on-entry aftermath condition (`on_entry_assocs`). A lever on one of
+those conditions would otherwise make it overshoot, or never reach, the value it mirrors.
+A gain that is an amount to add (a crashout's Dismay, a drink's dose, harm, a helper's
+backlash, the corruption condition, a covenant rite's buff) is scaled like every other. Severity written without those three functions is not
+scaled: the first corruption instance and the Soul Tether Active instance (created
+directly), Frailty's later growth with age (`world/vitals/aging.py`; its first
+application goes through `apply_condition` and is scaled), and each step of a fall
+(`world/areas/positioning/plummet.py`).
+
+**The stage of a first application.** `apply_condition` starts a new instance of a
+staged condition at its first stage whatever the severity. `advance_condition_severity`
+and `decay_condition_severity` place the stage by the stages' `severity_threshold`: the
+stage with the highest threshold at or below the severity, and no stage
+(`current_stage` empty) below the lowest. `set_stage_from_severity(instance)` applies
+that same rule (`_new_stage_for_severity`) to an instance as it stands and returns the
+stage. A caller that adds points to a condition counted in points calls it right after a
+first application lands; the crashout is the one caller
+(`world.quirks.check_context._build_condition`), so a first crashout's 2 Dismay is below
+Alas's 10 and at no level. A move up fires the stage-entry event, aftermath and triggers
+as a gain does, with no advancement resist; a move to no stage fires
+`CONDITION_STAGE_CHANGED` as a fade does. A condition none of whose stages has a
+threshold moves by time and is left alone. `apply_condition` itself is unchanged.
+
+**Penalty.** `_check_modifier_for_target` scales each check penalty a condition gives its
+bearer by the bearer's penalty percent for that condition (`world.mechanics.levers.scale_by_percent`
+applied to the size of the penalty): -50
+halves it, +100 doubles it, and -100 or lower leaves none. A bonus the condition gives is
+never scaled and a penalty never turns into a bonus. The roll's breakdown shows the
+scaled number. The percent is read once per condition instance, and only for an instance
+that reaches the check being rolled.
+
+**Control.** `get_condition_control_percent_modifier` finds its lever by the same link.
+No rule reads it yet.
 
 ### Damage Interactions (#2018)
 
@@ -411,10 +494,10 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
 
 ### Bounded-Percent Lane Pricing (#2643)
 
-`priced_percent_severity(*, eff_intensity, target)` computes an apply-time severity
+`priced_percent_severity(*, effective_power, target)` computes an apply-time severity
 for a percent-lane condition (authored `value=1` + `scales_with_severity=True`),
 priced inversely against the landing target's level:
-`clamp(round(eff_intensity * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
+`clamp(round(effective_power * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
 TEAM_BUFF_LANE_CAP_PERCENT)`. `target_level` resolves generically — a PC target reads
 `CharacterSheet.current_level`; a `CombatOpponent` target reads its pseudo-level from
 `combat.constants.OPPONENT_TIER_LEVEL`. Wired into the shared
@@ -549,7 +632,7 @@ gated only by `min_thread_level`.
 condition/character modifiers, `technique=None`) plus
 `CharacterThreadHandler.contextual_thread_power(ctx)` (batched tier-0 `INTENSITY_BUMP`
 from threads `_anchor_ambiently_active` confirms are genuinely engaged). **Deliberately
-excludes combat's `eff_intensity`** (spec decision 9) — a character's capability
+excludes combat's `effective_power`** (spec decision 9) — a character's capability
 standing must not flicker based on whether combat happens to be running right now.
 
 **Ambient activation — the passive sibling of the pull predicate.**
@@ -726,6 +809,15 @@ modifier, priced by the shared `_priced_sized_modifier` and carried
 as the contribution's untapered `vow_part`; `CheckModifierResult.breakdown` rows are
 `(instance, value, vow_part)` so all three read paths (check, opponent, stat lane) carry it.
 
+**A condition that slows fatigue recovery (#5381).** A `ConditionModifierEffect` on a target
+in the category `fatigue_regain` (one target named for each fatigue pool: `physical`, `social`,
+`mental`) is a percent on what that pool gets back at the regain every 8 in-character hours
+and at a wipe by Sleep or Rest. `world.fatigue.services.fatigue_regain_percent` reads it
+through `get_condition_modifier_total` and adds the bearer's card lever on the same target.
+Dismay's three levels carry -25, -50 and -100 on `mental` this way; no code names Dismay. A
+row on a stage is scaled by that stage's `severity_multiplier`, so a level whose row is meant
+as written keeps 1.0. See `fatigue.md`.
+
 **Batched reads for many sheets at once (#4090).** `active_condition_instances_by_sheet
 (sheet_ids)` is the pure-read sibling of `get_active_conditions`: the same canonical active
 predicate plus skipping an in-game-time instance whose `expires_at` has passed, but across many
@@ -882,7 +974,10 @@ PROTECT.
 
 ## Design Principles
 
-- **Everything is math**: No binary immunity. Intensity - Resistance = Net Value.
+- **Everything is math**: No binary immunity. Intensity - Resistance = Net Value. A
+  character a condition never lands on (#5381) is still math: her build rate for it totals
+  -100 or lower, so every gain comes to 0, and a card worth +50 on the same condition
+  brings the gains back at half. No flag on the character or the condition says "immune".
 - **Bidirectional modifiers**: Conditions can be good or bad depending on context.
 - **Abstract base effects**: `ConditionOrStageEffect` uses mutually exclusive FKs for condition-level vs stage-specific effects.
 - **Batch queries**: Views aggregate effects in 3 queries instead of N per condition type.
@@ -971,7 +1066,7 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
     `extra_difficulty_tenths`. Unique per compulsion and action.
   - **`CompulsionResistBand`**: per `CheckOutcome`, a `result` (`CompulsionResult`:
     `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` and a
-    `control_change`, validated monotonic by `validate_compulsion_bands`. What a struggle outcome does to
+    `control_change`, validated monotonic by `validate_compulsion_bands`. What a Break Free roll's outcome does to
     the condition itself (its Break Free result and the share of her burn reach a failed resist forces)
     lives on the condition's own `ConditionStruggleBand` rows, below; #5347 moved those columns off this
     band. The penalty bites
@@ -1016,9 +1111,20 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
 
-## Struggle rolls reach vow perks (#5353, #5354)
+## Break Free rolls reach vow perks (#5353, #5354)
 
-The struggle rolls are Break Free (`attempt_break_free`), a friend's Rally (`RallyAction`), the
+**The word.** People read "Break Free" for a character fighting off a condition that has a hold
+on them: the roll, its meter and a condition's own rows for it. Until 2026-12-06 the word was
+"struggle", which now names only a kind of personality quirk (`docs/systems/quirks.md`). The
+code names were left as they are (`ConditionStruggleBand`, `struggle_outcomes.py`,
+`struggle_situation`, `struggle_bands`), and every string a player or a staff member reads is
+built from `BREAK_FREE_WORDS` in `world/conditions/constants.py`, so another rename changes that
+one line. The model's own Meta names are built from it too ("Condition Break Free Band", which an
+admin history line and a delete confirmation show; migration 0134). Changing a model's Meta name
+writes an `AlterModelOptions` migration, which ADR-5415 does not remove, so another rename also
+needs `arx manage makemigrations`; that migration runs no SQL.
+
+The Break Free rolls are Break Free itself (`attempt_break_free`), a friend's Rally (`RallyAction`), the
 resist as a condition is laid (`_application_lands_percent`), a pact's resist
 (`world.pacts.services._resist_rise`), feeding restraint
 (`world.magic.services.feeding._restraint_overrun_percent`) and a Compulsion's resist in a fight
@@ -1029,7 +1135,7 @@ reaches them as it reaches an attack, and her conditions, gear and rollmods reac
 restraint, which used to roll bare `perform_check`. With no perk and no modifier every roll is
 unchanged. Proved by `src/integration_tests/test_struggle_roll_perk_journeys.py`.
 
-## Severity is the struggle meter (#5353, ADR-5347-E)
+## Severity is the Break Free meter (#5353, ADR-5347-E)
 
 A condition's own severity is how hard it grips her. Break Free results, a Rally and treatment
 move it down by amounts staff author; a worsening Break Free result or a worsening source moves
@@ -1037,15 +1143,15 @@ it up; at zero she is free (`decay_condition_severity` resolves the instance). T
 card draws it as a bar (`ConditionInstanceSerializer.severity_scale`: the condition's highest
 stage threshold, or its severity when higher; `SeverityMeter` in
 `frontend/src/combat/modals/ConditionDetailModal.tsx`), and telnet states it after each
-struggle ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
+attempt ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
 rescaled.
 
 - **Break Free difficulty climbs with severity.** `break_free_difficulty(instance, check_type)`
   is `break_free_difficulty_tenths` plus `break_free_tenths_per_severity` x severity (default 0)
   in tenths of a level, plus the caster's opposition. Rally reads the same difficulty.
 - **What a result does.** `break_free_effect(instance, outcome, level)` reads the condition's own
-  struggle row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
-  authored in the "Struggle outcomes" inline on the condition's admin page; #5347): a non-blank
+  Break Free row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
+  authored in the "Break free outcomes" inline on the condition's admin page; #5347): a non-blank
   `break_free_result` (with `break_free_severity`) decides. Its `forced_burn_percent` is the share of her
   burn reach a failed resist forces into a cast, read for a resonance Compulsion on the condition and for
   a corrupting place condition at its second stage (`docs/systems/magic.md`). A place condition with no
@@ -1108,7 +1214,7 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
   every hold has had its try, and it stamps them all. The persona menu offers a `rally` item listing the
   target's visible, breakable, known conditions (`PersonaMenuCondition`).
 - **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
-  and room charge"). Break Free rolls the place's resist and reads the same struggle rows
+  and room charge"). Break Free rolls the place's resist and reads the same Break Free rows
   (`_place_break_free_result`), a landed Rally moves the bearer one level toward Fortified, and any
   treatment that would reduce severity moves one level at no less than the place's difficulty and tells
   helper and patient what eased. The Break Free and Rally times survive the bearer leaving and returning

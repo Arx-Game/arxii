@@ -67,18 +67,20 @@ const ENTRY = {
 };
 
 const HOUSE_GOAL = {
-  domain: 'Ambition',
-  horizon: 'long_term',
+  id: 1,
+  title: 'Prove worthy of my house',
+  description: '',
   ordinal: 1,
   points: 5,
-  notes: 'Prove worthy of my house',
+  status: 'active',
 };
 const FAMILY_GOAL = {
-  domain: 'Family',
-  horizon: 'short_term',
-  ordinal: 1,
+  id: 2,
+  title: 'Find out what happened to my sister',
+  description: '',
+  ordinal: 2,
   points: 5,
-  notes: 'Find out what happened to my sister',
+  status: 'active',
 };
 
 /** A `CharacterSheetPayload`, as the owner (goals) or as a friend (none). */
@@ -222,7 +224,7 @@ test.describe('Goals and a membership standing (#4106) on the production bundle'
     await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByText('Prove worthy of my house')).toHaveCount(0);
     await expect(page.getByText('Find out what happened to my sister')).toHaveCount(0);
-    await expect(page.getByText('Wants, soon')).toHaveCount(0);
+    await expect(page.locator('.refsheet-prompt-q', { hasText: 'Goals' })).toHaveCount(0);
     await page.screenshot({ path: shot('sheet-friend-goals-1280.png'), fullPage: true });
   });
 

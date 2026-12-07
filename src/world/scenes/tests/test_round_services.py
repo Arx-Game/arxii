@@ -920,7 +920,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)
@@ -937,7 +936,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=leaving_pc)
@@ -953,7 +951,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)
@@ -969,7 +966,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room)
@@ -989,7 +985,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)
@@ -1014,7 +1009,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)  # must not raise
@@ -1037,7 +1031,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)
@@ -1058,7 +1051,6 @@ class MaybeFinishEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             maybe_finish_empty_scene(self.room, leaving=pc)  # must not raise
@@ -1090,7 +1082,6 @@ class RoomAtObjectLeaveFinishesEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             # Mirrors test_solo_last_rescuer_leaves_immediately's direct-hook-call style.
@@ -1105,7 +1096,6 @@ class RoomAtObjectLeaveFinishesEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             self.room.at_object_leave(leaving_pc, None)

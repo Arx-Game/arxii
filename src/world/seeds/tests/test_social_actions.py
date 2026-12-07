@@ -153,3 +153,98 @@ class BoonAskFlavorSeedTests(TestCase):
             template = ActionTemplate.objects.get(name=name)
             labels = {e.consequence.label for e in template.consequence_pool.entries.all()}
             self.assertEqual(labels, boon_labels, name)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class SocialActionTemplateKeyTests(TestCase):
+    """A seeded template is found again by its key, never by the name a player reads (#5381)."""
+
+    def setUp(self) -> None:
+        # setUp, not setUpTestData: the template rows are idmapper-shared and each test
+        # renames or re-seeds them.
+        seed_check_resolution_tables()
+        seed_social_check_content()
+        seed_social_relationship_content()
+
+    def test_a_new_database_gets_calm_under_the_restore_sense_key(self) -> None:
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        calm = ActionTemplate.objects.get(key="restore_sense")
+        self.assertEqual(calm.name, "Calm")
+        self.assertFalse(ActionTemplate.objects.filter(name="Restore to Sense").exists())
+        self.assertEqual(ActionTemplate.objects.get(name="Intimidate").key, "intimidate")
+
+    def test_a_row_under_the_old_name_keeps_its_name_and_its_pool(self) -> None:
+        """A production-shaped row: keyed by the data migration, still named as authored."""
+        from actions.models import ActionTemplate, ConsequencePool
+
+        seed_social_action_content()
+        row = ActionTemplate.objects.get(key="restore_sense")
+        old_pool = ConsequencePool.objects.create(name="Social: Restore to Sense")
+        row.name = "Restore to Sense"
+        row.consequence_pool = old_pool
+        row.save(update_fields=["name", "consequence_pool"])
+
+        seed_social_action_content()
+
+        row.refresh_from_db()
+        self.assertEqual(row.name, "Restore to Sense")
+        self.assertEqual(row.consequence_pool_id, old_pool.pk)
+        self.assertEqual(ActionTemplate.objects.filter(key="restore_sense").count(), 1)
+        self.assertFalse(ActionTemplate.objects.filter(name="Calm").exists())
+        # The old pool was filled; the seed made no second pool wired to the row.
+        self.assertTrue(old_pool.entries.exists())
+
+    def test_a_row_made_before_the_key_existed_is_given_it(self) -> None:
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        flirt = ActionTemplate.objects.get(key="flirt")
+        flirt.key = None
+        flirt.save(update_fields=["key"])
+
+        seed_social_action_content()
+
+        flirt.refresh_from_db()
+        self.assertEqual(flirt.key, "flirt")
+        self.assertEqual(ActionTemplate.objects.filter(name="Flirt").count(), 1)
+
+    def test_a_new_row_gets_its_starting_phrase_and_an_area_action_gets_none(self) -> None:
+        """PLACEHOLDER wording, the owner's to replace: each phrase places the target."""
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        phrases = dict(
+            ActionTemplate.objects.filter(key__isnull=False).values_list("key", "attempt_phrase")
+        )
+        self.assertEqual(phrases["intimidate"], "intimidate {target}")
+        self.assertEqual(phrases["flirt"], "flirt with {target}")
+        self.assertEqual(phrases["feed"], "feed on {target}")
+        self.assertEqual(phrases["boon"], "ask a boon of {target}")
+        self.assertEqual(phrases["restore_sense"], "calm {target} down")
+        # Perform is an area action: no target, no wait, so the line never applies.
+        self.assertEqual(phrases["perform"], "")
+        for key, phrase in phrases.items():
+            if phrase:
+                self.assertIn("{target}", phrase, key)
+                ActionTemplate.objects.get(key=key).full_clean()
+
+    def test_an_existing_rows_phrase_is_staffs_and_is_never_written(self) -> None:
+        """A production row gets its phrase from the admin, never from a later seed."""
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        blank = ActionTemplate.objects.get(key="seduce")
+        blank.attempt_phrase = ""
+        blank.save(update_fields=["attempt_phrase"])
+        authored = ActionTemplate.objects.get(key="flirt")
+        authored.attempt_phrase = "make eyes at {target}"
+        authored.save(update_fields=["attempt_phrase"])
+
+        seed_social_action_content()
+
+        blank.refresh_from_db()
+        authored.refresh_from_db()
+        self.assertEqual(blank.attempt_phrase, "")
+        self.assertEqual(authored.attempt_phrase, "make eyes at {target}")

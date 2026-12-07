@@ -23,14 +23,13 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
-from world.goals.factories import GoalDomainFactory
 from world.roster.services.activity import set_lifecycle_state
 
 
 class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
     """``set_character_goals`` — the "goal set" act.
 
-    Fresh character/sheet/domain per test (``setUp``) — each test mutates
+    Fresh character/sheet per test (``setUp``) — each test mutates
     ``lifecycle_state`` differently; a class-shared instance would carry
     stale in-memory state across tests (see the journals sibling module for
     the same rationale spelled out in full).
@@ -42,12 +41,11 @@ class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
         self.character.db_account = self.user
         self.character.save()
         self.sheet = CharacterSheetFactory(character=self.character)
-        self.domain = GoalDomainFactory(name="Standing")
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
 
     def _post(self):
-        data = {"goals": [{"domain": self.domain.id, "points": 5}]}
+        data = {"goals": [{"title": "Gain standing", "points": 5}]}
         with patch(
             "world.goals.views.CharacterGoalViewSet._get_character",
             return_value=self.character,
@@ -88,7 +86,7 @@ class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
     def test_alive_succeeds_exactly_as_before(self) -> None:
         response = self._post()
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["total_points"], 5)
+        self.assertEqual(response.data["points_used"], 5)
 
 
 class GoalJournalCreateOffscreenGateTests(TestCase):

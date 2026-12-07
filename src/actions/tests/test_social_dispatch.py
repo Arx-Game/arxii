@@ -21,10 +21,3 @@ class SocialActionRegistryTest(TestCase):
             self.assertEqual(
                 action.target_kind, TargetKind.PERSONA, f"{key}.target_kind != PERSONA"
             )
-
-    def test_target_filters_has_excluded_persona_ids(self):
-        from actions.types import TargetFilters
-
-        filters = TargetFilters()
-        self.assertTrue(hasattr(filters, "excluded_persona_ids"))
-        self.assertIsInstance(filters.excluded_persona_ids, frozenset)

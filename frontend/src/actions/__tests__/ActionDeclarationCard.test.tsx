@@ -59,7 +59,19 @@ vi.mock('@/magic/components/threads/ThreadPullPicker', () => ({
   ThreadPullPicker: () => <div data-testid="thread-pull-picker-stub">Thread pulls stub</div>,
 }));
 
+// The Context (#5381) reads the character's goals, quirks and reveries. A character with
+// none is the default, so the card's other tests see no Context at all.
+vi.mock('@/goals/api', () => ({
+  fetchMyGoals: vi.fn(() => Promise.resolve({ goals: [] })),
+}));
+vi.mock('@/quirks/api', () => ({
+  fetchMyQuirks: vi.fn(() => Promise.resolve({ quirks: [] })),
+  fetchReveries: vi.fn(() => Promise.resolve({ held: 0, limit: 7 })),
+}));
+
 import { fetchAvailableActions } from '@/scenes/actionQueries';
+import { fetchMyGoals } from '@/goals/api';
+import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
 import * as magicQueries from '@/magic/queries';
 
 const mockedFetchActions = fetchAvailableActions as ReturnType<typeof vi.fn>;
@@ -620,6 +632,104 @@ describe('ActionDeclarationCard — Task 6.4 ThreadPullPicker section', () => {
 
     expect(screen.queryByTestId('thread-pull-picker-stub')).not.toBeInTheDocument();
     expect(screen.getByText(/no sheet context/i)).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #5381 — the Context of the focused action's roll, beside the pull
+// ---------------------------------------------------------------------------
+
+describe('ActionDeclarationCard: the Context of the focused action (#5381)', () => {
+  beforeEach(() => {
+    mockedFetchActions.mockResolvedValue({
+      count: MOCK_TECHNIQUES.length,
+      next: null,
+      previous: null,
+      results: MOCK_TECHNIQUES,
+    });
+    mockPickerHooks();
+    vi.mocked(fetchMyGoals).mockResolvedValue({
+      goals: [
+        {
+          id: 3,
+          title: 'Win the summer tourney',
+          description: '',
+          ordinal: 1,
+          points: 10,
+          status: 'active',
+          visibility: 'private',
+          is_shareable: false,
+          public_reach: '',
+          secret_level: null,
+          completed_at: null,
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      points_used: 10,
+      points_total: 30,
+      points_remaining: 20,
+      point_limit: 30,
+    });
+    vi.mocked(fetchMyQuirks).mockResolvedValue({ quirks: [] });
+    vi.mocked(fetchReveries).mockResolvedValue({ held: 2, limit: 7 });
+  });
+
+  it('writes the goal and the reverie into the focused action context', async () => {
+    const onContextChange = vi.fn();
+    const context = emptyContext({ techniqueId: 101 });
+    render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={5}
+        actionContext={context}
+        onContextChange={onContextChange}
+        threadPull={{ selection: null, onChange: () => {} }}
+      />,
+      { wrapper: createWrapper() }
+    );
+
+    // It is open in the card, under the pull.
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
+      target: { value: '3' },
+    });
+    expect(onContextChange).toHaveBeenLastCalledWith({
+      ...context,
+      checkContext: { goalId: 3, quirkId: null, spendReverie: false },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reverie' }));
+    expect(onContextChange).toHaveBeenLastCalledWith({
+      ...context,
+      checkContext: { goalId: null, quirkId: null, spendReverie: true },
+    });
+    expect(screen.getByTestId('check-context-reveries')).toHaveTextContent('2/7');
+    expect(fetchMyGoals).toHaveBeenCalledWith(1);
+  });
+
+  it('shows no Context on a passive slot or before a technique is picked', async () => {
+    const { unmount } = render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={5}
+        actionContext={emptyContext({ slot: 'passive-social', techniqueId: 101 })}
+        onContextChange={() => {}}
+      />,
+      { wrapper: createWrapper() }
+    );
+    await screen.findByText('Tidal Fury');
+    expect(screen.queryByTestId('check-context')).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={5}
+        actionContext={emptyContext()}
+        onContextChange={() => {}}
+      />,
+      { wrapper: createWrapper() }
+    );
+    await screen.findByText('Tidal Fury');
+    expect(screen.queryByTestId('check-context')).not.toBeInTheDocument();
   });
 });
 

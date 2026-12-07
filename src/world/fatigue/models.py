@@ -1,4 +1,4 @@
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from actions.constants import ActionCategory
@@ -12,6 +12,10 @@ class FatiguePool(SharedMemoryModel):
     Fatigue accumulates from 0 upward as actions are performed.
     Higher values = more tired. Capacity is calculated dynamically
     from the character's endurance stats.
+
+    Fatigue comes back three ways (#5381): a share of capacity every 8 in-character
+    hours, the first Sleep of an in-character day, and Rest. ``last_sleep_wipe_ic_date``
+    is how "the first Sleep of an in-character day" is known.
     """
 
     character_sheet = models.OneToOneField(
@@ -23,9 +27,14 @@ class FatiguePool(SharedMemoryModel):
     physical_current = models.PositiveIntegerField(default=0)
     social_current = models.PositiveIntegerField(default=0)
     mental_current = models.PositiveIntegerField(default=0)
-    well_rested = models.BooleanField(default=False, help_text="Grants +50% capacity on next reset")
-    rested_today = models.BooleanField(default=False, help_text="Rest command used this IC day")
-    dawn_deferred = models.BooleanField(default=False, help_text="In scene at dawn, reset pending")
+    last_sleep_wipe_ic_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The in-character date on which Sleep last wiped this character's fatigue. "
+            "Sleep wipes fatigue once on each in-character date; empty until the first wipe."
+        ),
+    )
 
     VALID_CATEGORIES = {c.value for c in ActionCategory}
 
@@ -60,14 +69,15 @@ SINGLETON_PK = 1
 
 
 class FatigueConfig(SharedMemoryModel):
-    """Singleton: the stat terms of fatigue capacity and the well-rested bonus (#5093).
+    """Singleton: the stat terms of fatigue capacity, and how fatigue comes back (#5093, #5381).
 
     Capacity works like health: partly from stats, plus a per-level bonus. This row holds the
     stat terms (a stamina-like endurance stat and willpower, each counted per 10 points of the
-    stat, #5091) and the well-rested bonus; the per-level bonus is the
-    ``FATIGUE_LEVEL_BONUS`` lane's ``ModifierLevelBaseline`` rows, which add nothing until
-    staff author them. One row at pk 1, read through ``get_singleton``, which falls back to the
-    field defaults (without saving them) on a database that has no row.
+    stat, #5091); the per-level bonus is the ``FATIGUE_LEVEL_BONUS`` lane's
+    ``ModifierLevelBaseline`` rows, which add nothing until staff author them. It also holds
+    the share of capacity a character regains every 8 in-character hours and what Rest costs
+    in action points (#5381). One row at pk 1, read through ``get_singleton``, which falls
+    back to the field defaults (without saving them) on a database that has no row.
     """
 
     stat_multiplier = models.PositiveSmallIntegerField(
@@ -81,13 +91,17 @@ class FatigueConfig(SharedMemoryModel):
         default=3,
         help_text="Fatigue capacity each 10 points of willpower gives, in every category.",
     )
-    well_rested_percent = models.PositiveSmallIntegerField(
-        default=150,
-        validators=[MinValueValidator(100)],
+    regain_percent = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MaxValueValidator(100)],
         help_text=(
-            "A well-rested character's capacity as a percent of normal (150 means one and a "
-            "half times, rounded down)."
+            "Percent of each pool's capacity a character regains every 8 in-character "
+            "hours, rounded down, before any card or condition changes it."
         ),
+    )
+    rest_ap_cost = models.PositiveSmallIntegerField(
+        default=25,
+        help_text="Action points one Rest costs. A Rest wipes fatigue and has no daily limit.",
     )
 
     class Meta:
@@ -110,5 +124,6 @@ class FatigueConfig(SharedMemoryModel):
     def __str__(self) -> str:
         return (
             f"Fatigue config (stat x{self.stat_multiplier}, "
-            f"willpower x{self.willpower_multiplier}, well rested {self.well_rested_percent}%)"
+            f"willpower x{self.willpower_multiplier}, regain {self.regain_percent}%, "
+            f"rest {self.rest_ap_cost} AP)"
         )

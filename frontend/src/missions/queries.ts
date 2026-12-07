@@ -14,6 +14,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import { refreshReveries } from '@/quirks/queries';
+import type { CheckContextFields } from '@/quirks/types';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 
 import {
@@ -526,16 +528,34 @@ export function useResolveBeat() {
       approach_id,
       invoke_being_id,
       invoke_line,
+      tag_goal_id,
+      tag_quirk_id,
+      spend_reverie,
     }: {
       instanceId: number;
       option_id: number;
       approach_id?: number | null;
       invoke_being_id?: number | null;
       invoke_line?: string;
-    }) =>
-      resolveBeat(instanceId, { option_id, approach_id, invoke_being_id, invoke_line }, entryId),
+    } & CheckContextFields) =>
+      resolveBeat(
+        instanceId,
+        {
+          option_id,
+          approach_id,
+          invoke_being_id,
+          invoke_line,
+          // The context of the step's roll (#5381).
+          tag_goal_id,
+          tag_quirk_id,
+          spend_reverie,
+        },
+        entryId
+      ),
     onSuccess: () => {
       // Position, deeds, status, and liveness all changed; an invocation spent a use.
+      // A roll may have spent a reverie or earned one (#5381).
+      refreshReveries(qc);
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
       qc.invalidateQueries({ queryKey: ['worship', 'invocation-options'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'beat'] }).catch(() => {});

@@ -23,10 +23,15 @@ from world.skills.factories import (
     SkillRatingFactory,
     SpecializationFactory,
 )
-from world.skills.models import SkillPointBudget, TrainingAllocation
+from world.skills.models import (
+    CharacterSpecializationValue,
+    SkillPointBudget,
+    TrainingAllocation,
+)
 from world.skills.services import (
     calculate_training_development,
     create_training_allocation,
+    develop_specialization,
     process_weekly_training,
     remove_training_allocation,
     run_weekly_skill_cron,
@@ -710,6 +715,66 @@ class ProcessWeeklyTrainingTests(TestCase):
         self.assertEqual(txn.trait, self.skill)
         self.assertEqual(txn.source, DevelopmentSource.TRAINING)
         self.assertIsNotNone(txn.game_week)  # exempts the parent skill from rust (#5010)
+
+
+class DevelopSpecializationTests(TestCase):
+    """``develop_specialization``: the public door for development on a specialization
+    (#5381), the one weekly training comes through too."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.sheet = CharacterSheetFactory()
+        cls.skill = SkillFactory()
+        cls.spec = SpecializationFactory(parent_skill=cls.skill)
+
+    def test_points_bank_on_a_held_specialization_and_level_it(self) -> None:
+        CharacterSpecializationValueFactory(
+            character=self.sheet, specialization=self.spec, value=10, development_points=4
+        )
+
+        # A level from 10 costs 10: 4 banked and 9 more is one level with 3 left over.
+        message = develop_specialization(self.sheet, self.spec, 9, description="A test award")
+
+        self.assertIsNone(message)
+        value = CharacterSpecializationValue.objects.get(
+            character=self.sheet, specialization=self.spec
+        )
+        self.assertEqual((value.value, value.development_points), (11, 3))
+
+    def test_a_specialization_she_lacks_starts_at_the_base_level(self) -> None:
+        develop_specialization(self.sheet, self.spec, 3, description="A test award")
+
+        value = CharacterSpecializationValue.objects.get(
+            character=self.sheet, specialization=self.spec
+        )
+        self.assertEqual((value.value, value.development_points), (10, 3))
+
+    def test_the_audit_row_is_on_the_parent_skill_with_the_source_given(self) -> None:
+        develop_specialization(
+            self.sheet,
+            self.spec,
+            7,
+            description="A test award",
+            source=DevelopmentSource.TAGGED_CHECK,
+        )
+
+        txn = DevelopmentTransaction.objects.get(character_sheet=self.sheet)
+        self.assertEqual(txn.trait, self.skill)
+        self.assertEqual(txn.source, DevelopmentSource.TAGGED_CHECK)
+        self.assertEqual(txn.amount, 7)
+        self.assertEqual(txn.description, "A test award")
+        # The skill's own ledger is untouched: the points went to the specialization.
+        self.assertFalse(
+            DevelopmentPoints.objects.filter(character_sheet=self.sheet, trait=self.skill).exists()
+        )
+
+    def test_training_is_the_default_source(self) -> None:
+        develop_specialization(self.sheet, self.spec, 7, description="A test award")
+
+        txn = DevelopmentTransaction.objects.get(character_sheet=self.sheet)
+        self.assertEqual(txn.source, DevelopmentSource.TRAINING)
+        self.assertIsNotNone(txn.game_week)
 
 
 class SkillCronRegistrationTests(TestCase):

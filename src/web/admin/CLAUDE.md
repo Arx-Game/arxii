@@ -1092,17 +1092,18 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   offered" row renders every opener widget (`schooling_line`, `glimpse_tag`,
   `origin_choice`, `prompt`, `enemy_reason`, `enemy_degree`,
   `appearance_section`, `beat`, and since #4846 `unlocked_by`, the
-  Final Touches chapter's card; the Identity chapter, #5255, accepts none, so its row
+  Final Touches chapter's card; the personality chapter, #5381 (the Identity chapter of
+  #5255, moved to Final Touches), accepts none, so its row
   shows no opener and the "not opened by anything" check skips it; a card has one line
   there and it is always a choice, both refused by the model; the Builder's offers
-  formset (`BaseDistinctionOfferFormSet`) counts the Identity rows itself, because an
+  formset (`BaseDistinctionOfferFormSet`) counts the personality rows itself, because an
   inline formset leaves the parent key out of each row's validation and the unique
   constraint would otherwise surface as an `IntegrityError` page (cards that already exist
-  are placed there many at once by the Distinction list's "Offer on the Identity stage"
-  action, `authoring.offers.offer_on_identity`: superusers only, credited to the operator
-  with a contributor linked on the spot as the paste does, one log entry per card; a card
-  already placed, switched off there, or not active is left as it is and named; tests
-  `tests/test_offer_on_identity.py`); since #4872 each row also carries `group`, the heading a
+  are placed there many at once by the Distinction list's "Offer in the personality grid"
+  action, `authoring.offers.offer_in_personality_grid`: superusers only, credited to the
+  operator with a contributor linked on the spot as the paste does, one log entry per card;
+  a card already placed, switched off there, or not active is left as it is and named; tests
+  `tests/test_offer_in_personality_grid.py`); since #4872 each row also carries `group`, the heading a
   Backgrounds answer is listed under, and the "More" fieldset `asks_figure_name`) and
   `page.html`'s cascade shows the one(s) the row's
   chapter accepts (`live.opener_field_map` is chapter -> list now; the enemy
@@ -1122,11 +1123,12 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   paste scaffold above): superuser-only, additions-only bulk entry. `parse_table`
   reads pipe-separated rows in `COLUMNS` order (name, category, cost per
   rank, max rank, player line, description, effects as `+Target; -Target;
-  immune:Target`, offered under as `rules|devotions|fears|reason:<name>|
+  immune:Target`, offered under as `personality|reason:<name>|
   degree:ruined|degree:destroy|appearance:<section>|glimpse:<tag>|
-  lineage:<answer>|schooling:<line>|beat:<stage>/<beat name>|unlocked:<card>|identity|
-  identity:<heading>` (a card picked on the Identity stage, #5255; one such token per
-  row), first look for
+  lineage:<answer>|schooling:<line>|beat:<stage>/<beat name>|unlocked:<card>`
+  (`personality` is a card in the personality grid of Final Touches, #5381; it takes no
+  heading and one such token per row; the `rules`, `devotions`, `fears` and `identity`
+  tokens went with their chapters), first look for
   as Beginning names; a `beat:` token (#4655) looks up an existing Life beat by
   life stage and name and creates the Backgrounds answer on it, never the beat; an
   a leading star on a first-look name (`*Reavers`, #4865) also marks that pin as part of the
@@ -1273,7 +1275,7 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   `preview_line` (via the shared `offers.preview_from_offers`, picking
   `min(offers, key=offer_sort_key)` over the fetched rows) sort by
   `OfferChapter`'s own declared sequence
-  (TRADITION_STEP, GLIMPSE, LINEAGE, APPEARANCE, ACTORS_SHEET) then `sort_order`
+  (TRADITION_STEP, GLIMPSE, LINEAGE, APPEARANCE, PERSONALITY) then `sort_order`
   then id - `chapter` is a plain `CharField`, so a DB `.order_by("chapter",
   ...)` sorts alphabetically, wrong order entirely (review round 1,
   Demo-fidelity defect B).
@@ -1590,7 +1592,13 @@ Demo screen 3 of the #4843 spec.
   row). `VowFocusPick.condition_template` is an excluded field: the proxy shares the `ThreadPerk` column.
 - **Setters and readers** - a setter lands a template (play starts it at its first stage; no
   authored row lands a stage). Config singletons count (Soulfray, Drift, Fury, Standoff,
-  Vitals, Social maneuver, Audere). Draft rows, removers, play-state rows, a condition's own
+  Vitals, Social maneuver, Audere, and since #5381 the quirk config's Dismay link). #5381's
+  personality cards are on the map too: a distinction that gives its holder a condition
+  (`Distinction.granted_condition`) and a distinction's crashout rows
+  (`DistinctionCrashoutCondition`, linked to the distinction's page) are setters, and a
+  condition percent target (`ModifierTarget.target_condition`) is a reader whose Does line
+  says which of the three percents it is: the build rate, the penalty percent, or the
+  control percent, which no rule uses yet. Draft rows, removers, play-state rows, a condition's own
   effect rows and properties used in another sense (standoff drives, battle-unit, item and
   persona properties, object-property-only matches) are excluded with their reason. A field
   can be both: `ConditionOnCheckConfig.immunity_condition` lands immunity and gates on it.

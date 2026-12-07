@@ -74,7 +74,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
     row: Any,
     targets: Iterable[ObjectDB],
     is_team_lane_row: bool,
-    eff_intensity: int,
+    effective_power: int,
     success_level: int,
     dest_id: int | None,
     pos_a_id: int | None,
@@ -98,7 +98,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
         is_team_lane_row: Whether this row's condition rides the bounded
             team-damage-percent lane (uses ``priced_percent_severity`` instead of
             the row's authored severity formula).
-        eff_intensity: The effective intensity from the cast.
+        effective_power: The cast's power.
         success_level: The check success level from the cast.
         dest_id: Cast-time destination position FK, or ``None``.
         pos_a_id: Cast-time position-A FK, or ``None``.
@@ -125,7 +125,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
 
     modifier_level, modifier_size = sized_modifier_level(
         row,
-        effective_power=eff_intensity,
+        effective_power=effective_power,
         success_level=success_level,
         table=level_table,
     )
@@ -138,17 +138,17 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
             target_bonus(target) if target_bonus is not None and not is_team_lane_row else (0, 0)
         )
         if is_team_lane_row:
-            severity = priced_percent_severity(eff_intensity=eff_intensity, target=target)
+            severity = priced_percent_severity(effective_power=effective_power, target=target)
         else:
             severity = bonused_severity(
                 row.compute_severity(
-                    effective_power=eff_intensity,
+                    effective_power=effective_power,
                     success_level=success_level,
                 ),
                 severity_bonus + target_severity,
             )
         duration = row.compute_duration_rounds(
-            effective_power=eff_intensity,
+            effective_power=effective_power,
             success_level=success_level,
         )
         if not is_team_lane_row:
@@ -177,7 +177,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     *,
     technique: Technique,
     success_level: int,
-    eff_intensity: int,
+    effective_power: int,
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     applied_condition_rows: Iterable | None = None,
@@ -196,7 +196,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     ``ObjectDB`` in ``targets_by_kind.get(row.target_kind, [])``.
 
     Severity and duration are computed via the row's formula methods using
-    *eff_intensity* and *success_level* — EXCEPT for a row whose condition carries a
+    *effective_power* and *success_level* — EXCEPT for a row whose condition carries a
     team_damage_percent ``ConditionModifierEffect(scales_with_severity=True)``
     (#2643): that row's severity is instead computed per-target by
     ``world.conditions.services.priced_percent_severity``, priced against the
@@ -211,7 +211,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
             condition instances point at the cast technique. (Also the default
             source of rows when ``applied_condition_rows`` is omitted.)
         success_level: The check success level (SL) from the cast roll.
-        eff_intensity: The effective intensity (injected power + pull bumps).
+        effective_power: The cast's power (the power ledger's total, pull bumps included).
         targets_by_kind: Mapping from ``ConditionTargetKind`` value (str) to a
             list of already-resolved ``ObjectDB`` targets.  Callers build this
             before calling here — target resolution differs between combat
@@ -284,7 +284,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
         if success_level < row.minimum_success_level:
             continue
         # #2643: the bounded team-damage-percent lane prices its severity from
-        # eff_intensity + the buffed/debuffed target's level, instead of the row's
+        # effective_power + the buffed/debuffed target's level, instead of the row's
         # own authored severity formula — checked once per row (not per target).
         is_team_lane_row = ConditionModifierEffect.objects.filter(
             condition=row.condition,
@@ -297,7 +297,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
                 row=row,
                 targets=targets,
                 is_team_lane_row=is_team_lane_row,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 success_level=success_level,
                 dest_id=dest_id,
                 pos_a_id=pos_a_id,
@@ -347,7 +347,7 @@ def remove_technique_conditions(  # noqa: PLR0913 - cohesive condition-removal p
     *,
     technique: Technique,
     success_level: int,
-    eff_intensity: int,
+    effective_power: int,
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     removed_condition_rows: Iterable | None = None,
@@ -379,7 +379,7 @@ def remove_technique_conditions(  # noqa: PLR0913 - cohesive condition-removal p
     Args:
         technique: The ``Technique`` whose ``removed_conditions`` rows are iterated.
         success_level: The cast technique's check success level (SL).
-        eff_intensity: The effective intensity (injected power + pull bumps). Multiplied
+        effective_power: The cast's power, pull bumps included. Multiplied
             by ``row.cure_power_multiplier`` and added as ``extra_modifiers`` to the
             opposed cure check (Gate 3). Zero effect when the row's multiplier is 0
             (the default for every existing row) — exact back-compat.
@@ -425,7 +425,7 @@ def remove_technique_conditions(  # noqa: PLR0913 - cohesive condition-removal p
                 remove_all_stacks=row.remove_all_stacks,
                 source_character=source_character,
                 cure_power_multiplier=row.cure_power_multiplier,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 dispel_terms=dispel_terms,
             )
             for target in targets
@@ -440,7 +440,7 @@ def _attempt_removal(  # noqa: PLR0913 - cohesive removal-attempt params
     remove_all_stacks: bool,
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     cure_power_multiplier: Any,
-    eff_intensity: int,
+    effective_power: int,
     dispel_terms: tuple[ExtraTraitTerm, ...],
 ) -> RemovedConditionResult:
     """Resolve gates 2-4 for one (target, condition) and perform the removal.
@@ -465,7 +465,7 @@ def _attempt_removal(  # noqa: PLR0913 - cohesive removal-attempt params
     # yields power_bonus=0, extra_modifiers=0, byte-identical to pre-#3391 behavior.
     cure_check_type = condition.cure_check_type
     if cure_check_type is not None:
-        power_bonus = int(cure_power_multiplier * eff_intensity)
+        power_bonus = int(cure_power_multiplier * effective_power)
         check_result = perform_check_with_modifiers(
             source_character,
             cure_check_type,
@@ -492,7 +492,7 @@ class _TreatmentContext:
     caster_sheet: Any
     scene: Scene
     candidate_threads: list
-    eff_intensity: int
+    effective_power: int
     #: The cast technique's name, which a patient reads (#3771).
     technique_name: str
 
@@ -524,7 +524,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         scene=context.scene,
         target_effect=target_effect,
         bond_thread=bond_thread,
-        power_intensity=context.eff_intensity,
+        power_intensity=context.effective_power,
         mend_cap_fraction=row.mend_cap_fraction,
         treated_with=context.technique_name,
     )
@@ -534,7 +534,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     *,
     technique: Technique,
     success_level: int,
-    eff_intensity: int,
+    effective_power: int,
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     scene: Scene,
@@ -563,7 +563,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     Args:
         technique: The ``Technique`` whose ``treatments`` rows are iterated.
         success_level: The cast technique's check success level (SL).
-        eff_intensity: The effective intensity (injected power + pull bumps). Forwarded
+        effective_power: The cast's power, pull bumps included. Forwarded
             to ``perform_treatment`` as ``power_intensity``, scaling the mend amount via
             ``treatment.mend_intensity_multiplier`` (0 by default — no effect).
         targets_by_kind: Mapping from ``ConditionTargetKind`` value (str) to
@@ -597,7 +597,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
 
     treatment_context = _TreatmentContext(
-        caster_sheet, scene, candidate_threads, eff_intensity, technique.name
+        caster_sheet, scene, candidate_threads, effective_power, technique.name
     )
     results: list = []
     for row in rows:

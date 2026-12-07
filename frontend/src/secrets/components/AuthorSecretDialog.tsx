@@ -38,17 +38,13 @@ import {
   useSecretCategoriesQuery,
   useUpdateAuthoredSecretMutation,
 } from '../queries';
-import type { AuthoredSecret } from '../types';
+import { SECRET_LEVELS, type AuthoredSecret } from '../types';
 
-// PLACEHOLDER labels — mirrors `SecretLevel` in `world/secrets/constants.py` (also marked
-// PLACEHOLDER there pending a workshop pass with Apostate). The frontend has no generated
-// enum-label mapping to read from, so these value/label pairs are hand-kept in sync.
-const LEVEL_OPTIONS = [
-  { value: '1', label: 'Uncommon Knowledge' },
-  { value: '2', label: 'Whispers' },
-  { value: '3', label: 'Carefully Kept' },
-  { value: '4', label: 'Dangerous Secret' },
-];
+// The select holds its value as text.
+const LEVEL_OPTIONS = SECRET_LEVELS.map((level) => ({
+  value: String(level.value),
+  label: level.label,
+}));
 
 const NO_CATEGORY = 'unknown';
 

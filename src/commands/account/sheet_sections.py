@@ -722,7 +722,72 @@ def _render_house_section(command: object) -> list[str]:
     return lines
 
 
+def _identity_revealed_to(command: Command, viewer: CharacterSheet, target: CharacterSheet) -> bool:
+    """Whether the viewing character may see who is behind the face ``target`` presents.
+
+    The rule is ``identity_revealed_to_viewer``, the one ``look`` and the web sheet
+    read: the viewer's own character, staff, the primary face and a mask the viewer has
+    seen through reveal; an unseen mask and a named alternate identity do not.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        presented = active_persona_for_sheet(target)
+    except Persona.DoesNotExist:
+        # A sheet with no face at all has no mask to keep, as ``look`` reads it.
+        return True
+    account = command.account
+    return identity_revealed_to_viewer(
+        presented,
+        viewer_sheet=viewer,
+        is_staff=bool(account.is_staff) if account is not None else False,
+    )
+
+
+def _render_known_section(command: Command) -> list[str]:
+    """``sheet/known [character]`` (#5381): the likes, struggles and goals a character is
+    known for, as someone who is neither their player nor staff reads them.
+
+    Mirrors the web sheet's "Known for" list through the same read
+    (``character_sheets.serializers.known_for``): a well known entry is everyone's, a
+    rumor shows only when the viewing character has learned its secret, and a private
+    entry never shows. The list is empty while the character presents a mask the viewer
+    has not seen through, or a named alternate identity: the name typed finds the
+    character, and the list must not then say whose face it is. An empty list reads the
+    same whatever the reason. With no character it reads the viewer's own, as a stranger
+    who has learned nothing would; a player reads every entry of their own on bare
+    ``sheet``.
+    """
+    from world.character_sheets.serializers import known_for  # noqa: PLC0415
+    from world.quirks.constants import EntryKind  # noqa: PLC0415
+    from world.secrets.constants import PublicReach  # noqa: PLC0415
+
+    viewer = _viewer_sheet(command)
+    arg = (command.args or "").strip()
+    target = _resolve_target_sheet(command, arg) if arg else viewer
+    if target is None:
+        return []
+    lines = ["|wKnown for|n"]
+    rows = known_for(
+        target,
+        viewer_sheet=lambda: viewer,
+        identity_revealed=_identity_revealed_to(command, viewer, target),
+    )
+    for row in rows:
+        rumor = f" ({PublicReach.RUMOR.label})" if row["public_reach"] == PublicReach.RUMOR else ""
+        kind = EntryKind(row["entry_kind"]).names.singular
+        lines.append(f"  {kind}: {row['name']}{rumor}")
+        if row["description"]:
+            lines.append(f"      {row['description']}")
+    if len(lines) == 1:
+        lines.append("  Nothing you know of.")
+    return lines
+
+
 SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
+    "known": _render_known_section,
     "secret": _render_secret_section,
     "secrets": _render_secret_section,
     "renown": _render_renown_section,
@@ -746,6 +811,7 @@ SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
 
 # Canonical section names shown in the bare-``sheet`` footer (deduped; one per real section).
 SECTION_NAMES: tuple[str, ...] = (
+    "known",
     "secret",
     "renown",
     "relationship",

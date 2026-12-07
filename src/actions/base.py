@@ -76,11 +76,11 @@ class Action:
     fatigue_cost: int = 0
     fatigue_category: str | None = None
 
-    # Name of the ActionTemplate this action resolves through, if any. Set by
-    # registry-backed, data-driven actions (the social actions) so the scene
-    # layer can map a request's ``action_key`` back to its ActionTemplate — an
-    # ActionTemplate has only a unique ``name``, no key/slug column (#1172).
-    # Empty for actions that are not ActionTemplate-backed.
+    # The name the seed gives this action's ActionTemplate, if it has one. Set by
+    # registry-backed, data-driven actions (the social actions). Not blank means "this
+    # action resolves through a template"; the template itself is found by its ``key``
+    # column, which holds this action's ``key`` (#5381), and by this name only for a
+    # row that holds no key. Empty for actions that are not ActionTemplate-backed.
     template_name: str = ""
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset()
@@ -155,15 +155,18 @@ class Action:
     def resolve_action_template(self) -> ActionTemplate | None:
         """The ActionTemplate this registry action resolves through, or None (#4091).
 
-        Default: resolved by ``template_name``, None when blank. Override when the
-        template isn't found by name — e.g. ``SettleAction``, whose one template is
-        found by ``settles_allegiance``, never by name.
+        Default: None when ``template_name`` is blank (the action has no template).
+        Otherwise the template whose ``key`` is this action's own ``key``, so the name
+        a player reads on the row is free to change (#5381). A row that holds no key
+        (one made by name before the column existed, or by a test factory) is still
+        found by ``template_name``. Override when the template is found another way —
+        e.g. ``SettleAction``, whose one template is found by ``settles_allegiance``.
         """
         if not self.template_name:
             return None
         from actions.models import ActionTemplate  # noqa: PLC0415
 
-        return ActionTemplate.objects.filter(name=self.template_name).first()
+        return ActionTemplate.objects.for_action(key=self.key, name=self.template_name)
 
     def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
         """The refusal line when a persona id in ``kwargs`` is a face not worn now (#5403).

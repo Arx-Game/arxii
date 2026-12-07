@@ -6,6 +6,7 @@ from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from web.admin.tuning import required_content as rc
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -24,6 +25,8 @@ from world.magic.services.soulfray import (
     soulfray_condition_id,
     soulfray_stages,
 )
+from world.mechanics.constants import CONDITION_INTENSITY_PERCENT_CATEGORY_NAME
+from world.mechanics.test_helpers import grant_condition_percent
 
 
 class RenamedSoulfrayTemplateTests(TestCase):
@@ -68,6 +71,37 @@ class RenamedSoulfrayTemplateTests(TestCase):
         self.assertTrue(result.stage_advanced)
         instance = character.condition_instances.get()
         self.assertEqual(instance.condition, self.template)
+
+
+class SoulfrayThatDoesNotBuildTests(TestCase):
+    """A first accrual that lands no Soulfray adds none, and the cast goes on (#5381).
+
+    Since a card's build rate reaches a condition, ``apply_condition`` returns no instance
+    when the bearer's rate for it is -100 or lower, as it always has for a resisted or a
+    prevented application.
+    """
+
+    @tag("regression")
+    def test_a_character_who_builds_no_soulfray_gains_none(self) -> None:
+        """Regression for #5381. The accrual read the stage of an instance that was
+        never made, and the cast failed with an AttributeError."""
+        config = SoulfrayConfigFactory(resilience_check_type=CheckTypeFactory())
+        template = SoulfrayTemplateFactory(name="Veil Strain")
+        ConditionStageFactory(condition=template, stage_order=1, name="Fraying")
+        sheet = CharacterSheetFactory()
+        grant_condition_percent(sheet, CONDITION_INTENSITY_PERCENT_CATEGORY_NAME, template, -100)
+
+        result = _handle_soulfray_accumulation(
+            character=sheet.character,
+            soulfray_severity=7,
+            soulfray_config=config,
+            technique_check_result=None,
+        )
+
+        self.assertEqual(result.severity_added, 0)
+        self.assertIsNone(result.stage_name)
+        self.assertFalse(result.stage_advanced)
+        self.assertFalse(sheet.character.condition_instances.exists())
 
 
 class UnsetSoulfrayConditionTests(TestCase):

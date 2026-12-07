@@ -10,9 +10,12 @@ was told and what the rows hold.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from allauth.account.models import EmailAddress
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
@@ -33,7 +36,7 @@ from world.classes.factories import CharacterClassFactory, PathFactory
 from world.covenants.factories import CombatStyleFactory
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.game_clock.week_services import get_current_game_week
-from world.goals.factories import GoalDomainFactory
+from world.goals.constants import GoalStatus
 from world.goals.models import CharacterGoal, GoalJournal
 from world.journals.models import JournalEntry, WeeklyJournalXP
 from world.magic.constants import GiftKind
@@ -47,6 +50,8 @@ from world.magic.factories import (
     ThreadWeavingTeachingOfferFactory,
 )
 from world.magic.models import CharacterGift, CharacterGiftUnlock, TechniqueProgress
+from world.mechanics.constants import GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME
+from world.mechanics.test_helpers import grant_lever
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.factories import (
     CharacterPathHistoryFactory,
@@ -240,48 +245,68 @@ class KeepingAJournal(JourneyCase):
 
 
 class SettingGoals(JourneyCase):
-    """Ysmay allocates her goal points and logs what she did about them."""
+    """Ysmay names her goals, places her goal points and logs what she did about them."""
 
     def setUp(self) -> None:
         super().setUp()
         self.lantern = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
-        self.standing = GoalDomainFactory(name="Standing")
-        self.wealth = GoalDomainFactory(name="Wealth")
 
-    def test_goals_are_set_logged_and_gated_for_a_week(self) -> None:
+    def _goals(self) -> list[tuple[str, int, int, str]]:
+        return [
+            (goal.title, goal.points, goal.ordinal, goal.status)
+            for goal in CharacterGoal.objects.filter(character=self.ysmay.sheet_data).order_by(
+                "ordinal"
+            )
+        ]
+
+    def test_goals_are_set_changed_at_will_and_logged(self) -> None:
         told = strip_ansi(self.telnet(self.ysmay, "goal"))
         self.assertIn("Goals: 0/30 points allocated", told)
         self.assertIn("No goals set.", told)
 
         self.assertIn(
-            "10 points allocated across 1 domains.",
-            self.telnet(self.ysmay, "goal add domain=Standing points=10 notes=Gain standing"),
+            "10 points across 1 goals.",
+            self.telnet(
+                self.ysmay,
+                "goal add title=Win the summer tourney points=10 description=Unhorse the Duke.",
+            ),
         )
         goal = CharacterGoal.objects.get(character=self.ysmay.sheet_data)
         self.assertEqual(
-            (goal.domain_id, goal.points, goal.notes), (self.standing.pk, 10, "Gain standing")
+            (goal.title, goal.points, goal.description, goal.ordinal),
+            ("Win the summer tourney", 10, "Unhorse the Duke.", 1),
         )
         told = strip_ansi(self.telnet(self.ysmay, "goal list"))
         self.assertIn("Goals: 10/30 points allocated", told)
-        self.assertIn("[Standing] 10 pts", told)
-        self.assertIn("Gain standing", told)
+        self.assertIn("[1] Win the summer tourney - 10 pts", told)
+        self.assertIn("Unhorse the Duke.", told)
 
-        # The weekly revision gate: the first write is free, the next waits a week.
+        # No weekly limit (#5381): the next change is taken at once, and so is the one after.
         self.assertIn(
-            "You cannot revise your goals again yet.",
-            self.telnet(self.ysmay, f"goal add domain={self.wealth.pk} points=5"),
+            "15 points across 2 goals.",
+            self.telnet(self.ysmay, "goal add title=Found a house points=5"),
         )
-        self.assertEqual(CharacterGoal.objects.filter(character=self.ysmay.sheet_data).count(), 1)
+        self.assertIn(
+            "25 points across 2 goals.",
+            self.telnet(self.ysmay, "goal set 1 points=20"),
+        )
+        # One list (owner ruling 2026-12-06): each goal has its number, in the order added.
+        self.assertEqual(
+            self._goals(),
+            [
+                ("Win the summer tourney", 20, 1, GoalStatus.ACTIVE),
+                ("Found a house", 5, 2, GoalStatus.ACTIVE),
+            ],
+        )
 
+        # Written progress is recorded against one goal.
         self.assertIn(
             "You log progress: A step forward.",
-            self.telnet(
-                self.ysmay, "goal log domain=Standing title=A step forward content=Curried favor."
-            ),
+            self.telnet(self.ysmay, "goal log goal=1 title=A step forward content=Curried favor."),
         )
         logged = GoalJournal.objects.get(character=self.ysmay.sheet_data)
-        self.assertEqual((logged.domain_id, logged.content), (self.standing.pk, "Curried favor."))
+        self.assertEqual((logged.goal_id, logged.content), (goal.pk, "Curried favor."))
         self.assertEqual(logged.xp_awarded, 1)
         self.assertEqual(xp_of(self, self.ysmay), 1)
         self.assertIn(
@@ -289,48 +314,133 @@ class SettingGoals(JourneyCase):
             self.telnet(self.ysmay, "goal log title=Idle thoughts content=Nothing today. public"),
         )
         reflection = GoalJournal.objects.get(character=self.ysmay.sheet_data, title="Idle thoughts")
-        self.assertIsNone(reflection.domain)
+        self.assertIsNone(reflection.goal)
         self.assertTrue(reflection.is_public)
 
+        # A dropped goal with a journal entry on it is kept, inactive; one with none is gone.
+        self.assertIn("5 points across 1 goals.", self.telnet(self.ysmay, "goal drop 1"))
+        self.assertIn("0 points across 0 goals.", self.telnet(self.ysmay, "goal drop 2"))
+        self.assertEqual(
+            self._goals(),
+            [("Win the summer tourney", 20, 1, GoalStatus.INACTIVE)],
+        )
+        told = strip_ansi(self.telnet(self.ysmay, "goal"))
+        self.assertIn("Goals: 0/30 points allocated", told)
+        self.assertIn("[1] Win the summer tourney - 20 pts (Inactive)", told)
+
+        self.assertIn("title is required.", self.telnet(self.ysmay, "goal add points=5"))
         self.assertIn(
-            "No goal domain 'Bogus' found.",
-            self.telnet(self.ysmay, "goal add domain=Bogus points=5"),
+            "points must be a number.", self.telnet(self.ysmay, "goal add title=Rest points=many")
         )
         self.assertIn("content is required.", self.telnet(self.ysmay, "goal log title=Only"))
         self.assertIn(
-            "Usage: goal set domain=<id>:points=<n>[,domain=<id>:points=<n>...]",
+            "Usage: goal set <goal> [title=<text>] [points=<n>] [description=<text>]",
             self.telnet(self.ysmay, "goal set"),
         )
         self.assertIn(
-            "points must be a number.",
-            self.telnet(self.ysmay, f"goal set domain={self.standing.pk}:points=many"),
+            "Name a goal by its number, as the list shows it.",
+            self.telnet(self.ysmay, "goal set tourney points=5"),
         )
-        self.assertIn("Usage: goal [list|add", self.telnet(self.ysmay, "goal frobnicate"))
+        self.assertIn("No goal '9' found.", self.telnet(self.ysmay, "goal complete 9"))
+        self.assertIn("Usage: goal [list | add", self.telnet(self.ysmay, "goal frobnicate"))
 
-    def test_the_point_cap_holds(self) -> None:
+    def test_the_total_and_the_limit_for_one_goal_hold(self) -> None:
         self.assertIn(
-            "Total goal points exceed the maximum of 30.",
-            self.telnet(
-                self.ysmay,
-                f"goal set domain={self.standing.pk}:points=20,domain={self.wealth.pk}:points=20",
-            ),
+            "Points on one goal exceed the maximum of 30.",
+            self.telnet(self.ysmay, "goal add title=Everything points=31"),
+        )
+        self.assertIn(
+            "Points on an active goal must be at least 1.",
+            self.telnet(self.ysmay, "goal add title=Idle points=0"),
         )
         self.assertFalse(CharacterGoal.objects.filter(character=self.ysmay.sheet_data).exists())
+
         self.assertIn(
-            "25 points allocated across 2 domains.",
-            self.telnet(
-                self.ysmay,
-                f"goal set domain={self.standing.pk}:points=20,domain={self.wealth.pk}:points=5",
-            ),
+            "20 points across 1 goals.",
+            self.telnet(self.ysmay, "goal add title=Win the summer tourney points=20"),
         )
+        self.assertIn(
+            "Total goal points exceed the maximum of 30.",
+            self.telnet(self.ysmay, "goal add title=Found a house points=11"),
+        )
+        self.assertEqual(CharacterGoal.objects.filter(character=self.ysmay.sheet_data).count(), 1)
+
+        # A card that gives 30 more goal points moves the total, and the list says so.
+        grant_lever(
+            self.ysmay.sheet_data, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30
+        )
+        self.assertIn(
+            "50 points across 2 goals.",
+            self.telnet(self.ysmay, "goal add title=Found a house points=30"),
+        )
+        self.assertIn("Goals: 50/60 points allocated", strip_ansi(self.telnet(self.ysmay, "goal")))
+
+
+class CompletingAGoal(JourneyCase):
+    """Ysmay completes goals: the month's first pays 10 XP, and no GM signs off (#5381)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        self.telnet(self.ysmay, "goal add title=Win the summer tourney points=10")
+        self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
+        self.telnet(self.ysmay, "goal add title=Found a house points=5")
+
+    def _goal(self, title: str) -> CharacterGoal:
+        return CharacterGoal.objects.get(character=self.ysmay.sheet_data, title=title)
+
+    def test_the_months_first_completion_pays_and_later_ones_do_not(self) -> None:
+        self.assertEqual(xp_of(self, self.ysmay), 0)
+
+        told = self.telnet(self.ysmay, "goal complete 1")
+        self.assertIn("You completed a goal for the month. Hurray! 10 xp awarded.", told)
+        tourney = self._goal("Win the summer tourney")
+        self.assertEqual(tourney.status, GoalStatus.COMPLETED)
+        self.assertIsNotNone(tourney.completed_at)
+        self.assertEqual(xp_of(self, self.ysmay), 10)
+
+        # The completed goal is kept as the record and its points stop counting.
+        told = strip_ansi(self.telnet(self.ysmay, "goal"))
+        self.assertIn("Goals: 10/30 points allocated", told)
+        self.assertIn("[1] Win the summer tourney - 10 pts (Completed)", told)
+        self.assertIn("No goal '1' found.", self.telnet(self.ysmay, "goal complete 1"))
+
+        # The second completion of the month, from the web: completed, and it pays nothing.
+        debt = self._goal("Pay the debt")
+        response = self.api(self.account_of(self.ysmay)).post(
+            f"/api/goals/my-goals/{debt.pk}/complete/",
+            headers={"X-Character-ID": str(self.ysmay.pk)},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["xp_awarded"], 0)
+        self.assertEqual(response.data["detail"], "You complete a goal: Pay the debt.")
+        self.assertEqual(response.data["points_used"], 5)
+        self.assertEqual(self._goal("Pay the debt").status, GoalStatus.COMPLETED)
+        self.assertEqual(xp_of(self, self.ysmay), 10)
+
+        # Editing her goals afterwards cannot remove the record of either completion.
+        self.telnet(self.ysmay, "goal drop 3")
         self.assertEqual(
-            sorted(
-                CharacterGoal.objects.filter(character=self.ysmay.sheet_data).values_list(
-                    "domain__name", "points"
-                )
-            ),
-            [("Standing", 20), ("Wealth", 5)],
+            CharacterGoal.objects.filter(
+                character=self.ysmay.sheet_data, status=GoalStatus.COMPLETED
+            ).count(),
+            2,
         )
+
+    def test_a_new_month_pays_again(self) -> None:
+        self.telnet(self.ysmay, "goal complete 1")
+        self.assertEqual(xp_of(self, self.ysmay), 10)
+
+        # The month turns: this month's completion now lies in the month before.
+        last_month = timezone.localtime().replace(day=1) - timedelta(days=1)
+        tourney = self._goal("Win the summer tourney")
+        tourney.completed_at = last_month
+        tourney.save(update_fields=["completed_at"])
+
+        told = self.telnet(self.ysmay, "goal complete 3")
+        self.assertIn("You completed a goal for the month. Hurray! 10 xp awarded.", told)
+        self.assertEqual(xp_of(self, self.ysmay), 20)
 
 
 class ClaimingRewards(JourneyCase):
@@ -542,18 +652,22 @@ class ClaimingRewards(JourneyCase):
         pool.current = 5
         pool.save()
         self.assertIn(
-            "Not enough action points. Resting costs 10 AP.", self.telnet(self.ysmay, "rest")
+            "Not enough action points. Resting costs 25 AP.", self.telnet(self.ysmay, "rest")
         )
-        pool.current = 50
+        pool.current = 60
         pool.save()
-        self.assertIn(
-            "You rest and feel refreshed. You will have increased stamina tomorrow.",
-            self.telnet(self.ysmay, "rest"),
-        )
+        fatigue = get_or_create_fatigue_pool(self.ysmay.sheet_data)
+        fatigue.physical_current = 7
+        fatigue.save()
+        self.assertIn("You rest and feel refreshed.", self.telnet(self.ysmay, "rest"))
         pool.refresh_from_db()
-        self.assertEqual(pool.current, 40)
-        self.assertTrue(get_or_create_fatigue_pool(self.ysmay.sheet_data).well_rested)
-        self.assertIn("You have already rested today.", self.telnet(self.ysmay, "rest"))
+        self.assertEqual(pool.current, 35)
+        fatigue.refresh_from_db()
+        self.assertEqual(fatigue.physical_current, 0)
+        # Rest has no daily limit (#5381 ruling 60): a second Rest costs again.
+        self.assertIn("You rest and feel refreshed.", self.telnet(self.ysmay, "rest"))
+        pool.refresh_from_db()
+        self.assertEqual(pool.current, 10)
 
 
 class TrainingAndUnlocking(JourneyCase):

@@ -274,7 +274,7 @@ class WardConsentStampTests(TestCase):
         results = apply_technique_conditions(
             technique=technique,
             success_level=2,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={row.target_kind: [ally]},
             source_character=caster,
             soulfray_consented=True,

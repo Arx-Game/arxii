@@ -120,11 +120,12 @@ def charge_gain_fatigue(  # noqa: PLR0913 - one gain's payer, pool, size and who
     ``payer`` is who ``gain_fatigue_payer`` named (or whoever a caller with no act chose);
     None charges nobody and leaves ``amount`` as it is, as does an affinity whose
     ``gain_fatigue`` is 0 and a payer whose capacity is not set up. Otherwise the cost is
-    ``Affinity.gain_fatigue`` through ``fatigue_cost_for`` at medium effort, so any fatigue
-    reduction the payer has applies once. When the payer's room (``fatigue_room``) is below
-    that cost, the amount becomes ``amount * room // cost`` and the payer is charged the room;
-    at no room, or when the shrunk amount is 0, nothing is charged and the returned amount is
-    0, so the caller refuses the gain and consumes nothing.
+    ``Affinity.gain_fatigue`` through ``fatigue_cost_for`` for that pool at medium effort,
+    so any fatigue reduction the payer has applies once. When the payer's room
+    (``fatigue_room``) is below that cost, the amount becomes ``amount * room // cost``
+    and the payer is charged the room; at no room, or when the shrunk amount is 0, nothing
+    is charged and the returned amount is 0, so the caller refuses the gain and consumes
+    nothing.
 
     When someone other than ``gainer`` is charged, they are told in one private line once the
     surrounding transaction commits. ``from_mark`` is true for a mark (the line says it was
@@ -138,7 +139,7 @@ def charge_gain_fatigue(  # noqa: PLR0913 - one gain's payer, pool, size and who
     room = fatigue_room(payer, category)
     if room is None:
         return unchanged
-    cost = fatigue_cost_for(payer, base_cost, EffortLevel.MEDIUM)
+    cost = fatigue_cost_for(payer, category, base_cost, EffortLevel.MEDIUM)
     if room >= cost:
         charged, paid, shrunk = cost, amount, False
     else:

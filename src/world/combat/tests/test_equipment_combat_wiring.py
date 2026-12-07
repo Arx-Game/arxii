@@ -171,7 +171,7 @@ class WeaponDamageWiringTests(TestCase):
         weapon = self._equip_weapon(attacker, damage=6, damage_type=weapon_dt, durability=10)
 
         check = MagicMock(success_level=2)
-        results = resolver._apply_damage(check, eff_intensity=0)
+        results = resolver._apply_damage(check, effective_power=0)
 
         # Profile contributes 0; weapon adds +6; SL=2 → multiplier 1.0; soak 0 →
         # 6 damage dealt.
@@ -205,7 +205,7 @@ class WeaponDamageWiringTests(TestCase):
 
         check = MagicMock(success_level=2)
         with patch("world.combat.services.apply_damage_to_opponent", side_effect=_spy):
-            resolver._apply_damage(check, eff_intensity=0)
+            resolver._apply_damage(check, effective_power=0)
 
         # The weapon's damage_type flowed through (profile's own type is None),
         # and the raw damage budget included the weapon's +6.
@@ -219,7 +219,7 @@ class WeaponDamageWiringTests(TestCase):
         weapon = self._equip_weapon(attacker, damage=6, damage_type=weapon_dt, durability=10)
 
         check = MagicMock(success_level=2)
-        results = resolver._apply_damage(check, eff_intensity=0)
+        results = resolver._apply_damage(check, effective_power=0)
 
         # base 0 budget + no weapon augmentation → scaled 0 → no result appended.
         self.assertEqual(results, [])

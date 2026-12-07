@@ -177,11 +177,12 @@ class SocialConsentCategory(NaturalKeyMixin, SharedMemoryModel):
         blank=True,
         related_name="children",
         help_text=(
-            "Parent category in the consent tree (#2170); None = a root group. A category "
-            "with no player rule of its own inherits its parent's effective mode, walking up "
-            "to the root's default_mode. Lets a player set one node (e.g. 'All Antagonism') "
-            "and have every category beneath it follow, overriding only where they want an "
-            "exception."
+            "Parent category in the consent tree (#2170); None = a root group. A player rule "
+            "on a group, or on any group above it, applies to it: the nearest rule wins. "
+            "Lets a player set one node (e.g. 'All Antagonism') and have every category "
+            "beneath it follow, overriding only where they want an exception. When the "
+            "player has set no rule anywhere up the chain, the group's own default mode "
+            "applies."
         ),
     )
     default_mode = models.CharField(
@@ -189,10 +190,12 @@ class SocialConsentCategory(NaturalKeyMixin, SharedMemoryModel):
         choices=ConsentMode.choices,
         default=ConsentMode.EVERYONE,
         help_text=(
-            "Targeting mode when NOTHING is set anywhere up this category's parent chain. "
-            "Only consulted on the ROOT of a tree (a category with no parent) — a non-root "
-            "category inherits its parent instead of consulting its own default_mode. "
-            "EVERYONE is default-allow; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in."
+            "Targeting mode for a player who has set no rule on this group or on any group "
+            "above it. A group under a parent uses its own default here, not its parent's: "
+            "set it to open one group beneath a closed parent, or to close one beneath an "
+            "open parent. EVERYONE is default-allow, and ALL_BUT_BLACKLIST reads the same because "
+            "a blacklist row refuses in every mode; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make "
+            "it opt-in."
         ),
     )
     asks_before_acting = models.BooleanField(
@@ -223,8 +226,9 @@ class SocialConsentCategory(NaturalKeyMixin, SharedMemoryModel):
         """This category then each parent up to the root — ``[leaf, …, root]`` (#2170).
 
         The order consulted by the consent walk-up: the first node (starting at this
-        category) that has a player rule wins; if none do, the root's ``default_mode``
-        governs. Cycle-guarded so a mis-seeded loop can't hang the resolver.
+        category) that has a player rule wins; if none do, the category's own
+        ``default_mode`` governs, which is the first node of the chain (#5412). Cycle-guarded
+        so a mis-seeded loop can't hang the resolver.
         """
         chain: list[SocialConsentCategory] = []
         seen: set[int] = set()
@@ -273,7 +277,8 @@ class SocialConsentPreference(SharedMemoryModel):
 class SocialConsentCategoryRule(SharedMemoryModel):
     """Per-category targeting mode for a tenure's consent preference (#1141).
 
-    Absent row for a category == EVERYONE (default-allow).
+    An absent row means the nearest rule up the category's parent chain applies, and with
+    none anywhere up the chain, the category's own ``default_mode`` (#5412).
     """
 
     preference = models.ForeignKey(
@@ -292,8 +297,8 @@ class SocialConsentCategoryRule(SharedMemoryModel):
         default=ConsentMode.EVERYONE,
         help_text=(
             "EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's "
-            "blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or "
-            "ALLOWLIST (only whitelisted actors)."
+            "blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC "
+            "friends + whitelist), or ALLOWLIST (only whitelisted actors)."
         ),
     )
 
@@ -309,8 +314,8 @@ class SocialConsentCategoryRule(SharedMemoryModel):
 class SocialConsentWhitelist(SharedMemoryModel):
     """Explicit whitelist entry: allowed_tenure may target owner_tenure socially (#544, #1141).
 
-    Scoped per category; consulted when the owner's SocialConsentCategoryRule
-    for a category is ALLOWLIST.
+    Scoped per category; admits the actor under ALLOWLIST and under the friends modes, and a
+    blacklist row on the same group still refuses them (#5412).
     """
 
     owner_tenure = models.ForeignKey(
@@ -348,11 +353,11 @@ class SocialConsentWhitelist(SharedMemoryModel):
 class SocialConsentBlacklist(SharedMemoryModel):
     """Explicit antagonism blacklist: blocked_tenure may NOT target owner_tenure (#1698).
 
-    Scoped per category; consulted when the owner's SocialConsentCategoryRule for a
-    category is ALL_BUT_BLACKLIST. This is the "I'd rather not be antagonized by this
-    specific person" surface — deliberately weaker than a scenes.Block (which severs all
-    interaction): a blacklist only excludes the person from *this category's* social
-    targeting, and the blocked party is never told.
+    Scoped per category (and the categories beneath it); a row refuses the person in every
+    mode, ahead of the whitelist and friendship (#5412). This is the "I'd rather not be
+    antagonized by this specific person" surface, deliberately weaker than a scenes.Block
+    (which severs all interaction): a blacklist only excludes the person from *this
+    category's* social targeting, and the blocked party is never told.
     """
 
     owner_tenure = models.ForeignKey(

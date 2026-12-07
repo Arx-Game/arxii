@@ -1,48 +1,47 @@
 """Models for the goals system.
 
-Characters distribute 30 points across goal domains, gaining bonuses
-when pursuing those goals. Goal weights add as situational modifiers
-when making checks that align with the goal.
+A character holds goals, each with a title, a description and points placed on
+it. A goal's points add as a bonus when its owner says a check is about that
+goal. Only active goals count toward the character's total of goal points; a
+completed or retired goal is kept as the record.
 
-Goal domains are stored as ModifierTarget entries with category='goal'.
-Journals track progress and award XP.
+Journals track progress against one goal and award XP.
+
+``GoalBonusUsage`` counts the goal bonuses a character has used on a day, which is what
+the day's budget is read from.
 """
 
-from datetime import timedelta
 from typing import ClassVar
 
 from django.db import models
-from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.goals.constants import GoalHorizon, GoalStatus
-
-# Goal domain names for reference (stored as ModifierTarget with category='goal'):
-# - Standing: Social status, reputation, political power
-# - Wealth: Material resources, financial security
-# - Knowledge: Learning, secrets, understanding
-# - Mastery: Personal skill, excellence, achievement
-# - Bonds: Relationships, loyalty, connections
-# - Drives: (Optional) Survival, basic necessities
-
-# Optional domains don't require point allocation
-OPTIONAL_GOAL_DOMAINS = {"Drives"}
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS, GoalStatus
+from world.secrets.entry_visibility import VisibleEntry
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 
 
-class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
+class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
     """
-    One goal a character holds, in a domain, with the points placed on it (#3621).
+    One goal a character holds, with the points placed on it (#3621, #5381).
 
-    Characters have 30 points total to distribute across their goals; any number
-    of goals may sit in any domain, numbered within short term and long term.
-    Points in a domain add as a situational bonus when making checks that align
-    with the goal, summed across the goals sharing that domain.
+    Who can see a goal is the four columns of ``VisibleEntry``, shared with a like and a
+    struggle (``world.quirks.models.Quirk``) and written only by
+    ``world.secrets.entry_visibility.set_entry_visibility``. This replaces the ruling
+    that goals never show publicly (#4106): a goal is private until its player says
+    otherwise.
 
-    Domain is a ModifierTarget with category='goal'.
+    A character has a total of goal points (30 before any card changes it) to place
+    on active goals, and one goal may hold at most the limit for one goal
+    (``world.goals.services.validate_goal_points`` checks both). A character's goals
+    are one list, numbered in the order they were added (the owner's ruling of
+    2026-12-06 removed short term and long term). The bonus on a check is the points
+    of the one goal the player names (``world.goals.services.get_goal_bonus``); goals
+    never add together. A goal that is not active holds its points as a record and
+    counts toward nothing.
     """
 
     #: Saving or deleting a goal clears the sheet's cached rows
@@ -56,29 +55,18 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="goals",
     )
-    domain = models.ForeignKey(
-        "arxii.ModifierTarget",
-        on_delete=models.PROTECT,
-        related_name="character_goals",
-        limit_choices_to={"category__name": "goal"},
-        help_text="Goal domain (ModifierTarget with category='goal')",
-    )
-    horizon = models.CharField(
-        max_length=10,
-        choices=GoalHorizon.choices,
-        default=GoalHorizon.SHORT_TERM,
-        help_text="Short term or long term (#3621).",
+    title = models.CharField(
+        max_length=GOAL_TITLE_MAX_LENGTH,
+        help_text="The goal's name, in the player's words.",
     )
     ordinal = models.PositiveSmallIntegerField(
         default=1,
-        help_text=(
-            "The goal's number within its horizon, so play can say 'my third short term goal'."
-        ),
+        help_text="The goal's number among the character's goals, so play can say 'goal 3'.",
     )
     points = models.PositiveIntegerField(default=0)
-    notes = models.TextField(
+    description = models.TextField(
         blank=True,
-        help_text="The goal itself, in the player's words.",
+        help_text="The goal at length, in the player's words.",
     )
     status = models.CharField(
         max_length=20,
@@ -93,20 +81,28 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
     )
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        ordering = ["character_id", "horizon", "ordinal"]
+    class Meta(VisibleEntry.Meta):
+        ordering = ["character_id", "ordinal"]
         constraints = [
+            *VisibleEntry.Meta.constraints,
             models.UniqueConstraint(
-                fields=["character", "horizon", "ordinal"],
-                name="goal_ordinal_unique_per_horizon",
+                fields=["character", "ordinal"],
+                name="goal_ordinal_unique_per_character",
+            ),
+            # An active goal holds points, so a bonus on a check is never 0 (the service
+            # and the serializer say the same; this is the table's own guard).
+            models.CheckConstraint(
+                condition=~models.Q(status=GoalStatus.ACTIVE)
+                | models.Q(points__gte=MIN_ACTIVE_GOAL_POINTS),
+                name="goal_active_holds_points",
             ),
         ]
 
     def __str__(self) -> str:
-        return (
-            f"{self.character} - {self.get_horizon_display()} {self.ordinal} "
-            f"({self.domain.name}): {self.points}"
-        )
+        return f"{self.character} - {self.ordinal} ({self.title}): {self.points}"
+
+    def rumor_words(self) -> tuple[str, str]:
+        return self.title, self.description
 
 
 class GoalJournal(SharedMemoryModel):
@@ -115,7 +111,11 @@ class GoalJournal(SharedMemoryModel):
 
     Writing journal entries awards XP and helps players reflect on
     their character's motivations. For roster characters, journals
-    provide continuity for new players.
+    provide continuity for new players. An entry records progress on one
+    goal (#5381); an entry that names none is a reflection on no goal, or an
+    entry about something another package links to it from its own side (an
+    entry about a like or a struggle carries such a link). An entry is about
+    at most one thing.
     """
 
     character = models.ForeignKey(
@@ -123,14 +123,16 @@ class GoalJournal(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="goal_journals",
     )
-    domain = models.ForeignKey(
-        "arxii.ModifierTarget",
-        on_delete=models.PROTECT,
-        related_name="goal_journals",
+    goal = models.ForeignKey(
+        CharacterGoal,
+        on_delete=models.RESTRICT,
+        related_name="journal_entries",
         null=True,
         blank=True,
-        limit_choices_to={"category__name": "goal"},
-        help_text="Optional: specific goal domain this entry relates to.",
+        help_text=(
+            "The one goal this entry records progress on, when it names one. A goal with "
+            "entries is never deleted."
+        ),
     )
     title = models.CharField(max_length=200)
     content = models.TextField()
@@ -156,91 +158,43 @@ class GoalJournal(SharedMemoryModel):
         return f"{self.character} - {self.title}"
 
 
-class GoalRevision(SharedMemoryModel):
-    """
-    Tracks when characters revise their goals.
+class GoalBonusUsage(SharedMemoryModel):
+    """How many goal bonuses one character has used on one server date (#5381).
 
-    Characters can revise goals once per week. This model tracks
-    the last revision to enforce that limit.
+    A character may roll with a goal's bonus a set number of times a day
+    (``world.goals.services.get_daily_application_budget``). This row is what that budget
+    is counted from: one row for each character sheet, sharing its key, holding the last
+    date a bonus was used and how many were used on it. A character who has never used
+    one has no row. A count for an earlier date reads as none used today, so nothing
+    resets it.
+
+    It is counted from use, not from a record of the roll (the owner's ruling of
+    2026-12-06): a roll in an ephemeral scene stores nothing and a roll outside any
+    interaction has nothing to hang a record on, and each still uses the day's bonus.
+    The row therefore holds no role-play: who, on which date, and how many. It names no
+    goal, no roll, no scene and no time of day.
+
+    ``world.goals.services`` is the only writer: ``use_goal_bonus`` counts one and
+    ``return_goal_bonus_use`` gives one back for a roll that then did not happen.
     """
 
     character = models.OneToOneField(
         CHARACTER_SHEET_MODEL,
         on_delete=models.CASCADE,
-        related_name="goal_revision",
+        primary_key=True,
+        related_name="goal_bonus_usage",
     )
-    last_revised_at = models.DateTimeField(default=timezone.now)
-
-    def can_revise(self) -> bool:
-        """Check if a week has passed since last revision."""
-        return timezone.now() >= self.last_revised_at + timedelta(weeks=1)
-
-    def mark_revised(self) -> None:
-        """Mark goals as revised now."""
-        self.last_revised_at = timezone.now()
-        self.save(update_fields=["last_revised_at"])
-
-    def __str__(self) -> str:
-        return f"{self.character} - Last revised: {self.last_revised_at}"
-
-
-class GoalInstance(SharedMemoryModel):
-    """
-    Tracks each time a goal was applied to a roll.
-
-    Used for Legend claims when goal is completed. The check FK
-    is nullable until the Check model is implemented.
-    """
-
-    goal = models.ForeignKey(
-        CharacterGoal,
-        on_delete=models.CASCADE,
-        related_name="instances",
+    day = models.DateField(
+        help_text="The server date the count is for.",
     )
-    # TODO: Add check FK when Check model exists
-    # check = models.ForeignKey(
-    #     "arxii.Check",
-    #     on_delete=models.SET_NULL,
-    #     null=True,
-    #     blank=True,
-    #     related_name="goal_instances",
-    # )
-    roll_story = models.TextField(
-        help_text="Player's narrative of how this goal applied to the roll",
+    used = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Goal bonuses the character has used on that date.",
     )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self) -> str:
-        return f"{self.goal} instance at {self.created_at}"
-
-
-class GoalApplication(SharedMemoryModel):
-    """One owner-claimed use of a goal on a check (#940).
-
-    Per Apostate's ruling: the goal OWNER decides whether their goal
-    applies — the limiter is frequency, not alignment policing. Scarcity
-    (one application per cron day by default, more via distinctions) makes
-    the claimed context flavor. This row is the budget ledger.
-    """
-
-    goal = models.ForeignKey(
-        CharacterGoal,
-        on_delete=models.CASCADE,
-        related_name="applications",
-    )
-    bonus_granted = models.PositiveIntegerField(
-        help_text="The goal bonus that was fed into the check's extra_modifiers."
-    )
-    context = models.CharField(
-        max_length=200,
-        blank=True,
-        default="",
-        help_text="The owner's claimed framing (flavor by design).",
-    )
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
-        ordering = ["-created_at"]
+        verbose_name = "Goal bonus usage"
+        verbose_name_plural = "Goal bonus usage"
 
     def __str__(self) -> str:
-        return f"GoalApplication({self.goal_id}: +{self.bonus_granted})"
+        return f"Goal bonuses: {self.character} ({self.used} on {self.day})"

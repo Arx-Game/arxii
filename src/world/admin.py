@@ -83,6 +83,7 @@ import world.player_submissions.admin
 import world.predators.admin
 import world.progression.admin
 import world.projects.admin
+import world.quirks.admin
 import world.realms.admin
 import world.registration.admin
 import world.relationships.admin

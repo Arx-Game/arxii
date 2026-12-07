@@ -8,6 +8,7 @@ defining characteristics (merits/flaws equivalent):
 - Distinction: Individual advantages/disadvantages
 - DistinctionEffect: Mechanical effects of distinctions
 - DistinctionEffectRankSize: The size a sized effect has from one rank up (#4660)
+- DistinctionCrashoutCondition: A condition a card builds on its holder on a crashout (#5381)
 - Distinction.mutually_exclusive_with: symmetrical self-referential M2M for mutually
   exclusive distinction pairs (not a separate model)
 - CharacterDistinction: A character's taken distinctions
@@ -18,6 +19,7 @@ defining characteristics (merits/flaws equivalent):
 from typing import ClassVar
 
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.functional import cached_property
 
@@ -261,6 +263,22 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     asks_figure_name = models.BooleanField(
         default=False,
         help_text="The card is a person: the player names them when picking it.",
+    )
+    # A condition the card gives (#5381, Somehow Always Spotless: "comes out of character
+    # creation with the Spotless condition ... It never fades and nothing removes it").
+    # Applied once when the character gains the card, at creation's finalize and by
+    # ``grant_distinction`` (``world.distinctions.services.apply_granted_condition``). How
+    # long it lasts is the condition's own setting. Losing the card leaves the condition.
+    granted_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="granting_distinctions",
+        help_text=(
+            "A condition the character has from the moment they gain this card. Author it "
+            "as permanent for one that never fades. Removing the card leaves it."
+        ),
     )
 
     objects = DistinctionManager()
@@ -631,6 +649,147 @@ class DistinctionEffectRankSize(NaturalKeyMixin, RelatedCacheClearingMixin, Shar
                 errors["rank"] = f"This distinction's maximum rank is {max_rank}."
         if errors:
             raise ValidationError(errors)
+
+
+class DistinctionCrashoutCondition(SharedMemoryModel):
+    """A condition a card builds on its holder when a crashout happens (#5381).
+
+    A crashout is what a failed roll about a goal, a like or a struggle costs
+    (``world.quirks.check_context.run_crashout``, which reads these rows for every card
+    the character holds). One row is one condition and its amount: Anger Issues builds
+    anger on any crashout, Vainglorious builds Embarrassed, and Hubris builds 10 more
+    Dismay only when the failed roll was about a goal (``needs_goal_tag``).
+
+    ``amount`` is severity before the holder's build rate for that condition: it goes in
+    through the conditions services, so a card that doubles the condition doubles it and
+    one that takes the rate to nothing means nothing lands. Rank does not multiply it.
+
+    It lives here and points at the condition (ADR-0010: the card names the general
+    condition, the condition knows nothing of cards). A ``DistinctionEffect`` cannot hold
+    it: an effect is a number on a modifier target that every source adds to, and this is
+    an act done to the holder at one moment, with a yes or no beside it.
+    """
+
+    distinction = models.ForeignKey(
+        Distinction,
+        on_delete=models.CASCADE,
+        related_name="crashout_conditions",
+        help_text="The card whose holders take this condition on a crashout.",
+    )
+    condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.PROTECT,
+        related_name="distinction_crashout_rows",
+        help_text="The condition a crashout builds on the card's holder.",
+    )
+    amount = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "Severity added on each crashout, before the holder's build rate for the "
+            "condition. For a condition counted in points, this many points."
+        ),
+    )
+    needs_goal_tag = models.BooleanField(
+        default=False,
+        help_text=(
+            "Tick to apply this only when the failed roll was about a goal. Unticked, it "
+            "applies on any crashout."
+        ),
+    )
+
+    class Meta:
+        ordering = ["distinction_id", "condition_id", "needs_goal_tag"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["distinction", "condition", "needs_goal_tag"],
+                name="unique_distinction_crashout_condition",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=1),
+                name="distinction_crashout_condition_amount_at_least_1",
+            ),
+        ]
+        verbose_name = "Distinction Crashout Condition"
+        verbose_name_plural = "Distinction Crashout Conditions"
+
+    def __str__(self) -> str:
+        only = " (goal rolls only)" if self.needs_goal_tag else ""
+        return f"{self.distinction}: {self.amount} {self.condition} on a crashout{only}"
+
+
+class SocialFatiguePresenceRule(SharedMemoryModel):
+    """How much more or less social fatigue a card's holder pays, by who else is present (#5381).
+
+    One row for one card. Every number is a signed percent on the cost, the way a fatigue
+    cost lever is written: -10 pays 9 of 10. The percent for a moment is
+    ``percent_alone + percent_per_other * others``, held between ``least_percent`` and
+    ``most_percent`` (``percent_for``). Extrovert, "10% less for each other character
+    present, up to 90%", is 0 alone, -10 for each other, least -90, most 0. Introvert, "50%
+    less with nobody else or one other present, 40% less with two ... and nothing beyond",
+    is -60 alone, +10 for each other, least -50, most 0.
+
+    The others present are every other character in the holder's room that has a sheet and
+    is being played at that moment, an NPC a GM is playing included
+    (``world.roster.services.npc_lending.played_sheets_in_room``). The reader is
+    ``world.fatigue.services.fatigue_cost_for``, for the social pool only; it adds this
+    percent to the fatigue cost levers, so Shy's +50 and a 50% cut come out at nothing.
+    Rank does not multiply it.
+
+    A ``DistinctionEffect`` cannot hold it: an effect is one number for each rank on a
+    modifier target, and this number moves with a head count.
+    """
+
+    distinction = models.OneToOneField(
+        Distinction,
+        on_delete=models.CASCADE,
+        related_name="social_fatigue_presence_rule",
+        help_text="The card whose holders pay social fatigue by who else is present.",
+    )
+    percent_alone = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Percent change to social fatigue cost with nobody else present, before the "
+            "limits below. Negative costs less: -60 is 60% less."
+        ),
+    )
+    percent_per_other = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Percent added for each other played character in the room. -10 costs 10% "
+            "less for each; 10 gives back 10% for each."
+        ),
+    )
+    least_percent = models.SmallIntegerField(
+        default=0,
+        help_text="The lowest the percent goes, whatever the head count. -90 is at most 90% less.",
+    )
+    most_percent = models.SmallIntegerField(
+        default=0,
+        help_text="The highest the percent goes, whatever the head count. 0 never costs more.",
+    )
+
+    class Meta:
+        ordering = ["distinction_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(least_percent__lte=models.F("most_percent")),
+                name="social_fatigue_presence_rule_least_not_above_most",
+            ),
+        ]
+        verbose_name = "Social Fatigue Presence Rule"
+        verbose_name_plural = "Social Fatigue Presence Rules"
+
+    def __str__(self) -> str:
+        return (
+            f"{self.distinction}: {self.percent_alone}% alone, {self.percent_per_other}% "
+            f"for each other, from {self.least_percent}% to {self.most_percent}%"
+        )
+
+    def percent_for(self, others: int) -> int:
+        """The percent on social fatigue cost with ``others`` other characters present."""
+        raw = self.percent_alone + self.percent_per_other * max(0, others)
+        return max(self.least_percent, min(self.most_percent, raw))
 
 
 class CharacterDistinction(SharedMemoryModel):

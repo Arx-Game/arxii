@@ -50,14 +50,7 @@ function FatigueBar({ label, pool }: { label: string; pool: FatiguePoolStatus })
 export function FatigueBars({ status }: { status: FatigueStatus }) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium">Fatigue</span>
-        {status.well_rested && (
-          <Badge variant="secondary" className="border-blue-300 bg-blue-100 text-blue-800">
-            Well Rested
-          </Badge>
-        )}
-      </div>
+      <span className="text-sm font-medium">Fatigue</span>
       {(['physical', 'social', 'mental'] as const).map((pool) => (
         <FatigueBar key={pool} label={POOL_LABELS[pool]} pool={status[pool]} />
       ))}

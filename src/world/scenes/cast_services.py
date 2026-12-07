@@ -83,6 +83,7 @@ if TYPE_CHECKING:
     from world.magic.services.fury import FuryResolution
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
+    from world.quirks.types import CheckContext
     from world.scenes.models import Interaction, Persona, Scene
 
 
@@ -173,6 +174,8 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     apply_variant: bool = True,
     preferred_resonance: Resonance | None = None,
     after_roll: Callable[[PendingActionResolution, PowerLedger], None] | None = None,
+    context_modifiers: int = 0,
+    outcome_lift: int = 0,
 ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, FuryResolution | None]:
     """Resolve a standalone cast through use_technique + start_action_resolution.
 
@@ -192,6 +195,10 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         after_roll: Run with the resolved roll and the power ledger inside ``use_technique``'s
             resolution, so what it does is part of the one cast (#5363).
+        context_modifiers: Points the caster's check context adds to the roll (#5381): the
+            bonus of the goal she says the cast is about. 0 with no context.
+        outcome_lift: Tiers the roll's result is lifted (#5381): 1 when she spent a reverie
+            on this cast. Passed to ``start_action_resolution``.
 
     Returns the ``EnhancedSceneActionResult`` (``None`` when ``use_technique``
     returns ``confirmed=False`` — soulfray gate not confirmed), the cast-level
@@ -270,8 +277,9 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
             target_difficulty=difficulty,
             context=context,
             check_type=cast_check.check_type if cast_check is not None else None,
-            extra_modifiers=extra_modifiers + check_modifier_total,
+            extra_modifiers=extra_modifiers + check_modifier_total + context_modifiers,
             extra_traits=cast_check.extra_traits if cast_check is not None else (),
+            outcome_lift=outcome_lift,
         )
         # Settled here, not after use_technique: a gate (the Soulfray confirmation) can stop
         # the cast before this closure runs, and then nothing was rolled (#4584).
@@ -613,7 +621,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # Apply technique-authored conditions to resolved targets.
     main_result = resolution.main_result
     success_level = main_result.check_result.success_level if main_result is not None else 0
-    eff_intensity = ledger.total if ledger is not None else resolved_intensity
+    effective_power = ledger.total if ledger is not None else resolved_intensity
     targets_by_kind = _cast_targets_by_kind(
         technique=technique,
         caster_persona=caster_persona,
@@ -639,7 +647,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     applied += apply_technique_conditions(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         position_params=position_params,
@@ -654,7 +662,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         character=character,
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         soulfray_consented=soulfray_consented,
@@ -667,7 +675,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     apply_technique_treatments(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         scene=scene,
@@ -695,7 +703,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             ),
             technique=technique,
             success_level=success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=character,
             scene=scene,
@@ -710,7 +718,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     remove_technique_conditions(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
     )
@@ -761,11 +769,29 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     difficulty = derive_cast_difficulty(technique)
 
     applied: list[AppliedConditionResult] = []
+
+    # #5381: what the caster says this cast is about, opened as the roll happens. The
+    # request was made a moment ago in this transaction, so "stored" is only how the
+    # context travels; None for a cast that carries none.
+    from world.quirks.check_context import (  # noqa: PLC0415
+        open_stored_check_context,
+        release_check_context,
+        settle_check_context,
+    )
+
+    opened = open_stored_check_context(
+        caster_persona.character_sheet,
+        check_type=technique.action_template.check_type,
+        scene_action_request=request,
+    )
+
     result, power_ledger, fury_res = _resolve_cast(
         technique=technique,
         character=character,
         target=target,
-        difficulty=difficulty,
+        difficulty=difficulty + (opened.difficulty_shift if opened is not None else 0),
+        context_modifiers=opened.extra_modifiers if opened is not None else 0,
+        outcome_lift=opened.outcome_lift if opened is not None else 0,
         scene=scene,
         character_sheet=caster_persona.character_sheet,
         strain_commitment=strain_commitment,
@@ -793,6 +819,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
 
     # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
     if result is None:
+        if opened is not None:
+            release_check_context(opened, scene_action_request=request)
         return None, None, None
     # #5403: read off the apply's own results, so a window that waits on a sight is told
     # whether this cast put one up.
@@ -824,6 +852,14 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
+    if opened is not None:
+        main = result.action_resolution.main_result
+        if main is None:
+            release_check_context(opened, scene_action_request=request)
+        else:
+            # The record hangs on the cast's attributed pose. A cast stores no roll of
+            # its own, so the record keeps the result tier itself.
+            settle_check_context(opened, main.check_result, interaction=pose)
     # #5403: after the pose, so a sight holder reads the cast first.
     from world.magic.services.perk_casts import tell_perk_sights_of_cast  # noqa: PLC0415
 
@@ -977,6 +1013,7 @@ def _route_filtered_group_cast(  # noqa: PLR0913
     position_params: dict[str, int] | None = None,
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
+    check_context: CheckContext | None = None,
 ) -> CastResult:
     """Route a FILTERED_GROUP cast that has a player-supplied persona list.
 
@@ -1008,6 +1045,7 @@ def _route_filtered_group_cast(  # noqa: PLR0913
         position_params=position_params,
         preferred_resonance=preferred_resonance,
         cast_openly=cast_openly,
+        check_context=check_context,
     )
 
 
@@ -1028,6 +1066,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
     originated_as_entrance: bool = False,
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
+    check_context: CheckContext | None = None,
 ) -> CastResult:
     """Route a cast directed at another PC (not the caster's own sheet).
 
@@ -1056,6 +1095,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
             position_params=position_params,
             preferred_resonance=preferred_resonance,
             cast_openly=cast_openly,
+            check_context=check_context,
         )
     if is_technique_hostile(technique):
         if cast_pull is not None:
@@ -1085,6 +1125,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
         position_params=position_params,
         preferred_resonance=preferred_resonance,
         cast_openly=cast_openly,
+        check_context=check_context,
     )
 
 
@@ -1106,6 +1147,7 @@ def request_technique_cast(  # noqa: PLR0913
     originated_as_entrance: bool = False,
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
+    check_context: CheckContext | None = None,
 ) -> CastResult:
     """Route a standalone technique cast per the combat/immediate matrix.
 
@@ -1120,6 +1162,10 @@ def request_technique_cast(  # noqa: PLR0913
         cast_pull: Optional declared thread pull. Charged in-line on the
             immediate path; rejected on hostile casts (combat pulls go through
             ``CombatPull``).
+        check_context: Optional goal, like or struggle the caster says the cast is about,
+            and a reverie to spend on it (#5381). Opened as the cast rolls, on every
+            route that resolves in the scene. A hostile cast that seeds or feeds a fight
+            rolls nothing here, and its context is not carried into the fight.
         supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
             targets. When provided alongside a FILTERED_GROUP technique, they are
             forwarded to ``resolve_targets`` for intersection with the eligible set.
@@ -1228,6 +1274,7 @@ def request_technique_cast(  # noqa: PLR0913
             position_params=position_params,
             preferred_resonance=preferred_resonance,
             cast_openly=cast_openly,
+            check_context=check_context,
         )
 
     # Inline the other-PC check (rather than a bool var) so the type checker can
@@ -1252,6 +1299,7 @@ def request_technique_cast(  # noqa: PLR0913
             originated_as_entrance=originated_as_entrance,
             preferred_resonance=preferred_resonance,
             cast_openly=cast_openly,
+            check_context=check_context,
         )
 
     return _route_immediate_cast(
@@ -1269,6 +1317,7 @@ def request_technique_cast(  # noqa: PLR0913
         position_params=position_params,
         preferred_resonance=preferred_resonance,
         cast_openly=cast_openly,
+        check_context=check_context,
     )
 
 
@@ -1442,6 +1491,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
     position_params: dict[str, int] | None = None,
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
+    check_context: CheckContext | None = None,
 ) -> CastResult:
     """Self/room/no-target cast → resolve now, persist RESOLVED, author OUTCOME pose.
 
@@ -1485,6 +1535,10 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             fury_resonance=fury_resonance,
             cast_openly=cast_openly,
         )
+        if check_context is not None:
+            from world.quirks.check_context import store_check_context  # noqa: PLC0415
+
+            store_check_context(check_context, scene_action_request=request)
         result, power_ledger, pose = _resolve_and_pose_cast(
             request=request,
             scene=scene,

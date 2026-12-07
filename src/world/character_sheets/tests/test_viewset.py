@@ -66,7 +66,8 @@ from world.forms.factories import (
     FormTraitOptionFactory,
 )
 from world.forms.models import FormType
-from world.goals.factories import CharacterGoalFactory, GoalDomainFactory
+from world.goals.constants import GoalStatus
+from world.goals.factories import CharacterGoalFactory
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory
 from world.locations.constants import HolderType, LocationParentType, LocationRole
@@ -1753,9 +1754,6 @@ class TestStorySection(TestCase):
         cls.sheet = CharacterSheetFactory(
             character=cls.character,
             background="Born under a blood moon.",
-            never_do="Speak first.",
-            protect="The archive.",
-            fear="Open water.",
         )
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         RosterTenureFactory(
@@ -1788,15 +1786,15 @@ class TestStorySection(TestCase):
         story = self._get_story()
         assert story["background"] == "Born under a blood moon."
 
-    def test_actor_sheet_answers(self) -> None:
-        """The three answers come from the presented profile (#3621)."""
+    def test_actor_sheet_block(self) -> None:
+        """The block carries the enemy and the Introductions, and no longer the three
+        answers (#3621, #5381)."""
         url = f"/api/character-sheets/{self.character.pk}/"
         response = self.client.get(url)
         assert response.status_code == 200
         block = response.data["actor_sheet"]
-        assert block["never_do"] == "Speak first."
-        assert block["protect"] == "The archive."
-        assert block["fear"] == "Open water."
+        assert set(block) == {"enemy_public_line", "enemy", "introductions"}
+        assert block["enemy_public_line"] == ""
         assert block["enemy"] is None
         assert block["introductions"] == []
 
@@ -1811,7 +1809,6 @@ class TestStoryEmpty(TestCase):
         CharacterSheetFactory(
             character=cls.character,
             background="",
-            never_do="",
         )
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         RosterTenureFactory(
@@ -1831,7 +1828,6 @@ class TestStoryEmpty(TestCase):
         assert response.status_code == 200
         story = response.data["story"]
         assert story["background"] == ""
-        assert response.data["actor_sheet"]["never_do"] == ""
 
 
 class TestGoalsSection(TestCase):
@@ -1851,15 +1847,16 @@ class TestGoalsSection(TestCase):
 
         cls.goal_mastery = CharacterGoalFactory(
             character=cls.character.sheet_data,
-            domain=GoalDomainFactory(name="Mastery"),
+            title="Mastery",
             points=10,
-            notes="Become the best swordsman.",
+            description="Become the best swordsman.",
         )
         cls.goal_standing = CharacterGoalFactory(
             character=cls.character.sheet_data,
-            domain=GoalDomainFactory(name="Standing"),
+            title="Standing",
             points=20,
-            notes="",
+            description="",
+            status=GoalStatus.COMPLETED,
         )
 
     def setUp(self) -> None:
@@ -1878,29 +1875,39 @@ class TestGoalsSection(TestCase):
         assert len(goals) == 2
 
     def test_goal_entry_keys(self) -> None:
-        """Each goal entry has domain, horizon, ordinal, points, notes (#3621)."""
+        """Each goal entry has id, title, description, ordinal, points, status, and who
+        can see it (#5381)."""
         goals = self._get_goals()
         for entry in goals:
             assert set(entry.keys()) == {
-                "domain",
-                "horizon",
+                "id",
+                "title",
+                "description",
                 "ordinal",
                 "points",
-                "notes",
+                "status",
+                "visibility",
+                "is_shareable",
+                "public_reach",
+                "secret_level",
             }
 
     def test_goal_entry_values(self) -> None:
         """Goal entries contain correct values."""
         goals = self._get_goals()
-        by_domain = {g["domain"]: g for g in goals}
+        by_title = {g["title"]: g for g in goals}
 
-        mastery = by_domain["Mastery"]
+        mastery = by_title["Mastery"]
+        assert mastery["id"] == self.goal_mastery.pk
         assert mastery["points"] == 10
-        assert mastery["notes"] == "Become the best swordsman."
+        assert mastery["description"] == "Become the best swordsman."
+        assert mastery["status"] == GoalStatus.ACTIVE
 
-        standing = by_domain["Standing"]
+        # A completed goal is listed as the record it is, with its status.
+        standing = by_title["Standing"]
         assert standing["points"] == 20
-        assert standing["notes"] == ""
+        assert standing["description"] == ""
+        assert standing["status"] == GoalStatus.COMPLETED
 
 
 class TestGoalsEmpty(TestCase):
@@ -2595,19 +2602,14 @@ class TestStandingAndCovenantSections(TestCase):
     def test_goals_are_the_owners_and_staffs_whoever_else_is_allowed(self) -> None:
         """#4106: goals carry no tier. The owner and staff read them; a friend on the
         allow list, who meets every FRIENDS tier the sheet has, gets none."""
-        from world.goals.factories import CharacterGoalFactory, GoalDomainFactory
+        from world.goals.factories import CharacterGoalFactory
 
-        domain = GoalDomainFactory(name="Mastery")
-        CharacterGoalFactory(
-            character=self.sheet, domain=domain, notes="Prove worthy", points=5, ordinal=1
-        )
-        CharacterGoalFactory(
-            character=self.sheet, domain=domain, notes="Find out who did it", points=5, ordinal=2
-        )
+        CharacterGoalFactory(character=self.sheet, title="Prove worthy", points=5, ordinal=1)
+        CharacterGoalFactory(character=self.sheet, title="Find out who did it", points=5, ordinal=2)
         PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
 
         owner_goals = self._payload(self.player)["goals"]
-        assert [g["notes"] for g in owner_goals] == ["Prove worthy", "Find out who did it"], (
+        assert [g["title"] for g in owner_goals] == ["Prove worthy", "Find out who did it"], (
             owner_goals
         )
         for other in (self.friend, self.stranger):
@@ -2821,7 +2823,6 @@ class TestCharacterSheetQueryCount(TestCase):
             true_height_inches=68,
             additional_desc="Fully described.",
             background="Full background.",
-            never_do="Full never.",
         )
 
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
@@ -2916,9 +2917,9 @@ class TestCharacterSheetQueryCount(TestCase):
         # --- Goals ---
         CharacterGoalFactory(
             character=cls.character.sheet_data,
-            domain=GoalDomainFactory(name="QCMastery"),
+            title="QCMastery",
             points=15,
-            notes="Be the best.",
+            description="Be the best.",
         )
 
         # --- Personas ---
@@ -3118,7 +3119,10 @@ class TestCharacterSheetQueryCount(TestCase):
         # time a process reads that Path and none after, until staff save the Path. The
         # style's skill rides the path history prefetch.
         # +1 (#5403): the Eyes, Hair and Skin traits behind the unknown appearance lines.
-        with self.assertNumQueries(66):
+        # +1 (#5381): the owner's likes and struggles, one read cached on the sheet
+        # (``CharacterSheet.quirk_rows``) as the goals are. Neither list asks for a
+        # rumor's level unless an entry is a rumor: one more query each when one is.
+        with self.assertNumQueries(67):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3175,7 +3179,6 @@ class TestPrefetchCompleteness(TestCase):
             true_height_inches=70,
             additional_desc="Described.",
             background="PF background.",
-            never_do="PF never.",
         )
 
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
@@ -3267,7 +3270,7 @@ class TestPrefetchCompleteness(TestCase):
         # Goals
         CharacterGoalFactory(
             character=cls.character.sheet_data,
-            domain=GoalDomainFactory(name="PFMastery"),
+            title="PFMastery",
             points=10,
         )
 
@@ -3402,7 +3405,7 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_goals(sheet)
         before = len(_build_goals(sheet))
-        CharacterGoalFactory(character=sheet, notes="A new aim", points=1)
+        CharacterGoalFactory(character=sheet, title="A new aim", points=1)
         self.assertEqual(len(_build_goals(sheet)), before + 1)
 
     def test_personas_zero_queries(self) -> None:

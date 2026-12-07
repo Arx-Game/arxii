@@ -841,18 +841,30 @@ class MissionJournalViewSet(viewsets.ViewSet):
             BeatActionError,
             resolve_beat_option,
         )
+        from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
+        from world.quirks.types import QuirkError  # noqa: PLC0415
 
         body = BeatResolveRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         instance, character = self._instance_for(request, pk)
         try:
+            # #5381: the goal, the like or struggle and the reverie the roll carries.
+            check_context = check_context_from_ids(
+                character.character_sheet,
+                goal_id=body.validated_data["tag_goal_id"],
+                quirk_id=body.validated_data["tag_quirk_id"],
+                spend_reverie=body.validated_data["spend_reverie"],
+            )
             result = resolve_beat_option(
                 instance,
                 character,
                 option_id=body.validated_data["option_id"],
                 approach_id=body.validated_data.get("approach_id"),
                 invoke=body.invoke_choice(),
+                check_context=check_context,
             )
+        except QuirkError as exc:
+            raise ValidationError(exc.user_message) from exc
         except BeatActionError as exc:
             # Typed exception with a user-safe message — never str() of
             # an internal error (CodeQL exception-exposure rule).

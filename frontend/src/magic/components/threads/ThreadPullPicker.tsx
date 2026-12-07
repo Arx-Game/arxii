@@ -65,6 +65,13 @@ export interface ThreadPullPickerProps {
   onPayerChange?: (threadId: number, resonanceId: number) => void;
   /** A thread's payer list reports the resonance the pull must name for it, or null. */
   onPayerResolve?: (threadId: number, resonanceId: number | null) => void;
+  /**
+   * Whether to print the line about changing the focused action. It is true of a set-up
+   * whose action can still be changed under the pulls (a combat declaration, a cast). A
+   * scene action on someone is fixed before its pull is picked, so its set-up passes false
+   * (#5381).
+   */
+  focusedActionNote?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -426,6 +433,7 @@ export function ThreadPullPicker({
   payers = {},
   onPayerChange,
   onPayerResolve,
+  focusedActionNote = true,
 }: ThreadPullPickerProps) {
   const [nameFilter, setNameFilter] = useState('');
   const [detailThread, setDetailThread] = useState<Thread | null>(null);
@@ -591,7 +599,9 @@ export function ThreadPullPicker({
           value={nameFilter}
           onChange={(e) => setNameFilter(e.target.value)}
           className={cn(
-            'flex-1 rounded border border-border bg-background px-2 py-1 text-xs text-foreground',
+            // min-w-0: an input will not shrink below its default width in a flex row, which
+            // pushed the toggle's label past the edge of a narrow card.
+            'min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs text-foreground',
             'placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring'
           )}
           data-testid="thread-name-filter"
@@ -630,9 +640,11 @@ export function ThreadPullPicker({
       )}
 
       {/* Footnote */}
-      <p className="text-[10px] text-muted-foreground/70">
-        Changing your focused action may revert paid pulls that no longer apply.
-      </p>
+      {focusedActionNote && (
+        <p className="text-[10px] text-muted-foreground/70">
+          Changing your focused action may revert paid pulls that no longer apply.
+        </p>
+      )}
 
       {/* Detail modal */}
       {detailThread !== null && (

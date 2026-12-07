@@ -52,12 +52,11 @@ Domain-local vocabulary. Cross-cutting terms live in the root
 
 ## The Actor's Sheet (#3621, ADR-0279)
 
-- **Actor's Sheet** — the out-of-character half of Chapter 10: three questions about what
-  the character does ("What would you never do?", "What would you protect at all costs?",
-  "What are you deathly afraid of?"), stored as `Profile.never_do` / `protect` / `fear`,
-  versioned prose like `background`, public on the sheet; plus the goals and the enemy.
-  Replaces the free-text personality field. _Avoid_: personality, traits, character sheet
-  (that is the whole `CharacterSheet`).
+- **Actor's Sheet** — the out-of-character half of Chapter 10: the personality cards in
+  one grid, the likes and struggles, the goals and the enemy. The three questions it once
+  asked ("What would you never do?", "What would you protect at all costs?", "What are
+  you deathly afraid of?", stored on `Profile`) were removed by #5381. _Avoid_:
+  personality, traits, character sheet (that is the whole `CharacterSheet`).
 - **Enemy** — `CharacterEnemy`: who wants the character to fail, a **person** rated by
   power (`EnemyPowerTier`, Quiescent below Prospect) or a **group** by reach
   (`societies.EnemyReach`, from its `OrganizationType`), at a **degree** (`EnemyDegree`:

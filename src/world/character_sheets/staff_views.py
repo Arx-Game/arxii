@@ -239,14 +239,14 @@ class StaffSheetRowsMixin:
     @extend_schema(request=StaffGoalsSerializer, responses={200: CharacterSheetSerializer})
     @action(detail=True, methods=[HTTPMethod.PUT], url_path="staff-goals")
     def staff_goals(self, request: Request, pk: int | None = None) -> Response:
-        """Replace the goals; the point cap holds, the weekly revision limit does not."""
+        """Set the active goals; the total and the limit for one goal hold for staff too."""
         from world.goals.services import set_character_goals  # noqa: PLC0415
         from world.goals.types import GoalError  # noqa: PLC0415
 
         sheet = self._staff_sheet(request)
         data = self._validated(StaffGoalsSerializer, request, sheet)
         try:
-            set_character_goals(character=sheet, goals=data["goals"], bypass_revision_gate=True)
+            set_character_goals(character=sheet, goals=data["goals"])
         except GoalError as exc:
             return _refused(SheetWriteError(exc.user_message))
         return self._answer(request, sheet)

@@ -877,21 +877,21 @@ class TestWillpowerStatTraitProbe(TestCase):
         self.assertTrue(result.present)
 
 
-class TestHostileSocialConsentCategoryProbe(TestCase):
-    """A row named 'Hostile' under the wrong key must report missing (key, not name)."""
+class TestAntagonismSocialConsentCategoryProbe(TestCase):
+    """A row named 'All Antagonism' under the wrong key must report missing (key, not name)."""
 
     def test_missing_when_the_key_is_wrong(self) -> None:
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="antagonism", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="hostile", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertFalse(result.present)
 
     def test_present_when_the_key_matches(self) -> None:
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="hostile", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="antagonism", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertTrue(result.present)
 
     def test_present_when_the_key_differs_only_by_case(self) -> None:
@@ -901,8 +901,8 @@ class TestHostileSocialConsentCategoryProbe(TestCase):
         review item 3)."""
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="Hostile", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="Antagonism", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertTrue(result.present)
 
 
@@ -2195,6 +2195,163 @@ class TestFuryTradeProbes(TestCase):
         for name in CANONICAL_OUTCOME_LEVELS:
             FuryDegreeShareFactory(outcome_tier=ensure_canonical_check_outcome(name))
         self.assertTrue(_probe_for("fury-degree-shares").resolve(None).present)
+
+    def test_a_tier_above_critical_success_needs_no_share(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        from world.magic.factories import FuryDegreeShareFactory
+        from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
+        from world.traits.services import ensure_canonical_check_outcome
+
+        for name in CANONICAL_OUTCOME_LEVELS:
+            FuryDegreeShareFactory(outcome_tier=ensure_canonical_check_outcome(name))
+        for name in LIFTED_OUTCOME_LEVELS:
+            ensure_canonical_check_outcome(name)
+        self.assertTrue(_probe_for("fury-degree-shares").resolve(None).present)
+
+
+class TestConditionPercentTargetsLinkedProbe(TestCase):
+    """A condition percent target with no condition is an authored row no rule reads (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_present_with_no_such_target(self) -> None:
+        self.assertTrue(_probe_for("condition-percent-targets-linked").resolve(None).present)
+
+    def test_reports_each_target_that_names_no_condition(self) -> None:
+        from world.conditions.factories import ConditionTemplateFactory
+        from world.mechanics.constants import (
+            CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+            CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+        )
+        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+
+        build = ModifierCategoryFactory(name=CONDITION_INTENSITY_PERCENT_CATEGORY_NAME)
+        penalty = ModifierCategoryFactory(name=CONDITION_PENALTY_PERCENT_CATEGORY_NAME)
+        ModifierTargetFactory(
+            category=build,
+            name="linked build rate",
+            target_condition=ConditionTemplateFactory(name="Probe Test Embarrassed"),
+        )
+        unlinked = ModifierTargetFactory(category=penalty, name="humiliated")
+        ModifierTargetFactory(category=ModifierCategoryFactory(name="stat"), name="humiliated")
+
+        result = _probe_for("condition-percent-targets-linked").resolve(None)
+
+        self.assertFalse(result.present)
+        self.assertEqual(result.missing, ("humiliated (condition_penalty_percent)",))
+        self.assertEqual(
+            [row.url for row in result.flagged],
+            [f"/admin/arxii/modifiertarget/{unlinked.pk}/change/"],
+        )
+
+
+class TestDismayConditionProbe(TestCase):
+    """The condition a crashout adds its Dismay to (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_staff_link_a_condition_on_the_quirk_configuration(self) -> None:
+        from world.conditions.factories import ConditionTemplateFactory
+        from world.quirks.models import SINGLETON_PK, QuirkConfig
+
+        probe = _probe_for("dismay-condition")
+        self.assertFalse(probe.resolve(None).present)
+
+        config = QuirkConfig.objects.create(pk=SINGLETON_PK)
+        self.assertFalse(probe.resolve(None).present)
+
+        config.dismay_condition = ConditionTemplateFactory(name="Dismay")
+        config.save()
+        self.assertTrue(probe.resolve(None).present)
+
+
+class TestDismaySlowsMentalRegainProbe(TestCase):
+    """Dismay's rows on the mental pool's regain target (#5381 ruling 66).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_dismay_or_a_level_of_it_has_a_row_on_the_target(self) -> None:
+        from world.conditions.factories import (
+            ConditionModifierEffectFactory,
+            ConditionStageFactory,
+            ConditionTemplateFactory,
+        )
+        from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME
+        from world.mechanics.test_helpers import lever_target
+        from world.quirks.models import SINGLETON_PK, QuirkConfig
+
+        probe = _probe_for("dismay-slows-mental-regain")
+        self.assertFalse(probe.resolve(None).present)
+
+        dismay = ConditionTemplateFactory(name="Dismay")
+        QuirkConfig.objects.create(pk=SINGLETON_PK, dismay_condition=dismay)
+        self.assertFalse(probe.resolve(None).present)
+
+        mental_regain = lever_target(FATIGUE_REGAIN_CATEGORY_NAME, "mental")
+        self.assertFalse(probe.resolve(None).present)
+
+        # A row on another condition, or on another pool's target, is not Dismay's.
+        ConditionModifierEffectFactory(modifier_target=mental_regain, value=-25)
+        ConditionModifierEffectFactory(
+            condition=dismay,
+            modifier_target=lever_target(FATIGUE_REGAIN_CATEGORY_NAME, "physical"),
+            value=-25,
+        )
+        self.assertFalse(probe.resolve(None).present)
+
+        alas = ConditionStageFactory(condition=dismay, stage_order=1, severity_threshold=10)
+        ConditionModifierEffectFactory(
+            condition=None, stage=alas, modifier_target=mental_regain, value=-25
+        )
+        self.assertTrue(probe.resolve(None).present)
+
+
+class TestOpensDreamsidePropertyProbe(TestCase):
+    """The property that marks a condition as opening the dream side (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_staff_author_the_name_the_code_reads(self) -> None:
+        from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME
+
+        probe = _probe_for("opens-dreamside-property")
+        self.assertEqual(probe.model_label(), "Property")
+        self.assertEqual(probe.resolve(frozenset()).missing, (OPENS_DREAMSIDE_PROPERTY_NAME,))
+        self.assertTrue(probe.resolve(frozenset({OPENS_DREAMSIDE_PROPERTY_NAME})).present)
+
+
+class TestLiftedOutcomeTiersProbe(TestCase):
+    """The two tiers a reverie lifts a Critical Success to (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reports_both_tiers_until_staff_add_them(self) -> None:
+        result = _probe_for("lifted-outcome-tiers").resolve(None)
+        self.assertFalse(result.present)
+        self.assertEqual(
+            result.missing,
+            ("Spectacular Success (success level 3)", "Inhumanly Successful (success level 4)"),
+        )
+
+    def test_a_row_at_the_wrong_level_is_reported(self) -> None:
+        from world.traits.factories import CheckOutcomeFactory
+
+        CheckOutcomeFactory(name="Spectacular Success", success_level=4)
+        CheckOutcomeFactory(name="Inhumanly Successful", success_level=4)
+        result = _probe_for("lifted-outcome-tiers").resolve(None)
+        self.assertEqual(result.missing, ("Spectacular Success (success level 3)",))
+
+    def test_present_when_both_are_at_their_levels_whatever_the_case(self) -> None:
+        from world.traits.factories import CheckOutcomeFactory
+
+        CheckOutcomeFactory(name="Spectacular success", success_level=3)
+        CheckOutcomeFactory(name="Inhumanly Successful", success_level=4)
+        self.assertTrue(_probe_for("lifted-outcome-tiers").resolve(None).present)
 
     def test_rate_reported_until_staff_set_it_above_zero(self) -> None:
         from decimal import Decimal

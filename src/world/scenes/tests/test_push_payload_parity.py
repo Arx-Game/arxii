@@ -24,6 +24,11 @@ REST_ONLY: dict[str, str] = {
     "entry_endorsed_by_me": _VIEWER,
     "is_muted": _VIEWER,
     "is_unread": _VIEWER,
+    "check_context": (
+        "the goal and the like or struggle are for their own player and staff, and a spent "
+        "reverie for the roller, the scene's GM and staff (#5381); the room's frame must "
+        "carry neither, so the field is never pushed"
+    ),
     "scene": "the push names it as scene_id",
     "place": "the push names it as place_id",
     "attributed_companion": "the push names it as attributed_companion_id and _name",

@@ -1178,7 +1178,7 @@ issues no `VowAddedEffect` query.
 
 The other seams in the module:
 
-- `apply_vow_effect_payloads(fired, *, technique, success_level, eff_intensity,
+- `apply_vow_effect_payloads(fired, *, technique, success_level, effective_power,
   targets_by_kind, source_character, scene, soulfray_consented=False)` hands each fired row's
   applied conditions, treatments and removed conditions to the technique payload seams in
   `world.magic.services.condition_application` (the row-override and bonus kwargs, see

@@ -7,6 +7,8 @@ field definitions for historical reasons.
 
 from django.db import models
 
+from world.consent.constants import ANTAGONISM_CATEGORY_KEY
+
 # Office slug for the parent-org oversight seat over covert children (#2820).
 # Mirrors DOMAIN_STEWARD_OFFICE (houses) / MAGISTRATE_OFFICE (justice): the
 # holder gets READ access to associated covert child orgs' boards; command
@@ -427,14 +429,14 @@ class StandingDirection(models.TextChoices):
 STANDING_DECLARATION_FAVOR_DELTA = 50
 STANDING_DECLARATION_DISFAVOR_DELTA = -50
 
-# Antagonism consent category key gating DISFAVOR declarations (#2170 seam).
-# Reuses the same "hostile" category the frame-job denounce/accusation gate
-# consults (world.secrets.services.accusation_permitted) rather than minting
-# a new category — a leader publicly marking a PC disfavored is the same
-# antagonism-consent question ("has this player opted into being targeted by
-# hostile play?"), not a distinct flavor of antagonism deserving its own
-# category and its own row in every player's consent settings.
-STANDING_DISFAVOR_CONSENT_CATEGORY_KEY = "hostile"
+# Antagonism consent category key gating DISFAVOR declarations (#2170 seam, #5412).
+# Declaring a player character disfavored is the same antagonism-consent question the
+# accusation and frame-job gate asks (world.secrets.services.accusation_permitted): has this
+# player opened themselves to being targeted by hostile play? Both gates read the All
+# Antagonism group itself, which defaults to friends and the player's whitelist. They no
+# longer read Hostile, because Hostile now carries its own open default for Intimidate, and
+# a player's Hostile setting would otherwise move framing and disfavor with it.
+STANDING_DISFAVOR_CONSENT_CATEGORY_KEY = ANTAGONISM_CATEGORY_KEY
 # OrgAppeal (#3293) — appeals to organizations
 # ---------------------------------------------------------------------------
 

@@ -162,6 +162,24 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('ThreadPullPicker — applicable list renders', () => {
+  it('prints the focused-action line unless its set-up has no action to change (#5381)', () => {
+    mockThreads([]);
+    mockApplicable([]);
+    const line = /Changing your focused action may revert paid pulls/;
+
+    const { unmount } = render(<ThreadPullPicker {...defaultProps()} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.getByText(line)).toBeInTheDocument();
+    unmount();
+
+    // A scene action on someone is fixed before its pull is picked.
+    render(<ThreadPullPicker {...defaultProps()} focusedActionNote={false} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
+  });
+
   it('renders thread names from the applicable list', async () => {
     const thread = makeThread({ id: 1, name: 'Tidal Anchor' });
     mockApplicable([makeApplicabilityRow(1, true)]);

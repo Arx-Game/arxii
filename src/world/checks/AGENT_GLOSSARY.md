@@ -34,6 +34,14 @@ _Avoid_: difficulty table, roll table, success table
 The named result of a check (Success, Catastrophic Failure) with a numeric `success_level` from -10 to +10. It is the resolved verdict a chart yields for a roll — consumers branch on success_level, not on raw roll numbers (which are never exposed).
 _Avoid_: result, degree of success, outcome tier
 
+**Lift** (#5381):
+Moving a roll's result up one or more tiers after it lands and after the outcome guarantees (`perform_check(outcome_lift=)`, `world.checks.outcome_tiers.lifted_outcome`). A reverie buys a lift of one. A lift climbs the whole `CheckOutcome` table by `success_level`, never the roll's chart, and stops at the top tier.
+_Avoid_: reroll, bump, upgrade, boost (a boost is a modifier before the roll)
+
+**Lifted tiers** (#5381):
+The two `CheckOutcome` tiers above Critical Success: Spectacular Success (3) and Inhumanly Successful (4), `LIFTED_OUTCOME_LEVELS`. No seeded chart rolls them. A table keyed on a tier needs no row for them: a tier above Critical Success with no row reads the nearest lower success tier that has one (`nearest_tier_row`).
+_Avoid_: super critical, epic success, canonical tiers (those are the five a chart rolls)
+
 **Aspect**:
 A broad character archetype (Warfare, Subterfuge, Diplomacy, Scholarship) that grants bonuses to matching checks. Players see aspect names as flavor; the weights linking a CheckType to an aspect are staff-only mechanical values, sized by the character's most recent path and a share of one level's width at her level.
 _Avoid_: archetype tag, talent, domain, house aspect (a house's authored choice is a *charter question* and its answer a *facet*, #4532; "aspect" is this check-side archetype only)

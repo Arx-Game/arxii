@@ -145,11 +145,13 @@ class DeclareStandingServiceTests(TestCase):
 
 
 class DeclareStandingConsentTests(TestCase):
-    """DISFAVOR routes through the #2170 antagonism-consent seam (the ``hostile`` category)."""
+    """DISFAVOR routes through the #2170 antagonism-consent seam (the All Antagonism group)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        cls.antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
 
     def setUp(self):
         self.org = OrganizationFactory()
@@ -165,8 +167,8 @@ class DeclareStandingConsentTests(TestCase):
         )
         OrganizationMembershipFactory(organization=self.org, persona=self.leader, rank=1)
 
-    def test_disfavor_open_hostile_category_permits(self):
-        # hostile defaults EVERYONE here -> a leader with no relationship may disfavor.
+    def test_disfavor_open_antagonism_group_permits(self):
+        # antagonism defaults EVERYONE here -> a leader with no relationship may disfavor.
         declaration = declare_standing(
             organization=self.org,
             target_persona=self.target,
@@ -179,7 +181,7 @@ class DeclareStandingConsentTests(TestCase):
     def test_disfavor_without_consent_is_refused(self):
         pref = SocialConsentPreferenceFactory(tenure=self.target_tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=self.hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=self.antagonism, mode=ConsentMode.ALLOWLIST
         )
         with pytest.raises(StandingConsentBlockedError):
             declare_standing(
@@ -198,7 +200,7 @@ class DeclareStandingConsentTests(TestCase):
         # disfavor never touches favor.
         pref = SocialConsentPreferenceFactory(tenure=self.target_tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=self.hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=self.antagonism, mode=ConsentMode.ALLOWLIST
         )
         declaration = declare_standing(
             organization=self.org,

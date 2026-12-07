@@ -10,9 +10,48 @@ STAT_CATEGORY_NAME = "stat"
 #: One target per ``Aspect`` row (#4827): a distinction's +N on an Aspect is a modifier on
 #: every check that weights it, scaled by the check's aspect weight.
 ASPECT_CATEGORY_NAME = "aspect"
-GOAL_CATEGORY_NAME = "goal"
+# Goals (#5381). ``goal_percent`` holds one target, a percent on the bonus a goal gives a
+# check. ``goal_points`` holds the flat numbers: the character's total of goal points, the
+# most one goal may hold, a flat amount added to the goal named on a check, and how many
+# times a day a goal's bonus may be drawn. All five are read in ``world.goals.services``
+# through ``lever_total``; each reads as 0 until staff author its target. The four
+# ``goal_points`` targets are in ``LEVER_TARGETS`` below; ``goal_percent/all`` is not, and
+# keeps reading to a player as its category's percent on its own name.
 GOAL_PERCENT_CATEGORY_NAME = "goal_percent"
+GOAL_PERCENT_ALL_TARGET_NAME = "all"
 GOAL_POINTS_CATEGORY_NAME = "goal_points"
+GOAL_POINTS_TOTAL_TARGET_NAME = "total_points"
+GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME = "per_goal_limit"
+GOAL_POINTS_FLAT_BONUS_TARGET_NAME = "flat_bonus"
+GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME = "applications_per_day"
+# Reveries (#5381 rulings 34 and 39). ``reverie`` holds four flat numbers a card moves for
+# one character: the most reveries held, and how many each of the three sources (likes,
+# struggles, goals) pays in a game week. All four are read in ``world.quirks.services``
+# through ``lever_total``, on top of the one-row ``QuirkConfig``; each reads as 0 until
+# staff author its target. There is no lever for a weekly total: the total is only ever
+# the sum of the three sources.
+REVERIE_CATEGORY_NAME = "reverie"
+REVERIE_HELD_LIMIT_TARGET_NAME = "held_limit"
+REVERIE_LIKES_PER_WEEK_TARGET_NAME = "likes_per_week"
+REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME = "struggles_per_week"
+REVERIE_GOALS_PER_WEEK_TARGET_NAME = "goals_per_week"
+# A check its player says is about a like or a struggle (#5381 step 3). ``tagged_check_tier``
+# holds two flat numbers a card moves for one character: how many difficulty tiers
+# (``DIFFICULTY_BAND_STEP`` points each) such a check is harder, or with a negative total
+# easier. Read in ``world.quirks.check_context.open_check_context`` through ``lever_total``;
+# each reads as 0 until staff author its target.
+TAGGED_CHECK_TIER_CATEGORY_NAME = "tagged_check_tier"
+TAGGED_CHECK_TIER_LIKE_TARGET_NAME = "like"
+TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME = "struggle"
+# The crashout (#5381 rulings 25 and 26, step 5): what a failed roll about a goal, a like or
+# a struggle costs. ``crashout`` holds one percent a card moves for one character: more or
+# less of the flat fatigue a crashout adds (``QuirkConfig.crashout_fatigue``). Percentages
+# add, so -50 and +200 on one character make 150 more. Read in
+# ``world.quirks.check_context.crashout_fatigue_for`` through ``lever_total``; it reads as 0
+# until staff author its target. It scales the fatigue only, never the conditions a
+# crashout builds: each of those has its own build rate (the condition percents below).
+CRASHOUT_CATEGORY_NAME = "crashout"
+CRASHOUT_FATIGUE_PERCENT_TARGET_NAME = "fatigue_percent"
 RESONANCE_CATEGORY_NAME = "resonance"
 CHECK_CATEGORY_NAME = "check"
 POWER_CATEGORY_NAME = "power"
@@ -52,6 +91,111 @@ COMFORT_CATEGORY_NAME = "comfort"
 COMFORT_TARGET_NAME = "comfort"
 FATIGUE_COST_CATEGORY_NAME = "fatigue_cost"
 FATIGUE_COST_TARGET_NAME = "fatigue_cost"
+# Fatigue by pool (#5381). A target named for one fatigue pool belongs to that pool alone.
+# ``fatigue_cost`` holds the general target above, which every pool reads, and one target
+# for each pool beside it (Shy is +50 on ``fatigue_cost`` / ``social``); a charge adds the
+# two (``world.fatigue.services.fatigue_cost_for``).
+# The names are the ``ActionCategory`` values (``actions.constants``), spelled here and not
+# imported, as the disguise kinds below are, so this module keeps importing only the checks
+# constants; ``world.fatigue.tests.test_recovery`` checks the two stay the same.
+FATIGUE_POOL_TARGET_NAMES: tuple[str, ...] = ("physical", "social", "mental")
+# Regain (#5381 rulings 56 and 66): a percent more or less of what one pool gets back, at
+# the regain every 8 in-character hours and at a wipe by Sleep or Rest. Percentages add. A
+# card moves it through a distinction effect, and a condition through a
+# ``ConditionModifierEffect`` on the same target (Dismay's three levels cut mental regain
+# by 25, 50 and 100). Read in ``world.fatigue.services.fatigue_regain_percent``; a target
+# staff have not authored reads as 0.
+FATIGUE_REGAIN_CATEGORY_NAME = "fatigue_regain"
+# Capacity (#5381 ruling 62, "a card may raise capacity"): a flat number of points added
+# to one pool's capacity, or taken from it; capacity never goes below 0. Read in
+# ``world.fatigue.services.get_fatigue_capacities``; an unauthored target reads as 0.
+FATIGUE_CAPACITY_CATEGORY_NAME = "fatigue_capacity"
+# What gear gives (#5381, the card Cleans Up Well: "half again more allure and majesty from
+# gear, rounded down"). ``gear_percent`` holds one percent for each quality a card scales:
+# the lever target is named for the quality's own target (``allure``, ``majesty``), matched
+# without regard to case because staff capitalise authored names. Only what worn crafted
+# pieces give is scaled (``world.mechanics.services.gear_percent_bonus``), on the summed
+# total and rounded down, so 5 from gear is 7 at +50; a card, the equipment walk and
+# fashion are never scaled. An unauthored target reads as 0.
+GEAR_PERCENT_CATEGORY_NAME = "gear_percent"
+GEAR_PERCENT_TARGET_NAMES: tuple[str, ...] = ("allure", "majesty")
+# A social check made AGAINST the holder (#5381). ``social_defense`` holds three flat
+# numbers of difficulty tiers (``DIFFICULTY_BAND_STEP`` points each; a negative total makes
+# the check easier), read from the TARGET's cards in
+# ``world.checks.social_target.social_defense_tiers`` and added on top of the difficulty the
+# target's player set: ``tier`` on every social check against the holder (Painfully Naive
+# -1, Cynical +1), ``subtle_tier`` only when the action is subtle (Oblivious +1: a scene
+# action whose template defaults to a whisper, and the combat verbs Demoralize and Taunt),
+# ``trusted_tier`` only when the holder has a live thread anchored on their own relationship
+# toward the one acting (Trusting -2). A target with no sheet reads none of them.
+SOCIAL_DEFENSE_CATEGORY_NAME = "social_defense"
+SOCIAL_DEFENSE_TIER_TARGET_NAME = "tier"
+SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME = "subtle_tier"
+SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME = "trusted_tier"
+SOCIAL_DEFENSE_TARGET_NAMES: tuple[str, ...] = (
+    SOCIAL_DEFENSE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
+)
+# What a thread anchored on a relationship costs its owner (#5381). ``thread_cost`` holds
+# two numbers, both read in ``world.magic.services.threads`` and only for a thread on a
+# relationship or on a capstone of one; a card changes what such a thread costs, never
+# regard or a tie's depth. ``relationship_imbue_percent`` is a percent on the points each
+# level costs to grow (Paranoid +25, Trusting -10; ``imbue_step_cost``).
+# ``relationship_pull_flat`` is resonance added to what pulling each such thread costs
+# (Cynical +1; ``relationship_pull_extras``). Neither takes a cost that was at least 1
+# below 1.
+THREAD_COST_CATEGORY_NAME = "thread_cost"
+THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME = "relationship_imbue_percent"
+THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME = "relationship_pull_flat"
+# Reputation lost (#5381, the card Shameless: "Every loss of renown the character takes is
+# twice as big"; only regard with a society or an organization goes down today).
+# ``reputation_loss`` / ``general`` is a percent on a NEGATIVE reputation change, +100
+# doubling it and -100 or lower leaving nothing; a loss never becomes a gain. Read in
+# ``world.societies.renown.reputation_loss_percent`` and applied exactly once to each loss
+# from play: by the two bump functions for a raw change, and by the award loops that
+# pre-scale their own changes. A staff edit, a creation seed and a ripple are not scaled.
+REPUTATION_LOSS_CATEGORY_NAME = "reputation_loss"
+REPUTATION_LOSS_TARGET_NAME = "general"
+# Fame gained (#5381, the card Center of Attention: "accumulates fame half again faster").
+# ``fame_gain`` / ``general`` is a percent on fame a persona GAINS, any part of a point
+# dropped. One helper reads it, ``world.societies.renown.fame_gain_for``, called at the
+# four places fame is added: a renown award, a spread deed, a mission report and a paid
+# fame display. Fame that goes down (decay, a humble report) is never scaled.
+FAME_GAIN_CATEGORY_NAME = "fame_gain"
+FAME_GAIN_TARGET_NAME = "general"
+# The roller's rank on a social check (#5381 call 102, the card Insufferably Smug: "makes
+# every social check one rank higher"; the owner: "It's a benefit, they roll better").
+# ``check_rank`` / ``social`` is a flat number of ranks added to the ROLLER's rank, before
+# it is compared with the difficulty, on a check whose category is social
+# (``CheckCategory.is_social``, never the category's name). Read in
+# ``world.checks.services.social_rank_shift`` where a check works out the roller's rank;
+# the points of the roll are not changed.
+CHECK_RANK_CATEGORY_NAME = "check_rank"
+CHECK_RANK_SOCIAL_TARGET_NAME = "social"
+# Development from a tagged check (#5381 ruling 53, the card Real Winners Quit and its
+# unnamed twin for a like: "The character gains development on a skill or specialization
+# they successfully check for a Struggle. Each interaction gives 20 times (its nominations
+# plus 1), up to 100 times the character's level a week"). ``tagged_development`` holds one
+# flat number of development points for each kind of quirk: the points a successful roll
+# about that kind pays, once for the roll and once more for each player who nominated its
+# interaction. Paid in the weekly run, never at the roll, by
+# ``world.quirks.rewards.process_weekly_tagged_development``; an unauthored target reads
+# as 0 and pays nothing.
+TAGGED_DEVELOPMENT_CATEGORY_NAME = "tagged_development"
+TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME = "struggle"
+TAGGED_DEVELOPMENT_LIKE_TARGET_NAME = "like"
+# Resonance from a tagged check (#5381, the cards Voracious: "When a check tagged with a
+# quirk gives resonance, the character gains one more point", and Rapacious, the same for a
+# goal: "Voracious and Rapacious can both apply to one check"; one extra point a rank, once
+# for the interaction). ``tagged_resonance`` holds one flat number of resonance for each
+# kind of tag: ``quirk`` when the roll was about a like or a struggle, ``goal`` when it was
+# about a goal. Added once to what marking the roll's recorded act pays, after the weekly
+# table, in ``world.magic.services.marking.record_pending_mark`` (read through
+# ``world.quirks.rewards.tagged_resonance_bonus``); an unauthored target reads as 0.
+TAGGED_RESONANCE_CATEGORY_NAME = "tagged_resonance"
+TAGGED_RESONANCE_QUIRK_TARGET_NAME = "quirk"
+TAGGED_RESONANCE_GOAL_TARGET_NAME = "goal"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -69,6 +213,26 @@ BOTCH_IMMUNITY_CATEGORY_NAME = "botch_immunity"
 # ``world.mechanics.levers.self_teaching_granted``.
 SELF_TEACHING_CATEGORY_NAME = "self_teaching"
 SELF_TEACHING_TARGET_NAME = "self_teaching"
+# Condition percents (#5381). Each category holds one target for each condition a card
+# moves, and the target names its condition through ``ModifierTarget.target_condition``
+# (a link, never the target's name, so renaming a condition keeps its lever). All three
+# are percentage points and percentages add. Build rate scales every amount of severity
+# the condition gains on the character (``apply_condition``, ``bulk_apply_conditions`` and
+# ``advance_condition_severity`` in ``world.conditions.services``); a total of -100 or
+# lower means the condition gains nothing, so it never lands. Penalty scales each check
+# penalty the condition gives its bearer (``_check_modifier_for_target``). Control has a
+# reader (``get_condition_control_percent_modifier``) that no rule calls yet. These are not
+# in ``LEVER_TARGETS``: staff name each target, as they do a favor target for a being.
+CONDITION_CONTROL_PERCENT_CATEGORY_NAME = "condition_control_percent"
+CONDITION_INTENSITY_PERCENT_CATEGORY_NAME = "condition_intensity_percent"
+CONDITION_PENALTY_PERCENT_CATEGORY_NAME = "condition_penalty_percent"
+CONDITION_PERCENT_CATEGORY_NAMES: frozenset[str] = frozenset(
+    {
+        CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+        CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+        CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+    }
+)
 LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (INCOME_CATEGORY_NAME, INCOME_TARGET_NAME),
     (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_TARGET_NAME),
@@ -79,6 +243,31 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME),
     *((DISGUISE_SIGHT_CATEGORY_NAME, name) for name in DISGUISE_SIGHT_TARGET_NAMES),
     (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME),
+    (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
+    *((FATIGUE_COST_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
+    *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
+    *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
+    *((GEAR_PERCENT_CATEGORY_NAME, name) for name in GEAR_PERCENT_TARGET_NAMES),
+    *((SOCIAL_DEFENSE_CATEGORY_NAME, name) for name in SOCIAL_DEFENSE_TARGET_NAMES),
+    (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME),
+    (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),
+    (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
+    (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME),
+    (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME),
+    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME),
+    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values
@@ -101,9 +290,7 @@ PERCENT_CATEGORY_NAMES: frozenset[str] = frozenset(
     {
         GOAL_PERCENT_CATEGORY_NAME,
         "development",
-        "condition_control_percent",
-        "condition_intensity_percent",
-        "condition_penalty_percent",
+        *CONDITION_PERCENT_CATEGORY_NAMES,
     }
 )
 

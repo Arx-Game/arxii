@@ -315,8 +315,8 @@ class SocialConsentWhitelistViewSet(viewsets.ModelViewSet):
 class SocialConsentBlacklistViewSet(viewsets.ModelViewSet):
     """ViewSet for consent antagonism-blacklist entries (#1698).
 
-    Blacklist entries bar specific tenures from targeting the owner when the owner's
-    category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+    A blacklist entry bars a specific tenure from targeting the owner in the entry's
+    category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
     player's own owner tenures. Write endpoints route through the shared REGISTRY action
     seam. The blocked party is never told.
     """

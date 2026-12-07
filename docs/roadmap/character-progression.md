@@ -321,14 +321,102 @@ in `honor_deed` checks life-state.
 - Five effort levels (very low/low/medium/high/extreme) with cost multiplier and check modifier
 - Two-stage collapse mechanic via unified check system (endurance check → willpower power-through)
   - Medium collapses at exhausted only, high/extreme at overexerted+, very low/low never
-- IC dawn fatigue reset cron (~8h real time) with scene deferral
-- Rest command (10 AP, once per IC day, grants Well Rested +50% capacity)
+- Fatigue recovery (#5381): the dawn wipe and its scene deferral are removed. Each pool
+  regains 30% of capacity every 8 in-character hours (`fatigue.regain`, an in-character
+  task); the first Sleep of an in-character day wipes fatigue, outside a fight; Rest costs
+  25 AP, wipes fatigue, has no daily limit and no longer raises capacity. A condition or a
+  card can cut what a pool gets back (Dismay cuts mental recovery by 25, 50 and 100%), a
+  card can change what one pool costs (Shy) or by who is present (Extrovert, Introvert), and
+  a card can raise capacity. See `docs/systems/fatigue.md`
 - Action fatigue pipeline (execute_action_with_fatigue orchestrates full cycle)
 - (Vote budget retired in #3738; nominations have none)
-- Frontend: fatigue status display, effort selector with color gradient, rest button
+- Frontend: fatigue status display, effort selector with color gradient. The game's Status
+  panel has Rest (with the server's action point cost), Sleep and Wake under its fatigue
+  line, each run for the tab's character with the server's line for the outcome shown
+  (#5381). Before that the rest button existed and was mounted nowhere
+
+**Done (goals, quirks and reveries, #5381):**
+- Goals have no domain. A goal is a title, a description and its points. An active goal
+  holds 1 point or more, up to the limit for one goal. Active goals together hold up to the
+  character's total. Both numbers are 30 before any card, and a player moves points as
+  often as they like. The first goal a character completes in a real month pays 10 XP, and written
+  progress is recorded against one goal. No GM signs off on a goal. A character's goals are
+  one numbered list: short term and long term were removed on the owner's ruling of
+  2026-12-06
+- A player writes a journal entry about a like or a struggle as about a goal (owner ruling
+  2026-12-06). There is one journal: the entry shares the goal entries' weekly XP cap and
+  earns no reverie, and a quirk with an entry is never deleted (ADR-5381-K). The sheet
+  lists an entry's journal and writes in it
+- A quirk is a like or a struggle that a player writes for their character, and it has no
+  point value (`world/quirks`). A like, a struggle and a goal are each Private or Public, and a public
+  one is a rumor (a `Secret` another character learns) or is well known. An entry with a
+  record is never deleted: its player makes it inactive or hides it
+- A tagged check: a player says that a roll they are already making is about one goal, one
+  like or struggle, or both. The goal adds its points to the roll once a day, and each
+  tagged roll is recorded (`TaggedCheck`, ADR-5381-A). The plain scene roll, the scene
+  action, the cast in a scene, the mission step and the combat action all take the same
+  three fields; a pose with no roll can carry a tag too
+- Reveries: a character holds up to 7 and earns up to 3 a week, one from the first
+  successful roll about a like, one from the first about a struggle and one from written
+  progress on a goal. A reverie is spent before the roll and lifts the final result one
+  tier, up to two new tiers above Critical Success (ADR-5381-E; the rule for tables with no
+  row at those tiers awaits TehomCD's confirmation)
+- The crashout: a tagged roll that ends in Failure or worse adds a flat 10 fatigue to the
+  social pool for a social check and the mental pool for any other, adds 2 points of
+  Dismay, and builds each condition the roller's cards name. The player alone is told one
+  line, and it gives no reason
+- A tagged check pays three rewards after it settles. The people who nominate a
+  character's tagged rolls in a week are counted on a second nomination curve, apart from
+  the regular one, and it pays the writer one more XP award for the week from a first step
+  of 3. A card pays development in the
+  weekly run for a successful roll about a like or a struggle, up to 100 times the
+  character's level a week. A card adds a point of resonance when the roll's act is marked
+- A player reads the record of each use of an entry and writes a note on it. The web reads
+  `/api/quirks/tagged-checks/`, and telnet has `quirk record` and `goal note`
+- The web sheet shows all of it (`frontend/src/quirks/components/sheet/`). The character's
+  own player has Likes, Struggles and Goals on the private sheet: each entry shows who can
+  see it (changed there), opens to its record of uses with a note under each and to its
+  journal, and takes the changes the server allows (edit, hide, make inactive or active
+  again, delete while nothing is on it; for a goal its points, complete and retire). The
+  goals are one numbered list with the points used of the total, and goals no longer
+  active are listed apart. Another player reads the "Known for" list the server sends.
+  Staff and the waiting sheet read the entries with no control, and the Review step of
+  character creation lists a draft's entries. Every word on these sections but the three
+  kinds' names is a placeholder for the owner
+- The personality cards work through levers, which are numbers staff attach to a card and
+  the code asks for by name. #5381 built levers for goal points, reveries, the crashout,
+  fatigue (cost by pool, cost by who is present, capacity and regain) and a condition's
+  build rate and penalty (ADR-5381-B, ADR-5381-C). It also built levers for gear's allure
+  and majesty, social defense, thread costs, reputation loss, fame gain and rank on social
+  checks, plus a random purse drain and a condition a card gives. Each lever reads 0 until
+  staff author its row. The full list is in `docs/systems/quirks.md`, "Every lever #5381
+  added"
+
+**Goals, quirks and reveries: remaining work:**
+- On the web sheet: a use's nomination count is not shown (the record's payload has no
+  such field), staff read a character's entries but not their records or journals, the
+  journal of a like or a struggle shows its newest 20 entries with no way further back,
+  and the reveries held are not on the sheet (the roll set-ups show them)
+- The Status panel is not told whether the character is asleep or whether the day's Sleep
+  wipe is used, so it offers Rest, Sleep and Wake at all times and relies on the server's
+  line
+- Staff still author these on production (#5341). The Dismay condition needs its three
+  levels (Alas at 10 points, Alack at 30, Woe at 90, fading 10 a day) and its cut to mental
+  recovery. The two outcome tiers above Critical Success need their rows. Each check
+  category needs the setting that says whether it is social. Each new lever needs its
+  target, and the personality cards need their effects
+- Not built in combat: a Strike, the other maneuvers and a clash contribution take no
+  check context, and the telnet `cast` verb in a fight passes none
+- The goal's bonus is not a labelled line in a roll's breakdown
+- The day's budget of goal bonuses is counted from use (`GoalBonusUsage`, the owner's
+  ruling of 2026-12-06): a roll in an ephemeral scene, or outside any interaction, uses
+  the day's bonus as a stored roll does
+- Deferred to their own issues: addiction and withdrawal (#5427), sharing an entry with a
+  chosen reader (#4113), cheering a character up (#5411)
 
 **Fatigue — remaining work:**
-- **"At home" location check for rest** — currently rest works anywhere; needs room/residence system
+- ~~"At home" location check for rest~~ — built: `CanRestPrerequisite` requires the
+  character's own home and no combat
 - **Social action conditions** — map each contested action (intimidate, seduce, persuade, etc.) to
   its applied condition on success, with target consent and kudos rewards
 - **Aura farming / making an entrance / flourishing** — uncontested actions that affect resonance

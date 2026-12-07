@@ -84,7 +84,7 @@ class SightCastTests(TestCase):
         results = apply_technique_conditions(
             technique=technique,
             success_level=success_level,
-            eff_intensity=1,
+            effective_power=1,
             targets_by_kind={ConditionTargetKind.SELF: [self.sheet.character]},
             source_character=self.sheet.character,
             cast_applied=cast_applied,
@@ -211,7 +211,7 @@ class SightCastTests(TestCase):
         apply_technique_conditions(
             technique=hard,
             success_level=1,
-            eff_intensity=1,
+            effective_power=1,
             targets_by_kind={ConditionTargetKind.SELF: [self.sheet.character]},
             source_character=self.sheet.character,
         )

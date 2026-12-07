@@ -29,6 +29,7 @@ from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
+    BREAK_FREE_WORDS,
     Allegiance,
     BreakFreeMode,
     BreakFreeOutcome,
@@ -2399,7 +2400,7 @@ class TreatmentTemplate(SharedMemoryModel):
         decimal_places=2,
         default=Decimal(0),
         help_text=(
-            "Multiplied by the caster's eff_intensity and added to the outcome-tier "
+            "Multiplied by the cast's power and added to the outcome-tier "
             "mend amount, before mend_wound()'s never-to-full cap is applied "
             "(0 = power has no effect, today's behavior)."
         ),
@@ -3056,8 +3057,11 @@ class ConditionStruggleBand(SharedMemoryModel):
     )
 
     class Meta:
-        verbose_name = "Condition Struggle Band"
-        verbose_name_plural = "Condition Struggle Bands"
+        # What staff read for a row (an admin history line, a delete confirmation). Built
+        # from the one line that holds the words; the class name keeps the old word. A
+        # change to that line needs an ``AlterModelOptions`` migration for these two.
+        verbose_name = f"Condition {BREAK_FREE_WORDS.title()} Band"
+        verbose_name_plural = f"Condition {BREAK_FREE_WORDS.title()} Bands"
         ordering = ["condition", "outcome__success_level"]
         constraints = [
             models.UniqueConstraint(

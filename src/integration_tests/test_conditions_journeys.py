@@ -227,7 +227,7 @@ class StirringUpAResonanceConflict(JourneyCase):
     def test_the_stir_lays_the_conflict_on_someone_free_of_it(self) -> None:
         self.assertGreater(self.repointed, 0)
         intimidated, accepted = self.stir()
-        self.assertIn("You move to intimidate Hobb.", intimidated)
+        self.assertIn("You try to intimidate Hobb.", intimidated)
         self.assertIn("You accept the action against you.", accepted)
         held = self.held()
         self.assertIsNotNone(held)
@@ -492,8 +492,10 @@ class TalkingABerserkerDown(JourneyCase):
         self.watch(self.hobb)
 
     def test_a_steady_voice_brings_him_back(self) -> None:
-        told = self.telnet(self.ysmay, "restore_sense Hobb")
-        self.assertIn("You move to restore_sense Hobb. Awaiting their response", told)
+        # The word is the action's name, Calm, and the answer reads in the action's own
+        # phrase (#5381; it was "You move to restore_sense Hobb.").
+        told = self.telnet(self.ysmay, "calm Hobb")
+        self.assertIn("You try to calm Hobb down. Awaiting their response", told)
         self.assertTrue(has_condition(self.hobb, self.berserk))
         with ROLL_WELL:
             accepted = self.telnet(self.hobb, "accept")
@@ -501,7 +503,7 @@ class TalkingABerserkerDown(JourneyCase):
         self.assertFalse(has_condition(self.hobb, self.berserk))
 
     def test_a_faltering_voice_leaves_him_raging(self) -> None:
-        self.telnet(self.ysmay, "restore_sense Hobb")
+        self.telnet(self.ysmay, "calm Hobb")
         with ROLL_BADLY:
             accepted = self.telnet(self.hobb, "accept")
         self.assertIn("You accept the action against you.", accepted)

@@ -13,6 +13,9 @@
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
+import type { EntryVisibilityFields } from '@/goals/types';
+import type { EntryKind } from '@/quirks/labels';
+import type { QuirkKind } from '@/quirks/types';
 import type {
   TechniqueEffectSummary,
   TechniqueForm,
@@ -274,9 +277,6 @@ export interface CharacterSheetIntroduction {
 
 /** Mirrors `world.character_sheets.types.ActorSheetSection` (#3621). */
 export interface CharacterSheetActorSheet {
-  never_do: string;
-  protect: string;
-  fear: string;
   enemy_public_line: string;
   enemy: CharacterSheetEnemy | null;
   introductions: CharacterSheetIntroduction[];
@@ -295,16 +295,47 @@ export interface CharacterSheetPersona {
 }
 
 /**
- * Mirrors `world.character_sheets.types.GoalEntry` (#3621) — one numbered goal.
+ * Mirrors `world.character_sheets.types.GoalEntry` (#3621, #5381) — one numbered goal.
  * The list arrives empty for anyone but the owner and staff (#4106), which is
- * indistinguishable from "wrote none"; both render as no goals.
+ * indistinguishable from "wrote none"; both render as no goals. It carries the
+ * records (completed, inactive) beside the active goals; `status` is a `GoalStatus`
+ * value, and only active goals count toward goal points.
  */
-export interface CharacterSheetGoal {
-  domain: string;
-  horizon: string;
+export interface CharacterSheetGoal extends EntryVisibilityFields {
+  id: number;
+  title: string;
+  description: string;
   ordinal: number;
   points: number;
-  notes: string;
+  status: string;
+}
+
+/**
+ * Mirrors `world.character_sheets.types.QuirkEntry` (#5381): one like or struggle as the
+ * owner and staff read it, inactive and hidden ones included. The list arrives empty for
+ * anyone else, who reads `known_for`.
+ */
+export interface CharacterSheetQuirk extends EntryVisibilityFields {
+  id: number;
+  kind: QuirkKind;
+  name: string;
+  description: string;
+  /** A `QuirkStatus` value: active, inactive or hidden. */
+  status: string;
+}
+
+/**
+ * Mirrors `world.character_sheets.types.KnownForEntry` (#5381): one like, struggle or goal
+ * a viewer who is neither the character's player nor staff may read. The server decides
+ * which: a well known entry, or a rumor the viewer's own character has learned. `name` is
+ * a goal's title.
+ */
+export interface CharacterSheetKnownFor {
+  entry_kind: EntryKind;
+  id: number;
+  name: string;
+  description: string;
+  public_reach: 'rumor' | 'well_known';
 }
 
 /** Mirrors `world.character_sheets.types.IdNameRef`. */
@@ -448,16 +479,7 @@ export type PlateInk = 'ember' | 'verdigris' | 'rose' | 'night';
 
 /** The prose fields staff edit mode versions (`world.character_sheets.types.ProfileTextField`). */
 export type StaffProseField =
-  | 'description'
-  | 'background'
-  | 'concept'
-  | 'real_concept'
-  | 'quote'
-  | 'never_do'
-  | 'protect'
-  | 'fear'
-  | 'obituary'
-  | 'glimpse';
+  'description' | 'background' | 'concept' | 'real_concept' | 'quote' | 'obituary' | 'glimpse';
 
 /**
  * Mirrors `world.character_sheets.types.StaffEditFields` (#3988): the stored values
@@ -503,14 +525,7 @@ export interface CharacterSheetStaffRows {
 }
 
 /** The cover-bio fields a guise carries (#1270), in the order the editor shows them. */
-export const GUISE_FIELDS = [
-  'concept',
-  'quote',
-  'never_do',
-  'protect',
-  'fear',
-  'background',
-] as const;
+export const GUISE_FIELDS = ['concept', 'quote', 'background'] as const;
 export type GuiseField = (typeof GUISE_FIELDS)[number];
 
 /** A face of the character other than their own (#4229). */
@@ -641,6 +656,14 @@ export interface CharacterSheetPayload {
   story: CharacterSheetStory;
   actor_sheet: CharacterSheetActorSheet;
   goals: CharacterSheetGoal[];
+  /** The likes and struggles (#5381); empty for anyone but the owner and staff. */
+  quirks: CharacterSheetQuirk[];
+  /**
+   * What another viewer may read of the likes, struggles and goals (#5381): likes first,
+   * then struggles, then goals. Empty for the owner and staff, who read every entry in
+   * `goals` and `quirks`, and under a face the viewer has not seen through.
+   */
+  known_for: CharacterSheetKnownFor[];
   /** The beats of the life (#4124); empty for anyone but the owner and staff. */
   beats: CharacterSheetBeat[];
   personas: CharacterSheetPersona[];

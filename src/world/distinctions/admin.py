@@ -16,10 +16,12 @@ from world.distinctions.models import (
     CharacterDistinctionOther,
     Distinction,
     DistinctionCategory,
+    DistinctionCrashoutCondition,
     DistinctionEffect,
     DistinctionEffectRankSize,
     DistinctionTag,
     SheetUpdateRequest,
+    SocialFatiguePresenceRule,
 )
 from world.distinctions.types import OtherStatus
 
@@ -71,6 +73,26 @@ class DistinctionCodexGrantInline(admin.TabularInline):
     autocomplete_fields = ["entry"]
 
 
+class DistinctionCrashoutConditionInline(admin.TabularInline):
+    """The conditions this card builds on its holder on a crashout (#5381): a failed roll
+    the player said was about a goal, a like or a struggle."""
+
+    model = DistinctionCrashoutCondition
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = ["condition", "amount", "needs_goal_tag"]
+    autocomplete_fields = ["condition"]
+
+
+class SocialFatiguePresenceRuleInline(admin.TabularInline):
+    """How this card changes what social fatigue costs its holder, by who else is present
+    (#5381). At most one row for a card; every number is a signed percent on the cost."""
+
+    model = SocialFatiguePresenceRule
+    extra = 0
+    fields = ["percent_alone", "percent_per_other", "least_percent", "most_percent"]
+
+
 @admin.register(Distinction)
 class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_display = [
@@ -85,11 +107,16 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_filter = ["category", "is_active"]
     search_fields = ["name", "slug", "description"]
     prepopulated_fields = {"slug": ("name",)}
-    autocomplete_fields = ["category", "parent_distinction"]
+    autocomplete_fields = ["category", "parent_distinction", "granted_condition"]
     filter_horizontal = ["tags", "mutually_exclusive_with"]
-    inlines = [DistinctionEffectInline, DistinctionCodexGrantInline]
+    inlines = [
+        DistinctionEffectInline,
+        DistinctionCodexGrantInline,
+        DistinctionCrashoutConditionInline,
+        SocialFatiguePresenceRuleInline,
+    ]
     readonly_fields = ["get_resonance_grants"]
-    actions = ["offer_on_identity"]
+    actions = ["offer_in_personality_grid"]
 
     fieldsets = (
         (None, {"fields": ("name", "slug", "description", "category")}),
@@ -121,6 +148,17 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         ),
         ("Status", {"fields": ("is_active",)}),
         (
+            "Condition given",
+            {
+                "fields": ("granted_condition",),
+                "description": (
+                    "A condition the character has from the moment they gain this card "
+                    "(#5381). It is applied once and stays when the card is removed."
+                ),
+                "classes": ("collapse",),
+            },
+        ),
+        (
             "Final Touches",
             {
                 "fields": ("final_touches_prompt",),
@@ -151,25 +189,26 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         return obj.is_variant_parent
 
     def get_actions(self, request):
-        """The Identity action writes offer lines, as the Distinction Builder and the
-        paste do, so it is theirs alone: superusers (#5255)."""
+        """The personality grid action writes offer lines, as the Distinction Builder and
+        the paste do, so it is theirs alone: superusers (#5255)."""
         actions = super().get_actions(request)
         if not request.user.is_superuser:
-            actions.pop("offer_on_identity", None)
+            actions.pop("offer_in_personality_grid", None)
         return actions
 
-    @admin.action(description="Offer on the Identity stage")
-    def offer_on_identity(self, request, queryset):
-        """Place the selected cards on character creation's Identity stage (#5255).
+    @admin.action(description="Offer in the personality grid")
+    def offer_in_personality_grid(self, request, queryset):
+        """Place the selected cards in the personality grid of Final Touches (#5381; the
+        Identity stage's action of #5255, repointed when the cards moved).
 
-        The Identity chapter takes no opener, so there is nothing to ask per card: this
-        is the many-at-once form of adding an Identity row on the Distinction Builder.
+        The personality chapter takes no opener, so there is nothing to ask per card: this
+        is the many-at-once form of adding a Personality row on the Distinction Builder.
         A card already placed there is left as it is. The lines are credited to the
         operator, who is linked to a contributor on the spot when they have none, as
         the table paste does.
         """
         # Imported here: web.admin loads this app's models and admins at import.
-        from web.admin.authoring.offers import offer_on_identity  # noqa: PLC0415
+        from web.admin.authoring.offers import offer_in_personality_grid  # noqa: PLC0415
         from web.admin.paste_common import paste_contributor  # noqa: PLC0415
 
         if not request.user.is_superuser:
@@ -180,7 +219,7 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         except ValueError as refusal:
             self.message_user(request, str(refusal), messages.ERROR)
             return
-        result = offer_on_identity(queryset.order_by("name"), contributor, request.user.pk)
+        result = offer_in_personality_grid(queryset.order_by("name"), contributor, request.user.pk)
 
         def names(cards):
             return ", ".join(card.name for card in cards)
@@ -188,18 +227,18 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         if result.created:
             placed = names(offer.distinction for offer in result.created)
             self.message_user(
-                request, f"Now offered on the Identity stage: {placed}.", messages.SUCCESS
+                request, f"Now offered in the personality grid: {placed}.", messages.SUCCESS
             )
         if result.already:
             self.message_user(
                 request,
-                f"Already offered on the Identity stage: {names(result.already)}.",
+                f"Already offered in the personality grid: {names(result.already)}.",
                 messages.WARNING,
             )
         if result.switched_off:
             self.message_user(
                 request,
-                f"Placed on the Identity stage and switched off: {names(result.switched_off)}.",
+                f"In the personality grid and switched off: {names(result.switched_off)}.",
                 messages.WARNING,
             )
         if result.inactive:

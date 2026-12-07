@@ -442,13 +442,59 @@ class OriginSlotEntry(TypedDict):
 
 
 class GoalEntry(TypedDict):
-    """A single goal held by the character, numbered within its horizon (#3621)."""
+    """A single goal held by the character, with its number among the character's goals.
 
-    domain: str
-    horizon: str
+    ``status`` is a ``GoalStatus`` value: the list carries the records (completed,
+    inactive) beside the active goals, and only active ones count toward goal points.
+    """
+
+    id: int
+    title: str
+    description: str
     ordinal: int
     points: int
-    notes: str
+    status: str
+    # Who can see the goal (#5381): ``EntryVisibility`` and ``PublicReach`` values, and a
+    # rumor's ``SecretLevel`` value (None for anything but a rumor that has its secret).
+    visibility: str
+    is_shareable: bool
+    public_reach: str
+    secret_level: int | None
+
+
+class QuirkEntry(TypedDict):
+    """A like or a struggle the character holds, as its own player and staff read it (#5381).
+
+    ``kind`` is a ``QuirkKind`` value and ``status`` a ``QuirkStatus`` value: the list
+    carries inactive and hidden quirks beside the active ones. The four visibility fields
+    are a goal's.
+    """
+
+    id: int
+    kind: str
+    name: str
+    description: str
+    status: str
+    visibility: str
+    is_shareable: bool
+    public_reach: str
+    secret_level: int | None
+
+
+class KnownForEntry(TypedDict):
+    """One like, struggle or goal a viewer who is neither its player nor staff may read
+    (#5381): a well known entry, or a rumor the viewer's own character has learned.
+
+    ``entry_kind`` is an ``EntryKind`` value (``like``, ``struggle`` or ``goal``), ``name``
+    is a goal's title, and ``public_reach`` says which of the two it is (``well_known`` or
+    ``rumor``). It carries no points, status or shareable flag: those are the player's.
+    """
+
+    entry_kind: str
+    id: int
+    name: str
+    description: str
+    public_reach: str
 
 
 class EnemyEntry(TypedDict):
@@ -477,12 +523,10 @@ class IntroductionEntry(TypedDict):
 
 
 class ActorSheetSection(TypedDict):
-    """The Actor's Sheet block (#3621): three answers, the enemy's public line, the
-    Introductions. ``enemy`` is the full row for a privileged viewer, else None."""
+    """The Actor's Sheet block (#3621): the enemy's public line and the Introductions.
+    ``enemy`` is the full row for a privileged viewer, else None. The three answers the
+    block once carried were removed by #5381."""
 
-    never_do: str
-    protect: str
-    fear: str
     enemy_public_line: str
     enemy: EnemyEntry | None
     introductions: list[IntroductionEntry]
@@ -775,14 +819,11 @@ class ProfileTextField(models.TextChoices):
     new member must match its Profile field name exactly. The one exception is
     ``DESCRIPTION``, the physical description, which lives on the sheet that owns
     the profile (``CharacterSheet.additional_desc``); ``update_profile_text`` routes
-    it there. Table update requests still offer only the four the player may ask
-    to change (``PLAYER_REQUESTABLE``).
+    it there. Table update requests still offer only the one the player may ask
+    to change (``PLAYER_REQUESTABLE_TEXT_FIELDS``).
     """
 
     BACKGROUND = "background", "Background"
-    NEVER_DO = "never_do", "What would you never do?"
-    PROTECT = "protect", "What would you protect at all costs?"
-    FEAR = "fear", "What are you deathly afraid of?"
     CONCEPT = "concept", "Concept"
     REAL_CONCEPT = "real_concept", "Real concept"
     QUOTE = "quote", "Quote"
@@ -794,14 +835,7 @@ class ProfileTextField(models.TextChoices):
 
 #: The prose fields a player may ask to change through a table update request (#2631);
 #: the rest are staff's to edit in place (#3988).
-PLAYER_REQUESTABLE_TEXT_FIELDS: frozenset[str] = frozenset(
-    {
-        ProfileTextField.BACKGROUND,
-        ProfileTextField.NEVER_DO,
-        ProfileTextField.PROTECT,
-        ProfileTextField.FEAR,
-    }
-)
+PLAYER_REQUESTABLE_TEXT_FIELDS: frozenset[str] = frozenset({ProfileTextField.BACKGROUND})
 
 
 class EnemyKind(models.TextChoices):

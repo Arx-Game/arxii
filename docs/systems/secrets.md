@@ -74,9 +74,17 @@ player-flavor).
 scandal about someone else* that must carry real weight (mint heat/reputation like a true one
 until disproven). So `ACCUSATION` is deliberately **exempt** from both `clean()` caps — it may
 sit at any level and anchor to an *alleged* deed. Its abuse guard is not the model but the
-**consent gate at the mint action** (`accusation_permitted` → the target's `hostile`
-antagonism-consent category, #2170); NPCs are always frameable. Falsity stays emergent. Do not
+**consent gate at the mint action** (`accusation_permitted` → the target's All Antagonism
+consent group, #2170, #5412; Hostile is not read); NPCs are always frameable. Falsity stays emergent. Do not
 widen the `PLAYER_FLAVOR` caps to catch it.
+
+**The `PERSONAL_ENTRY` exception (#5381).** A like, a struggle or a goal its own player made a
+rumor is a secret with provenance `PERSONAL_ENTRY`. The owner ruled (2026-12-05) that the
+player picks which of the four levels the rumor is, so it is exempt from the level cap, and
+only from that. It is about the player's own character and names no victim and no archetype,
+so exposing it moves no reputation; whether a self-rated Dangerous rumor carries consequences
+is deferred by the owner. Only `world.secrets.entry_visibility.set_entry_visibility` authors
+one. See "Rumors of likes, struggles and goals" below.
 
 ## Services (`services.py`)
 
@@ -107,7 +115,8 @@ widen the `PLAYER_FLAVOR` caps to catch it.
   secret must be about the face the target wears now (or one discovered to be it).
 - `accusation_permitted(*, framer_sheet, target_sheet) -> bool` (#1825) — the target-side consent
   gate (mirrors `steal_permitted`): NPC always frameable; a played target must have opened their
-  `hostile` category. Enforced by `MintAccusationAction` (key `mint_accusation`, telnet `accuse
+  All Antagonism group (`ANTAGONISM_CATEGORY_KEY`, #5412; it read Hostile before, which now carries
+  its own open default for Intimidate). Enforced by `MintAccusationAction` (key `mint_accusation`, telnet `accuse
   <char> = <claim>`); the minted accusation then leaks/mints heat + reputation via the existing
   `expose_secret` / `accrue_heat` machinery like any scandal.
 - `grant_secret_knowledge(*, roster_entry, secret, knows_category=False, knows_consequences=False)`
@@ -387,13 +396,43 @@ has climbed to). There is no fixed boundary and no "region" rung:
 - **Telnet:** `gossip` (`commands/social/gossip.py`) — `gossip` (list), `gossip seek`, `gossip plant
   <#>`, `gossip suppress <#>`, `gossip smear <char> = <claim>`. The reserved `gossip` verb.
 
+## Rumors of likes, struggles and goals (#5381)
+
+`world/secrets/entry_visibility.py` is the one home of who can see a like, a struggle
+(`quirks.Quirk`) or a goal (`goals.CharacterGoal`). It lives here because both use it and it
+carries the link to `Secret`. Full detail is in `docs/systems/quirks.md`; the parts that
+touch this system:
+
+- `VisibleEntry` is the abstract base both models take four columns from (`visibility`,
+  `is_shareable`, `public_reach`, `rumor_secret`). `EntryVisibility` and `PublicReach` are in
+  `constants.py`, and so are the three rows of `EntryNames` that hold what a like, a
+  struggle and a goal are called (ADR-5381-I; `docs/systems/quirks.md` "What each kind is
+  called"). They are here so the general packages that name a kind can read them without
+  importing quirks. `PublicReach` (rumor or well known) is not a rumor's Reach
+  (`SecretGossip.area`).
+- A rumor is a `PERSONAL_ENTRY` secret about the character at the level the player chose.
+  `set_entry_visibility` authors it, rewrites its level and text in place while the entry
+  stays a rumor (so knowledge of it is kept), and lets go of it when the entry is made
+  private or well known.
+- A level 1 rumor is seeded by `gossip.seed_gossip(secret, room=, heat=)`: a row at the
+  room's own area with `PLAYER_RUMOR_SEED_HEAT` (5, shared with a Whispers line from character
+  creation), climbing like any rumor, with no roll. Nothing is seeded for a secret already
+  being gossiped. A rumor moved above level 1 loses its gossip rows.
+- Letting go (`release_rumor_secret`) follows `clear_distinction_secret`: the secret is
+  deleted with its knowledge and gossip rows unless a held distinction, a GM's truth,
+  another character's leverage or a clue stands on it. There is no general "retire a secret"
+  service.
+- `entries_shown_to_others` is the read rule: a well known entry to everyone, a rumor to a
+  viewer whose own character holds `SecretKnowledge` of its secret, a private entry to
+  nobody else.
+
 ## Accusation counter-play — the secrets-side verbs (#1825)
 
 The offense/defense pair riding this app (the justice side — evidence, frame jobs,
 nullification, denounce, case file — is in `docs/systems/justice.md`):
 
 - **Smear** (`gossip.plant_smear` / `SmearAction` `smear_accusation` / `gossip smear`): the
-  one-move L1 tier — one Gossip roll gates hub + skill + the target's `hostile` consent,
+  one-move L1 tier: one Gossip roll gates hub + skill + the target's All Antagonism consent,
   mints the ACCUSATION secret, seeds its heat at the hub's area, and plants the counter-clue
   in the hubs of that reach (`clues.create_accusation_counter_clue(secret, area=...,
   level=...)`; the clue stores the smearer's level plus the roll's tier minus one, #5405 — the

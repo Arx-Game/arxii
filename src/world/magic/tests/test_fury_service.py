@@ -117,6 +117,16 @@ class ResolveFuryStrengthTests(TestCase):
         res = resolve_fury(tier=self.t1, strength=self.strength, check_result=None)
         self.assertEqual(res.intensity_gained, 0)
 
+    def test_a_tier_above_critical_success_reads_the_nearest_lower_share(self):
+        """#5381: a tier with no row reads the nearest lower success tier that has one.
+        The highest success row here is Success at 100%: 18."""
+        lifted = CheckOutcomeFactory(name="Spectacular Success", success_level=3)
+        self.assertEqual(self._resolve(self.t1, lifted).intensity_gained, 18)
+
+    def test_a_tier_at_or_below_critical_success_with_no_row_still_buys_nothing(self):
+        critical = CheckOutcomeFactory(name="Critical Success", success_level=2)
+        self.assertEqual(self._resolve(self.t1, critical).intensity_gained, 0)
+
     def test_berserk_tier_is_chosen_not_rolled(self):
         """A Berserk tier carries its severity even on the best outcome."""
         deep = KindledStrengthTierFactory(

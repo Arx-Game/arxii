@@ -100,8 +100,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   `character_sheet` and `roster_entry` for an `is_fake_name` face only to the account that
   plays it, staff, and a viewer the batched `build_persona_display_map` `reveal_allowed`
   predicate lets through (their `PersonaDiscovery`; since #5337 a sight reveals nothing here);
-  everyone else gets null, and `allow_social_actions` (the real character's own setting)
-  reads the default True. The scene's GM also gets the link, but only in the scene detail
+  everyone else gets null. The persona rows carry no consent setting of the character
+  (#5412). The scene's GM also gets the link, but only in the scene detail
   (`GET /api/scenes/<id>/`, which passes the scene in context and is what the GM panels
   read); on `/api/personas/?scene=` a GM is treated like any other viewer.
   `/api/personas/?character_sheet=` / `?character=` return a character's masks only to its

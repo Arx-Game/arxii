@@ -51,7 +51,7 @@ result.standing_text  # str: "<roller> against <target>", each with band positio
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CheckCategory` | Groups check types (Social, Combat, Exploration, Magic) | `name` (unique), `description`, `display_order` |
+| `CheckCategory` | Groups check types (Social, Combat, Exploration, Magic) | `name` (unique), `description`, `display_order`, `is_social` (#5381, call 96: off by default, ticked by staff; a check is social when its category says so. A crashout on a social check adds its fatigue to the social pool and on any other check to the mental pool, `world.quirks.check_context.crashout_pool`; see `docs/systems/quirks.md`, "The crashout") |
 | `CheckType` | Named check definition with trait/aspect composition | `name`, `category` (FK CheckCategory), `description`, `is_active`, `display_order`, `owner_sheet` (nullable FK `character_sheets.CharacterSheet`, related_name `owned_check_types` — NULL = staff/lore-authored; set on the per-character check `ensure_character_magic_check_type` synthesizes, #2724, which her anima ritual rolls and no magic check does, #5394) |
 | `CheckTypeTrait` | Weighted trait contribution to a check type | `check_type` (FK CheckType), `trait` (FK Trait), `weight` (Decimal, default 1.0) |
 | `CheckTypeAspect` | Weighted aspect relevance for a check type | `check_type` (FK CheckType), `aspect` (FK Aspect), `weight` (Decimal, default 1.0) |
@@ -128,9 +128,10 @@ check, not a database constraint). A thread level with no row at or below it ear
 (`perks._earned` reads that config gap as "nothing earned" rather than raising
 `ModifierConfigError`).
 Fatigue capacity is `endurance stat x stat_multiplier + willpower x willpower_multiplier + the
-level bonus`, then times `well_rested_percent` / 100 when rested; the three multipliers are the
-`FatigueConfig` singleton (`world/fatigue/models.py`, defaults 10, 3 and 150, per 10 points of a
-stat), read without saving a row when a database has none.
+level bonus + the pool's flat capacity lever`; the two multipliers are the `FatigueConfig`
+singleton (`world/fatigue/models.py`, defaults 10 and 3, per 10 points of a stat), read without
+saving a row when a database has none. Resting no longer changes capacity (#5381; see
+`fatigue.md`).
 
 | Model | Purpose | Key fields |
 |-------|---------|------------|
@@ -364,6 +365,78 @@ The look and notice rolls call it silently (`forms.services.looks`, see `forms.m
 the chance per hidden detail for each outcome on `forms.LookOutcomeAward`. The Required content
 rows `perception-check-type` and `look-outcome-awards` report a missing check type or table.
 
+### Outcome tiers and the lift (#5381)
+
+A roll's result is a `CheckOutcome` tier. `world/traits/constants.py` names seven:
+
+| Tier | `success_level` | Where it is defined |
+|---|---|---|
+| Critical Failure, Failure, Partial Success, Success, Critical Success | -2 to 2 | `CANONICAL_OUTCOME_LEVELS`, the tiers the seeded charts roll |
+| Spectacular Success, Inhumanly Successful | 3, 4 | `LIFTED_OUTCOME_LEVELS`, the two tiers above Critical Success |
+
+`TOP_OUTCOME_LEVEL` is 4. No seeded chart rolls the two tiers above Critical Success. A
+result reaches one when it is lifted, or on a chart staff write rows for. The checks seed and
+`ensure_canonical_check_outcome` create all seven on a dev or test database. On production
+staff add the two rows, and the Required content row `lifted-outcome-tiers` reports them
+until they exist at their levels.
+
+**The lift.** `perform_check(..., outcome_lift=0)` moves the result up that many tiers after
+it lands and after the outcome guarantees. It is 1 when the roller spent a reverie on the
+roll (`docs/systems/quirks.md`, "Reveries"), and the check context is the caller that
+passes it.
+
+```python
+result = perform_check(character, check_type, target_difficulty, outcome_lift=1)
+```
+
+- One tier up is the lowest `success_level` above the result's own that any `CheckOutcome`
+  row holds (`world.checks.outcome_tiers.lifted_outcome`). Where several rows share that
+  level, the named tier is taken.
+- A lift stops at the top tier and never reaches a row above level 4. A result already at
+  the top stays there.
+- The lift reads the whole tier table, never the roll's chart, so a lifted result can be a
+  tier its chart does not hold.
+- It applies on the rolled path and on the forced-outcome test path. Development points, the
+  Legend contribution and the returned `CheckResult` all see the lifted outcome.
+- `0` (the default) and anything below it lift nothing and run no query.
+- `perform_check_with_modifiers` and `start_action_resolution` take the same keyword and
+  pass it through; `PendingActionResolution.outcome_lift` keeps it for a GATED resume.
+- Who passes it: the check context (`world.quirks.check_context`, #5381). A roll path
+  calls `open_check_context` before its roll and hands `opened.outcome_lift` in, with
+  `opened.extra_modifiers` (the bonus of the goal the roll is about) and
+  `opened.difficulty_shift` (the tag's difficulty step), then calls
+  `settle_check_context` with the result. The plain scene roll, the scene action, the
+  scene cast, the mission step and the combat action all do. See
+  `docs/systems/quirks.md`, "The check context".
+
+**A table with no row for a tier above Critical Success (ADR-5381-E; the rule awaits
+TehomCD's confirmation).** Many tables hold one row for
+each tier (an award, a share, a pool's consequences, a mission's routes). One rule covers
+them, in `world/checks/outcome_tiers.py`:
+
+> A tier above Critical Success that has no row of its own reads the nearest lower success
+> tier that has one.
+
+It never reads a higher tier and never reads a Partial Success or a failure. A tier at or
+below Critical Success reads its own row or nothing, exactly as before the rule, so a table
+that leaves Critical Success out on purpose still gives a Critical Success nothing.
+
+| Helper | Use |
+|---|---|
+| `nearest_tier_row(rows, outcome, tier_field="outcome_tier")` | Reads a table: the tier's own row with the one query an exact lookup makes, then the nearest lower success tier's for a tier above Critical Success. |
+| `tier_read_by(outcome, tiers)` | The same rule over tiers held in memory. |
+| `level_read_by(success_level, levels)` | The same rule for a table keyed on the bare `success_level`. |
+| `tiers_needing_a_row()` | The tiers a "this table covers every result" check asks about: Critical Success and below. |
+
+The rule is applied where a lifted result can land or where a check demands a row for every
+tier: `select_consequence_from_result` and `should_spin`, mission routes
+(`_route_graded_outcome`) and their story text, `KindledDeedAward` (earning and marking),
+`FuryDegreeShare`, the cast level shift (`CastLevelTable.level_for`), `ResonanceCheckAward`,
+`DriftCorrectionOutcomeShare`, `SineatingOutcomeAward` and `WorshipRiteTierAward`. A new
+table keyed on a tier reads through `nearest_tier_row`, and its "every tier has a row" check
+through `tiers_needing_a_row`. Other tables keyed on an exact tier still use an exact
+lookup; none of their rolls takes a lift.
+
 ### extra_traits (traits added to one roll, #4450, ADR-4450)
 
 A caller can add traits to a single roll without a check type for the combination. Most terms
@@ -477,6 +550,25 @@ difficulty = compute_obstacle_rating(caster, check_type, level_override=None)
 # A hold's caster adds caster_opposition(instance, check_type) (world/conditions/services.py):
 # her full total, or her level's baseline when she put the hold on herself.
 ```
+
+**Card terms on a social check (#5381).** Two card levers reach a social check. The
+TARGET's cards add difficulty tiers inside `social_target_difficulty`
+(`social_defense_tiers`, the `social_defense` levers: `tier` on every social check against
+the holder, `subtle_tier` only when the caller says the action is subtle, `trusted_tier`
+only when the target holds a live thread anchored on their own relationship toward the
+actor). The function takes the keyword `subtle` (default False): the scene path passes it
+for an action whose template defaults to a whisper, however it is delivered, the combat
+verb roll passes it for Demoralize and Taunt (`SUBTLE_SOCIAL_MANEUVERS`), and standoffs
+leave it False. The terms are added before the function's one bound (never below 0), and a
+target with no sheet reads none. The ROLLER's card raises their rank
+(`social_rank_shift`, the lever `check_rank` / `social`) on a check whose category
+`is_social`: `_compute_check_breakdown` passes it to `resolve_standing(...,
+roller_rank_shift=)`, which moves the roller's band position whole ranks
+(`shifted_position`) before the two sides are compared, so the roll, the preview and the
+check card agree. The roll's points are unchanged, and no modifier line is added: the
+raised rank shows where the rank is shown. A check type's target named `allure` or
+`majesty` also carries one EQUIPMENT line for what a card's gear percent adds
+(`gear_percent_bonus`, see `mechanics.md`, "Levers").
 
 `social_target_difficulty` (`world/checks/social_target.py`, #4145) is the one difficulty
 function for a character acting socially on a character. It returns a `SocialDifficulty`
@@ -671,6 +763,9 @@ value), the recorded results `difficulty_points`, `resolved_difficulty` and
 7. The slid chart's band at that position -> CheckOutcome; outcome guarantees after,
    capped at the chart's best outcome (vow perks with a situation context; niche botch
    immunity on every check, see "Niche botch immunity" below)
+
+7b. The lift (#5381): outcome_lift tiers up the whole tier table, stopping at the top tier;
+    0 by default (see "Outcome tiers and the lift")
 
 8. Return CheckResult dataclass
 ```
@@ -973,7 +1068,9 @@ outcome tier and draws among them by weight. A plain `Consequence` is wrapped as
 `WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the
 resolved success level (the selected row's tier), the selected row, `rows` (every row as passed
 in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows
-keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible, selection
+keeps a synthetic unsaved `Consequence`. A tier above Critical Success with no rows of its own
+draws among the rows of the nearest lower success tier that has some (#5381), and the check
+result keeps the tier the roll landed on. When no row of the landed level is eligible, selection
 falls back to the nearest level with an eligible row, the better level on a tie.
 `select_consequence` rolls first, then calls it and delivers the wheel to the roller alone (or
 to whoever an Interaction handed in reaches); Soulfray stage draws, mishap draws and the scene
@@ -1217,7 +1314,7 @@ _get_outcome_for_roll(chart, roll) -> CheckOutcome | None
 
 All models registered with appropriate admin interfaces:
 
-- `CheckCategoryAdmin` - List with editable `display_order`, inline `CheckType` editing, search by name
+- `CheckCategoryAdmin` - List with editable `display_order` and `is_social` (and a filter on it), inline `CheckType` editing, search by name
 - `CheckTypeAdmin` - List/filter by `category` and `is_active`, editable `is_active` and `display_order`, inline `CheckTypeTrait` and `CheckTypeAspect` editing with autocomplete fields
 - **Trial effects and save rules (#4501, spec #4343).** `GRANT_CODEX` with `grants_known` calls `grant_codex_entry` (KNOWN, not a lead); `TECHNIQUE_TRAINING` (`technique`, `training_points`, `training_meter_size`, `grants_technique_outright`) trains or grants a technique; `MAGICAL_SCARS` with `scar_is_cosmetic` queues a reward scar. `Consequence.deliberately_free` + `free_reason` lift the cost rule on purpose. The rules live in `world/checks/trial_rules.py`: `effect_trial_errors` (run by `ConsequenceEffect.clean`: known only at Success+, no technique-gating entry or training on a Failure, outright only at Critical Success, no ultimate, a cosmetic scar only at Success+) and `consequence_trial_errors` / `Consequence.trial_rule_errors` (the whole set: a consequence that opens a technique carries a real cost - a non-cosmetic scar or a condition on the actor - unless deliberately free; training runs after the known-grant). The Consequence page's effect inline (`ConsequenceEffectFormSet`) runs the set rule; the Trial builder (slice 2) reuses it.
 - **Trial builder (#4513).** `web/admin/trial_builder/` edits a mission option's whole trial on one page and asks `effect_trial_errors` / `Consequence.trial_rule_errors` over unsaved copies, so the page and the stock admin refuse the same things. `MAGICAL_SCARS` no longer requires `condition_template` (not read by its handler).
@@ -1344,6 +1441,11 @@ Three loops, all thin `action.run()` dispatchers over the shared
   currently-presenting persona names the roll (never the raw character key; the
   #981 alt-leak rule, since OUTCOME-mode interactions render with no
   payload-persona name of their own).
+  It and `answer_check_call` take the check context's three kwargs (#5381):
+  `tag_goal_id`, `tag_quirk_id` and `spend_reverie`. An entry that is not the roller's
+  own or is not active is refused before anything rolls. With a context the roll opens
+  it after the favor, rolls, records its line and settles, in one transaction; with
+  none it runs as before.
 - **`CallForCheckAction`** (`call_for_check`) — JUNIOR+ GM
   (`MinimumGMLevelPrerequisite`), staff-authored catalog only (no `owner_sheet`
   scoping — a GM cannot call for a target's private synthesized check). Requires

@@ -77,11 +77,12 @@ def weekly_rollover_task() -> None:
     This is the single orchestrator for all weekly systems. It:
     1. Advances the GameWeek (closes current, creates next)
     2. Processes votes → XP for the closed week
-    3. Generates new random scene targets
-    4. Processes skill development audit + rust
-    5. Resets journal weekly XP trackers
-    6. Turns ties' weekly AP allocations into depth (#3957)
-    7. Applies weekly AP regeneration
+    3. Pays the development a card gives for the closed week's tagged checks (#5381)
+    4. Generates new random scene targets
+    5. Processes skill development audit + rust
+    6. Resets journal weekly XP trackers
+    7. Turns ties' weekly AP allocations into depth (#3957)
+    8. Applies weekly AP regeneration
 
     Individual weekly tasks are kept registered as fallbacks but this
     orchestrator is the primary entry point.
@@ -100,6 +101,8 @@ def weekly_rollover_task() -> None:
     # failure doesn't block the others.
     processors = [
         ("nomination XP", _run_nomination_processing),
+        # After the nominations: a card's development counts the week's nominations.
+        ("tagged check development", _run_tagged_development),
         ("random scene generation", _run_random_scene_generation),
         ("skill development", _run_skill_development),
         ("journal weekly reset", batch_journal_weekly_reset),
@@ -218,6 +221,14 @@ def _run_nomination_processing() -> None:
     )
 
     weekly_nomination_processing_task()
+
+
+def _run_tagged_development() -> None:
+    """Pay the development a card gives for the week's successful rolls about a like or a
+    struggle (#5381 ruling 53)."""
+    from world.quirks.rewards import weekly_tagged_development_task
+
+    weekly_tagged_development_task()
 
 
 def _run_random_scene_generation() -> None:
@@ -783,16 +794,7 @@ def register_all_tasks() -> None:
         )
     )
 
-    from world.fatigue.tasks import fatigue_dawn_reset_task
-
-    register_task(
-        CronDefinition(
-            task_key="fatigue.dawn_reset",
-            callable=fatigue_dawn_reset_task,
-            interval=timedelta(hours=8),
-            description="Reset fatigue pools at IC dawn.",
-        )
-    )
+    _register_fatigue_tasks()
 
     _register_combat_tasks()
     _register_settled_effects_task()
@@ -1127,6 +1129,31 @@ def _register_late_tasks(roll_and_echo_weather: object) -> None:
     )
     _register_area_quality_decay_task()
     _register_memory_snapshot_task()
+
+
+def _register_fatigue_tasks() -> None:
+    """Register the fatigue regain on the in-character clock (#5381 ruling 56).
+
+    The wipe of all fatigue it replaces ran every 8 real hours (``fatigue.dawn_reset``).
+    An in-character task is due when 8 in-character hours have passed since its last run,
+    so it does not run while the clock is paused or while a game has no clock, and a
+    clock jumped forward runs it once.
+    """
+    from world.fatigue.constants import REGAIN_INTERVAL_IC_HOURS
+    from world.fatigue.tasks import fatigue_regain_task
+
+    register_task(
+        CronDefinition(
+            task_key="fatigue.regain",
+            callable=fatigue_regain_task,
+            interval=timedelta(hours=REGAIN_INTERVAL_IC_HOURS),
+            frequency_type=FrequencyType.IC,
+            description=(
+                "Every 8 in-character hours each character regains a share of fatigue "
+                "capacity (#5381)."
+            ),
+        )
+    )
 
 
 def _register_combat_tasks() -> None:

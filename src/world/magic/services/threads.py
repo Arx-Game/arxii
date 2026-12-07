@@ -362,11 +362,71 @@ class PullCostTotals:
     anima: int
 
 
-def pull_cost_totals(tier: int, n_threads: int) -> PullCostTotals:
-    """The resonance and anima a pull of ``n_threads`` threads at ``tier`` costs."""
+def _never_below_one(base: int, changed: int) -> int:
+    """``changed`` held where a card may not take it: a cost that was at least 1 stays at
+    least 1, and no cost goes below 0 (#5381)."""
+    return max(1 if base >= 1 else 0, changed)
+
+
+def relationship_pull_extras(threads: Iterable[Thread]) -> dict[int, int]:
+    """Resonance a card adds to pulling each relationship-anchored thread, by thread id (#5381).
+
+    The one reader of the lever ``thread_cost`` / ``relationship_pull_flat`` (Cynical is
+    +1: "Pulling a relationship thread costs the character one more point of resonance").
+    Only a thread on a relationship or on a capstone of one is asked about, and the lever
+    is read once per owner, so a pull with no such thread costs no query. A thread whose
+    owner's lever is 0 is left out.
+    """
+    from world.magic.services.pull_modulation_relationship import (  # noqa: PLC0415
+        is_relationship_thread,
+    )
+    from world.mechanics.constants import (  # noqa: PLC0415
+        THREAD_COST_CATEGORY_NAME,
+        THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
+    )
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    by_owner: dict[int, int] = {}
+    extras: dict[int, int] = {}
+    for thread in threads:
+        if not is_relationship_thread(thread):
+            continue
+        if thread.owner_id not in by_owner:
+            by_owner[thread.owner_id] = lever_total(
+                thread.owner,
+                THREAD_COST_CATEGORY_NAME,
+                THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
+            )
+        if by_owner[thread.owner_id]:
+            extras[thread.pk] = by_owner[thread.owner_id]
+    return extras
+
+
+def thread_pull_resonance_cost(each: int, extra: int) -> int:
+    """What pulling one thread costs in resonance: the tier's cost plus a card's ``extra``.
+
+    A cost that was at least 1 never drops below 1, whatever a card subtracts.
+    """
+    return _never_below_one(each, each + extra) if extra else each
+
+
+def pull_cost_totals(
+    tier: int, n_threads: int, *, threads: Iterable[Thread] = ()
+) -> PullCostTotals:
+    """The resonance and anima a pull of ``n_threads`` threads at ``tier`` costs.
+
+    ``threads`` (#5381) are the threads pulled, for the resonance a card adds to each
+    relationship-anchored one (``relationship_pull_extras``); the total then equals the
+    sum of ``pull_resonance_costs``. Left out, every thread pays the tier's cost alone.
+    """
     cost = get_pull_cost(tier, None)
+    each = cost.resonance_cost
+    added = sum(
+        thread_pull_resonance_cost(each, extra) - each
+        for extra in relationship_pull_extras(threads).values()
+    )
     return PullCostTotals(
-        resonance=cost.resonance_cost * n_threads,
+        resonance=each * n_threads + added,
         anima=cost.anima_per_thread * n_threads,
     )
 
@@ -380,14 +440,60 @@ def pull_resonance_costs(
 
     Each thread pays the tier's resonance cost from its payer: the resonance picked for it
     in ``payers`` (keyed by thread id), else its leading resonance (#5123; maintainer
-    ruling 2026-11-11). Threads may be paid by different resonances.
+    ruling 2026-11-11). Threads may be paid by different resonances. A relationship-anchored
+    thread also pays what a card adds to it (#5381, ``relationship_pull_extras``), from the
+    same payer.
     """
+    threads = list(threads)
     each = get_pull_cost(tier, None).resonance_cost
+    extras = relationship_pull_extras(threads)
     costs: dict[int, int] = {}
     for thread in threads:
         payer_id = pull_payer(thread, payers).pk
-        costs[payer_id] = costs.get(payer_id, 0) + each
+        costs[payer_id] = costs.get(payer_id, 0) + thread_pull_resonance_cost(
+            each, extras.get(thread.pk, 0)
+        )
     return costs
+
+
+def relationship_imbue_percent(thread: Thread) -> int:
+    """A card's percent on what ``thread`` costs to grow (#5381), 0 for any thread that is
+    not anchored on a relationship or a capstone of one.
+
+    The one reader of the lever ``thread_cost`` / ``relationship_imbue_percent``, read from
+    the thread's owner: Paranoid is +25 ("the threads the character weaves into a
+    relationship grow 25% slower") and Trusting -10. No query for another kind of thread.
+    """
+    from world.magic.services.pull_modulation_relationship import (  # noqa: PLC0415
+        is_relationship_thread,
+    )
+    from world.mechanics.constants import (  # noqa: PLC0415
+        THREAD_COST_CATEGORY_NAME,
+        THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
+    )
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    if not is_relationship_thread(thread):
+        return 0
+    return lever_total(
+        thread.owner,
+        THREAD_COST_CATEGORY_NAME,
+        THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
+    )
+
+
+def imbue_step_cost(level: int, imbue_multiplier: int, percent: int = 0) -> int:
+    """The points a thread at ``level`` pays to reach the next level.
+
+    ``dp_cost_for_step(level)``, the shared development cost curve, times the thread kind's
+    imbue cost multiplier, then scaled by ``percent`` (#5381, ``relationship_imbue_percent``)
+    with any part of a point dropped: 10 at +25 is 12, and 10 at -10 is 9. A cost that was
+    at least 1 never drops below 1. With ``percent`` 0 it is the number it always was.
+    """
+    from world.mechanics.levers import scale_by_percent  # noqa: PLC0415
+
+    cost = dp_cost_for_step(level) * imbue_multiplier
+    return _never_below_one(cost, scale_by_percent(cost, percent))
 
 
 def get_pull_cost(tier: int, target_kind: str | None) -> ThreadPullCost:

@@ -4,9 +4,14 @@ TextChoices and IntegerChoices are placed here to avoid circular imports
 and keep models.py focused on model definitions.
 """
 
+import logging
+
 from django.db import models
 
+from world.secrets.constants import PLAYER_RUMOR_SEED_HEAT
 from world.traits.constants import STAT_POINT_VALUE, PrimaryStat
+
+logger = logging.getLogger(__name__)
 
 # Primary stat allocation, in stored units (#5091, ADR-5091): draft_data holds the
 # value the character will have and finalization writes it as-is. A stat moves in
@@ -192,13 +197,14 @@ class OfferChapter(models.TextChoices):
     GLIMPSE = "glimpse", "Gift, the Glimpse"
     LINEAGE = "lineage", "Lineage"
     APPEARANCE = "appearance", "Appearance"
-    #: #5255 (owner ruling 2026-11-21): the cards a player picks on the Identity stage to
-    #: say who the character is, the personality cards first. The chapter is its own
+    #: #5381 (owner rulings 4 and 5): the personality cards, offered in one grid on Final
+    #: Touches where the three Actor's Sheet questions stood. The chapter is its own
     #: opener: a line here names no row and shows to every draft, a card has at most one
-    #: line here, and the line is always a choice. Declared here, after Appearance, because
-    #: the members' order is the order the stages are met in (the Builder sorts by it).
-    IDENTITY = "identity", "Identity"
-    ACTORS_SHEET = "actors_sheet", "The actor's sheet"
+    #: line here, and the line is always a choice. It replaces both the Actor's Sheet
+    #: chapter (lines hung off one of the three questions, #3709) and the Identity chapter
+    #: (#5255), whose rules it keeps. Declared here because the members' order is the
+    #: order the stages are met in (the Builder sorts by it).
+    PERSONALITY = "personality", "Personality"
     #: The reason or the degree of the enemy a card starts the character with. The enemy
     #: section itself shows only to a draft holding a card that asks for one
     #: (``FinalTouchesPrompt.ENEMY``, #5255).
@@ -210,6 +216,30 @@ class OfferChapter(models.TextChoices):
     #: ``DistinctionOffer.unlocked_by``; the chapter shows nothing to a draft that holds
     #: no unlocking card.
     FINAL_TOUCHES = "final_touches", "Final Touches, a card"
+
+
+_UNKNOWN_CHAPTERS_LOGGED: set[str] = set()
+
+
+def offer_chapter_or_none(value: str) -> OfferChapter | None:
+    """The chapter a stored offer line names, or None when it names none that exists.
+
+    A line saved under a chapter the code no longer has (``identity`` and ``actors_sheet``
+    were replaced by ``personality``, #5381) must not make every draft's offer read raise.
+    The reader skips that line, and the first skip of each unknown value is logged.
+    """
+    try:
+        return OfferChapter(value)
+    except ValueError:
+        if value not in _UNKNOWN_CHAPTERS_LOGGED:
+            _UNKNOWN_CHAPTERS_LOGGED.add(value)
+            logger.warning("Skipping offer lines under the unknown chapter %r.", value)
+        return None
+
+
+#: What staff read when a card would get a second line in the personality grid: the
+#: model's constraint, the Distinction Builder's page check and the paste say it alike.
+PERSONALITY_LINE_TAKEN = "This card is already in the personality grid."
 
 
 class FinalTouchesPrompt(models.TextChoices):
@@ -272,20 +302,6 @@ class TieKind(models.TextChoices):
 
     MEMBERSHIP = "membership", "A place at the bottom rung"
     RENOWN = "renown", "A name they already know"
-
-
-class ActorSheetPrompt(models.TextChoices):
-    """The question an actor's-sheet offer hangs off (#3709).
-
-    The opener for ``OfferChapter.ACTORS_SHEET``: staff pick it per offer line on the
-    Distinction Builder; ``offers.offers_for`` groups the chapter's lines by it so the
-    leaf mounts one block under each question. Values are ``ACTOR_SHEET_QUESTIONS``'
-    draft_data keys, so the two never drift.
-    """
-
-    NEVER_DO = "never_do", "What would you never do?"
-    PROTECT = "protect", "What would you protect at all costs?"
-    FEAR = "fear", "What are you deathly afraid of?"
 
 
 class EnemyReasonFits(models.TextChoices):
@@ -571,20 +587,13 @@ ENEMY_HEAT_SEED: dict[str, int] = {"ruined": 20, "destroy": 60}
 ENEMY_HEAT_PIN_DAYS = 30  # at destroy the heat is pinned (decay-exempt) this long
 
 # Each Whispers line is a Level-1 secret with this much gossip heat in the start region,
-# so it is overhearable at a hub from day one (GOSSIP_DECAY_FLOOR is 1; public at 40).
-WHISPERS_SEED_HEAT = 5
+# so it is overhearable at a hub from day one. The number is the secrets package's, shared
+# with a like, a struggle or a goal made a rumor (#5381).
+WHISPERS_SEED_HEAT = PLAYER_RUMOR_SEED_HEAT
 
-# The three questions of the Actor's Sheet, in order: (draft_data key, copy key stem).
 #: A ``CGExplanation`` key with this ending is a heading. A heading finds its help entry by
 #: its own words (#5346), so rewording one renames that entry.
 CG_HEADING_KEY_SUFFIX = "_heading"
-
-# The wording lives in CG copy (CG_EXPLANATION_COPY / CGExplanation rows); the set is fixed.
-ACTOR_SHEET_QUESTIONS: tuple[tuple[str, str], ...] = (
-    ("never_do", "finaltouches_never_do"),
-    ("protect", "finaltouches_protect"),
-    ("fear", "finaltouches_fear"),
-)
 
 # The Introductions (#3621): three white journals in the character's own voice. Frames and
 # questions are world-level copy; the defaults here seed CG_EXPLANATION_COPY and are the
@@ -602,9 +611,6 @@ OFFICIALLY_DEAD_FACE_NAME = "face_name"
 OFFICIALLY_DEAD_TEXT_FIELDS: tuple[str, ...] = (
     "concept",
     "quote",
-    "never_do",
-    "protect",
-    "fear",
     "background",
 )
 # Jailbird's crime (#4846, slice 5 of #4813): the answer to ``FinalTouchesPrompt.CRIME``. The

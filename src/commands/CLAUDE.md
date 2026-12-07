@@ -374,16 +374,17 @@ actions, backends, and service functions.
   (`duels.py`'s `CmdDuel`), never forced). `<character>` must be present in the GM's room;
   `<name>` is the significant NPC's display name (single token, no spaces — same limitation
   `add`'s NPC name already has); `<tier>` must be `elite`/`boss`/`hero_killer`.
-- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance`, `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695); `CmdAccept` (extended to check offer registry first; consent
+- **`consent.py`**: `ConsentRequestCommand` (base), `CmdIntimidate`, `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance`, `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, and the old `restore_sense` word is gone). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`); `_extract_aim` splits it off before the pull keywords, its text runs to the next `pull=`/`tier=` token, the `/invoke` clause or the end of the line, and `feed`/`drain` take it before their `= <mode>` is read. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`; it was "You move to restore_sense Hobb."), and "Whom do you want to calm?" names the typed word. A telnet request is sent with no pose, so the room reads nothing until its result. `CmdAccept` (extended to check offer registry first; consent
   fall-through unchanged), `CmdDeny` — target responses. All call `create_action_request` / `respond_to_action_request` — the same service the web viewset calls.
   Every player path (the verb in and out of a scene, no target, an absent name, `accept`,
   `deny`, `accept/<band> <id>`, `deny/blacklist`, nothing pending) is typed through the
   handler in `integration_tests/test_faces_silences_and_the_floor_journeys.py`
   (`PressingSomeoneInAScene`, #3657 tranche 9); `tests/test_consent_commands.py` keeps only
-  the action-key registry map and the pull-token parsing. Two gaps are open on #3657:
-  `create_action_request` consults no consent rule, so the blacklist bars only the web's
-  target picker and a telnet `intimidate <name>` still opens the request; and the telnet
-  target is never told a request opened (the actor alone sees the request number).
+  the action-key registry map and the pull-token parsing. One gap is open on #3657: the telnet
+  target is never told a request opened (the actor alone sees the request number). The other
+  gap, that `create_action_request` consulted no consent rule so a telnet `intimidate <name>`
+  still opened the request, is fixed by #5412: a closed action reads `<name> is not receptive.`
+  and writes nothing (`journeys.md`, "Consent settings bind social actions").
 - **`social/friends.py`**: `CmdFriend` (`friend <name>`, `friend/all <name>`), `CmdUnfriend`,
   `CmdFriends` — the OOC friends list, per character or across every character of the
   account; a character who has blocked the caller is "not available" with the block never
@@ -1081,7 +1082,7 @@ actions, backends, and service functions.
   <name>` (durable ESTABLISHED) and `persona mask <name>` (TEMPORARY anonymous mask, worn on
   creation) call the validated `scenes.services.create_persona`/`create_mask` directly (#1127) — the
   same services the web `create-established`/`create-mask` actions use; staff bypass the
-  ESTABLISHED cap. `persona profile <name> [concept=… quote=… personality=… background=…]` (#1270)
+  ESTABLISHED cap. `persona profile <name> [concept=… quote=… background=…]` (#1270)
   views or authors a non-primary persona's **Guise Sheet** (its own fabricated bio) via
   `scenes.services.set_persona_profile` (sole mutator; PRIMARY rejected); values run free to the
   next key. Pose/sdesc reflection of the presented persona is #1109's scope, not this command.
@@ -1161,8 +1162,8 @@ actions, backends, and service functions.
   `hide`/`unhide` with their paging consequences, the unrostered refusal and the `afk` toggle
   are typed through the handler in `integration_tests/test_faces_silences_and_the_floor_journeys.py`
   (#3657 tranches 3 and 10; the hand-built `tests/test_cmd_presence.py` is gone).
-- **`fatigue.py`**: `CmdRest` (`rest`, #1491) — telnet face of `RestAction`. Spend AP to become
-  Well-Rested; thin REGISTRY command that delegates directly to `actions.definitions.fatigue.RestAction`.
+- **`fatigue.py`**: `CmdRest` (`rest`, #1491) — telnet face of `RestAction`. Spend AP to wipe
+  fatigue (#5381; it no longer makes the character Well-Rested); thin REGISTRY command that delegates directly to `actions.definitions.fatigue.RestAction`.
   Typed at home and away, short of AP and twice in
   `integration_tests/test_earning_your_keep_journeys.py` (`ClaimingRewards`, #3657 tranche
   12); the hand-built `tests/test_fatigue_command.py` went in tranche 14.
@@ -1496,15 +1497,52 @@ actions, backends, and service functions.
   for unread received); `missive/read|accept|refuse <id>`, `missive/send
   <name>[+coin <n>][+item <item>]...=<message>` and `missive/reply <id>[+coin..][+item..]=<message>`
   dispatch the five actions in `actions/definitions/missives.py`. Parsing only.
-- **`goals.py`**: `CmdGoal` (`goal`, #1350) — the goal authoring namespace. One `ArxCommand`
-  routes a leading subverb (`goal add domain=<id|name> points=<n> [notes=<text>]` (shares the
-  same weekly revision limit as `set`) / `set domain=<id>:points=<n>[,...]` / `log
-  [domain=<id|name>] title=<text> content=<text> [public]`) to the same registry Actions the
-  web `CharacterGoalViewSet` / `GoalJournalViewSet` use: `SetCharacterGoalsAction` and
-  `LogGoalProgressAction`. Bare `goal` / `goal list` shows current point allocations and points
-  remaining. Domains resolve by id or name (iexact); `title`/`content`/`notes` are free text
-  (values run to the next `key=` or the bare `public` flag); `public` is a bare flag. Namespaced
-  to avoid top-level key collisions.
+- **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
+  weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
+  [description=<text>]` / `set <goal> [title=] [points=]
+  [description=]` / `drop <goal>` / `complete <goal>` / `log [goal=<goal>] title=<text>
+  content=<text> [public]` / `private <goal> [shareable]` / `rumor <goal> [level=<1-4>]` /
+  `wellknown <goal>`) to the registry Actions the web `CharacterGoalViewSet` /
+  `GoalJournalViewSet` use: `SetCharacterGoalsAction`, `CompleteGoalAction` and
+  `LogGoalProgressAction`. A goal is named by its number alone, as the list shows it
+  (`goal set 2 points=5`; the list prints `[2] <title> - 5 pts`): goals are one list since
+  the owner's ruling of 2026-12-06, which removed short term and long term. `goal log` also
+  writes a journal entry about a like or a struggle: `like=<n>` or `struggle=<n>` in place
+  of `goal=<goal>` (`_logged_quirk`, the keys being the kinds' own typed words, the quirk
+  found by `quirks.quirk_by_number`); the action refuses a line that names a goal as well,
+  and the command one that names both kinds.
+  Bare `goal` lists the goals with the points used of the total, and marks a goal that is not
+  private ("(Well known)", "(Rumor: Whispers)", "(Shareable)"). The three visibility verbs
+  send that goal's row with the four visibility keys through `set_character_goals` and
+  answer with the goal's list line; they share `visibility_kwargs` and `visibility_mark`
+  with `quirks.py`. `goal record [<goal>]` lists each use of one goal (or every use on the
+  character's record) and `goal note <record number>=<text>` writes the note on one use;
+  both call the helpers `quirks.py` holds (`record_lines`, `write_record_note`). The verbs
+  are routed through a table in `func`, and the three visibility verbs through
+  `_visibility`. The usage line keeps spaces around its separators.
+- **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `struggle`,
+  `struggles`, #5381): a character's likes and struggles. The two words, their plurals,
+  every line that names a kind and the command's help (`quirk_help`, set as `__doc__`) are
+  built from each kind's row of names (`EntryNames` in `world/secrets/constants.py`,
+  ADR-5381-I), never typed here; `goal_help` and `sheet_help` do the same for the one line
+  of `goal`'s and `sheet`'s help that names them. One `ArxCommand`; the name it was
+  typed under picks the kind (`self.cmdstring`), so `like add name=<text>
+  [description=<text>]` writes a like and `quirk add kind=struggle name=<text>` names the
+  kind in words. Subverbs: `add`, `set <n>`, `drop <n>`, `inactive <n>`, `hide <n>`,
+  `active <n>`, `private <n> [shareable]`, `rumor <n> [level=<1-4>]`, `wellknown <n>`,
+  `list [all]` (hidden quirks show only with `all`). A quirk is named by its kind and its
+  number in the list (`like:1`, `struggle:2`; the number alone under `like` or `struggle`),
+  counted over every quirk of the kind, so a hidden one keeps its number. Every write runs
+  `create_quirk`, `update_quirk` or `delete_quirk` (`actions/definitions/quirks.py`), the
+  actions the web `QuirkViewSet` runs. `record [<n>]` prints the record of one quirk, or of
+  every entry, through `record_lines`: each use leads with its number, then what it was
+  about, the check and its result ("no roll" for a tag on a pose) and "Reverie" when one
+  was spent, with the player's note under it; the 20 newest are listed and the rest
+  counted. `note <record number>=<text>` runs `annotate_tagged_check` through
+  `write_record_note`, the action the web's PATCH runs; text after the `=` replaces the
+  note and none clears it. No business logic in the command. Typed through the handler in
+  `integration_tests/test_likes_struggles_and_rumors_journeys.py` and, for `record` and
+  `note`, `integration_tests/test_tagged_check_journeys.py`.
 - **`progression_rewards.py`**: `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`, #3738; it
   replaced `vote`) / `CmdRandomScene` (`randomscene`, alias `rscene`) / `CmdPathIntent`
   (`pathintent`) (#1348) — telnet faces of the 7 progression-reward Actions. `kudos [claim
@@ -1667,6 +1705,15 @@ actions, backends, and service functions.
   standings, covenant, magic) hang off it. Add a section: write a renderer in `sheet_sections.py`
   and register it in `SHEET_SECTIONS` — **don't** add a standalone `+command`.
 - **`sheet_sections.py`**: the `sheet/<section>` renderers + `SHEET_SECTIONS` registry. Sections:
+  `known` (`sheet/known [character]`, #5381 — the likes, struggles and goals a character is
+  known for, read through `character_sheets.serializers.known_for`, the web sheet's own
+  list: well known entries, and a rumor only when the viewing character has learned its
+  secret, and nothing at all while the character presents a mask the viewer has not seen
+  through or a named alternate identity (`known_for`'s required `identity_revealed`,
+  answered by `identity_revealed_to_viewer`, the rule `look` reads); a player's own
+  entries, private ones included, are on bare `sheet`, printed by
+  `quirks.quirk_list_lines` and `goals.goal_list_lines`, the renderers `quirk` and `goal`
+  use; typed in `integration_tests/test_likes_struggles_and_rumors_journeys.py`);
   `secret` (`sheet/secret [character]`, #1334 — your own secrets, or the ones you know about a
   character; locked layers "Unknown"); `renown` (`sheet/renown`, #676 — your prestige / fame tier /
   society standing, via `build_renown_payload`, mirroring the web `RenownPanel`); `relationship`
@@ -1726,7 +1773,7 @@ actions, backends, and service functions.
   <crime-kind> : <the claim>`) opens a frame-job project from your held gathered
   evidence at a Workshop of Iniquity; bare `frame` lists what you hold. The mint, the
   consent refusal, `accuse/crime` against a real crime kind, and the refute and
-  denounce lists are typed against a target who opens and closes the hostile category
+  denounce lists are typed against a target who opens and closes the All Antagonism group
   in `integration_tests/test_minding_your_own_affairs_journeys.py`
   (`ManufacturingAScandal`, #3657 tranche 18; the hand-built
   `tests/test_accuse_command.py`, four parse checks, is gone). The accusation actions

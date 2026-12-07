@@ -11,20 +11,19 @@ class FatiguePoolAdmin(admin.ModelAdmin):
         "physical_current",
         "social_current",
         "mental_current",
-        "well_rested",
+        "last_sleep_wipe_ic_date",
     ]
-    list_filter = ["well_rested", "rested_today", "dawn_deferred"]
 
 
 @admin.register(FatigueConfig)
 class FatigueConfigAdmin(admin.ModelAdmin):
-    """The stat terms of fatigue capacity (#5093).
+    """The stat terms of fatigue capacity (#5093), the 8-hour regain and Rest's cost (#5381).
 
     A singleton at pk 1: one row, never added or deleted. The per-level bonus is the
     "Fatigue level bonus" lane of the modifier level baselines.
     """
 
-    list_display = ["stat_multiplier", "willpower_multiplier", "well_rested_percent"]
+    list_display = ["stat_multiplier", "willpower_multiplier", "regain_percent", "rest_ap_cost"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""

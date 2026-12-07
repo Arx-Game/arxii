@@ -177,7 +177,7 @@ class MintAccusationServiceTests(TestCase):
 
 
 class AccusationPermittedTests(TestCase):
-    """The frame-job consent gate (#1825) — the target's ``hostile`` category decides."""
+    """The frame-job consent gate (#1825): the target's All Antagonism group decides."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -185,14 +185,16 @@ class AccusationPermittedTests(TestCase):
         cls.framer_sheet = cls.framer_tenure.roster_entry.character_sheet
         cls.target_tenure = RosterTenureFactory()
         cls.target_sheet = cls.target_tenure.roster_entry.character_sheet
-        cls.hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        cls.antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
 
     def test_npc_target_is_always_frameable(self) -> None:
         npc_sheet = CharacterSheetFactory()  # no active RosterTenure
         assert accusation_permitted(framer_sheet=self.framer_sheet, target_sheet=npc_sheet) is True
 
-    def test_open_hostile_category_permits(self) -> None:
-        # hostile defaults EVERYONE here → a stranger may frame the target.
+    def test_open_antagonism_group_permits(self) -> None:
+        # antagonism defaults EVERYONE here → a stranger may frame the target.
         assert (
             accusation_permitted(framer_sheet=self.framer_sheet, target_sheet=self.target_sheet)
             is True
@@ -201,7 +203,7 @@ class AccusationPermittedTests(TestCase):
     def test_locked_down_target_blocks_the_frame(self) -> None:
         pref = SocialConsentPreferenceFactory(tenure=self.target_tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=self.hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=self.antagonism, mode=ConsentMode.ALLOWLIST
         )
         assert (
             accusation_permitted(framer_sheet=self.framer_sheet, target_sheet=self.target_sheet)

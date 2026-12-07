@@ -33,9 +33,6 @@ interface GroupProps {
 const GUISE_LABELS: Record<GuiseField, string> = {
   concept: 'Concept',
   quote: 'Quote',
-  never_do: 'Would never do',
-  protect: 'Would protect',
-  fear: 'Fears',
   background: 'Background',
 };
 

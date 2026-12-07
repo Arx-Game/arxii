@@ -12,8 +12,8 @@ The mechanics app centralizes all game mechanical calculations:
 ## Key Files
 
 ### `models.py`
-- **`ModifierCategory`**: Categories for organizing modifier targets (stat, magic, affinity, resonance, goal, roll). Uses SharedMemoryModel for caching.
-- **`ModifierTarget`**: Unified registry of all things that can be modified. Replaces separate Affinity, Resonance, and GoalDomain models. Uses SharedMemoryModel for caching. Has an optional `target_trait` FK for stat-category targets.
+- **`ModifierCategory`**: Categories for organizing modifier targets (stat, magic, affinity, resonance, goal_points, roll). Uses SharedMemoryModel for caching.
+- **`ModifierTarget`**: Unified registry of all things that can be modified. It replaced separate Affinity and Resonance models (it also held goal domains until #5381 removed them). Uses SharedMemoryModel for caching. Has an optional `target_trait` FK for stat-category targets.
 - **`ManeuverEffect`** (#4783): the fixed catalog of twelve named maneuver numbers (the Strike and miss rows added by #4858) (`key` unique, `base_value`, staff `notes`). Staff edit a base value and cannot add or delete a row; code finds a row by `key`, never by name (`ensure_maneuver_effects`, `get_maneuver_effect` in `maneuver_effects.py`).
 - **`CharacterModifier`**: Active modifiers on a character with source tracking and direct target FK. Uses regular Model (not SharedMemoryModel) since this is per-character data.
 
@@ -71,6 +71,7 @@ Slim pointer registry for things that can be modified. Resonance and Affinity do
 | target_check_category | FK(CheckCategory, null, CASCADE) | A "botch_immunity" target scoped to every check type in this category (#4386) |
 | target_scope_check_type | FK(CheckType, null, CASCADE) | A "botch_immunity" target scoped to one check type (#4386). A plain FK because `target_check_type` is one-to-one and belongs to the check-bonus target. Exactly one of the two is set on a botch_immunity target and neither on any other category (`clean()`); one target per scope. `botch_immunity_targets_for(check_type)` returns the active targets for a check; a positive total from any source means the holder cannot botch there (`world.checks.services.is_botch_immune`) |
 | target_damage_type | OneToOne(DamageType, null) | FK to the DamageType this target represents (resistance) |
+| target_condition | FK(ConditionTemplate, null, SET_NULL) | The condition a build rate, control or penalty percent is for (#5381): required on a target in `condition_intensity_percent`, `condition_penalty_percent` or `condition_control_percent` and refused on any other (`clean()`); one target per category and condition. `get_for_condition(category_name, condition_id)` returns it from the cached maps; the readers are in `world.conditions.services` |
 | scope_maneuver_effect | FK(ManeuverEffect, null, CASCADE) | A "maneuver_effect" target scoped to one effect (#4783) |
 | scope_effect_kind | CharField(blank) | A "maneuver_effect" target scoped to one `EffectKind` across every maneuver; exactly one of the two scope columns is set on such a target, and neither on any other category (`clean()`, and the `modifier_target_one_scope` constraint stops both). A target with neither matches nothing. A target with a technique scope sets the kind and no effect |
 | scope_technique | FK(Technique, null, CASCADE) | Technique scope (#4822): this technique only |

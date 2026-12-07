@@ -502,9 +502,6 @@ class StaffPersonaChangeSerializer(_SheetScoped):
     name = serializers.CharField(max_length=255, required=False)
     concept = serializers.CharField(allow_blank=True, required=False)
     quote = serializers.CharField(allow_blank=True, required=False)
-    never_do = serializers.CharField(allow_blank=True, required=False)
-    protect = serializers.CharField(allow_blank=True, required=False)
-    fear = serializers.CharField(allow_blank=True, required=False)
     background = serializers.CharField(allow_blank=True, required=False)
 
     def validate_persona(self, persona: Any) -> Any:

@@ -34,7 +34,6 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
-from world.goals.factories import GoalDomainFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.activity import set_lifecycle_state
 from world.roster.services.selection import set_selected_entry
@@ -130,7 +129,6 @@ class OffscreenGatePayloadShapeTests(TestCase):
         self.sheet.lifecycle_state = LifecycleState.CAPTURED
         self.sheet.save(update_fields=["lifecycle_state"])
         self.alt = PersonaFactory(character_sheet=self.sheet, persona_type=PersonaType.ESTABLISHED)
-        self.domain = GoalDomainFactory(name="Wealth")
 
     def _assert_uniform_captured_refusal(self, response) -> None:
         self.assertEqual(response.status_code, 400)
@@ -164,7 +162,7 @@ class OffscreenGatePayloadShapeTests(TestCase):
         ):
             response = client.post(
                 "/api/goals/my-goals/update/",
-                {"goals": [{"domain": self.domain.id, "points": 5}]},
+                {"goals": [{"title": "Grow rich", "points": 5}]},
                 format="json",
             )
         self._assert_uniform_captured_refusal(response)

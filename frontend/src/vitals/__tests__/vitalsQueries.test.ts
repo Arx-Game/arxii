@@ -19,8 +19,6 @@ describe('fetchCharacterVitals', () => {
         physical: { current: 0, capacity: 10, percentage: 0, zone: 'fresh' },
         social: { current: 0, capacity: 10, percentage: 0, zone: 'fresh' },
         mental: { current: 0, capacity: 10, percentage: 0, zone: 'fresh' },
-        well_rested: false,
-        rested_today: false,
       },
     };
     mockApiFetch.mockResolvedValue({

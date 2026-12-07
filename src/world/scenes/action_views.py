@@ -50,13 +50,15 @@ from world.scenes.action_services import (
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Interaction, Persona, PoseSubmission, Scene
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
     from world.magic.models import Technique
+    from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
+    from world.scenes.types import CastResult
     from world.worship.types import InvocationChoice
 
 # Repeated API error detail strings. Centralized to avoid the duplicated-literal
@@ -96,6 +98,54 @@ def _build_invoke_from_validated(validated_data: dict) -> InvocationChoice | Non
     from world.worship.types import InvocationChoice  # noqa: PLC0415
 
     return InvocationChoice(being_id=being_id, player_line=validated_data.get("invoke_line", ""))
+
+
+def _check_context_or_error(
+    validated_data: dict, initiator_persona: Persona
+) -> CheckContext | Response | None:
+    """The check context a request names (#5381), or a 400 naming the entry it refused.
+
+    ``tag_goal_id``, ``tag_quirk_id`` and ``spend_reverie`` are read for the initiator's
+    own character. None when the request names none of them.
+    """
+    from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    try:
+        return check_context_from_ids(
+            initiator_persona.character_sheet,
+            goal_id=validated_data.get("tag_goal_id"),
+            quirk_id=validated_data.get("tag_quirk_id"),
+            spend_reverie=validated_data.get("spend_reverie", False),
+        )
+    except QuirkError as exc:
+        return Response({"detail": [exc.user_message]}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _source_interaction_or_error(
+    validated_data: dict, initiator_persona: Persona
+) -> Interaction | Response | None:
+    """The interaction a request says it was sent with (#5381), or a 400.
+
+    ``interaction_request_id`` is the ``client_request_id`` of a pose, say, whisper or
+    table talk. Only the initiator's own submission (any face of the same character) is
+    found under it, so a request can never ride someone else's writing. None when the
+    request names none, and for a submission in an ephemeral scene, which stored no
+    interaction. That it belongs to the request's scene is checked by
+    ``create_action_request``.
+    """
+    request_id = validated_data.get("interaction_request_id")
+    if request_id is None:
+        return None
+    from world.scenes.pending_actions import MSG_INTERACTION_NOT_YOURS  # noqa: PLC0415
+
+    submission = PoseSubmission.objects.filter(
+        persona__character_sheet_id=initiator_persona.character_sheet_id,
+        client_request_id=request_id,
+    ).first()
+    if submission is None:
+        return Response({"detail": [MSG_INTERACTION_NOT_YOURS]}, status=status.HTTP_400_BAD_REQUEST)
+    return submission.resolve_interaction()
 
 
 def _build_boon_from_validated(validated_data: dict) -> BoonAsk | None:
@@ -595,6 +645,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             pull=_build_pull_from_validated(serializer.validated_data),
             boon=_build_boon_from_validated(serializer.validated_data),
             invoke=_build_invoke_from_validated(serializer.validated_data),
+            validated_data=serializer.validated_data,
             treat_condition_kwargs=treat_condition_kwargs,
         )
         if isinstance(action_request_or_error, Response):
@@ -628,6 +679,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         pull: CastPullDeclaration | None,
         boon: BoonAsk | None,
         invoke: InvocationChoice | None,
+        validated_data: dict[str, Any],
         treat_condition_kwargs: dict[str, Any],
     ) -> SceneActionRequest | Response:
         """Call ``create_action_request``, mapping its two failure exceptions to a
@@ -641,9 +693,20 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         success flow rather than its error flow — unlike the payload-less-boon guard's
         400 (which the ask UI has no visible error surface for today). Any other
         ``ValidationError`` maps to the existing 400 shape unchanged.
+
+        ``validated_data`` carries the check context's three fields (#5381); an entry
+        that is not the initiator's own, or is not active, is a 400 before any row exists.
+        It also carries the aim and ``interaction_request_id``, the send the action came
+        with; a send that is not the initiator's own is a 400 too.
         """
         from world.scenes.boon_services import BoonUnavailable  # noqa: PLC0415
 
+        check_context = _check_context_or_error(validated_data, initiator_persona)
+        if isinstance(check_context, Response):
+            return check_context
+        source_interaction = _source_interaction_or_error(validated_data, initiator_persona)
+        if isinstance(source_interaction, Response):
+            return source_interaction
         try:
             return create_action_request(
                 scene=scene,
@@ -659,6 +722,9 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 pull=pull,
                 boon=boon,
                 invoke=invoke,
+                check_context=check_context,
+                aim=validated_data.get("aim", ""),
+                source_interaction=source_interaction,
                 **treat_condition_kwargs,
             )
         except BoonUnavailable as exc:
@@ -934,19 +1000,47 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         if preferred_resonance_id is not None:
             preferred_resonance = get_object_or_404(Resonance, pk=preferred_resonance_id)
 
+        cast_result = self._request_cast_or_error(
+            vd,
+            scene=scene,
+            initiator_persona=initiator_persona,
+            target_persona=target_persona,
+            technique=technique,
+            strain_commitment=strain_commitment,
+            cast_pull=cast_pull,
+            supplied_personas=supplied_personas,
+            use_base_form=use_base_form,
+            preferred_resonance=preferred_resonance,
+            cast_openly=cast_openly,
+            soulfray_consented=soulfray_consented,
+        )
+        if isinstance(cast_result, Response):
+            return cast_result
+
+        response_data = SceneActionRequestSerializer(
+            cast_result.request, context={"request": request}
+        ).data
+        self._populate_cast_response_extras(response_data, cast_result, request)
+
+        return Response(response_data, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _request_cast_or_error(
+        validated_data: dict[str, Any], *, initiator_persona: Persona, **cast_kwargs: Any
+    ) -> CastResult | Response:
+        """Call ``request_technique_cast``, mapping a refusal to a 400 ``Response``.
+
+        ``validated_data`` carries the check context's three fields (#5381); an entry that
+        is not the caster's own, or is not active, is refused before anything is cast.
+        """
+        check_context = _check_context_or_error(validated_data, initiator_persona)
+        if isinstance(check_context, Response):
+            return check_context
         try:
-            cast_result = request_technique_cast(
-                scene=scene,
+            return request_technique_cast(
                 initiator_persona=initiator_persona,
-                target_persona=target_persona,
-                technique=technique,
-                strain_commitment=strain_commitment,
-                cast_pull=cast_pull,
-                supplied_personas=supplied_personas,
-                use_base_form=use_base_form,
-                preferred_resonance=preferred_resonance,
-                cast_openly=cast_openly,
-                soulfray_consented=soulfray_consented,
+                check_context=check_context,
+                **cast_kwargs,
             )
         except DjangoValidationError as exc:
             messages = exc.messages if hasattr(exc, "messages") else ["Unable to process cast."]
@@ -959,13 +1053,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        response_data = SceneActionRequestSerializer(
-            cast_result.request, context={"request": request}
-        ).data
-        self._populate_cast_response_extras(response_data, cast_result, request)
-
-        return Response(response_data, status=status.HTTP_201_CREATED)
 
     def _populate_cast_response_extras(
         self, response_data: dict, cast_result: object, request: Request

@@ -4,7 +4,7 @@ Covers ``SocialConsentCategory.ancestor_chain``, ``effective_consent_mode``, and
 inheritance/override behaviour of ``consent_blocks_targeting`` down a parent chain.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.consent.constants import ConsentMode
 from world.consent.factories import (
@@ -26,13 +26,16 @@ class ConsentTreeTests(TestCase):
     def setUpTestData(cls):
         cls.owner = RosterTenureFactory()
         cls.actor = RosterTenureFactory()
-        # Root "All Antagonism" defaults opt-in; the leaf's own default is deliberately
-        # EVERYONE to prove the leaf inherits the root rather than its own value.
+        # Root "All Antagonism" defaults opt-in. One leaf is open of its own accord and one
+        # is opt-in of its own accord, so a test can tell the leaf's default from the root's.
         cls.root = SocialConsentCategoryFactory(
             key="antagonism", default_mode=ConsentMode.FRIENDS_WHITELIST
         )
         cls.leaf = SocialConsentCategoryFactory(
             key="hostile", default_mode=ConsentMode.EVERYONE, parent=cls.root
+        )
+        cls.closed_leaf = SocialConsentCategoryFactory(
+            key="theft", default_mode=ConsentMode.FRIENDS_WHITELIST, parent=cls.root
         )
 
     def _blocks(self, owner=None, category=None, actor=None) -> bool:
@@ -46,15 +49,18 @@ class ConsentTreeTests(TestCase):
         self.assertEqual(self.leaf.ancestor_chain(), [self.leaf, self.root])
         self.assertEqual(self.root.ancestor_chain(), [self.root])
 
-    def test_leaf_inherits_root_default_and_blocks_stranger(self):
-        # No preference row, no friendship: the leaf resolves to the root's
-        # FRIENDS_WHITELIST default, so a stranger is blocked despite the leaf's own
-        # EVERYONE default_mode.
-        self.assertTrue(self._blocks())
-
-    def test_leaf_inherits_root_default_and_admits_friend(self):
-        add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
+    @tag("regression")
+    def test_leaf_with_no_rule_uses_its_own_default_not_the_roots(self):
+        """Regression for #5412. The leaf is open of its own accord beneath a closed root."""
+        self.assertEqual(effective_consent_mode(None, self.leaf), ConsentMode.EVERYONE)
         self.assertFalse(self._blocks())
+
+    @tag("regression")
+    def test_leaf_with_a_closed_default_blocks_a_stranger_and_admits_a_friend(self):
+        """Regression for #5412. A leaf whose own default is friends keeps friends-only."""
+        self.assertTrue(self._blocks(category=self.closed_leaf))
+        add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
+        self.assertFalse(self._blocks(category=self.closed_leaf))
 
     def test_root_rule_cascades_to_leaf(self):
         pref = SocialConsentPreferenceFactory(tenure=self.owner)
@@ -106,11 +112,14 @@ class ConsentTreeTests(TestCase):
         )
         self.assertFalse(self._blocks())
 
-    def test_no_pref_row_still_resolves_root_default(self):
+    @tag("regression")
+    def test_no_pref_row_still_resolves_the_categorys_own_default(self):
+        """Regression for #5412. A tenure that never touched consent settings is read too."""
         bare = RosterTenureFactory()  # never touched consent settings
-        self.assertTrue(self._blocks(owner=bare))  # FRIENDS_WHITELIST default → stranger blocked
+        self.assertTrue(self._blocks(owner=bare, category=self.closed_leaf))
         add_friend(friender_tenure=bare, friend_tenure=self.actor)
-        self.assertFalse(self._blocks(owner=bare))  # friend admitted, no pref row needed
+        self.assertFalse(self._blocks(owner=bare, category=self.closed_leaf))  # friend admitted
+        self.assertFalse(self._blocks(owner=bare, category=self.leaf))  # open of its own accord
 
     def test_cycle_guard_terminates(self):
         # A mis-seeded cycle (root -> leaf -> root) must not hang the resolver.

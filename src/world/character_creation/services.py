@@ -24,7 +24,6 @@ from rest_framework import serializers
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
 from world.character_creation.constants import (
-    ACTOR_SHEET_QUESTIONS,
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
     AGE_MIN,
@@ -81,6 +80,12 @@ from world.roster.models import (
     RosterTenure,
 )
 from world.roster.models.choices import ActivityRequirement, CreationProvenance, RosterType
+from world.secrets.entry_visibility import (
+    PRIVATE_CHOICE,
+    EntryVisibilityError,
+    VisibilityChoice,
+    clean_visibility_choice,
+)
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -528,9 +533,11 @@ def _write_actor_sheet(
     persona: Persona,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the placed character, for its start room
 ) -> None:
-    """The Actor's Sheet's finalize writes beyond the profile answers and goals (#3621)."""
+    """The Actor's Sheet's finalize writes beyond the goals (#3621): the enemy and the
+    Introductions, then the likes and struggles and who can see each goal (#5381)."""
     _create_enemy(draft, sheet, persona, character)
     _write_introductions(draft, sheet, persona, character)
+    _write_entry_visibility(draft, sheet)
 
 
 def _write_final_touches_doors(
@@ -1692,11 +1699,8 @@ def _set_descriptive_text(sheet: CharacterSheet, draft: CharacterDraft) -> bool:
     background = draft_data.get(BACKGROUND_KEY)
     if isinstance(background, str) and background.strip():
         profile.background = background.strip()
-    # The Actor's Sheet answers (#3621), like concept and quote: set directly at CG; the
-    # versioned write path takes over on the first post-CG edit.
-    for key, _copy_key in ACTOR_SHEET_QUESTIONS:
-        if draft_data.get(key):
-            setattr(profile, key, draft_data[key])
+    # Concept and quote are set directly at CG; the versioned write path takes over on
+    # the first post-CG edit.
     if draft_data.get("concept"):
         profile.concept = draft_data["concept"]
     if draft_data.get("quote"):
@@ -1722,7 +1726,7 @@ def _apply_sheet_demographics(sheet: CharacterSheet, draft: CharacterDraft) -> N
     from a CharacterDraft and save it.
 
     Covers: gender/pronouns, age, species, family, tarot, heritage, origin realm,
-    descriptive text (description/background/the Actor's Sheet answers/concept/quote), and
+    descriptive text (description/background/concept/quote), and
     physical characteristics (height/build/weight).
     """
     _set_demographics(sheet, draft)
@@ -1962,57 +1966,179 @@ def _set_pronouns_from_gender(sheet: CharacterSheet, gender: Any) -> None:
     set_pronouns_from_gender(sheet, gender)
 
 
+@dataclass(frozen=True)
+class DraftGoalRow:
+    """One goal the draft holds, as finalize writes it: numbered in list order."""
+
+    title: str
+    description: str
+    points: int
+    ordinal: int
+    #: Who can see the goal once it exists (#5381); private when the draft says nothing.
+    visibility: VisibilityChoice
+
+
+@dataclass(frozen=True)
+class DraftQuirkRow:
+    """One like or struggle the draft holds, as finalize writes it (#5381)."""
+
+    kind: str
+    name: str
+    description: str
+    visibility: VisibilityChoice
+
+
+def _draft_visibility(entry: dict) -> VisibilityChoice:
+    """Who can see a draft's goal, like or struggle. The draft's save already refused a
+    choice the rule refuses, so one that no longer passes reads as private: the safe
+    side for a row finalize is about to write."""
+    try:
+        return clean_visibility_choice(entry)
+    except EntryVisibilityError:
+        return PRIVATE_CHOICE
+
+
+def draft_quirk_rows(draft: CharacterDraft) -> list[DraftQuirkRow]:
+    """The draft's likes and struggles in the order the player listed them (#5381).
+    Shared by finalize and the waiting sheet, so the two cannot drift.
+
+    The draft serializer stores each as ``{kind, name, description}`` and the four
+    visibility keys; a row that is not that shape is skipped here and refused there.
+    """
+    from world.quirks.constants import DRAFT_QUIRKS_KEY  # noqa: PLC0415
+    from world.quirks.services import clean_quirk_kind, clean_quirk_name  # noqa: PLC0415
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    quirks_data = draft.draft_data.get(DRAFT_QUIRKS_KEY) or []
+    if not isinstance(quirks_data, list):
+        return []
+    rows: list[DraftQuirkRow] = []
+    for quirk in quirks_data:
+        if not isinstance(quirk, dict):
+            continue
+        try:
+            kind = clean_quirk_kind(quirk.get("kind"))
+            name = clean_quirk_name(quirk.get("name"))
+        except QuirkError:
+            continue
+        rows.append(
+            DraftQuirkRow(
+                kind=kind,
+                name=name,
+                description=str(quirk.get("description") or "").strip(),
+                visibility=_draft_visibility(quirk),
+            )
+        )
+    return rows
+
+
+def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
+    """The draft's goals in the order the player listed them, numbered from 1 in that
+    order (#3621, #5381). Shared by finalize and the waiting sheet, so the two cannot
+    drift.
+
+    The draft serializer stores each goal as ``{title, description, points}`` and the
+    four visibility keys (#5381); a row that is not that shape is skipped here and
+    refused there.
+    """
+    goals_data = draft.draft_data.get("goals") or []
+    if not isinstance(goals_data, list):
+        return []
+    rows: list[DraftGoalRow] = []
+    for g in goals_data:
+        if not isinstance(g, dict):
+            continue
+        title = str(g.get("title") or "").strip()
+        points = g.get("points")
+        if not title or not isinstance(points, int):
+            continue
+        rows.append(
+            DraftGoalRow(
+                title=title,
+                description=str(g.get("description") or "").strip(),
+                points=points,
+                ordinal=len(rows) + 1,
+                visibility=_draft_visibility(g),
+            )
+        )
+    return rows
+
+
+def _write_entry_visibility(draft: CharacterDraft, sheet: CharacterSheet) -> None:
+    """Write the draft's likes and struggles, and who can see its goals (#5381).
+
+    Runs once the character stands in its start room, because a level 1 rumor is seeded
+    with gossip at the character's own area, as a Whispers line is. The goals themselves
+    were written private by ``_build_and_create_goals``; a goal the draft made public is
+    found by its number and set through the one writer of the visibility
+    columns, which also makes a rumor's secret.
+    """
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
+    from world.quirks.services import create_quirk  # noqa: PLC0415
+    from world.secrets.entry_visibility import set_entry_visibility  # noqa: PLC0415
+
+    for quirk in draft_quirk_rows(draft):
+        create_quirk(
+            character=sheet,
+            kind=quirk.kind,
+            name=quirk.name,
+            description=quirk.description,
+            visibility=quirk.visibility,
+        )
+    public_goals = {
+        row.ordinal: row.visibility
+        for row in draft_goal_rows(draft)
+        if row.visibility != PRIVATE_CHOICE
+    }
+    if not public_goals:
+        return
+    for goal in CharacterGoal.objects.filter(character=sheet).order_by("ordinal"):
+        choice = public_goals.get(goal.ordinal)
+        if choice is not None:
+            set_entry_visibility(goal, choice)
+
+
 def _build_and_create_goals(character: ObjectDB, draft: CharacterDraft) -> list:
     """
     Build CharacterGoal instances from draft_data and create them.
 
-    Serializer validated the domain PKs; this builds instances and bulk creates.
-    """
-    from world.goals.constants import GoalHorizon, GoalStatus  # noqa: PLC0415
-    from world.goals.models import CharacterGoal  # noqa: PLC0415
-    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    Every goal a draft holds becomes an active goal, so the points pass the same check
+    the draft's save ran (``validate_goal_points``, #5381), against the total and the
+    limit for one goal that the draft's cards give.
 
-    goals_data = draft.draft_data.get("goals", [])
-    if not goals_data:
+    Raises:
+        DraftIncompleteError: the goals no longer pass the check (a card that raised
+            the total was dropped after the goals were saved).
+    """
+    from world.character_creation.validators import draft_goal_point_rules  # noqa: PLC0415
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
+    from world.goals.services import validate_goal_points  # noqa: PLC0415
+    from world.goals.types import GoalError  # noqa: PLC0415
+
+    rows = draft_goal_rows(draft)
+    if not rows:
         return []
 
-    # Fetch all needed domains in one query
-    domain_ids = [g.get("domain_id") for g in goals_data if g.get("domain_id")]
-    domains_by_id = {d.id: d for d in ModifierTarget.objects.filter(id__in=domain_ids)}
+    rules = draft_goal_point_rules(draft)
+    try:
+        validate_goal_points([row.points for row in rows], total=rules.total, limit=rules.limit)
+    except GoalError as exc:
+        raise DraftIncompleteError(exc.user_message) from exc
 
-    # Build and create instances, numbered within each horizon in the order the player
-    # listed them (#3621). A goal with no points but words is a note to yourself and is
-    # kept; an empty row is dropped.
-    goals_to_create = []
-    next_ordinal: dict[str, int] = {}
-    for g in goals_data:
-        if g.get("domain_id") not in domains_by_id:
-            continue
-        points = g.get("points", 0)
-        notes = (g.get("notes") or "").strip()
-        if points <= 0 and not notes:
-            continue
-        horizon = g.get("horizon") or GoalHorizon.SHORT_TERM
-        if horizon not in GoalHorizon.values:
-            horizon = GoalHorizon.SHORT_TERM
-        ordinal = next_ordinal.get(horizon, 0) + 1
-        next_ordinal[horizon] = ordinal
-        goals_to_create.append(
+    return CharacterGoal.objects.bulk_create(
+        [
             CharacterGoal(
                 character=character.sheet_data,
-                domain=domains_by_id[g["domain_id"]],
-                horizon=horizon,
-                ordinal=ordinal,
-                points=points,
-                notes=notes,
+                title=row.title,
+                description=row.description,
+                ordinal=row.ordinal,
+                points=row.points,
                 status=GoalStatus.ACTIVE,
             )
-        )
-
-    if not goals_to_create:
-        return []
-
-    return CharacterGoal.objects.bulk_create(goals_to_create)
+            for row in rows
+        ]
+    )
 
 
 def _connection_asset_names(
@@ -2120,6 +2246,12 @@ def _create_distinctions(character: ObjectDB, draft: CharacterDraft) -> None:
     _create_distinction_modifiers_bulk(
         character.sheet_data, created_distinctions, asset_names=asset_names
     )
+    # #5381: a card may give a condition from the moment it is held (Somehow Always
+    # Spotless). ``grant_distinction`` does the same for a card gained in play.
+    from world.distinctions.services import apply_granted_condition  # noqa: PLC0415
+
+    for char_dist in created_distinctions:
+        apply_granted_condition(character.sheet_data, char_dist.distinction)
 
     _mint_distinction_secrets(created_distinctions, _secret_distinction_ids(entries_by_id, marks))
     _write_cover_stories(character.sheet_data, draft, marks, created_distinctions)

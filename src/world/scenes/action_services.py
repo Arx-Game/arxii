@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from decimal import Decimal
 from types import SimpleNamespace
@@ -289,6 +289,7 @@ if TYPE_CHECKING:
     from world.magic.types import SoulfrayReveal
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
@@ -442,6 +443,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
     delivery: str,
     boon: BoonAsk | None,
     additional_target_personas: list[Persona] | None = None,
+    scene: Scene | None = None,
 ) -> None:
     """Every refusal that must land BEFORE any row exists.
 
@@ -475,10 +477,17 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
             character_id=initiator_persona.character_sheet_id,
         )
 
-    _refuse_untagged_npc_action_on_pc(
+    targets = [target_persona, *(additional_target_personas or [])]
+    _refuse_untagged_action_on_pc(
         initiator_persona=initiator_persona,
-        targets=[target_persona, *(additional_target_personas or [])],
+        targets=targets,
         action_template=action_template,
+    )
+    _refuse_closed_social_targets(
+        initiator_persona=initiator_persona,
+        targets=targets,
+        action_template=action_template,
+        scene=scene,
     )
 
     if action_template is not None and action_template.settles_allegiance:
@@ -516,8 +525,9 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
 def is_contested_social_template(template: ActionTemplate | None) -> bool:
     """True for a single-target social template, the kind a PC resists from an NPC (#4418).
 
-    The flipped roll and the NPC-on-PC refusal apply only to these. The same scope as
-    the ``npc-resist-checks`` Required-content sentinel (social, single target).
+    The flipped roll and the refusal of an untagged action on a player character
+    (``_refuse_untagged_action_on_pc``) apply only to these. The same scope as the
+    ``npc-resist-checks`` Required-content sentinel (social, single target).
     """
     return (
         template is not None
@@ -526,33 +536,246 @@ def is_contested_social_template(template: ActionTemplate | None) -> bool:
     )
 
 
-def _refuse_untagged_npc_action_on_pc(
+# The sentences a sender reads when a contested social template has no consent group (#5412).
+UNTAGGED_ACTION_ON_PC_REFUSAL = "That action can't be used on a player character yet."
+UNTAGGED_NPC_ACTION_ON_PC_REFUSAL = "That action can't be used by an NPC on a player character yet."
+
+
+def _refuse_untagged_action_on_pc(
     *,
     initiator_persona: Persona,
     targets: list[Persona | None],
     action_template: ActionTemplate | None,
 ) -> None:
-    """Refuse an NPC's contested social action on any PC when the template is untagged (#4418).
+    """Refuse a contested social action on any PC when the template lacks its tags (#4418, #5412).
 
-    A PC resists an NPC's action with the template's resist check, and the consent category
-    decides whether they may refuse it. A template missing either (Seduce, today) fails
-    closed rather than becoming a resist-only request. Every PC target is checked, the
-    primary and each additional target alike.
+    Only a contested social template aimed at a player character can be refused. Every PC
+    target is checked, the primary and each additional target alike.
+
+    A template with no consent category is refused whoever acts: the category is what puts a
+    target's consent settings in front of the action, so an untagged action would skip them.
+    Seduce was that action until #5412 gave it the Romantic group.
+
+    An NPC acting also needs ``resist_check_type``: a PC resists an NPC's action with that
+    check, and the consent category decides whether they may refuse it. A template missing
+    either fails closed rather than becoming a resist-only request.
     """
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
     if not is_contested_social_template(action_template):
         return
-    if (
-        action_template.resist_check_type_id is not None
-        and action_template.consent_category_id is not None
-    ):
+    if not any(target is not None and not _persona_is_npc(target) for target in targets):
         return
-    if not _persona_is_npc(initiator_persona):
+    if _persona_is_npc(initiator_persona):
+        if (
+            action_template.resist_check_type_id is not None
+            and action_template.consent_category_id is not None
+        ):
+            return
+    elif action_template.consent_category_id is not None:
         return
-    if any(target is not None and not _persona_is_npc(target) for target in targets):
-        msg = "That action can't be used by an NPC on a player character yet."
-        raise ValidationError(msg)
+    raise ValidationError(untagged_action_refusal(initiator_persona))
+
+
+def untagged_action_refusal(initiator_persona: Persona) -> str:
+    """The sentence refusing a contested social template that has no consent group (#5412).
+
+    The request path and the action's prerequisite both give this sentence, so a player reads
+    the same words however the action was sent. It names the NPC case when an NPC sends it.
+    """
+    if _persona_is_npc(initiator_persona):
+        return UNTAGGED_NPC_ACTION_ON_PC_REFUSAL
+    return UNTAGGED_ACTION_ON_PC_REFUSAL
+
+
+# The one sentence a sender reads when a social action is closed to them (#5412). Every cause
+# reads the same: a consent group's mode, a blacklist row, the master switch, a block and an IC
+# mute. The name is the persona as the sender addressed it, never a real name behind a disguise.
+NOT_RECEPTIVE_REFUSAL = "{target} is not receptive."
+
+
+def not_receptive_refusal(target_persona: Persona) -> str:
+    """The refusal sentence for a closed social action aimed at *target_persona* (#5412)."""
+    return NOT_RECEPTIVE_REFUSAL.format(target=target_persona.name)
+
+
+def social_action_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_template: ActionTemplate | None,
+) -> bool:
+    """True when the target's settings close this social action to this sender (#5412).
+
+    The one decision behind the request refusal, the action's prerequisite and the persona
+    menu. See :func:`social_actions_closed_to_sender` for the order of the tests.
+    """
+    if action_template is None:
+        return False
+    return action_template.pk in social_actions_closed_to_sender(
+        initiator_persona=initiator_persona,
+        target_persona=target_persona,
+        action_templates=[action_template],
+    )
+
+
+def social_actions_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_templates: Iterable[ActionTemplate],
+) -> set[int]:
+    """The ids of the given social templates that *target_persona*'s settings close (#5412).
+
+    The facts about the pair (a block or mute, a hidden identity, the two tenures) are read
+    once, and the consent decision once per consent group, however many templates share the
+    group. In order:
+
+    - a template that is not a social template is never closed;
+    - a target that is not a player character has no settings, so nothing is closed;
+    - a contested social template with no consent group is closed, the same case
+      ``_refuse_untagged_action_on_pc`` refuses on a request. This holds even for a player
+      character with no current tenure, who has no settings to read;
+    - a block or an IC mute between the two closes the template, whoever sends it;
+    - a Story NPC sender is not refused by consent settings in a group that players cannot
+      refuse from NPCs: the player character resists such an action and may not decline it
+      (ADR-4418);
+    - otherwise the target's consent settings decide. When either character's identity is
+      hidden from the other, the sender is read as a stranger: the decision is made with no
+      actor, so the lists are ignored and a group open to everyone admits.
+
+    Every test of the pair reads the faces the two characters are WEARING
+    (``active_persona_for_sheet``), never the personas the caller passes. A client names the
+    target persona by id and can name any face of a character, worn or not. Reading the named
+    face would let a whitelisted sender name a masked character's own face and learn from the
+    answer who wears the mask, and would let a blacklisted sender slip the list by naming a
+    mask the target is not wearing. So the answer is the same whichever of a character's
+    personas is passed. ``target_persona`` still names the character whose settings are read.
+
+    An identity is hidden by the one reveal rule, ``identity_revealed_to_viewer``: a mask the
+    other character has not seen through, and a named alter ego, whose tie to its owner stays
+    hidden. A whitelist that admitted an alter ego would tell the target that someone on the
+    list plays it (ADR-4189 already treats every face but the primary as masked).
+
+    A character with no face at all (the primary persona is missing) closes every template.
+    """
+    from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
+    from world.roster.services.activity import is_story_npc  # noqa: PLC0415
+    from world.scenes.block_services import social_control_excluded_target_ids  # noqa: PLC0415
+
+    social = [t for t in action_templates if t.category == ActionCategory.SOCIAL]
+    if not social or _persona_is_npc(target_persona):
+        return set()
+    templates_by_group: dict[int | None, list[ActionTemplate]] = {}
+    closed: set[int] = set()
+    for template in social:
+        if template.consent_category_id is None and is_contested_social_template(template):
+            # No group puts no setting in front of the action, so the request path refuses it
+            # against a player character (``_refuse_untagged_action_on_pc``); the menu must not
+            # offer it either. This is read before the tenure, so the three paths agree.
+            closed.add(template.pk)
+            continue
+        templates_by_group.setdefault(template.consent_category_id, []).append(template)
+    owner_tenure = _persona_current_tenure(target_persona)
+    if owner_tenure is None:
+        return closed
+    worn = _worn_faces(initiator_persona, target_persona)
+    if worn is None:
+        return {template.pk for template in social}
+    worn_initiator, worn_target = worn
+
+    blocked = bool(
+        social_control_excluded_target_ids(
+            initiator_persona=worn_initiator, target_personas=[worn_target]
+        )
+    )
+    actor_tenure = (
+        None
+        if _identity_hidden_between(worn_initiator, worn_target)
+        else _persona_current_tenure(worn_initiator)
+    )
+    sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
+    for group_templates in templates_by_group.values():
+        category = group_templates[0].consent_category
+        skips_consent = (
+            category is not None and sender_is_story_npc and not category.is_refusable_from_npcs()
+        )
+        if blocked or (
+            not skips_consent
+            and consent_blocks_targeting(
+                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+            )
+        ):
+            closed.update(template.pk for template in group_templates)
+    return closed
+
+
+def _worn_faces(
+    initiator_persona: Persona, target_persona: Persona
+) -> tuple[Persona, Persona] | None:
+    """The faces the two characters are wearing now, the sender's first (#5412).
+
+    None when either character has no face to wear: ``active_persona_for_sheet`` raises
+    ``Persona.DoesNotExist`` only when a sheet has lost its primary persona, and the caller
+    turns that into a refusal.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        return (
+            active_persona_for_sheet(initiator_persona.character_sheet),
+            active_persona_for_sheet(target_persona.character_sheet),
+        )
+    except Persona.DoesNotExist:
+        return None
+
+
+def _identity_hidden_between(worn_initiator: Persona, worn_target: Persona) -> bool:
+    """True when either character's identity is hidden from the other (#5412).
+
+    Each argument is the face its character is wearing, and each is read as the other
+    character sees it through the one reveal rule, ``identity_revealed_to_viewer``. A primary
+    face is revealed. A mask (``Persona.is_fake_name``) is revealed only to a character who has
+    seen through it. A named alter ego is never revealed, because its tie to its owner stays
+    hidden. A character's own face is always revealed to itself.
+    """
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+
+    return not (
+        identity_revealed_to_viewer(worn_target, viewer_sheet=worn_initiator.character_sheet)
+        and identity_revealed_to_viewer(worn_initiator, viewer_sheet=worn_target.character_sheet)
+    )
+
+
+def _refuse_closed_social_targets(
+    *,
+    initiator_persona: Persona,
+    targets: list[Persona | None],
+    action_template: ActionTemplate | None,
+    scene: Scene | None,
+) -> None:
+    """Refuse the request when any target's settings close the action to the sender (#5412).
+
+    Every target is read, the primary and each additional one, and the request is refused
+    whole, naming the first closed target. Nothing is written for a refused request except
+    the staff flag for a blocked pair, which is written before the refusal is raised.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.block_services import flag_blocked_contact_attempt  # noqa: PLC0415
+
+    for target in targets:
+        if target is None:
+            continue
+        if social_action_closed_to_sender(
+            initiator_persona=initiator_persona,
+            target_persona=target,
+            action_template=action_template,
+        ):
+            flag_blocked_contact_attempt(
+                initiator_persona=initiator_persona, target_persona=target, scene=scene
+            )
+            raise ValidationError(not_receptive_refusal(target))
 
 
 def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
@@ -581,6 +804,35 @@ def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commit
         )
 
 
+def _validated_aim_and_source(
+    *,
+    scene: Scene,
+    initiator_persona: Persona,
+    target_persona: Persona | None,
+    aim: str,
+    source_interaction: Interaction | None,
+) -> tuple[str, Interaction | None]:
+    """The aim and the interaction a new request is stored with (#5381), or ``ValidationError``.
+
+    Checked here for every caller, not only the REST serializer: telnet and direct
+    service calls reach ``create_action_request`` without one.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.pending_actions import (  # noqa: PLC0415
+        MSG_AIM_NEEDS_TARGET,
+        clean_aim,
+        source_interaction_for,
+    )
+
+    aim = clean_aim(aim)
+    if aim and target_persona is None:
+        raise ValidationError(MSG_AIM_NEEDS_TARGET)
+    return aim, source_interaction_for(
+        scene=scene, initiator_persona=initiator_persona, interaction=source_interaction
+    )
+
+
 def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     *,
     scene: Scene,
@@ -603,6 +855,9 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     thread_used: Thread | None = None,
     boon: BoonAsk | None = None,
     invoke: InvocationChoice | None = None,
+    check_context: CheckContext | None = None,
+    aim: str = "",
+    source_interaction: Interaction | None = None,
 ) -> SceneActionRequest:
     """Create a pending action request for consent.
 
@@ -661,6 +916,20 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             invocation rolls when the action's check does, and its bonus joins
             that check's contributions. Refused for an action with no check of
             its own (a standalone cast, a custom-resolved action).
+        check_context: Optional goal, like or struggle the initiator says the action's
+            roll is about, and a reverie to spend on it (#5381). The caller has checked
+            the entries; it is kept with the request (``StoredCheckContext``) BEFORE NPC
+            auto-resolve, and nothing is drawn or taken until the roll happens.
+        aim: Optional short line saying what the action is for (#5381), the tail of
+            "<Actor> is trying to <act> ...": "into leaving with her". One line of at
+            most ``ACTION_AIM_MAX_LENGTH`` characters; only an action on someone takes
+            one. The target reads it on the consent prompt, and the readers of
+            ``source_interaction`` read it in the line.
+        source_interaction: The pose, say, whisper or table talk this action was sent
+            with (#5381): the initiator's own writing in this scene. While the target
+            has not answered, that interaction's readers read that the initiator is
+            trying the action (``world.scenes.pending_actions``). None, or an unstored
+            row from an ephemeral scene, links nothing and shows nothing.
 
     Returns:
         The created SceneActionRequest. Status is PENDING when the primary
@@ -677,12 +946,21 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     Raises:
         ValidationError: If technique is provided but fails validation, if
             TABLE_TALK delivery is requested while the initiator is not at a
-            place, or if a boon ask is ineligible (see ``validate_boon_ask``).
+            place, if a boon ask is ineligible (see ``validate_boon_ask``), if the
+            aim is too long, on two lines or on an action with no target, or if
+            ``source_interaction`` is not the initiator's own writing in this scene.
         BoonUnavailable: If a well-formed MATERIAL boon ask names a category the
             target's bucket holds none of (#2540 slice 3 honest unavailability —
             NOT a validation error; no row is created either way).
     """
     _validate_direct_strain_commitment(initiator_persona, strain_commitment)
+    aim, source_interaction = _validated_aim_and_source(
+        scene=scene,
+        initiator_persona=initiator_persona,
+        target_persona=target_persona,
+        aim=aim,
+        source_interaction=source_interaction,
+    )
 
     # Resolved once and reused below (SceneActionRequest.action_template) rather than
     # calling _action_template_for_key(action_key) a second time.
@@ -696,6 +974,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         delivery=delivery,
         boon=boon,
         additional_target_personas=additional_target_personas,
+        scene=scene,
     )
 
     snapshot_kwargs: dict[str, object] = {}
@@ -727,6 +1006,8 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         thread_used=thread_used,
         invoke_being=invocation.being if invocation is not None else None,
         invoke_line=invocation.player_line if invocation is not None else "",
+        aim=aim,
+        source_interaction=source_interaction,
         **snapshot_kwargs,
     )
     if delivery_receivers:
@@ -753,6 +1034,12 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         from world.scenes.boon_services import create_boon_for_request  # noqa: PLC0415
 
         create_boon_for_request(request, boon)
+    # #5381: keep the check context with the request BEFORE auto-resolving NPC targets,
+    # so the roll an NPC target answers at once finds it.
+    if check_context is not None:
+        from world.quirks.check_context import store_check_context  # noqa: PLC0415
+
+        store_check_context(check_context, scene_action_request=request)
     # #2214: always attempt auto-resolve — a lone NPC primary target (no additional
     # rows) must resolve too, not just the multi-target case. The result is stashed as
     # a transient attribute (mirrors interaction_services.py's _active_scene_cache
@@ -770,6 +1057,12 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             flag_blocked_contact_attempt(
                 initiator_persona=initiator_persona, target_persona=persona, scene=scene
             )
+    # #5381: while the target has not answered, the interaction this request came with says
+    # that the initiator is trying the action, so its readers read it again.
+    if request.status == ActionRequestStatus.PENDING:
+        from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
+
+        notify_request_interaction_changed(request)
     return request
 
 
@@ -922,6 +1215,9 @@ def _graded_scene_difficulty(
     development award and fatigue, or the NPC's passive medium effort) and passed in so the
     shared function does not recompute it. ``perceiver_sheet`` is deliberately not passed:
     scenes add the relationship-gated contributions at check-modifier time already.
+
+    The action is subtle (#5381, the target's ``subtle_tier`` card term) when its template
+    defaults to a whisper, however the player delivers it this time.
     """
     from world.checks.social_target import social_target_difficulty  # noqa: PLC0415
 
@@ -932,6 +1228,7 @@ def _graded_scene_difficulty(
         check_type=template.check_type if template is not None else None,
         base_difficulty=base,
         resist_increment=increment,
+        subtle=template is not None and template.default_delivery == ActionDelivery.WHISPER,
     ).difficulty
     # An easy word at a low level is below 0 points; a technique-carried action keeps its floor.
     return max(0, difficulty) if action_request.technique is not None else difficulty
@@ -1174,11 +1471,14 @@ def respond_to_action_request(
     """
     if action_request.status != ActionRequestStatus.PENDING:
         return None
+    # #5381: an answer takes the "is trying" line off the pose the request went with.
+    from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
 
     if decision == ConsentDecision.DENY:
         if request_is_resist_only(action_request):
             raise ResistOnlyError(ResistOnlyError.user_message)
         _deny_action_request(action_request, blacklist_actor)
+        notify_request_interaction_changed(action_request)
         return None
 
     if decision == ConsentDecision.ACCEPT:
@@ -1192,6 +1492,7 @@ def respond_to_action_request(
 
             _accrue_engagement_for_primary(action_request)
             _invoke_action_resolver(action_request, result)
+            notify_request_interaction_changed(action_request)
 
         return result
 
@@ -1495,6 +1796,81 @@ def _finish_uncast_pull(
     )
 
 
+def _open_request_check_context(
+    action_request: SceneActionRequest, check_type: CheckType | None
+) -> OpenedCheckContext | None:
+    """Open the check context the request carries, as its roll happens (#5381).
+
+    None when the request carries none, which is every request made before #5381 and
+    every later target of a request whose first roll already used it. The goal's bonus is
+    drawn and the reverie taken here, never when the action was declared.
+    """
+    from world.quirks.check_context import open_stored_check_context  # noqa: PLC0415
+
+    return open_stored_check_context(
+        action_request.initiator_persona.character_sheet,
+        check_type=check_type,
+        scene_action_request=action_request,
+    )
+
+
+def _settle_request_check_context(
+    opened: OpenedCheckContext | None,
+    action_request: SceneActionRequest,
+    result: EnhancedSceneActionResult,
+    interaction: Interaction | None,
+) -> None:
+    """Record the roll an opened check context rode, once its result line exists (#5381).
+
+    A resolution whose main check never rolled (a gate aborted it, or it paused) hands the
+    context back to the request, with the reverie, for the action's next roll. What the
+    context added to the resolution (the reverie's lift, the goal's bonus and the shifted
+    difficulty) is taken back out of it too, so a paused resolution that resumes rolls
+    without what was given back.
+    """
+    if opened is None:
+        return
+    from world.quirks.check_context import (  # noqa: PLC0415
+        release_check_context,
+        settle_check_context,
+    )
+
+    pending = result.action_resolution
+    main = pending.main_result
+    if main is None:
+        release_check_context(opened, scene_action_request=action_request)
+        pending.outcome_lift -= opened.outcome_lift
+        pending.extra_modifiers -= opened.extra_modifiers
+        pending.target_difficulty -= opened.difficulty_shift
+        return
+    settle_check_context(
+        opened, main.check_result, interaction=interaction, ephemeral=interaction is None
+    )
+
+
+def _technique_terms_and_collector(
+    action_request: SceneActionRequest,
+    action_template: ActionTemplate,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, whatever its typeclass
+) -> tuple[tuple[ExtraTraitTerm, ...], Callable[[], ModifierBreakdown] | None]:
+    """The technique's skill term (#4450) and the collector of the modifiers its roll folds in.
+
+    The template's own check type still rolls; the technique's skill rides along as one extra
+    term. The collector is None when the template has no check type.
+    """
+    from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
+
+    skill_term = technique_skill_term(character, action_request.technique)
+    technique_terms = (skill_term,) if skill_term is not None else ()
+    tech_check_type = action_template.check_type
+    collect_modifiers = (
+        None
+        if tech_check_type is None
+        else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+    )
+    return technique_terms, collect_modifiers
+
+
 def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
@@ -1536,7 +1912,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     from actions.constants import ActionCategory  # noqa: PLC0415
     from world.checks.services import collect_check_modifiers  # noqa: PLC0415
     from world.fatigue.services import apply_fatigue, get_fatigue_penalty  # noqa: PLC0415
-    from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
     from world.npc_services.social_disposition import (  # noqa: PLC0415
         apply_social_disposition_delta,
     )
@@ -1587,6 +1962,16 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     favor = _scene_action_favor(action_request, pc_resists)
     pull_rolls = pull_rolls or SocialPullRolls()
     _finish_uncast_pull(action_request, pull_rolls, pc_resists=pc_resists)
+    # #5381: what the initiator says this roll is about, opened as the roll happens. A PC
+    # resisting an NPC's action rolls the check herself, so the initiator's context waits.
+    opened = (
+        None
+        if pc_resists
+        else _open_request_check_context(action_request, action_template.check_type)
+    )
+    context_bonus = opened.extra_modifiers if opened is not None else 0
+    rolled_difficulty = difficulty + (opened.difficulty_shift if opened is not None else 0)
+    outcome_lift = opened.outcome_lift if opened is not None else 0
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,
@@ -1603,13 +1988,8 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         #
         # The template's own check type still rolls; the technique's skill (#4450) rides
         # along as one extra term on both the modifier collection and the roll.
-        skill_term = technique_skill_term(character, action_request.technique)
-        technique_terms = (skill_term,) if skill_term is not None else ()
-        tech_check_type = action_template.check_type
-        collect_modifiers = (
-            None
-            if tech_check_type is None
-            else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+        technique_terms, collect_modifiers = _technique_terms_and_collector(
+            action_request, action_template, character
         )
 
         result = _resolve_enhanced_action(
@@ -1617,9 +1997,11 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             technique=action_request.technique,
             action_template=action_template,
             action_key=action_request.action_key,
-            difficulty=difficulty,
+            difficulty=rolled_difficulty,
             context=context,
-            effort_modifier=(fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus),
+            effort_modifier=(
+                fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus + context_bonus
+            ),
             effort_level=effort_level,
             strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
@@ -1627,6 +2009,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             extra_traits=technique_terms,
             collect_modifiers=collect_modifiers,
             pull_rolls=pull_rolls,
+            outcome_lift=outcome_lift,
         )
     else:
         # Plain (non-technique) actions do not use the fury lever; fury is a
@@ -1665,11 +2048,14 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         action_resolution = start_action_resolution(
             character=character,
             template=action_template,
-            target_difficulty=difficulty,
+            target_difficulty=rolled_difficulty,
             context=context,
-            extra_modifiers=fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus,
+            extra_modifiers=(
+                fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus + context_bonus
+            ),
             effort_level=effort_level,
             breakdown=breakdown,
+            outcome_lift=outcome_lift,
         )
         # Same rule as the technique branch.
         spend_or_defer_condition_uses(action_resolution, breakdown)
@@ -1717,6 +2103,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
+    _settle_request_check_context(opened, action_request, result, result_interaction)
     # #3771: after the result line, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
     return result, result_interaction, difficulty
@@ -1750,6 +2137,19 @@ def _award_kindled_deeds_for_action(
     )
 
 
+def _link_recorded_act_to_tagged_check(
+    action_request: SceneActionRequest, result_interaction: Interaction | None
+) -> None:
+    """Point the roll's tagged check at the act the same roll recorded (#5381 call 89)."""
+    if result_interaction is None or result_interaction.is_unstored:
+        return
+    if not result_interaction.cached_tagged_checks:
+        return
+    from world.quirks.check_context import link_recorded_act_on  # noqa: PLC0415
+
+    link_recorded_act_on(action_request.initiator_persona.character_sheet, result_interaction)
+
+
 def _resolve_standard_action(
     action_request: SceneActionRequest,
     *,
@@ -1769,6 +2169,7 @@ def _resolve_standard_action(
             pull_rolls=pull_rolls,
         )
         _award_kindled_deeds_for_action(action_request, result)
+        _link_recorded_act_to_tagged_check(action_request, result_interaction)
         action_request.status = ActionRequestStatus.RESOLVED
         action_request.resolved_at = timezone.now()
         action_request.resolved_difficulty = difficulty
@@ -2097,6 +2498,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     extra_traits: Sequence[ExtraTraitTerm] = (),
     collect_modifiers: Callable[[], ModifierBreakdown] | None = None,
     pull_rolls: SocialPullRolls | None = None,
+    outcome_lift: int = 0,
 ) -> EnhancedSceneActionResult:
     """Resolve a technique-enhanced social action via use_technique().
 
@@ -2131,6 +2533,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             its roll collects and spends nothing.
         pull_rolls: What the action's pull rolled as it was paid (#3771): its resists of a
             place and its affinity checks, which the cast shares.
+        outcome_lift: Tiers the main check's result is lifted (#5381): 1 when the
+            initiator spent a reverie on this roll. Passed to start_action_resolution.
 
     Returns:
         EnhancedSceneActionResult with both action_resolution and technique_result.
@@ -2177,6 +2581,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             effort_level=effort_level,
             extra_traits=extra_traits,
             breakdown=breakdown,
+            outcome_lift=outcome_lift,
         )
         # Spend when the main check rolled; a resolution that paused before it carries
         # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
@@ -2219,6 +2624,59 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     )
 
 
+def _route_like_source_interaction(
+    action_request: SceneActionRequest,
+    receivers: list[Persona],
+) -> tuple[str, Place | None, list[Persona] | None] | None:
+    """Route a result to the readers of the interaction its action was sent with (#5381).
+
+    Returns None when the request has no stored interaction, or when that interaction was
+    heard by the whole room, so the caller falls back to the action's own default. The
+    people told are the ones recorded as having received the interaction, not whoever
+    stands at the place when the target answers.
+    """
+    source = action_request.source_interaction
+    if source is None:
+        return None
+    heard = [row.persona for row in source.receivers.select_related("persona")]
+    # The target answered the prompt, so the target is always told the result.
+    told = heard + [persona for persona in receivers if persona not in heard]
+    if source.mode == InteractionMode.WHISPER:
+        return InteractionMode.WHISPER, None, told
+    if source.mode == InteractionMode.MUTTER:
+        return InteractionMode.MUTTER, None, told
+    if source.place_id is not None:
+        # receivers=None lets create_interaction read the place's presence, which is the
+        # only audience left to name when the interaction stored no receiver rows.
+        return InteractionMode.ACTION, source.place, told if heard else None
+    return None
+
+
+def _source_interaction_decides(
+    action_request: SceneActionRequest,
+    carried: tuple[str, Place | None, list[Persona] | None],
+) -> bool:
+    """Whether the interaction's own audience routes the result, not the request's delivery.
+
+    It does when the request names no delivery. It also does when the request names the
+    delivery the interaction already implies and no receivers of its own: the composer
+    sends "whisper" or "table talk" with an action written in that mode, so that a scene
+    which stores no interaction is covered too, and where the interaction is stored its
+    recorded receivers are the better answer.
+    """
+    requested = action_request.delivery
+    if not requested:
+        return True
+    if action_request.delivery_receivers.exists():
+        return False
+    mode, place, _told = carried
+    if requested == ActionDelivery.WHISPER:
+        return mode == InteractionMode.WHISPER
+    if requested == ActionDelivery.TABLE_TALK:
+        return place is not None
+    return False
+
+
 def _route_delivery(
     action_request: SceneActionRequest,
     receivers: list[Persona],
@@ -2228,7 +2686,16 @@ def _route_delivery(
     Invariant (from #900): the persisted log never shows more than the room
     heard — WHISPER mode and place scoping are receiver-scoped in feed +
     detail, so routing here is the whole privacy story.
+
+    A request that names no delivery and was sent with a whisper, a mutter or table talk
+    is routed like that interaction (#5381): its result reaches the people who read the
+    interaction and nobody else. A pose or say to the room decides nothing, so the
+    action's own default still applies there. The composer also names "whisper" or
+    "table talk" on an action written in that mode (``_source_interaction_decides``).
     """
+    carried = _route_like_source_interaction(action_request, receivers)
+    if carried is not None and _source_interaction_decides(action_request, carried):
+        return carried
     delivery = resolve_delivery(
         requested=action_request.delivery,
         template=action_request.action_template,

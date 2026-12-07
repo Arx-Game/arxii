@@ -60,7 +60,14 @@ class SceneActionsSlugTests(TestCase):
     """``_scene_actions`` keys multi-word social templates by their registry key (#1172)."""
 
     def test_multi_word_template_uses_registry_key_not_name_lower(self) -> None:
-        ActionTemplateFactory(name="Restore to Sense", category="social", consequence_pool=None)
+        # A production-shaped row: it holds the action's key, and its name is still the
+        # one staff have not changed yet (#5381). The key, never the name, finds it.
+        ActionTemplateFactory(
+            name="Restore to Sense",
+            key="restore_sense",
+            category="social",
+            consequence_pool=None,
+        )
 
         actions = _scene_actions(MagicMock())
         restore = next(
@@ -98,8 +105,36 @@ class CreateActionRequestTemplateResolutionTests(TestCase):
 
     def test_social_action_key_resolves_template(self) -> None:
         template = ActionTemplateFactory(
-            name="Restore to Sense", category="social", consequence_pool=None
+            name="Restore to Sense",
+            key="restore_sense",
+            category="social",
+            consequence_pool=None,
         )
+        request = create_action_request(
+            scene=self.scene,
+            initiator_persona=self.initiator,
+            target_persona=self.target,
+            action_key="restore_sense",
+        )
+        self.assertEqual(request.action_template_id, template.pk)
+
+    def test_a_renamed_template_is_still_found_by_its_key(self) -> None:
+        """Renaming what a player reads is cosmetic: the key finds the row (#5381)."""
+        template = ActionTemplateFactory(
+            name="Soothe", key="restore_sense", category="social", consequence_pool=None
+        )
+        # A row with no key that happens to carry the seeded name never wins over it.
+        ActionTemplateFactory(name="Calm", category="social", consequence_pool=None)
+        request = create_action_request(
+            scene=self.scene,
+            initiator_persona=self.initiator,
+            target_persona=self.target,
+            action_key="restore_sense",
+        )
+        self.assertEqual(request.action_template_id, template.pk)
+
+    def test_a_template_with_no_key_is_found_by_the_seeded_name(self) -> None:
+        template = ActionTemplateFactory(name="Calm", category="social", consequence_pool=None)
         request = create_action_request(
             scene=self.scene,
             initiator_persona=self.initiator,
@@ -184,7 +219,7 @@ class RestoreSenseConsentE2ETests(TestCase):
         )
         # The fix makes create resolve the template — no manual attach (cf. the old
         # test_social_consent_e2e which had to set request.action_template by hand).
-        self.assertEqual(request.action_template.name, "Restore to Sense")
+        self.assertEqual(request.action_template.name, "Calm")
 
         respond_to_action_request(action_request=request, decision=ConsentDecision.ACCEPT)
 

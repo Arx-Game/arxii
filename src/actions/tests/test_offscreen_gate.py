@@ -82,6 +82,11 @@ class OffscreenActStateMatrixTests(TestCase):
                     "set_journal_disposition",
                     "set_character_goals",
                     "log_goal_progress",
+                    "complete_goal",
+                    "create_quirk",
+                    "update_quirk",
+                    "delete_quirk",
+                    "annotate_tagged_check",
                     "set_active_persona",
                     "issue_proclamation",
                 }

@@ -1,6 +1,6 @@
 /** BeatCard renders the "because" reasons a character-gated option carries. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
@@ -32,13 +32,39 @@ function beatWith(reasons: string[], feeds: BeatView['options'][number]['feeds']
 }
 
 const useBeatMock = vi.fn();
+const resolveMutate = vi.fn();
+
+// A mission is played by the character this tab browses as.
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 3, name: 'Mara', entry: { id: 3, character_id: 42 } }),
+}));
+
+// The Context is tested on its own; here a press stands for a player filling it in.
+vi.mock('@/quirks/components/CheckContext', () => ({
+  CheckContext: ({
+    characterId,
+    onChange,
+  }: {
+    characterId: number | null;
+    onChange: (value: { goalId: number; quirkId: number; spendReverie: boolean }) => void;
+  }) => (
+    <button
+      type="button"
+      data-testid="check-context"
+      data-character-id={characterId ?? ''}
+      onClick={() => onChange({ goalId: 11, quirkId: 22, spendReverie: true })}
+    >
+      Context
+    </button>
+  ),
+}));
 
 vi.mock('../queries', async () => {
   const actual = await vi.importActual<typeof import('../queries')>('../queries');
   return {
     ...actual,
     useBeat: (...args: unknown[]) => useBeatMock(...args),
-    useResolveBeat: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+    useResolveBeat: () => ({ mutate: resolveMutate, isPending: false, error: null }),
   };
 });
 
@@ -109,5 +135,49 @@ describe('BeatCard because reasons', () => {
       'Pays you Mercy at once.',
       'Pays you Valor at once: you stood alone.',
     ]);
+  });
+});
+
+describe('BeatCard Context (#5381)', () => {
+  function beatWithRoll(rollsCheck: boolean): BeatView {
+    const beat = beatWith([]);
+    return { ...beat, options: [{ ...beat.options[0], rolls_check: rollsCheck }] };
+  }
+
+  beforeEach(() => {
+    resolveMutate.mockClear();
+  });
+
+  it('sends what the roll is about and the reverie with a rolled option', () => {
+    useBeatMock.mockReturnValue({ data: beatWithRoll(true), isLoading: false });
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+
+    const context = screen.getByTestId('check-context');
+    expect(context).toHaveAttribute('data-character-id', '42');
+    fireEvent.click(context);
+    fireEvent.click(screen.getByRole('button', { name: /speak the old words/ }));
+
+    expect(resolveMutate).toHaveBeenCalledTimes(1);
+    expect(resolveMutate.mock.calls[0][0]).toEqual({
+      instanceId: 7,
+      option_id: 31,
+      approach_id: null,
+      tag_goal_id: 11,
+      tag_quirk_id: 22,
+      spend_reverie: true,
+    });
+  });
+
+  it('shows no Context on a beat where nothing rolls', () => {
+    useBeatMock.mockReturnValue({ data: beatWithRoll(false), isLoading: false });
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+
+    expect(screen.queryByTestId('check-context')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /speak the old words/ }));
+    expect(resolveMutate.mock.calls[0][0]).toEqual({
+      instanceId: 7,
+      option_id: 31,
+      approach_id: null,
+    });
   });
 });

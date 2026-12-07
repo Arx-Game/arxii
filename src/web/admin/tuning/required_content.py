@@ -1216,19 +1216,144 @@ def _probe_strain_burn_reach_tiers() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _probe_lifted_outcome_tiers() -> ProbeResult:
+    """The two tiers above Critical Success exist at their levels (#5381).
+
+    Consumer: `world/checks/outcome_tiers.py lifted_outcome()`. A reverie lifts a roll's
+    result one tier. With no `CheckOutcome` row above Critical Success there is nowhere to
+    lift a Critical Success to, and a row at the wrong level puts the tiers out of order.
+    Names are matched without regard to case; the level is matched exactly.
+    """
+    from world.traits.constants import LIFTED_OUTCOME_LEVELS  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    held = {
+        name.casefold(): level
+        for name, level in CheckOutcome.objects.values_list("name", "success_level")
+    }
+    missing = tuple(
+        f"{name} (success level {level})"
+        for name, level in LIFTED_OUTCOME_LEVELS.items()
+        if held.get(name.casefold()) != level
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    detail = f"No check outcome at its level for: {', '.join(missing)}."
+    return ProbeResult(present=False, missing=missing, detail=detail)
+
+
+def _probe_dismay_condition_set() -> ProbeResult:
+    """The quirk configuration names the Dismay condition (#5381).
+
+    Consumer: `world/quirks/check_context.py run_crashout()`. A crashout adds its Dismay
+    points to the condition `QuirkConfig.dismay_condition` links, never to one found by
+    name. With no row, or a row whose field is empty, a crashout adds its fatigue and
+    the conditions the roller's cards name, and no Dismay.
+    """
+    from world.quirks.models import QuirkConfig  # noqa: PLC0415
+
+    if QuirkConfig.get_singleton().dismay_condition_id is None:
+        return ProbeResult(
+            present=False,
+            detail="The quirk configuration's Dismay condition field is empty.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_dismay_slows_mental_regain() -> ProbeResult:
+    """The Dismay condition carries a percent on the mental pool's regain target (#5381).
+
+    Consumer: `world/fatigue/services.py fatigue_regain_percent()`. Ruling 66: while Dismay
+    is on a character she regains 25, 50 or 100 percent less mental fatigue, at the regain
+    every 8 in-character hours and at a wipe by Sleep or Rest. The code names no condition:
+    it reads every `ConditionModifierEffect` on the target `fatigue_regain` / `mental`. So
+    this is present once that target exists and the condition `QuirkConfig.dismay_condition`
+    links, or one of its levels, has a row on it.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+
+    from actions.constants import ActionCategory  # noqa: PLC0415
+    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
+    from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.quirks.models import QuirkConfig  # noqa: PLC0415
+
+    dismay_id = QuirkConfig.get_singleton().dismay_condition_id
+    if dismay_id is None:
+        return ProbeResult(
+            present=False,
+            detail="The quirk configuration's Dismay condition field is empty.",
+        )
+    target = ModifierTarget.objects.filter(
+        category__name=FATIGUE_REGAIN_CATEGORY_NAME, name=ActionCategory.MENTAL
+    ).first()
+    if target is None:
+        return ProbeResult(
+            present=False,
+            detail='No modifier target "mental" exists in the category "fatigue_regain".',
+        )
+    if not ConditionModifierEffect.objects.filter(
+        Q(condition_id=dismay_id) | Q(stage__condition_id=dismay_id), modifier_target=target
+    ).exists():
+        return ProbeResult(
+            present=False,
+            detail=(
+                "Neither the Dismay condition nor any of its levels has a modifier effect "
+                'on the target "fatigue_regain" / "mental".'
+            ),
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_condition_percent_targets_linked() -> ProbeResult:
+    """Every condition percent target names its condition (#5381).
+
+    Consumer: `world/conditions/services.py _get_condition_percent_modifier()`. A target
+    in the condition build rate, control or penalty category is found by its
+    `target_condition` link, never by its name. A target with no link reaches no
+    condition, so the card that grants a percent on it changes nothing.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.mechanics.constants import CONDITION_PERCENT_CATEGORY_NAMES  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+
+    unlinked = ModifierTarget.objects.filter(
+        category__name__in=CONDITION_PERCENT_CATEGORY_NAMES, target_condition__isnull=True
+    ).select_related("category")
+    rows = tuple(
+        FlaggedRow(
+            text=f"{target.name} ({target.category.name})",
+            url=reverse("admin:arxii_modifiertarget_change", args=[target.pk]),
+        )
+        for target in unlinked.order_by("category__name", "name")
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = (
+        f"{len(rows)} condition percent target(s) name no condition: a card that grants "
+        "a percent on one changes nothing."
+    )
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
-    """Every CheckOutcome tier must have a FuryDegreeShare row (#4738).
+    """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
     A Fury control roll that lands on a tier without a row buys no intensity: the
     character still surrenders the tier's control and gets nothing for it. Tiers are
     matched by FK (the drift correction probe's shape), never by name; names only label
-    what is missing.
+    what is missing. A tier above Critical Success needs no row (#5381): with none of its
+    own it reads the nearest lower success tier's.
     """
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
     from world.magic.models import FuryDegreeShare  # noqa: PLC0415
-    from world.traits.models import CheckOutcome  # noqa: PLC0415
 
     missing = tuple(
-        CheckOutcome.objects.exclude(pk__in=FuryDegreeShare.objects.values("outcome_tier_id"))
+        tiers_needing_a_row()
+        .exclude(pk__in=FuryDegreeShare.objects.values("outcome_tier_id"))
         .order_by("success_level", "name")
         .values_list("name", flat=True)
     )
@@ -2746,13 +2871,15 @@ def _probe_resonance_check_awards() -> ProbeResult:
     Consumer: `world/magic/services/resonance_checks.py _award_for()`. A roll that lands on a
     tier with no `ResonanceCheckAward` row adds nothing to a gain and leaves a pull worth 100
     percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
-    Sineating probe uses.
+    Sineating probe uses. A tier above Critical Success needs no row (#5381): with none of
+    its own it reads the nearest lower success tier's.
     """
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
     from world.magic.models import ResonanceCheckAward  # noqa: PLC0415
-    from world.traits.models import CheckOutcome  # noqa: PLC0415
 
     missing = tuple(
-        CheckOutcome.objects.exclude(pk__in=ResonanceCheckAward.objects.values("outcome_tier_id"))
+        tiers_needing_a_row()
+        .exclude(pk__in=ResonanceCheckAward.objects.values("outcome_tier_id"))
         .order_by("success_level")
         .values_list("name", flat=True)
     )
@@ -2879,12 +3006,13 @@ def _probe_kindled_deed_awards() -> ProbeResult:
     kind of act passes. It looks up `KindledDeedAward` for the act's result tier and records
     nothing when there is no row, and a row of 0 is worth nothing to mark. A success tier is a
     `CheckOutcome` with a success level above 0. With no success tier at all the probe reports
-    the tiers themselves missing rather than passing on nothing.
+    the tiers themselves missing rather than passing on nothing. A tier above Critical Success
+    needs no row (#5381): with none of its own it reads the nearest lower success tier's.
     """
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
     from world.magic.models import KindledDeedAward  # noqa: PLC0415
-    from world.traits.models import CheckOutcome  # noqa: PLC0415
 
-    success_tiers = CheckOutcome.objects.filter(success_level__gt=0)
+    success_tiers = tiers_needing_a_row().filter(success_level__gt=0)
     if not success_tiers.exists():
         return ProbeResult(
             present=False,
@@ -3533,8 +3661,15 @@ def _declarations() -> tuple[ContentDependency, ...]:
     )
     from world.mechanics.succor_shared import SUCCOR_CHALLENGE_NAME  # noqa: PLC0415
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
-    from world.secrets.constants import GOSSIP_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.secrets.constants import (  # noqa: PLC0415
+        GOAL_ENTRY_NAMES,
+        GOSSIP_CHECK_TYPE_NAME,
+        LIKE_ENTRY_NAMES,
+        STRUGGLE_ENTRY_NAMES,
+        one_of_entries,
+    )
     from world.traits.models import TraitType  # noqa: PLC0415
+    from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME  # noqa: PLC0415
 
     return (
         # --- ConditionTemplate: single-feature conditions --------------------------------
@@ -4379,27 +4514,28 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
         ),
         ContentDependency(
-            key="hostile-social-consent-category",
-            label="Hostile social consent category",
+            key="antagonism-social-consent-category",
+            label="All Antagonism social consent category",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/secrets/services.py:218 accusation_permitted() - literal, "
-                "no constant. Looked up by `key`, not `name` "
-                "(NaturalKeyConfig.fields = ['key']), so a name-only probe would "
-                "check the wrong column"
+                "world/secrets/services.py accusation_permitted() and "
+                "world/societies/standing_services.py _consent_blocks_disfavor() - both "
+                "read ANTAGONISM_CATEGORY_KEY (world/consent/constants.py). Looked up by "
+                "`key`, not `name` (NaturalKeyConfig.fields = ['key']), so a name-only "
+                "probe would check the wrong column"
             ),
             consequence=(
-                "The hostile-consent gate silently allows every accusation, even "
-                "against a tenure that has blocked hostile targeting - the safety "
-                "gate never applies."
+                "The antagonism-consent gate silently allows every accusation, frame job "
+                "and declared disfavor, even against a tenure that has not opened itself to "
+                "antagonism - the safety gate never applies."
             ),
             probe=FilteredRowProbe(
                 label="SocialConsentCategory",
                 # key__iexact: natural-key text components match case-insensitively
                 # (core/natural_keys.py) - an exact filter here would be a false RED
                 # for a row the game's own get_by_natural_key() resolves fine.
-                filters=(("key__iexact", "hostile"),),
-                absent_detail="No SocialConsentCategory row with key='hostile'.",
+                filters=(("key__iexact", "antagonism"),),
+                absent_detail="No SocialConsentCategory row with key='antagonism'.",
             ),
         ),
         ContentDependency(
@@ -5621,20 +5757,26 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="NobiliaryParticle",
         ),
         ContentDependency(
-            key="character_creation.identity_cards",
-            label="Cards offered on the Identity stage",
+            key="character_creation.personality_cards",
+            label="Cards offered in the personality grid",
             tier=DependencyTier.REQUIRED,
-            consumer="IdentityStage's Personality block (#5255): the Identity chapter's offers",
+            consumer=(
+                "FinalTouchesStage's personality grid (#5381): the personality chapter's offers"
+            ),
             consequence=(
-                "The Identity stage shows no Personality block, so the cards meant to be "
+                "Final Touches shows no personality cards, so the cards meant to be "
                 "picked there cannot be. Select the cards on the Distinction list and run "
-                '"Offer on the Identity stage".'
+                '"Offer in the personality grid".'
             ),
             probe=FilteredRowProbe(
                 label="DistinctionOffer",
                 # The same three things the page asks of a line it lists.
-                filters=(("chapter", "identity"), ("is_active", True), ("arrives_as", "choice")),
-                absent_detail="No active offer line is on the Identity chapter.",
+                filters=(
+                    ("chapter", "personality"),
+                    ("is_active", True),
+                    ("arrives_as", "choice"),
+                ),
+                absent_detail="No active offer line is on the personality chapter.",
             ),
             admin_model="Distinction",
         ),
@@ -6480,6 +6622,67 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_strain_burn_reach_tiers),
             admin_model="StrainBurnReach",
+        ),
+        ContentDependency(
+            key="lifted-outcome-tiers",
+            label="Outcome tiers above Critical Success",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/checks/outcome_tiers.py lifted_outcome()",
+            consequence=(
+                "A reverie spent on a roll that lands on Critical Success lifts it nowhere: "
+                "the result stays Critical Success and the reverie is still spent."
+            ),
+            probe=CustomProbe(fn=_probe_lifted_outcome_tiers),
+            admin_model="CheckOutcome",
+        ),
+        ContentDependency(
+            key="condition-percent-targets-linked",
+            label="Condition percent targets that name their condition",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/conditions/services.py _get_condition_percent_modifier()",
+            consequence=(
+                "A card's build rate, control or penalty percent on a condition changes "
+                "nothing: its target names no condition, so no rule finds it."
+            ),
+            probe=CustomProbe(fn=_probe_condition_percent_targets_linked),
+            admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="dismay-condition",
+            label="Dismay condition set on the quirk configuration",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/quirks/check_context.py run_crashout()",
+            consequence=(
+                "A failed roll about "
+                f"{one_of_entries(GOAL_ENTRY_NAMES, LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)} "
+                "adds no Dismay: the "
+                "crashout still adds its fatigue and the conditions a card names."
+            ),
+            probe=CustomProbe(fn=_probe_dismay_condition_set),
+            admin_model="QuirkConfig",
+        ),
+        ContentDependency(
+            key="dismay-slows-mental-regain",
+            label="Dismay's cut to mental fatigue regained",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/fatigue/services.py fatigue_regain_percent()",
+            consequence=(
+                "Dismay does not slow recovery: a character with it regains mental "
+                "fatigue in full every 8 in-character hours, and Sleep and Rest wipe it all."
+            ),
+            probe=CustomProbe(fn=_probe_dismay_slows_mental_regain),
+            admin_model="ConditionTemplate",
+        ),
+        ContentDependency(
+            key="opens-dreamside-property",
+            label="Opens the dream side property",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/vitals/services.py perceives_dreamside()",
+            consequence=(
+                "No sleeping character ever perceives the dream side: no condition can be "
+                "marked as opening it. An unconscious character still does."
+            ),
+            probe=NamedRowsProbe(label="Property", names=(OPENS_DREAMSIDE_PROPERTY_NAME,)),
         ),
         ContentDependency(
             key="fury-degree-shares",

@@ -98,7 +98,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
         results = apply_technique_treatments(
             technique=empty_technique,
             success_level=3,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={},
             source_character=self.caster,
             scene=self.scene,
@@ -114,7 +114,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
         results = apply_technique_treatments(
             technique=self.technique,
             success_level=2,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
             source_character=self.caster,
             scene=self.scene,
@@ -127,7 +127,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
         results = apply_technique_treatments(
             technique=self.technique,
             success_level=3,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
             source_character=self.caster,
             scene=self.scene,
@@ -147,7 +147,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
         results = apply_technique_treatments(
             technique=self.technique,
             success_level=3,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
             source_character=self.caster,
             scene=self.scene,
@@ -181,7 +181,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
             results = apply_technique_treatments(
                 technique=self.technique,
                 success_level=3,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                 source_character=self.caster,
                 scene=self.scene,
@@ -195,7 +195,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
             apply_technique_treatments(
                 technique=self.technique,
                 success_level=3,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                 source_character=self.caster,
                 scene=self.scene,
@@ -246,7 +246,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
             apply_technique_treatments(
                 technique=self.technique,
                 success_level=3,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                 source_character=self.caster,
                 scene=self.scene,
@@ -256,24 +256,24 @@ class ApplyTechniqueTreatmentsTest(TestCase):
             self.assertTrue(kwargs.get("skip_engagement_gate"))
 
     @patch("world.checks.services.perform_check")
-    def test_eff_intensity_forwarded_as_power_intensity(self, mock_perform_check):
-        """#3391 back-compat anchor: apply_technique_treatments forwards its eff_intensity
+    def test_effective_power_forwarded_as_power_intensity(self, mock_perform_check):
+        """#3391 back-compat anchor: apply_technique_treatments forwards its effective_power
         kwarg to perform_treatment as power_intensity, across a matrix of values. This
         suite's shared treatment_template leaves mend_intensity_multiplier at the field
-        default (0), so real mend amounts stay unaffected by eff_intensity regardless
+        default (0), so real mend amounts stay unaffected by effective_power regardless
         of what's forwarded — the wiring exists but has zero effect at the default.
         """
         mock_perform_check.return_value = _make_check_result(success_level=2)
 
-        for eff_intensity in (0, 10, 100):
-            with self.subTest(eff_intensity=eff_intensity):
+        for effective_power in (0, 10, 100):
+            with self.subTest(effective_power=effective_power):
                 # A fresh condition template + instance per iteration — the shared
                 # treatment_template's reduction_on_success would resolve a reused
                 # instance after enough successful iterations (leaving no matching
                 # target_effect for later calls), and ConditionInstance is unique per
                 # (target, condition), so a fresh template avoids both problems.
                 iteration_condition = ConditionTemplateFactory(
-                    name=f"Wound_TT_power_{eff_intensity}"
+                    name=f"Wound_TT_power_{effective_power}"
                 )
                 self.treatment_template.target_condition = iteration_condition
                 self.treatment_template.save(update_fields=["target_condition"])
@@ -289,13 +289,13 @@ class ApplyTechniqueTreatmentsTest(TestCase):
                     apply_technique_treatments(
                         technique=self.technique,
                         success_level=3,
-                        eff_intensity=eff_intensity,
+                        effective_power=effective_power,
                         targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                         source_character=self.caster,
                         scene=self.scene,
                     )
                 _, kwargs = mock_perform.call_args
-                self.assertEqual(kwargs.get("power_intensity"), eff_intensity)
+                self.assertEqual(kwargs.get("power_intensity"), effective_power)
 
 
 class TreatmentRowOverrideTests(TestCase):
@@ -335,7 +335,7 @@ class TreatmentRowOverrideTests(TestCase):
         results = apply_technique_treatments(
             technique=self.technique_a,
             success_level=3,
-            eff_intensity=0,
+            effective_power=0,
             targets_by_kind={ConditionTargetKind.ALLY: [self.ally]},
             source_character=self.caster,
             scene=self.scene,
@@ -359,7 +359,7 @@ class TreatmentRowOverrideTests(TestCase):
             results = apply_technique_treatments(
                 technique=self.technique_a,
                 success_level=3,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.ally]},
                 source_character=self.caster,
                 scene=self.scene,
@@ -373,7 +373,7 @@ class TreatmentRowOverrideTests(TestCase):
         results = apply_technique_treatments(
             technique=self.technique_b,
             success_level=3,
-            eff_intensity=0,
+            effective_power=0,
             targets_by_kind={ConditionTargetKind.ALLY: [sheetless]},
             source_character=self.caster,
             scene=self.scene,
@@ -494,7 +494,7 @@ class TreatmentCostInsideACastTests(TestCase):
                 apply_technique_treatments(
                     technique=technique,
                     success_level=2,
-                    eff_intensity=1,
+                    effective_power=1,
                     targets_by_kind={ConditionTargetKind.ALLY: [target_sheet.character]},
                     source_character=caster,
                     scene=SceneFactory(is_active=True),

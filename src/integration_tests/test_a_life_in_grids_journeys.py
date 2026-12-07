@@ -34,7 +34,6 @@ def _answer(beat, name: str, cost: int):
         chapter=OfferChapter.BACKGROUNDS,
         beat=beat,
         appearance_section=None,
-        prompt="",
         distinction=DistinctionFactory(name=name, cost_per_rank=cost, max_rank=1),
     )
 

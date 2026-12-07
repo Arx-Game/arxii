@@ -6,6 +6,7 @@ non-primary face (an anonymous mask, or a named alt with a hidden link) never se
 name / bio, and only the owner / staff ever see the full secret alt list.
 """
 
+from django.test import tag
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
@@ -271,6 +272,31 @@ class ProfileIdentityPrivacyTests(APITestCase):
         data = self._get(sheet, viewer).data
         assert data["identity"]["name"] == "Robert"
         assert data["covenants"] == []
+
+    @tag("regression")
+    def test_a_face_made_after_the_sheet_was_read_still_hides_the_character(self) -> None:
+        """Regression for #5381. A face made after a first read showed the real character.
+
+        The list of a character's faces is kept on the shared sheet instance and is not
+        read again on a later request, so a face made since was missing from it. A worn
+        face the list lacked was read as no face at all, which shows the real name and bio.
+        """
+        sheet = self._character_sheet(AccountFactory())
+        viewer = AccountFactory()
+        self._character_sheet(viewer)
+        # A first read, which leaves the list of faces on the sheet.
+        assert self._get(sheet, viewer).data["identity"]["concept"] == "A secret villain"
+
+        sheet.active_persona = PersonaFactory(
+            character_sheet=sheet, name="The Grey Lady", persona_type=PersonaType.ESTABLISHED
+        )
+        sheet.save()
+
+        data = self._get(sheet, viewer).data
+        assert data["identity"]["name"] == "The Grey Lady"
+        assert data["identity"]["concept"] == ""
+        assert data["known_for"] == []
+        assert [face["name"] for face in data["personas"]] == ["The Grey Lady"]
 
     def test_covenant_roles_show_once_the_mask_is_discovered(self) -> None:
         sheet = self._character_sheet(AccountFactory(), fake_active=True)

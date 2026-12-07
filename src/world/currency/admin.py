@@ -68,7 +68,13 @@ class FavorTokenDetailsAdmin(admin.ModelAdmin):
 
 @admin.register(DistinctionPurseDrain)
 class DistinctionPurseDrainAdmin(admin.ModelAdmin):
-    list_display = ("distinction", "drain_percent", "floor_coppers")
+    list_display = (
+        "distinction",
+        "drain_percent",
+        "is_random",
+        "takes_whole_purse",
+        "floor_coppers",
+    )
     search_fields = ("distinction__name",)
     raw_id_fields = ("distinction",)
 

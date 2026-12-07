@@ -1,6 +1,6 @@
 # ADR-0184: Consumables ride the consequence spine; unconscious bodies ride consent
 
-**Status:** Accepted (built #2852); catering half **superseded by ADR-0186** (#2869)
+**Status:** Accepted (built #2852); catering half **superseded by ADR-0186** (#2869); **amended by ADR-5381-G** (#5381): the dawn reset this ADR mentions is gone, and fatigue comes back by a regain, Sleep and Rest. `recover_fatigue` stands.
 
 **Decision.** Every edible is pure content: three new `EffectType`s on the
 authored-consequence spine (`RESTORE_FATIGUE` via the new `recover_fatigue`
