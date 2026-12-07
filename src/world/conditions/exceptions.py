@@ -6,6 +6,8 @@ surface safe, human-readable messages to API clients without exposing internal
 error details (avoids ``str(exc)`` pitfalls flagged by CodeQL).
 """
 
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_UNAVAILABLE_MESSAGE
+
 
 class TreatmentError(Exception):
     user_message = "Treatment failed."
@@ -23,11 +25,11 @@ class TreatmentParentMismatch(TreatmentError):
 
 
 class WoundNotThePatients(TreatmentError):
-    user_message = "That wound is not theirs."
+    user_message = TARGET_INVALID_MESSAGE
 
 
 class WoundNotOpen(TreatmentError):
-    user_message = "That wound has nothing left to heal right now."
+    user_message = TARGET_UNAVAILABLE_MESSAGE
 
 
 class NoSupportingBondThread(TreatmentError):

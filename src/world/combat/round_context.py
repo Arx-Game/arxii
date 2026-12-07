@@ -491,7 +491,7 @@ class CombatRoundContext(RoundContext):
         Whether the wound is the ally's and open is ``declare_action``'s to refuse.
 
         Raises:
-            ActionDispatchError: ``WOUND_NOT_THE_TARGETS`` if the id names no wound. A missing
+            ActionDispatchError: ``TARGET_INVALID`` if the id names no wound. A missing
                 wound answers as another person's wound, so an id probes nothing.
         """
         from actions.constants import CombatActionSlot  # noqa: PLC0415
@@ -505,7 +505,7 @@ class CombatRoundContext(RoundContext):
             return Wound.objects.get(pk=int(wound_id))
         # OverflowError: a websocket JSON ``Infinity`` reaches int() as a float.
         except (TypeError, ValueError, OverflowError, Wound.DoesNotExist) as exc:
-            raise ActionDispatchError(ActionDispatchError.WOUND_NOT_THE_TARGETS) from exc
+            raise ActionDispatchError(ActionDispatchError.TARGET_INVALID) from exc
 
     def _resolve_cast_positions(
         self,

@@ -29,7 +29,9 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
     from world.magic.types.pull import CastPullDeclaration
+    from world.scenes.models import Persona
     from world.scenes.types import CastResult
+    from world.vitals.models import Wound
 
 
 # The keys a combat cast's declaration reads from its kwargs (#5231). The declaration and the
@@ -133,8 +135,9 @@ class CastTechniqueAction(Action):
                 techniques (``request_technique_cast`` raises; we surface a
                 clean failure).
             focused_wound_id: The wound a heal at the target is aimed at (#5436), as a fight
-                declaration carries it. A wound that is not the target's, or has nothing left
-                to heal, mends the target's most healable wound instead.
+                declaration carries it. A wound named without a target, one that is not the
+                target's, or one a heal cannot reach now is refused with the shared target
+                lines, as a fight declaration refuses it.
 
         Returns:
             ``success=False`` when the soulfray gate fires (pending consent).
@@ -144,7 +147,6 @@ class CastTechniqueAction(Action):
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
         from world.scenes.models import Persona, Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
-        from world.vitals.models import Wound  # noqa: PLC0415
 
         # deliberately includes battle-backed scenes: a standalone cast made while
         # standing in a staged/active battle should log against the battle's own
@@ -182,11 +184,9 @@ class CastTechniqueAction(Action):
 
         from world.magic.exceptions import MagicError  # noqa: PLC0415
 
-        chosen_wound = (
-            Wound.objects.filter(pk=focused_wound_id).first()
-            if focused_wound_id is not None
-            else None
-        )
+        chosen_wound, wound_refusal = self._named_wound(focused_wound_id, target)
+        if wound_refusal is not None:
+            return ActionResult(success=False, message=wound_refusal)
         try:
             cast = request_technique_cast(
                 scene=scene,
@@ -243,6 +243,33 @@ class CastTechniqueAction(Action):
 
         message = _resolved_message(cast)
         return ActionResult(success=True, message=message)
+
+    @staticmethod
+    def _named_wound(
+        focused_wound_id: int | None, target: Persona | None
+    ) -> tuple[Wound | None, str | None]:
+        """The wound a cast names, and the shared target line refusing it (None when none).
+
+        No wound named is ``(None, None)``. A wound named without a target, one that does not
+        exist or is not the target's, or one a heal cannot reach now is refused by the same
+        codes a fight declaration refuses it with.
+        """
+        from actions.errors import ActionDispatchError  # noqa: PLC0415
+        from world.vitals.models import Wound  # noqa: PLC0415
+        from world.vitals.wounds import wound_aim_refusal  # noqa: PLC0415
+
+        if focused_wound_id is None:
+            return None, None
+        wound = Wound.objects.filter(pk=focused_wound_id).first()
+        if target is None:
+            code: str | None = ActionDispatchError.TARGET_MISSING
+        elif wound is None:
+            code = ActionDispatchError.TARGET_INVALID
+        else:
+            code = wound_aim_refusal(wound, target.character_sheet_id)
+        if code is not None:
+            return None, ActionDispatchError(code).user_message
+        return wound, None
 
     def round_declaration(
         self,

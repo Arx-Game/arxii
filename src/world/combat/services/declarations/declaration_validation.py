@@ -234,19 +234,14 @@ def _validate_focused_wound(
     that closes between now and the resolution is not an error: the round then mends the ally's
     most healable wound instead.
     """
-    from world.vitals.wounds import healable_left, is_filling  # noqa: PLC0415
+    from world.vitals.wounds import wound_aim_refusal  # noqa: PLC0415
 
     if focused_wound is None:
         return
     if focused_ally_target is None:
         msg = "Cannot name a wound without an ally target."
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.WOUND_NEEDS_ALLY)
-    if focused_wound.character_sheet_id != focused_ally_target.character_sheet_id:
-        msg = "That wound belongs to someone other than the ally target."
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.WOUND_NOT_THE_TARGETS)
-    if is_filling(focused_wound):
-        msg = "That minor wound is still filling this round."
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.WOUND_FILLING)
-    if healable_left(focused_wound) <= 0:
-        msg = "That wound has nothing left to heal."
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.WOUND_NOT_OPEN)
+        raise DeclarationRefusedError(msg, code=ActionDispatchError.TARGET_MISSING)
+    code = wound_aim_refusal(focused_wound, focused_ally_target.character_sheet_id)
+    if code is not None:
+        msg = "That wound cannot be mended by this heal: not the ally's, or not open."
+        raise DeclarationRefusedError(msg, code=code)

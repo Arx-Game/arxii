@@ -241,7 +241,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         vitals.health = health
         vitals.save(update_fields=["health"])
 
-    def casts_field_mend_on_garrick(self, healer_pk: int):
+    def casts_field_mend_on_garrick(self, healer_pk: int, **extra: object):
         """A healer casts Field Mend on the web seam; the cast roll succeeds."""
         caster = self.healer(healer_pk)
         with (
@@ -254,6 +254,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
                 technique_id=self.field_mend_pk,
                 target_persona_id=self.garrick().primary_persona.pk,
                 confirm_soulfray_risk=True,
+                **extra,
             )
 
     def brin_offers_field_dressing(self, wound: Wound):
@@ -597,9 +598,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         )
         self.in_round(3, status=RoundStatus.DECLARING)
         expected = {
-            "not theirs": (aldos, "That wound is not theirs."),
-            "nothing left": (spent, "That wound has nothing left to heal right now."),
-            "still filling": (filling, "That wound heals next round."),
+            "not theirs": (aldos, "That is not a valid target."),
+            "nothing left": (spent, "That cannot be done now."),
+            "still filling": (filling, "That cannot be done now."),
         }
 
         for label, (wound, message) in expected.items():
@@ -616,10 +617,10 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
                 ),
                 {"effort_level": EffortLevel.MEDIUM, "focused_wound_id": big.pk},
             )
-        self.assertEqual(refused.exception.user_message, "Pick an ally before naming a wound.")
+        self.assertEqual(refused.exception.user_message, "Choose a target first.")
         with self.assertRaises(ActionDispatchError) as refused:
             self.cade_declares_field_mend(focused_wound_id=0)
-        self.assertEqual(refused.exception.user_message, "That wound is not theirs.")
+        self.assertEqual(refused.exception.user_message, "That is not a valid target.")
         self.assertFalse(CombatRoundAction.objects.filter(round_number=3).exists())
 
     def test_the_wound_list_shows_each_wound_with_its_size_and_what_can_still_be_healed(
@@ -724,9 +725,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         for scene in Scene.objects.filter(is_active=True):
             scene.is_active = False
             scene.save(update_fields=["is_active"])
-        self.assertEqual(
-            self.telnet(brin, "wounds Garrick"), "You are not in a scene or a fight with Garrick."
-        )
+        self.assertEqual(self.telnet(brin, "wounds Garrick"), "They aren't here.")
         self.assertIn("Major wound", self.telnet(self.healer(self.cade_pk), "wounds Garrick"))
         # Mallory stands in another room, so she cannot even find Garrick to look at.
         self.assertIn("Could not find 'Garrick'", self.telnet(mallory, "wounds Garrick"))
@@ -740,7 +739,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
     def test_a_character_with_no_wound_a_heal_can_reach_says_so(self) -> None:
         told = self.telnet(self.healer(self.cade_pk), "wounds Garrick")
 
-        self.assertEqual(told, "Garrick has no wounds a heal can reach.")
+        self.assertEqual(told, "Wounds on Garrick:\nNone.")
 
     def cade_casts_field_mend(self, tail: str) -> str:
         return self.telnet(self.healer(self.cade_pk), f"cast Field Mend at Garrick{tail}")
@@ -783,20 +782,52 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.garrick_hurt_in_every_round()
         self.in_round(3, status=RoundStatus.DECLARING)
         refused = {
-            " wound=9": "There is no wound 9 on that list. Type 'wounds <name>' to see it.",
+            " wound=9": "That is not a valid target.",
             " wound=0": "'wound' must be a whole number of 1 or more.",
             " wound=two": "'wound' must be a whole number of 1 or more.",
-            " wound=4": "That wound heals next round.",
+            " wound=4": "That cannot be done now.",
         }
 
         for tail, message in refused.items():
             with self.subTest(tail):
                 self.assertIn(message, self.cade_casts_field_mend(tail))
         self.assertIn(
-            "Name who to heal with 'at' before naming a wound.",
+            "Choose a target first.",
             self.telnet(self.healer(self.cade_pk), "cast Field Mend wound=1"),
         )
         self.assertFalse(CombatRoundAction.objects.filter(round_number=3).exists())
+
+    def test_a_scene_cast_naming_a_wound_it_cannot_take_is_refused_by_the_shared_lines(
+        self,
+    ) -> None:
+        big, _minor = self.garrick_hurt_in_every_round()
+        self.in_round(5, status=RoundStatus.COMPLETED)
+        self.set_garrick_health(10)
+        spent = Wound.objects.create(
+            character_sheet=self.garrick(),
+            kind=WoundKind.MAJOR,
+            damage_taken=50,
+            health_mended_total=37,
+        )
+        aldos = Wound.objects.create(
+            character_sheet=CharacterSheet.objects.get(pk=self.aldo_pk),
+            kind=WoundKind.MAJOR,
+            damage_taken=50,
+        )
+        expected = {
+            "not theirs": (aldos.pk, "That is not a valid target."),
+            "no such wound": (0, "That is not a valid target."),
+            "nothing left": (spent.pk, "That cannot be done now."),
+        }
+
+        for label, (wound_pk, message) in expected.items():
+            with self.subTest(label):
+                refused = self.casts_field_mend_on_garrick(self.cade_pk, focused_wound_id=wound_pk)
+                self.assertFalse(refused.detail.success)
+                self.assertEqual(refused.detail.message, message)
+        self.assertEqual(self.garrick_health(), 10)
+        big.refresh_from_db()
+        self.assertEqual(big.health_mended_total, 0)
 
     def test_a_scene_cast_after_the_fight_mends_the_wound_it_names(self) -> None:
         big, minor = self.garrick_hurt_in_every_round()

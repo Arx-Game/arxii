@@ -128,6 +128,13 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
   `_validate_focused_wound`) and in a scene cast (`CastTechniqueAction` `focused_wound_id` into
   `request_technique_cast(chosen_wound=...)`); a cast with no wound named mends the wound with the most
   left. The web picker sends `focused_wound_id` and the scene treat panel `target_wound_id`.
+- **Refusals are the shared target lines**, never wound-specific ones. `wound_aim_refusal(wound,
+  patient_sheet_id)` returns `ActionDispatchError.TARGET_INVALID` ("That is not a valid target.": no such
+  wound, or not the patient's) or `TARGET_UNAVAILABLE` ("That cannot be done now.": closed, nothing left,
+  or a minor wound still filling); a wound named with no target is `TARGET_MISSING` ("Choose a target
+  first."). The fight declaration, the scene cast and the telnet `wound=<n>` parsing all use them, and
+  `WoundNotThePatients` / `WoundNotOpen` carry the same lines. A character not at the table is the
+  shared "They aren't here." (`actions.errors.TARGET_NOT_HERE_MESSAGE`).
 
 ### `peril_designations.py` (#4739)
 Bleeding Out, Plummeting and Surrounded are whichever templates

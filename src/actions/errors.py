@@ -1,10 +1,22 @@
-from world.conditions.exceptions import WoundNotOpen, WoundNotThePatients
 from world.magic.exceptions import (
     ResonanceBurnInvalid,
     ResonanceBurnNeedsPull,
     ResonanceBurnUnavailable,
     ResonanceNotOnGiftThread,
 )
+
+# The shared refusal lines for a target that cannot be used (#5436). They are generic engine
+# failure modes, worded once here: a command, an action or a treatment names the situation by
+# raising one of these, never with a line of its own. Module-level so the treatment layer
+# (``world.conditions.exceptions``) can reuse them without importing the error class.
+# A character not in the scene or fight with the actor.
+TARGET_NOT_HERE_MESSAGE = "They aren't here."
+# A part of a target (a wound) named without the target.
+TARGET_MISSING_MESSAGE = "Choose a target first."
+# An unknown id, an out-of-range number, or a part that is not the aimed-at target's.
+TARGET_INVALID_MESSAGE = "That is not a valid target."
+# The target exists and is the actor's to aim at, but cannot be used now.
+TARGET_UNAVAILABLE_MESSAGE = "That cannot be done now."
 
 
 class ActionDispatchError(Exception):
@@ -47,12 +59,10 @@ class ActionDispatchError(Exception):
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
     CLASH_EFFORT_OUT_OF_RANGE = "clash_effort_out_of_range"
-    # A heal names a wound it cannot mend (#5436): no ally to name it for, not the ally's, not
-    # open, or a minor wound still filling in this round.
-    WOUND_NEEDS_ALLY = "wound_needs_ally"
-    WOUND_NOT_THE_TARGETS = "wound_not_the_targets"
-    WOUND_NOT_OPEN = "wound_not_open"
-    WOUND_FILLING = "wound_filling"
+    # Shared target failures (#5436), worded once in the module constants above.
+    TARGET_MISSING = "target_missing"
+    TARGET_INVALID = "target_invalid"
+    TARGET_UNAVAILABLE = "target_unavailable"
     # A goal, like or struggle named on a declaration is not the roller's own, or is not
     # active (#5381). Always raised with the refusal's own line from ``world.quirks``.
     CHECK_CONTEXT_REFUSED = "check_context_refused"
@@ -88,10 +98,9 @@ class ActionDispatchError(Exception):
         RESONANCE_NOT_FOUND: "Resonance not found.",
         VOLATILE_TARGET_INVALID: "That technique cannot be used to set that off.",
         VOLATILE_TARGET_CONFLICT: "Pick one: an opponent, or an object to set off.",
-        WOUND_NEEDS_ALLY: "Pick an ally before naming a wound.",
-        WOUND_NOT_THE_TARGETS: WoundNotThePatients.user_message,
-        WOUND_NOT_OPEN: WoundNotOpen.user_message,
-        WOUND_FILLING: "That wound heals next round.",
+        TARGET_MISSING: TARGET_MISSING_MESSAGE,
+        TARGET_INVALID: TARGET_INVALID_MESSAGE,
+        TARGET_UNAVAILABLE: TARGET_UNAVAILABLE_MESSAGE,
     }
     _FALLBACK = "That action could not be completed."
 

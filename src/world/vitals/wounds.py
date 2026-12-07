@@ -189,6 +189,22 @@ def shares_scene_or_fight(requester: ObjectDB, patient_sheet_id: int) -> bool:  
     return scene is not None and scene.has_character_present({patient_sheet_id})
 
 
+def wound_aim_refusal(wound: Wound, patient_sheet_id: int) -> str | None:
+    """The ``ActionDispatchError`` code that refuses aiming a heal at *wound*, or None.
+
+    The wound must be the patient's (``TARGET_INVALID`` otherwise), and a heal must be able to
+    reach it now: not a minor wound still filling, with health left to heal
+    (``TARGET_UNAVAILABLE``). A fight declaration and a scene cast refuse by the same codes.
+    """
+    from actions.errors import ActionDispatchError  # noqa: PLC0415
+
+    if wound.character_sheet_id != patient_sheet_id:
+        return ActionDispatchError.TARGET_INVALID
+    if not is_open(wound):
+        return ActionDispatchError.TARGET_UNAVAILABLE
+    return None
+
+
 def choose_mend_wound(target_sheet: CharacterSheet, chosen: Wound | None) -> Wound | None:
     """The wound a heal mends: the one named when it is the target's and open, else the best.
 

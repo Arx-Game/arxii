@@ -46,6 +46,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionCategory, CombatActionSlot
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_whole_number
@@ -90,9 +91,6 @@ _CLASH_USAGE = (
     "Usage: clash <opponent> with <technique> [effort=<n>]"
     " [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]"
 )
-
-_WOUND_NEEDS_ALLY_MSG = "Name who to heal with 'at' before naming a wound."
-_NO_SUCH_WOUND_MSG = "There is no wound {number} on that list. Type 'wounds <name>' to see it."
 
 # Mapping from ActionCategory to the corresponding passive CombatActionSlot.
 _SECONDARY_SLOT: dict[str, str] = {
@@ -1117,10 +1115,10 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         elif persona_id is not None:
             sheet = Persona.objects.get(pk=persona_id).character_sheet
         else:
-            raise CommandError(_WOUND_NEEDS_ALLY_MSG)
+            raise CommandError(TARGET_MISSING_MESSAGE)
         wounds = listed_wounds_of(sheet)
         if self._wound_number > len(wounds):
-            raise CommandError(_NO_SUCH_WOUND_MSG.format(number=self._wound_number))
+            raise CommandError(TARGET_INVALID_MESSAGE)
         return wounds[self._wound_number - 1].pk
 
     def _inject_target_kwargs(self, kwargs: dict[str, Any]) -> None:

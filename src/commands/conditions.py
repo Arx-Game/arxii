@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.definitions.conditions import answer_condition_consent
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from world.conditions.consent import held_nudges
@@ -31,8 +32,7 @@ _NO_SUCH_NUDGE_MSG = "No nudge named '{}' is waiting for your answer."
 _NUDGE_ANSWERS = {"accept": True, "decline": False}
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
 _WOUNDS_USAGE_MSG = "Usage: wounds <name>"
-_WOUNDS_NOT_SHARED_MSG = "You are not in a scene or a fight with {name}."
-_NO_WOUNDS_MSG = "{name} has no wounds a heal can reach."
+_NO_WOUNDS_MSG = "None."
 
 
 def _candidate_subject(candidate: dict[str, Any]) -> str:
@@ -166,14 +166,11 @@ class CmdWounds(ArxCommand):
         if sheet is None:
             raise CommandError(_TARGET_NO_IDENTITY_MSG.format(target))
         if not shares_scene_or_fight(self.caller, sheet.pk):
-            raise CommandError(
-                _WOUNDS_NOT_SHARED_MSG.format(name=target.get_display_name(self.caller))
-            )
+            raise CommandError(TARGET_NOT_HERE_MESSAGE)
         wounds = listed_wounds_of(sheet)
-        if not wounds:
-            self.msg(_NO_WOUNDS_MSG.format(name=target.get_display_name(self.caller)))
-            return
         lines = [f"Wounds on {target.get_display_name(self.caller)}:"]
+        if not wounds:
+            lines.append(_NO_WOUNDS_MSG)
         for number, wound in enumerate(wounds, start=1):
             lines.append(f"{number}. {wound_summary(wound)}")
         self.msg("\n".join(lines))
