@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 function renderBlock(tie = makeTie()) {
-  return render(<LabelsAndAp tie={tie} targetPersonaId={91} />);
+  return render(<LabelsAndAp tie={tie} />);
 }
 
 function labelRow(name: string) {
@@ -64,7 +64,7 @@ describe('LabelsAndAp', () => {
     fireEvent.change(screen.getByLabelText('AP this week'), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(allocation).toHaveBeenCalledWith(
-      { target_persona_id: 91, ap_amount: 12 },
+      { relationship_id: 77, ap_amount: 12 },
       expect.anything()
     );
   });
@@ -158,19 +158,9 @@ describe('LabelsAndAp', () => {
     expect(screen.getByRole('button', { name: 'Private' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Declare' }));
     expect(declare).toHaveBeenCalledWith(
-      { target_persona_id: 91, type_id: 11, awareness: 'private' },
+      { relationship_id: 77, type_id: 11, awareness: 'private' },
       expect.anything()
     );
-  });
-
-  it('will not let a write fire before the target persona has resolved', () => {
-    render(<LabelsAndAp tie={makeTie()} targetPersonaId={null} />);
-    expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Declare another' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Mentor/ }));
-    expect(screen.getByRole('button', { name: 'Declare' })).toBeDisabled();
-    expect(allocation).not.toHaveBeenCalled();
-    expect(declare).not.toHaveBeenCalled();
   });
 
   it('offers the shift select grouped, without the types already held open', () => {

@@ -315,7 +315,7 @@ describe('CharacterCardDrawer', () => {
       expect(screen.queryByRole('link', { name: 'Declare a tie' })).not.toBeInTheDocument();
     });
 
-    it('offers no tie door for a face that is not on the public roster', () => {
+    it('offers the tie door for a face that is not on the public roster (#5403)', () => {
       mockNoSearchResult(false);
       renderWithProviders(
         <CharacterCardDrawer
@@ -325,7 +325,10 @@ describe('CharacterCardDrawer', () => {
           onWhisper={vi.fn()}
         />
       );
-      expect(screen.queryByRole('link', { name: 'Declare a tie' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Declare a tie' })).toHaveAttribute(
+        'href',
+        '/characters/7/ties/new?persona=9&name=Alice'
+      );
     });
 
     it('has no impression or rival action left', () => {

@@ -36158,11 +36158,11 @@ paths:
         schema:
           type: integer
       - in: query
-        name: target
+        name: target_companion
         schema:
           type: integer
       - in: query
-        name: target_companion
+        name: target_persona
         schema:
           type: integer
       tags:
@@ -36217,11 +36217,11 @@ paths:
         description: A unique integer value identifying this character relationship.
         required: true
       - in: query
-        name: target
+        name: target_companion
         schema:
           type: integer
       - in: query
-        name: target_companion
+        name: target_persona
         schema:
           type: integer
       tags:
@@ -48214,10 +48214,14 @@ components:
       - tier
     AdvanceWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         journal_entry_id:
           type: integer
@@ -48391,10 +48395,14 @@ components:
       - source_note
     AllocationWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         ap_amount:
           type: integer
@@ -59481,10 +59489,14 @@ components:
         * `deny` - Deny
     DeclareWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         type_id:
           type: integer
@@ -101967,10 +101979,14 @@ components:
       - state
     SummaryWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         summary:
           type: string
@@ -104477,7 +104493,11 @@ components:
           type: integer
         source:
           type: integer
+          nullable: true
         target:
+          type: integer
+          nullable: true
+        target_persona:
           type: integer
           nullable: true
         target_companion:
@@ -104542,6 +104562,7 @@ components:
       - target
       - target_companion
       - target_name
+      - target_persona
       - thread
     TieApPool:
       type: object

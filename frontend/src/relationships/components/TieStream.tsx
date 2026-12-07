@@ -30,7 +30,12 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
-function keep(item: TieStreamItem, slice: Slice, ownerSheetId: number, otherSheetId: number) {
+function keep(
+  item: TieStreamItem,
+  slice: Slice,
+  ownerSheetId: number | null,
+  otherSheetId: number | null
+) {
   switch (slice) {
     case 'capstones':
       return item.is_capstone;
@@ -103,9 +108,12 @@ export interface TieStreamProps {
   /** The side owner's name, or null when the page could not confirm whose side it is. */
   ownerName: string | null;
   otherName: string;
-  /** CharacterSheet pks, which is what a stream item's `author_id` is. */
-  ownerSheetId: number;
-  otherSheetId: number;
+  /**
+   * CharacterSheet pks, which is what a stream item's `author_id` is. Null where the viewer
+   * does not know who is behind that face (#5403): the stream then holds scenes only.
+   */
+  ownerSheetId: number | null;
+  otherSheetId: number | null;
 }
 
 export function TieStream({
@@ -123,8 +131,12 @@ export function TieStream({
   const pills: Array<{ value: Slice; label: string }> = [
     { value: 'all', label: 'Everything' },
     { value: 'capstones', label: 'Capstones' },
-    ...(ownerName ? [{ value: 'owner' as Slice, label: `By ${firstName(ownerName)}` }] : []),
-    { value: 'other', label: `By ${firstName(otherName)}` },
+    ...(ownerName && ownerSheetId != null
+      ? [{ value: 'owner' as Slice, label: `By ${firstName(ownerName)}` }]
+      : []),
+    ...(otherSheetId != null
+      ? [{ value: 'other' as Slice, label: `By ${firstName(otherName)}` }]
+      : []),
     { value: 'scenes', label: 'Scenes' },
   ];
 

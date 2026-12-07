@@ -46,9 +46,10 @@ export interface CharacterCardDrawerProps {
  * Quick actions: "Declare a tie" (#3957) leads to the VIEWER's own tie page in declare
  * mode — the route's `:id` is the character whose side the tie is, which is the viewer,
  * not the person in the drawer — carrying the clicked persona and its name so the page
- * can print who the tie is toward and the picker opens on the right person. The roster
- * match still gates the link, so a disguise or a temporary persona offers no door at
- * all. It replaced "Record an impression", whose writeup dialog went with the writeups.
+ * can print who the tie is toward and the picker opens on the right person. It is
+ * offered for any face on a card, a disguise or a temporary one included: a tie is with
+ * the face (#5403), and the face goes along as router state because no search lists a
+ * temporary one. It replaced "Record an impression", whose writeup dialog went with the writeups.
  * "Write a journal" (#2160) opens `JournalComposerDialog` pre-tagged with the resolved
  * character's name once `entry` resolves. "Message the player" (#2160) opens
  * `MessagePlayerDialog` - an OOC message to whoever currently plays this
@@ -171,12 +172,13 @@ export function CharacterCardDrawer({
               <Button type="button" variant="outline" size="sm" onClick={handleWhisper}>
                 Whisper
               </Button>
-              {matchId != null && viewerEntryId != null && (
+              {viewerEntryId != null && (
                 <Link
                   to={
                     `/characters/${viewerEntryId}/ties/new` +
                     `?persona=${persona.id}&name=${encodeURIComponent(persona.name)}`
                   }
+                  state={{ face: { id: persona.id, name: persona.name } }}
                   className="rounded border px-3 py-1 text-sm hover:bg-accent"
                 >
                   Declare a tie

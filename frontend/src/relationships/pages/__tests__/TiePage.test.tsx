@@ -29,7 +29,6 @@ vi.mock('@/relationships/queries', () => ({
   useSetTieAllocation: () => ({ mutate: vi.fn(), isPending: false }),
   useAdvanceTier: () => ({ mutate: vi.fn(), isPending: false }),
   useSetTieSummary: () => ({ mutate: vi.fn(), isPending: false }),
-  useTargetPersonaId: () => ({ data: 91 }),
 }));
 
 const useRosterEntryQuery = vi.fn();

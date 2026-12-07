@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { useJournalEntries } from '@/journals/queries';
 import { Eyebrow, Ledger, QuietDoor } from '@/character_sheets/components/sheet/primitives';
 import { useAdvanceTier } from '@/relationships/queries';
-import { hasTieTarget, tieTargetRef, type Tie } from '../api';
+import { tieTargetRef, type Tie } from '../api';
 
 /** The placeholder ladder's cost: ten XP times the tier being claimed. */
 function xpCost(tie: Tie): number {
@@ -26,10 +26,9 @@ function xpCost(tie: Tie): number {
 
 export interface AdvanceTierProps {
   tie: Tie;
-  targetPersonaId: number | null;
 }
 
-export function AdvanceTier({ tie, targetPersonaId }: AdvanceTierProps) {
+export function AdvanceTier({ tie }: AdvanceTierProps) {
   const advance = useAdvanceTier();
   const [term, setTerm] = useState('');
   const [picked, setPicked] = useState<{ id: number; title: string } | null>(null);
@@ -38,15 +37,16 @@ export function AdvanceTier({ tie, targetPersonaId }: AdvanceTierProps) {
   // The owner's own entries about the other side — public and black alike, since the
   // author is the viewer and the feed's visibility rule already says so.
   const { data } = useJournalEntries({
-    author: tie.source,
+    author: tie.source ?? undefined,
     about: tie.other_sheet_id ?? undefined,
     page_size: 50,
   });
 
   if (tie.next_tier_threshold == null || tie.depth == null) return null;
+  // A journal names a character, so a face whose character is unknown takes no capstone.
+  if (tie.other_sheet_id == null && tie.target_companion == null) return null;
 
-  const target = tieTargetRef(tie, targetPersonaId);
-  const canWrite = hasTieTarget(target);
+  const target = tieTargetRef(tie);
   const entries = (data?.results ?? []).filter((entry) =>
     term.trim() ? entry.title.toLowerCase().includes(term.trim().toLowerCase()) : true
   );
@@ -106,7 +106,7 @@ export function AdvanceTier({ tie, targetPersonaId }: AdvanceTierProps) {
         <QuietDoor
           onClick={submit}
           title={`${xpCost(tie)} XP`}
-          disabled={!canWrite || !reached || !picked || advance.isPending}
+          disabled={!reached || !picked || advance.isPending}
         >
           Advance
         </QuietDoor>

@@ -21,14 +21,14 @@
  */
 
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import '@/character_sheets/sheet.css';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
 import { useMyRosterEntriesQuery, useRosterEntryQuery } from '@/roster/queries';
 import { useCharacterSheetQuery } from '@/character_sheets/queries';
 import { Eyebrow, Heading, Stack } from '@/character_sheets/components/sheet/primitives';
-import { useTargetPersonaId, useTie } from '@/relationships/queries';
+import { useTie } from '@/relationships/queries';
 import { TieNotFoundError } from '../api';
 import { AdvanceTier } from '../components/AdvanceTier';
 import { LabelsAndAp } from '../components/LabelsAndAp';
@@ -53,7 +53,6 @@ export function TiePage() {
   const ink = ownerSheet?.plate_ink ?? 'ember';
 
   const { data: tie, isLoading, error } = useTie(relationshipId);
-  const { data: targetPersonaId = null } = useTargetPersonaId(tie?.other_sheet_id);
 
   // The route's `:id` and the tie's `:tieId` are independent, so a hand-typed URL can put
   // anyone's name above someone else's tie. The eyebrow is drawn only when the route's
@@ -72,21 +71,16 @@ export function TiePage() {
 
   return (
     <div className="refsheet" data-ink={ink}>
-      <TiePlate
-        tie={tie}
-        ownerName={ownerName}
-        isOwnSide={tie.is_own_side}
-        targetPersonaId={targetPersonaId}
-      />
+      <TiePlate tie={tie} ownerName={ownerName} isOwnSide={tie.is_own_side} />
       <div className="refsheet-leaf">
         <Stack wide>
           {tie.is_own_side && (
             <>
-              <LabelsAndAp tie={tie} targetPersonaId={targetPersonaId} />
-              <AdvanceTier tie={tie} targetPersonaId={targetPersonaId} />
+              <LabelsAndAp tie={tie} />
+              <AdvanceTier tie={tie} />
             </>
           )}
-          {tie.other_sheet_id != null && (
+          {tie.target_companion == null && (
             <TieStream
               tieId={tie.id}
               ownerName={ownerName}
@@ -112,7 +106,9 @@ export function TiePage() {
  * drawer passes `?persona=` and `&name=`, and the name seeds the search; the id is taken
  * from the resolved match (with `?persona=` breaking a tie between two characters of the
  * same name), never from the query string alone. So there is no arrangement in which
- * Declare writes toward somebody the player was never shown.
+ * Declare writes toward somebody the player was never shown. A temporary mask is in no
+ * search (#5403), so the card also hands over the face it was showing as router state,
+ * which a typed URL cannot set.
  *
  * The "X and" eyebrow names the OTHER end of the write, so it is drawn only when the
  * route's character is one the caller actually plays — the declare lands on the caller's
@@ -135,9 +131,13 @@ function DeclareTie({
   const [term, setTerm] = useState(params.get('name') ?? '');
   const { results } = usePersonaSearch(term);
 
+  const met = (useLocation().state as { face?: { id: number; name: string } } | null)?.face;
   const wanted = term.trim().toLowerCase();
   const matches = wanted ? results.filter((result) => result.name.toLowerCase() === wanted) : [];
-  const matched = matches.find((result) => result.id === preselectedId) ?? matches[0] ?? null;
+  const matched =
+    met && met.name.trim().toLowerCase() === wanted
+      ? met
+      : (matches.find((result) => result.id === preselectedId) ?? matches[0] ?? null);
 
   return (
     <div className="refsheet" data-ink={ink}>

@@ -29690,9 +29690,11 @@ export interface components {
       probing_threshold?: number | null;
       position_id?: number | null;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     AdvanceWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       journal_entry_id: number;
     };
     /** @description Serializer for Affinity records (Celestial, Primal, Abyssal). */
@@ -29759,9 +29761,11 @@ export interface components {
       /** Format: date-time */
       readonly recorded_at: string;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     AllocationWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       ap_amount: number;
     };
     /**
@@ -34809,9 +34813,11 @@ export interface components {
      * @enum {string}
      */
     DecisionEnum: 'accept' | 'deny';
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     DeclareWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       type_id: number;
       /** @default private */
       awareness: components['schemas']['AwarenessEnum'];
@@ -56232,9 +56238,11 @@ export interface components {
       morale_state: string;
       emboldened: boolean;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     SummaryWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       summary: string;
     };
     /** @description POST body for responding to a summons. */
@@ -57425,8 +57433,9 @@ export interface components {
     /** @description One side of a tie, shaped for the viewer's audience (built in the viewset). */
     Tie: {
       id: number;
-      source: number;
+      source: number | null;
       target: number | null;
+      target_persona: number | null;
       target_companion: number | null;
       target_name: string;
       other_sheet_id: number | null;
@@ -89709,8 +89718,8 @@ export interface operations {
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
-        target?: number;
         target_companion?: number;
+        target_persona?: number;
       };
       header?: never;
       path?: never;
@@ -89753,8 +89762,8 @@ export interface operations {
   relationships_relationships_stream_list: {
     parameters: {
       query?: {
-        target?: number;
         target_companion?: number;
+        target_persona?: number;
       };
       header?: never;
       path: {

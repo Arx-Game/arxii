@@ -39,7 +39,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCharacterResonances, useWeaveThread } from '../../queries';
 import type { CharacterResonance, TargetKind, ThreadHubSummary } from '../../types';
 import { apiFetch } from '@/evennia_replacements/api';
-import { getPersonaIdForSheet, listMyTies } from '@/relationships/api';
+import { listMyTies } from '@/relationships/api';
 
 // ---------------------------------------------------------------------------
 // Local anchor-picker data types
@@ -59,8 +59,8 @@ interface AnchorOption {
  * that tie could anchor a thread on (fed straight into the existing `anchorOptions`
  * picker once a partner is chosen).
  */
+/** `id` is the partner's face: a tie is with a face, never a character (#5403). */
 interface PartnerOption extends AnchorOption {
-  personaId: number;
   qualifyingTypes: AnchorOption[];
 }
 
@@ -200,8 +200,7 @@ async function fetchAnchorOptions(
  * rule would drift from the growth config the moment staff tuned it.
  *
  * Companion ties (#3575) are dropped up front: a companion has no persona to weave with.
- * So is a partner whose CharacterSheet has no resolvable Persona, since there would be
- * no legal `target_persona_id` to submit for them.
+ * So is a tie whose face has been removed, since there is no `target_persona_id` to submit.
  */
 async function fetchRelationshipPartnerOptions(
   summary: ThreadHubSummary | undefined
@@ -211,7 +210,7 @@ async function fetchRelationshipPartnerOptions(
 
   const ties = await listMyTies();
   const qualifying = ties
-    .filter((tie) => tie.target != null && tie.target_companion == null)
+    .filter((tie) => tie.target_persona != null && tie.target_companion == null)
     .map((tie) => {
       const seen = new Map<number, AnchorOption>();
       for (const label of tie.labels) {
@@ -222,22 +221,11 @@ async function fetchRelationshipPartnerOptions(
     })
     .filter((row) => row.qualifyingTypes.length > 0);
 
-  const personaIds = await Promise.all(
-    qualifying.map((row) => getPersonaIdForSheet(row.tie.target as number))
-  );
-
-  const options: PartnerOption[] = [];
-  qualifying.forEach((row, index) => {
-    const personaId = personaIds[index];
-    if (personaId == null) return;
-    options.push({
-      id: row.tie.target as number,
-      label: row.tie.target_name,
-      personaId,
-      qualifyingTypes: row.qualifyingTypes,
-    });
-  });
-  return options;
+  return qualifying.map((row) => ({
+    id: row.tie.target_persona as number,
+    label: row.tie.target_name,
+    qualifyingTypes: row.qualifyingTypes,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -254,8 +242,6 @@ interface WizardState {
   selectedResonanceId: number | null;
   name: string;
   description: string;
-  /** RELATIONSHIP_TRACK only (#2159): the chosen partner's CharacterSheet pk. */
-  selectedPartnerSheetId: number | null;
   /** RELATIONSHIP_TRACK only (#2159): the chosen partner's Persona pk — the payload's `target_persona_id`. */
   selectedPartnerPersonaId: number | null;
   selectedPartnerLabel: string | null;
@@ -269,7 +255,6 @@ const INITIAL_STATE: WizardState = {
   selectedResonanceId: null,
   name: '',
   description: '',
-  selectedPartnerSheetId: null,
   selectedPartnerPersonaId: null,
   selectedPartnerLabel: null,
 };
@@ -388,7 +373,7 @@ export function WeaveThreadWizard({
     // RELATIONSHIP_TRACK's track sub-view (a partner is already chosen) goes
     // back to the partner list rather than all the way to kind selection —
     // mirrors "Change partner" below (#2159).
-    if (state.selectedKind === 'RELATIONSHIP_TRACK' && state.selectedPartnerSheetId != null) {
+    if (state.selectedKind === 'RELATIONSHIP_TRACK' && state.selectedPartnerPersonaId != null) {
       changePartner();
       return;
     }
@@ -401,7 +386,6 @@ export function WeaveThreadWizard({
       selectedKind: kind,
       selectedAnchorId: null,
       selectedAnchorLabel: null,
-      selectedPartnerSheetId: null,
       selectedPartnerPersonaId: null,
       selectedPartnerLabel: null,
       step: 2,
@@ -445,8 +429,7 @@ export function WeaveThreadWizard({
   function selectPartner(partner: PartnerOption) {
     setState((prev) => ({
       ...prev,
-      selectedPartnerSheetId: partner.id,
-      selectedPartnerPersonaId: partner.personaId,
+      selectedPartnerPersonaId: partner.id,
       selectedPartnerLabel: partner.label,
       selectedAnchorId: null,
       selectedAnchorLabel: null,
@@ -459,7 +442,6 @@ export function WeaveThreadWizard({
   function changePartner() {
     setState((prev) => ({
       ...prev,
-      selectedPartnerSheetId: null,
       selectedPartnerPersonaId: null,
       selectedPartnerLabel: null,
       selectedAnchorId: null,
@@ -665,7 +647,7 @@ export function WeaveThreadWizard({
   // ---------------------------------------------------------------------------
 
   function renderRelationshipTrackStep2() {
-    if (state.selectedPartnerSheetId == null) {
+    if (state.selectedPartnerPersonaId == null) {
       return (
         <div className="space-y-3" data-testid="wizard-step-2-partner">
           <p className="text-sm text-muted-foreground">

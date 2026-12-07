@@ -23,6 +23,7 @@ export function makeTie(overrides: Partial<Tie> = {}): Tie {
     id: 77,
     source: 5,
     target: 12,
+    target_persona: 91,
     target_companion: null,
     target_name: 'Corvin Ashe',
     other_sheet_id: 12,

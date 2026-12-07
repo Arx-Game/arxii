@@ -775,10 +775,10 @@ ties are dropped (no persona to weave with). Picking a partner reveals only that
 partner's qualifying types, still within step 2 (`renderRelationshipTrackStep2`), and the
 submitted `target_id` is a `RelationshipType` catalogue id, NOT a row on the tie. The
 tier minimum is deliberately not checked client-side — the server refuses with the
-sentence the player should read. The payload adds `target_persona_id` (the partner's
-primary Persona pk, resolved via `@/relationships/api.getPersonaIdForSheet`, which wraps
-`/api/personas/?character_sheet=`) for this kind only —
-`ThreadSerializer._resolve_partner_sheet` requires it server-side. Step 3: name +
+sentence the player should read. The payload adds `target_persona_id` (the face the tie
+is with, the tie payload's own `target_persona`, #5403) for this kind only:
+`ThreadSerializer._resolve_partner_face` requires it
+server-side. Step 3: name +
 description + confirm. Calls `useWeaveThread`.
 
 ### `components/threads/TeachingOfferCard.tsx`
