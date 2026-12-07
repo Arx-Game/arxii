@@ -878,7 +878,11 @@ class AboutAndIcStampTest(TestCase):
 
     def test_about_is_stored_and_editable(self, mock_award, mock_stat) -> None:  # noqa: ARG002
         entry = create_journal_entry(
-            author=self.author, title="t", body="b", is_public=True, about=self.subject
+            author=self.author,
+            title="t",
+            body="b",
+            is_public=True,
+            about=self.subject.primary_persona,
         )
         self.assertEqual(entry.about_id, self.subject.pk)
         edit_journal_entry(entry=entry, clear_about=True)

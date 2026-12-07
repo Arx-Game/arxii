@@ -434,9 +434,9 @@ def tie_stream(
 ) -> list[TieStreamItem]:
     """Entries by either side about the other + scenes both faces took part in, both gated.
 
-    A journal says which characters it is by and about, so entries join the stream only for
-    a viewer who knows who is behind both faces of the tie (#5403). Scenes are matched on
-    the two faces themselves.
+    Entries and scenes are matched on the two faces of the tie. A journal is signed with the
+    writer's character, so one side's entries join the stream only for a viewer who knows
+    who is behind that side's face (#5403).
 
     Both halves are visibility-filtered, and each through its own app's single source of
     truth: journals through ``visible_entries_q``, scenes through
@@ -459,19 +459,18 @@ def tie_stream(
     if side.target_id is None or side.source_persona is None or side.target_persona is None:
         return []
     a, b = side.source_id, side.target_id
-    people_known = all(
-        face_is_known(face, viewer_sheet=viewer_sheet, is_staff=is_staff)
-        for face in (side.source_persona, side.target_persona)
-    )
+    signed = Q(pk__in=[])
+    if face_is_known(side.source_persona, viewer_sheet=viewer_sheet, is_staff=is_staff):
+        signed |= Q(author_id=a, about_persona_id=side.target_persona_id)
+    if face_is_known(side.target_persona, viewer_sheet=viewer_sheet, is_staff=is_staff):
+        signed |= Q(author_id=b, about_persona_id=side.source_persona_id)
     numbers = tie_audience(side, viewer_sheet, is_staff) != TieAudience.THIRD_PARTY
     entries = (
         JournalEntry.objects.filter(visible_entries_q(viewer_sheet=viewer_sheet, is_staff=is_staff))
-        .filter(Q(author_id=a, about_id=b) | Q(author_id=b, about_id=a), parent__isnull=True)
+        .filter(signed, parent__isnull=True)
         .select_related("author__character")
         .order_by("-created_at")
     )
-    if not people_known:
-        entries = entries.none()
     capstone_by_entry = {
         c.journal_entry_id: c.tier_claimed
         for c in RelationshipCapstone.objects.filter(

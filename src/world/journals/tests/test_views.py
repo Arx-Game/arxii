@@ -939,7 +939,7 @@ class NewFiltersAndFieldsTests(TestCase):
         rows = self._get(about=self.corvin.pk)["results"]
         self.assertEqual([r["title"] for r in rows], ["About Corvin"])
         self.assertEqual(rows[0]["about"], self.corvin.pk)
-        self.assertEqual(rows[0]["about_name"], "Corvin")
+        self.assertEqual(rows[0]["about_name"], self.corvin.primary_persona.name)
         self.assertFalse(rows[0]["can_retort"])
         self.assertFalse(rows[0]["is_own"])
         self.assertIn("ic_timestamp", rows[0])

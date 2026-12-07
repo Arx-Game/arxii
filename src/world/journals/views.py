@@ -45,6 +45,8 @@ _NOT_FOUND_DETAIL = "Not found."
 # Serializer/validated_data field names, extracted to satisfy the string-literal lint
 # (tools/lint_string_literal.py) at their "<name> in ..." membership checks below.
 _ABOUT_FIELD = "about"
+# Each request field that names the entry's subject, with the action kwarg it becomes.
+_ABOUT_KWARGS = ((_ABOUT_FIELD, "about_id"), ("about_persona", "about_persona_id"))  # noqa: STRING_LITERAL
 _DISPOSITION_FIELD = "disposition"
 _RETORT_CONSENT_FIELD = "retort_consent"
 
@@ -73,6 +75,11 @@ class JournalEntryPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = "page_size"
     max_page_size = 50
+
+
+def _reader_context(request: Request, sheet: CharacterSheet | None) -> dict:
+    """What the journal serializers read about the person reading (#3941, #5403)."""
+    return {"viewer_sheet": sheet, "is_staff": request.user.is_staff}
 
 
 class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
@@ -104,7 +111,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
     def _get_entry_for_response(pk: int) -> JournalEntry:
         """Re-fetch an entry with relations needed for detail serialization."""
         return (
-            JournalEntry.objects.select_related("author__character", "about__character")
+            JournalEntry.objects.select_related("author__character", "about_persona")
             .prefetch_related(
                 Prefetch("tags", queryset=JournalTag.objects.all(), to_attr="cached_tags"),
                 Prefetch(
@@ -217,7 +224,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = JournalEntryListSerializer(
-                page, many=True, context={"viewer_sheet": sheet}
+                page, many=True, context=_reader_context(request, sheet)
             )
             response = self.get_paginated_response(serializer.data)
             if not is_bequest_listing:
@@ -226,7 +233,9 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
             return response
 
         return Response(
-            JournalEntryListSerializer(queryset, many=True, context={"viewer_sheet": sheet}).data
+            JournalEntryListSerializer(
+                queryset, many=True, context=_reader_context(request, sheet)
+            ).data
         )
 
     @action(detail=False, methods=["get"])
@@ -244,12 +253,14 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = JournalEntryListSerializer(
-                page, many=True, context={"viewer_sheet": sheet}
+                page, many=True, context=_reader_context(request, sheet)
             )
             return self.get_paginated_response(serializer.data)
 
         return Response(
-            JournalEntryListSerializer(queryset, many=True, context={"viewer_sheet": sheet}).data
+            JournalEntryListSerializer(
+                queryset, many=True, context=_reader_context(request, sheet)
+            ).data
         )
 
     def retrieve(self, request: Request, pk: str | None = None) -> Response:
@@ -262,7 +273,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         """
         try:
             entry = (
-                JournalEntry.objects.select_related("author__character", "about__character")
+                JournalEntry.objects.select_related("author__character", "about_persona")
                 .prefetch_related(
                     Prefetch("tags", queryset=JournalTag.objects.all(), to_attr="cached_tags"),
                     Prefetch(
@@ -315,7 +326,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
                     )
                 ]
 
-        serializer = JournalEntryDetailSerializer(entry, context={"viewer_sheet": sheet})
+        serializer = JournalEntryDetailSerializer(entry, context=_reader_context(request, sheet))
         return Response(serializer.data)
 
     def create(self, request: Request) -> Response:
@@ -338,6 +349,7 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
             tags=serializer.validated_data.get("tags"),
             posthumous_override=serializer.validated_data.get("posthumous_override"),
             about_id=serializer.validated_data.get("about"),
+            about_persona_id=serializer.validated_data.get("about_persona"),
             reflect_choice=serializer.validated_data.get("reflect_choice"),
             reflect_grant_id=serializer.validated_data.get("reflect_grant_id"),
             reflect_resonance_id=serializer.validated_data.get("reflect_resonance_id"),
@@ -353,7 +365,9 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
 
         entry = self._get_entry_for_response(result.data["entry_id"])
         sheet = self.get_character_sheet(request)
-        body = dict(JournalEntryDetailSerializer(entry, context={"viewer_sheet": sheet}).data)
+        body = dict(
+            JournalEntryDetailSerializer(entry, context=_reader_context(request, sheet)).data
+        )
         # Told to the writer alone when the entry carried a reflection that was recorded (#5124).
         if _REFLECTION_LINE in result.data:
             body[_REFLECTION_LINE] = result.data[_REFLECTION_LINE]
@@ -395,12 +409,16 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         # "about" is optional AND nullable (null clears it), so its presence/absence in
         # validated_data — not its value — decides whether the action touches it at all.
         about_kwargs: dict[str, int | bool] = {}
-        if _ABOUT_FIELD in serializer.validated_data:
-            about_value = serializer.validated_data[_ABOUT_FIELD]
-            if about_value is None:
-                about_kwargs["clear_about"] = True
-            else:
-                about_kwargs["about_id"] = about_value
+        sent = [
+            (kwarg, serializer.validated_data[field])
+            for field, kwarg in _ABOUT_KWARGS
+            if field in serializer.validated_data
+        ]
+        named = {kwarg: value for kwarg, value in sent if value is not None}
+        if named:
+            about_kwargs.update(named)
+        elif sent:
+            about_kwargs["clear_about"] = True
 
         result = get_action("edit_journal_entry").run(
             actor=character,
@@ -417,7 +435,9 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
             )
 
         updated = self._get_entry_for_response(result.data["entry_id"])
-        return Response(JournalEntryDetailSerializer(updated, context={"viewer_sheet": sheet}).data)
+        return Response(
+            JournalEntryDetailSerializer(updated, context=_reader_context(request, sheet)).data
+        )
 
     @action(detail=True, methods=["post"])
     def respond(self, request: Request, pk: str | None = None) -> Response:
@@ -463,7 +483,9 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
 
         response_entry = self._get_entry_for_response(result.data["entry_id"])
         return Response(
-            JournalEntryDetailSerializer(response_entry, context={"viewer_sheet": sheet}).data,
+            JournalEntryDetailSerializer(
+                response_entry, context=_reader_context(request, sheet)
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 

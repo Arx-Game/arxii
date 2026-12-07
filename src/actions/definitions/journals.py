@@ -36,14 +36,24 @@ _MSG_MARK_NEEDS_ACT = (
 )
 
 
-def _resolve_about(about_id: Any) -> tuple[Any, str | None]:
-    """Resolve an ``about_id`` kwarg to a CharacterSheet, or an error message."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+def _resolve_about(kwargs: dict[str, Any]) -> tuple[Any, str | None]:
+    """The face an entry is about, or an error message (#5403).
 
+    ``about_persona_id`` names a face the writer met. ``about_id`` names a character and
+    means their primary face.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+    persona_id = kwargs.get("about_persona_id")
+    if persona_id is not None:
+        face = known_persona(persona_id)
+        return face, None if face is not None else _MSG_ABOUT_NOT_FOUND
+    about_id = kwargs.get("about_id")
     if about_id is None:
         return None, None
     try:
-        return CharacterSheet.objects.get(pk=int(about_id)), None
+        return CharacterSheet.objects.get(pk=int(about_id)).primary_persona, None
     except (CharacterSheet.DoesNotExist, TypeError, ValueError):
         return None, _MSG_ABOUT_NOT_FOUND
 
@@ -122,7 +132,7 @@ class CreateJournalEntryAction(_BaseJournalAction):
         if posthumous_override not in PosthumousOverride.values:
             return ActionResult(success=False, message=_MSG_INVALID_OVERRIDE)
 
-        about, error = _resolve_about(kwargs.get("about_id"))
+        about, error = _resolve_about(kwargs)
         if error is not None:
             return ActionResult(success=False, message=error)
 
@@ -283,7 +293,7 @@ class EditJournalEntryAction(_BaseJournalAction):
         if posthumous_override is not None and posthumous_override not in PosthumousOverride.values:
             return ActionResult(success=False, message=_MSG_INVALID_OVERRIDE)
 
-        about, error = _resolve_about(kwargs.get("about_id"))
+        about, error = _resolve_about(kwargs)
         if error is not None:
             return ActionResult(success=False, message=error)
 

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from evennia_extensions.models import PlayerData
     from world.character_sheets.models import CharacterSheet
     from world.estates.models import EstateSettlement
+    from world.scenes.models import Persona
 
 
 def player_for_sheet(sheet: CharacterSheet) -> PlayerData | None:
@@ -239,7 +240,7 @@ def create_journal_entry(  # noqa: PLR0913 - explicit content/visibility/tag/ove
     posthumous_override: str = PosthumousOverride.INHERIT,
     award_weekly_xp: bool = True,
     kind: str = JournalKind.ENTRY,
-    about: CharacterSheet | None = None,
+    about: Persona | None = None,
 ) -> JournalEntry:
     """
     Create a journal entry, optionally awarding weekly XP.
@@ -255,7 +256,7 @@ def create_journal_entry(  # noqa: PLR0913 - explicit content/visibility/tag/ove
             (and its tracker write) entirely. An honoring journal written as
             part of the Rite of Honors is not the author's own weekly post and
             must not consume their post-count XP.
-        about: The character this entry is about, if any (#3941).
+        about: The face this entry is about, if any (#3941, #5403).
 
     Returns:
         The created JournalEntry.
@@ -272,7 +273,8 @@ def create_journal_entry(  # noqa: PLR0913 - explicit content/visibility/tag/ove
             is_public=is_public,
             posthumous_override=posthumous_override,
             kind=kind,
-            about=about,
+            about_id=about.character_sheet_id if about else None,
+            about_persona=about,
             ic_timestamp=get_ic_now(),
         )
         if cached_introductions is not None and kind != JournalKind.ENTRY:
@@ -464,7 +466,7 @@ def edit_journal_entry(  # noqa: PLR0913 - explicit content/metadata kwargs, mir
     title: str | None = None,
     body: str | None = None,
     posthumous_override: str | None = None,
-    about: CharacterSheet | None = None,
+    about: Persona | None = None,
     clear_about: bool = False,
 ) -> JournalEntry:
     """
@@ -492,12 +494,11 @@ def edit_journal_entry(  # noqa: PLR0913 - explicit content/metadata kwargs, mir
     if posthumous_override is not None:
         entry.posthumous_override = posthumous_override
         update_fields.append("posthumous_override")
-    if clear_about:
-        entry.about = None
-        update_fields.append("about")
-    elif about is not None:
-        entry.about = about
-        update_fields.append("about")
+    if clear_about or about is not None:
+        entry.about_id = None if clear_about else about.character_sheet_id
+        entry.about_persona = None if clear_about else about
+        entry.about_face_name = "" if clear_about else about.name
+        update_fields.extend(["about", "about_persona", "about_face_name"])
     if update_fields:
         entry.save(update_fields=update_fields)
     return entry
@@ -601,7 +602,7 @@ def base_entries_queryset() -> QuerySet[JournalEntry]:
     ``world.journals.views`` (would create a filters.py <-> views.py import cycle).
     """
     return (
-        JournalEntry.objects.select_related("author__character", "about__character")
+        JournalEntry.objects.select_related("author__character", "about_persona")
         .prefetch_related(
             Prefetch("tags", queryset=JournalTag.objects.all(), to_attr="cached_tags"),
         )

@@ -20,6 +20,8 @@ from world.journals.services import (
     has_journal_bequest_grant,
     sealed_effective_q,
 )
+from world.scenes.models import Persona
+from world.scenes.persona_display import identity_revealed_to_viewer
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -58,7 +60,8 @@ class JournalEntryFilter(django_filters.FilterSet):
     writer = django_filters.CharFilter(
         field_name="author__character__db_key", lookup_expr="icontains"
     )
-    about = django_filters.NumberFilter(field_name="about_id")
+    about = django_filters.NumberFilter(method="filter_about")
+    about_persona = django_filters.NumberFilter(field_name="about_persona_id")
     kind = django_filters.CharFilter(method="filter_kind")
     post_mortem = RestBooleanFilter(field_name="revealed_at", lookup_expr="isnull", exclude=True)
     # The "Since your last visit" cut (#3941). The client names the moment: it sends back
@@ -84,6 +87,7 @@ class JournalEntryFilter(django_filters.FilterSet):
             "tag",
             "writer",
             "about",
+            "about_persona",
             "kind",
             "post_mortem",
             "since",
@@ -104,6 +108,26 @@ class JournalEntryFilter(django_filters.FilterSet):
         if value == INTRODUCTION_KINDS_ALIAS:
             return queryset.filter(kind__in=INTRODUCTION_KINDS)
         return queryset.filter(kind=value)
+
+    def filter_about(
+        self, queryset: QuerySet[JournalEntry], name: str, value: int
+    ) -> QuerySet[JournalEntry]:
+        """``about=<sheet>``: entries about faces this reader knows to be that character.
+
+        An entry about a mask the reader has not seen through is not listed here, since
+        listing it would say who wears the mask (#5403).
+        """
+        del name
+        queryset = queryset.filter(about_id=value)
+        sheet = self.view.get_character_sheet(self.request) if self.view is not None else None
+        if self.request.user.is_staff or (sheet is not None and sheet.pk == int(value)):
+            return queryset
+        known = [
+            face.pk
+            for face in Persona.objects.filter(character_sheet_id=value)
+            if identity_revealed_to_viewer(face, viewer_sheet=sheet)
+        ]
+        return queryset.filter(about_persona_id__in=known)
 
     def filter_black_only(
         self, queryset: QuerySet[JournalEntry], name: str, value: bool

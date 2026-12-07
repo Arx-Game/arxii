@@ -614,20 +614,15 @@ def advance_tier(
 ) -> RelationshipCapstone:
     """Claim the next tier with a capstone entry and XP (#3957). Cost = xp_per_tier x new tier.
 
-    A journal says which CHARACTER it is about. A side toward a face whose character the
-    holder does not know therefore takes no capstone: accepting one entry and refusing
-    another would say who is under that face (#5403).
+    The entry must be about the face the side names (#5403).
     """
-    from world.scenes.persona_display import identity_revealed_to_viewer
-
     nxt = side.next_tier()
     if nxt is None or side.pair_depth() < nxt.depth_threshold:
         raise TierNotReachedError
     if (
         journal_entry.author_id != side.source_id
         or side.target_persona is None
-        or not identity_revealed_to_viewer(side.target_persona, viewer_sheet=side.source)
-        or journal_entry.about_id != side.target_id
+        or journal_entry.about_persona_id != side.target_persona_id
         or journal_entry.parent_id is not None
     ):
         raise CapstoneEntryInvalidError
