@@ -679,7 +679,8 @@ They do not use the command system, dispatchers, or handlers.
   which the persona menu sends as a persona id) and, on a face not worn,
   refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
   availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
-  `run()`. A new action that takes a persona id needs nothing; one that reads a persona id under
+  `run()`. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
+  never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
   another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
   because a task acts on a face's standing and its mark need not be present. An action may empty it
   only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face

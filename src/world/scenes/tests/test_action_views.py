@@ -7,7 +7,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from actions.constants import ResolutionPhase
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.models import ActionEnhancement
 from actions.types import PendingActionResolution, StepResult, TargetType
@@ -39,6 +39,7 @@ from world.scenes.factories import (
     SceneActionTargetFactory,
     SceneFactory,
 )
+from world.scenes.services import create_mask, set_active_persona
 from world.scenes.tests.cast_test_helpers import (
     attach_behavior_altering_condition,
     make_cast_pull_fixture,
@@ -117,6 +118,27 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data["action_key"] == "intimidate"
         assert response.data["status"] == ActionRequestStatus.PENDING
+
+    @tag("regression")
+    def test_a_request_at_a_face_not_worn_is_refused(self) -> None:
+        """Regression for #5403."""
+        # She wore the Fox, then took it off.
+        mask = create_mask(self.target_identity, name="Grey Fox")
+        set_active_persona(mask.character_sheet, mask.character_sheet.primary_persona)
+        data = {
+            "scene": self.scene.pk,
+            "initiator_persona": self.persona.pk,
+            "target_persona": mask.pk,
+            "action_key": "intimidate",
+        }
+        response = self.client.post(reverse("sceneactionrequest-list"), data, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+        assert response.data == {"detail": CANNOT_SEE_THEM_MESSAGE}
+        assert not SceneActionRequest.objects.exists()
+
+        options = self._boon_options({"target_persona": mask.pk})
+        assert options.status_code == status.HTTP_400_BAD_REQUEST
+        assert options.data == {"detail": CANNOT_SEE_THEM_MESSAGE}
 
     def _fund_target(self, coppers: int) -> None:
         from world.currency.services import get_or_create_purse
@@ -443,6 +465,7 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         mock_resolve.return_value = _make_pending_resolution(success=True)
         ActionTemplateFactory(name="Intimidate")
         npc_persona = PersonaFactory()
+        set_active_persona(npc_persona.character_sheet, npc_persona)
         url = reverse("sceneactionrequest-list")
         data = {
             "scene": self.scene.pk,
@@ -820,6 +843,26 @@ class CastEndpointTestCase(APITestCase):
 
     def _cast_url(self) -> str:
         return reverse("sceneactionrequest-cast")
+
+    @tag("regression")
+    def test_a_cast_at_a_face_not_worn_is_refused(self) -> None:
+        """Regression for #5403."""
+        # She wore the Fox, then took it off.
+        mask = create_mask(self.target_identity, name="Grey Fox")
+        set_active_persona(mask.character_sheet, mask.character_sheet.primary_persona)
+        technique = make_castable_technique()
+        CharacterTechniqueFactory(character=self.identity, technique=technique)
+        for named in ({"target_persona": mask.pk}, {"target_persona_ids": [mask.pk]}):
+            data = {
+                "scene": self.scene.pk,
+                "initiator_persona": self.persona.pk,
+                "technique_id": technique.pk,
+                **named,
+            }
+            response = self.client.post(self._cast_url(), data, format="json")
+            assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+            assert response.data == {"detail": CANNOT_SEE_THEM_MESSAGE}
+        assert not SceneActionRequest.objects.exists()
 
     def test_immediate_cast_resolves_and_returns_result(self) -> None:
         """Self-cast (no target) resolves immediately; response includes result."""
