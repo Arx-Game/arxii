@@ -216,6 +216,34 @@ class GetCGFormOptionsTest(TestCase):
         self.assertIn(parent_trait, options)
         self.assertIn(child_trait, options)
 
+    def test_child_species_list_narrows_a_parent_that_lists_nothing(self):
+        """A subspecies that lists its own options gets them, not its parent's
+        empty list, which means every option (Sylv'alfar against Elf)."""
+        parent = SpeciesFactory(name="TestParentOpen")
+        child = SpeciesFactory(name="TestChildNarrow", parent=parent)
+        # The child's row is made first, so a "last row wins" read lands on the parent's.
+        child_row = SpeciesFormTraitFactory(species=child, trait=self.hair_trait)
+        child_row.allowed_options.set([self.black])
+        SpeciesFormTraitFactory(species=parent, trait=self.hair_trait)
+
+        options = get_cg_form_options(child)
+
+        self.assertEqual(options[self.hair_trait], [self.black])
+
+    def test_child_species_with_an_empty_list_keeps_its_parents_list(self):
+        """A subspecies row that lists nothing falls through to its parent's list
+        instead of opening every option (Vulpi against Khati)."""
+        parent = SpeciesFactory(name="TestParentNarrow")
+        child = SpeciesFactory(name="TestChildOpen", parent=parent)
+        parent_row = SpeciesFormTraitFactory(species=parent, trait=self.hair_trait)
+        parent_row.allowed_options.set([self.red, self.gray])
+        # Made after the parent's row, so a "last row wins" read lands on this empty one.
+        SpeciesFormTraitFactory(species=child, trait=self.hair_trait)
+
+        options = get_cg_form_options(child)
+
+        self.assertCountEqual(options[self.hair_trait], [self.red, self.gray])
+
     def test_parent_cg_unavailable_trait_not_inherited(self):
         """A parent trait with is_available_in_cg=False is not shown to a child."""
         parent = SpeciesFactory(name="TestParentUnavail")

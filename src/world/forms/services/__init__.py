@@ -600,15 +600,29 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
         )
     )
 
-    for species_trait in species_traits:
+    # The nearest species in the chain that lists options decides a trait's palette. A
+    # row with an empty list falls through to its parent, so a subspecies row that only
+    # makes a trait available keeps its parent's list, and a subspecies that lists its
+    # own narrows its parent's. Only a trait no species in the chain lists offers every
+    # option. Before this, whichever row the query returned last won, so Sylv'alfar got
+    # every Elf skin tone over its own seven.
+    depth = {pk: index for index, pk in enumerate(species_pks)}
+    nearest_first = sorted(species_traits, key=lambda row: depth[row.species_id])
+    for species_trait in nearest_first:
         trait = species_trait.trait
-        # Use the model method to get species-specific options
-        options = [
-            opt
-            for opt in species_trait.get_available_options()
-            if opt.pk != trait.unnatural_option_id
+        if trait in result:
+            continue
+        listed = next(
+            (
+                row
+                for row in nearest_first
+                if row.trait_id == trait.pk and row.cached_allowed_options
+            ),
+            species_trait,
+        )
+        result[trait] = [
+            opt for opt in listed.get_available_options() if opt.pk != trait.unnatural_option_id
         ]
-        result[trait] = options
 
     return result
 
