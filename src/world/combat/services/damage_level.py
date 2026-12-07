@@ -291,6 +291,8 @@ class DamageGatherer:
     - A hit of one part gets exactly its own level and the whole range. Where no part has a
       size, the parts split the range evenly. A part with no size beside a part with one takes
       no slice.
+    - The hit makes one impact roll, against the toughness of every part's type weighted by the
+      same slices (``hit_toughness``), so the order the parts were authored in changes nothing.
     """
 
     sheet: CharacterSheet

@@ -80,7 +80,9 @@
   and the barrier pool. The damage parts of one hit (a technique's typed profiles, an enchanted
   Strike's weapon part and typed parts) share one level: `DamageGatherer.part` gives each part's
   own size, and `DamageGatherer.levels` joins them into the hit's one level and the slice of its
-  range each part takes. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
+  range each part takes. The hit's one impact roll meets the target's toughness averaged across
+  the parts' damage types, each weighted by its slice (`hit_toughness`), so authoring order
+  never changes the roll; mitigation and resistance stay per part. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
   no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`

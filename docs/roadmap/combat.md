@@ -5,7 +5,11 @@ difficulty and anima cost are all levels now. A hit is read once from the damage
 attacker's level plus the technique's size, every boost and the impact grade's share, then cut by
 the mitigation the gap to the target's toughness picks. A hit with several damage parts has one
 level, and each part takes the slice of its range that its own size earns, so splitting a
-technique into parts never adds damage. Built: the damage level and impact roll
+technique into parts never adds damage. The hit's one impact roll meets the target's toughness
+averaged across the parts' damage types, each weighted by its slice (`hit_toughness`): an 80
+percent fire and 20 percent physical hit against fire toughness 6 and physical toughness 4 is
+rolled against 5.6, whatever order the parts were authored in. Mitigation stays per part. A part
+that dealt nothing is left out of the Strike's parts line. Built: the damage level and impact roll
 (`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
 pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
 cast roll, and the anima cost multiplier. Migration `0108` first sets a default damage size (Large) on every damage row that had a
