@@ -5,7 +5,8 @@ real name. A character in a mask must not be found that way: someone typing ever
 the roster would learn who is under the mask. So a searcher finds a character by the name of
 the persona worn now, and by the real name only where the searcher may know who is under the
 face (their own character, staff or a GM acting as a GM, a face they have seen through, or a
-face that hides nothing). A GM acts as a GM through a GM or staff character; the same person
+face that hides nothing). A GM acts as a GM through a GM or staff character, or through a GM
+tool whose gate their GM standing passed (``gm_tool_lookup``); otherwise the same person
 playing an ordinary character searches like any other player.
 
 ``ObjectParent.get_search_result`` calls ``narrow_to_worn_names`` on every result of a search,
@@ -15,6 +16,8 @@ name through ``caller.search``) passes.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from core_management.permissions import is_staff_observer
@@ -24,11 +27,31 @@ from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+
+
+# Set only around a GM tool's own name lookup. Evennia's search takes no argument that would
+# reach ``get_search_result``, so the lookup is marked here for its duration.
+_GM_TOOL_LOOKUP: ContextVar[bool] = ContextVar("gm_tool_lookup", default=False)
+
+
+@contextmanager
+def gm_tool_lookup(*, authorized: bool = True) -> Iterator[None]:
+    """Let the name lookup inside this block find a masked character by real name (#5403).
+
+    For a GM tool only, around its own search and nothing else. Pass ``authorized`` False, or
+    leave the block out, wherever the tool's gate was passed without GM standing (a scene
+    owner, a story owner).
+    """
+    token = _GM_TOOL_LOOKUP.set(authorized)
+    try:
+        yield
+    finally:
+        _GM_TOOL_LOOKUP.reset(token)
 
 
 def _worn_persona(character: ObjectDB) -> Persona | None:
@@ -45,11 +68,14 @@ def _worn_persona(character: ObjectDB) -> Persona | None:
 def _finds_by_real_name(viewer: ObjectDB) -> bool:
     """Whether the viewer finds any character by real name: staff, or a GM acting as a GM.
 
-    A GM is recognised by the character doing the search (``is_story_runner``, true only for
-    the GM and staff typeclasses), never by the account's GM trust. Only a character carries
-    that flag; a room or an item that searches has none.
+    A GM is acting as one inside a GM tool's lookup (``gm_tool_lookup``) or when the character
+    searching is a GM or staff character (``is_story_runner``), never merely because the
+    account holds GM trust. Only a character carries that flag; a room or an item that
+    searches has none.
     """
-    return is_staff_observer(viewer) or (isinstance(viewer, Character) and viewer.is_story_runner)
+    if _GM_TOOL_LOOKUP.get() or is_staff_observer(viewer):
+        return True
+    return isinstance(viewer, Character) and viewer.is_story_runner
 
 
 def _real_name_hidden(character: ObjectDB, viewer_sheet: CharacterSheet | None) -> bool:
@@ -137,14 +163,19 @@ def narrow_to_worn_names(
 
     A character whose real name the searcher may not know is dropped from ``results``; every
     character (other than the searcher) whose worn persona carries the typed name is added.
-    Staff, a GM acting as a GM, and a searcher who is looking at their own character, are left
-    as Evennia found them. ``candidates`` is None for a global search.
+    Staff are left as Evennia found them. A GM acting as a GM, and a searcher looking at their
+    own character, lose nothing Evennia found. ``candidates`` is None for a global search.
     """
     found = list(results)
-    if not isinstance(searchdata, str) or not searchdata.strip() or _finds_by_real_name(searcher):
+    if not isinstance(searchdata, str) or not searchdata.strip() or is_staff_observer(searcher):
         return found
+    knows_all = _finds_by_real_name(searcher)
     viewer_sheet = searcher.character_sheet
-    kept = [obj for obj in found if obj == searcher or not _real_name_hidden(obj, viewer_sheet)]
+    kept = [
+        obj
+        for obj in found
+        if knows_all or obj == searcher or not _real_name_hidden(obj, viewer_sheet)
+    ]
     pool: Iterable[ObjectDB] = _globally_worn(searchdata) if candidates is None else candidates
     by_face: list[Any] = _matching_worn_names(
         (c for c in pool if c != searcher and c.character_sheet is not None),

@@ -1844,4 +1844,8 @@ through the mask. Never filter on `character_sheet__character__db_key` for a nam
 
 A GM acts as a GM through a GM or staff character (`is_story_runner`), and `caller.search` finds a
 masked character by real name for that character too. A GM tool run from an ordinary character
-passes its GM prerequisite on the account's trust but searches like any player.
+wraps its own search, and nothing else, in `gm_tool_lookup()` once GM standing has passed its
+gate (`grant_item`, `gm_award_distinction`, `gm_apply_shade`, `gm summon`, the `story` character
+lookup, `moment tag`). A gate that also admits a scene owner or a story owner passes
+`authorized=` so only GM standing gets the real name. A new GM tool that finds a character by a
+typed name does the same.

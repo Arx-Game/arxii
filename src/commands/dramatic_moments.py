@@ -240,6 +240,7 @@ class CmdMoment(ArxCommand):
         scene = self._active_scene()
         account = self._account()
         from actions.definitions.dramatic_moments import _account_can_gm_scene  # noqa: PLC0415
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         if not _account_can_gm_scene(account, scene):
             msg = "Only the scene's GM, owner, or staff may tag dramatic moments."
@@ -247,7 +248,9 @@ class CmdMoment(ArxCommand):
 
         # Quiet: the loud search had said "Could not find" as a bare untyped line and
         # the command then said nothing of its own (#3657 tranche 11).
-        matches = self.caller.search(name, global_search=True, quiet=True)
+        # A scene owner may tag too, but only GM standing finds a masked character by real name.
+        with gm_tool_lookup(authorized=account.is_staff or scene.is_gm(account)):
+            matches = self.caller.search(name, global_search=True, quiet=True)
         if not matches:
             msg = f"Could not find '{name}'."
             raise CommandError(msg)

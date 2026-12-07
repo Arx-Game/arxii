@@ -479,15 +479,18 @@ class CmdGMDashboard(ArxCommand):
         every other subverb here uses.
         """
         from actions.definitions.gm_adjudication import SummonPlayerAction  # noqa: PLC0415
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         name = rest.strip()
         if not name:
             raise CommandError(_USAGE_SUMMON)
-        target = self.caller.search(name, global_search=True)
+        action = SummonPlayerAction()
+        with gm_tool_lookup(authorized=action.check_availability(self.caller).available):
+            target = self.caller.search(name, global_search=True)
         if not target:
             return
 
-        result = SummonPlayerAction().run(actor=self.caller, target=target)
+        result = action.run(actor=self.caller, target=target)
         if result.message:
             self.msg(result.message)
 

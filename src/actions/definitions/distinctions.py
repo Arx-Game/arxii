@@ -132,6 +132,7 @@ class GMAwardDistinctionAction(Action):
             DistinctionOrigin,
             SheetUpdateRequestType,
         )
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         target_name = (kwargs.get("target_name") or "").strip()
         distinction_slug = (kwargs.get("distinction_slug") or "").strip()
@@ -142,7 +143,8 @@ class GMAwardDistinctionAction(Action):
 
         # Quiet: the loud search had told the actor "Could not find" as a bare untyped
         # line and the action then said nothing (#3657 tranche 15; mirrors GrantItemAction).
-        matches = actor.search(target_name, global_search=True, quiet=True)
+        with gm_tool_lookup():
+            matches = actor.search(target_name, global_search=True, quiet=True)
         if not matches:
             return ActionResult(success=False, message=f"Could not find '{target_name}'.")
         if len(matches) > 1:

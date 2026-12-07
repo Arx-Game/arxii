@@ -52,12 +52,14 @@ class ApplyShadeUndeathAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
         from world.species.factories import apply_shade_undeath  # noqa: PLC0415
 
         target_name = (kwargs.get("target_name") or "").strip()
         if not target_name:
             return ActionResult(success=False, message="Usage: makeshade <character>")
-        target = actor.search(target_name, global_search=True)
+        with gm_tool_lookup():
+            target = actor.search(target_name, global_search=True)
         if target is None:
             return ActionResult(success=False, message=f"No character called '{target_name}'.")
         if target.character_sheet is None:
