@@ -428,11 +428,13 @@ class CmdRitual(ArxCommand):
         lines = ["|wPending ritual sessions:|n"]
         for s in sessions:
             participant_summary = ", ".join(
-                f"{p.character_sheet.character.db_key}:{p.state}" for p in s.participants.all()
+                f"{p.character_sheet.character.get_display_name(self.caller)}:{p.state}"
+                for p in s.participants.all()
             )
             lines.append(
                 f"  [#{s.pk}] {s.ritual.name}"
-                f" (by {s.initiator.character.db_key}): {participant_summary}"
+                f" (by {s.initiator.character.get_display_name(self.caller)}): "
+                f"{participant_summary}"
             )
         self.caller.msg("\n".join(lines))
 
@@ -510,7 +512,7 @@ class CmdRitual(ArxCommand):
         except RitualSessionError as exc:
             raise CommandError(exc.user_message) from exc
 
-        invite_list = ", ".join(inv.character.db_key for inv in invitees)
+        invite_list = ", ".join(inv.character.get_display_name(self.caller) for inv in invitees)
         self.caller.msg(
             f"Ritual session #{session.pk} drafted: {ritual.name}. "
             f"Invited: {invite_list}. "

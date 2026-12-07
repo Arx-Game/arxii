@@ -45,7 +45,7 @@ class CmdTravel(ArxCommand):
             return
         destination = target_char.location
         if destination is None:
-            msg = f"{target_char.name} has no location to travel to."
+            msg = f"{target_char.get_display_name(self.caller)} has no location to travel to."
             raise CommandError(msg)
 
         result = TravelAction().run(self.caller, target=destination)

@@ -276,7 +276,7 @@ class CmdMoment(ArxCommand):
 
         resonance = self._resolve_named_resonance(resonance_name)
 
-        self._tag(sheet, target.db_key, moment_type, scene, resonance)
+        self._tag(sheet, target.get_display_name(self.caller), moment_type, scene, resonance)
 
     def _tag(
         self,

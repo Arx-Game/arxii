@@ -281,7 +281,10 @@ class RevealConditionAction(Action):
             instance.save(update_fields=["is_aware"])
             return ActionResult(
                 success=True,
-                message=f"You sense that {target.key} is under the influence of {template.name}!",
+                message=(
+                    f"You sense that {target.get_display_name(actor)} is under the influence "
+                    f"of {template.name}!"
+                ),
             )
         return ActionResult(success=False, message="You can't quite put your finger on it.")
 
@@ -312,7 +315,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
             return None, "They are not here."
         name = Persona.objects.get(pk=persona_id).name
     else:
-        name = target.key
+        name = target.get_display_name(actor)
     if target == actor:
         return None, "You cannot rally yourself."
     return target, name

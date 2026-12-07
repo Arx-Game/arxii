@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ObjectDoesNotExist
+
 from commands.command import ArxCommand
 from world.travel.models import TravelHub, TravelMethod
 
@@ -116,13 +118,15 @@ class CmdVoyage(ArxCommand):
 
     def _invite(self, rest: list[str]) -> None:
         from actions.definitions.voyages import InviteToVoyageAction  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         target = self.caller.search(" ".join(rest))
         if target is None:
             return  # search already sent a "not found" message
         try:
-            target_persona_id = target.sheet_data.primary_persona_id
-        except AttributeError:
+            # The face the inviter sees, never the one under it (#981, #5403).
+            target_persona_id = active_persona_for_sheet(target.sheet_data).pk
+        except (AttributeError, ObjectDoesNotExist):
             self.msg("That character has no persona.")
             return
         result = InviteToVoyageAction().run(self.caller, target_persona_id=target_persona_id)

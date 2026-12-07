@@ -85,5 +85,11 @@ class WillReadingAction(Action):
         if actor.location is not None:
             # PLACEHOLDER framing copy — Apostate rewrite pending (#1985).
             testament = will.testament_text or "The will is read; its terms are carried out."
-            actor.location.msg_contents(f"{actor.key} reads the will of {target.key}:\n{testament}")
+            # The reader is named by the face each listener sees (#5403); the testament is
+            # player text, so its braces are not read as markers.
+            escaped = testament.replace("{", "{{").replace("}", "}}")
+            actor.location.msg_contents(
+                "{reader} reads the will of {deceased}:\n" + escaped,
+                mapping={"reader": actor, "deceased": target.key},
+            )
         return ActionResult(success=True, message="The will is read; the estate is settled.")

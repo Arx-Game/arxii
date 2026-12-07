@@ -271,7 +271,7 @@ class SenseMoodAction(Action):
         if result.success_level <= 0:
             return ActionResult(success=False, message=_MISS_MESSAGE)
 
-        target_name = target_obj.key
+        target_name = target_obj.get_display_name(actor)
         mood = target_sheet.current_mood
         if mood is None:
             return ActionResult(success=True, message=_SETTLED_MESSAGE.format(name=target_name))

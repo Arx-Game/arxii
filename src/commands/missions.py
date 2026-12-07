@@ -355,7 +355,7 @@ class CmdMission(ArxCommand):
         # never either side's primary directly (alt-leak, #981).
         target_sheet = target.character_sheet
         if target_sheet is None:
-            msg = f"{target.key} is not a character."
+            msg = f"{target.get_display_name(self.caller)} is not a character."
             raise CommandError(msg)
         holder_persona = active_persona_for_sheet(self.caller.sheet_data)
         invitee_persona = active_persona_for_sheet(target_sheet)
@@ -363,7 +363,8 @@ class CmdMission(ArxCommand):
             invite = invite_to_mission(instance, holder_persona, invitee_persona)
         except InviteError as exc:
             raise CommandError(exc.user_message) from exc
-        self.msg(f"You invite {target.key} to join mission #{instance.pk} (invite #{invite.pk}).")
+        invitee_name = target.get_display_name(self.caller)
+        self.msg(f"You invite {invitee_name} to join mission #{instance.pk} (invite #{invite.pk}).")
 
     def _handle_respond(self, rest: str, *, accept: bool) -> None:
         """``mission accept|decline <invite-id>`` — respond to an invitation."""

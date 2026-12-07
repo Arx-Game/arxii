@@ -280,7 +280,8 @@ class InviteToVoyageAction(Action):
         except VoyageError as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        return ActionResult(success=True, message=f"You invite {invitee} to join your voyage.")
+        invitee_name = invitee.character_sheet.character.get_display_name(actor)
+        return ActionResult(success=True, message=f"You invite {invitee_name} to join your voyage.")
 
 
 @dataclass

@@ -66,6 +66,19 @@ class MaskedTargetNamingJourneyTests(_StagCase):
         ):
             self.assertNamesOnlyTheMask(self.told(line), line)
 
+    def test_a_rally_and_a_duel_challenge_name_the_mask(self) -> None:
+        self.assertNamesOnlyTheMask(self.told("rally Stag"), "rally")
+        self.assertNamesOnlyTheMask(self.told("duel challenge Stag"), "duel challenge")
+        self.assertNamesOnlyTheMask(self.told("duel"), "duel")
+
+    def test_a_block_and_a_mute_keep_the_face_that_was_seen(self) -> None:
+        self.assertNamesOnlyTheMask(self.told("+block Stag=too loud"), "+block")
+        self.assertNamesOnlyTheMask(self.told("+blocklist"), "+blocklist")
+        # The mask comes off: the row made against it is still lifted by its name.
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+        self.assertNamesOnlyTheMask(self.told("+unblock Stag"), "+unblock")
+
     def test_an_introduction_names_the_mask(self) -> None:
         owner = active_persona_for_sheet(self.wren.sheet_data)
         NPCAssetFactory(promoter_persona=owner, asset_persona=PersonaFactory(name="Fingers"))

@@ -252,14 +252,16 @@ class DreamwalkAction(Action):
         if not perceives_dreamside(target_sheet):
             return ActionResult(
                 success=False,
-                message=f"{target.key} is not dreaming.",
+                message=f"{target.get_display_name(actor)} is not dreaming.",
             )
 
         # Check for same room (no dreamwalk needed)
         if actor.location == target.location:
             return ActionResult(
                 success=False,
-                message=f"You are already sharing a dreamspace with {target.key}.",
+                message=(
+                    f"You are already sharing a dreamspace with {target.get_display_name(actor)}."
+                ),
             )
 
         # Gate: check for RELATIONSHIP_TRACK/CAPSTONE thread or soul tether
@@ -283,5 +285,5 @@ class DreamwalkAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"You dreamwalk toward {target.key}...",
+            message=f"You dreamwalk toward {target.get_display_name(actor)}...",
         )

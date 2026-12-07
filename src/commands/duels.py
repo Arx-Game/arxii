@@ -136,13 +136,13 @@ class CmdDuel(DispatchCommand):
         outgoing = self._outgoing_challenge()
         participant = self._active_duel()
         if incoming is not None:
-            challenger = incoming.challenger_sheet.character.db_key
+            challenger = incoming.challenger_sheet.character.get_display_name(self.caller)
             lines.append(
                 f"Pending challenge from {challenger} (#{incoming.pk}) — "
                 "duel accept / duel decline."
             )
         if outgoing is not None:
-            challenged = outgoing.challenged_sheet.character.db_key
+            challenged = outgoing.challenged_sheet.character.get_display_name(self.caller)
             lines.append(f"You have challenged {challenged} (#{outgoing.pk}) — duel withdraw.")
         if participant is not None:
             if participant.encounter.is_lethal:
