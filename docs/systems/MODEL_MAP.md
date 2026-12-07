@@ -374,6 +374,7 @@
   - achievement -> achievements.Achievement [OneToOne]
   - discovered_by_tenure -> roster.RosterTenure [FK]
   - shared_with_tenures -> roster.RosterTenure [M2M]
+  - discoverer_faces -> scenes.Persona [M2M]
 
 ### PersonaTitle
 **Foreign Keys:**
@@ -2883,6 +2884,8 @@
 **Foreign Keys:**
   - challenger_sheet -> character_sheets.CharacterSheet [FK] (nullable)
   - challenged_sheet -> character_sheets.CharacterSheet [FK]
+  - challenger_persona -> scenes.Persona [FK] (nullable)
+  - challenged_persona -> scenes.Persona [FK] (nullable)
   - room -> evennia.ObjectDB [FK] (nullable)
   - threat_pool -> combat.ThreatPool [FK] (nullable)
   - resulting_encounter -> combat.CombatEncounter [FK] (nullable)
@@ -3360,6 +3363,7 @@
   - condition -> conditions.ConditionTemplate [FK]
   - current_stage -> conditions.ConditionStage [FK] (nullable)
   - source_character -> evennia.ObjectDB [FK] (nullable)
+  - source_persona -> scenes.Persona [FK] (nullable)
   - source_technique -> magic.Technique [FK] (nullable)
   - source_vow -> covenants.CovenantRole [FK] (nullable)
   - source_item -> items.ItemInstance [FK] (nullable)
@@ -7067,6 +7071,7 @@
   - check_type -> checks.CheckType [FK] (nullable)
   - stat -> traits.Trait [FK] (nullable)
   - target_sheet -> character_sheets.CharacterSheet [FK] (nullable)
+  - target_persona -> scenes.Persona [FK] (nullable)
   - marked_grant -> magic.ResonanceGrant [OneToOne] (nullable)
   - marked_interaction -> scenes.Interaction [FK] (nullable)
   - marked_journal_entry -> journals.JournalEntry [FK] (nullable)
@@ -10183,8 +10188,14 @@
   - secret -> secrets.Secret [FK] (nullable)
   - members -> roster.Kinsperson [M2M]
 **Pointed to by:**
+  - faces <- roster.UnionFace
   - births <- roster.ParentageEdge
   - marriage_pact <- societies.MarriagePact
+
+### UnionFace
+**Foreign Keys:**
+  - union -> roster.Union [FK]
+  - persona -> scenes.Persona [FK] (nullable)
 
 ### UnionKind
 **Foreign Keys:**
