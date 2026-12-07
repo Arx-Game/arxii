@@ -5,7 +5,10 @@ nothing the game tells either of them may say "Rook": not a command's own reply 
 that named the Stag, not a line the whole room hears, and not the Stag's own mutter.
 """
 
+from datetime import timedelta
+
 from django.test import tag
+from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -13,8 +16,16 @@ from evennia_extensions.models import RoomProfile
 from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.assets.factories import NPCAssetFactory
 from world.consent.factories import SocialConsentCategoryFactory
+from world.events.services import create_event
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.locations.factories import LocationOwnershipFactory
-from world.scenes.factories import PersonaFactory, SceneFactory
+from world.npc_services.factories import NPCRoleFactory
+from world.room_features.constants import RoomFeatureServiceStrategy
+from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
+from world.room_features.models import VaultDetails
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.services import active_persona_for_sheet, create_mask
 
 
@@ -128,3 +139,116 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
         told = self.told("expel/lift Stag")
         self.assertNamesOnlyTheMask(told, "expel/lift")
         self.assertIn("lifted", told)
+
+
+@tag("regression")
+class TypedRealNameJourneyTests(_StagCase):
+    """Regression for #5403. Typing "Rook" at the Stag does what typing nobody's name does."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.scene = SceneFactory(room=self.room)
+
+    def targets_of_last_row(self) -> list[str]:
+        row = self.scene.interactions.order_by("pk").last()
+        return [persona.name for persona in row.target_personas.all()]
+
+    def test_addressing_the_mask_before_its_first_pose_names_only_the_mask(self) -> None:
+        told = self.told("say @Stag hello.")
+        self.assertIn("Stag has not joined the scene yet.", told)
+        self.assertNotIn("Rook", told)
+
+    def test_an_at_mention_tags_the_face_and_never_the_real_name(self) -> None:
+        self.telnet(self.rook, "pose waves.")
+        for verb in ("say", "pose"):
+            self.told(f"{verb} @Rook hello.")
+            self.assertEqual(self.targets_of_last_row(), [], verb)
+            self.told(f"{verb} @Stag hello again.")
+            self.assertEqual(self.targets_of_last_row(), ["Stag"], verb)
+
+    def test_a_whisper_at_the_mask_is_addressed_to_the_mask(self) -> None:
+        self.told("whisper Stag=over here")
+        self.assertEqual(self.targets_of_last_row(), ["Stag"])
+        self.telnet(self.rook, "whisper Wren=yes")
+        self.assertEqual(self.scene.interactions.order_by("pk").last().persona, self.stag)
+
+    def test_hire_and_keepsake_do_not_find_the_real_name(self) -> None:
+        NPCRoleFactory(name="Broker")
+        self.assertEqual(self.told("hire Broker as Rook"), "Could not find persona 'Rook'.")
+        _give(self.wren, "Locket")
+        self.assertEqual(
+            self.told("keepsake Locket = person Rook ; words"),
+            "You have no 'Rook' to keep it for.",
+        )
+        self.assertIn("Stag", self.told("keepsake Locket = person Stag ; words"))
+
+    def test_a_gm_command_answers_a_non_gm_as_for_nobody(self) -> None:
+        SceneParticipationFactory(scene=self.scene, account=self.wren.db_account, is_owner=True)
+        for line in (
+            "scene gm {}",
+            "gm check {} Perception=normal",
+            "gm award {} xp=1",
+            "gm condition {} condition=tester",
+            "gm dramatic {} reason=tester",
+            "callcheck Perception={}",
+        ):
+            masked = self.told(line.format("Rook"))
+            nobody = self.told(line.format("Zed"))
+            self.assertEqual(masked.replace("Rook", "Zed"), nobody, line)
+
+    def test_a_gm_still_finds_the_real_name(self) -> None:
+        account = self.wren.db_account
+        GMProfileFactory(account=account, level=GMLevel.SENIOR)
+        SceneParticipationFactory(scene=self.scene, account=account, is_gm=True)
+        told = self.told("gm award Rook xp=1")
+        self.assertIn("Awarded 1 XP", told)
+
+
+@tag("regression")
+class OldMaskNameJourneyTests(_StagCase):
+    """Regression for #5403. The Stag has come off, so "Stag" reaches nobody."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+        self.owner = active_persona_for_sheet(self.wren.sheet_data)
+        self.profile = RoomProfile.objects.get_or_create(objectdb=self.room)[0]
+        LocationOwnershipFactory(on_room=True, room_profile=self.profile, holder_persona=self.owner)
+
+    def test_hire_and_keepsake_do_not_find_it(self) -> None:
+        NPCRoleFactory(name="Broker")
+        self.assertEqual(self.told("hire Broker as Stag"), "Could not find persona 'Stag'.")
+        _give(self.wren, "Locket")
+        self.assertEqual(
+            self.told("keepsake Locket = person Stag ; words"),
+            "You have no 'Stag' to keep it for.",
+        )
+
+    def test_vault_access_and_an_event_invitation_do_not_find_it(self) -> None:
+        kind = RoomFeatureKindFactory(service_strategy=RoomFeatureServiceStrategy.VAULT)
+        instance = RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=kind, level=1)
+        VaultDetails.objects.create(
+            feature_instance=instance, founder_persona=self.owner, max_items=5
+        )
+        self.assertEqual(self.told("vault access add Stag"), "No persona named 'Stag' was found.")
+        event = create_event(
+            name="Feast",
+            location_id=self.profile.pk,
+            scheduled_real_time=timezone.now() + timedelta(days=7),
+            host_persona=self.owner,
+        )
+        told = self.told(f"event invite {event.pk} persona=Stag")
+        self.assertEqual(told, "No persona 'Stag' found.")
+
+
+def _give(holder, name: str) -> None:
+    """An item called ``name`` in ``holder``'s hands."""
+    obj = ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.objects.Object")
+    obj.db_location = holder
+    obj.save(update_fields=["db_location"])
+    ItemInstanceFactory(
+        template=ItemTemplateFactory(name=name),
+        game_object=obj,
+        holder_character_sheet=holder.sheet_data,
+    )

@@ -214,7 +214,7 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     name, a deed by its title, a being, an organization or a person by name, a place as
     written. Raises ``KeepsakeRefused`` when it names nothing the character can keep for."""
     from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.name_search import personas_named  # noqa: PLC0415
     from world.societies.models import LegendEntry, Organization  # noqa: PLC0415
     from world.worship.models import WorshippedBeing  # noqa: PLC0415
 
@@ -236,7 +236,15 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     elif kind == KeepsakeSubject.ORGANIZATION:
         row = Organization.objects.filter(name__iexact=text).first()
     elif kind == KeepsakeSubject.PERSON:
-        row = Persona.objects.exclude(character_sheet=sheet).filter(name__iexact=text).first()
+        # Reached by the face worn now, never by one taken off (#5403).
+        row = next(
+            (
+                persona
+                for persona in personas_named(sheet.character, text)
+                if persona.character_sheet_id != sheet.pk
+            ),
+            None,
+        )
     if row is None:
         msg = f"You have no '{text}' to keep it for."
         raise KeepsakeRefused(msg)

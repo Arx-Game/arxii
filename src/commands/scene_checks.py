@@ -189,6 +189,7 @@ class CmdCallCheck(ArxCommand):
 
     def _call(self, raw: str) -> None:
         from actions.definitions.scene_checks import CallForCheckAction  # noqa: PLC0415
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         raw = raw.strip()
         if "=" not in raw:
@@ -205,12 +206,16 @@ class CmdCallCheck(ArxCommand):
             msg = "You are not in a room."
             raise CommandError(msg)
 
+        # Only a caller who passes the tool's own gate finds a masked character by real name
+        # (#5403).
+        authorized = CallForCheckAction().check_availability(self.caller).available
         targets: list[Any] = []
         for raw_name in targets_part.split(","):
             target_name = raw_name.strip()
             if not target_name:
                 continue
-            sheet = resolve_character_sheet_in_room(self.caller, target_name, room=room)
+            with gm_tool_lookup(authorized=authorized):
+                sheet = resolve_character_sheet_in_room(self.caller, target_name, room=room)
             targets.append(sheet.character)
 
         result = CallForCheckAction().run(

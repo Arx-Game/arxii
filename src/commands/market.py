@@ -159,7 +159,7 @@ class CmdMarket(ArxCommand):
         self._run("market_set_service_offer", recipe_kind=kind.strip(), fee=int(fee.strip()))
 
     def _commission(self, args: str) -> None:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.name_search import personas_named  # noqa: PLC0415
 
         head, *words = (part.strip() for part in args.split(";"))
         try:
@@ -174,7 +174,7 @@ class CmdMarket(ArxCommand):
         name, description, made_for = [*words, "", "", ""][:3]
         kwargs: dict[str, Any] = {}
         if made_for:
-            persona = Persona.objects.filter(name__iexact=made_for).first()
+            persona = next(iter(personas_named(self.caller, made_for)), None)
             if persona is None:
                 msg = f"No one called '{made_for}'."
                 raise CommandError(msg)

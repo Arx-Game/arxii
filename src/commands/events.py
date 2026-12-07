@@ -483,6 +483,14 @@ class CmdEvent(ArxCommand):
         value = kwargs[token]
         target_type = _INVITE_TARGET_TOKENS[token]
         model = {"persona": Persona, "organization": Organization, "society": Society}[target_type]
+        if model is Persona and not value.isdigit():
+            from world.scenes.name_search import invitable_persona_named  # noqa: PLC0415
+
+            persona = invitable_persona_named(value)
+            if persona is None:
+                msg = f"No {token} '{value}' found."
+                raise CommandError(msg)
+            return target_type, persona.pk
         target_id = self._resolve_target_id(model, value, label=token)
         return target_type, target_id
 

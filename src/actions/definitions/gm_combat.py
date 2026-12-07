@@ -597,6 +597,7 @@ class AddEncounterParticipantAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.combat.services import add_participant  # noqa: PLC0415
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -605,11 +606,13 @@ class AddEncounterParticipantAction(Action):
             return ActionResult(success=False, message="A character is required.")
 
         try:
-            sheet = resolve_character_sheet_in_room(
-                actor,
-                str(character_sheet_id),
-                room=encounter.room,
-            )
+            # ``_active_encounter_for_gm`` passed: this is the encounter's GM (#5403).
+            with gm_tool_lookup():
+                sheet = resolve_character_sheet_in_room(
+                    actor,
+                    str(character_sheet_id),
+                    room=encounter.room,
+                )
         except CommandError as err:
             return ActionResult(success=False, message=str(err))
 

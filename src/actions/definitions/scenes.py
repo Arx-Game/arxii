@@ -154,6 +154,8 @@ def _resolve_gm_grant_target(
     actor: ObjectDB,
     room: ObjectDB,
     target_name: str,
+    *,
+    scene: Scene,
 ) -> tuple[CharacterSheet, AccountDB] | ActionResult:
     """Resolve + validate a ``scene gm <name>`` target.
 
@@ -163,15 +165,22 @@ def _resolve_gm_grant_target(
     ``gm_combat.py``'s ``_validate_add_opponent_kwargs`` pattern.
     """
     from commands.utils.gm_resolution import resolve_character_sheet_in_room  # noqa: PLC0415
+    from core_management.permissions import is_staff_observer  # noqa: PLC0415
     from world.gm.models import GMProfile  # noqa: PLC0415
+    from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
     from world.scenes.scene_admin_services import resolve_actor_account  # noqa: PLC0415
 
     target_name = target_name.strip()
     if not target_name:
         return ActionResult(success=False, message="Name a present character.")
 
+    account = resolve_actor_account(actor)
+    gm_standing = is_staff_observer(actor) or (account is not None and scene.is_gm(account))
     try:
-        target_sheet = resolve_character_sheet_in_room(actor, target_name, room=room)
+        # A co-owner may grant too, but only GM standing finds a masked character by real
+        # name (#5403).
+        with gm_tool_lookup(authorized=gm_standing):
+            target_sheet = resolve_character_sheet_in_room(actor, target_name, room=room)
     except CommandError as err:
         return ActionResult(success=False, message=str(err))
 
@@ -231,7 +240,9 @@ class GrantSceneGMAction(Action):
                 message="Only the scene's GM or an owner can grant GM status.",
             )
 
-        resolved = _resolve_gm_grant_target(actor, room, kwargs.get("target_name") or "")
+        resolved = _resolve_gm_grant_target(
+            actor, room, kwargs.get("target_name") or "", scene=scene
+        )
         if isinstance(resolved, ActionResult):
             return resolved
         target_sheet, target_account = resolved
@@ -243,7 +254,7 @@ class GrantSceneGMAction(Action):
         )
         return ActionResult(
             success=True,
-            message=f"{target_sheet.character} is now a GM of this scene.",
+            message=f"{target_sheet.character.get_display_name(actor)} is now a GM of this scene.",
         )
 
 

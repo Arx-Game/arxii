@@ -162,7 +162,7 @@ class CmdSay(ArxCommand):
 
         from commands.parsing import parse_targets_from_text  # noqa: PLC0415
 
-        remaining, targets = parse_targets_from_text(text, self.caller.location)
+        remaining, targets = parse_targets_from_text(text, self.caller.location, viewer=self.caller)
         result: dict[str, Any] = {"text": remaining or text}
         if targets:
             result["targets"] = targets
@@ -436,7 +436,7 @@ class CmdPose(ArxCommand):
             raise CommandError(msg)
         from commands.parsing import parse_targets_from_text  # noqa: PLC0415
 
-        remaining, targets = parse_targets_from_text(text, self.caller.location)
+        remaining, targets = parse_targets_from_text(text, self.caller.location, viewer=self.caller)
         result: dict[str, Any] = {"text": remaining or text, **reflection}
         if targets:
             result["targets"] = targets
@@ -612,7 +612,7 @@ class CmdEmit(ArxCommand):
             raise CommandError(msg)
         from commands.parsing import parse_targets_from_text  # noqa: PLC0415
 
-        remaining, targets = parse_targets_from_text(text, self.caller.location)
+        remaining, targets = parse_targets_from_text(text, self.caller.location, viewer=self.caller)
         result: dict[str, Any] = {"text": remaining or text}
         if targets:
             result["targets"] = targets

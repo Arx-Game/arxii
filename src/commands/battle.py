@@ -1107,6 +1107,7 @@ class CmdBattle(ArxCommand):
     def _enlist_participant(self, rest: list[str]) -> None:
         """``battle enlist <character> = <side>[, <front>]`` (#2010)."""
         from actions.definitions.battles import EnlistBattleParticipantAction  # noqa: PLC0415
+        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
 
         usage = "Usage: battle enlist <character> = <side>[, <front>]"
         text = " ".join(rest).strip()
@@ -1126,7 +1127,12 @@ class CmdBattle(ArxCommand):
         if room is None:
             msg = "You are not in a room."
             raise CommandError(msg)
-        character_sheet = resolve_character_sheet_in_room(self.caller, character_name, room=room)
+        # The staging battle above is the caller's own, so their GM gate decides (#5403).
+        authorized = EnlistBattleParticipantAction().check_availability(self.caller).available
+        with gm_tool_lookup(authorized=authorized):
+            character_sheet = resolve_character_sheet_in_room(
+                self.caller, character_name, room=room
+            )
 
         side = self._resolve_side(battle, side_name)
 

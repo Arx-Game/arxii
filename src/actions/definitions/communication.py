@@ -865,7 +865,7 @@ def _pose_targets(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
     targets: list[ObjectDB] = list(kwargs.get("targets", []))
     target_names = kwargs.get("target_names")
     if target_names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(target_names, actor.location))
+        targets.extend(resolve_characters_by_name(target_names, actor.location, viewer=actor))
     return targets
 
 
@@ -1357,11 +1357,11 @@ class WhisperAction(Action):
             from world.scenes.interaction_services import (  # noqa: PLC0415
                 idempotent_record_interaction,
             )
+            from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-            # Whisper authorship is the primary persona, never the active/worn face
-            # (mirrors record_whisper_interaction's own resolution -- #981's
-            # active-persona substitution is not applied here, unlike say/pose).
-            persona = actor.sheet_data.primary_persona
+            # Authorship and target are the faces worn now, as record_whisper_interaction
+            # writes them (#981, #5403).
+            persona = active_persona_for_sheet(actor.sheet_data)
             # Target identity (#3760 review fix): a plain content-only comparison
             # silently misclassified "same text, different target" as a
             # legitimate replay -- nothing (re-)delivered to the new intended
@@ -1369,7 +1369,7 @@ class WhisperAction(Action):
             # InteractionTargetPersona), so it can't be a plain
             # getattr(stored, field) == value comparison; see
             # idempotent_record_interaction's _comparison_fields_match.
-            target_persona_pk = target.sheet_data.primary_persona.pk
+            target_persona_pk = active_persona_for_sheet(target.sheet_data).pk
             result = idempotent_record_interaction(
                 persona=persona,
                 client_request_id=client_request_id,

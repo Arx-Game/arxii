@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from core_management.permissions import is_staff_observer
 from typeclasses.characters import Character
+from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.services import active_persona_for_sheet
@@ -86,6 +87,15 @@ def _real_name_hidden(character: ObjectDB, viewer_sheet: CharacterSheet | None) 
     )
 
 
+def _knows_real_name(viewer: ObjectDB, character: ObjectDB) -> bool:
+    """Whether ``character``'s real name reaches them for ``viewer``."""
+    return (
+        character == viewer
+        or _finds_by_real_name(viewer)
+        or not _real_name_hidden(character, viewer.character_sheet)
+    )
+
+
 def _matching_worn_names(
     characters: Iterable[ObjectDB], searchdata: str, *, exact: bool
 ) -> list[ObjectDB]:
@@ -128,13 +138,7 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     persona = _worn_persona(character)
     if persona is not None and persona.name.lower() == wanted:
         return True
-    if (
-        character != viewer
-        and not _finds_by_real_name(viewer)
-        and _real_name_hidden(character, viewer.character_sheet)
-    ):
-        return False
-    return character.key.lower() == wanted
+    return _knows_real_name(viewer, character) and character.key.lower() == wanted
 
 
 def rows_named(
@@ -149,6 +153,47 @@ def rows_named(
     ``character`` reads a row's character, for example ``lambda p: p.character_sheet.character``.
     """
     return [row for row in rows if matches_typed_name(viewer, character(row), typed)]
+
+
+def personas_named(viewer: ObjectDB, typed: str) -> list[Persona]:
+    """The faces ``typed`` reaches for ``viewer`` when it names someone who need not be here.
+
+    For a command that looks a persona up by name across the game (hire, a vault list, a
+    keepsake, a commission). It reaches a character only through the face they wear now, and
+    through their real name only where the viewer may know who is under that face; either way
+    the answer is the face worn now. A face taken off reaches nobody.
+    """
+    wanted = typed.strip()
+    if not wanted:
+        return []
+    faces: dict[int, Persona] = {}
+    named = Persona.objects.filter(name__iexact=wanted).select_related("character_sheet__character")
+    for persona in named:
+        worn = active_persona_for_sheet(persona.character_sheet)
+        if worn.pk == persona.pk or (
+            persona.persona_type == PersonaType.PRIMARY
+            and _knows_real_name(viewer, persona.character_sheet.character)
+        ):
+            faces[worn.pk] = worn
+    return list(faces.values())
+
+
+def invitable_persona_named(typed: str) -> Persona | None:
+    """The persona ``event invite persona=<typed>`` reaches: one worn now, or a primary one.
+
+    A face taken off reaches nobody (#5403). A primary face's name still reaches its
+    character whatever they wear.
+    """
+    named = Persona.objects.filter(name__iexact=typed.strip()).select_related("character_sheet")
+    return next(
+        (
+            persona
+            for persona in named
+            if persona.persona_type == PersonaType.PRIMARY
+            or active_persona_for_sheet(persona.character_sheet).pk == persona.pk
+        ),
+        None,
+    )
 
 
 def narrow_to_worn_names(

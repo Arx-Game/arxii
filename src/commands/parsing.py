@@ -72,6 +72,8 @@ def parse_choice(name: str, value: str, choices: Sequence[str]) -> str:
 def parse_targets_from_text(
     text: str,
     location: ObjectDB,
+    *,
+    viewer: ObjectDB,
 ) -> tuple[str, list[ObjectDB]]:
     """Extract @name targets from the start of command text.
 
@@ -91,6 +93,7 @@ def parse_targets_from_text(
     Args:
         text: The raw command text, e.g. "@bob,@carol waves hello".
         location: The room to resolve names against.
+        viewer: The one typing, whose knowledge decides which names reach whom.
 
     Returns:
         (remaining_text, resolved_targets) — remaining text has the
@@ -118,7 +121,7 @@ def parse_targets_from_text(
     # regardless of which surface sent it (#2156).
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
 
-    targets = resolve_characters_by_name(target_names, location)
+    targets = resolve_characters_by_name(target_names, location, viewer=viewer)
 
     return remaining, targets
 

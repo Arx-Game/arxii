@@ -846,7 +846,7 @@ class InteractionViewSet(
 
         target_names: list[str] = data.get("target_names") or []
         target_characters = (
-            resolve_characters_by_name(target_names, character.location)
+            resolve_characters_by_name(target_names, character.location, viewer=character)
             if target_names and character.location is not None
             else []
         )
