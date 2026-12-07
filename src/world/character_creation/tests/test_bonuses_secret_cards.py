@@ -12,6 +12,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.services import submit_draft_for_review
 from world.character_creation.tests.finalization_fixtures import (
     DEFAULT_STATS,
@@ -31,9 +32,9 @@ CARD_NAME = "Secretly Gifted"
 class SecretCardsOffTheBonusesBandTest(FinalizationTestMixin, TestCase):
     def setUp(self) -> None:
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username="secret_owner")
-        self.staff = AccountDB.objects.create(username="secret_staff", is_staff=True)
-        self.stranger = AccountDB.objects.create(username="secret_stranger")
+        self.account = AccountFactory(username="secret_owner")
+        self.staff = AccountFactory(username="secret_staff", is_staff=True)
+        self.stranger = AccountFactory(username="secret_stranger")
         self._setup_finalization_base(self, prefix="Secret", height_min=700, height_max=800)
         charm = ModifierTargetFactory(
             name="charm",

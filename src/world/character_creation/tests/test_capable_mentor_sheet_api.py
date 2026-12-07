@@ -14,6 +14,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.services import submit_draft_for_review
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet
@@ -40,9 +41,9 @@ def _warfare_row(bonuses: list) -> dict | None:
 class CapableMentorOnTheSheetsTest(FinalizationTestMixin, TestCase):
     def setUp(self) -> None:
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username="mentor_owner")
-        self.staff = AccountDB.objects.create(username="mentor_staff", is_staff=True)
-        self.stranger = AccountDB.objects.create(username="mentor_stranger")
+        self.account = AccountFactory(username="mentor_owner")
+        self.staff = AccountFactory(username="mentor_staff", is_staff=True)
+        self.stranger = AccountFactory(username="mentor_stranger")
         self._setup_finalization_base(self, prefix="Mentor", height_min=700, height_max=800)
         warfare = AspectFactory(name="Warfare")
         PathAspectFactory(character_path=self.path, aspect=warfare, weight=2)
