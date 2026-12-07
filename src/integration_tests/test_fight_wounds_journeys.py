@@ -24,7 +24,7 @@ round resolves it. Mallory is in another room and in no fight: she may not read 
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
@@ -54,8 +54,11 @@ from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import ConditionTemplateFactory, TreatmentTemplateFactory
 from world.conditions.models import TreatmentAttempt
 from world.conditions.services import remove_condition
+from world.covenants.perks.context import SituationContext, SituationParams
+from world.covenants.perks.evaluators import wound_source_affinity
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
+    AffinityFactory,
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
     GiftFactory,
@@ -849,3 +852,28 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         minor.refresh_from_db()
         self.assertGreater(minor.health_mended_total, 0)
         self.assertEqual(big.health_mended_total, 0)
+
+    @tag("regression")
+    def test_a_perk_about_a_wounds_affinity_answers_only_a_wound_garrick_still_carries(
+        self,
+    ) -> None:
+        """Regression for #5436. A healer's perk that answers a wound by the affinity that made
+        it holds while Garrick's round 1 injuries can still be healed and stops holding once
+        they are mended; before the fix it held for every wound he had ever taken."""
+        abyss = AffinityFactory(name="Wound Source Abyss")
+        self.in_round(1)
+        self.hit(12)
+        wound = self.minor_wound()
+        wound.source_affinity = abyss
+        wound.save(update_fields=["source_affinity"])
+        self.in_round(2)
+        context = SituationContext(
+            holder=self.garrick(), subject=self.garrick(), target=self.garrick(), resolution=None
+        )
+        params = SituationParams(affinity=abyss)
+        self.assertTrue(wound_source_affinity(context, params))
+
+        self.mended_with_a_huge_heal(Wound.objects.get(pk=wound.pk))
+
+        self.assertEqual(healable_left(Wound.objects.get(pk=wound.pk)), 0)
+        self.assertFalse(wound_source_affinity(context, params))
