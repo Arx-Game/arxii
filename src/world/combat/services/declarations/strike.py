@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from world.combat.services.damage_level import DamageGatherer, DamageLevel, ImpactRoll
     from world.combat.services.declarations.enchanted_strike import (
         StrikeEnchantment,
+        TypedPart,
         WeaponPierce,
     )
     from world.combat.services.techniques.technique_resolver import (
@@ -797,24 +798,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     )
     landing.damage_results.append(weapon_result)
     landing.part_labels.append(_damage_type_word(weapon_type))
-    for part in typed_parts:
-        if part.damage_type is None or part.amount <= 0:
-            continue
-        target.refresh_from_db()
-        if target.status != OpponentStatus.ACTIVE:
-            break
-        landing.damage_results.append(
-            _svc.apply_damage_to_opponent(
-                target,
-                part.amount,
-                damage_type=part.damage_type,
-                source_sheet=sheet,
-                execute_missing_health_multiplier=part.profile.execute_missing_health_multiplier,
-                bypass_wards=part.profile.bypasses_wards,
-                mitigation_ratio=part.mitigation_ratio,
-            )
-        )
-        landing.part_labels.append(_damage_type_word(part.damage_type))
+    _apply_typed_parts(landing, sheet, target, typed_parts)
     if hit.success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
         if weapon.item_instance is not None:
             fire_crit_pool(sheet, weapon.item_instance.template.crit_pool, target)
@@ -836,6 +820,37 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         )
     )
     return landing
+
+
+def _apply_typed_parts(
+    landing: StrikeLanding,
+    sheet: CharacterSheet,
+    target: CombatOpponent,
+    typed_parts: Sequence[TypedPart],
+) -> None:
+    """Apply each typed part of an enchanted Strike to ``target``, recording its damage result.
+
+    A part with no damage type (its damage already joined the weapon's) or no amount is
+    skipped, and the parts stop landing once the target is no longer active.
+    """
+    for part in typed_parts:
+        if part.damage_type is None or part.amount <= 0:
+            continue
+        target.refresh_from_db()
+        if target.status != OpponentStatus.ACTIVE:
+            break
+        landing.damage_results.append(
+            _svc.apply_damage_to_opponent(
+                target,
+                part.amount,
+                damage_type=part.damage_type,
+                source_sheet=sheet,
+                execute_missing_health_multiplier=part.profile.execute_missing_health_multiplier,
+                bypass_wards=part.profile.bypasses_wards,
+                mitigation_ratio=part.mitigation_ratio,
+            )
+        )
+        landing.part_labels.append(_damage_type_word(part.damage_type))
 
 
 def _strike_levels(  # noqa: PLR0913 - the Strike's parts and what shapes them
