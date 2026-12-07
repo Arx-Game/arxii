@@ -124,6 +124,11 @@ from world.vitals.seeds import ensure_foundational_capabilities
 from world.vitals.services import get_vitals_consequence_config
 
 BLAST = 15
+# Where damage levels are seeded the blast is a flat amount that meets the hunter's toughness
+# like any hit: 15 reads as level 1.42 (between the middles of levels 1 and 2, 12.5 and 18.5),
+# the hunter's toughness is level 1, and a gap of 0.42 takes 33.75 percent off (40 percent at a
+# gap of 0 down to 25 at a gap of 1): 15 x 0.6625 is 9.94, which is 10 of health.
+BLAST_THROUGH_TOUGHNESS = 10
 #: The ordinary line a cast that fails its check posts (shared with every cast).
 FAILED_CAST_LINE = "{name} uses Fireball."
 
@@ -1302,7 +1307,11 @@ class OneActionARound(_OilOnTheLanding):
         with force_every_check_outcome(self.success):
             self.set_off(self.ysmay)
 
-        self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "everyone ready: it resolved")
+        self.assertEqual(
+            self.health_of(self.hunter),
+            100 - BLAST_THROUGH_TOUGHNESS,
+            "everyone ready: it resolved",
+        )
         self.encounter.refresh_from_db()
         self.assertNotEqual(
             (self.encounter.round_number, self.encounter.status), (1, RoundStatus.DECLARING)
