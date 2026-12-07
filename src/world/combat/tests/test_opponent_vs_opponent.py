@@ -17,6 +17,7 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
 )
 from world.combat.services import _resolve_npc_action, select_npc_actions
+from world.combat.test_helpers import seed_damage_levels
 from world.scenes.constants import RoundStatus
 
 
@@ -82,6 +83,7 @@ class OpponentVsOpponentDamageTests(TestCase):
     """
 
     def test_summon_attack_drops_enemy_health(self) -> None:
+        seed_damage_levels()
         enc = CombatEncounterFactory(status=RoundStatus.DECLARING)
         enemy = CombatOpponentFactory(
             encounter=enc,
