@@ -102,7 +102,7 @@ class LookKey:
         # The look that wrote the roll reads the viewer's rolls again now, and again once
         # the write commits (after the save's own pop), so the next look reads none (#5403).
         viewer = self.viewer
-        viewer.cached_look_results  # noqa: B018 - loads the cached list
+        _loaded = viewer.cached_look_results  # reading it fills the cached list
         transaction.on_commit(lambda: viewer.cached_look_results)
         return kept, created
 
