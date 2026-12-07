@@ -303,7 +303,7 @@ class CombatTechniqueResolverApplyConditionsTests(TestCase):
     def test_apply_conditions_stub_returns_empty_list(self) -> None:
         resolver = _build_resolver()
         check = MagicMock(success_level=2, outcome=None)
-        results, _removed = resolver._apply_conditions(check, eff_intensity=0)
+        results, _removed = resolver._apply_conditions(check, effective_power=0)
         self.assertEqual(results, [])
 
 
@@ -340,7 +340,7 @@ class ApplyConditionsTests(TestCase):
     def test_returns_empty_when_no_rows(self) -> None:
         """Technique with no condition_applications rows returns []."""
         check = MagicMock(success_level=2, outcome=None)
-        results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+        results, _removed = self.resolver._apply_conditions(check, effective_power=0)
         self.assertEqual(results, [])
 
     def test_skips_condition_below_minimum_sl(self) -> None:
@@ -362,7 +362,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         # Only one row passed the SL gate → bulk called with one application
         self.assertEqual(len(results), 1)
@@ -384,7 +384,7 @@ class ApplyConditionsTests(TestCase):
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         result = results[0]
@@ -407,7 +407,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         call_args = mock_bulk.call_args[0][0]
@@ -440,7 +440,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         call_args = mock_bulk.call_args[0][0]
@@ -459,7 +459,7 @@ class ApplyConditionsTests(TestCase):
 
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         mock_bulk.assert_not_called()
         self.assertEqual(results, [])
@@ -482,7 +482,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=5)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=5)
 
         # base_severity=2, effective_power=5 * multiplier=1.0 = 5, total = 7
         call_args = mock_bulk.call_args[0][0]
@@ -505,7 +505,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         call_args = mock_bulk.call_args[0][0]
         # cond_a.default_duration_value=2
@@ -525,7 +525,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=False)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         self.assertFalse(results[0].success)
@@ -542,13 +542,13 @@ class ApplyConditionsTests(TestCase):
 
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         mock_bulk.assert_not_called()
         self.assertEqual(results, [])
 
-    def test_forwards_eff_intensity_to_treatments_and_removal(self) -> None:
-        """#3391: _apply_conditions forwards its own eff_intensity into both
+    def test_forwards_effective_power_to_treatments_and_removal(self) -> None:
+        """#3391: _apply_conditions forwards its own effective_power into both
         apply_technique_treatments and remove_technique_conditions — the combat
         path's power leg for dispel/treatment, mirroring the standalone-cast seam.
         """
@@ -563,10 +563,10 @@ class ApplyConditionsTests(TestCase):
         ):
             mock_treatments.return_value = []
             mock_removed.return_value = []
-            self.resolver._apply_conditions(check, eff_intensity=42)
+            self.resolver._apply_conditions(check, effective_power=42)
 
-        self.assertEqual(mock_treatments.call_args.kwargs["eff_intensity"], 42)
-        self.assertEqual(mock_removed.call_args.kwargs["eff_intensity"], 42)
+        self.assertEqual(mock_treatments.call_args.kwargs["effective_power"], 42)
+        self.assertEqual(mock_removed.call_args.kwargs["effective_power"], 42)
 
 
 class CombatTechniqueResolverCallTests(TestCase):
@@ -602,7 +602,7 @@ class ApplyMoraleTests(TestCase):
         )
         check = MagicMock(success_level=1, outcome=None)
 
-        shifts = resolver._apply_morale(check, eff_intensity=0)
+        shifts = resolver._apply_morale(check, effective_power=0)
 
         self.assertEqual(shifts, [SpectacleShift(opponent.pk, "steady", "falter")])
         opponent.refresh_from_db()
@@ -647,7 +647,7 @@ class ApplyMoraleTests(TestCase):
             CombatRoundActionTarget.objects.create(action=resolver.action, opponent=opponent)
         TechniqueMoraleEffectFactory(technique=technique, base_morale=30, minimum_success_level=1)
 
-        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), eff_intensity=0)
+        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), effective_power=0)
 
         self.assertEqual(shifts, [])
         summon.refresh_from_db()
@@ -663,7 +663,7 @@ class ApplyMoraleTests(TestCase):
             technique=resolver.action.focused_action, base_morale=30, minimum_success_level=1
         )
 
-        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), eff_intensity=0)
+        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), effective_power=0)
 
         self.assertEqual(shifts, [])
 
