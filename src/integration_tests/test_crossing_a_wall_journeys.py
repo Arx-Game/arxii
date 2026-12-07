@@ -19,7 +19,7 @@ A mortal moves one hop a round and only while a round is open (#4607), so Brenna
 the yard takes three rounds.
 
 Expected values are the rows built here: the Rampart's integrity 10, the swing 12, the clash
-botch against 3 integrity, the Rampart's duration of 1 round, and the challenge name
+botch against 1 integrity, the Rampart's duration of 1 round, and the challenge name
 "Conjured Barrier" the spell wall's gate is minted from (``CONJURED_BARRIER_CHALLENGE_NAME``).
 """
 
@@ -94,7 +94,10 @@ from world.vitals.seeds import ensure_foundational_capabilities
 
 RAMPART_INTEGRITY = 10
 BRUTE_SWING = 12
-CLASH_RAMPART_INTEGRITY = 3
+# A botch rebounds the technique's committed power as lost ground: round(power x 0.5 x 0.5)
+# on the default clash config. The technique below (intensity 5) commits a power of a few
+# points, which rebounds as 1, so one point of integrity is what a single botch is sure to drain.
+CLASH_RAMPART_INTEGRITY = 1
 WALL_RUNNER = 4  # traversal from the Wall-Runner distinction at rank 1
 SURE_GRIP = 2  # traversal from the Sure Grip condition
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
