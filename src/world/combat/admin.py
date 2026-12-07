@@ -920,6 +920,7 @@ class MitigationByGapAdmin(admin.ModelAdmin):
 
 class ResistanceProfileEntryInline(admin.TabularInline):
     model = ResistanceProfileEntry
+    formset = OneRowPerFormSet
     extra = 1
     autocomplete_fields = ["damage_type"]
 
