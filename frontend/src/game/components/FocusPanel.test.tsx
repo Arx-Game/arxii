@@ -176,7 +176,7 @@ describe('FocusPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /alice/i }));
     expect(focus.push).toHaveBeenCalledWith({
       kind: 'character',
-      character: { id: 100, name: 'Alice', personaId: 77 },
+      character: { id: 100, name: 'Alice', personaId: 77, rosterEntryId: null },
     });
   });
 
