@@ -85,8 +85,9 @@ function participant(id: number, sheet: number, name: string, positionId: number
 
 const PLAN = {
   enabled: true,
-  // Trained movement only: nothing magic answers her dodges (#5424).
-  has_magic: false,
+  // She has a magic way to defend, so the "No magic in defense" switch shows (#5424). A
+  // character with trained movement only does not see it; the 5424 evidence spec covers that.
+  has_magic: true,
   landing_id: null,
   options: [
     { id: 2, name: 'Floor' },
