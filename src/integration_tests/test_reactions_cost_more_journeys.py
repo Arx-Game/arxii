@@ -128,7 +128,7 @@ from world.traits.models import (
     TraitType,
 )
 from world.vitals.constants import WOUND_CRIPPLING_NAME
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.models import CharacterVitals, Wound
 from world.vitals.seeds import seed_survivability_content
 
 if TYPE_CHECKING:
@@ -521,7 +521,7 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
         )
         return technique
 
-    def _wounded_in_round_one(self) -> WoundDetails:
+    def _wounded_in_round_one(self) -> Wound:
         """Cassian takes one blow in round 1; ``self.wound`` is what the damage tables say
         it deals him, and the wound the blow leaves records exactly that."""
         brute = self.brute(self.cassian_seat, level=WOUND_BRUTE_LEVEL)
@@ -535,7 +535,7 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
         self.assertEqual(self.health(self.cassian), PC_HEALTH - self.wound)
         crippling = ConditionTemplate.objects.get(name=WOUND_CRIPPLING_NAME)
         instance = get_active_conditions(self.cassian, condition=crippling).get()
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.damage_taken, self.wound)
         return details
 

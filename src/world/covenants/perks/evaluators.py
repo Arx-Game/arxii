@@ -1087,7 +1087,7 @@ def target_affinity(ctx: SituationContext, params: SituationParams) -> bool:
 def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     """True when ``ctx.target`` carries a wound caused by ``params.affinity`` (#5347).
 
-    The wound's cause is the ``source_affinity`` stamped on its ``WoundDetails`` the moment
+    The wound's cause is the ``source_affinity`` stamped on its ``Wound`` the moment
     the wound was applied. This is what lets a healer's perk answer a wound by the affinity
     that made it. ``affinity`` is required; without it or without a target it never holds.
     One query.
@@ -1096,10 +1096,10 @@ def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> boo
     if wanted is None or ctx.target is None:
         return False
 
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
 
-    return WoundDetails.objects.filter(
-        condition_instance__target_id=ctx.target.character_id,
+    return Wound.objects.filter(
+        character_sheet_id=ctx.target.character_id,
         condition_instance__is_suppressed=False,
         source_affinity_id=wanted.pk,
     ).exists()

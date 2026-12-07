@@ -359,7 +359,7 @@ def ensure_wound_conditions() -> tuple[
 
     All three: is_stackable=False (severity refreshes/raises on re-wounding via
     _handle_refresh, matching how _record_wound_details accumulates damage_taken
-    onto the same WoundDetails row), can_be_dispelled=True (default — cleansing
+    onto the same Wound row), can_be_dispelled=True (default — cleansing
     stays unrestricted), UNTIL_CURED duration (a wound doesn't time out).
     """
     from world.conditions.constants import (  # noqa: PLC0415

@@ -18,9 +18,9 @@ from world.conditions.models import ConditionTemplate
 from world.conditions.services import get_active_conditions
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.constants import WOUND_CRIPPLING_NAME
+from world.vitals.constants import WOUND_CRIPPLING_NAME, WoundKind
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.models import WoundDetails
+from world.vitals.models import Wound
 from world.vitals.seeds import seed_survivability_content
 from world.vitals.services import mend_wound, process_damage_consequences
 
@@ -32,7 +32,9 @@ class WoundClockTests(TestCase):
         vitals = CharacterVitalsFactory(health=0, max_health=200)
         CombatParticipantFactory(encounter=encounter, character_sheet=vitals.character_sheet)
         instance = ConditionInstanceFactory(target=vitals.character_sheet.character)
-        WoundDetails.objects.create(
+        Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
             condition_instance=instance,
             damage_taken=100,
             created_encounter=wound_encounter,
@@ -73,7 +75,7 @@ class WoundClockTests(TestCase):
 class WoundStampTests(SeededLevelLadderMixin, TestCase):
     """A wound that lands in a fight records the fight and its round."""
 
-    def _wound(self, vitals) -> WoundDetails:
+    def _wound(self, vitals) -> Wound:
         failure = CheckOutcomeFactory(name="Failure", success_level=-1)
         with force_check_outcome(failure):
             process_damage_consequences(
@@ -83,7 +85,7 @@ class WoundStampTests(SeededLevelLadderMixin, TestCase):
         instance = get_active_conditions(
             vitals.character_sheet.character, condition=crippling
         ).first()
-        return WoundDetails.objects.get(condition_instance=instance)
+        return Wound.objects.get(condition_instance=instance)
 
     def test_a_wound_in_a_fight_is_stamped_with_its_round(self) -> None:
         seed_survivability_content()

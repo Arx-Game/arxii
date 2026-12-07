@@ -6237,7 +6237,7 @@ def _mend_treatment_target(  # noqa: PLR0913
     (#4600) is this mend's own share of the wound's damage, passed through as
     ``mend_wound``'s ``cap_fraction``; ``None`` means the never-to-full ceiling. No
     mend_on_failure column exists (heals never reward incompetence); a
-    PENDING_ALTERATION target has no WoundDetails seam. power_intensity
+    PENDING_ALTERATION target has no Wound seam. power_intensity
     (#3391) is applied strictly after the outcome-tier gate (a failed or
     unmended-tier treatment still mends 0 regardless of power) and strictly
     before mend_wound(), whose caps remain the final, untouched word on what

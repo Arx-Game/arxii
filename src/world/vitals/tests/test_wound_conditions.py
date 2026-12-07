@@ -21,10 +21,11 @@ from world.vitals.constants import (
     FIRST_AID_MEND_FRACTION,
     NEVER_TO_FULL_FRACTION,
     WOUND_CRIPPLING_NAME,
+    WoundKind,
 )
 from world.vitals.exceptions import NotAWoundError
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.models import WoundDetails
+from world.vitals.models import Wound
 from world.vitals.seeds import seed_survivability_content
 from world.vitals.services import mend_wound, process_damage_consequences
 
@@ -62,7 +63,7 @@ class WoundPoolAppliesConditionTests(SeededLevelLadderMixin, TestCase):
         crippling = ConditionTemplate.objects.get(name=WOUND_CRIPPLING_NAME)
         instance = get_active_conditions(character, condition=crippling).first()
         self.assertIsNotNone(instance)
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.damage_taken, 60)
         self.assertEqual(details.health_mended_total, 0)
 
@@ -75,7 +76,12 @@ class MendWoundTests(TestCase):
     ) -> tuple[object, object]:
         vitals = CharacterVitalsFactory(health=health, max_health=max_health)
         instance = ConditionInstanceFactory(target=vitals.character_sheet.character)
-        WoundDetails.objects.create(condition_instance=instance, damage_taken=damage_taken)
+        Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=instance,
+            damage_taken=damage_taken,
+        )
         return vitals, instance
 
     def test_mend_caps_at_fraction_of_damage_taken(self) -> None:
@@ -88,7 +94,7 @@ class MendWoundTests(TestCase):
         self.assertEqual(mended, 75)
         vitals.refresh_from_db()
         self.assertEqual(vitals.health, 95)
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.health_mended_total, 75)
 
     def test_mend_across_multiple_healers_still_caps(self) -> None:
@@ -101,7 +107,7 @@ class MendWoundTests(TestCase):
 
         self.assertEqual(first, 50)
         self.assertEqual(second, 25)  # cap is 75 total, 50 already spent
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.health_mended_total, 75)
 
         # A third healer's attempt mends 0 — the wound's cap is exhausted.
@@ -140,7 +146,12 @@ class MendWoundFractionTests(TestCase):
     def _wound(self, *, damage_taken: int = 20) -> tuple[object, object]:
         vitals = CharacterVitalsFactory(health=10, max_health=100)
         instance = ConditionInstanceFactory(target=vitals.character_sheet.character)
-        WoundDetails.objects.create(condition_instance=instance, damage_taken=damage_taken)
+        Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=instance,
+            damage_taken=damage_taken,
+        )
         return vitals, instance
 
     def _mend(self, vitals: object, instance: object, fraction: Decimal | None) -> int:
@@ -159,7 +170,7 @@ class MendWoundFractionTests(TestCase):
         self.assertEqual(self._mend(vitals, instance, Decimal("0.70")), 6)
         self.assertEqual(self._mend(vitals, instance, Decimal("0.40")), 0)
 
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.health_mended_total, 14)
 
     def test_high_then_low_never_passes_the_high_fraction(self) -> None:
@@ -168,7 +179,7 @@ class MendWoundFractionTests(TestCase):
         self.assertEqual(self._mend(vitals, instance, Decimal("0.70")), 14)
         self.assertEqual(self._mend(vitals, instance, Decimal("0.40")), 0)
 
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.health_mended_total, 14)
 
     def test_a_fraction_above_the_ceiling_stops_at_the_ceiling(self) -> None:

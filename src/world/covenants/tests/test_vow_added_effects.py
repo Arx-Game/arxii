@@ -527,7 +527,8 @@ class PayloadTests(VowAddedEffectsTestBase):
         """A vow treatment row authored at 0.40 heals a 20-damage wound 8, not 15 (#4600)."""
         from decimal import Decimal
 
-        from world.vitals.models import CharacterVitals, WoundDetails
+        from world.vitals.constants import WoundKind
+        from world.vitals.models import CharacterVitals, Wound
 
         wound = ConditionTemplateFactory()
         template = TreatmentTemplateFactory(
@@ -555,7 +556,12 @@ class PayloadTests(VowAddedEffectsTestBase):
             defaults={"health": 10, "max_health": 100, "base_max_health": 100},
         )
         instance = ConditionInstanceFactory(target=self.hobb.character, condition=wound)
-        WoundDetails.objects.create(condition_instance=instance, damage_taken=20)
+        Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=instance,
+            damage_taken=20,
+        )
         fired = self._cast(self.ysmay)
 
         with patch("world.checks.services.perform_check") as check:
@@ -570,7 +576,7 @@ class PayloadTests(VowAddedEffectsTestBase):
                 scene=SceneFactory(is_active=True),
             )
         self.assertEqual(TreatmentAttempt.objects.get().health_mended, 8)
-        details = WoundDetails.objects.get(condition_instance=instance)
+        details = Wound.objects.get(condition_instance=instance)
         self.assertEqual(details.health_mended_total, 8)
 
     def test_payloads_strip_a_removed_condition(self) -> None:

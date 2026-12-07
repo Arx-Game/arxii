@@ -178,6 +178,14 @@ class SceneActionRequest(CommittingDeclaration, DefenderConsentFields, SharedMem
             "target_condition_name / target_condition_template say what it was (#4475)."
         ),
     )
+    target_wound = models.ForeignKey(
+        "arxii.Wound",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The wound a mending treatment names (#5436); blank mends the largest.",
+    )
     target_condition_template = models.ForeignKey(
         "arxii.ConditionTemplate",
         on_delete=models.SET_NULL,

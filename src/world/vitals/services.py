@@ -72,7 +72,7 @@ if TYPE_CHECKING:
     from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
     from world.scenes.models import Interaction, Scene
-    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
+    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, Wound
 
 logger = logging.getLogger(__name__)
 
@@ -681,30 +681,35 @@ def _record_wound_details(
     *,
     source_affinity: Affinity | None,
 ) -> None:
-    """Stamp WoundDetails (mend-cap provenance) onto each applied wound instance (#2644).
+    """Record a Wound (mend-cap provenance) for each applied wound instance (#2644).
 
     Looks up the active instance apply_condition just created for each wound
     template (synchronous — apply_resolution has already run by the time this
     is called). Re-wounding an already-active wound (stacking/refresh reuses
     the same ConditionInstance) accumulates the extra damage onto the same
-    WoundDetails row rather than minting a second one — a second grievous hit
+    Wound row rather than minting a second one — a second grievous hit
     on the same wound legitimately raises its total mend cap.
     """
     if not wounds or damage_dealt <= 0:
         return
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.constants import WoundKind  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
 
     character = character_sheet.character
     for template in wounds:
         instance = get_active_conditions(character, condition=template).first()
         if instance is None:
             continue
-        details, created = WoundDetails.objects.get_or_create(
-            condition_instance=instance,
-            defaults={"damage_taken": damage_dealt, "source_affinity": source_affinity},
-        )
-        if created:
+        details = Wound.objects.filter(condition_instance=instance).first()
+        if details is None:
+            details = Wound.objects.create(
+                character_sheet=character_sheet,
+                kind=WoundKind.MAJOR,
+                condition_instance=instance,
+                damage_taken=damage_dealt,
+                source_affinity=source_affinity,
+            )
             # A wound landing in a fight records its fight and round (#4810).
             from world.combat.services.damage.damage import (  # noqa: PLC0415
                 stamp_combat_wound_origin,
@@ -762,7 +767,7 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     )
 
 
-def _rounds_since_wound(details: WoundDetails, target_sheet: CharacterSheet) -> int:
+def _rounds_since_wound(details: Wound, target_sheet: CharacterSheet) -> int:
     """Rounds since the wound landed, when this mend is in the fight it landed in.
 
     Zero for a wound with no recorded round, and for a mend outside that fight
@@ -801,11 +806,12 @@ def mend_wound(
       exactly one tending per wound, ever (an incompetent healer cannot burn
       the wound's only chance for everyone else). It is enforced by
       ``TreatmentAttempt``'s partial UniqueConstraint on
-      ``(helper, target_condition_instance)`` where the template sets
+      ``(helper, target_wound)`` (or ``(helper, target_condition_instance)`` when no wound is
+      named) where the template sets
       ``once_per_wound_per_helper``, not by this function.
     - **Bound 2 (here): the mend fraction.** This mend may raise the total ever
       mended on *this* wound, across every healer who has ever tended it, to at
-      most ``cap_fraction x wound_details.damage_taken`` (#4600). The fraction
+      most ``cap_fraction x wound.damage_taken`` (#4600). The fraction
       is the mend's own: a healing technique authors it on its treatment row,
       and a mundane treatment (first aid) through the scene ``treat`` path
       passes ``FIRST_AID_MEND_FRACTION``. ``None`` means the ceiling, and a
@@ -817,7 +823,7 @@ def mend_wound(
     - **The healing clock (#4810):** a mend in the fight the wound landed in
       loses ``MovementConfig.wound_cap_shrink_per_round`` percent of its fraction for
       each round since
-      ``WoundDetails.created_round``. A wound from another fight, or with no
+      ``Wound.created_round``. A wound from another fight, or with no
       recorded round, never shrinks.
 
     Also clamps to ``target_sheet.vitals.max_health``. Mends
@@ -826,16 +832,15 @@ def mend_wound(
     health), never an exception.
 
     Raises:
-        NotAWoundError: ``wound_instance`` has no ``WoundDetails`` — it isn't a
+        NotAWoundError: ``wound_instance`` has no ``Wound`` — it isn't a
             wound (e.g. a plain debuff condition). Never callable outside the
             treatment flow; this is not a general condition-severity API.
     """
     from world.vitals.exceptions import NotAWoundError  # noqa: PLC0415
 
-    try:
-        details = wound_instance.wound_details
-    except (AttributeError, ObjectDoesNotExist) as exc:
-        raise NotAWoundError from exc
+    details = wound_instance.wounds.order_by("-created_at").first()
+    if details is None:
+        raise NotAWoundError
 
     fraction = NEVER_TO_FULL_FRACTION if cap_fraction is None else cap_fraction
     fraction = min(fraction, NEVER_TO_FULL_FRACTION)

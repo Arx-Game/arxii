@@ -121,7 +121,7 @@ def mended_wound_affinity(technique: Technique, target: ObjectDB | None) -> Affi
     """The source affinity of the wound a Mend technique would close on ``target``, or None.
 
     Reads the wound the technique's treatment would find on the target (the same lookup the
-    treatment makes) and its ``WoundDetails.source_affinity``. A wound from steel carries no
+    treatment makes) and its ``Wound.source_affinity``. A wound from steel carries no
     source, so it reads None and gives no edge.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
@@ -143,16 +143,14 @@ def mended_wound_affinity(technique: Technique, target: ObjectDB | None) -> Affi
 
 
 def wound_source_affinity(wound: ConditionInstance) -> Affinity | None:
-    """The affinity a wound came from (its ``WoundDetails.source_affinity``), or None.
+    """The affinity a wound came from (its ``Wound.source_affinity``), or None.
 
     A wound from steel carries no source, so it reads None and gives no edge.
     """
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
 
     details = (
-        WoundDetails.objects.filter(condition_instance=wound)
-        .select_related("source_affinity")
-        .first()
+        Wound.objects.filter(condition_instance=wound).select_related("source_affinity").first()
     )
     return None if details is None else details.source_affinity
 

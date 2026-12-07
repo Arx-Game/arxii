@@ -7,7 +7,7 @@ str(exc) pitfalls.
 
 
 class NotAWoundError(Exception):
-    """Raised by mend_wound() when the ConditionInstance has no WoundDetails.
+    """Raised by mend_wound() when the ConditionInstance has no Wound.
 
     mend_wound() is a bounded-healing seam over an authored wound, not a
     general condition-severity API — calling it on a plain (non-wound)
