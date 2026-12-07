@@ -63,11 +63,12 @@ def visible_worn_items_for(
         - ``observer is character`` (looking at yourself), OR
         - ``observer`` is a staff user (via ``is_staff_observer``).
 
-    Outside that bypass an item is also left out while its game object carries a
-    concealing condition the observer has not detected (#1225). This is the one list of
-    what a viewer sees worn: the telnet "Wearing:" line, the web look's worn rows and the
-    worn-item menu all read it (#5403). ``observer=None`` (the default) applies hiding and
-    has detected nothing.
+    Concealment is not bypassed: an item is left out, for every observer the wearer
+    included, while its game object carries a concealing condition the observer has not
+    detected (#1225; the wearer acts on her own concealed item only once she detects it,
+    #4184). This is the one list of what a viewer sees worn: the telnet "Wearing:" line,
+    the web look's worn rows and the worn-item menu all read it (#5403).
+    ``observer=None`` (the default) applies hiding and has detected nothing.
     """
     bypass_hiding = observer is character or is_staff_observer(observer)
 
@@ -77,17 +78,7 @@ def visible_worn_items_for(
     if not rows:
         return []
 
-    if bypass_hiding:
-        return [
-            VisibleWornItem(
-                item_instance=row.item_instance,
-                body_region=row.body_region,
-                equipment_layer=row.equipment_layer,
-            )
-            for row in rows
-        ]
-
-    shown = [row for row in rows if _slot_shows(rows, row)]
+    shown = rows if bypass_hiding else [row for row in rows if _slot_shows(rows, row)]
     unseen = _concealed_worn(shown, observer)
     return [
         VisibleWornItem(

@@ -637,5 +637,3 @@ class WritesShowOnTheNextLook(_TheLantern):
         hiding.detected_by.add(self.wren.sheet_data)
         self.assertIn(cloak, self.look())
         self.assertIn(cloak, self.worn_on_web())
-        # She knows what she is wearing.
-        self.assertIn(cloak, self.look(self.rook))

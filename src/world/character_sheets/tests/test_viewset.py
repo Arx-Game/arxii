@@ -3122,7 +3122,10 @@ class TestCharacterSheetQueryCount(TestCase):
         # +1 (#5381): the owner's likes and struggles, one read cached on the sheet
         # (``CharacterSheet.quirk_rows``) as the goals are. Neither list asks for a
         # rumor's level unless an entry is a rumor: one more query each when one is.
-        with self.assertNumQueries(67):
+        # +2 (#5403): the appearance resolver reads the body from ``cached_forms`` and the
+        # primary face from ``primary_persona``, each one query the first time a process
+        # reads this sheet and none after, so a repeat look reads nothing.
+        with self.assertNumQueries(69):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3303,15 +3306,17 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_six_queries(self) -> None:
+    def test_appearance_eight_queries(self) -> None:
         # 6 queries, each constant whatever the form or trait count: the body's form values,
         # its temporary changes and the face's trait descriptors (#5403, the one appearance
         # resolver, which reads the rows fresh), the HeightBand range lookup for the coarse
         # band label (#1325), the striking features (#5283), and the Eyes, Hair and Skin
         # traits behind the unknown lines (#5403). A sheet with those traits authored and
-        # a shown species pays one more for the parts that species has.
+        # a shown species pays one more for the parts that species has. Two more fill the
+        # sheet's cached lists the first time (#5403): its forms (``cached_forms``) and its
+        # primary face (``primary_persona``); a repeat read pays neither.
         sheet = self._get_sheet()
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(8):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:
