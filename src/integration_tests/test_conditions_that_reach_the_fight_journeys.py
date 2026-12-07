@@ -17,8 +17,11 @@ back from the code under test:
 - The brute's swing is worth ``npc_blow_damage`` to its target (the brute's level in its damage
   range, less the target's toughness, #5424). The defence roll is fixed at a plain success, so
   the target of that swing loses exactly that much of 100 health.
-- "Slow Bleed" (6 fire damage a round, no scaling) takes the brute from 50 health to 44 when the
-  round ends.
+- "Slow Bleed" (6 fire damage a round, no scaling) meets the brute's toughness like any hit
+  (#5424). The 6 reads back as level 1, because it is under the middle of level 1's 10 to 15
+  range. A mook brute's toughness is its own level 1, a gap of 0, which mitigates 40 percent
+  (the seeded placeholder row). So 6 less 40 percent is 3.6, 4 rounded up, and the brute goes
+  from 50 health to 46 when the round ends.
 """
 
 from __future__ import annotations
@@ -72,6 +75,7 @@ BRENNA_THREAT = 20
 TAUNT_AGGRO = 50
 BRUTE_HEALTH = 50
 BLEED_DAMAGE = 6
+BLEED_LOST = 4  # 6 less the 40 percent a gap of 0 mitigates, rounded half up
 PC_HEALTH = 100
 
 
@@ -246,7 +250,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self._round()
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_LOST)
 
     def test_a_brute_with_no_bleed_keeps_its_health(self) -> None:
         self._brenna_declares()
@@ -289,4 +293,4 @@ class ConditionsThatReachTheFight(JourneyCase):
         self.assertEqual(self._health(self.cassian), PC_HEALTH - self._blow(self.cassian))
         self.assertEqual(self._health(self.brenna), PC_HEALTH)
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_LOST)
