@@ -147,20 +147,20 @@ def _berserk_of(character):
 
 # The read loads: the session; the encounter, the fighters' active conditions, which of them
 # are Mage Scars (#5403: one read for the whole encounter, so a viewer who may not see hidden
-# conditions reads a scar only as the eye does) and their personas; the two singleton config
-# rows this database lacks (vitals, and Audere twice); the
-# awareness capability; the fatigue level-bonus baselines; the fatigue capacity lever targets
-# a card may change (#5381: one read, whatever the number of options); the movement
-# applications and the
-# step ward for the viewer's dodge plan (#5066); the compulsion, its forbidden rows, the
-# technique it would swing and the struggle bands (#5347); what the viewer brings to the
-# resist roll (the player's roll modifier, worn item modifiers, the fighting seat and the
-# Path); the Strike weapons' check types (#4858); and the round's actions, surges, marks,
-# pending attacks, turn order, held places, volatile objects, pending selections, sustained
-# actions and protections; and the viewer's own declared set-off for the round (#4154). The
-# check ladder, the modifier tables and each check type's, chart's, condition's and sheet's
-# own rows are served from memory.
-COMPELLED_READ_QUERIES = 35
+# conditions reads a scar only as the eye does) and their personas; the awareness capability;
+# the fatigue level-bonus baselines; the fatigue capacity lever targets a card may change
+# (#5381: one read, whatever the number of options); the movement applications and the step
+# ward for the viewer's dodge plan (#5066); the compulsion, its forbidden rows, the technique
+# it would swing and the struggle bands (#5347); what the viewer brings to the resist roll
+# (the player's roll modifier, worn item modifiers and the Path); the Strike weapons' check
+# types (#4858); and the round's actions, surges, marks, pending attacks, turn order, held
+# places, volatile objects, pending selections, sustained actions and protections; and the
+# viewer's own declared set-off for the round (#4154). The check ladder, the modifier tables
+# and each check type's, chart's, condition's and sheet's own rows are served from memory.
+# So are (#5403) the vitals and Audere config rows this database lacks, three reads before,
+# since the absence is remembered, and the viewer's fighting seat, which comes from the
+# sheet's cached enlistments.
+COMPELLED_READ_QUERIES = 31
 
 
 def rolled(check: str, who: str, outcome: str) -> str:

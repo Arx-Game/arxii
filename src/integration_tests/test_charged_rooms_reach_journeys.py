@@ -534,6 +534,8 @@ class AJoustInAPlace(_AbyssalPlace):
             risk_level=RiskLevel.MODERATE,
             encounter_type=EncounterType.DUEL,
             room=self.reliquary,
+            # The room's own scene, as a duel takes (``_scene_for_duel``), not a second one.
+            scene=self.scene,
         )
         for who in (self.orrin_here, self.hollis_here):
             seat = add_participant(self.encounter, who.sheet_data)

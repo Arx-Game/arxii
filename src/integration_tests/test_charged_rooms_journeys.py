@@ -1961,11 +1961,14 @@ class _PlaceFightCase(_GettingClearCase):
         )
 
     def fight(self, *fighters) -> None:
+        # The fight runs in the room's scene, as every encounter a player or GM starts does;
+        # the factory's default would open a second active scene in the room (#5403).
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.BETWEEN_ROUNDS,
             round_number=0,
             risk_level=RiskLevel.MODERATE,
             room=self.reliquary,
+            scene=self.scene,
             pace_mode=PaceMode.MANUAL,
         )
         pool = ThreatPoolFactory()
