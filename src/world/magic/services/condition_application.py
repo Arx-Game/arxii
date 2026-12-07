@@ -632,12 +632,7 @@ def heal_roll_inputs(
     cast's own.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        _treatment_bond_bonus,
-        _treatment_difficulty,
-        _treatment_skill_terms,
-        treatment_mends,
-    )
+    from world.conditions.services import treatment_mends  # noqa: PLC0415
     from world.magic.models import Thread  # noqa: PLC0415
     from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
 
@@ -656,33 +651,67 @@ def heal_roll_inputs(
     bonuses: list[int] = []
     skills: list = []
     for row in rows:
-        treatment = row.treatment_template
         for target in targets.get(row.target_kind, []):
-            target_sheet = CharacterSheet.objects.filter(character=target).first()
-            if target_sheet is None:
-                continue
-            effect = _find_treatment_target_effect(treatment, target, target_sheet)
-            if effect is None:
-                continue
-            bond = _resolve_treatment_bond_thread(
-                treatment, target, target_sheet, candidate_threads
+            terms = _patient_heal_terms(
+                row.treatment_template, target, caster_sheet, candidate_threads
             )
-            if bond is _BOND_NOT_FOUND:
+            if terms is None:
                 continue
-            difficulties.append(_treatment_difficulty(treatment, target, effect))
-            if treatment.bonus_per_bond_depth > 0:
-                bonuses.append(_treatment_bond_bonus(treatment, caster_sheet, target_sheet))
-            skills.extend(
-                term
-                for term in _treatment_skill_terms(treatment, technique_driven=True)
-                if term not in skills
-            )
+            difficulties.append(terms.difficulty)
+            if terms.bond_bonus is not None:
+                bonuses.append(terms.bond_bonus)
+            skills.extend(term for term in terms.skills if term not in skills)
     if not difficulties:
         return HealRollInputs()
     return HealRollInputs(
         difficulty_points=max(difficulties),
         extra_modifiers=min(bonuses, default=0),
         extra_traits=tuple(skills),
+    )
+
+
+@dataclass(frozen=True)
+class _PatientHealTerms:
+    """What one patient adds to a heal's cast roll (#5424)."""
+
+    difficulty: int
+    #: The caster's bond bonus with the patient; None when the treatment authors none.
+    bond_bonus: int | None
+    skills: tuple[ExtraTraitTerm, ...]
+
+
+def _patient_heal_terms(
+    treatment: Any, target: Any, caster_sheet: Any, candidate_threads: list
+) -> _PatientHealTerms | None:
+    """What ``target`` adds to the heal roll, or None when the treatment would skip them.
+
+    A patient with no character sheet, no wound to treat, or no bond thread when the treatment
+    requires one is skipped and adds nothing.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        _treatment_bond_bonus,
+        _treatment_difficulty,
+        _treatment_skill_terms,
+    )
+
+    target_sheet = CharacterSheet.objects.filter(character=target).first()
+    if target_sheet is None:
+        return None
+    effect = _find_treatment_target_effect(treatment, target, target_sheet)
+    if effect is None:
+        return None
+    bond = _resolve_treatment_bond_thread(treatment, target, target_sheet, candidate_threads)
+    if bond is _BOND_NOT_FOUND:
+        return None
+    return _PatientHealTerms(
+        difficulty=_treatment_difficulty(treatment, target, effect),
+        bond_bonus=(
+            _treatment_bond_bonus(treatment, caster_sheet, target_sheet)
+            if treatment.bonus_per_bond_depth > 0
+            else None
+        ),
+        skills=tuple(_treatment_skill_terms(treatment, technique_driven=True)),
     )
 
 
