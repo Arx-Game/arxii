@@ -187,12 +187,9 @@ export function useSoulTetherDetail(relationshipId: number) {
 /**
  * Enumerate the calling character's soul-tether bonds.
  *
- * Issues two queries — source and target — and merges results so that bonds
- * where the caller is on either side of the relationship are included.
- *
- * Returns an array of TetherBond objects with the bonded character's sheet id,
- * name, and soul_tether_role. When myCharacterSheetId is null the hook is
- * disabled and returns an empty array.
+ * Returns an array of TetherBond objects: the side's id and the name of the face
+ * it is with. When myCharacterSheetId is null the hook is disabled and returns
+ * an empty array.
  */
 export function useMyTetherBonds(myCharacterSheetId: number | null) {
   return useQuery({

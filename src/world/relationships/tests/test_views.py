@@ -92,6 +92,28 @@ class TieApiTests(TestCase):
         client.force_authenticate(user=account)
         return client
 
+    @tag("regression")
+    def test_tether_list_leaves_out_plain_ties(self):
+        """Regression for #5403."""
+        url = f"/api/relationships/relationships/?is_soul_tether=true&source={self.a.pk}"
+        response = self._client(self.owner).get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"], [])
+        self.ab.is_soul_tether = True
+        self.ab.save(update_fields=["is_soul_tether"])
+        response = self._client(self.owner).get(url)
+        self.assertEqual([row["id"] for row in response.data["results"]], [self.ab.pk])
+
+    @tag("regression")
+    def test_tether_list_for_another_character_is_empty(self):
+        """Regression for #5403."""
+        self.ab.is_soul_tether = True
+        self.ab.save(update_fields=["is_soul_tether"])
+        url = f"/api/relationships/relationships/?is_soul_tether=true&source={self.b.pk}"
+        response = self._client(self.owner).get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"], [])
+
     def test_owner_sees_everything(self):
         data = self._client(self.owner).get(f"/api/relationships/relationships/{self.ab.pk}/").data
         self.assertEqual(data["audience"], "owner")

@@ -304,67 +304,24 @@ export async function getPendingStageAdvanceOffer(id: number): Promise<PendingSt
 // ---------------------------------------------------------------------------
 
 /**
- * Fetch tether bonds where myCharacterSheetId appears on either side.
+ * Fetch the tethers myCharacterSheetId holds.
  *
- * The relationships endpoint filters by a single source OR target, not both
- * at once, so we issue two requests and merge. Deduplication by `id` guards
- * against any edge cases.
- *
- * Returns an array of TetherBond — one entry per CharacterRelationship row
- * where is_soul_tether=true and the caller's sheet is source or target.
+ * A tether is written on both characters' sides, and the relationships endpoint
+ * lists only the caller's own sides, so asking by source finds every one. It
+ * answers nothing for a character the caller does not play.
  */
 export async function getMyTetherBonds(myCharacterSheetId: number): Promise<TetherBond[]> {
-  const base = `${RELATIONSHIPS_URL}/?is_soul_tether=true&page_size=100`;
+  const res = await apiFetch(
+    `${RELATIONSHIPS_URL}/?is_soul_tether=true&page_size=100&source=${myCharacterSheetId}`
+  );
+  if (!res.ok) throw new Error('Failed to load tether bonds (source query)');
 
-  const [asSourceRes, asTargetRes] = await Promise.all([
-    apiFetch(`${base}&source=${myCharacterSheetId}`),
-    apiFetch(`${base}&target=${myCharacterSheetId}`),
-  ]);
+  const data = (await res.json()) as { results: { id: number; target_name: string }[] };
 
-  if (!asSourceRes.ok) throw new Error('Failed to load tether bonds (source query)');
-  if (!asTargetRes.ok) throw new Error('Failed to load tether bonds (target query)');
-
-  type RelRow = {
-    id: number;
-    source: number;
-    source_name: string;
-    target: number;
-    target_name: string;
-    soul_tether_role: string;
-  };
-
-  type PaginatedResult = { results?: RelRow[] } | RelRow[];
-
-  const [sourceData, targetData] = (await Promise.all([
-    asSourceRes.json(),
-    asTargetRes.json(),
-  ])) as [PaginatedResult, PaginatedResult];
-
-  function extractRows(data: PaginatedResult): RelRow[] {
-    if (Array.isArray(data)) return data;
-    return data.results ?? [];
-  }
-
-  const allRows = [...extractRows(sourceData), ...extractRows(targetData)];
-
-  // Deduplicate by relationship id
-  const seen = new Set<number>();
-  const bonds: TetherBond[] = [];
-
-  for (const row of allRows) {
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-
-    const bondedOnTarget = row.source === myCharacterSheetId;
-    bonds.push({
-      relationship_id: row.id,
-      bonded_character_sheet_id: bondedOnTarget ? row.target : row.source,
-      bonded_character_name: bondedOnTarget ? row.target_name : row.source_name,
-      soul_tether_role: row.soul_tether_role,
-    });
-  }
-
-  return bonds;
+  return data.results.map((row) => ({
+    relationship_id: row.id,
+    bonded_character_name: row.target_name,
+  }));
 }
 
 // ---------------------------------------------------------------------------

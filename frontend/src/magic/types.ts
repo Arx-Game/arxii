@@ -56,15 +56,12 @@ export type StageAdvanceBonusResult = components['schemas']['StageAdvanceBonusRe
 // Tether bond — returned by getMyTetherBonds / useMyTetherBonds
 //
 // Derived from the caller's CharacterRelationship sides where is_soul_tether=true.
-// One entry per relationship; source vs target is normalised so bonded_*
-// always refers to the other party.
+// One entry per side; bonded_character_name is the face the side is with.
 // ---------------------------------------------------------------------------
 
 export interface TetherBond {
   relationship_id: number;
-  bonded_character_sheet_id: number;
   bonded_character_name: string;
-  soul_tether_role: string; // 'ABYSSAL' | 'SINEATER'
 }
 
 // ---------------------------------------------------------------------------

@@ -36145,6 +36145,10 @@ paths:
       operationId: relationships_relationships_list
       description: The caller's own outbound sides, always shaped as their OWNER view.
       parameters:
+      - in: query
+        name: is_soul_tether
+        schema:
+          type: boolean
       - name: page
         required: false
         in: query
@@ -36155,6 +36159,10 @@ paths:
         required: false
         in: query
         description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: source
         schema:
           type: integer
       - in: query
@@ -36216,6 +36224,14 @@ paths:
           type: integer
         description: A unique integer value identifying this character relationship.
         required: true
+      - in: query
+        name: is_soul_tether
+        schema:
+          type: boolean
+      - in: query
+        name: source
+        schema:
+          type: integer
       - in: query
         name: target_companion
         schema:

@@ -89733,10 +89733,12 @@ export interface operations {
   relationships_relationships_list: {
     parameters: {
       query?: {
+        is_soul_tether?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
+        source?: number;
         target_companion?: number;
         target_persona?: number;
       };
@@ -89781,6 +89783,8 @@ export interface operations {
   relationships_relationships_stream_list: {
     parameters: {
       query?: {
+        is_soul_tether?: boolean;
+        source?: number;
         target_companion?: number;
         target_persona?: number;
       };

@@ -178,7 +178,8 @@ class CharacterRelationshipViewSet(GenericViewSet):
     serializer_class = TieSerializer
     filter_backends = [DjangoFilterBackend]
     # By face, never by character: ``?target=<sheet>`` would say who a mask is (#5403).
-    filterset_fields = ["target_persona", "target_companion"]
+    # ``source`` is safe: the list holds only the caller's own sides.
+    filterset_fields = ["source", "is_soul_tether", "target_persona", "target_companion"]
 
     # drf-spectacular sets this to True on the view instance while generating the
     # schema. Declaring the default here keeps get_queryset's guard a plain attribute
