@@ -47,6 +47,15 @@ for anyone who is not the owner or staff, without an allow-list query. What a pl
 friends or everyone, such as the aura and Glimpse story in the magic section, would give the
 mask away, so it is hidden from others until the mask comes off. The telnet `sheet` command
 reads only the player's own characters (or any, for staff), so no widened tier reaches it.
+
+Some sections are read off the character's own record and have no tier. While the character is
+masked, `_withhold_her_own_record` blanks them for anyone but the owner and staff, a viewer who
+has seen through the mask included: `distinctions`, `path`, `identity.path`, `identity.worship`,
+`identity.vacancy`, `story.origin_slots` and `story.origin_story_state`, `known_for`,
+`actor_sheet`, `ties`, and `plate_ink` (sent as the default). A new section of that kind belongs
+in that function. The `worn` list another viewer reads comes from `visible_worn_items_for`, so a
+concealed piece they have not detected is left out (#5403).
+
 Bio/story tiers (entangled with the presented-identity gating) and the player-facing
 tier-setting UI are follow-ups.
 

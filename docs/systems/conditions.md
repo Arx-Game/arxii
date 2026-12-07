@@ -1317,10 +1317,11 @@ which checks in priority order:
 2. Active condition's template thumbnail
 3. Active alternate self's thumbnail, on the face the character presents now only (#4889: a
    hidden mask of the same character must not read the same picture)
-4. Persona's `thumbnail` FK (skipped for a PRIMARY face while an alternate self is worn: its
-   own picture is the real one)
+4. Persona's `thumbnail` FK (skipped for a PRIMARY face while an alternate self is worn or a
+   kit disguise lies over it: its own picture is the real one)
 5. `ObjectDisplayData.thumbnail` fallback, skipped for a face that hides the real one: a
-   non-PRIMARY persona, or any persona while an alternate self is worn
+   non-PRIMARY persona, any persona while an alternate self is worn, or a PRIMARY face under a
+   kit disguise (#5403)
 6. `fallback_media` (e.g. `CombatOpponent.portrait` for persona-less NPCs)
 7. `placeholder_portrait_url()` for a face that hides the real one and found no image above:
    staff's `FacePlaceholderConfig.placeholder`, else the built-in grey silhouette, the frontend's public
@@ -1331,7 +1332,9 @@ Rows that read a persona's portrait from its text copy (poses, combat and battle
 persona list) use `persona_face_url`, which ends in the same placeholder for a non-PRIMARY face.
 A PRIMARY face that is presented while an alternate self is worn (a player character's too, not
 only a story NPC's) shows that self's picture when the self is tied to no mask, else the
-placeholder. A self tied to a mask lends its picture to that mask only.
+placeholder. A self tied to a mask lends its picture to that mask only. A PRIMARY face under a
+kit disguise shows the placeholder too (#5403). A list that reads many faces joins
+`form_state__active_fake_overlay` beside the worn alternate self, so a row costs no query.
 
 Hidden conditions (`is_visible_to_others=False`) do not override the thumbnail
 for non-privileged viewers — the same visibility gate as condition serialization.

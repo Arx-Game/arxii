@@ -1889,6 +1889,13 @@ character=...)` from `world/scenes/name_search.py`. The worn face's name always 
 real key matches only for the character, staff, a GM acting as a GM or a viewer who has seen
 through the mask. Never filter on `character_sheet__character__db_key` for a name a player types.
 
+A command that looks a persona up by name across the whole game (`hire ... as`, `keepsake ...
+person`, `vault access add`, a commission) calls `personas_named(self.caller, name)`, never
+`Persona.objects.filter(name__iexact=...)`: a face taken off reaches nobody, and the answer is
+the face worn now. A reply or room line names a found character with
+`target.get_display_name(viewer)`, or `msg_contents` with `mapping=` for a room, never
+`target.key`.
+
 A GM acts as a GM through a GM or staff character (`is_story_runner`), and `caller.search` finds a
 masked character by real name for that character too. A GM tool run from an ordinary character
 wraps its own search, and nothing else, in `gm_tool_lookup()` once GM standing has passed its
