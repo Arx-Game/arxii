@@ -12,7 +12,8 @@ maintainer's rulings, not from what the code prints:
 
 - the refusal is the one neutral line "<target> is not receptive.", whatever closed the action;
 - a closed action is absent from the sender's menu for that character, never present and grey;
-- a blacklist row refuses in every mode, and a disguise is read as a stranger;
+- a blacklist row refuses the player in every mode, under any face of theirs (#5403);
+- a whitelist and a friendship read a disguise as a stranger;
 - antagonism is open until the player closes it, while framing, disfavor and theft stay closed.
 """
 
@@ -529,11 +530,13 @@ class ConsentBindsSocialActions(JourneyCase):
         admitted = self.post_request(self.hobb, own_face, "flirt")
         self.assertEqual(admitted.status_code, status.HTTP_201_CREATED)
 
-    def test_a_blacklisted_sender_in_a_mask_is_admitted_where_everyone_is(self) -> None:
-        """Regression for #5412. A disguise on the sender hides him from her blacklist too.
+    def test_a_blacklisted_sender_in_a_mask_is_still_refused(self) -> None:
+        """Regression for #5412. A disguise on the sender does not get him past her blacklist.
 
-        Barefaced, Wat is refused. Under a mask Ysmay has not seen through he is a stranger,
-        and Romantic is open to everyone, so his Flirt reaches her and she is asked.
+        Since #5403 (ADR-5403-E) a blacklist row refuses the player whatever face asks, so
+        Wat under a mask Ysmay has not seen through is refused though Romantic is open to
+        everyone. Hobb, whom she has not listed, is admitted under a mask of his own, so the
+        refusal comes from the list and not from the mask.
         """
         self.telnet(self.ysmay, "consent category romantic=everyone")
         self.telnet(self.ysmay, "consent blacklist add Wat to romantic")
@@ -542,12 +545,16 @@ class ConsentBindsSocialActions(JourneyCase):
 
         told = self.telnet(self.wat, "flirt Ysmay")
 
+        self.assertEqual(told.strip(), NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(self.requests(), 0)
+        self.telnet(self.hobb, "persona mask Hare Mask")
         self.assertRegex(
-            told, r"You try to flirt with Ysmay\. Awaiting their response \(request #\d+\)\."
+            self.telnet(self.hobb, "flirt Ysmay"),
+            r"You try to flirt with Ysmay\. Awaiting their response \(request #\d+\)\.",
         )
         request = SceneActionRequest.objects.get()
         self.assertEqual(request.status, ActionRequestStatus.PENDING)
-        self.assertEqual(request.initiator_persona.name, "Fox Mask")
+        self.assertEqual(request.initiator_persona.name, "Hare Mask")
 
     def test_a_whitelisted_sender_in_a_mask_is_refused_like_a_stranger(self) -> None:
         """Regression for #5412. Wat is on her whitelist, and under a mask the list is not read."""
