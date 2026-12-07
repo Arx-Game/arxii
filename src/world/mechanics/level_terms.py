@@ -39,7 +39,7 @@ from world.magic.constants import EffectKind
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.combat.models import CombatEncounter, CombatPull
+    from world.combat.models import CombatEncounter, CombatPull, CombatPullResolvedEffect
     from world.conditions.models import DamageType
     from world.magic.models import Resonance, Technique, Thread
     from world.magic.types.pull import PullActionContext
@@ -260,38 +260,17 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
     at the holder's level width. A pull reaches the use by the same test its hit roll used
     (``_effect_reaches`` over the use's action context).
     """
-    from world.combat.pull_helpers import _effect_reaches  # noqa: PLC0415
-
     pulls = [
         pull
         for pull in _active_pulls(sheet, context)
-        if any(
-            eff.kind in _BOOST_KINDS and eff.scaled_value for eff in pull.resolved_effects_cached
-        )
+        if any(_is_boost_effect(eff) for eff in pull.resolved_effects_cached)
     ]
     if not pulls:
         return []
     holder_level = holder_level_of(sheet)
     terms: list[LevelTerm] = []
     for pull in pulls:
-        use = _pull_use(pull, context)
-        best_by_source: dict[object, tuple[str, int]] = {}
-        for eff in pull.resolved_effects_cached:
-            if eff.kind not in _BOOST_KINDS or not eff.scaled_value:
-                continue
-            if not _effect_reaches(eff, pull, use):
-                continue
-            # A distinction's bonus folded into the pull has no thread of its own: it is its
-            # own source, so it adds to the thread's boost as it does on the hit roll.
-            if eff.authored_value is None:
-                key: object = ("pull", pull.pk)
-                label = "Pull"
-            else:
-                key = eff.source_thread_id
-                label = f"Pull: {eff.source_thread.name}" if eff.source_thread.name else "Pull"
-            current = best_by_source.get(key)
-            if current is None or eff.scaled_value > current[1]:
-                best_by_source[key] = (label, eff.scaled_value)
+        best_by_source = _best_boost_by_source(pull, _pull_use(pull, context))
         for label, points in best_by_source.values():
             terms.append(
                 LevelTerm(
@@ -301,6 +280,44 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
                 )
             )
     return terms
+
+
+def _is_boost_effect(eff: CombatPullResolvedEffect) -> bool:
+    """Whether a frozen pull effect is a boost with points in it, the kind a level term reads."""
+    return eff.kind in _BOOST_KINDS and bool(eff.scaled_value)
+
+
+def _boost_source(eff: CombatPullResolvedEffect, pull: CombatPull) -> tuple[object, str]:
+    """The source a pull effect's boost belongs to, and the label its term carries.
+
+    A distinction's bonus folded into the pull has no thread of its own: it is its own
+    source, so it adds to the thread's boost as it does on the hit roll.
+    """
+    if eff.authored_value is None:
+        return ("pull", pull.pk), "Pull"
+    label = f"Pull: {eff.source_thread.name}" if eff.source_thread.name else "Pull"
+    return eff.source_thread_id, label
+
+
+def _best_boost_by_source(
+    pull: CombatPull, use: PullActionContext
+) -> dict[object, tuple[str, int]]:
+    """The largest boost of each source among the pull's effects that reach ``use``.
+
+    A thread's effects are tiers of one boost, so each source keeps its largest, never a sum.
+    The value is the term's label and its points.
+    """
+    from world.combat.pull_helpers import _effect_reaches  # noqa: PLC0415
+
+    best_by_source: dict[object, tuple[str, int]] = {}
+    for eff in pull.resolved_effects_cached:
+        if not _is_boost_effect(eff) or not _effect_reaches(eff, pull, use):
+            continue
+        key, label = _boost_source(eff, pull)
+        current = best_by_source.get(key)
+        if current is None or eff.scaled_value > current[1]:
+            best_by_source[key] = (label, eff.scaled_value)
+    return best_by_source
 
 
 def kindled_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> list[LevelTerm]:
