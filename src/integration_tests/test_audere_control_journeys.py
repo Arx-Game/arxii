@@ -293,7 +293,8 @@ class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
 
 
 class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
-    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397).
+    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397): its base cost 10
+    times the seeded multiplier for one level of intensity over control, 1.5 (#5424).
 
     Soulfray grows only when a cast takes her below 0 anima, by `deficit_scale` for each
     point she lacked. The game tells her nothing about her Soulfray stage here: the round
@@ -313,7 +314,7 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
         config.anima_zero_stage = self.ripping
         config.full_clean()
         config.save()
-        self.lash = self.knows("Ember Lash", intensity=10, control=5, anima_cost=10)
+        self.lash = self.knows("Ember Lash", intensity=10, control=9, anima_cost=10)
         self.frayed_at(self.fraying, FRAYING_SEVERITY)
 
     def anima_left(self) -> int:
