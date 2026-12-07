@@ -3,7 +3,7 @@
 **Status:** in-progress
 **Depends on:** Areas, Items, Combat, Stories (for GM tools)
 
-## Built (2026-12-07, #5471: a unit test is retired on named coverage)
+## Built (2026-12-07, #5471: a unit test is removed when the PR names the test that replaces it)
 
 Previously a unit test could be removed only after a mutation run showed the kept tests catch
 every change it catches, which took 30 to 99 minutes per function. Now a PR removes a unit test

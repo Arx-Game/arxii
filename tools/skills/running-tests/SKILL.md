@@ -12,7 +12,7 @@ Tests run in a **two-tier model**: a fast SQLite in-memory inner loop and a Post
 
 ## Testing philosophy
 
-Prefer big **E2E user-journey integration tests** over many fine-grained unit tests. A single telnet-driven journey test that drives command → action → service → DB end-to-end is worth more than a dozen unit tests of individual layers. Don't create marginal unit tests that duplicate what the E2E already covers — they add maintenance cost without adding safety, and an existing one is removed when the PR names the journey or property test that asserts the same rule and value (ADR-5471).
+Prefer big **E2E user-journey integration tests** over many fine-grained unit tests. A single telnet-driven journey test that drives command → action → service → DB end-to-end is worth more than a dozen unit tests of individual layers. Don't create marginal unit tests that duplicate what the E2E already covers: they add maintenance cost without adding safety, and an existing one is removed when the PR names the journey or property test that asserts the same rule and value (ADR-5471).
 
 A unit test is written in one case only: as the evidence of a bug fix (ADR-4248; the next section). A rule a journey cannot reach, such as a pure function's arithmetic or a parser's branches, gets a Hypothesis property in `integration_tests/fuzz/`, with its statement taken from a spec, a docstring or a ruling and never from what the code returns.
 
@@ -35,7 +35,7 @@ If the fix already exists, apply only the test to an isolated checkout of the un
 
 - Locally it runs on the SQLite tier, one run at a time. Narrow it with `--functions` or `--lines`; it refuses a run it estimates above `--max-minutes` (60 by default).
 - A run changes the source file on disk and restores it at the end, on Ctrl-C too. Do not commit, push or run other tests in that worktree while it runs: a git hook that stashes the changed file spoils a result.
-- A run that needs journeys passes `--tier postgres` and runs locally, one function per run, after `just build-test-schema`. It takes 30 to 100 minutes per function, so it never runs in CI, and it needs the maintainer's go-ahead like any other local Postgres run.
+- A run that needs journeys passes `--tier postgres` and runs locally, one function per run, after `just build-test-schema`. It takes 30 to 100 minutes per function, so it never runs in CI. It runs locally only when the maintainer asks for that run, because `CLAUDE.md` keeps the Postgres tier off the local machine.
 
 ## Two-tier model: SQLite for the inner loop, Postgres for parity
 

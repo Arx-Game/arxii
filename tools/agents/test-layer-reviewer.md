@@ -1,6 +1,6 @@
 ---
 name: test-layer-reviewer
-description: Reads a diff's new or changed tests and asks which of the three layers each belongs to (journey, fuzz, cross-system) or whether it is a marked bug-fix regression test. Use before opening any PR that adds or changes tests, and when reviewing one. Catches the per-layer unit class, the mock-pinned assertion, the journey that checks only database state, and the telnet test that builds the command by hand and skips the handler. Also catches a new unit test that is not bug-fix evidence, a deleted unit test whose PR names no replacing test, and a unit test that repeats a journey, adds nothing to its neighbours, should be a Hypothesis property or can move into a journey.
+description: Reads a diff's new or changed tests and asks which of the three layers each belongs to (journey, fuzz, cross-system) or whether it is a marked bug-fix regression test. Use before opening any PR that adds or changes tests, and when reviewing one. Catches the per-layer unit class, the mock-pinned assertion, the journey that checks only database state, and the telnet test that builds the command by hand and skips the handler. Also catches a new unit test that is not bug-fix evidence, a deleted unit test whose PR names no replacing test, a unit test that repeats a journey, a superfluous edge case, a unit test better written as a Hypothesis property, and a unit test that can move into a journey.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -114,7 +114,7 @@ also fails. Name the case it repeats; keep the one that states the rule.
 **15. A unit test better written as a property.** Several cases that each check
 one example of one rule (a curve, a clamp, a parser) with expected values a
 docstring or a spec states. Ask for one Hypothesis property in
-`integration_tests/fuzz/`, with its statement taken from that source, in place
+`integration_tests/fuzz/` whose statement is taken from that source, in place
 of the cases.
 
 **16. A unit test that can move into a journey.** A unit test of something a
