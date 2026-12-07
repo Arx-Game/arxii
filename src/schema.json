@@ -39387,7 +39387,7 @@ paths:
       - in: query
         name: subject
         schema:
-          type: number
+          type: integer
       tags:
       - secrets
       security:
