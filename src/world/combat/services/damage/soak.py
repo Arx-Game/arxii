@@ -29,12 +29,15 @@ def has_wall(opponent: CombatOpponent) -> bool:
 
 
 def opponent_soak_against(opponent: CombatOpponent, damage_type: DamageType | None = None) -> int:
-    """The soak that stands against a hit of ``damage_type``: 0 while the opponent is vulnerable.
+    """The soak that stands against a hit of ``damage_type``: 0 while the opponent is vulnerable,
+    and 0 for a swarm, which has no soak.
 
     An ordinary opponent's soak stops a Physical hit only (#5026); a walled opponent's
     (``has_wall``) stops every type. ``damage_type`` None is a Physical hit. The points feed the
     opponent's toughness as a share of a level (``toughness_level``, #5424).
     """
+    if opponent.tier == OpponentTier.SWARM and opponent.swarm_count is not None:
+        return 0
     if _is_vulnerable(opponent):
         return 0
     from world.combat.services.equipment.armor_soak import is_physical  # noqa: PLC0415
@@ -53,8 +56,6 @@ def target_soak_of(opponent: CombatOpponent, damage_type: DamageType | None = No
     soak against that type, read without wearing it. Thread damage reduction and the
     mitigation leak are not soak and are left out.
     """
-    if opponent.tier == OpponentTier.SWARM and opponent.swarm_count is not None:
-        return 0
     if opponent.is_duel_mirror:
         from world.combat.services.equipment.armor_soak import (  # noqa: PLC0415
             equipped_armor_soak,
