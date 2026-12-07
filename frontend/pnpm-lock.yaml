@@ -119,7 +119,7 @@ importers:
         version: 3.5.1
       framer-motion:
         specifier: ^15.0.0
-        version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.87.0
         version: 1.87.0(@types/react@19.3.3)(react@19.3.1)
@@ -2149,8 +2149,8 @@ packages:
   fraction.js@5.3.4:
     resolution: {integrity: sha512-1X1NTtiJphryn/uLQz3whtY6jK3fTqoE3ohKs0tT+Ujr1W59oopxmoEh7Lu5p6vBaPbgoM0bzveAW4Qi5RyWDQ==}
 
-  framer-motion@15.0.1:
-    resolution: {integrity: sha512-lYgjjb9z1kC9HqPf7XXNn8P2XMwONFHOVDR9leT8pFxMi5D2Lu0mGpe2FH8GAz+7vS35zS8GS+IK/+/QOoDcQA==}
+  framer-motion@15.0.0:
+    resolution: {integrity: sha512-dzdbePBCNuwYnEPreWvdLFQyVlKG23LVfJYVza4WV5OwTYJohPa2DxXHbyyhkl2Pfm6obNTDAzhVHndgSLikwg==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -2570,8 +2570,8 @@ packages:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
     engines: {node: '>=16 || 14 >=14.17'}
 
-  motion-dom@15.0.1:
-    resolution: {integrity: sha512-0hO6D4NzfT7MJ685nEFcpQddbHFS64Xm2J1XDx1FEZw2C7mZYU9aF8mltz8l9manRl0bGEaYELP5/3WuCORK1A==}
+  motion-dom@15.0.0:
+    resolution: {integrity: sha512-b9ATxRrlwkEKOO3rKLffmY/k10OSQmvbxOdE3ghD97Ln7e8XieubByF4Iq3t8V1l+YADwlVHDbayo+xAk4DEdQ==}
 
   motion-utils@15.0.0:
     resolution: {integrity: sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==}
@@ -5336,9 +5336,9 @@ snapshots:
 
   fraction.js@5.3.4: {}
 
-  framer-motion@15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  framer-motion@15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      motion-dom: 15.0.1
+      motion-dom: 15.0.0
       motion-utils: 15.0.0
     optionalDependencies:
       react: 19.3.1
@@ -5942,7 +5942,7 @@ snapshots:
 
   minipass@7.1.3: {}
 
-  motion-dom@15.0.1:
+  motion-dom@15.0.0:
     dependencies:
       motion-utils: 15.0.0
 
