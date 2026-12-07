@@ -31,7 +31,6 @@ SetUp pattern
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -67,7 +66,8 @@ from world.combat.services import (
     apply_damage_to_opponent,
     declare_action,
 )
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory, SoulfrayTemplateFactory
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import SoulfrayTemplateFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
@@ -102,13 +102,8 @@ def _success_check_fn(_character, _check_type, **_kwargs):
 
 
 def _seed_damage_multipliers():
-    """Seed DamageSuccessLevelMultiplier rows (idempotent via get_or_create)."""
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-    )
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=1, multiplier=Decimal("0.50"), label="Half"
-    )
+    """Seed the level tables a hit's damage is read from (#5424)."""
+    seed_damage_levels()
 
 
 def _build_combat_technique(*, action_category: str = ActionCategory.PHYSICAL, reach=None):
@@ -701,7 +696,10 @@ class DuelMirrorPcReductionTests(TestCase):
         enc = create_pvp_duel(self.sheet_a, self.sheet_b, self.room)
         return enc.opponents.get(mirrors_participant__character_sheet=self.sheet_b)
 
-    def test_mirror_hit_takes_mirrored_pcs_thread_dr_and_armor_soak(self):
+    def test_mirror_hit_takes_mirrored_pcs_thread_dr(self):
+        """A mirror takes its PC's thread damage reduction; the PC's armor is part of the
+        toughness the hit was mitigated by before it arrived (#5424), so it takes nothing
+        off here."""
         mirror_b = self._mirror_b()
         start = mirror_b.health
 
@@ -711,32 +709,25 @@ class DuelMirrorPcReductionTests(TestCase):
                 side_effect=lambda _character, damage: damage - 2,
             ) as thread_dr,
             patch(
-                "world.combat.services.equipment.armor_soak.apply_equipped_armor_soak",
-                side_effect=lambda _character, damage, _damage_type=None: damage - 3,
+                "world.combat.services.damage.damage.wear_armor_that_stood",
             ) as armor_soak,
         ):
             result = apply_damage_to_opponent(mirror_b, 10)
         mirror_b.refresh_from_db()
 
-        self.assertEqual(result.damage_dealt, 5)
-        self.assertEqual(mirror_b.health, start - 5)
+        self.assertEqual(result.damage_dealt, 8)
+        self.assertEqual(mirror_b.health, start - 8)
         self.assertEqual(thread_dr.call_args.args[0], self.sheet_b.character)
-        self.assertEqual(armor_soak.call_args.args[0], self.sheet_b.character)
+        armor_soak.assert_not_called()
 
-    def test_bypass_soak_skips_mirrored_armor_but_keeps_thread_dr(self):
+    def test_a_non_probing_hit_keeps_thread_dr(self):
         mirror_b = self._mirror_b()
 
-        with (
-            patch(
-                "world.magic.services.apply_damage_reduction_from_threads",
-                side_effect=lambda _character, damage: damage - 2,
-            ) as thread_dr,
-            patch(
-                "world.combat.services.equipment.armor_soak.apply_equipped_armor_soak",
-            ) as armor_soak,
-        ):
-            result = apply_damage_to_opponent(mirror_b, 10, bypass_soak=True)
+        with patch(
+            "world.magic.services.apply_damage_reduction_from_threads",
+            side_effect=lambda _character, damage: damage - 2,
+        ) as thread_dr:
+            result = apply_damage_to_opponent(mirror_b, 10, probes=False)
 
         self.assertEqual(result.damage_dealt, 8)
         thread_dr.assert_called_once()
-        armor_soak.assert_not_called()

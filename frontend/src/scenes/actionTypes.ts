@@ -54,7 +54,7 @@ export interface ActionRef {
 }
 
 // ---------------------------------------------------------------------------
-// Inline shape carried by PlayerAction — target spec, strain, and enhancements
+// Inline shape carried by PlayerAction — target spec and enhancements
 // ---------------------------------------------------------------------------
 
 export interface TargetFilters {
@@ -69,15 +69,6 @@ export interface TargetSpec {
   filters: TargetFilters;
 }
 
-export interface StrainAvailability {
-  cap: number;
-  default: number;
-  base_effective_cost: number;
-  conversion_base: number;
-  diminishing_step: number;
-  diminishing_floor: number;
-}
-
 export interface SoulfrayWarningData {
   stage_name: string;
   stage_description: string;
@@ -86,6 +77,10 @@ export interface SoulfrayWarningData {
   anima_shortfall?: number;
   /** The server's one sentence for that shortfall; empty when there is none. */
   shortfall_line?: string;
+  /** How dire the stage's risk of losing the character reads (#5424); null when it has none. */
+  loss_risk?: 'risk' | 'high' | null;
+  /** The server's one line for that risk; empty when the stage cannot lose the character. */
+  loss_risk_line?: string;
 }
 
 export interface AvailableEnhancement {
@@ -150,7 +145,6 @@ export interface PlayerAction {
   ref: ActionRef;
   target_spec: TargetSpec | null;
   enhancements: AvailableEnhancement[];
-  strain: StrainAvailability | null;
   /** Physical/social/mental arena (#614). Optional on this hand-written mirror;
    *  the API always supplies it (possibly null) for technique actions. */
   action_category?: ActionCategory | null;
@@ -393,7 +387,6 @@ export interface ActionRequest {
   action_name: string;
   technique: number | null;
   technique_name: string | null;
-  strain_commitment: number;
   /** Risk level of the encounter accepting this hostile cast would join (#777). */
   combat_risk_level?: string | null;
   /** Stakes summaries for staked beats behind the gating encounter (#1770). */
@@ -742,7 +735,6 @@ export interface CastRequestBody extends CheckContextFields {
   target_persona?: number | null;
   /** For FILTERED_GROUP casts: the subset of personas selected by the player. */
   target_persona_ids?: number[];
-  strain_commitment?: number;
   pull?: CastPullRequestBody;
   /** Cast the unspecialized base form (#1581) — telnet's `cast <tech> base`. */
   use_base_form?: boolean;
@@ -806,7 +798,6 @@ export interface PendingActionTarget {
   technique: number | null;
   technique_name: string | null;
   pose_text: string;
-  strain_commitment: number;
   combat_risk_level?: string | null;
   /** Stakes summaries for staked beats behind the gating encounter (#1770). */
   combat_stakes?: StakesSummary[] | null;

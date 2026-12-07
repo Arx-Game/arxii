@@ -64,6 +64,7 @@ from world.magic.models import (
     Affinity,
     AffinityInteraction,
     AnimaConfig,
+    AnimaCostMultiplier,
     AnimaRitualBudgetAward,
     AnimaRitualPerformance,
     AnimaRitualResonanceAward,
@@ -1021,7 +1022,7 @@ class TechniqueAdmin(admin.ModelAdmin):
     filter_horizontal = ["restrictions", "target_prerequisites", "properties"]
     search_fields = ["name", "description"]
     readonly_fields = ["get_tier", "get_effect_summary", "get_carried_property"]
-    autocomplete_fields = ["creator", "effect_type", "gift", "skill"]
+    autocomplete_fields = ["creator", "effect_type", "gift", "skill", "crit_pool"]
     list_select_related = ["gift", "effect_type"]
     inlines = [
         TechniqueAppliedConditionInline,
@@ -2187,7 +2188,7 @@ class SoulfrayConfigAdmin(admin.ModelAdmin):
     list_select_related = ["condition", "resilience_check_type"]
     # anima_zero_stage stays a plain select: an autocomplete widget searches every
     # ConditionStage through ConditionStageAdmin and ignores the queryset below.
-    autocomplete_fields = ["condition"]
+    autocomplete_fields = ["condition", "death_failure_pool"]
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         # The anima-0 stage picker offers Soulfray stages only (#4740); clean() also
@@ -2427,6 +2428,7 @@ class ThreadPullEffectAdmin(admin.ModelAdmin):
         "tier",
         "min_thread_level",
         "effect_kind",
+        "size",
     ]
     list_filter = ["target_kind", "tier", "effect_kind"]
     search_fields = ["resonance__name", "narrative_snippet"]
@@ -3546,6 +3548,15 @@ class AudereMajoraThresholdAdmin(admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
+@admin.register(AnimaCostMultiplier)
+class AnimaCostMultiplierAdmin(admin.ModelAdmin):
+    """What a technique's base anima cost is multiplied by at each intensity-over-control gap
+    (#5424)."""
+
+    list_display = ["gap", "multiplier"]
+    list_editable = ["multiplier"]
+
+
 @admin.register(AnimaConfig)
 class AnimaConfigAdmin(admin.ModelAdmin):
     """#3831 - the singleton anima regen/cap tuning surface (#3001)."""
@@ -3811,7 +3822,7 @@ class TechniqueVariantCapabilityGrantAdmin(admin.ModelAdmin):
 class TechniqueVariantDamageProfileAdmin(admin.ModelAdmin):
     """#3831 - damage profile for a TechniqueVariant (mirrors TechniqueDamageProfile)."""
 
-    list_display = ["variant", "damage_type", "base_damage", "damage_per_extra_sl"]
+    list_display = ["variant", "damage_type", "damage_size"]
     list_filter = ["damage_type"]
     list_select_related = ["variant", "damage_type"]
     autocomplete_fields = ["variant", "damage_type"]

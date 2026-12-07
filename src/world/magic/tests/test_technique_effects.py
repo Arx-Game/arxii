@@ -79,7 +79,6 @@ class SummarizeTechniqueEffectsTests(TestCase):
         TechniqueDamageProfileFactory(
             technique=technique,
             damage_type=DamageTypeFactory(name="witchfire"),
-            base_damage=7,
         )
 
         summary = summarize_technique_effects(technique)
@@ -87,7 +86,7 @@ class SummarizeTechniqueEffectsTests(TestCase):
         self.assertTrue(summary["hostile"])
         self.assertEqual(summary["relationship"], ConditionTargetKind.ENEMY.value)
         self.assertEqual(summary["damage"][0]["damage_type"], "witchfire")
-        self.assertEqual(summary["damage"][0]["base_damage"], 7)
+        self.assertEqual(summary["damage"][0]["damage_size_label"], "Large")
 
     def test_capability_grants_and_removals_reach_the_payload(self):
         """793 capability grants and 27 removal rows previously reached no surface."""
@@ -148,7 +147,6 @@ class TechniqueEffectSentenceTests(TestCase):
         TechniqueDamageProfileFactory(
             technique=technique,
             damage_type=DamageTypeFactory(name="shadow"),
-            base_damage=4,
         )
         TechniqueCapabilityGrantFactory(
             technique=technique,
@@ -279,7 +277,7 @@ class TechniqueEffectCacheTests(TestCase):
         from world.magic.services.hostility import is_technique_hostile
 
         technique = _bare_technique()
-        TechniqueDamageProfileFactory(technique=technique, base_damage=5)
+        TechniqueDamageProfileFactory(technique=technique)
         invalidate_technique_payload_caches(technique)
 
         # First call populates cached_damage_profiles; every later call is free.

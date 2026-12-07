@@ -140,7 +140,6 @@ class ThreatPoolEntryFactory(factory_django.DjangoModelFactory):
     pool = factory.SubFactory(ThreatPoolFactory)
     name = factory.Sequence(lambda n: f"Attack {n}")
     attack_category = ActionCategory.PHYSICAL
-    base_damage = 10
     damage_type = None
     weight = 10
     targeting_mode = TargetingMode.SINGLE
@@ -459,7 +458,6 @@ class StrainConfigFactory(factory_django.DjangoModelFactory):
 
     pk = 1
     base_anima_fatigue_ratio = 25
-    strain_anima_fatigue_ratio = 50
 
 
 class SocialManeuverConfigFactory(factory_django.DjangoModelFactory):
@@ -575,7 +573,6 @@ class ClashRoundFactory(factory_django.DjangoModelFactory):
     clash = factory.SubFactory(ClashFactory)
     round_number = 1
     pc_progress_delta = 1
-    npc_progress_delta = 0
     progress_after = 1
 
 
@@ -909,6 +906,14 @@ class BossFightScenario:
     condition_template: object
     reinforcement_template: CreatureTemplate
     defense_check_type: object
+    # Filled only by ``create_full`` (#5424): one threat entry per attack shape beside the
+    # main pool's ``flat_entry`` and ``condition_entry``, each in a pool of its own so a
+    # test points the boss at one by changing ``opponent.threat_pool``; and a lieutenant.
+    swarm_entry: ThreatPoolEntry | None = None
+    blow_entry: ThreatPoolEntry | None = None
+    hold_entry: ThreatPoolEntry | None = None
+    lieutenant: CombatOpponent | None = None
+    finisher: ComboDefinition | None = None
 
 
 class BossFightScenarioFactory:
@@ -930,7 +935,23 @@ class BossFightScenarioFactory:
     """
 
     @classmethod
-    def create(cls, *, num_pcs: int = 3) -> BossFightScenario:
+    def create(
+        cls,
+        *,
+        num_pcs: int = 3,
+        sheets: list[object] | None = None,
+        encounter_status: str | None = None,
+        round_number: int = 1,
+        room: object | None = None,
+    ) -> BossFightScenario:
+        """Compose the scenario.
+
+        ``sheets`` seats those character sheets as the PCs (``num_pcs`` is then their
+        count) instead of making new ones, so a journey can hand in played characters.
+        ``encounter_status`` defaults to DECLARING; ``create_full`` passes BETWEEN_ROUNDS
+        and round 0 so a test opens round 1 itself. ``room`` is where the fight happens
+        (a room is made when it is left out).
+        """
         from actions.factories import ActionTemplateFactory
         from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.factories import CheckTypeFactory
@@ -949,11 +970,15 @@ class BossFightScenarioFactory:
         from world.scenes.factories import SceneFactory
         from world.vitals.models import CharacterVitals
 
-        scene = SceneFactory()
+        if sheets is not None:
+            num_pcs = len(sheets)
+        room_kwargs = {} if room is None else {"room": room}
+        scene = SceneFactory(**room_kwargs)
         encounter = CombatEncounterFactory(
             scene=scene,
-            status=RoundStatus.DECLARING,
-            round_number=1,
+            status=encounter_status or RoundStatus.DECLARING,
+            round_number=round_number,
+            **room_kwargs,
         )
 
         # --- Threat pool: a flat-damage entry (defense_check_type set so the
@@ -970,13 +995,11 @@ class BossFightScenarioFactory:
         flat_entry = ThreatPoolEntryFactory(
             pool=threat_pool,
             name="Claw Swipe",
-            base_damage=12,
             defense_check_type=defense_check_type,
         )
         condition_entry = ThreatPoolEntryFactory(
             pool=threat_pool,
             name="Venom Bite",
-            base_damage=8,
             defense_check_type=defense_check_type,
         )
         condition_entry.conditions_applied.add(condition_template)
@@ -1043,15 +1066,13 @@ class BossFightScenarioFactory:
         participants: list[CombatParticipant] = []
         techniques: list[object] = []
         for i in range(num_pcs):
-            sheet = CharacterSheetFactory()
-            CharacterVitals.objects.create(
+            sheet = sheets[i] if sheets is not None else CharacterSheetFactory()
+            CharacterVitals.objects.get_or_create(
                 character_sheet=sheet,
-                health=100,
-                max_health=100,
-                base_max_health=100,
+                defaults={"health": 100, "max_health": 100, "base_max_health": 100},
             )
             CharacterAnimaFactory(character=sheet, current=50, maximum=50)
-            FatiguePool.objects.create(character_sheet=sheet)
+            FatiguePool.objects.get_or_create(character_sheet=sheet)
             CharacterEngagementFactory(character=sheet)
             effect_type = EffectTypeFactory(name=f"Boss Fight Effect {i}", base_power=10)
             technique = TechniqueFactory(
@@ -1107,106 +1128,137 @@ class BossFightScenarioFactory:
             defense_check_type=defense_check_type,
         )
 
+    @classmethod
+    def create_full(cls, *, sheets: list[object], room: object | None = None) -> BossFightScenario:
+        """The boss scenario a journey builds once and varies (#5424).
 
-def wire_penetration_check_type():
-    """Look up (or sample) the 'penetration' CheckType for the ward contest (#639, #767, #1706).
+        ``sheets`` are the played characters, in order: the first two are the combo's
+        learners and every sheet gets a participant and a technique. The encounter waits
+        BETWEEN_ROUNDS at round 0, so the test opens round 1 itself (a cynosure bonus, a
+        weakness hunt or an ambush warning can then run first). Beside ``create``'s main pool,
+        the boss gets one entry per attack shape in a pool of its own (a swarm of small hits,
+        one big blow and a hold) and a lieutenant that reinforces it.
+        """
+        from world.scenes.constants import RoundStatus
 
-    ``checks.CheckCategory``/``CheckType``/``CheckTypeTrait`` and
-    ``traits.Trait`` are content-repo-owned (#2698) — looked up via
-    ``authored_or_sample()`` rather than invented unless ``SEED_SAMPLE_CONTENT``
-    is on. No longer wipes and rewrites the composition on each run (#2698
-    Part 1 — that reverted authored/staff-tuned weights on every Big Button
-    press); ``authored_or_sample`` converges instead. Returns ``None`` when
-    the category or the check type itself isn't authored. The check resolves
-    through the shared rank/chart pipeline
-    (ResultChart.get_chart_for_difference), so no per-CheckType chart row is
-    needed; tests that need a concrete success level force it via
-    force_check_outcome or an offense_check_fn override.
-
-    Trait composition (willpower 1.00, intellect 0.50, Melee Combat 0.50):
-    willpower mirrors the seeded magical_challenge check so a production
-    caster rolls a real pool against the ward; the Melee Combat skill leg
-    rewards martial awareness against warded foes (#1706).
-    """
-    from decimal import Decimal
-
-    from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
-    from world.combat.constants import PENETRATION_CHECK_TYPE_NAME
-    from world.seeds.combat_checks import ensure_melee_combat_skill
-    from world.seeds.sample_content import authored_or_sample
-    from world.traits.models import Trait, TraitCategory, TraitType
-
-    category = authored_or_sample(CheckCategory, {}, name="Combat")
-    if category is None:
-        return None
-    check_type = authored_or_sample(
-        CheckType,
-        {"description": "Penetrate a warded target's barrier (#639)."},
-        name=PENETRATION_CHECK_TYPE_NAME,
-        category=category,
-    )
-    if check_type is None:
-        return None
-    skill = ensure_melee_combat_skill()
-    weight = Decimal("1.00")
-    willpower = authored_or_sample(
-        Trait,
-        {"trait_type": TraitType.STAT, "category": TraitCategory.META, "is_public": True},
-        name="willpower",
-    )
-    if willpower is not None:
-        authored_or_sample(
-            CheckTypeTrait, {"weight": weight}, check_type=check_type, trait=willpower
+        scenario = cls.create(
+            sheets=sheets,
+            encounter_status=RoundStatus.BETWEEN_ROUNDS,
+            round_number=0,
+            room=room,
         )
-    intellect = authored_or_sample(
-        Trait,
-        {"trait_type": TraitType.STAT, "category": TraitCategory.MENTAL, "is_public": True},
-        name="intellect",
-    )
-    if intellect is not None:
-        authored_or_sample(
-            CheckTypeTrait, {"weight": Decimal("0.50")}, check_type=check_type, trait=intellect
+        defense = scenario.defense_check_type
+        entries = {}
+        for kind, fields in (
+            (
+                "swarm",
+                {
+                    "name": "Swarm Of Cuts",
+                    "targeting_mode": TargetingMode.ALL,
+                },
+            ),
+            ("blow", {"name": "Crushing Blow"}),
+            (
+                "hold",
+                {
+                    "name": "Iron Grip",
+                    "is_lock_applying": True,
+                    "clash_capable": True,
+                },
+            ),
+        ):
+            pool = ThreatPoolFactory(name=f"Boss {kind} pool")
+            entries[kind] = ThreatPoolEntryFactory(pool=pool, defense_check_type=defense, **fields)
+        scenario.swarm_entry = entries["swarm"]
+        scenario.blow_entry = entries["blow"]
+        scenario.hold_entry = entries["hold"]
+        scenario.lieutenant = CombatOpponentFactory(
+            encounter=scenario.encounter,
+            name="Boss Lieutenant",
+            tier=OpponentTier.ELITE,
+            reinforces=scenario.opponent,
         )
-    if skill is not None:
-        authored_or_sample(
-            CheckTypeTrait, {"weight": Decimal("0.50")}, check_type=check_type, trait=skill
+        scenario.finisher = cls._create_finisher(scenario)
+        # Soak is a share of a level of toughness (#5424): the scenario's boss starts as tough as
+        # its level and tier alone, so a journey reads a level's worth of toughness off it. A
+        # journey that wants soak sets it on the boss or on a phase.
+        scenario.opponent.soak_value = 0
+        scenario.opponent.save(update_fields=["soak_value"])
+        for phase in scenario.phases:
+            phase.soak_value = 0
+            phase.save(update_fields=["soak_value"])
+        return scenario
+
+    @staticmethod
+    def _create_finisher(scenario: BossFightScenario) -> ComboDefinition:
+        """A finisher the first two PCs build up over two rounds (#5424).
+
+        Its build-up is a staged condition each PC carries until the end of the fight. Stage 1
+        takes one landed set-up, stage 2 a second, and stage 2 is the stage the finisher needs.
+        The locked-in stage carries a botch-immunity modifier that covers every check, so the
+        finisher cannot botch. Every name is a placeholder staff replace.
+        """
+        from world.combat.constants import ComboLearningMethod
+        from world.conditions.constants import DurationType
+        from world.conditions.factories import (
+            ConditionModifierEffectFactory,
+            ConditionStageFactory,
+            ConditionTemplateFactory,
         )
-    return check_type
+        from world.mechanics.constants import BOTCH_IMMUNITY_CATEGORY_NAME
+        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+        from world.mechanics.models import ModifierTarget
 
+        build_up = ConditionTemplateFactory(
+            name="<placeholder> Finisher Build-up",
+            has_progression=True,
+            default_duration_type=DurationType.UNTIL_END_OF_COMBAT,
+            is_stackable=False,
+        )
+        ConditionStageFactory(
+            condition=build_up,
+            stage_order=1,
+            name="<placeholder> Set up",
+            severity_threshold=1,
+            rounds_to_next=None,
+            severity_multiplier=1,
+        )
+        locked_in = ConditionStageFactory(
+            condition=build_up,
+            stage_order=2,
+            name="<placeholder> Locked in",
+            severity_threshold=2,
+            rounds_to_next=None,
+            severity_multiplier=1,
+        )
+        all_checks = ModifierTargetFactory(
+            category=ModifierCategoryFactory(name=BOTCH_IMMUNITY_CATEGORY_NAME),
+            name="<placeholder> No botch on any check",
+            scope_all_checks=True,
+        )
+        ConditionModifierEffectFactory(
+            condition=None, stage=locked_in, modifier_target=all_checks, value=1
+        )
+        ModifierTarget.clear_trait_cache()
 
-def wire_penetration_modifier_target():
-    """Look up the check-scoped 'penetration' ModifierTarget (#767).
-
-    Links the mechanics ModifierTarget to the penetration CheckType through
-    the target_check_type OneToOne, so "+penetration vs warded foes" buffs
-    are ordinary CharacterModifier rows picked up by the CHARACTER source in
-    collect_check_modifiers.
-
-    ``mechanics.ModifierCategory``/``ModifierTarget`` are content-repo-owned
-    (#2698) — looked up rather than invented unless ``SEED_SAMPLE_CONTENT`` is
-    on. The penetration ``CheckType`` itself is unaffected — always seeded —
-    since ``checks.CheckType`` is out of scope for this slice. Returns
-    ``None`` when the ModifierCategory isn't authored.
-    """
-    from world.combat.constants import PENETRATION_CHECK_TYPE_NAME
-    from world.mechanics.constants import CHECK_CATEGORY_NAME
-    from world.mechanics.models import ModifierCategory, ModifierTarget
-    from world.seeds.sample_content import authored_or_sample
-
-    check_type = wire_penetration_check_type()
-    category = authored_or_sample(ModifierCategory, {}, name=CHECK_CATEGORY_NAME)
-    if category is None:
-        return None
-    return authored_or_sample(
-        ModifierTarget,
-        {
-            "description": "Caster-side bonus to the penetration check vs warded targets.",
-            "target_check_type": check_type,
-            "is_active": True,
-        },
-        category=category,
-        name=PENETRATION_CHECK_TYPE_NAME,
-    )
+        finisher = ComboDefinitionFactory(
+            name="Boss Fight Finisher",
+            bonus_damage=10,
+            bypass_soak=True,
+            required_progress_condition=build_up,
+            required_progress_stage=2,
+        )
+        for slot_number, technique in enumerate(scenario.techniques[:2], start=1):
+            ComboSlotFactory(
+                combo=finisher, slot_number=slot_number, required_action_type=technique.effect_type
+            )
+        for participant in scenario.participants[:2]:
+            ComboLearningFactory(
+                combo=finisher,
+                character_sheet=participant.character_sheet,
+                learned_via=ComboLearningMethod.TRAINING,
+            )
+        return finisher
 
 
 def wire_flee_check_type():
@@ -1633,27 +1685,19 @@ def wire_flee_config():
     from world.checks.models import Consequence
     from world.combat.constants import (
         FLEE_BASE_DIFFICULTY_LEVEL,
-        FLEE_CHECK_TYPE_NAME,
         FLEE_PARTIAL_SUCCESS_LEVEL,
     )
     from world.combat.models import FleeConfig, FleeTierModifier, OpponentTier
-    from world.traits.models import CheckOutcome
+    from world.traits.services import ensure_check_outcome
 
     # --- Outcome tiers for the starter pool ---
-    # PARTIAL = the escape-at-cost threshold (FLEE_PARTIAL_SUCCESS_LEVEL = -1).
-    # FAILURE (-2) and BOTCH (-3) mean the fleer stays in the fight.
-    partial_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_partial",
-        defaults={"success_level": FLEE_PARTIAL_SUCCESS_LEVEL},  # -1
-    )
-    failure_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_failure",
-        defaults={"success_level": -2},
-    )
-    botch_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_botch",
-        defaults={"success_level": -3},
-    )
+    # The canonical tiers a flee roll actually lands on (#5424): Partial Success is the
+    # escape-at-cost threshold (FLEE_PARTIAL_SUCCESS_LEVEL = 0), and Failure and Critical
+    # Failure mean the fleer stays in the fight. Written through ``ensure_check_outcome``
+    # so the rows carry the canonical levels whichever seed ran first.
+    partial_outcome = ensure_check_outcome("Partial Success", FLEE_PARTIAL_SUCCESS_LEVEL)
+    failure_outcome = ensure_check_outcome("Failure", -1)
+    botch_outcome = ensure_check_outcome("Critical Failure", -2)
 
     # --- Starter consequence pool ---
     pool, _ = ConsequencePool.objects.get_or_create(

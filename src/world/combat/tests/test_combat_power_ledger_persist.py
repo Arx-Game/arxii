@@ -9,8 +9,6 @@ InteractionPowerLedgerEntry rows.
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
@@ -31,7 +29,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import PowerStage
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -49,14 +47,9 @@ class CombatPowerLedgerPersistTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self):
         """1 PC, 1 mook, declaration phase, full magic-pipeline requirements."""
@@ -65,7 +58,7 @@ class CombatPowerLedgerPersistTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

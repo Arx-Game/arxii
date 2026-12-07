@@ -25,7 +25,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
@@ -55,8 +55,12 @@ class PcLiveReachTests(TestCase):
     The single-target fizzle and in-reach cases are journeys now (``HobbsStrikeFindsNoOne``).
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         self.room = self.encounter.room
         self.pos_a = create_position(self.room, "live_reach_a")
@@ -85,7 +89,7 @@ class PcLiveReachTests(TestCase):
             damage_profile=False,
             **kwargs,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         return technique
 
     def _opponent(self):

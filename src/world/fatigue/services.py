@@ -368,23 +368,20 @@ def recover_fatigue(character_sheet: CharacterSheet, category: str, amount: int)
 
 _TECHNIQUE_COLLAPSE_ZONES = {FatigueZone.OVEREXERTED, FatigueZone.EXHAUSTED}
 _DEFAULT_BASE_RATIO = 25
-_DEFAULT_STRAIN_RATIO = 50
 
 
 def apply_technique_fatigue(
     character_sheet: CharacterSheet,
     category: str,
     effective_anima_cost: int,
-    strain_commitment: int,
     *,
     immune_to_fatigue_collapse: bool = False,
 ) -> int:
     """Accrue fatigue from a technique cast and conditionally check collapse.
 
-    Fatigue = (base_portion * base_ratio + strain_portion * strain_ratio) // 100.
-    base_portion = max(effective_anima_cost - strain_commitment, 0).
-    strain_portion = max(strain_commitment, 0).
-    Ratios are read from StrainConfig (pk=1); falls back to 25/50 if absent.
+    Fatigue = effective_anima_cost * base_ratio // 100. The ratio is read from StrainConfig
+    (pk=1); falls back to 25 if absent. The player's extra-anima commitment is gone (#5424), so
+    every anima paid counts at the base ratio.
 
     Returns:
         Fatigue points applied (0 if effective_anima_cost == 0).
@@ -396,11 +393,7 @@ def apply_technique_fatigue(
 
     config = StrainConfig.objects.filter(pk=1).first()
     base_ratio = config.base_anima_fatigue_ratio if config else _DEFAULT_BASE_RATIO
-    strain_ratio = config.strain_anima_fatigue_ratio if config else _DEFAULT_STRAIN_RATIO
-
-    base_portion = max(effective_anima_cost - strain_commitment, 0)
-    strain_portion = max(strain_commitment, 0)
-    amount = (base_portion * base_ratio + strain_portion * strain_ratio) // 100
+    amount = effective_anima_cost * base_ratio // 100
 
     pool = get_or_create_fatigue_pool(character_sheet)
     pool.set_current(category, pool.get_current(category) + amount)

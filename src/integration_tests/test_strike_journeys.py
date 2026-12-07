@@ -19,7 +19,6 @@ to the next hit roll. A Success hit is "fair", a Critical Success "good".
 from __future__ import annotations
 
 from contextlib import contextmanager
-from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -36,8 +35,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRoleFactory, engage_vow_with_thread
 from world.covenants.models import VowStatScaling
@@ -62,9 +61,8 @@ from world.vitals.models import CharacterVitals
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-SWORD_DAMAGE = 6
-BASE_DAMAGE = 3
-BARE_HANDS_DAMAGE = 2
+#: The level the weapons here count at (a weapon template with no level adds nothing to damage).
+WEAPON_LEVEL = 1
 
 
 class _StrikeField(JourneyCase):
@@ -74,12 +72,6 @@ class _StrikeField(JourneyCase):
         super().setUp()
         CheckSystemSetupFactory.create()
         ensure_maneuver_effects()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("2.00"), label="Double"
-        )
         # Composed like production's attack checks: strength x1 + the strike skill x1.
         strength = StatTraitFactory(name="strength")
         StatTraitFactory(name="agility")
@@ -115,12 +107,25 @@ class _StrikeField(JourneyCase):
         self.encounter.refresh_from_db()
 
     def equip_sword(self):
-        return _equip_weapon(self.hobb, archetype=GearArchetype.MELEE_ONE_HAND, damage=SWORD_DAMAGE)
+        return self.equip_leveled(GearArchetype.MELEE_ONE_HAND)
+
+    def equip_leveled(self, archetype: str):
+        """A weapon of ``archetype`` in Hobb's hand, with a level of its own so it adds damage."""
+        weapon = _equip_weapon(self.hobb, archetype=archetype, damage=6)
+        weapon.template.item_level = WEAPON_LEVEL
+        weapon.template.save(update_fields=["item_level"])
+        return weapon
+
+    def next_round(self) -> None:
+        """Open the next declaration phase, as the fight goes on."""
+        begin_declaration_phase(self.encounter)
+        self.encounter.refresh_from_db()
 
     @contextmanager
     def forced_rolls(self, *outcome_names: str) -> Iterator[list[dict[str, Any]]]:
         """Each strike roll lands at the next named outcome; the list gets each roll's
-        check type and the modifiers it was rolled with (hit roll, then damage roll)."""
+        check type and the modifiers it was rolled with (hit roll, then the impact roll
+        against the bandit's toughness, which a missed hit never makes)."""
         outcomes = [CheckOutcome.objects.get(name=name) for name in outcome_names]
         rolled: list[dict[str, Any]] = []
 
@@ -130,7 +135,12 @@ class _StrikeField(JourneyCase):
             with force_check_outcome(outcome):
                 return perform_check(character, check_type, *args, **kwargs)
 
-        with patch("world.combat.services.perform_check", side_effect=forced):
+        # The hit roll goes through the combat services' name; the impact roll through the
+        # check services' own.
+        with (
+            patch("world.combat.services.perform_check", side_effect=forced),
+            patch("world.checks.services.perform_check", side_effect=forced),
+        ):
             yield rolled
 
     def strike(self, **kwargs: Any):
@@ -160,15 +170,20 @@ class _StrikeField(JourneyCase):
 
 
 class StrikeWithAWeapon(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_landed_strike_rolls_to_hit_then_for_damage(self) -> None:
         sword = self.equip_sword()
 
         damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
 
-        self.assertEqual(damage, SWORD_DAMAGE)
+        self.assertGreater(damage, 0)
         self.assertEqual([roll["check_type"] for roll in rolled], [self.melee, self.melee])
-        # The hit roll is opposed by the bandit; the damage roll is not.
-        self.assertEqual(rolled[1]["target_difficulty"], 0)
+        # The hit roll is opposed by the bandit's defense; the damage roll, by its toughness.
+        self.assertGreater(rolled[1]["target_difficulty"], 0)
         self.assertEqual(rolled[0]["stat_override"], "agility")
         hit_row, damage_row = self.shown_rolls()
         self.assertEqual(
@@ -211,7 +226,7 @@ class StrikeWithAWeapon(_StrikeField):
                         "lapsed": False,
                     },
                 ],
-                "result": f"{SWORD_DAMAGE} damage",
+                "result": f"{damage} damage",
                 "result_note": "",
             },
         )
@@ -235,19 +250,18 @@ class StrikeWithAWeapon(_StrikeField):
 
         self.assertEqual(self.shown_rolls()[0]["roll_breakdown"]["result"], "Hit, good")
 
-    def test_a_poor_damage_roll_still_deals_the_base_damage(self) -> None:
+    def test_a_better_damage_roll_deals_more(self) -> None:
         sword = self.equip_sword()
 
-        damage, _rolled = self.strike_and_resolve("Success", "Failure", weapon_id=sword.pk)
+        poor, _rolled = self.strike_and_resolve("Success", "Failure", weapon_id=sword.pk)
+        self.next_round()
+        good, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+        self.next_round()
+        great, _rolled = self.strike_and_resolve("Success", "Critical Success", weapon_id=sword.pk)
 
-        self.assertEqual(damage, BASE_DAMAGE)
-
-    def test_a_great_damage_roll_multiplies_the_weapon(self) -> None:
-        sword = self.equip_sword()
-
-        damage, _rolled = self.strike_and_resolve("Success", "Critical Success", weapon_id=sword.pk)
-
-        self.assertEqual(damage, 2 * SWORD_DAMAGE)
+        self.assertGreater(poor, 0, "a poor damage roll after a landed hit still hurts")
+        self.assertLess(poor, good)
+        self.assertLess(good, great)
 
     def test_the_room_reads_the_strike(self) -> None:
         sword = self.equip_sword()
@@ -330,6 +344,8 @@ class StrikeWithAWeapon(_StrikeField):
 
     def test_a_vow_on_strike_base_damage_adds_to_every_landed_strike(self) -> None:
         sword = self.equip_sword()
+        without_the_vow, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+        self.next_round()
         category = ModifierCategory.objects.get(name=MANEUVER_EFFECT_CATEGORY_NAME)
         target = ModifierTargetFactory(
             category=category,
@@ -347,14 +363,19 @@ class StrikeWithAWeapon(_StrikeField):
 
         damage, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
 
-        self.assertEqual(damage, SWORD_DAMAGE + 3)
+        self.assertGreater(damage, without_the_vow)
 
 
 class StrikeBareHanded(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_bare_hands_hit_for_the_bare_hands_damage(self) -> None:
         damage, rolled = self.strike_and_resolve("Success", "Success")
 
-        self.assertEqual(damage, BARE_HANDS_DAMAGE)
+        self.assertGreater(damage, 0)
         self.assertEqual(rolled[0]["check_type"], self.unarmed)
         hit_row, damage_row = self.shown_rolls()
         self.assertEqual(
@@ -362,7 +383,7 @@ class StrikeBareHanded(_StrikeField):
             ["Unarmed Combat", "Strength"],
         )
         self.assertEqual(damage_row["roll_breakdown"]["lines"][0]["label"], "Bare hands")
-        self.assertEqual(damage_row["roll_breakdown"]["result"], f"{BARE_HANDS_DAMAGE} damage")
+        self.assertEqual(damage_row["roll_breakdown"]["result"], f"{damage} damage")
 
     def test_a_check_with_no_skill_shows_only_its_stats(self) -> None:
         # Production's Ranged Attack is agility + perception and weights no skill.
@@ -391,6 +412,11 @@ class StrikeBareHanded(_StrikeField):
 
 
 class MissesBuildIntensity(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_miss_raises_intensity_and_it_adds_to_the_next_hit_roll(self) -> None:
         sword = self.equip_sword()
         self.assertEqual(self.intensity(), 0)
@@ -439,6 +465,11 @@ class MissesBuildIntensity(_StrikeField):
 
 
 class StrikeThroughTelnet(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_strike_with_a_named_weapon(self) -> None:
         sword = self.equip_sword()
 
@@ -448,7 +479,7 @@ class StrikeThroughTelnet(_StrikeField):
         before = CombatOpponent.objects.get(pk=self.bandit.pk).health
         with self.forced_rolls("Success", "Success"):
             resolve_round(self.encounter)
-        self.assertEqual(before - CombatOpponent.objects.get(pk=self.bandit.pk).health, 6)
+        self.assertGreater(before - CombatOpponent.objects.get(pk=self.bandit.pk).health, 0)
 
     def test_the_striker_is_told_in_the_second_person_and_the_room_in_the_third(self) -> None:
         sword = self.equip_sword()
@@ -465,9 +496,13 @@ class StrikeThroughTelnet(_StrikeField):
             resolve_round(self.encounter)
 
         name = sword.display_name
-        self.assertTold(self.hobb, f"You strike Bandit with your {name}. A good hit: 6 damage.")
+        dealt = 200 - CombatOpponent.objects.get(pk=self.bandit.pk).health
+        self.assertGreater(dealt, 0)
+        self.assertTold(
+            self.hobb, f"You strike Bandit with your {name}. A good hit: {dealt} damage."
+        )
         self.assertNotTold(self.hobb, "Hobb strikes Bandit")
-        self.assertTold(wren, f"Hobb strikes Bandit with an {name}. A good hit: 6 damage.")
+        self.assertTold(wren, f"Hobb strikes Bandit with an {name}. A good hit: {dealt} damage.")
 
     def test_a_roomless_fight_tells_the_striker_nothing_like_the_room(self) -> None:
         # A technique outcome in an encounter with no room reaches no one; a Strike's
@@ -504,9 +539,7 @@ class StrikeThroughTelnet(_StrikeField):
         before = CombatOpponent.objects.get(pk=self.bandit.pk).health
         with self.forced_rolls("Success", "Success"):
             resolve_round(self.encounter)
-        self.assertEqual(
-            before - CombatOpponent.objects.get(pk=self.bandit.pk).health, BARE_HANDS_DAMAGE
-        )
+        self.assertGreater(before - CombatOpponent.objects.get(pk=self.bandit.pk).health, 0)
 
     def test_a_weapon_you_do_not_carry_is_refused(self) -> None:
         told = self.telnet(self.hobb, "strike bandit with halberd")
@@ -515,6 +548,11 @@ class StrikeThroughTelnet(_StrikeField):
 
 
 class StrikeRecordsWhatWasRolled(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_renamed_weapon_does_not_rewrite_the_damage_row(self) -> None:
         sword = self.equip_sword()
         shown = sword.display_name
@@ -530,7 +568,7 @@ class StrikeRecordsWhatWasRolled(_StrikeField):
         from world.scenes.factories import SceneParticipationFactory
 
         sword = self.equip_sword()
-        self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+        damage, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
         wren = self.make_player("Wren", room=self.steading)
         SceneParticipationFactory(scene=self.encounter.scene, account=self.account_of(wren))
 
@@ -547,14 +585,19 @@ class StrikeRecordsWhatWasRolled(_StrikeField):
         # Nor the numbers behind his rolls (#4884); the result line stays, as the room
         # heard it.
         self.assertTrue(all(row["modifiers"] == [] for row in rows))
-        self.assertEqual([row["summary"] for row in rows], ["6 damage", "Hit, fair"])
+        self.assertEqual([row["summary"] for row in rows], [f"{damage} damage", "Hit, fair"])
         # Hobb's own account still sees his rows laid out.
         self.assertTrue(all(row["roll_breakdown"] for row in self.shown_rolls()))
 
 
 class StrikeWithUnarmedGear(_StrikeField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_equipped_wraps_are_offered_and_their_damage_is_used(self) -> None:
-        wraps = _equip_weapon(self.hobb, archetype=GearArchetype.UNARMED, damage=4)
+        wraps = self.equip_leveled(GearArchetype.UNARMED)
 
         response = self.api(self.account_of(self.hobb)).get(f"/api/combat/{self.encounter.pk}/")
         own = next(
@@ -562,17 +605,22 @@ class StrikeWithUnarmedGear(_StrikeField):
         )
         self.assertEqual([w["item_instance_id"] for w in own["strike_weapons"]], [wraps.pk, None])
 
-        damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=wraps.pk)
+        with_wraps, rolled = self.strike_and_resolve("Success", "Success", weapon_id=wraps.pk)
+        self.next_round()
+        bare, _rolled = self.strike_and_resolve("Success", "Success")
 
-        self.assertEqual(damage, 4)
+        self.assertGreater(bare, 0)
+        self.assertGreater(with_wraps, bare, "the wraps add their own damage to the fists")
         self.assertEqual(rolled[0]["check_type"], self.unarmed)
 
     def test_bare_hands_still_deal_the_catalog_value_beside_wraps(self) -> None:
-        _equip_weapon(self.hobb, archetype=GearArchetype.UNARMED, damage=4)
+        bare, _rolled = self.strike_and_resolve("Success", "Success")
+        self.next_round()
+        self.equip_leveled(GearArchetype.UNARMED)
 
-        damage, _rolled = self.strike_and_resolve("Success", "Success")
+        bare_beside_wraps, _rolled = self.strike_and_resolve("Success", "Success")
 
-        self.assertEqual(damage, BARE_HANDS_DAMAGE)
+        self.assertEqual(bare_beside_wraps, bare, "wraps worn but not chosen add nothing")
 
 
 class MissSurgesStayQuiet(_StrikeField):

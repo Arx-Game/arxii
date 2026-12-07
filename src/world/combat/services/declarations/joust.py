@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from actions.errors import ActionDispatchError
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.combat import services as _svc
 from world.combat.constants import (
     ENTITY_TYPE_PC,
@@ -21,6 +22,7 @@ from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     effective_weapon_profile,
 )
+from world.combat.services.techniques.intensity import _sum_active_flat_bonuses
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.services.techniques.technique_resolver import CombatTechniqueResolver
 from world.combat.types import ActionOutcome
@@ -30,6 +32,7 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.conditions.models import DamageType
     from world.magic.models import Resonance, Technique
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.place_conditions import PlaceResist
@@ -135,7 +138,9 @@ def _joust_offense_check(
     resolver = CombatTechniqueResolver(
         participant=participant,
         action=action,
-        pull_flat_bonus=0,
+        pull_flat_bonus=_sum_active_flat_bonuses(
+            participant, technique=technique, cast_check=cast_check
+        ),
         fatigue_category=action.focused_category or ActionCategory.PHYSICAL,
         offense_check_type=cast_check.check_type,
         offense_check_fn=None,
@@ -282,6 +287,7 @@ def _land_joust_pass(
         return  # tie — both jarred, no damage
 
     winner, loser = (participant, other) if gap > 0 else (other, participant)
+    winner_cast = cast_a if gap > 0 else cast_b
     margin = abs(gap)
     # A lost pass is a missed attack (#4858): it builds the loser's intensity, as any miss.
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
@@ -290,30 +296,22 @@ def _land_joust_pass(
 
     record_miss_intensity(loser)
 
-    weapon = effective_weapon_profile(winner.character_sheet.character)
-    base_damage = weapon.damage if weapon is not None else 0
-    from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
-
-    # The winner's own damage-dealt rows (#4742), for the weapon's type (untyped = Physical).
-    base_damage = scaled_outgoing_damage(
-        winner.character_sheet.character,
-        base_damage,
-        weapon.damage_type if weapon is not None else None,
-    )
-
     loser_mirror = CombatOpponent.objects.filter(
         encounter=participant.encounter, mirrors_participant=loser
     ).first()
     if loser_mirror is None:
         return
 
-    if margin >= JOUST_DECISIVE_MARGIN:
-        _svc.apply_damage_to_opponent(
-            loser_mirror,
-            base_damage * 2,
-            damage_type=weapon.damage_type if weapon is not None else None,
-            source_sheet=winner.character_sheet,
-        )
+    weapon = effective_weapon_profile(winner.character_sheet.character)
+    weapon_type = weapon.damage_type if weapon is not None else None
+    decisive = margin >= JOUST_DECISIVE_MARGIN
+    _svc.apply_damage_to_opponent(
+        loser_mirror,
+        _joust_damage(winner_cast, loser_mirror, weapon_type, decisive=decisive),
+        damage_type=weapon_type,
+        source_sheet=winner.character_sheet,
+    )
+    if decisive:
         unhorsed = ConditionTemplate.get_by_name(UNHORSED_CONDITION_NAME)
         apply_condition(
             loser.character_sheet.character,
@@ -323,13 +321,70 @@ def _land_joust_pass(
         with contextlib.suppress(MountError):
             # Not actually mounted somehow — nothing to dismount.
             dismount_companion(loser.character_sheet)
-    else:
-        _svc.apply_damage_to_opponent(
-            loser_mirror,
-            base_damage,
-            damage_type=weapon.damage_type if weapon is not None else None,
-            source_sheet=winner.character_sheet,
-        )
+
+
+def _joust_damage(
+    cast: _JoustCast,
+    loser_mirror: CombatOpponent,
+    weapon_type: DamageType | None,
+    *,
+    decisive: bool,
+) -> int:
+    """What a won pass deals (#1843, #5424): the winner's damage level (her own level on the
+    side's magic check, her lance's level and every boost), read at a narrow or a decisive
+    pass's impact grade (nothing, or a Critical Success's share of a level) and mitigated by
+    the loser's toughness. A pass rolls no separate impact: the margin of the two rolls is
+    its grade."""
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        MIDDLE_OF_RANGE,
+        DamageGatherer,
+        ImpactRoll,
+        resolve_impact,
+        toughness_level,
+    )
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        _select_equipped_weapon,
+        weapon_damage_bonus_points,
+    )
+    from world.conditions.services import (  # noqa: PLC0415
+        resolved_damage_type,
+        scaled_outgoing_damage,
+    )
+    from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
+
+    participant = cast.participant
+    sheet = participant.character_sheet
+    gatherer = DamageGatherer.build(
+        sheet,
+        LevelTermContext(
+            encounter=participant.encounter,
+            technique=cast.action.focused_action,
+            cast_resonance=cast.cast_resonance,
+            cast_check=cast.cast_check,
+        ),
+        check_type=cast.cast_check.check_type,
+        extra_traits=cast.terms,
+    )
+    (level,) = gatherer.levels(
+        [
+            gatherer.part(
+                weapon=_select_equipped_weapon(sheet.character),
+                modifier_points=weapon_damage_bonus_points(sheet),
+            )
+        ]
+    )
+    damage_type = resolved_damage_type(weapon_type)
+    result = resolve_impact(
+        level,
+        impact=ImpactRoll(
+            success_level=CRITICAL_SUCCESS_TIER_MIN_LEVEL if decisive else 0,
+            fraction=MIDDLE_OF_RANGE,
+        ),
+        toughness=toughness_level(
+            loser_mirror, damage_type=damage_type, encounter=participant.encounter
+        ),
+    )
+    return scaled_outgoing_damage(sheet.character, result.damage, damage_type)
 
 
 def _resolve_joust(participant: CombatParticipant, action: CombatRoundAction) -> ActionOutcome:

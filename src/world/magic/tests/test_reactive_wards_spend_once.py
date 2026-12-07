@@ -13,9 +13,13 @@ from django.db import transaction
 from django.test import TestCase
 
 from flows.events.payloads import DamagePreApplyPayload, DamageSource
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
 from world.combat.damage_source import classify_source
 from world.combat.factories import CombatOpponentFactory
+from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
 from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions import services as condition_services
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -30,6 +34,7 @@ from world.magic.services.effect_handlers import (
 )
 from world.magic.tests.test_reactive_handlers_designate_by_field import _bearer, _ward_template
 from world.magic.tests.test_strike_back import _StrikeBackFixture
+from world.traits.factories import CheckOutcomeFactory
 
 
 def _ward(
@@ -50,6 +55,12 @@ def _blow(target, amount: int, source: DamageSource) -> DamagePreApplyPayload:
 
 
 class ReactiveWardsSpendOnceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # a bounced blow is flat, and a hazard has a level (#5424)
+        CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
+
     def test_a_once_only_reflect_ward_ends_after_one_bounce(self) -> None:
         bearer, _anima = _bearer()
         inst = ConditionInstanceFactory(
@@ -62,7 +73,7 @@ class ReactiveWardsSpendOnceTests(TestCase):
 
         self.assertEqual(payload.amount, 0)
         opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 30)
+        self.assertLess(opponent.health, 50)
         self.assertFalse(ConditionInstance.objects.filter(pk=inst.pk).exists())
 
     def test_a_once_only_blink_on_an_npc_ends_after_one_dodge(self) -> None:
@@ -72,7 +83,8 @@ class ReactiveWardsSpendOnceTests(TestCase):
         )
         payload = _blow(npc, 15, DamageSource(type="environment", ref=None))
 
-        blink_dodge(payload=payload)
+        with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
+            blink_dodge(payload=payload)
 
         self.assertEqual(payload.amount, 0)
         self.assertFalse(ConditionInstance.objects.filter(pk=inst.pk).exists())
@@ -178,7 +190,7 @@ class OnceOnlyStrikeBackTests(_StrikeBackFixture):
             apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, 50 - 5)
+        self.assertLess(self.brute.health, 50)  # the one answer, less what its toughness takes
         self.assertFalse(ConditionInstance.objects.filter(pk=result.instance.pk).exists())
 
     def test_a_lasting_strike_back_answers_both_hits(self) -> None:
@@ -191,7 +203,10 @@ class OnceOnlyStrikeBackTests(_StrikeBackFixture):
 
         with transaction.atomic():
             apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+            self.brute.refresh_from_db()
+            after_first = self.brute.health
             apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, 50 - 10)
+        self.assertLess(after_first, 50)
+        self.assertEqual(50 - after_first, after_first - self.brute.health, "both hits answered")

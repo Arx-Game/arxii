@@ -459,13 +459,16 @@ class AlterationFullPipelineTests(TestCase):
         cls.soulfray_outcome = consequences[0].outcome_tier if consequences else None
 
     def _drain_anima(self) -> None:
-        """Set the character's anima to 0 so every technique use accumulates Soulfray."""
+        """Set the character's anima to 0 so every technique use accumulates Soulfray.
+
+        Written through the instance: ``CharacterAnima`` is identity-mapped, so a queryset
+        update leaves the cached instance the cast reads at its old value.
+        """
         from world.magic.models import CharacterAnima
 
-        CharacterAnima.objects.filter(character=self.character.sheet_data).update_with_reason(
-            reason="test fixture: simulate stale row",
-            current=0,
-        )
+        anima = CharacterAnima.objects.get(character=self.character.sheet_data)
+        anima.current = 0
+        anima.save(update_fields=["current"])
 
     def _run_technique_with_mocked_outcome(self, outcome):
         """Run use_technique with the resilience check patched to return outcome."""

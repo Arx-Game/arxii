@@ -74,7 +74,7 @@ class CombatOffenseCheckDevelopmentAwardTests(TestCase):
 
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

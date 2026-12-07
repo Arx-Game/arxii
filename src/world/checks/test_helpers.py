@@ -110,6 +110,7 @@ class CheckCall:
     extra_traits: tuple[ExtraTraitTerm, ...]
     extra_modifiers: int | None
     stat_override: str | int | None
+    fatigue_penalty: int = 0
 
 
 @dataclass
@@ -141,13 +142,14 @@ def _consume_forced_outcome() -> CheckOutcome | None:
     return state.get("forced_every")
 
 
-def _record_capture(
+def _record_capture(  # noqa: PLR0913 - one parameter per field of CheckCall
     *,
     check_type: CheckType,
     target_difficulty: int | None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
     extra_modifiers: int | None = None,
     stat_override: str | int | None = None,
+    fatigue_penalty: int = 0,
 ) -> None:
     """Write into the active CheckCapture, if any. No-op outside a force context."""
     # Suppression justified: threading.local attr absent until a force context sets it.
@@ -164,6 +166,7 @@ def _record_capture(
                 extra_traits=tuple(extra_traits),
                 extra_modifiers=extra_modifiers,
                 stat_override=stat_override,
+                fatigue_penalty=fatigue_penalty,
             )
         )
 

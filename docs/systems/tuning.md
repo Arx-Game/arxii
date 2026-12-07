@@ -282,8 +282,8 @@ live combat formulas and stays importable by future budget/simulation phases:
   the context's thread level, computed by the SAME pure helpers the live covenant power
   terms call (`blend_power_contribution` / `specialty_power_contribution` in
   `services/power_terms.py`) — retuning `CovenantRoleBlendConfig` moves the panel.
-- **Valuators by payload family:** damage profiles through `compute_damage_budget` and
-  the `DamageSuccessLevelMultiplier` table; team-damage-lane buffs through the priced
+- **Valuators by payload family:** damage profiles through the level shape (the caster's level plus the row's
+  `damage_size` and each band's impact-grade share, read in `damage_range`, #5424); team-damage-lane buffs through the priced
   percent path times reference DPR times expected duration; other modifier conditions as
   the DE shift of a synthetic reference attack; DoT and stat debuffs sign-flipped; hard
   control (HOLD/FEAR/DISTRACTION function tags) as enemy rounds denied times incoming

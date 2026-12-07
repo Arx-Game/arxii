@@ -25,7 +25,6 @@ export interface ActionContext {
    */
   targetId?: number;
   effort: EffortLevel;
-  strainCommitment: number;
   /**
    * What the action's roll is about and whether a reverie is spent on it (#5381). Read on
    * the focused slot only; absent is the idle context.

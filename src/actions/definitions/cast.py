@@ -41,7 +41,6 @@ _COMBAT_DECLARATION_KEYS: tuple[str, ...] = (
     "focused_ally_target_id",
     "volatile_object_target_id",
     "confirm_soulfray_risk",
-    "strain_commitment",
     "fury_commitment_id",
     "fury_resonance_id",
     "position_params",
@@ -93,21 +92,15 @@ def _soulfray_prompt(warning: SoulfrayWarning) -> ActionResult:
 
     The web shows it and sends the cast again with ``confirm_soulfray_risk`` (#5403).
     """
+    from actions.serializers import SoulfrayWarningSerializer  # noqa: PLC0415
+
     return ActionResult(
         success=False,
         message=(
-            f"{warning.shortfall_line} {warning.stage_description} "
+            f"{warning.summary_text} "
             "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
         ).lstrip(),
-        data={
-            "soulfray_warning": {
-                "stage_name": warning.stage_name,
-                "stage_description": warning.stage_description,
-                "has_death_risk": warning.has_death_risk,
-                "anima_shortfall": warning.anima_shortfall,
-                "shortfall_line": warning.shortfall_line,
-            }
-        },
+        data={"soulfray_warning": dict(SoulfrayWarningSerializer(warning).data)},
     )
 
 
@@ -154,7 +147,6 @@ class CastTechniqueAction(Action):
         position_params: dict[str, int] | None = None,
         preferred_resonance_id: int | None = None,
         cast_openly: bool = False,
-        strain_commitment: int = 0,
         **kwargs: Any,
     ) -> ActionResult:
         """Resolve or gate the cast.
@@ -226,7 +218,6 @@ class CastTechniqueAction(Action):
                 position_params=position_params,
                 preferred_resonance=preferred_resonance,
                 cast_openly=cast_openly,
-                strain_commitment=strain_commitment,
             )
         except MagicError as exc:
             # Surface magic-layer failures (e.g. invalid/inert pull
@@ -250,7 +241,6 @@ class CastTechniqueAction(Action):
                         "preferred_resonance_id": preferred_resonance_id,
                         "use_base_form": use_base_form,
                         "cast_openly": cast_openly,
-                        "strain_commitment": strain_commitment,
                         # A pull declared with the cast was not charged (the cast stopped
                         # before it); the confirmed cast carries it, as the combat
                         # path's replay carries the pull's own kwargs.
@@ -279,7 +269,7 @@ class CastTechniqueAction(Action):
         When a ``cast_pull`` (a ``CastPullDeclaration``) is present and the context is
         a ``CombatRoundContext``, the pull is committed immediately at declaration time
         via ``spend_resonance_for_pull`` so the combat read-path
-        (``_sum_active_flat_bonuses`` / ``_sum_intensity_bump_pulls``) can apply the
+        (``pull_roll_points``, and the level terms a pull gives the damage) can apply the
         bonus during round resolution.
 
         The one-pull-per-round cap is enforced by the ``(participant, round_number)``
@@ -446,7 +436,6 @@ class CastTechniqueAction(Action):
             warning = soulfray_warning_for_cast(
                 character,
                 technique,
-                strain_commitment=int(kwargs.get("strain_commitment") or 0),
                 lethal=ctx.participant.encounter.is_lethal,
             )
         if warning is None:
@@ -454,7 +443,7 @@ class CastTechniqueAction(Action):
 
         from commands.pending_actions import PendingCast, register_pending  # noqa: PLC0415
 
-        # The same keys the declaration reads, so a confirmed combat cast keeps its strain, its
+        # The same keys the declaration reads, so a confirmed combat cast keeps its
         # positions, its resonance and its pull; they cannot drift apart (#5231).
         pending_kwargs = _combat_declaration_kwargs(kwargs)
         for _key in ("action_slot", *_COMBAT_PULL_KEYS):

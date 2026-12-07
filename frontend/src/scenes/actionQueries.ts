@@ -120,7 +120,6 @@ export async function createActionRequest(
     target_persona_ids?: number[];
     technique_id?: number;
     initiator_persona?: number;
-    strain_commitment?: number;
     /** Audience routing override (#903); omit to use the template default. */
     delivery?: string;
     /** Explicit WHISPER audience as persona ids (#907); empty/omitted = target alone. */
@@ -176,8 +175,7 @@ export async function createActionRequest(
 ): Promise<ActionRequestResponse> {
   // Backend SceneActionRequestCreateSerializer expects:
   //   scene (int), target_persona (int) OR target_persona_ids (int[]),
-  //   action_key (str), technique_id? (int),
-  //   strain_commitment? (int, validated against anima at resolution time).
+  //   action_key (str), technique_id? (int).
   const requestBody: Record<string, unknown> = {
     scene: Number(sceneId),
     action_key: body.action_key,
@@ -186,7 +184,6 @@ export async function createActionRequest(
   copyDefinedNonEmptyArray(requestBody, 'target_persona_ids', body.target_persona_ids);
   copyDefinedField(requestBody, 'technique_id', body.technique_id);
   copyDefinedField(requestBody, 'initiator_persona', body.initiator_persona);
-  copyDefinedField(requestBody, 'strain_commitment', body.strain_commitment);
   copyDefinedField(requestBody, 'delivery', body.delivery);
   copyDefinedNonEmptyArray(requestBody, 'delivery_receiver_ids', body.delivery_receiver_ids);
   copyDefinedField(requestBody, 'effort_level', body.effort_level);
@@ -451,7 +448,6 @@ export async function castTechnique(
     target_persona?: number | null;
     /** For FILTERED_GROUP casts: the subset of personas selected by the player. */
     target_persona_ids?: number[];
-    strain_commitment?: number;
     pull?: CastPullRequestBody;
     /** #2901: which form to work — omit for the default. */
     use_base_form?: boolean;
@@ -474,9 +470,6 @@ export async function castTechnique(
   }
   if (params.target_persona_ids !== undefined && params.target_persona_ids.length > 0) {
     body.target_persona_ids = params.target_persona_ids;
-  }
-  if (params.strain_commitment !== undefined) {
-    body.strain_commitment = params.strain_commitment;
   }
   if (params.pull !== undefined) {
     body.pull = params.pull;

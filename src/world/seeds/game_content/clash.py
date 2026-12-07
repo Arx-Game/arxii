@@ -82,7 +82,7 @@ class ClashContent:
         """Idempotently create the seed content; returns the populated result.
 
         Creates (in dependency order):
-        1. CheckOutcome rows for success_level -2..3 (needed by consequence pools).
+        1. CheckOutcome rows for success_level -2..2 (needed by consequence pools).
         2. ConditionCategory + two ConditionTemplates (lock, boss_held).
         3. Six ConsequencePool rows, one per clash flavor/event.
         4. Consequences + ConsequenceEffects wiring the LOCK resolution pool's
@@ -119,7 +119,7 @@ class ClashContent:
 
         # ------------------------------------------------------------------ #
         # 1. Ensure CheckOutcome rows exist for all success_level tiers used  #
-        #    by the clash consequence pipeline (success_level -2 … 3).        #
+        #    by the clash consequence pipeline (success_level -2 … 2).        #
         #                                                                     #
         # IMPORTANT: reuse any existing row at each success_level (lowest pk) #
         # rather than always creating new rows with distinct names.  The      #
@@ -132,8 +132,7 @@ class ClashContent:
             ("Clash: Failure", -1),
             ("Clash: Partial Success", 0),
             ("Clash: Success", 1),
-            ("Clash: Great Success", 2),
-            ("Clash: Critical Success", 3),
+            ("Clash: Critical Success", 2),
         ]
         check_outcomes: dict[int, CheckOutcome] = {}
         for outcome_name, success_level in _OUTCOME_SPECS:
@@ -232,7 +231,7 @@ class ClashContent:
 
         # ------------------------------------------------------------------ #
         # 4. Wire the LOCK resolution pool's PC_DECISIVE consequence          #
-        #    (success_level=3) to apply boss_held_condition.                  #
+        #    (success_level=2) to apply boss_held_condition.                  #
         #                                                                     #
         #    This is the critical authored piece: Task 8.2's combo-prereq     #
         #    integration test checks that a decisive LOCK win applies the      #
@@ -240,7 +239,7 @@ class ClashContent:
         # ------------------------------------------------------------------ #
         from actions.models import ConsequencePoolEntry  # noqa: PLC0415
 
-        decisive_outcome = check_outcomes[3]  # success_level=3 → PC_DECISIVE
+        decisive_outcome = check_outcomes[2]  # success_level=2 → PC_DECISIVE
 
         # Consequence with a stable (outcome_tier, label) natural key.
         lock_decisive_consequence, _ = Consequence.objects.get_or_create(
@@ -271,13 +270,13 @@ class ClashContent:
         # which maps to PC_MARGINAL. When tuning settles, decide whether marginal LOCK wins
         # should grant the boss_held window-state at full strength or a weaker/shorter variant.
         #
-        # Also wire PC_MARGINAL (success_level=2) → boss_held, so that a marginal
+        # Also wire PC_MARGINAL (success_level=1) → boss_held, so that a marginal
         # LOCK win also opens the combo window.  With the power-driven formula
         # (round(power × quality_multiplier × power_scale)) and decisive_overshoot=3,
         # the first threshold crossing often produces PC_MARGINAL rather than
         # PC_DECISIVE.  Both tiers should apply the boss_held condition so integration
         # tests pass regardless of the exact resolution tier.
-        marginal_outcome = check_outcomes[2]  # success_level=2 → PC_MARGINAL
+        marginal_outcome = check_outcomes[1]  # success_level=1 → PC_MARGINAL
         lock_marginal_consequence, _ = Consequence.objects.get_or_create(
             outcome_tier=marginal_outcome,
             label="Lock Resolution: PC Marginal - Apply Boss Held (Clash Test)",
@@ -342,9 +341,7 @@ class ClashContent:
             defaults={
                 "description": "NPC attack that opens a CLASH-flavor clash.",
                 "attack_category": ActionCategory.MENTAL,
-                "base_damage": 5,
                 "clash_capable": True,
-                "clash_npc_pressure": 3,
                 "clash_resolution_pool": clash_resolution_pool,
                 "clash_per_round_pool": clash_per_round_pool,
             },
@@ -356,9 +353,7 @@ class ClashContent:
             defaults={
                 "description": "NPC attack that opens a LOCK-flavor clash (PC must break free).",
                 "attack_category": ActionCategory.MENTAL,
-                "base_damage": 0,
                 "is_lock_applying": True,
-                "clash_break_free_force": 5,
                 "clash_resolution_pool": lock_resolution_pool,
             },
         )
@@ -369,10 +364,8 @@ class ClashContent:
             defaults={
                 "description": "NPC sustained barrage that opens a WARD-flavor clash.",
                 "attack_category": ActionCategory.PHYSICAL,
-                "base_damage": 8,
                 "is_sustained_attack": True,
                 "sustained_duration_rounds": 3,
-                "clash_npc_pressure": 2,
                 "clash_resolution_pool": ward_resolution_pool,
                 "clash_per_round_pool": ward_per_round_pool,
             },

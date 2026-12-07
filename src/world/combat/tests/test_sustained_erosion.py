@@ -13,7 +13,6 @@ from unittest import mock
 
 from django.test import TestCase
 
-from world.combat.constants import SUSTAINED_HIT_DOWNGRADE
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -33,19 +32,20 @@ class SustainedErosionRiderTests(TestCase):
         self.participant = CombatParticipantFactory(encounter=self.encounter)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
-    def test_landing_hit_adds_one_downgrade_and_broadcasts(self, mock_broadcast) -> None:
+    def test_landing_hit_wears_the_pool_by_its_damage_and_broadcasts(self, mock_broadcast) -> None:
         sustained = SustainedActionFactory(
             encounter=self.encounter,
             participant=self.participant,
             declared_round=1,
             resolves_round=2,
             downgrades=0,
+            absorption_budget=100,
         )
 
         _apply_sustained_erosion_rider(self.participant, 10)
 
         sustained.refresh_from_db()
-        self.assertEqual(sustained.downgrades, SUSTAINED_HIT_DOWNGRADE)
+        self.assertEqual(sustained.downgrades, 10)
         self.assertTrue(mock_broadcast.called)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
@@ -56,6 +56,7 @@ class SustainedErosionRiderTests(TestCase):
             declared_round=1,
             resolves_round=2,
             downgrades=0,
+            absorption_budget=100,
         )
 
         _apply_sustained_erosion_rider(self.participant, 0)
@@ -74,20 +75,21 @@ class SustainedErosionRiderTests(TestCase):
         self.assertFalse(mock_broadcast.called)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
-    def test_two_hits_in_a_round_add_two_downgrades(self, mock_broadcast) -> None:  # noqa: ARG002
+    def test_two_hits_in_a_round_wear_the_pool_by_both(self, mock_broadcast) -> None:  # noqa: ARG002
         sustained = SustainedActionFactory(
             encounter=self.encounter,
             participant=self.participant,
             declared_round=1,
             resolves_round=2,
             downgrades=0,
+            absorption_budget=100,
         )
 
         _apply_sustained_erosion_rider(self.participant, 10)
         _apply_sustained_erosion_rider(self.participant, 5)
 
         sustained.refresh_from_db()
-        self.assertEqual(sustained.downgrades, 2 * SUSTAINED_HIT_DOWNGRADE)
+        self.assertEqual(sustained.downgrades, 15)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_hit_on_already_matured_row_is_a_noop(self, mock_broadcast) -> None:
@@ -102,6 +104,7 @@ class SustainedErosionRiderTests(TestCase):
             declared_round=1,
             resolves_round=2,
             downgrades=0,
+            absorption_budget=100,
         )
 
         _apply_sustained_erosion_rider(self.participant, 10)
@@ -137,13 +140,14 @@ class SustainedErosionWiringTests(TestCase):
             declared_round=1,
             resolves_round=2,
             downgrades=0,
+            absorption_budget=100,
         )
 
         result = apply_damage_to_participant(self.participant, 30)
 
         sustained.refresh_from_db()
         self.assertEqual(result.damage_dealt, 30)
-        self.assertEqual(sustained.downgrades, SUSTAINED_HIT_DOWNGRADE)
+        self.assertEqual(sustained.downgrades, 30)
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_no_sustained_action_leaves_damage_path_unchanged(

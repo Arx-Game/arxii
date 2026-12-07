@@ -26,7 +26,10 @@ from world.magic.services.kindling import (
     kindled_resonances,
     kindling_context_for,
 )
-from world.magic.services.power_terms import kindled_cast_strength_here
+from world.magic.services.power_terms import (
+    kindled_cast_strength_here,
+    kindled_level_strength_here,
+)
 from world.magic.services.surroundings import (
     card_place_tests,
     place_hint_stage,
@@ -39,6 +42,7 @@ from world.magic.specialization.services import (
     gift_threads_for,
 )
 from world.magic.types.techniques import CastResonanceOption
+from world.mechanics.level_terms import holder_level_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -137,7 +141,10 @@ def _strength_here(
         return 0
     key = ("kindled_cast_strength", sheet.pk, resonance.pk)
     if key not in lines_cache:
-        lines_cache[key] = kindled_cast_strength_here(sheet, answer)
+        # A sized strength is a share of a level, not flat power: rank it by hundredths of a
+        # level so a sized strength still outranks a weaker one (#5424).
+        levels = kindled_level_strength_here(sheet, answer, holder_level=holder_level_of(sheet))
+        lines_cache[key] = kindled_cast_strength_here(sheet, answer) + round(levels * 100)
     return lines_cache[key]
 
 

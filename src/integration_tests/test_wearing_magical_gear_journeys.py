@@ -67,6 +67,7 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType, FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -442,6 +443,11 @@ class _TheCellar(_TheCloakRoom):
 
 
 class TheCloakBlinks(_TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_without_the_cloak_there_is_no_blink(self) -> None:
         self.assertFalse([name for name in self.moves(self.ondrelle) if name.startswith("Blink")])
 
@@ -478,7 +484,6 @@ class TheCloakBlinks(_TheCellar):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Archer shot",
-            base_damage=10,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

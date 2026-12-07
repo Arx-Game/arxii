@@ -2,37 +2,42 @@
 
 The owner's ruling on #4824: the target's soak input works only on technique damage, Charge
 included, read against the opponent being hit at the damage step. Hobb holds "Plate-breaker",
-"+1 damage per 5 of the target's soak, at most +6". Every check lands at Success with a
-damage multiplier of 1, and each technique profile deals exactly its ``base_damage``. The
-health an opponent loses is the hit after its soak comes off.
+"+1 damage per 5 of the target's soak, at most +6". An opponent's soak no longer takes health
+off a hit (#5424) as a flat subtraction: it counts as a share of a level of the opponent's
+toughness, so a soaked opponent loses less to the same blow, with the row or without it. The
+soak also feeds this input, and the points the input adds raise the damage level of the hit.
 
-Expected values come from the ruling and the spec, not from running the code:
+Every roll lands at Success and the impact roll puts the hit in the middle of its damage range,
+so the same blow deals the same damage every time. The expected values are relations between
+blows, not numbers read from the code. Each blow is compared with the same blow on the same
+opponent before Hobb held the row, because the opponent's soak also raises its toughness:
 
-* A 100-damage strike on a bandit with soak 20: 20 // 5 = 4 steps, +4; it loses
-  100 + 4 - 20 = 84. Against soak 80: 16 steps held at the cap, +6; it loses 100 + 6 - 80 = 26.
-  Against soak 0: no step; it loses 100.
-* One area sweep on a soak 20 bandit and a soak 0 archer: the bandit loses 84, the archer 100.
-* A bandit with soak 20 that is vulnerable soaks nothing, so the input reads 0: it loses 100.
-* A condition on Hobb carrying the same input adds the same +4 against soak 20: 84.
-* Hobb's Charge (5 damage) with a 100-damage technique and the row on Charge damage: against
-  soak 20 the bandit loses 100 + 5 + 4 - 20 = 89.
-* In a duel, Vex's mirror is hit through her worn armor, soak 10: +2, and she loses
-  100 + 2 - 10 = 92. Reading her soak for the row wears no armor; only the hit does.
-* A swarm has no soak, even with a ``soak_value`` authored on it: a 100 strike on a swarm of
-  2-damage bodies clears 50 of 100, as with no row (104 would clear 52).
-* In the duel the hit wears Vex's plate once, 30 to 29; reading her soak for the row adds no wear.
-* The same row that adds +4 on a strike reads 0 away from the damage step (the modifier
+* A strike on a bandit with soak 20 deals more with the row than without it, and the row's
+  input there is four steps, +4 (one per 5 of soak). Against soak 80 (sixteen steps) the row's
+  input is held at the cap, +6, which is what it is against soak 30 (exactly six steps), and
+  the strike still deals more than it does without the row. Against soak 0 there is no step
+  and the strike deals what it deals with no row.
+* One area sweep on a soak 20 bandit and a soak 0 archer of the same level: the row adds to the
+  bandit's loss and leaves the archer's loss as it was.
+* A bandit with soak 20 that is vulnerable soaks nothing, so the input reads 0: the strike deals
+  what it deals to the same vulnerable bandit with soak 0.
+* A condition on Hobb carrying the same input adds to the strike the same way.
+* Hobb's Charge with the row on Charge damage deals more against soak 20 than without the row.
+* In a duel, Vex's mirror reads her worn armor's soak 10 (+6 at one point per point): the
+  strike deals more than the same strike before Hobb held the row.
+* A swarm has no soak, even with a ``soak_value`` authored on it: a strike with the row
+  clears as many bodies from a swarm with soak 20 authored as from one with soak 0.
+* The same row that adds points on a strike reads 0 away from the damage step (the modifier
   breakdown on its own).
-* The basic Strike reads it too (owner ruling on #4892): a 30-damage sword Strike on a soak 20
-  bandit with the row on any damage loses it 30 + 4 - 20 = 14, and the same with the row on
-  "Strike: base damage". Bare hands (2 damage) with "+1 per point of the target's soak, at most
-  +6" on "Strike: bare hands damage" against soak 4 lose it 2 + 4 - 4 = 2, where with no row the
-  soak stops the whole hit.
+* The basic Strike reads it too (owner ruling on #4892): a sword Strike on a soak 10 bandit with
+  the row on any damage, or on "Strike: base damage", deals more than the same Strike with no
+  row. Bare hands with "+1 per point of the target's soak, at most +6" on "Strike: bare hands
+  damage" against soak 4 deal more than bare hands with no row.
 * Staff can give the input to technique damage and Charge damage, and cannot give it to a to-hit
   target or a check target.
 
 Every technique blow here is untyped (Physical), the type soak stands against: an ordinary
-opponent's soak and ordinary armor stop Physical only (#5026).
+opponent's soak stops Physical only (#5026).
 
 The outcome checked is the health (or bodies) the opponent lost. The web dispatch path tells
 Hobb no text line in this harness, so there is no narration to pin here.
@@ -40,22 +45,28 @@ Hobb no text line in this harness, so there is no narration to pin here.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from decimal import Decimal
+from unittest.mock import patch
+
 from django.urls import reverse
 
 from actions.constants import ActionBackend, ActionTargetType
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
-from integration_tests.test_charge_effect_journeys import DAMAGE
 from integration_tests.test_facet_effect_bonus_journeys import _WolfFangField
 from integration_tests.test_strike_journeys import _StrikeField
 from integration_tests.test_technique_effect_damage_journeys import _DamageField
-from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
+from world.areas.positioning.services import place_in_position
+from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_every_check_outcome
 from world.combat.duels import create_pvp_duel
 from world.combat.factories import CombatOpponentFactory, SwarmOpponentFactory
 from world.combat.models import CombatOpponent, CombatParticipant
-from world.combat.services import resolve_round
-from world.combat.tests.test_mounted_combat import _equip_weapon
+from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
@@ -65,7 +76,6 @@ from world.distinctions.types import DistinctionOrigin
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
-from world.items.models import ItemInstance
 from world.magic.models import TechniqueDamageProfile
 from world.mechanics.constants import (
     MANEUVER_EFFECT_CATEGORY_NAME,
@@ -73,16 +83,45 @@ from world.mechanics.constants import (
     EffectKind,
     ManeuverEffectKey,
 )
+from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ModifierCategory
 from world.mechanics.services import get_modifier_breakdown
+from world.traits.models import CheckOutcome
 
 PER = 5
+# A soak of 10 is two steps. The sword's one level of damage sits close enough under the
+# bandit's toughness that the row's two points show in the damage; against soak 20 the blow
+# would stay at the table's bottom row, where no extra point can show.
+SWORD_SOAK = 10
 CAP = 6
 STRIKE = 100
 # The refusal reads "...the target's soak."; the admin page escapes the apostrophe.
 SOAK_REFUSAL_SHOWN = "Only a damage modifier can read the target"
+
+
+@contextmanager
+def middle_of_the_range() -> Iterator[None]:
+    """Every hit lands in the middle of its damage range, with no grade share added.
+
+    Without it the impact roll's own roll picks the place in the range and its grade adds a
+    share of a level, so one blow deals a little more or less each time and two blows cannot
+    be compared.
+    """
+    with (
+        patch("world.combat.services.damage_level.roll_fraction", return_value=Decimal("0.5")),
+        patch("world.combat.services.damage_level.impact_share", return_value=Decimal(0)),
+    ):
+        yield
+
+
+@contextmanager
+def steady_hits() -> Iterator[None]:
+    """Every roll lands at Success and every hit lands in the middle of its damage range."""
+    outcome = CheckOutcome.objects.get(name="Success")
+    with force_every_check_outcome(outcome), middle_of_the_range():
+        yield
 
 
 def _soak_menu() -> dict[str, object]:
@@ -101,6 +140,21 @@ def _grant_plate_breaker(sheet, target, *, per: int = PER) -> None:
     grant_distinction(sheet, distinction, origin=DistinctionOrigin.GM_AWARD)
 
 
+def _plate_breaker_input(sheet, soak: int) -> int:
+    """The points Hobb's Plate-breaker row adds against an opponent whose soak is ``soak``."""
+    effect = DistinctionEffect.objects.get(distinction__slug="plate-breaker")
+    return derived_amount(sheet, effect, effect.value_per_rank, DerivedInputs(target_soak=soak))
+
+
+def _make_heavy(technique) -> None:
+    """Every damage profile of ``technique`` is Massive: three levels of damage, so a bandit with
+    soak (whose toughness grows with it) is not so far above the blow that mitigation reads the
+    bottom of its table and the row's points cannot show."""
+    for profile in technique.damage_profiles.all():
+        profile.damage_size = ModifierSize.MASSIVE
+        profile.save(update_fields=["damage_size"])
+
+
 def _technique_damage_target(name: str = "Any damage"):
     category = ModifierCategory.objects.get_or_create(name=MANEUVER_EFFECT_CATEGORY_NAME)[0]
     return ModifierTargetFactory(category=category, name=name, scope_effect_kind=EffectKind.DAMAGE)
@@ -114,109 +168,186 @@ def _set_soak(opponent: CombatOpponent, soak: int) -> None:
 class APlateBreakerStrikes(_DamageField):
     """Hobb strikes armored and unarmored opponents with the row on technique damage."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.damage = _technique_damage_target()
         self.blow = self.technique(self.ember, (STRIKE, None))
+        _make_heavy(self.blow)
+
+    def hit(self, technique, target=None) -> int:
+        """The health ``target`` (the bandit) loses to a strike with ``technique``.
+
+        Every roll of the round lands at Success and the range is pinned, so the same blow
+        always deals the same damage (the shared ``strike`` forces only the attack roll).
+        """
+        target = target or self.bandit
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot="focused"
+        )
+        declared = dispatch_player_action(
+            self.hobb,
+            ref,
+            {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": target.pk},
+        )
+        self.assertTrue(declared.deferred, declared)
+        before = self.health_of(target)
+        with steady_hits():
+            resolve_round(self.encounter)
+        lost = before - self.health_of(target)
+        begin_declaration_phase(self.encounter)
+        return lost
 
     def test_soak_twenty_adds_four(self) -> None:
-        _grant_plate_breaker(self.sheet, self.damage)
         _set_soak(self.bandit, 20)
+        with_no_row = self.hit(self.blow)
+        _grant_plate_breaker(self.sheet, self.damage)
 
-        self.assertEqual(self.strike(self.blow), STRIKE + 4 - 20)
+        self.assertEqual(_plate_breaker_input(self.sheet, 20), 4)
+        self.assertGreater(self.hit(self.blow), with_no_row)
 
     def test_soak_eighty_is_held_at_the_cap(self) -> None:
+        _set_soak(self.bandit, PER * CAP)
+        with_no_row = self.hit(self.blow)
         _grant_plate_breaker(self.sheet, self.damage)
-        _set_soak(self.bandit, 80)
 
-        self.assertEqual(self.strike(self.blow), STRIKE + CAP - 80)
+        # Exactly six steps (soak 30) and sixteen (soak 80) both read the cap. A bandit with
+        # soak 80 stands so far above the blow that its damage cannot show the row, so the cap
+        # is read from the row, and the strike on soak 30 shows the cap's six points land.
+        self.assertEqual(_plate_breaker_input(self.sheet, PER * CAP), CAP)
+        self.assertEqual(_plate_breaker_input(self.sheet, 80), CAP)
+        self.assertGreater(self.hit(self.blow), with_no_row)
 
     def test_an_unarmored_bandit_gives_nothing(self) -> None:
+        with_no_row = self.hit(self.blow)
         _grant_plate_breaker(self.sheet, self.damage)
 
-        self.assertEqual(self.strike(self.blow), STRIKE)
+        self.assertEqual(self.hit(self.blow), with_no_row)
 
     def test_each_opponent_of_an_area_sweep_gets_its_own_number(self) -> None:
-        _grant_plate_breaker(self.sheet, self.damage)
         _set_soak(self.bandit, 20)
         archer = CombatOpponentFactory(
             encounter=self.encounter, name="Archer", health=200, max_health=200, soak_value=0
         )
         sweep = self.technique(self.ember, (STRIKE, None), target_type=ActionTargetType.AREA)
+        _make_heavy(sweep)
 
-        self.strike(sweep)
+        def lost_by_each() -> tuple[int, int]:
+            bandit_before, archer_before = self.health_of(self.bandit), self.health_of(archer)
+            self.hit(sweep)
+            return (
+                bandit_before - self.health_of(self.bandit),
+                archer_before - self.health_of(archer),
+            )
 
-        self.assertEqual(200 - self.health_of(self.bandit), STRIKE + 4 - 20)
-        self.assertEqual(200 - self.health_of(archer), STRIKE)
+        bandit_without, archer_without = lost_by_each()
+        _grant_plate_breaker(self.sheet, self.damage)
+        bandit_with, archer_with = lost_by_each()
+
+        # The row adds to the soaked bandit's loss and nothing to the bare archer's.
+        self.assertGreater(bandit_with, bandit_without)
+        self.assertEqual(archer_with, archer_without)
+        self.assertGreater(archer_with, 0)
 
     def test_a_vulnerable_bandit_soaks_nothing_so_the_row_adds_nothing(self) -> None:
         _grant_plate_breaker(self.sheet, self.damage)
-        _set_soak(self.bandit, 20)
-        self.bandit.vulnerability_rounds_remaining = 3
+        self.bandit.vulnerability_rounds_remaining = 5
         self.bandit.save(update_fields=["vulnerability_rounds_remaining"])
+        with_no_soak = self.hit(self.blow)
+        _set_soak(self.bandit, 20)
 
-        self.assertEqual(self.strike(self.blow), STRIKE)
+        self.assertEqual(self.hit(self.blow), with_no_soak)
 
     def test_a_condition_with_the_input_adds_the_same(self) -> None:
+        _set_soak(self.bandit, 20)
+        with_no_row = self.hit(self.blow)
         condition = ConditionTemplateFactory(name="Sundering rage")
         ConditionModifierEffect.objects.create(
             condition=condition, modifier_target=self.damage, value=1, **_soak_menu()
         )
         ConditionInstanceFactory(target=self.hobb, condition=condition, rounds_remaining=50)
-        _set_soak(self.bandit, 20)
 
-        self.assertEqual(self.strike(self.blow), STRIKE + 4 - 20)
+        self.assertGreater(self.hit(self.blow), with_no_row)
 
     def test_away_from_the_damage_step_the_row_reads_nothing(self) -> None:
-        _grant_plate_breaker(self.sheet, self.damage)
         _set_soak(self.bandit, 20)
-        self.assertEqual(self.strike(self.blow), STRIKE + 4 - 20)
+        with_no_row = self.hit(self.blow)
+        _grant_plate_breaker(self.sheet, self.damage)
+        self.assertGreater(self.hit(self.blow), with_no_row)
 
         self.assertEqual(get_modifier_breakdown(self.sheet, self.damage).total, 0)
 
     def test_a_swarm_has_no_soak_even_with_one_authored(self) -> None:
         _grant_plate_breaker(self.sheet, self.damage)
-        swarm = SwarmOpponentFactory(
-            encounter=self.encounter,
-            name="Rats",
-            soak_value=20,
-            swarm_count=100,
-            max_swarm_count=100,
-            body_toughness=2,
+        armored, bare = (
+            SwarmOpponentFactory(
+                encounter=self.encounter,
+                name=name,
+                soak_value=soak,
+                swarm_count=100,
+                max_swarm_count=100,
+                body_toughness=2,
+            )
+            for name, soak in (("Armored rats", 20), ("Bare rats", 0))
         )
         ref = ActionRef(
             backend=ActionBackend.COMBAT, technique_id=self.blow.pk, action_slot="focused"
         )
-        declared = dispatch_player_action(
-            self.hobb,
-            ref,
-            {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": swarm.pk},
-        )
-        self.assertTrue(declared.deferred, declared)
+        cleared = []
+        for swarm in (armored, bare):
+            declared = dispatch_player_action(
+                self.hobb,
+                ref,
+                {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": swarm.pk},
+            )
+            self.assertTrue(declared.deferred, declared)
+            with steady_hits():
+                resolve_round(self.encounter)
+            begin_declaration_phase(self.encounter)
+            cleared.append(100 - CombatOpponent.objects.get(pk=swarm.pk).swarm_count)
 
-        with every_check_succeeds():
-            resolve_round(self.encounter)
-
-        self.assertEqual(CombatOpponent.objects.get(pk=swarm.pk).swarm_count, 100 - STRIKE // 2)
+        self.assertGreater(cleared[1], 0)
+        self.assertEqual(cleared[0], cleared[1])
 
 
 class APlateBreakerCharges(_WolfFangField):
     """Hobb charges an armored bandit with the row on Charge damage."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_charge_adds_four_against_soak_twenty(self) -> None:
-        profile = TechniqueDamageProfile.objects.get(technique=self.technique)
-        profile.base_damage = STRIKE
-        profile.save(update_fields=["base_damage"])
-        _grant_plate_breaker(self.sheet, self.charge_damage)
+        for profile in TechniqueDamageProfile.objects.filter(technique=self.technique):
+            profile.damage_size = ModifierSize.MASSIVE
+            profile.save(update_fields=["damage_size"])
         _set_soak(self.bandit, 20)
+        with middle_of_the_range():
+            _, with_no_row = self.charge_and_resolve()
+        begin_declaration_phase(self.encounter)
+        # The charge closed the distance: set the two apart again for the second.
+        place_in_position(self.hobb, self.lane)
+        place_in_position(self.bandit.objectdb, self.barn)
+        _grant_plate_breaker(self.sheet, self.charge_damage)
 
-        _to_hit, damage = self.charge_and_resolve()
+        with middle_of_the_range():
+            _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, STRIKE + DAMAGE + 4 - 20)
+        self.assertGreater(damage, with_no_row)
 
 
 class APlateBreakerStrikesWithAWeapon(_StrikeField):
     """Hobb's basic Strike reads the bandit's soak (owner ruling, 2026-11-01)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def strike_scoped(self, key: str):
         return ModifierTargetFactory(
@@ -225,36 +356,51 @@ class APlateBreakerStrikesWithAWeapon(_StrikeField):
             scope_maneuver_effect=get_maneuver_effect(key),
         )
 
-    def test_a_sword_strike_with_the_row_on_any_damage_adds_four(self) -> None:
-        sword = _equip_weapon(self.hobb, archetype=GearArchetype.MELEE_ONE_HAND, damage=30)
-        _grant_plate_breaker(self.sheet, _technique_damage_target())
-        _set_soak(self.bandit, 20)
+    def a_sword_strike_twice(self, target) -> tuple[int, int]:
+        """The damage of a sword Strike on the bandit, before and after Hobb holds the row."""
+        sword = self.equip_sword()
+        _set_soak(self.bandit, SWORD_SOAK)
+        with middle_of_the_range():
+            before, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+        begin_declaration_phase(self.encounter)
+        _grant_plate_breaker(self.sheet, target)
+        with middle_of_the_range():
+            after, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+        return before, after
 
-        damage, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+    def test_a_sword_strike_with_the_row_on_any_damage_hits_harder(self) -> None:
+        with_no_row, with_the_row = self.a_sword_strike_twice(_technique_damage_target())
 
-        self.assertEqual(damage, 30 + 4 - 20)
+        self.assertGreater(with_the_row, with_no_row)
 
-    def test_a_sword_strike_with_the_row_on_strike_base_damage_adds_four(self) -> None:
-        sword = _equip_weapon(self.hobb, archetype=GearArchetype.MELEE_ONE_HAND, damage=30)
-        _grant_plate_breaker(self.sheet, self.strike_scoped(ManeuverEffectKey.STRIKE_BASE_DAMAGE))
-        _set_soak(self.bandit, 20)
+    def test_a_sword_strike_with_the_row_on_strike_base_damage_hits_harder(self) -> None:
+        with_no_row, with_the_row = self.a_sword_strike_twice(
+            self.strike_scoped(ManeuverEffectKey.STRIKE_BASE_DAMAGE)
+        )
 
-        damage, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
-
-        self.assertEqual(damage, 30 + 4 - 20)
+        self.assertGreater(with_the_row, with_no_row)
 
     def test_bare_hands_get_through_soak_four(self) -> None:
+        _set_soak(self.bandit, 4)
+        with middle_of_the_range():
+            with_no_row, _rolled = self.strike_and_resolve("Success", "Success")
+        begin_declaration_phase(self.encounter)
         bare = self.strike_scoped(ManeuverEffectKey.STRIKE_BARE_HANDS_DAMAGE)
         _grant_plate_breaker(self.sheet, bare, per=1)
-        _set_soak(self.bandit, 4)
 
-        damage, _rolled = self.strike_and_resolve("Success", "Success")
+        with middle_of_the_range():
+            with_the_row, _rolled = self.strike_and_resolve("Success", "Success")
 
-        self.assertEqual(damage, 2 + 4 - 4)
+        self.assertGreater(with_the_row, with_no_row)
 
 
 class APlateBreakerInADuel(_DamageField):
     """Hobb duels Vex, who wears armor with soak 10; he strikes her mirror."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -281,12 +427,12 @@ class APlateBreakerInADuel(_DamageField):
         self.mirror = self.duel.opponents.get(
             mirrors_participant__character_sheet=self.vex.sheet_data
         )
-        _grant_plate_breaker(self.sheet, _technique_damage_target())
         # A mirror's health comes from her vitals; give it room so one hit does not end the duel.
         self.mirror.health = self.mirror.max_health = 500
         self.mirror.save(update_fields=["health", "max_health"])
 
-    def test_her_mirror_takes_the_row_through_her_armor(self) -> None:
+    def strike_the_mirror(self) -> int:
+        """The health Hobb's strike takes off Vex's mirror this round."""
         blow = self.technique(self.ember, (STRIKE, None))
         before = self.health_of(self.mirror)
         ref = ActionRef(backend=ActionBackend.COMBAT, technique_id=blow.pk, action_slot="focused")
@@ -297,12 +443,21 @@ class APlateBreakerInADuel(_DamageField):
         )
         self.assertTrue(declared.deferred, declared)
 
-        with every_check_succeeds():
+        with steady_hits():
             resolve_round(self.duel)
 
-        self.assertEqual(before - self.health_of(self.mirror), STRIKE + 2 - 10)
-        # One hit wears the plate once; reading her soak for the row wore nothing more.
-        self.assertEqual(ItemInstance.objects.get(pk=self.plate.pk).durability, 29)
+        lost = before - self.health_of(self.mirror)
+        begin_declaration_phase(self.duel)
+        return lost
+
+    def test_her_mirror_takes_the_row_through_her_armor(self) -> None:
+        with_no_row = self.strike_the_mirror()
+        # One point per point of soak: her soak 10 reaches the cap, +6.
+        _grant_plate_breaker(self.sheet, _technique_damage_target(), per=1)
+
+        with_the_row = self.strike_the_mirror()
+
+        self.assertGreater(with_the_row, with_no_row)
 
 
 class TheSoakInputOnTheEffectAdminPage(_WolfFangField):

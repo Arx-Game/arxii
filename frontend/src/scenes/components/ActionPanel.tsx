@@ -58,7 +58,6 @@ import {
 import type { SceneDetail, SceneParticipant } from '../types';
 import { SoulfrayWarning } from './SoulfrayWarning';
 import { SoulfrayAcceptGate } from '@/combat/components/SoulfrayAcceptGate';
-import { StrainSlider } from './StrainSlider';
 import { TargetPicker, type TargetCandidate } from './TargetPicker';
 import { BoonAskForm } from './BoonAskForm';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
@@ -88,7 +87,7 @@ interface PendingWarning {
 
 /**
  * Bottom-right floating action panel.  Reads the unified availability endpoint
- * and renders each PlayerAction with optional enhancement list, strain slider,
+ * and renders each PlayerAction with optional enhancement list
  * and target picker — all sourced from inline fields on the action.
  */
 /**
@@ -190,8 +189,6 @@ export function ActionPanel({ sceneId }: Props) {
     action: PlayerAction;
     targetId: number;
   } | null>(null);
-  // Per-action strain commitment — keyed by the action's stable display key.
-  const [strainByAction, setStrainByAction] = useState<Record<string, number>>({});
   // #4333: a Call on favor choice for the next action's check; rolls when it resolves.
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
   // The context of the next roll from this panel (#5381): a goal, a like or a struggle and a
@@ -300,7 +297,6 @@ export function ActionPanel({ sceneId }: Props) {
         technique_id: number;
         target_persona?: number | null;
         target_persona_ids?: number[];
-        strain_commitment?: number;
         pull?: CastPullRequestBody;
       } & CheckContextFields
     ) =>
@@ -354,7 +350,6 @@ export function ActionPanel({ sceneId }: Props) {
         /** Multi-target dispatch (#572). */
         target_persona_ids?: number[];
         technique_id?: number;
-        strain_commitment?: number;
         effort_level?: string;
         /** Structured-ask payload (#2540) — boon dispatches only. */
         boon?: BoonAskPayload;
@@ -390,7 +385,6 @@ export function ActionPanel({ sceneId }: Props) {
         setTargetingAction(null);
         setActionSetUp(null);
         setUp.reset();
-        setStrainByAction({});
         return;
       }
       invalidateActionOutcomeQueries();
@@ -400,7 +394,6 @@ export function ActionPanel({ sceneId }: Props) {
       setTargetingAction(null);
       setActionSetUp(null);
       setUp.reset();
-      setStrainByAction({});
       setInvocation(null);
       setCheckContext(NO_CHECK_CONTEXT);
     },
@@ -449,8 +442,6 @@ export function ActionPanel({ sceneId }: Props) {
       aim?: string;
     } = {}
   ) {
-    const key = stableId(action);
-    const strain = strainByAction[key];
     performAction.mutate({
       action_key: action.ref.registry_key ?? action.display_name,
       technique_id: extras.technique_id ?? action.ref.technique_id ?? undefined,
@@ -463,7 +454,6 @@ export function ActionPanel({ sceneId }: Props) {
       ...(extras.boon !== undefined ? { boon: extras.boon } : {}),
       ...(extras.pull !== undefined ? { pull: extras.pull } : {}),
       ...(extras.aim !== undefined ? { aim: extras.aim } : {}),
-      strain_commitment: strain && strain > 0 ? strain : undefined,
       effort_level: effortField.effort_level,
       ...(invocation ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line } : {}),
       ...checkContextFields(checkContext),
@@ -544,10 +534,6 @@ export function ActionPanel({ sceneId }: Props) {
 
   function toggleEnhancements(actionKey: string) {
     setExpandedAction((prev) => (prev === actionKey ? null : actionKey));
-  }
-
-  function handleStrainChange(action: PlayerAction, value: number) {
-    setStrainByAction((prev) => ({ ...prev, [stableId(action)]: value }));
   }
 
   function handleTargetConfirm(ids: number[]) {
@@ -853,9 +839,7 @@ export function ActionPanel({ sceneId }: Props) {
                   const actionKey = actionKeyFor(action);
                   const hasEnhancements = action.enhancements.length > 0;
                   const isExpanded = expandedAction === actionKey;
-                  const hasStrain = action.strain !== null && action.strain.cap > 0;
                   const stable = stableId(action);
-                  const strainValue = strainByAction[stable] ?? 0;
                   return (
                     <div key={stable}>
                       <div className="flex items-center gap-1">
@@ -944,16 +928,6 @@ export function ActionPanel({ sceneId }: Props) {
                               </button>
                             );
                           })}
-                        </div>
-                      )}
-                      {hasStrain && action.strain && (
-                        <div className="ml-2 mt-2 border-l border-muted pl-2">
-                          <StrainSlider
-                            value={strainValue}
-                            cap={action.strain.cap}
-                            baseEffectiveCost={0}
-                            onChange={(v) => handleStrainChange(action, v)}
-                          />
                         </div>
                       )}
                     </div>
@@ -1276,8 +1250,7 @@ export function ActionPanel({ sceneId }: Props) {
                           </ContextField>
                         )}
 
-                        {/* Strain (#4736): the scene cast has no anima strain control, so
-                            the pull's resonance burn is its whole Strain area. */}
+                        {/* The pull's resonance burn (#4736). */}
                         {pull.pullTier !== null &&
                           (pull.burnPreview?.available || pull.castPower) && (
                             <div

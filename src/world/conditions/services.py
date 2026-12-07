@@ -85,9 +85,7 @@ from world.conditions.models import (
     ConditionResonanceEffect,
     ConditionStage,
     ConditionTemplate,
-    DamageSuccessLevelMultiplier,
     DamageType,
-    PenetrationOutcomeFactor,
     SettleConfig,
     TreatmentAttempt,
     TreatmentTemplate,
@@ -139,6 +137,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
+    from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
     from world.scenes.models import Scene
@@ -188,45 +187,6 @@ def resolved_damage_type(damage_type: "DamageType | None") -> "DamageType | None
     from world.vitals.services import get_vitals_consequence_config  # noqa: PLC0415
 
     return get_vitals_consequence_config().physical_damage_type
-
-
-def resolve_damage_type_resistance(
-    character: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    damage_amount: int,
-    damage_type: "DamageType | None",
-    *,
-    resistance_shift: int = 0,
-) -> int:
-    """Net damage-type resistance (condition + gift-thread) and return reduced damage (>=0).
-
-    The single source of truth for damage-type resistance across every damage seam
-    (#1588). Mirrors the netting that previously lived inlined in
-    ``combat.services.apply_damage_to_participant``. When ``damage_type`` is None
-    (untyped damage) it is resolved as Physical (``resolved_damage_type``, #4742); only
-    when no Physical row is configured is the amount returned unchanged.
-
-    A negative resistance total (a vulnerability, e.g. a species drawback) *increases*
-    damage above the base; a large positive total (high resistance, functioning as
-    "immunity") reduces it toward zero but overwhelming damage still exceeds it.
-
-    Args:
-        character: the ObjectDB character taking damage (must expose ``.conditions``
-            and be passable to ``gift_thread_resistance``).
-        damage_amount: the incoming damage before resistance.
-        damage_type: a ``DamageType`` instance, or None for untyped (Physical) damage.
-        resistance_shift: Per-hit points shifting resistance toward vulnerability.
-
-    Returns:
-        The damage after subtracting total resistance, clamped to >= 0.
-    """
-    damage_type = resolved_damage_type(damage_type)
-    if damage_type is None:
-        return damage_amount
-    from world.magic.services import gift_thread_resistance  # noqa: PLC0415
-
-    resistance = character.conditions.resistance_modifier(damage_type)
-    resistance += gift_thread_resistance(character, damage_type)
-    return max(0, damage_amount - (resistance - resistance_shift))
 
 
 def get_settle_config() -> SettleConfig:
@@ -956,11 +916,15 @@ def _application_lands_percent(
     Rolls the target's own resist_check_type against resist_difficulty_level and reads the
     ``ApplicationResistAward`` row for the outcome: 0 blocks it, 100 lands it in full, and
     a share between lands it at lower severity. resist_check_type=None (the default) means
-    unconditional application: 100, with no roll.
+    unconditional application: 100, with no roll. A combat opponent makes no resist roll
+    either: only players roll, and an NPC is a target (#5424).
     """
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.conditions.struggle_outcomes import application_resist_for  # noqa: PLC0415
 
     if template.resist_check_type is None:
+        return 100
+    if CombatOpponent.objects.filter(objectdb=target).exists():
         return 100
     result = perform_check_with_modifiers(
         character=target,
@@ -2907,6 +2871,8 @@ def scaled_damage_dealt_percent(
 def get_condition_modifier_total(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
 ) -> int:
     """Sum active-condition contributions to a mechanics ModifierTarget (#636).
 
@@ -2916,9 +2882,13 @@ def get_condition_modifier_total(
     get_capability_status. No floor here — the consumer (e.g. _derive_power) owns
     any clamping, since deltas may legitimately be negative.
 
+    ``unscaled=True`` sums each effect's own ``value`` with no stage or severity scaling: a
+    botch immunity is yes or no, so a stage multiplier below 1 never lowers it (#5424).
+
     Args:
         character_sheet: The character whose conditions are read.
         modifier_target: The mechanics.ModifierTarget to total contributions for.
+        unscaled: Skip the stage and severity scaling.
 
     Returns:
         Integer sum of matching condition-effect contributions (0 when none).
@@ -2933,7 +2903,7 @@ def get_condition_modifier_total(
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         for effect in effects:
-            total += scaled_condition_effect_value(effect, instance)
+            total += effect.value if unscaled else scaled_condition_effect_value(effect, instance)
 
     return total
 
@@ -2941,6 +2911,8 @@ def get_condition_modifier_total(
 def get_condition_modifier_breakdown(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
 ) -> list[tuple[str, int]]:
     """Per-source sibling of get_condition_modifier_total (#639 power ledger).
 
@@ -2948,8 +2920,8 @@ def get_condition_modifier_breakdown(
     that targets ``modifier_target`` — same walk/scaling as get_condition_modifier_total,
     but attributed per condition instead of summed. ``source_label`` is the condition's
     name. Staged conditions scale by current_stage.severity_multiplier (mirrors the total).
-    The sum of returned values MUST equal get_condition_modifier_total for the same inputs.
-    Empty list when no contributions.
+    The sum of returned values MUST equal get_condition_modifier_total for the same inputs
+    (``unscaled`` included). Empty list when no contributions.
     """
     target = character_sheet.character
     rows: list[tuple[str, int]] = []
@@ -2961,7 +2933,10 @@ def get_condition_modifier_breakdown(
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         rows.extend(
-            (instance.condition.name, scaled_condition_effect_value(effect, instance))
+            (
+                instance.condition.name,
+                effect.value if unscaled else scaled_condition_effect_value(effect, instance),
+            )
             for effect in effects
         )
 
@@ -3494,7 +3469,7 @@ def _vow_step_value(
 ) -> int:
     """The caster's vow size step on one of ``instance``'s sized modifiers, or 0 (#4747).
 
-    (fraction(size + 1) - fraction(size)) x width(L) x tenths / 10 at the stored
+    (fraction(the next size up) - fraction(size)) x width(L) x tenths / 10 at the stored
     ``modifier_vow_level`` L and ``modifier_vow_tenths`` (``ValueTable.vow_step``), rounded
     half up and signed like the authored value, so a debuff's step is a further penalty.
     0 when the instance has no step or the lane lacks either size's fraction. Read from
@@ -6463,6 +6438,11 @@ def _apply_treatment_reduction(
     return 0, tiers_reduced, tier_result.resolved
 
 
+def treatment_mends(treatment: TreatmentTemplate) -> bool:
+    """Whether ``treatment`` authors a mend at all: any of its ``mend_on_*`` columns is above 0."""
+    return bool(treatment.mend_on_crit or treatment.mend_on_success or treatment.mend_on_partial)
+
+
 def _mend_treatment_target(  # noqa: PLR0913
     treatment: TreatmentTemplate,
     helper_sheet: "CharacterSheet",
@@ -6471,6 +6451,7 @@ def _mend_treatment_target(  # noqa: PLR0913
     check_outcome: "object",
     power_intensity: int,
     mend_cap_fraction: Decimal | None = None,
+    cast_roll: "CastRoll | None" = None,
 ) -> int:
     """Return HP mended for a successful ConditionInstance treatment (0 otherwise).
 
@@ -6484,13 +6465,22 @@ def _mend_treatment_target(  # noqa: PLR0913
     unmended-tier treatment still mends 0 regardless of power) and strictly
     before mend_wound(), whose caps remain the final, untouched word on what
     actually lands.
+
+    A cast heal (``cast_roll``, #5424) reads its amount from the healing range at the heal's
+    level instead (``heal_amount``): the cast roll's grade and roll set it, and the treatment's
+    own ``mend_on_*`` columns and intensity multiplier are not read.
     """
     # A treatment that made her Fortified has already deleted the place condition.
     if not isinstance(target_effect, ConditionInstance) or target_effect.pk is None:
         return 0
-    mend_amount = _map_outcome_to_mend(check_outcome, treatment)
-    if mend_amount > 0:
-        mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
+    if cast_roll is not None:
+        from world.magic.services.healing import heal_amount  # noqa: PLC0415
+
+        mend_amount = heal_amount(helper_sheet, cast_roll).amount
+    else:
+        mend_amount = _map_outcome_to_mend(check_outcome, treatment)
+        if mend_amount > 0:
+            mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
     if mend_amount > 0:
         from world.vitals.services import mend_wound  # noqa: PLC0415
 
@@ -6646,6 +6636,7 @@ def perform_treatment(  # noqa: PLR0913
     technique_driven: bool = False,
     mend_cap_fraction: Decimal | None = None,
     treated_with: str = "",
+    cast_roll: "CastRoll | None" = None,
 ) -> TreatmentOutcome:
     """Resolve a TreatmentTemplate against an effect instance.
 
@@ -6686,9 +6677,18 @@ def perform_treatment(  # noqa: PLR0913
     A treatment that moves a place condition (#3771) tells the helper and the patient what
     eased, on every path. ``treated_with`` is the technique name the patient reads; blank
     names the treatment.
+
+    ``cast_roll`` (#5424) is the cast a technique's heal rides. A treatment that authors a
+    mend (``treatment_mends``) then makes no roll of its own: the cast roll is the impact
+    roll, its outcome decides the severity reduction and a failure, and its grade and roll
+    set the amount healed (``healing.heal_amount``). The wound's difficulty, the bond bonus
+    and the treatment skills were folded into that roll before it was made
+    (``condition_application.heal_roll_inputs``). The scene ``treat`` command passes none and
+    keeps its own roll.
     """
     helper = helper_sheet.character
     target = target_sheet.character
+    cast_roll = cast_roll if treatment_mends(treatment) else None
 
     _treatment_pair_gates(
         _build_treatment_context(
@@ -6707,12 +6707,16 @@ def perform_treatment(  # noqa: PLR0913
     # ------------------------------------------------------------------
     # Execute: perform check
     # ------------------------------------------------------------------
-    check_result = perform_check_with_modifiers(
-        helper,
-        check_type=treatment.check_type,
-        target_difficulty=_treatment_difficulty(treatment, target, target_effect),
-        extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
-        extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+    check_result = (
+        cast_roll.result
+        if cast_roll is not None
+        else perform_check_with_modifiers(
+            helper,
+            check_type=treatment.check_type,
+            target_difficulty=_treatment_difficulty(treatment, target, target_effect),
+            extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
+            extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+        )
     )
 
     # ------------------------------------------------------------------
@@ -6745,6 +6749,7 @@ def perform_treatment(  # noqa: PLR0913
             check_result.outcome,
             power_intensity,
             mend_cap_fraction,
+            cast_roll,
         )
 
     # ------------------------------------------------------------------
@@ -6794,41 +6799,6 @@ def perform_treatment(  # noqa: PLR0913
         health_mended=health_mended,
         failed=is_failure,
     )
-
-
-# =============================================================================
-# Damage Scaling Helpers
-# =============================================================================
-
-
-def get_damage_multiplier(success_level: int) -> Decimal:
-    """Look up the damage multiplier for a given success level.
-
-    Returns the multiplier of the highest-threshold row whose
-    `min_success_level` is <= `success_level`. Returns Decimal("0")
-    when no row matches (table empty or SL below lowest threshold).
-    """
-    rows = DamageSuccessLevelMultiplier.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.multiplier if first else Decimal(0)
-
-
-def get_penetration_factor(success_level: int) -> Decimal:
-    """Look up the penetration power factor for a given success level (#639).
-
-    Returns the ``factor`` of the highest authored row whose
-    ``min_success_level`` is <= ``success_level``. Returns ``Decimal("1.00")``
-    (full power, unchanged) when no row matches — an unauthored ladder must
-    never accidentally zero out a working. A ``factor`` of ``0`` means the
-    working bounced off the ward.
-    """
-    rows = PenetrationOutcomeFactor.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.factor if first else Decimal("1.00")
 
 
 # =============================================================================

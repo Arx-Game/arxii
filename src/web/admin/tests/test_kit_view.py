@@ -278,7 +278,7 @@ class KitViewStylingTest(KitPageCase):
 
 
 #: The whole request for one primary vow with picks and techniques the vow adds to: the
-#: session and user, the sheet, the kit reads (``test_kit_view_live.KIT_QUERIES``, 25) and
+#: session and user, the sheet, the kit reads (``test_kit_view_live.KIT_QUERIES``, 24) and
 #: the admin chrome (``each_context``'s one existence check per config singleton). See
 #: ``KitPageTest.test_query_count_stays_flat_as_the_kit_grows``.
 # #5069: one more, the Dominion settings singleton's add check the sidebar asks on every
@@ -290,4 +290,5 @@ class KitViewStylingTest(KitPageCase):
 # #4458: one more, the held perks on threads that are not vow threads (the other-perks module).
 # #5352: 52 fewer. A config singleton's add check now reads the identity map, so the admin
 # chrome makes no query per singleton on a repeat load.
-PAGE_QUERIES = 32
+# #5424: one fewer, the kit reads cost 24 (``test_kit_view_live.KIT_QUERIES``) not 25.
+PAGE_QUERIES = 31

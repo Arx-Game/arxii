@@ -197,7 +197,7 @@ Effects use mutually exclusive FKs: `condition` (all stages) OR `stage` (stage-s
 | `BreathHoldConfig` / `BreathHoldDurationAward` | The breath check, and held-breath rounds per check outcome tier (#4741) | singleton `check_type`, `target_difficulty`; award `outcome_tier` (one-to-one), `rounds`. Read by `breath_hold_rounds` |
 | `ConditionDamageDealtModifier` | How a condition changes its bearer's OUTGOING damage of one type (#4742) | `damage_type` (required; a type with no row is unchanged), `modifier_percent` (-75 = a quarter), `scales_with_severity` (same rule as resistance, `scaled_damage_dealt_percent`). Read by `scaled_outgoing_damage` (PC technique profiles, combo riders, joust, NPC attacks) through `ConditionHandler.damage_dealt_percent` |
 | `ConditionResonanceEffect` | Resonance a condition (or one stage) pushes into its bearer's aura, or corruption it accrues, paid once after the condition has held for a number of rounds, and then the condition ends (#5347) | `resonance`, `action` (`ResonanceEffectAction`: `PUSH_AURA`, `ACCRUE_CORRUPTION`), `amount` (at least 1), `rounds_to_take_hold` (at least 1; it has no `scales_with_severity`); `_apply_resonance_effects` counts `ConditionInstance.rounds_held` at each round end, pays through `grant_resonance(source=CONDITION_EFFECT)` or `accrue_corruption` when the count reaches `rounds_to_take_hold`, then calls `remove_condition`; Break Free before that pays nothing; nothing is paid outside a round |
-| `ConditionDamageOverTime` | Periodic damage from a condition | `damage_type`, `base_damage`, `scales_with_severity`, `scales_with_stacks`, `tick_timing` (after combat, a settled ROUNDS row ticks these through the non-lethal clamp, see "Settled round effects") |
+| `ConditionDamageOverTime` | Periodic damage from a condition | `damage_type`, `base_damage` (a flat amount a tick turns into the damage level whose range holds it, #5424), `scales_with_severity`, `scales_with_stacks`, `tick_timing` (after combat, a settled ROUNDS row ticks these through the non-lethal clamp, see "Settled round effects") |
 
 #### DoT tick timing (`DamageTickTiming`) — #1762
 
@@ -477,8 +477,8 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   `VitalsConsequenceConfig.physical_damage_type` when it is empty (set by migration 0311 and the
   survivability seeder; code never looks Physical up by name). Every damage seam calls it at
   entry: `apply_damage_to_participant`, `apply_damage_to_opponent`, `apply_resolved_damage`,
-  `process_damage_consequences`, `resolve_damage_type_resistance` and
-  `CombatTechniqueResolver._profile_damage`. So Physical and all-types resistance rows, cover,
+  `process_damage_consequences` and
+  `CombatTechniqueResolver.plan_profile`. So Physical and all-types resistance rows, cover,
   property bonuses, damage interactions and Physical's consequence pools all meet weapon hits.
   With no Physical row configured (an empty database) untyped damage stays untyped.
 - **Incorporeal is resistance, never untargetability.** `ConditionCategory.grants_intangibility`

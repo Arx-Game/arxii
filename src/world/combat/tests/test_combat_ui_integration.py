@@ -113,7 +113,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
             ref=ref,
             kwargs={
                 "technique_id": self.technique.pk,
-                "strain_commitment": 3,
+                "effort_level": 3,
             },
         )
 
@@ -125,7 +125,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
         )
         self.assertEqual(decl.technique_id, self.technique.pk)
         self.assertEqual(decl.action_slot, ClashActionSlot.FOCUSED)
-        self.assertEqual(decl.strain_commitment, 3)
+        self.assertEqual(decl.effort_level, 3)
         self.assertEqual(decl.encounter_id, self.encounter.pk)
         self.assertEqual(decl.round_number, self.encounter.round_number)
 
@@ -149,7 +149,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
             dispatch_player_action(
                 character=self.character,
                 ref=ref,
-                kwargs={"technique_id": self.technique.pk, "strain_commitment": 0},
+                kwargs={"technique_id": self.technique.pk, "effort_level": 0},
             )
         self.assertEqual(ctx.exception.code, ActionDispatchError.UNKNOWN_ACTION_REF)
 
@@ -215,7 +215,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
         dispatch_player_action(
             character=self.character,
             ref=ref,
-            kwargs={"technique_id": self.technique.pk, "strain_commitment": 1},
+            kwargs={"technique_id": self.technique.pk, "effort_level": 1},
         )
 
         # Step B — thread pull commit via factory (real DB state, no service mocking).
@@ -243,7 +243,7 @@ class CombatUIRoundTripIntegrationTests(TestCase):
         )
         self.assertEqual(decl.technique_id, self.technique.pk)
         self.assertEqual(decl.action_slot, ClashActionSlot.FOCUSED)
-        self.assertEqual(decl.strain_commitment, 1)
+        self.assertEqual(decl.effort_level, 1)
 
         # Assert D2: CombatPull with M2M thread association.
         fetched_pull = CombatPull.objects.get(pk=pull.pk)

@@ -6,6 +6,7 @@ from world.combat.models import CombatEncounter, CombatRoundAction, ComboDefinit
 from world.combat.services.combos.combo_detection import (
     _available_combo_for_action,
     _combo_composition_is_eligible,
+    _set_up_combo_for_action,
     detect_available_combos,
 )
 
@@ -34,6 +35,9 @@ def _revalidate_combo_upgrades(
             if valid:
                 valid = _combo_composition_is_eligible(candidate)
         if not valid:
+            # A set-up for a finisher is not a complete composition (#5424).
+            valid = _set_up_combo_for_action(action, action.combo_upgrade)
+        if not valid:
             action.combo_upgrade = None
             action.save(update_fields=["combo_upgrade_id"])
 
@@ -45,7 +49,8 @@ def upgrade_action_to_combo(
     """Mark a currently eligible PC action as upgraded to a combo.
 
     The scanner is the authoritative source for slot matching.  Callers get a
-    ``ValueError`` instead of being able to persist an arbitrary combo FK.
+    ``ValueError`` instead of being able to persist an arbitrary combo FK. A finisher that
+    cannot fire yet accepts any action that fills one of its slots as a set-up (#5424).
 
     Args:
         action: The CombatRoundAction to upgrade.
@@ -54,7 +59,9 @@ def upgrade_action_to_combo(
     Raises:
         ValueError: If the current team declarations do not complete *combo*.
     """
-    if _available_combo_for_action(action, combo) is None:
+    if _available_combo_for_action(action, combo) is None and not _set_up_combo_for_action(
+        action, combo
+    ):
         msg = "Combo is not available for this declared action."
         raise ValueError(msg)
     action.combo_upgrade = combo

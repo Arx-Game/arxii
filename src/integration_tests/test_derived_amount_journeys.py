@@ -10,12 +10,13 @@ an input, a "per N" step and a cap; its own amount is the amount per step.
   from 146, rank 26 from 218, rank 1 from 18). Stat 100 at level 11 is 100 + 49 = 149, rank
   17: 8 steps, held at +3. Stat 100 at level 30 is 100 + 125 = 225, rank 26: 13 steps, held
   at +3. Stat 10 at level 1 is 10 + 9 = 19, rank 1: no whole step, +0.
-* Thread level. Hobb charges a bandit (5 damage with no modifier) and holds "+1 Charge
-  damage per level of his Wolf thread", which counts each whole 10 thread levels. At
-  thread level 30 the charge does 8; with no Wolf thread, 5.
+* Thread level. Hobb charges a bandit (his Charge damage holds no points of its own) and
+  holds "+1 Charge damage per level of his Wolf thread", which counts each whole 10 thread
+  levels. At thread level 30 the charge adds 3 points, and does the damage of a charge whose
+  catalog base holds 3 points; with no Wolf thread, it adds none.
 * Character level. A condition on Hobb carries "+1 Charge to hit per 2 character levels".
-  At level 11 the charge adds 10 + 5 = 15 to hit, and a stage multiplier of 2 changes
-  nothing: the input replaces the condition's own scaling.
+  With the catalog's to-hit a flat 10, at level 11 the charge adds 10 + 5 = 15 to hit, and a
+  stage multiplier of 2 changes nothing: the input replaces the condition's own scaling.
 * Staff on the distinction effect admin page cannot save an input with a size, a check-rank
   input on a stat, or a thread input that names no anchor.
 """
@@ -29,7 +30,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from integration_tests.harness import JourneyCase
-from integration_tests.test_charge_effect_journeys import DAMAGE, TO_HIT
+from integration_tests.test_charge_effect_journeys import TO_HIT
 from integration_tests.test_facet_effect_bonus_journeys import _WolfFangField
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check_with_modifiers
@@ -160,26 +161,31 @@ class AThreadAndALevelDriveTheCharge(_WolfFangField):
         grant_distinction(self.sheet, distinction, origin=DistinctionOrigin.GM_AWARD)
 
     def test_a_wolf_thread_at_level_thirty_adds_three_damage(self) -> None:
+        nothing = self.damage_of_flat_points(0)
+        three_points = self.damage_of_flat_points(3)
         self.grant_wolf_damage()
         self.thread_on(self.wolf, level=30)
 
         to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE + 3)
+        self.assertGreater(three_points, nothing, "three points are a visible amount")
+        self.assertEqual(damage, three_points)
         self.assertEqual(to_hit, TO_HIT)
 
     def test_with_no_wolf_thread_it_adds_nothing(self) -> None:
+        nothing = self.damage_of_flat_points(0)
         self.grant_wolf_damage()
         self.thread_on(self.silk, level=30)
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE)
+        self.assertEqual(damage, nothing)
 
     def test_after_a_facet_merge_the_row_reads_the_winners_thread(self) -> None:
         # The row names "Wolves"; staff merge Wolves into Wolf, where Hobb's thread is.
-        # Before the merge Wolves has no thread of his: 5. After it, the row names Wolf
-        # and reads his level 30 thread: 8.
+        # Before the merge Wolves has no thread of his: no points. After it, the row names
+        # Wolf and reads his level 30 thread: 3 points.
+        three_points = self.damage_of_flat_points(3)
         wolves = FacetFactory(name="Wolves")
         distinction = DistinctionFactory(name="Packsworn", slug="packsworn")
         effect = DistinctionEffectFactory(
@@ -200,9 +206,10 @@ class AThreadAndALevelDriveTheCharge(_WolfFangField):
         effect.refresh_from_db()
         self.assertEqual(effect.amount_thread_facet_id, self.wolf.pk)
         _to_hit, damage = self.charge_and_resolve()
-        self.assertEqual(damage, DAMAGE + 3)
+        self.assertEqual(damage, three_points)
 
     def test_a_retired_wolf_thread_adds_nothing(self) -> None:
+        nothing = self.damage_of_flat_points(0)
         self.grant_wolf_damage()
         self.thread_on(self.wolf, level=30)
         thread = Thread.objects.get(owner=self.sheet)
@@ -212,7 +219,7 @@ class AThreadAndALevelDriveTheCharge(_WolfFangField):
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE)
+        self.assertEqual(damage, nothing)
 
     def eager_condition(self, *, staged: bool) -> None:
         category = ModifierCategory.objects.get(name=MANEUVER_EFFECT_CATEGORY_NAME)
@@ -240,10 +247,9 @@ class AThreadAndALevelDriveTheCharge(_WolfFangField):
         _at_level(self.hobb, 11)
         self.eager_condition(staged=False)
 
-        to_hit, damage = self.charge_and_resolve()
+        to_hit, _damage = self.charge_and_resolve()
 
         self.assertEqual(to_hit, TO_HIT + 5)
-        self.assertEqual(damage, DAMAGE)
 
     def test_a_stage_multiplier_does_not_scale_a_derived_amount(self) -> None:
         _at_level(self.hobb, 11)

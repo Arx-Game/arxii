@@ -294,3 +294,12 @@ _Avoid_: specialty, focus, signature check
 **Botch immunity** (#2536, #4386; ADR-0152, ADR-4386):
 A guarantee that a check cannot land on a botch (Critical Failure, `success_level <= BOTCH_SUCCESS_LEVEL_MAX`); a raw botch is raised to the chart's least-bad non-botch result, normally Failure, and counts as a Failure in every respect. It has two sources sharing one floor in `_apply_outcome_guarantees`: a covenant vow perk of kind `BOTCH_IMMUNITY` (needs a situation context, announced to the room), and a positive total on a `botch_immunity` modifier target scoped to the check's category or type (any rolled check, not announced; the roller's breakdown shows "Cannot botch: <source>"). `is_botch_immune` answers the second.
 _Avoid_: can't fail (it can fail), fumble protection, crit-fail shield
+
+**Level share** (#5424, ADR-5424-B):
+What a sized modifier is worth to its holder, as a fraction of one level (`level_share`). A size is a percent of a level's width at the modifier's own level, so a modifier of a low level is worth less to a holder of a higher one. _Avoid_: bonus points, flat amount
+
+**Size ladder** (#5424):
+The named sizes a modifier can have, each a percent of one level: Trace 1, Tiny 3, Slight 6, Minor 12, Small 18, Moderate 25, Sizable 37, Large 50, Major 75, Full 100, Great 150, Huge 200, Massive 300 (`ModifierSize`). Staff author up to Major; larger sizes are reached only through a vow's size step. The names are placeholders. _Avoid_: tier, magnitude, strength
+
+**Level term** (#5424):
+One part of a level total, with a label, a signed number of levels and the kind of source it came from (`LevelTerm`, gathered by `collect_level_terms`). A breakdown lists the terms, and the levels add. _Avoid_: bonus line, modifier line (a modifier is the source, a term is what it adds to a level total)

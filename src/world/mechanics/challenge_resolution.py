@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, ExtraTraitTerm, PendingResolution
+    from world.covenants.style_fit import StyleFit
     from world.mechanics.models import (
         ChallengeApproach,
         ChallengeTemplate,
@@ -101,6 +102,8 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     *,
     extra_modifiers: int = 0,
     outcome_text: Callable[[CheckResult], str] | None = None,
+    target_difficulty: int | None = None,
+    style_fit: StyleFit | None = None,
 ) -> ChallengeResolutionResult:
     """
     Resolve a character's action against a challenge.
@@ -125,9 +128,27 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     given, is called with the roll's result and returns the text the outcome Interaction
     carries in place of the roll's own line; it is called only when an Interaction is
     written, and ``roll_line`` on the result is still the roll's own line.
+
+    ``target_difficulty`` (#5424), when given, is the points the roll is made against in place
+    of the instance's own severity: a reaction to a blow or a hazard rolls against what it
+    answers, not a fixed band. ``style_fit`` adds the combat style's skill to the roll while it
+    counts, as it does on every combat check.
     """
     _validate(character, challenge_instance, approach)
     extra_traits = capability_skill_terms(character, capability_source)
+    if style_fit is not None:
+        roll_check_type = (
+            approach.action_template.check_type
+            if approach.action_template is not None
+            else approach.check_type
+        )
+        extra_traits = (
+            *extra_traits,
+            *style_fit.extra_traits(roll_check_type, counted=extra_traits),
+        )
+    difficulty = (
+        challenge_instance.effective_severity if target_difficulty is None else target_difficulty
+    )
 
     if approach.action_template is not None:
         return _resolve_via_template(
@@ -138,6 +159,7 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
             extra_modifiers=extra_modifiers,
             extra_traits=extra_traits,
             outcome_text=outcome_text,
+            target_difficulty=difficulty,
         )
 
     template = challenge_instance.template
@@ -155,7 +177,7 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     check_result = perform_check(
         character,
         approach.check_type,
-        target_difficulty=challenge_instance.effective_severity,
+        target_difficulty=difficulty,
         extra_modifiers=_roll_modifiers(capability_source, breakdown, extra_modifiers),
         extra_traits=extra_traits,
     )
@@ -757,6 +779,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     extra_modifiers: int = 0,
     extra_traits: tuple[ExtraTraitTerm, ...] = (),
     outcome_text: Callable[[CheckResult], str] | None = None,
+    target_difficulty: int,
 ) -> ChallengeResolutionResult:
     """Resolve challenge using the approach's ActionTemplate pipeline.
 
@@ -788,7 +811,7 @@ def _resolve_via_template(  # noqa: PLR0913 - mirrors resolve_challenge's inputs
     pending = start_action_resolution(
         character=character,
         template=action_template,
-        target_difficulty=challenge_instance.effective_severity,
+        target_difficulty=target_difficulty,
         context=context,
         extra_modifiers=_roll_modifiers(capability_source, breakdown, extra_modifiers),
         extra_traits=extra_traits,

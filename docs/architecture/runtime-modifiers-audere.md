@@ -438,6 +438,10 @@ It is now built, for the narrower case the spec actually asked for: Soulfray's
 Majora), defers rather than killing synchronously, so the character stays ALIVE and
 keeps acting through the decisive moment instead of dying mid-action.
 
+Since #5424 a `character_loss` pick first rolls the death check (`roll_death_check`);
+only a failure that draws a `character_loss` row from `SoulfrayConfig.death_failure_pool`
+reaches the deferral below.
+
 `defer_or_apply_certain_death(character_sheet) -> bool` (`world/vitals/services.py`)
 is what Soulfray's stage-consequence resolution calls in place of an unconditional
 kill: under an active `death_deferred` condition it sets

@@ -67,6 +67,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import add_participant, begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.consent.factories import SocialConsentCategoryFactory
@@ -539,6 +540,7 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
 
     def setUp(self) -> None:
         super().setUp()
+        seed_damage_levels()
         CharacterAnimaFactory(character=self.sheet, current=50, maximum=50)
         CharacterVitals.objects.create(
             character_sheet=self.sheet, health=50, max_health=50, base_max_health=50
@@ -561,7 +563,7 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
             room=self.room,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(
             encounter=self.encounter,
             name="Gristle",

@@ -31,6 +31,7 @@ from world.conditions.types import (
     RemovedConditionResult,
 )
 from world.magic.constants import MagicActivity
+from world.magic.services.healing import HealRollInputs
 from world.magic.services.magic_skills import activity_skill_terms
 from world.magic.services.modifier_sizing import (
     CastLevelTable,
@@ -48,7 +49,9 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
+    from world.covenants.types import FiredVowEffect
     from world.magic.models.techniques import Technique
+    from world.magic.services.healing import CastRoll
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -98,7 +101,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
         is_team_lane_row: Whether this row's condition rides the bounded
             team-damage-percent lane (uses ``priced_percent_severity`` instead of
             the row's authored severity formula).
-        effective_power: The cast's power.
+        effective_power: The effective intensity from the cast.
         success_level: The check success level from the cast.
         dest_id: Cast-time destination position FK, or ``None``.
         pos_a_id: Cast-time position-A FK, or ``None``.
@@ -211,7 +214,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
             condition instances point at the cast technique. (Also the default
             source of rows when ``applied_condition_rows`` is omitted.)
         success_level: The check success level (SL) from the cast roll.
-        effective_power: The cast's power (the power ledger's total, pull bumps included).
+        effective_power: The effective intensity (injected power + pull bumps).
         targets_by_kind: Mapping from ``ConditionTargetKind`` value (str) to a
             list of already-resolved ``ObjectDB`` targets.  Callers build this
             before calling here — target resolution differs between combat
@@ -379,7 +382,7 @@ def remove_technique_conditions(  # noqa: PLR0913 - cohesive condition-removal p
     Args:
         technique: The ``Technique`` whose ``removed_conditions`` rows are iterated.
         success_level: The cast technique's check success level (SL).
-        effective_power: The cast's power, pull bumps included. Multiplied
+        effective_power: The effective intensity (injected power + pull bumps). Multiplied
             by ``row.cure_power_multiplier`` and added as ``extra_modifiers`` to the
             opposed cure check (Gate 3). Zero effect when the row's multiplier is 0
             (the default for every existing row) — exact back-compat.
@@ -495,6 +498,8 @@ class _TreatmentContext:
     effective_power: int
     #: The cast technique's name, which a patient reads (#3771).
     technique_name: str
+    #: The cast roll a heal rides (#5424); None makes the treatment roll its own check.
+    cast_roll: CastRoll | None = None
 
 
 def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentContext) -> Any:
@@ -527,6 +532,7 @@ def _treat_technique_target(*, row: Any, target: ObjectDB, context: _TreatmentCo
         power_intensity=context.effective_power,
         mend_cap_fraction=row.mend_cap_fraction,
         treated_with=context.technique_name,
+        cast_roll=context.cast_roll,
     )
 
 
@@ -539,6 +545,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     scene: Scene,
     treatment_rows: Iterable | None = None,
+    cast_roll: CastRoll | None = None,
 ) -> list:
     """Perform technique-authored treatments on pre-resolved targets.
 
@@ -563,7 +570,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     Args:
         technique: The ``Technique`` whose ``treatments`` rows are iterated.
         success_level: The cast technique's check success level (SL).
-        effective_power: The cast's power, pull bumps included. Forwarded
+        effective_power: The effective intensity (injected power + pull bumps). Forwarded
             to ``perform_treatment`` as ``power_intensity``, scaling the mend amount via
             ``treatment.mend_intensity_multiplier`` (0 by default — no effect).
         targets_by_kind: Mapping from ``ConditionTargetKind`` value (str) to
@@ -575,6 +582,8 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
             (anything exposing ``treatment_template``, ``target_kind``,
             ``minimum_success_level`` and ``mend_cap_fraction``) are used. The
             caster stays the helper.
+        cast_roll: The cast's own roll (#5424). A row that authors a mend rides it instead
+            of rolling a treatment check: its grade and roll set the amount healed.
 
     Returns:
         List of ``TreatmentOutcome`` for successful treatments. Empty when no
@@ -597,7 +606,7 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
     candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
 
     treatment_context = _TreatmentContext(
-        caster_sheet, scene, candidate_threads, effective_power, technique.name
+        caster_sheet, scene, candidate_threads, effective_power, technique.name, cast_roll
     )
     results: list = []
     for row in rows:
@@ -609,6 +618,109 @@ def apply_technique_treatments(  # noqa: PLR0913 - cohesive condition-applicatio
                 results.append(outcome)
 
     return results
+
+
+def heal_roll_inputs(
+    *,
+    technique: Technique,
+    targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
+    source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    vow_effects: Iterable[FiredVowEffect] = (),
+) -> HealRollInputs:
+    """What the heal rows add to the cast roll, worked out before it is rolled.
+
+    A heal makes only the cast roll (#5424), so the wound's difficulty, the caster's bond
+    bonus with the patient and the Magical treatment skills, which a treatment used to roll
+    with, are inputs to that one roll. The rows are the technique's own and the treatment rows
+    of the vow effects riding the cast (``vow_effects``). One roll serves every patient: the
+    hardest wound sets the difficulty, and the smallest bond bonus among the patients whose
+    treatment authors one counts. A patient the treatment would skip (no wound to treat, no
+    bond thread when one is required, no character sheet) adds nothing. A row that authors no
+    mend adds nothing, and no such row at all returns the empty inputs, so the roll is the
+    cast's own.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.conditions.services import treatment_mends  # noqa: PLC0415
+    from world.magic.models import Thread  # noqa: PLC0415
+    from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
+
+    rows = [
+        *technique.treatments.select_related("treatment_template").all(),
+        *(row for firing in vow_effects for row in firing.effect.cached_treatments),
+    ]
+    rows = [row for row in rows if treatment_mends(row.treatment_template)]
+    if not rows:
+        return HealRollInputs()
+    caster_sheet = CharacterSheet.objects.get(character=source_character)
+    candidate_threads = list(Thread.objects.filter(owner=caster_sheet, retired_at__isnull=True))
+    # A vow row's SELF is always the caster, as ``apply_vow_effect_payloads`` maps it.
+    targets = {**targets_by_kind, ConditionTargetKind.SELF: [source_character]}
+    difficulties: list[int] = []
+    bonuses: list[int] = []
+    skills: list = []
+    for row in rows:
+        for target in targets.get(row.target_kind, []):
+            terms = _patient_heal_terms(
+                row.treatment_template, target, caster_sheet, candidate_threads
+            )
+            if terms is None:
+                continue
+            difficulties.append(terms.difficulty)
+            if terms.bond_bonus is not None:
+                bonuses.append(terms.bond_bonus)
+            skills.extend(term for term in terms.skills if term not in skills)
+    if not difficulties:
+        return HealRollInputs()
+    return HealRollInputs(
+        difficulty_points=max(difficulties),
+        extra_modifiers=min(bonuses, default=0),
+        extra_traits=tuple(skills),
+    )
+
+
+@dataclass(frozen=True)
+class _PatientHealTerms:
+    """What one patient adds to a heal's cast roll (#5424)."""
+
+    difficulty: int
+    #: The caster's bond bonus with the patient; None when the treatment authors none.
+    bond_bonus: int | None
+    skills: tuple[ExtraTraitTerm, ...]
+
+
+def _patient_heal_terms(
+    treatment: Any, target: Any, caster_sheet: Any, candidate_threads: list
+) -> _PatientHealTerms | None:
+    """What ``target`` adds to the heal roll, or None when the treatment would skip them.
+
+    A patient with no character sheet, no wound to treat, or no bond thread when the treatment
+    requires one is skipped and adds nothing.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        _treatment_bond_bonus,
+        _treatment_difficulty,
+        _treatment_skill_terms,
+    )
+
+    target_sheet = CharacterSheet.objects.filter(character=target).first()
+    if target_sheet is None:
+        return None
+    effect = _find_treatment_target_effect(treatment, target, target_sheet)
+    if effect is None:
+        return None
+    bond = _resolve_treatment_bond_thread(treatment, target, target_sheet, candidate_threads)
+    if bond is _BOND_NOT_FOUND:
+        return None
+    return _PatientHealTerms(
+        difficulty=_treatment_difficulty(treatment, target, effect),
+        bond_bonus=(
+            _treatment_bond_bonus(treatment, caster_sheet, target_sheet)
+            if treatment.bonus_per_bond_depth > 0
+            else None
+        ),
+        skills=tuple(_treatment_skill_terms(treatment, technique_driven=True)),
+    )
 
 
 def _find_treatment_target_effect(treatment: Any, target: Any, target_sheet: Any) -> Any:
@@ -707,6 +819,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
     power_intensity: int = 0,
     mend_cap_fraction: Decimal | None = None,
     treated_with: str = "",
+    cast_roll: CastRoll | None = None,
 ) -> Any:
     """Perform a single treatment on a target, catching ``TreatmentError``.
 
@@ -725,6 +838,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             treatment may heal it to (#4600), forwarded to ``perform_treatment``.
             ``None`` means the never-to-full ceiling.
         treated_with: The technique name a patient reads when a place condition moves.
+        cast_roll: The cast roll a heal rides (#5424), forwarded to ``perform_treatment``.
 
     Returns:
         The ``TreatmentOutcome`` on success, or ``None`` if the treatment
@@ -748,6 +862,7 @@ def _perform_treatment_for_target(  # noqa: PLR0913
             technique_driven=True,
             mend_cap_fraction=mend_cap_fraction,
             treated_with=treated_with,
+            cast_roll=cast_roll,
         )
         # A success that moved a place condition told them inside perform_treatment; the
         # scene's own offer path tells a failure in its pose. A cast tells it here (#5363).

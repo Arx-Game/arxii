@@ -140,8 +140,7 @@ def add_draft_damage_profile(  # noqa: PLR0913
     draft: TechniqueDraft,
     *,
     damage_type,
-    base_damage: int,
-    damage_intensity_multiplier: float,
+    damage_size: int | None,
     ignores_soak: bool = False,
     resistance_shift: int = 0,
     bypasses_wards: bool = False,
@@ -150,8 +149,7 @@ def add_draft_damage_profile(  # noqa: PLR0913
     return TechniqueDraftDamageProfile.objects.create(
         draft=draft,
         damage_type=damage_type,
-        base_damage=base_damage,
-        damage_intensity_multiplier=damage_intensity_multiplier,
+        damage_size=damage_size,
         ignores_soak=ignores_soak,
         resistance_shift=resistance_shift,
         bypasses_wards=bypasses_wards,
@@ -340,8 +338,7 @@ def draft_to_design(draft: TechniqueDraft) -> TechniqueDesignInput:
         damage_profiles=tuple(
             DamageProfileSpec(
                 damage_type_id=row.damage_type_id,
-                base_damage=row.base_damage,
-                damage_intensity_multiplier=float(row.damage_intensity_multiplier),
+                damage_size=row.damage_size,
                 ignores_soak=row.ignores_soak,
                 resistance_shift=row.resistance_shift,
                 bypasses_wards=row.bypasses_wards,

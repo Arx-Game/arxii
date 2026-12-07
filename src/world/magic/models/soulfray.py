@@ -46,7 +46,7 @@ class SoulfrayConfig(SharedMemoryModel):
             "Control bonus applied to a character's technique control when they are "
             "not currently engaged in combat (no active CharacterEngagement row). "
             "Raising this lowers the effective anima cost of casting outside a fight "
-            "(see calculate_effective_anima_cost's control-delta formula) — at a high "
+            "(see calculate_effective_anima_cost's multiplier at the level gap) — at a high "
             "enough value, social/out-of-combat casting costs barely any anima."
         ),
     )
@@ -74,6 +74,19 @@ class SoulfrayConfig(SharedMemoryModel):
         help_text=(
             "While she has anima left, Soulfray cannot advance into this stage or "
             "beyond; it needs anima at 0."
+        ),
+    )
+
+    death_failure_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "Drawn from when a Soulfray outcome that can lose the character fails its death "
+            "check (#5424): a coma she can be roused from at one level, death at a worse one. "
+            "Leave unset and a failed death check is death."
         ),
     )
 

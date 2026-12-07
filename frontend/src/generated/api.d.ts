@@ -34777,7 +34777,7 @@ export interface components {
     /** @description One damage profile a technique resolves (#2898). */
     DamageEffect: {
       readonly damage_type: string | null;
-      readonly base_damage: number;
+      readonly damage_size_label: string;
       readonly uses_equipped_weapon: boolean;
       readonly ignores_soak: boolean;
       readonly resistance_shift: number;
@@ -35299,6 +35299,8 @@ export interface components {
     /** @description Schema-only shape of the viewer's own dodge plan (#4676, #5066). Private to its owner. */
     DodgePlan: {
       enabled: boolean;
+      /** @description Whether any way she has to defend is magic: the switch that turns magic off in defense, and Soulfray with it, only shows when it is true. */
+      has_magic: boolean;
       landing_id: number | null;
       options: components['schemas']['DodgeLanding'][];
       cost_line: string;
@@ -40446,6 +40448,12 @@ export interface components {
      * @enum {string}
      */
     LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area';
+    /**
+     * @description * `risk` - Warning: risk of character loss
+     *     * `high` - WARNING: HIGH risk of character loss
+     * @enum {string}
+     */
+    LossRiskEnum: 'risk' | 'high';
     /**
      * @description * `ALIVE` - Alive
      *     * `CAPTURED` - Captured
@@ -47851,13 +47859,6 @@ export interface components {
        */
       readonly character_status: string | null;
       /**
-       * @description Return strain budget (anima pool) — only if viewer owns the PC.
-       *
-       *     Uses the same vitals-visibility rules as health/status fields.
-       *     The frontend's YourTurn strain slider reads this as its max value.
-       */
-      readonly available_strain: number | null;
-      /**
        * @description Return the three fatigue pools (physical/social/mental).
        *
        *     Each pool is ``{"current": N, "capacity": M}``. ``current`` reads the
@@ -50746,7 +50747,6 @@ export interface components {
       readonly ref: components['schemas']['ActionRef'];
       readonly target_spec: components['schemas']['TargetSpec'] | null;
       readonly enhancements: components['schemas']['AvailableEnhancement'][];
-      readonly strain: components['schemas']['StrainAvailability'] | null;
       readonly action_category:
         (components['schemas']['ActionCategoryEnum'] | components['schemas']['NullEnum']) | null;
       readonly reach: string | null;
@@ -53367,8 +53367,6 @@ export interface components {
       readonly result_interaction: number | null;
       /** @description ACTION-mode Interaction for this cast (carries the power ledger). */
       readonly action_interaction: number | null;
-      /** @description Extra anima the player commits beyond base cost. Bounded by available anima at resolution time. */
-      strain_commitment?: number;
       /** @description Risk level of the encounter a PENDING hostile cast would pull the target into (#777). */
       readonly combat_risk_level: string | null;
       /**
@@ -53438,8 +53436,6 @@ export interface components {
       effort_level: components['schemas']['EffortLevelEnum'];
       technique_id?: number | null;
       entry_interaction_id?: number | null;
-      /** @default 0 */
-      strain_commitment: number;
       fury_commitment_id?: number | null;
       fury_resonance_id?: number | null;
       /** @default  */
@@ -53499,7 +53495,6 @@ export interface components {
           }[]
         | null;
       readonly pose_text: string;
-      readonly strain_commitment: number;
       /** Format: date-time */
       readonly created_at: string;
       readonly resist_only: boolean;
@@ -54416,6 +54411,9 @@ export interface components {
       readonly has_death_risk: boolean;
       readonly anima_shortfall: number;
       readonly shortfall_line: string;
+      readonly loss_risk:
+        (components['schemas']['LossRiskEnum'] | components['schemas']['NullEnum']) | null;
+      readonly loss_risk_line: string;
     };
     SpeakerQueue: {
       readonly id: number;
@@ -56080,15 +56078,6 @@ export interface components {
       desc_variants: components['schemas']['WorldBuilderRoomDescVariant'][];
       grants: string[];
     };
-    /** @description Read-only serializer for StrainAvailability — per-character strain cap snapshot. */
-    StrainAvailability: {
-      readonly cap: number;
-      readonly default: number;
-      readonly base_effective_cost: number;
-      readonly conversion_base: number;
-      readonly diminishing_step: number;
-      readonly diminishing_floor: number;
-    };
     /**
      * @description * `1` - Minor
      *     * `2` - Major
@@ -56914,8 +56903,6 @@ export interface components {
       technique_id: number;
       target_persona?: number | null;
       target_persona_ids?: number[] | null;
-      /** @default 0 */
-      strain_commitment: number;
       fury_commitment_id?: number | null;
       fury_resonance_id?: number | null;
       pull?: components['schemas']['CastPullWithBurnRequestRequest'] | null;

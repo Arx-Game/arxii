@@ -21,6 +21,7 @@ from rest_framework.exceptions import NotFound
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
 from world.character_sheets.models import CharacterSheet
+from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 
 if TYPE_CHECKING:
     from world.magic.audere import AudereThreshold
@@ -367,7 +368,7 @@ class DamageEffectSerializer(serializers.Serializer):
     """One damage profile a technique resolves (#2898)."""
 
     damage_type = serializers.CharField(read_only=True, allow_null=True)
-    base_damage = serializers.IntegerField(read_only=True)
+    damage_size_label = serializers.CharField(read_only=True)
     uses_equipped_weapon = serializers.BooleanField(read_only=True)
     ignores_soak = serializers.BooleanField(read_only=True)
     resistance_shift = serializers.IntegerField(read_only=True)
@@ -4062,8 +4063,12 @@ class _DamageProfileSpecSerializer(serializers.Serializer):
     damage_type_id = serializers.PrimaryKeyRelatedField(
         queryset=DamageType.objects.all(), allow_null=True, required=False
     )
-    base_damage = serializers.IntegerField(default=0)
-    damage_intensity_multiplier = serializers.FloatField(default=0.0)
+    damage_size = serializers.ChoiceField(
+        choices=[(s.value, s.label) for s in ModifierSize if s <= AUTHORABLE_SIZE_CEILING],
+        allow_null=True,
+        required=False,
+        default=None,
+    )
     ignores_soak = serializers.BooleanField(default=False)
     resistance_shift = serializers.IntegerField(min_value=0, default=0)
     bypasses_wards = serializers.BooleanField(default=False)
@@ -4227,8 +4232,7 @@ class TechniqueDesignSerializer(serializers.Serializer):
                     damage_type_id=(
                         d["damage_type_id"].id if d["damage_type_id"] is not None else None
                     ),
-                    base_damage=d["base_damage"],
-                    damage_intensity_multiplier=d["damage_intensity_multiplier"],
+                    damage_size=d["damage_size"],
                     ignores_soak=d["ignores_soak"],
                     resistance_shift=d["resistance_shift"],
                     bypasses_wards=d["bypasses_wards"],

@@ -7,12 +7,18 @@ from django.test import TestCase, tag
 from world.checks.slide import load_ranks
 from world.combat.constants import OpponentTier
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
+from world.combat.test_helpers import seed_damage_levels
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckRank, ResultChart, ResultChartOutcome
 
 
 @tag("regression")
 class SimulationLeavesNoRolledBackRowsCached(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_live_reads_after_a_run_are_the_stored_rows(self) -> None:
         """Regression for #5373. Rows seeded inside the rolled-back batch stayed cached."""
         seed_check_resolution_tables()

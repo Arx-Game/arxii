@@ -32,7 +32,11 @@ from evennia_extensions.cached_property import (
     pop_cached_rows,
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.contributors.models import CreditedContent
 from world.forms.models import ConcealmentLevel, DisguiseKind
 from world.items.constants import (
@@ -597,6 +601,28 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=0,
         help_text="Base weapon-damage contribution (weapon archetypes only).",
     )
+    item_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "The level this item counts at as a weapon or armor, before its quality shifts "
+            "it (#5424). The damage a weapon deals and the toughness armor adds are read from "
+            "it, and a weapon with no level is not a weapon in hand. Weapon and armor "
+            "archetypes only. Blank: the item has no level of its own."
+        ),
+    )
+    crit_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="crit_item_templates",
+        help_text=(
+            "Consequences fired when a hit with this weapon is a critical success (#5424). "
+            "Blank: none."
+        ),
+    )
     can_be_thrown = models.BooleanField(
         default=False,
         help_text=(
@@ -701,6 +727,27 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                     | models.Q(base_armor_soak=0)
                 ),
                 name="items_armor_soak_requires_armor_archetype",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(item_level__isnull=True)
+                    | models.Q(
+                        gear_archetype__in=[
+                            GearArchetype.MELEE_ONE_HAND,
+                            GearArchetype.MELEE_TWO_HAND,
+                            GearArchetype.RANGED,
+                            GearArchetype.THROWN,
+                            GearArchetype.SHIELD,
+                            GearArchetype.LANCE,
+                            GearArchetype.UNARMED,
+                            GearArchetype.LIGHT_ARMOR,
+                            GearArchetype.MEDIUM_ARMOR,
+                            GearArchetype.HEAVY_ARMOR,
+                            GearArchetype.ROBE,
+                        ]
+                    )
+                ),
+                name="items_item_level_requires_weapon_or_armor_archetype",
             ),
             models.CheckConstraint(
                 check=(
@@ -2466,7 +2513,7 @@ class ItemCheckModifier(SharedMemoryModel):
             "How big this bonus or penalty is for the item's level (#4628). The level "
             "comes from the worn item's quality tier, and the pair reads the modifier "
             "value table; the flat value's sign says bonus or penalty. Blank keeps the "
-            "flat value. Paramount is reached only through a vow and cannot be authored "
+            "flat value. Sizes above Major are reached only through a vow and cannot be authored "
             "here."
         ),
     )
@@ -2484,12 +2531,10 @@ class ItemCheckModifier(SharedMemoryModel):
         return f"{self.template.name}: {sign}{self.modifier_value} to {self.check_type.name}"
 
     def clean(self) -> None:
-        """Refuse Paramount: only a vow's size step reaches it (#4551 section 5.3)."""
+        """Refuse a size above Major: only a vow's size step reaches it (#4551 section 5.3)."""
         super().clean()
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
 
 
 class FashionStyle(NaturalKeyMixin, SharedMemoryModel):

@@ -65,6 +65,14 @@ export function SoulfrayAcceptGate({
         {soulfrayHeading(warning, !body && !!warning.shortfall_line)}
       </h3>
       <p className="mb-1 text-xs text-gray-700 dark:text-gray-300">{warning.stage_description}</p>
+      {warning.loss_risk_line ? (
+        <p
+          className="mb-1 text-xs font-semibold text-red-700 dark:text-red-300"
+          data-testid="soulfray-loss-risk"
+        >
+          {warning.loss_risk_line}
+        </p>
+      ) : null}
       <p className="mb-2 text-xs text-gray-700 dark:text-gray-400">
         {body ??
           (warning.shortfall_line ? (

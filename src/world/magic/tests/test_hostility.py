@@ -13,7 +13,7 @@ class IsTechniqueHostileTests(EvenniaTestCase):
         from world.magic.factories import TechniqueDamageProfileFactory
         from world.magic.services.hostility import is_technique_hostile
 
-        profile = TechniqueDamageProfileFactory(base_damage=5)
+        profile = TechniqueDamageProfileFactory()
         self.assertTrue(is_technique_hostile(profile.technique))
 
     def test_enemy_condition_makes_technique_hostile(self):
@@ -95,7 +95,7 @@ class IsTechniqueHostileTests(EvenniaTestCase):
         from world.magic.services.hostility import is_technique_hostile
 
         profile = TechniqueDamageProfileFactory(
-            base_damage=0,
+            damage_size=None,
             technique__effect_type=BinaryEffectTypeFactory(),
         )
         self.assertFalse(is_technique_hostile(profile.technique))
@@ -160,7 +160,6 @@ class IsTechniqueHostileTests(EvenniaTestCase):
         from world.magic.services.hostility import is_technique_hostile
 
         profile = TechniqueDamageProfileFactory(
-            base_damage=6,
             technique__effect_type=EffectTypeFactory(name="Attack", base_power=10),
         )
         self.assertTrue(is_technique_hostile(profile.technique))

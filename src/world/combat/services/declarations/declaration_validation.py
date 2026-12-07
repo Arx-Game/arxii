@@ -220,21 +220,3 @@ def _validate_volatile_target(
         msg = "Cannot set an object off without a focused technique."
         raise DeclarationRefusedError(msg, code=ActionDispatchError.VOLATILE_TARGET_INVALID)
     refuse_unsettable_volatile_target(participant, focused_action, volatile_object_target)
-
-
-def _validate_strain_commitment(participant: CombatParticipant, strain_commitment: int) -> None:
-    """Reject a strain overcommit beyond the participant's anima budget (#3446).
-
-    The push-yourself lever is capped by the same budget the clash UI reads
-    (mirrors ``_cap_strain_by_anima`` on the standalone cast serializer).
-    Negative values are a caller bug, not a player choice.
-    """
-    if strain_commitment < 0:
-        msg = "Strain commitment cannot be negative."
-        raise ValueError(msg)
-    if strain_commitment > participant.available_strain:
-        msg = (
-            f"Strain commitment ({strain_commitment}) exceeds available "
-            f"anima ({participant.available_strain})."
-        )
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.STRAIN_OVER_BUDGET)

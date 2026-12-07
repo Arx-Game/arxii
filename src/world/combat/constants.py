@@ -439,6 +439,13 @@ class StrikeDelivery(models.TextChoices):
     MISSILE = "missile", "Missile"
 
 
+class AttackShape(models.TextChoices):
+    """How many a strike reaches at once (#5424): a swarm of small hits or one blow."""
+
+    SWARM = "swarm", "Swarm"
+    BLOW = "blow", "Blow"
+
+
 class TargetSelection(models.TextChoices):
     """How an NPC selects its target."""
 
@@ -483,20 +490,22 @@ COMBO_DISCOVERY_GRANT: int = 10
 
 
 # ---------------------------------------------------------------------------
-# Defensive check damage multipliers
+# Defense against an NPC attack (#5424)
 #
-# Maps success_level from perform_check to a damage multiplier.
-# success_level >= 2: no damage (great success)
-# success_level == 1: reduced damage (partial success)
-# success_level == 0: full damage (failure)
-# success_level <= -1: extra damage (critical failure)
+# A player's defense roll at or above DEFENSE_AVOIDS_HIT_LEVEL (a Success) avoids the hit. Missing
+# by one step counts as an NPC Success and missing by two or more as an NPC crit; that grade
+# floors the player's toughness roll. A barrier defender's roll sets how much of the blow
+# leaks past the pool instead (BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL: placeholders, a Critical
+# Success deflects the hit free).
 # ---------------------------------------------------------------------------
 
-DEFENSE_NO_DAMAGE_THRESHOLD: int = 2
-DEFENSE_REDUCED_THRESHOLD: int = 1
-DEFENSE_REDUCED_MULTIPLIER: float = 0.5
-DEFENSE_FULL_MULTIPLIER: float = 1.0
-DEFENSE_CRITICAL_MULTIPLIER: float = 1.5
+DEFENSE_AVOIDS_HIT_LEVEL: int = 1
+
+#: The percent of what a barrier would absorb that leaks through, by the defense roll's success
+#: level: a Partial Success leaks 30, a Success 15; a roll below Partial Success leaks
+#: ``BARRIER_LEAK_PERCENT_ON_FAILURE``. Placeholders staff tune.
+BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL: dict[int, int] = {0: 30, 1: 15}
+BARRIER_LEAK_PERCENT_ON_FAILURE: int = 60
 
 # ---------------------------------------------------------------------------
 # Offensive check damage scaling
@@ -511,18 +520,6 @@ OFFENSE_FULL_THRESHOLD: int = 2
 OFFENSE_HALF_THRESHOLD: int = 1
 
 # ---------------------------------------------------------------------------
-# Penetration-vs-resistance contest (#639)
-#
-# Name of the seeded CheckType the caster rolls to penetrate a warded
-# opponent's barrier. Penetration difficulty == the target's
-# CombatOpponent.barrier_strength (the ward only — NOT damage-type resistance,
-# which is soaked once in apply_damage_to_opponent). The check's success level
-# selects a power factor from conditions.PenetrationOutcomeFactor.
-# ---------------------------------------------------------------------------
-
-PENETRATION_CHECK_TYPE_NAME: str = "penetration"
-
-# ---------------------------------------------------------------------------
 # Flee-check wiring (#878)
 #
 # Name of the seeded CheckType rolled for flee attempts. Difficulty starts
@@ -535,10 +532,11 @@ PENETRATION_CHECK_TYPE_NAME: str = "penetration"
 FLEE_CHECK_TYPE_NAME: str = "flee"
 FLEE_BASE_DIFFICULTY_LEVEL: int = 0
 
-# PARTIAL's authored success_level. At or above it the fleer escapes; at or
-# below it the selected pool consequence applies (PARTIAL = escape at a cost;
-# FAILURE/BOTCH = stays in the fight, consequence still lands).
-FLEE_PARTIAL_SUCCESS_LEVEL: int = -1
+# Partial Success's canonical success_level. At or above it the fleer escapes; at or
+# below it the selected pool consequence applies (Partial Success = escape at a cost;
+# Failure and Critical Failure = stays in the fight, consequence still lands). A plain
+# Failure (-1) is not an escape (#5424).
+FLEE_PARTIAL_SUCCESS_LEVEL: int = 0
 
 # ---------------------------------------------------------------------------
 # Elevation advantage (#2011)
@@ -615,18 +613,8 @@ class SustainedKind(models.TextChoices):
 # Name of the authored CheckType rolled once at declaration to set the budget.
 CONCENTRATION_CHECK_TYPE_NAME: str = "Concentration"
 
-# absorption_budget = clamp(BASE + CheckResult.success_level, MIN, MAX).
-# BASE 2 puts a clean Success at 3 — exactly ADR-0161's WINDUP_FIZZLE_DOWNGRADES,
-# so a competent PC's sustained action is as durable as an NPC's telegraphed
-# wind-up. Clamped because CheckOutcome.success_level is an authored -10..+10
-# field and no lore fixture pins the ladder (see #2705 plan, D3).
-SUSTAINED_BASE_ABSORPTION: int = 2
-SUSTAINED_MIN_ABSORPTION: int = 0
-SUSTAINED_MAX_ABSORPTION: int = 4
-
-# Downgrades added per landing hit on a sustaining participant. No called-out
-# analogue: a PC wind-up is public by construction, never a designed reveal.
-SUSTAINED_HIT_DOWNGRADE: int = 1
+# A held commitment's pool of damage is read from the barrier-pool lane at its level, plus the
+# share its Concentration roll's grade adds (``roll_sustained_absorption_budget``, #5424).
 
 # Fallback telegraph when the technique/ritual authors no line.
 # {character} and {subject} are substituted at broadcast time.
@@ -918,6 +906,7 @@ class BreakContributionKind(models.TextChoices):
     HOLD = "hold", "Hold"  # PC-side LOCK-clash win against the boss this round.
     DEBUFF = "debuff", "Debuff"  # New behavior-altering condition landed on the boss.
     SUPPRESSION = "suppression", "Suppression"  # A lieutenant became suppressed.
+    CRIT = "crit", "Crit"  # A PC's attack roll was a critical success (#5424).
 
 
 # Pacing-floor scaling factor (used only by minimum_break_bar_threshold): the

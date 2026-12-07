@@ -328,6 +328,7 @@ class ContentExportTests(TestCase):
 
     def test_magic_catalog_round_trips_with_payload(self) -> None:
         """A payload-bearing Technique + all three grant tables export → load = no-op."""
+        from world.checks.constants import ModifierSize
         from world.classes.factories import PathFactory
         from world.conditions.factories import (
             CapabilityTypeFactory,
@@ -365,7 +366,7 @@ class ContentExportTests(TestCase):
         )
         technique.restrictions.add(RestrictionFactory(name="RT Touch"))
         TechniqueDamageProfile.objects.create(
-            technique=technique, damage_type=DamageTypeFactory(), base_damage=3
+            technique=technique, damage_type=DamageTypeFactory(), damage_size=ModifierSize.SMALL
         )
         TechniqueDamageProfile.objects.create(technique=technique, damage_type=None)
         TechniqueAppliedConditionFactory(technique=technique, condition=ConditionTemplateFactory())

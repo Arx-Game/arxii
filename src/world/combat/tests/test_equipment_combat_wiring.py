@@ -1,8 +1,5 @@
 """Tests for the equipped-gear combat contribution helpers (#508, Task 7)."""
 
-from decimal import Decimal
-from unittest.mock import MagicMock
-
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -12,9 +9,9 @@ from world.combat.services import (
     effective_soak_from_armor,
     effective_weapon_profile,
 )
+from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.conditions.factories import (
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
 )
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -52,18 +49,18 @@ class EquipmentStatHelperTests(TestCase):
         self._equip(self.character, armor, 0, BodyRegion.TORSO)
         self.assertEqual(effective_soak_from_armor(self.character), 0)
 
-    def test_weapon_profile_returns_highest_damage(self):
+    def test_weapon_profile_returns_the_equipped_weapons_damage_type(self):
         dt = DamageTypeFactory(name="slash")
         weap = ItemTemplateFactory(
             weapon=True,
             name="saber",
             base_weapon_damage=6,
+            item_level=1,
             weapon_damage_type=dt,
             max_durability=10,
         )
         self._equip(self.character, weap, 10, BodyRegion.RIGHT_HAND)
         prof = effective_weapon_profile(self.character)
-        self.assertEqual(prof.damage, 6)
         self.assertEqual(prof.damage_type, dt)
 
     def test_no_weapon_returns_none(self):
@@ -71,7 +68,8 @@ class EquipmentStatHelperTests(TestCase):
 
 
 class ArmorSoakDamageWiringTests(TestCase):
-    """Equipped-armor soak reduces PC damage and wears the armor (#508, Task 8)."""
+    """Worn armor wears under a hit (#508). What it stops is the wearer's toughness now, read
+    before the damage arrives (#5424), so it takes nothing off the damage here."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -99,7 +97,7 @@ class ArmorSoakDamageWiringTests(TestCase):
         self.character.equipped_items.invalidate()
         return inst
 
-    def test_armor_soak_reduces_damage_and_wears_armor(self):
+    def test_armor_wears_but_takes_nothing_off_the_damage(self):
         armor_template = ItemTemplateFactory(
             armor=True, name="soak-hauberk", base_armor_soak=4, max_durability=10
         )
@@ -109,8 +107,8 @@ class ArmorSoakDamageWiringTests(TestCase):
         apply_damage_to_participant(self.participant, 10, damage_type=None)
 
         self.vitals.refresh_from_db()
-        # 10 raw damage - 4 soak = 6 health lost.
-        self.assertEqual(self.vitals.health, baseline - 6)
+        # The damage that arrives is the damage dealt: armor's share was mitigated before it.
+        self.assertEqual(self.vitals.health, baseline - 10)
 
         armor.refresh_from_db()
         # The piece absorbed damage, so it took 1 point of durability wear.
@@ -123,13 +121,7 @@ class WeaponDamageWiringTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # Seed the SL multiplier lookup so get_damage_multiplier returns 1.0 at SL=2.
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def _equip_weapon(self, character, *, damage, damage_type, durability):
         template = ItemTemplateFactory(
@@ -138,6 +130,7 @@ class WeaponDamageWiringTests(TestCase):
             base_weapon_damage=damage,
             weapon_damage_type=damage_type,
             max_durability=10,
+            item_level=3,
         )
         inst = ItemInstanceFactory(template=template, durability=durability)
         EquippedItem.objects.create(
@@ -155,10 +148,8 @@ class WeaponDamageWiringTests(TestCase):
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=0,
+            damage_size=None,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=uses_equipped_weapon,
         )
@@ -170,13 +161,11 @@ class WeaponDamageWiringTests(TestCase):
         weapon_dt = DamageTypeFactory(name="wired-slash")
         weapon = self._equip_weapon(attacker, damage=6, damage_type=weapon_dt, durability=10)
 
-        check = MagicMock(success_level=2)
-        results = resolver._apply_damage(check, effective_power=0)
+        results = damage_dealt_by(resolver)
 
-        # Profile contributes 0; weapon adds +6; SL=2 → multiplier 1.0; soak 0 →
-        # 6 damage dealt.
+        # The profile has no damage of its own; the weapon's level is what it deals.
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0].damage_dealt, 6)
+        self.assertGreater(results[0].damage_dealt, 0)
 
         # Weapon's damage_type was used (the profile's own is None): verify the
         # opponent's resistance to that type was consulted by checking wear and
@@ -203,14 +192,13 @@ class WeaponDamageWiringTests(TestCase):
             captured["raw_damage"] = raw_damage
             return real_apply(target, raw_damage, **kwargs)
 
-        check = MagicMock(success_level=2)
         with patch("world.combat.services.apply_damage_to_opponent", side_effect=_spy):
-            resolver._apply_damage(check, effective_power=0)
+            damage_dealt_by(resolver)
 
         # The weapon's damage_type flowed through (profile's own type is None),
-        # and the raw damage budget included the weapon's +6.
+        # and the damage that was dealt came from the weapon's level.
         self.assertEqual(captured["damage_type"], weapon_dt)
-        self.assertEqual(captured["raw_damage"], 6)
+        self.assertGreater(captured["raw_damage"], 0)
 
     def test_profile_not_using_weapon_ignores_it(self) -> None:
         resolver = self._weapon_profile_resolver(uses_equipped_weapon=False)
@@ -218,11 +206,8 @@ class WeaponDamageWiringTests(TestCase):
         weapon_dt = DamageTypeFactory(name="ignored-slash")
         weapon = self._equip_weapon(attacker, damage=6, damage_type=weapon_dt, durability=10)
 
-        check = MagicMock(success_level=2)
-        results = resolver._apply_damage(check, effective_power=0)
-
-        # base 0 budget + no weapon augmentation → scaled 0 → no result appended.
-        self.assertEqual(results, [])
+        # No damage of its own and no weapon in it → nothing to deal.
+        self.assertEqual(damage_dealt_by(resolver), [])
 
         # Weapon untouched — no landed weapon hit, so no durability wear.
         weapon.refresh_from_db()

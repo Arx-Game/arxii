@@ -28,7 +28,6 @@ from world.checks.services import perform_check
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult
 from world.combat.constants import (
-    PENETRATION_CHECK_TYPE_NAME,
     ActionCategory,
     CombatAllegiance,
     OpponentStatus,
@@ -44,10 +43,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.conditions.factories import (
-    DamageSuccessLevelMultiplierFactory,
-    PenetrationOutcomeFactorFactory,
-)
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.exceptions import TechniqueDraftMoraleRemovesNothing
 from world.magic.factories import (
@@ -62,6 +59,7 @@ from world.magic.factories import (
 from world.magic.models import (
     Technique,
     TechniqueDraft,
+    TechniqueDraftDamageProfile,
     TechniqueMoraleEffect,
     TechniqueTierBudget,
 )
@@ -177,6 +175,20 @@ class AuthoringAMoraleEffect(JourneyCase):
         self.assertFalse(Technique.objects.filter(name="Hollow Threat").exists())
         self.assertTrue(TechniqueDraft.objects.filter(character=warden.sheet_data).exists())
 
+    def test_a_damage_size_off_the_ladder_is_refused_in_the_standard_words(self) -> None:
+        """A damage size that staff cannot author is refused with the sizes that are valid."""
+        room = self.make_room("The Workroom")
+        warden = self.make_player("Warden", room=room)
+        self.account_of(warden).permissions.add("Builder")
+        damage_type = DamageTypeFactory()
+        self.telnet(warden, "technique draft Hollow Threat")
+
+        said = self.telnet(warden, f"technique damage add type={damage_type.pk} size=gigantic")
+
+        self.assertIn("'size' must be one of: ", said)
+        self.assertIn("large", said)
+        self.assertFalse(TechniqueDraftDamageProfile.objects.exists())
+
 
 @contextmanager
 def every_check_at(outcome_name: str) -> Iterator[None]:
@@ -197,6 +209,11 @@ def by_id(rows: list[dict], pk: int) -> dict:
 
 class ShakingMorale(JourneyCase):
     """Ilse casts Dread on the guards; each one loses the morale the technique says."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -362,26 +379,13 @@ class ShakingMorale(JourneyCase):
         self.assertEqual(self.morale(self.hale), 30)
         self.assertEqual(self.morale(self.rook), 40)
 
-    def test_a_cast_that_bounces_off_a_ward_shakes_nothing(self) -> None:
-        penetration = CheckTypeFactory(name=PENETRATION_CHECK_TYPE_NAME)
-        CheckTypeTraitFactory(check_type=penetration, trait=StatTraitFactory(), weight=1)
-        # The only authored rung: every penetration roll, however good, bounces.
-        PenetrationOutcomeFactorFactory(min_success_level=-10, factor=0, label="Bounced")
-        self.hale.barrier_strength = 5
-        self.hale.save(update_fields=["barrier_strength"])
-
-        self.declare(self.ilse, self.dread, self.hale)
-        self.resolve_at("Critical Success")
-
-        self.assertEqual(self.morale(self.hale), 70)
-        self.assertEqual(self.morale(self.rook), 40)
-
     def test_a_guard_the_cast_kills_is_not_shaken(self) -> None:
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         spear = self.single_target_technique()
-        TechniqueDamageProfileFactory(technique=spear, base_damage=500)
-        self.hale.health = 10
-        self.hale.max_health = 10
+        # The number only marks the row as authored damage; the damage is read from levels. A
+        # landed hit always does at least 1, so a guard at 1 health falls to any hit.
+        TechniqueDamageProfileFactory(technique=spear)
+        self.hale.health = 1
+        self.hale.max_health = 1
         self.hale.save(update_fields=["health", "max_health"])
 
         self.declare(self.ilse, spear, self.hale)

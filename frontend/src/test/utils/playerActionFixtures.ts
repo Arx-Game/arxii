@@ -33,6 +33,5 @@ export function makeGMPlaceAction(positionId: number): PlayerAction {
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }

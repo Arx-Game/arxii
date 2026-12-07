@@ -62,7 +62,7 @@ def _setup_combat_scenario():
     """
     encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,

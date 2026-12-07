@@ -49,6 +49,7 @@ from world.relationships.factories import (
     RelationshipTypeFactory,
 )
 from world.scenes.constants import RoundStatus
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 from world.vitals.models import CharacterVitals
 
 
@@ -73,17 +74,21 @@ class BuildToClimaxTests(TestCase):
       of the pace check's unseeded-chart outcome).
 
     Per-round arc:
+    - Every round's gap of intensity over control (6, 9, 12) is past the seeded anima cost
+      table's top row (a gap of 4, multiplier 5), which a wider gap reads, so each cast costs
+      the base 3 x 5 = 15.
     - Round 1 (below start_round): modifier 0, intensity 10, control 4,
-      cost 9, deficit 4, severity +20 -> total 20 -> stage 1.
-    - Round 2: modifier 3, intensity 13, cost 12, deficit 12, severity +60
-      -> total 80 -> stage 2. Gate still closed (13 < Major's 15).
+      cost 15, deficit 10 (15 against 5 anima), severity +50 -> total 50 -> stage 1.
+    - Round 2: modifier 3, intensity 13, cost 15, deficit 15, severity +75
+      -> total 125 -> stage 2. Gate still closed (13 < Major's 15).
     - Round 3: modifier 6, intensity 16 (crosses Major: control -5 -> -1),
-      cost 15, deficit 15, severity +75 -> total 155 -> stage 3. The same
+      cost 15, deficit 15, severity +75 -> total 200 -> stage 3. The same
       cast's Audere hook sees intensity tier + stage + engagement all open
       and creates the PendingAudereOffer.
     """
 
     def setUp(self) -> None:
+        seed_anima_cost_multipliers()
         self.gate = build_audere_gate_fixture(tier_suffix="climax")
         self._seed_soulfray_severity_thresholds()
         SoulfrayConfigFactory()
@@ -169,15 +174,15 @@ class BuildToClimaxTests(TestCase):
 
         # --- Round 1: below start_round -> NO tick. ---
         stats1 = self._begin_round_and_assert(modifier=0, intensity=10)
-        # cost 9 = 3 - (4 - 10); deficit 4 = 9 vs 5 anima; severity 20 = ceil(5*4)
-        result1 = self._cast_and_assert(cost=9, deficit=4, severity=20, stage=1)
+        # cost 15 = 3 x 5; deficit 10 = 15 vs 5 anima; severity 50 = ceil(5*10)
+        result1 = self._cast_and_assert(cost=15, deficit=10, severity=50, stage=1)
         self.assertFalse(PendingAudereOffer.objects.filter(character_sheet=self.sheet).exists())
 
         # --- Round 2: first tick. ---
         stats2 = self._begin_round_and_assert(modifier=3, intensity=13)  # 1 tick * step 3
-        # cost 12 = 3 - (4 - 13); anima already at 0; severity 60 = ceil(5*12);
-        # total 80 >= stage-2 threshold 70.
-        result2 = self._cast_and_assert(cost=12, deficit=12, severity=60, stage=2)
+        # cost 15 = 3 x 5; anima already at 0; severity 75 = ceil(5*15);
+        # total 125 >= stage-2 threshold 70.
+        result2 = self._cast_and_assert(cost=15, deficit=15, severity=75, stage=2)
         # Gate still closed: intensity 13 resolves below the Major tier (15).
         self.assertFalse(check_audere_eligibility(self.character, stats2.intensity))
         self.assertFalse(PendingAudereOffer.objects.filter(character_sheet=self.sheet).exists())
@@ -187,7 +192,7 @@ class BuildToClimaxTests(TestCase):
         # No tier lowers control (#4740, #4727 decision 5), so control stays 4 (control
         # steps authored to 0, so the pace check cannot perturb this).
         self.assertEqual(stats3.control, 4)
-        # cost 15 = 3 - (4 - 16); severity 75 = ceil(5*15); total 155 >= 150.
+        # cost 15 = 3 x 5; severity 75 = ceil(5*15); total 200 >= 150.
         result3 = self._cast_and_assert(cost=15, deficit=15, severity=75, stage=3)
 
         # --- Climax: the qualifying cast itself opened the Audere gate. ---
@@ -196,15 +201,15 @@ class BuildToClimaxTests(TestCase):
         self.assertEqual(offer.fired_intensity, 16)
         self.assertEqual(offer.soulfray_stage_order, 3)
 
-        # --- Arc properties: pressure only ever rose, round over round. ---
+        # --- Arc properties: pressure never fell, round over round. ---
         intensities = [stats1.intensity, stats2.intensity, stats3.intensity]
         costs = [r.anima_cost.effective_cost for r in (result1, result2, result3)]
         severities = [r.soulfray_result.severity_added for r in (result1, result2, result3)]
         self.assertEqual(intensities, [10, 13, 16])
-        self.assertEqual(costs, [9, 12, 15])
-        self.assertEqual(severities, [20, 60, 75])
+        self.assertEqual(costs, [15, 15, 15])
+        self.assertEqual(severities, [50, 75, 75])
         self.assertTrue(all(a < b for a, b in pairwise(intensities)))
-        self.assertTrue(all(a < b for a, b in pairwise(costs)))
+        self.assertTrue(all(a <= b for a, b in pairwise(severities)))
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

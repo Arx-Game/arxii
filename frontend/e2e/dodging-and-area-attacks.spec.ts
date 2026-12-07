@@ -85,13 +85,16 @@ function participant(id: number, sheet: number, name: string, positionId: number
 
 const PLAN = {
   enabled: true,
+  // She has a magic way to defend, so the "No magic in defense" switch shows (#5424). A
+  // character with trained movement only does not see it; the 5424 evidence spec covers that.
+  has_magic: true,
   landing_id: null,
   options: [
     { id: 2, name: 'Floor' },
     { id: 1, name: 'Doorway' },
     { id: 3, name: 'Stage' },
   ],
-  cost_line: 'Each dodge costs 1 fatigue. Each dodge after the first this round is harder.',
+  cost_line: 'Each defense costs 1 fatigue.',
   // The serializer's other fields (#5066): no technique answers her dodges here.
   techniques: [],
   technique_id: null,
@@ -194,7 +197,7 @@ test.describe('#4676 dodging and area attacks', () => {
       'true'
     );
     await expect(plan.getByRole('button', { name: 'Dodge to Stage' })).toBeVisible();
-    await expect(plan.getByRole('button', { name: "Don't dodge" })).toBeVisible();
+    await expect(plan.getByRole('button', { name: 'No magic in defense' })).toBeVisible();
     await expect(plan).toContainText(PLAN.cost_line);
     await expect(page.getByTestId('reaction-availability')).toContainText(
       'Malvaine: 1 reaction this round'
@@ -215,7 +218,7 @@ test.describe('#4676 dodging and area attacks', () => {
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { position_id: 3 },
     });
-    await plan.getByRole('button', { name: "Don't dodge" }).click();
+    await plan.getByRole('button', { name: 'No magic in defense' }).click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1]).toMatchObject({ kwargs: { dodge: false } });
   });

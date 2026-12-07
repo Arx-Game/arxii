@@ -24,8 +24,12 @@ from flows.factories import (
 )
 from world.areas.positioning.factories import ObjectPositionFactory, PositionFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
 from world.combat.damage_source import classify_source
 from world.combat.factories import CombatOpponentFactory
+from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     BLINK_CONDITION_NAME,
     FORCE_FIELD_CONDITION_NAME,
@@ -42,6 +46,7 @@ from world.magic.services.effect_handlers import (
     blink_dodge,
     reflect_damage,
 )
+from world.traits.factories import CheckOutcomeFactory
 
 
 def _bearer():
@@ -169,6 +174,11 @@ class AbsorbPoolDesignatesByBufferTests(TestCase):
 
 
 class ReflectDamageDesignatesByTriggerTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # a reflected blow is flat: its level is read back (#5424)
+
     def test_reflect_ward_with_a_different_name_still_reflects(self) -> None:
         bearer, anima = _bearer()
         ConditionInstanceFactory(condition=_reflect_template("Silver Rebuke"), target=bearer)
@@ -184,7 +194,7 @@ class ReflectDamageDesignatesByTriggerTests(TestCase):
 
         self.assertEqual(payload.amount, 0)
         opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 30)
+        self.assertLess(opponent.health, 50)  # the bounce lands, less what its toughness takes
         anima.refresh_from_db()
         self.assertEqual(anima.current, 8)
 
@@ -223,7 +233,7 @@ class ReflectDamageDesignatesByTriggerTests(TestCase):
 
         self.assertEqual(payload.amount, 0)
         opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 30)
+        self.assertLess(opponent.health, 50)
 
     def test_template_named_mirror_ward_without_the_trigger_does_not_reflect(self) -> None:
         """The name alone no longer designates a reflect ward."""
@@ -248,6 +258,12 @@ class ReflectDamageDesignatesByTriggerTests(TestCase):
 
 
 class BlinkDodgeDesignatesByTriggerTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # the ward rolls a defense at the hazard's level (#5424)
+        CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
+
     def test_blink_ward_with_a_different_name_still_dodges(self) -> None:
         pos_a = PositionFactory()
         PositionFactory(room=pos_a.room)
@@ -264,7 +280,8 @@ class BlinkDodgeDesignatesByTriggerTests(TestCase):
             source=DamageSource(type="environment", ref=None),
         )
 
-        blink_dodge(payload=payload)
+        with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
+            blink_dodge(payload=payload)
 
         self.assertEqual(payload.amount, 0)
         anima.refresh_from_db()

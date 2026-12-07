@@ -34,8 +34,7 @@ interface TechniqueEffectSummaryDisplayProps {
 
 function damageEffectLabel(damage: TechniqueEffectSummary['damage'][number]): string {
   const type = damage.damage_type ?? 'untyped';
-  const source = damage.uses_equipped_weapon ? 'weapon' : `${damage.base_damage}`;
-  return `${type} (${source})`;
+  return `${type} (${damage.damage_size_label})`;
 }
 
 export function TechniqueEffectSummaryDisplay({

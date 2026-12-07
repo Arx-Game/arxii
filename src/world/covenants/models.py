@@ -22,6 +22,8 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.battles.constants import BattleActionKind
+from world.checks.constants import ModifierSize
+from world.combat.constants import AttackShape
 from world.contributors.models import CreditedContent
 from world.covenants.constants import (
     MENTOR_BOND_ADJACENCY_OFFSET,
@@ -1000,6 +1002,15 @@ class CovenantLevelBonus(SharedMemoryModel):
             "covenant.level * bonus_per_level, summed across engaged covenants."
         ),
     )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this bonus is, as a share of a level at the covenant's level (#5424). "
+            "Blank keeps the per-level coefficient."
+        ),
+    )
 
     class Meta:
         ordering = ["modifier_target"]
@@ -1290,6 +1301,14 @@ class CombatStyle(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "weapon's stat."
         ),
     )
+    attack_shape = models.CharField(
+        max_length=10,
+        choices=AttackShape.choices,
+        blank=True,
+        help_text=(
+            "A swarm lands many small hits and a blow lands one big one (#5424). Blank: no shape."
+        ),
+    )
     compatible_roles = models.ManyToManyField(
         COVENANT_ROLE_MODEL,
         blank=True,
@@ -1477,6 +1496,15 @@ class CovenantRoleBonus(NaturalKeyMixin, SharedMemoryModel):
         help_text=(
             "Per-level coefficient. Bonus for an engaged role holder = "
             "character_level * bonus_per_level."
+        ),
+    )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this bonus is, as a share of a level at the holder's level (#5424). "
+            "Blank keeps the per-level coefficient."
         ),
     )
 
@@ -3035,7 +3063,7 @@ class VowAddedEffectDamageProfile(
 
     def __str__(self) -> str:
         type_str = self.damage_type.name if self.damage_type else "untyped"
-        return f"{self.effect}: {self.base_damage} {type_str}"
+        return f"{self.effect}: {self.damage_size_label} {type_str}"
 
     def clean(self) -> None:
         """Damage rides a fight: refuse it on an effect that can fire outside combat."""

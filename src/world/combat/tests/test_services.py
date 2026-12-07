@@ -711,10 +711,10 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         assert roll.selected_consequence is None
 
     def test_flee_partial_escapes_at_a_cost(self) -> None:
-        """Forced PARTIAL (level -1) → FLED + pool consequence applied and recorded."""
+        """Forced Partial Success (level 0) → FLED + pool consequence applied and recorded."""
         encounter, _ = self._make_encounter()
         participant = self._add_pc(encounter, role=self.fast_role)
-        pool, consequence, condition_template, partial = self._partial_pool_with_condition(-1)
+        pool, consequence, condition_template, partial = self._partial_pool_with_condition(0)
         self._seed_config(consequence_pool=pool)
         declare_flee(participant)
 
@@ -860,7 +860,7 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         participant = self._add_pc(encounter, role=self.fast_role)
         self._seed_config()
 
-        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool)
         npc_action = CombatOpponentAction.objects.create(
             opponent=opponent,
             round_number=1,

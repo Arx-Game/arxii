@@ -24,7 +24,7 @@ def declare_clash_contribution(
     clash: Clash,
     action_slot: str,
     technique: Technique,
-    strain_commitment: int,
+    effort_level: int = 0,
 ) -> ClashContributionDeclaration:
     """Write (or overwrite) a PC's clash contribution declaration for the current round.
 
@@ -41,7 +41,8 @@ def declare_clash_contribution(
         clash: The active ``Clash`` the contribution targets.
         action_slot: ``ClashActionSlot`` value (FOCUSED or PASSIVE).
         technique: The ``Technique`` the PC commits to the clash.
-        strain_commitment: Extra anima committed on top of the technique cost floor.
+        effort_level: How many ``MODERATE`` shares of a level the PC puts into the roll, and
+            into the anima cost (#5424). 0 puts in none.
 
     Returns:
         The created-or-updated ``ClashContributionDeclaration`` instance.
@@ -70,7 +71,7 @@ def declare_clash_contribution(
         defaults={
             "action_slot": action_slot,
             "technique": technique,
-            "strain_commitment": strain_commitment,
+            "effort_level": effort_level,
         },
     )
     return declaration

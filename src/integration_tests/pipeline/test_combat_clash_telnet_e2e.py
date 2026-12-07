@@ -19,7 +19,6 @@ on this path, so no @tag("postgres") is required.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -41,13 +40,12 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import ClashContribution, ClashContributionDeclaration
 from world.combat.services import resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -82,6 +80,11 @@ class CombatClashTelnetE2ETests(TestCase):
     on this hot path, so no @tag("postgres") is required.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         # Flush SharedMemoryModel identity-map cache to prevent PK recycling
         # from a prior test leaking stale instances.
@@ -89,15 +92,8 @@ class CombatClashTelnetE2ETests(TestCase):
 
         # -- Clash/strain singletons (required by resolve_round → _resolve_clashes) --
         ClashConfigFactory()
-        StrainConfigFactory()
 
         # -- Damage multiplier rows (required by resolve_round for PC action resolution) --
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
         # -- ActionTemplate: required so commit_to_clash can resolve check_type --
         self.action_template = ensure_technique_cast_content()
@@ -110,7 +106,7 @@ class CombatClashTelnetE2ETests(TestCase):
 
         # -- Threat pool for the mook opponent --
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
 
         # -- NPC opponent to attach the Clash to --
         self.opponent = CombatOpponentFactory(
@@ -134,7 +130,7 @@ class CombatClashTelnetE2ETests(TestCase):
             max_health=100,
         )
         self.character = self.sheet.character
-        # Give the character enough anima to commit strain=3 on top of technique cost.
+        # Give the character enough anima to cast the technique.
         self.anima = CharacterAnimaFactory(
             character=self.character.sheet_data,
             current=30,
@@ -178,12 +174,18 @@ class CombatClashTelnetE2ETests(TestCase):
 
         # -- CheckOutcome: real DB row for ClashContribution.check_outcome FK --
         self.check_outcome = CheckOutcomeFactory(name="Success E2E", success_level=2)
+        # A clash resolves to a check outcome at its level, so the five canonical tiers exist.
+        from world.traits.constants import CANONICAL_OUTCOME_LEVELS
+        from world.traits.services import ensure_canonical_check_outcome
 
-    def test_clash_command_writes_declaration_with_strain(self) -> None:
-        """clash <opp> with <tech> strain=3 → ClashContributionDeclaration(strain_commitment=3)."""
+        for tier_name in CANONICAL_OUTCOME_LEVELS:
+            ensure_canonical_check_outcome(tier_name)
+
+    def test_clash_command_writes_declaration_with_effort(self) -> None:
+        """clash <opp> with <tech> effort=3 → ClashContributionDeclaration(effort_level=3)."""
         cmd = _make_clash_cmd(
             self.character,
-            f"{self.opponent_name} with {self.technique.name} strain=3",
+            f"{self.opponent_name} with {self.technique.name} effort=3",
         )
         cmd.func()
 
@@ -193,9 +195,9 @@ class CombatClashTelnetE2ETests(TestCase):
             round_number=1,
         )
         self.assertEqual(
-            decl.strain_commitment,
+            decl.effort_level,
             3,
-            "ClashContributionDeclaration.strain_commitment should equal the declared value",
+            "ClashContributionDeclaration.effort_level should equal the declared value",
         )
         self.assertEqual(
             decl.technique_id,
@@ -203,8 +205,8 @@ class CombatClashTelnetE2ETests(TestCase):
             "ClashContributionDeclaration.technique should be the declared technique",
         )
 
-    def test_clash_command_default_strain_zero(self) -> None:
-        """clash <opp> with <technique> (no strain) → strain_commitment=0."""
+    def test_clash_command_default_effort_zero(self) -> None:
+        """clash <opp> with <technique> (no effort) → effort_level=0."""
         cmd = _make_clash_cmd(
             self.character,
             f"{self.opponent_name} with {self.technique.name}",
@@ -217,22 +219,20 @@ class CombatClashTelnetE2ETests(TestCase):
             round_number=1,
         )
         self.assertEqual(
-            decl.strain_commitment,
+            decl.effort_level,
             0,
-            "Default strain_commitment should be 0 when strain= is omitted",
+            "Default effort_level should be 0 when effort= is omitted",
         )
 
     def test_clash_command_declaration_then_resolve_round_writes_contribution(self) -> None:
-        """clash → declare → resolve_round → ClashContribution.anima_committed == strain.
+        """clash → declare → resolve_round → ClashContribution row with the anima spent.
 
         Drives the full pipeline from telnet command through round resolution and
-        asserts that the persisted ClashContribution row carries the declared
-        strain_commitment value as its anima_committed amount.
+        asserts that the persisted ClashContribution row records the anima the cast spent.
         """
-        strain = 3
         cmd = _make_clash_cmd(
             self.character,
-            f"{self.opponent_name} with {self.technique.name} strain={strain}",
+            f"{self.opponent_name} with {self.technique.name}",
         )
         cmd.func()
 
@@ -264,16 +264,17 @@ class CombatClashTelnetE2ETests(TestCase):
             "ClashContributionDeclaration rows must be deleted after resolve_round",
         )
 
-        # The persisted ClashContribution audit row must reflect the strain commitment.
+        # The persisted ClashContribution audit row records the anima the cast spent.
         contribution = ClashContribution.objects.get(
             clash_round__clash=self.clash,
             clash_round__round_number=1,
             character=self.sheet,
         )
+        self.anima.refresh_from_db()
         self.assertEqual(
             contribution.anima_committed,
-            strain,
-            "ClashContribution.anima_committed must equal the declared strain_commitment",
+            30 - self.anima.current,
+            "ClashContribution.anima_committed must equal the anima the cast spent",
         )
 
     def test_clash_command_rejects_unknown_opponent(self) -> None:

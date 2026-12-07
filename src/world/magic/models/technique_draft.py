@@ -164,7 +164,7 @@ class TechniqueDraftDamageProfile(AbstractDamageProfile):
 
     def __str__(self) -> str:
         type_str = self.damage_type.name if self.damage_type else "untyped"
-        return f"{self.draft} → {self.base_damage} {type_str}"
+        return f"{self.draft} → {self.damage_size_label} {type_str}"
 
 
 class TechniqueDraftAppliedCondition(AbstractAppliedCondition):

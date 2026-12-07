@@ -50,7 +50,7 @@ from world.combat.interaction_services import render_encounter_outcome_narration
 from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
 from world.combat.serializers import EncounterDetailSerializer, EncounterListSerializer
 from world.combat.services import _classify_encounter_outcome, complete_encounter, resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -536,13 +536,10 @@ class ResolveRoundCompletionTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
+        seed_damage_levels()
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
 
     def test_resolve_round_records_victory(self) -> None:
         """Defeating the last opponent stamps VICTORY + completed_at via resolve_round."""
@@ -554,7 +551,7 @@ class ResolveRoundCompletionTests(TestCase):
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
-            health=10,
+            health=1,
             max_health=10,
             threat_pool=pool,
         )

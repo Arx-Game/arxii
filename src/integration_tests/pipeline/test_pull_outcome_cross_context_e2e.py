@@ -51,6 +51,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import _sum_active_flat_bonuses, compute_intensity_for_clash
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -281,6 +282,11 @@ class CombatCastPullFlatBonusReadPathE2ETests(TestCase):
     SQLite tier: passes cleanly.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         idmapper_models.flush_cache()
 
@@ -294,7 +300,7 @@ class CombatCastPullFlatBonusReadPathE2ETests(TestCase):
 
         # Mook opponent (required by the combat encounter context).
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,
@@ -443,7 +449,7 @@ class CombatClashPullIntensityReadPathE2ETests(TestCase):
 
         # Mook opponent.
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

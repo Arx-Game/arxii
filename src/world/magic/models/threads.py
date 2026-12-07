@@ -15,6 +15,7 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.cached_property import PrunedCachedProperty
+from world.checks.constants import ModifierSize
 from world.magic.constants import (
     EffectKind,
     RegardPolarity,
@@ -186,6 +187,15 @@ class ThreadPullEffect(SharedMemoryModel):
         help_text=(
             "How Court-role (COVENANT_ROLE) pull modulation responds to the leader's "
             "signed regard for the target. Ignored for other thread kinds."
+        ),
+    )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this pull effect's bonus is, as a share of a level (#5424). "
+            "Blank keeps the flat amounts."
         ),
     )
 

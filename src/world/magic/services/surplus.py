@@ -140,7 +140,9 @@ def safe_amount(  # noqa: PLR0913 - one cast's inputs, all keyword
     With T the points the burn reached over every resonance and A the Abyssal points it
     reached, ``safe = floor(the Abyss's share of the pulled threads x T) + max(control -
     intensity, 0) x StrainConfig.safe_burn_per_spare_control`` and ``surplus = max(0, A -
-    safe)``. A part a place forced into the cast (``from_place``, #3771) is all past the safe
+    safe)``. Control and intensity are levels (#5424): the spare control is the levels of
+    control over intensity, the same gap the anima cost and the containment roll read. A part a
+    place forced into the cast (``from_place``, #3771) is all past the safe
     amount: it is left out of T and of the safe share, and its Abyssal points join the surplus
     whole. A cast that is ``waived`` (a non-lethal combat encounter) has no surplus. A game
     with no Abyssal affinity has none either.
@@ -215,7 +217,7 @@ def declared_combat_burn(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cast's character, a combat pull reads its sheet
     combat_burn_for: str,
 ) -> tuple[tuple[BurnPartRequest, ...], tuple[Thread, ...]]:
-    """What a combat pull asked to stoke for the action ``combat_burn_for``, and its threads.
+    """What a combat pull asked to burn for the action ``combat_burn_for``, and its threads.
 
     A fight's burn is only recorded at declaration (``commit_combat_pull`` writes a
     ``PullBurnPart`` per resonance with what she asked); it resolves with the cast it was
@@ -242,7 +244,7 @@ def record_combat_burn(
 ) -> None:
     """Bring the declared pull's ``PullBurnPart`` rows up to what the burn reached (#5347).
 
-    Each part she stoked from her balance updates its resonance's row, or adds one for a
+    Each part she burned from her balance updates its resonance's row, or adds one for a
     part a Compulsion forced in another resonance. A part a place supplied is not hers and
     has no row.
     """
@@ -280,6 +282,57 @@ def record_combat_burn(
                 "forced": part.forced,
             },
         )
+    restep_pull_for_burn(pull, burn)
+
+
+def restep_pull_for_burn(pull: CombatPull, burn: BurnResult) -> None:
+    """Step a fight pull's sized boosts up for the resonance its burn reached (#5424).
+
+    A fight's pull is committed at declaration, before its burn resolves, so the pull's size
+    could not read the burn then. Now that the burn reached something, each sized boost of a
+    thread whose resonance was burned is worth the next size up for every point it reached
+    (``stepped_size``), the same as a scene cast's pull is. The stored points keep the payer's
+    worth: they are scaled by how much the stepped size outgrows the size they were stored at.
+    """
+    from world.magic.services.pull_effects import get_pull_effects_for_thread  # noqa: PLC0415
+    from world.magic.services.resonance import (  # noqa: PLC0415
+        pull_extra_resonance,
+        sized_boost_points,
+        stepped_size,
+    )
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+
+    extra = pull_extra_resonance(burn)
+    if not extra:
+        return
+    holder_level = holder_level_of(pull.participant.character_sheet)
+    for effect in pull.resolved_effects.select_related("source_thread"):
+        thread = effect.source_thread
+        steps = extra.get(thread.resonance_id, 0)
+        if not steps or effect.authored_value is None or not effect.scaled_value:
+            continue
+        row = next(
+            iter(
+                get_pull_effects_for_thread(
+                    thread,
+                    thread.resonance,
+                    tier=effect.source_tier,
+                    effect_kind=effect.kind,
+                    size=effect.authored_value,
+                )
+            ),
+            None,
+        )
+        if row is None:
+            continue
+        before = sized_boost_points(thread, row, holder_level)
+        after = sized_boost_points(thread, row, holder_level, steps)
+        if not before or after is None:
+            continue
+        effect.scaled_value = round(effect.scaled_value * after / before)
+        effect.authored_value = stepped_size(row.size, steps)
+        effect.save(update_fields=["scaled_value", "authored_value"])
+    pull.participant.character_sheet.character.combat_pulls.invalidate()
 
 
 def without_infection_rows(

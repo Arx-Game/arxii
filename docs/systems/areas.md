@@ -156,6 +156,13 @@ rooms = get_rooms_in_area(city_area)
 
 ---
 
+### Direction aliases on exits
+
+An exit named for a direction in `constants.DIRECTIONS` ("north", "Northwest", "up") always
+gets that direction's short alias ("n", "nw", "u"), whatever surface named it. The shared
+`grid_services._create_exit` adds it, so the Atlas's free-typed link names, the dig paths
+and the story builder all agree. Aliases a caller passes are kept alongside it.
+
 ### One-way exits and unfiled rooms (#3860, ADR-0301)
 
 Every exit-minting surface makes a symmetric pair through `grid_services.create_exit_pair`,

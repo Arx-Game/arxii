@@ -16,6 +16,7 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.checks.constants import ModifierSize
 from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -59,7 +60,7 @@ class ResolvedTechniquePayloadAliasTest(TestCase):
         TechniqueVariantDamageProfile.objects.create(
             variant=cls.variant,
             damage_type=DamageTypeFactory(name="cinder"),
-            base_damage=11,
+            damage_size=ModifierSize.SMALL,
             minimum_success_level=1,
         )
 

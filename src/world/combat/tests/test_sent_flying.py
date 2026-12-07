@@ -50,6 +50,7 @@ from world.combat.services import (
     _try_catch_sent_flying,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import (
@@ -122,7 +123,7 @@ class SentFlyingTriggerTests(TestCase):
         sheet = CharacterSheetFactory()
         self.participant = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
         _make_vitals(self.participant)
-        self.entry = ThreatPoolEntryFactory(sends_flying=True, base_damage=40)
+        self.entry = ThreatPoolEntryFactory(sends_flying=True)
         self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.npc_action = CombatOpponentActionFactory(
             opponent=self.opponent, round_number=1, threat_entry=self.entry
@@ -385,10 +386,15 @@ class SentFlyingPlummetChainTests(TestCase):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
 class SendsFlyingFalseNeverTriggersTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_normal_attack_never_applies_the_marker(self) -> None:
         ensure_sent_flying_content()
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        entry = ThreatPoolEntryFactory(sends_flying=False, base_damage=40, weight=100)
+        entry = ThreatPoolEntryFactory(sends_flying=False, weight=100)
         opponent = CombatOpponentFactory(encounter=encounter)
         sheet = CharacterSheetFactory()
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)

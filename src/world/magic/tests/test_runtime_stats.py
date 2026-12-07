@@ -1,9 +1,12 @@
 """Tests for get_runtime_technique_stats() calculation pipeline."""
 
+from decimal import Decimal
+
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.factories import IntensityTierFactory, SoulfrayConfigFactory, TechniqueFactory
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.services import calculate_effective_anima_cost, get_runtime_technique_stats
 from world.mechanics.constants import (
     TECHNIQUE_STAT_CATEGORY_NAME,
@@ -323,27 +326,31 @@ class RuntimeStatsSocialSafetyConfigTests(TestCase):
 
     def test_raising_bonus_lowers_effective_anima_cost_outside_combat(self) -> None:
         """Raising the bonus lowers the effective anima cost for an unengaged caster."""
-        config = SoulfrayConfigFactory(social_safety_bonus=10)
+        # The spec's table: x1 at a gap of 0, x1.5 at +1 and x0.75 at -1.
+        for gap, multiplier in ((-1, "0.75"), (0, "1"), (1, "1.5")):
+            AnimaCostMultiplier.objects.create(gap=gap, multiplier=Decimal(multiplier))
+        config = SoulfrayConfigFactory(social_safety_bonus=1)
         sheet = CharacterSheetFactory()
 
         low_bonus_stats = get_runtime_technique_stats(self.technique, character=sheet.character)
         low_bonus_cost = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=low_bonus_stats.intensity,
-            runtime_control=low_bonus_stats.control,
+            intensity_level=low_bonus_stats.intensity,
+            control_level=low_bonus_stats.control,
             current_anima=50,
         )
 
-        config.social_safety_bonus = 30
+        config.social_safety_bonus = 3
         config.save()
 
         high_bonus_stats = get_runtime_technique_stats(self.technique, character=sheet.character)
         high_bonus_cost = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=high_bonus_stats.intensity,
-            runtime_control=high_bonus_stats.control,
+            intensity_level=high_bonus_stats.intensity,
+            control_level=high_bonus_stats.control,
             current_anima=50,
         )
 
         assert high_bonus_stats.control > low_bonus_stats.control
-        assert high_bonus_cost.effective_cost < low_bonus_cost.effective_cost
+        assert low_bonus_cost.effective_cost == 15  # intensity 5, control 4: one level over
+        assert high_bonus_cost.effective_cost == 8  # control 6: one level under, 7.5 rounded up

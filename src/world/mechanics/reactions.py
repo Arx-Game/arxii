@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.covenants.style_fit import StyleFit
     from world.mechanics.models import ChallengeInstance
     from world.mechanics.types import AvailableAction, ChallengeResolutionResult
     from world.scenes.models import Interaction, Scene
@@ -270,8 +271,14 @@ def dispatch_capability_reaction(  # noqa: PLR0913
     outcome_fn: Callable[[ChallengeResolutionResult], None],
     extra_modifiers: int = 0,
     select_best_check_rating: bool = False,
+    target_difficulty: int | None = None,
+    style_fit: StyleFit | None = None,
 ) -> ChallengeResolutionResult | None:
     """Resolve *actor*'s capability reaction against *target_object* and apply the outcome.
+
+    ``target_difficulty`` (#5424) is the points the reaction rolls against, in place of the bound
+    instance's own band: a blow's or a hazard's level. ``style_fit`` is the reactor's combat
+    style, whose skill joins the roll while it counts.
 
     Shared spine for catch-a-faller and interpose-a-blow (and any future reactive
     capability resolution):
@@ -339,6 +346,8 @@ def dispatch_capability_reaction(  # noqa: PLR0913
         chosen.resolved_challenge_approach,  # type: ignore[arg-type] — set whenever instance is
         chosen.capability_source,
         extra_modifiers=extra_modifiers,
+        target_difficulty=target_difficulty,
+        style_fit=style_fit,
     )
     tell_roller_non_web(actor, result.roll_line)
     outcome_fn(result)

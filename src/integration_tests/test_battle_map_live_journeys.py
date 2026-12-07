@@ -30,6 +30,7 @@ from integration_tests.test_npcs_close_in_journeys import _TheCauseway
 from world.areas.positioning.services import force_move_to_position
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatEncounter
+from world.combat.test_helpers import seed_damage_levels
 from world.scenes.constants import RoundStatus
 
 PING = "combat_encounter_state"
@@ -62,6 +63,11 @@ class _TwoOnTheCauseway(_TheCauseway):
 
 
 class AWatcherSeesTheEnemyArrive(_TwoOnTheCauseway):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_one_ping_after_the_round_commits_and_the_wolf_is_where_it_ran(self) -> None:
         # Ada waits at the Lane behind Hobb: a ready player holds the place she stands in, so
         # the wolf's run from the Tower must not pass through her.

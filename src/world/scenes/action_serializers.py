@@ -66,7 +66,7 @@ def _cap_fury_by_provocation(attrs: dict) -> dict:
     a character with no engagement declares (Fury needs something at stake, #4738).
 
     Declaring Fury again while already Berserk is allowed: each declaration surrenders
-    control again and buys again. Mirrors _cap_strain_by_anima for the fury lever.
+    control again and buys again.
     """
     from world.magic.models import FuryTier  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
@@ -124,44 +124,6 @@ def _cap_fury_by_provocation(attrs: dict) -> dict:
     refusal = give_in_refusal(character, resonance, tier)
     if refusal is not None:
         raise serializers.ValidationError({"fury_commitment_id": refusal})
-
-    return attrs
-
-
-def _cap_strain_by_anima(attrs: dict) -> dict:
-    """Reject a strain_commitment that exceeds the initiator's available anima.
-
-    Shared by the create + cast serializers. Looks up the
-    Persona → CharacterSheet → character → CharacterAnima chain; a missing anima
-    row means cap 0 (any non-zero strain rejects). Done in the serializer (not
-    the view) per the validation-in-serializer rule.
-    """
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
-
-    strain = attrs.get("strain_commitment", 0) or 0
-    if strain <= 0:
-        return attrs
-
-    initiator_persona_id = attrs["initiator_persona"]
-    try:
-        persona = Persona.objects.select_related("character_sheet__character").get(
-            pk=initiator_persona_id
-        )
-    except Persona.DoesNotExist:
-        raise serializers.ValidationError(
-            {"strain_commitment": "Initiator persona not found."}
-        ) from None
-
-    try:
-        cap = CharacterAnima.objects.get(character=persona.character_sheet).current
-    except CharacterAnima.DoesNotExist:
-        cap = 0
-
-    if strain > cap:
-        raise serializers.ValidationError(
-            {"strain_commitment": f"Strain commitment ({strain}) exceeds available anima ({cap})."}
-        )
 
     return attrs
 
@@ -294,7 +256,6 @@ class TechniqueCastCreateSerializer(serializers.Serializer):
         allow_null=True,
         allow_empty=False,
     )
-    strain_commitment = serializers.IntegerField(min_value=0, required=False, default=0)
     fury_commitment_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     fury_resonance_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     pull = CastPullWithBurnRequestSerializer(required=False, allow_null=True)
@@ -322,8 +283,7 @@ class TechniqueCastCreateSerializer(serializers.Serializer):
     spend_reverie = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict) -> dict:
-        """Cap strain by anima; cap fury by provocation; validate pull (#854)."""
-        attrs = _cap_strain_by_anima(attrs)
+        """Cap fury by provocation; validate pull (#854)."""
         attrs = _cap_fury_by_provocation(attrs)
         if attrs.get("pull"):
             attrs = _validate_cast_pull(attrs)
@@ -816,7 +776,6 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "difficulty_choice",
             "result_interaction",
             "action_interaction",
-            "strain_commitment",
             "combat_risk_level",
             "combat_stakes",
             "boon",
@@ -931,7 +890,6 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
     # announced it. Only meaningful when action_key == "entrance" and technique_id
     # is set — see EntranceAction._execute_technique_entrance.
     entry_interaction_id = serializers.IntegerField(required=False, allow_null=True)
-    strain_commitment = serializers.IntegerField(min_value=0, required=False, default=0)
     fury_commitment_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     fury_resonance_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     delivery = serializers.ChoiceField(
@@ -988,14 +946,14 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError(exc.messages) from exc
 
     def validate(self, attrs: dict) -> dict:
-        """Normalize target fields into ``target_ids``; cap strain and fury.
+        """Normalize target fields into ``target_ids``; cap fury.
 
         ``target_persona_ids`` is authoritative when present (deduped, order
         preserved).  When only ``target_persona`` is given it is wrapped into a
         single-element list.  When both are sent, ``target_persona`` must equal
         ``target_persona_ids[0]``.  The normalised list is written to
         ``attrs["target_ids"]``; cardinality enforcement is the view's job.
-        Strain is capped by anima and fury by the provocation cap.
+        Fury is capped by the provocation cap.
         """
         ids = attrs.get("target_persona_ids")
         primary = attrs.get("target_persona")
@@ -1010,7 +968,6 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
             attrs["target_ids"] = [primary]
         else:
             attrs["target_ids"] = []
-        attrs = _cap_strain_by_anima(attrs)
         attrs = _cap_fury_by_provocation(attrs)
         if attrs.get("pull"):
             attrs = _validate_pull_declaration(attrs, hostile_check=False)
@@ -1321,9 +1278,6 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
     combat_risk_level = serializers.SerializerMethodField()
     combat_stakes = serializers.SerializerMethodField()
     pose_text = serializers.CharField(source="action_request.pose_text", read_only=True)
-    strain_commitment = serializers.IntegerField(
-        source="action_request.strain_commitment", read_only=True
-    )
     created_at = serializers.DateTimeField(source="action_request.created_at", read_only=True)
     # Resist-only is decided once per row by the mixin's ``_resist`` (#4418).
     resist_only = serializers.SerializerMethodField()
@@ -1398,7 +1352,6 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
             "combat_risk_level",
             "combat_stakes",
             "pose_text",
-            "strain_commitment",
             "created_at",
             "resist_only",
             "resist_check_name",
@@ -1420,6 +1373,5 @@ class SceneActionTargetSerializer(_CombatStakesCacheMixin, serializers.ModelSeri
             "combat_risk_level",
             "combat_stakes",
             "pose_text",
-            "strain_commitment",
             "created_at",
         ]

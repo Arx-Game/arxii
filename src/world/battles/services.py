@@ -467,10 +467,14 @@ def _apply_environmental_hazard_to_unit(unit: BattleUnit, hazard_property_name: 
 def _apply_environmental_hazard_to_participant(
     participant: BattleParticipant, damage_type: DamageType
 ) -> None:
-    """Real PC drowning/falling damage: resistance -> debit vitals -> consequences,
-    mirroring world.battles.resolution._resolve_failure's battles-native pattern,
-    extended with resolve_damage_type_resistance for a typed hazard (#1714, ADR-0073)."""
-    from world.conditions.services import resolve_damage_type_resistance  # noqa: PLC0415
+    """Real PC drowning/falling damage: toughness -> debit vitals -> consequences,
+    mirroring world.battles.resolution._resolve_failure's battles-native pattern.
+
+    The hazard is a flat amount, so the character's toughness mitigates it as any flat amount
+    (``mitigate_flat_damage``): the resistance to the hazard's damage type counts as extra levels
+    of toughness, and immunity is high resistance (#1714, ADR-0073, #5424).
+    """
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
     from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
@@ -480,9 +484,7 @@ def _apply_environmental_hazard_to_participant(
     except CharacterVitals.DoesNotExist:
         return
 
-    effective = resolve_damage_type_resistance(
-        sheet.character, VEHICLE_HAZARD_BASE_DAMAGE, damage_type
-    )
+    effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
     vitals.health -= effective

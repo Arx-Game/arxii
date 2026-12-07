@@ -22,7 +22,6 @@ so no @tag("postgres") is required.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -33,7 +32,7 @@ from commands.combat import CmdDeclareTechnique
 from commands.combat_maneuvers import CmdCombat
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -47,7 +46,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     BuffPassiveTechniqueFactory,
     CharacterAnimaFactory,
@@ -98,18 +97,15 @@ class CombatCastTelnetE2ETests(TestCase):
     DECLARING-phase hot path), so no @tag("postgres") is required.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         # Flush SharedMemoryModel identity-map cache to prevent PK recycling
         # from a prior test leaking stale instances (see project memory).
         idmapper_models.flush_cache()
-
-        # -- Damage multiplier rows (needed for resolve_round to deal damage) --
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
         # -- ActionTemplate: required so _combat_actions surfaces the technique --
         self.action_template = ensure_technique_cast_content()
@@ -122,7 +118,7 @@ class CombatCastTelnetE2ETests(TestCase):
 
         # -- Threat pool for the mook opponent --
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=pool)
 
         # -- Mook opponent --
         self.opponent = CombatOpponentFactory(
@@ -167,7 +163,7 @@ class CombatCastTelnetE2ETests(TestCase):
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Attack E2E", base_power=20),
             intensity=5,
-            control=10,
+            control=5,
             anima_cost=10,
             action_category=ActionCategory.PHYSICAL,
             action_template=self.action_template,
@@ -208,17 +204,17 @@ class CombatCastTelnetE2ETests(TestCase):
 
         # Step 3: resolve the round (patching perform_check to return SL=2).
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         # Step 4a: anima was spent (current < before).
-        # effective cost = max(anima_cost - (control - intensity), 0)
-        #                = max(10 - (10 - 5), 0) = 5 > 0, so deduction is guaranteed.
+        # cost = base cost x the multiplier at the level gap (intensity 5, control 5: gap 0, x1)
+        # (10 anima), so the deduction is guaranteed.
         self.anima.refresh_from_db()
         self.assertLess(
             self.anima.current,
             anima_before,
-            "anima must be deducted: effective cost=5 (anima_cost=10, control=10, intensity=5)",
+            "anima must be deducted: cost is the base 10 at a gap of 0 (intensity 5, control 5)",
         )
 
         # Step 4b: the mook took damage.
@@ -425,7 +421,7 @@ class CombatCastTelnetE2ETests(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -470,8 +466,8 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
-            mock_control.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_offense.return_value = make_check_result(2)
+            mock_control.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -526,9 +522,9 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_offense.return_value = make_check_result(2)
             # A strong control roll: Berserk is chosen, not rolled into.
-            mock_control.return_value = recordable_check_double(success_level=3, outcome=None)
+            mock_control.return_value = make_check_result(3)
             resolve_round(self.encounter)
 
         self.assertTrue(
@@ -637,8 +633,8 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
-            mock_control.return_value = recordable_check_double(success_level=1, outcome=None)
+            mock_offense.return_value = make_check_result(2)
+            mock_control.return_value = make_check_result(1)
             resolve_round(self.encounter)
 
         # The encounter left DECLARING after resolve_round. Open a fresh

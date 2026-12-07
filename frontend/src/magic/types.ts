@@ -583,8 +583,7 @@ export interface TechniqueDesignRequest {
   }[];
   damage_profiles?: {
     damage_type_id: number | null;
-    base_damage?: number;
-    damage_intensity_multiplier?: number;
+    damage_size: number;
   }[];
   applied_conditions?: {
     condition_id: number;
@@ -624,7 +623,7 @@ export interface TechniqueConditionEffect {
 export interface TechniqueDamageEffect {
   /** null = untyped damage. */
   damage_type: string | null;
-  base_damage: number;
+  damage_size_label: string;
   uses_equipped_weapon: boolean;
   minimum_success_level: number;
 }

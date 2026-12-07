@@ -47,6 +47,9 @@ DATABASES = {
     "default": env.db(),
 }
 
+if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
+    DATABASES["default"]["ENGINE"] = "server.db.postgresql"
+
 # ORDER IS LOAD-BEARING (#2885, #3812). Django's get_commands() walks
 # `reversed(apps.get_app_configs())` calling dict.update(), so for a command
 # several apps ship, the app listed EARLIEST in INSTALLED_APPS wins. Three of

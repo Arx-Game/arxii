@@ -63,7 +63,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.covenants.constants import CovenantType
@@ -369,7 +368,6 @@ class AHexersDebuffStepsOnAnOpponent(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         seed_modifier_value_tables()
         # One power row: every cast in this fight lands at level 6, whatever its power
         # (her specialty's multiplier also adds cast power, #2443).

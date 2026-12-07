@@ -33,6 +33,7 @@ from django.test import TestCase, override_settings
 
 from commands.technique import CmdTechnique
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionTemplateFactory,
@@ -171,7 +172,7 @@ class TechniqueAuthoringJourneyTests(TestCase):
         )
 
         # Step 5 — damage add
-        self._run(f"damage add type={self.damage_type.pk} base=8 mult=0.5")
+        self._run(f"damage add type={self.damage_type.pk} size=large")
         assert draft.damage_profiles.count() == 1, (
             "One damage profile expected on draft after 'damage add'."
         )
@@ -232,7 +233,7 @@ class TechniqueAuthoringJourneyTests(TestCase):
         # --- assert damage profile child row ---
         assert technique.damage_profiles.filter(
             damage_type=self.damage_type,
-            base_damage=8,
+            damage_size=ModifierSize.LARGE,
         ).exists(), "Authored Technique must carry the damage profile row added via 'damage add'."
 
         # --- assert applied-condition child row ---

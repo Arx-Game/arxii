@@ -24,12 +24,18 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from integration_tests.test_dodging_journeys import RecordingRoll, _TheCellar
 from world.combat.models import CombatEncounter, CombatParticipant
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.models.anima import CharacterAnima
 
 BLINK_COST = 2
 
 
 class DodgingAtLowAnima(HypothesisTestCase, _TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.ondrelle = self.fighter("Ondrelle", at=self.stage, blinks=True)

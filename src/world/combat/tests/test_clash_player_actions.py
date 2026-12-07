@@ -248,7 +248,6 @@ class ClashPlayerActionsAlreadyDeclaredTests(django.test.TestCase):
             clash=self.clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         clash_actions = _clash_contribution_actions_for(self.character)

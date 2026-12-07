@@ -10,6 +10,7 @@ the marker once its flow has fired. Spending goes through ``spend_condition_use`
 which leaves a lasting condition alone.
 """
 
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
@@ -29,6 +30,8 @@ from world.magic.models.anima import CharacterAnima
 from world.magic.services.soulfray import accumulate_soulfray
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
@@ -209,9 +212,6 @@ def _try_spend_reactive(instance: ConditionInstance) -> bool:
     if anima is None:
         _narrate_reactive_fizzle(instance, payer)
         return False
-    if anima.current < cost and not instance.soulfray_consented:
-        _narrate_reactive_fizzle(instance, payer)
-        return False
 
     from world.combat.services import active_combat_engagement_for  # noqa: PLC0415
     from world.magic.models.soulfray import SoulfrayConfig  # noqa: PLC0415
@@ -219,8 +219,12 @@ def _try_spend_reactive(instance: ConditionInstance) -> bool:
 
     engagement = active_combat_engagement_for(payer)
     lethal = engagement.source.is_lethal if engagement is not None else False
+    consented = _soulfray_consented(instance, payer, engagement)
+    if anima.current < cost and not consented:
+        _narrate_reactive_fizzle(instance, payer)
+        return False
     deficit = deduct_anima(payer, cost, lethal=lethal)
-    if instance.soulfray_consented:
+    if consented:
         accumulate_soulfray(
             character=payer,
             anima=anima,
@@ -230,6 +234,178 @@ def _try_spend_reactive(instance: ConditionInstance) -> bool:
             lethal=lethal,
         )
     return True
+
+
+def _soulfray_consented(
+    instance: ConditionInstance,
+    payer: "ObjectDB",  # noqa: OBJECTDB_PARAM - a ward's payer may be any bearer
+    engagement: Any,
+) -> bool:
+    """Whether the payer agreed to be pushed into Soulfray by this ward (#5424).
+
+    One read: a payer in a fight answers with her fight plan's "dodge even into Soulfray"
+    (``CombatParticipant.dodge_into_soulfray``), so the ward in front of a blow and a dodge
+    obey the same box. Outside a fight the instance's own consent (#3573) stands.
+    """
+    if engagement is not None:
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        participant = CombatParticipant.objects.filter(
+            encounter=engagement.source, character_sheet__character=payer
+        ).first()
+        if participant is not None:
+            return participant.dodge_into_soulfray
+    return instance.soulfray_consented
+
+
+def barrier_pool_instance(target: "ObjectDB") -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM
+    """``target``'s oldest active barrier pool that still holds buffer (a condition holding
+    ``absorb_remaining``), or None. The oldest is the one a blow wears first. A refilling pool
+    drained to 0 stays on the target and does not hide a pool behind it."""
+    return (
+        ConditionInstance.objects.filter(
+            target=target, absorb_remaining__gt=0, resolved_at__isnull=True
+        )
+        .select_related("condition")
+        .order_by("pk")  # oldest first — pk is monotone; no applied_at on this model
+        .first()
+    )
+
+
+def barrier_pool_max(instance: ConditionInstance) -> int | None:
+    """The most a barrier pool holds: the barrier-pool lane at the barrier's level (#5424).
+
+    The barrier's level is its caster's level (the bearer's when it has no caster) plus every
+    BARRIER level term the caster carries (a vow's barrier bonus, #5424), read at that fractional
+    level (``value_at_level``). None when the lane is not seeded, so a pool with no maximum is
+    never refilled past what it holds. A pool whose init step authored a ``buffer`` above 0
+    started at that number; it refills only up to this lane value.
+    """
+    from world.checks.constants import LevelTarget, ModifierLane  # noqa: PLC0415
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import value_at_level  # noqa: PLC0415
+    from world.checks.types import round_half_up  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.mechanics.level_terms import (  # noqa: PLC0415
+        LevelTermContext,
+        collect_level_terms,
+        holder_level_of,
+    )
+
+    owner = instance.source_character or instance.target
+    sheet = CharacterSheet.objects.filter(pk=owner.pk).first()
+    if sheet is not None:
+        level = Decimal(holder_level_of(sheet))
+        level += sum(
+            (
+                term.levels
+                for term in collect_level_terms(
+                    sheet, target=LevelTarget.BARRIER, context=LevelTermContext()
+                )
+            ),
+            Decimal(0),
+        )
+    else:
+        opponent = CombatOpponent.objects.filter(objectdb=owner).first()
+        level = Decimal(opponent.level if opponent is not None else 1)
+    try:
+        return round_half_up(value_at_level(level, ModifierLane.BARRIER_POOL))
+    except ModifierConfigError:
+        return None
+
+
+def refill_barrier_pool(instance: ConditionInstance) -> None:
+    """Refill one barrier pool by its template's ``barrier_refill_percent`` of its maximum,
+    never past the maximum (#5424). A template that refills nothing leaves the pool alone."""
+    percent = instance.condition.barrier_refill_percent
+    maximum = barrier_pool_max(instance) if percent > 0 else None
+    if maximum is None or instance.absorb_remaining is None:
+        return
+    refilled = min(maximum, instance.absorb_remaining + maximum * percent // 100)
+    if refilled != instance.absorb_remaining:
+        instance.absorb_remaining = refilled
+        instance.save(update_fields=["absorb_remaining"])
+
+
+def refill_barrier_pools(targets: "Iterable[ObjectDB]") -> None:  # noqa: OBJECTDB_PARAM
+    """Refill every barrier pool the ``targets`` hold, once at the start of a round (#5424)."""
+    for instance in ConditionInstance.objects.filter(
+        target__in=list(targets),
+        absorb_remaining__isnull=False,
+        resolved_at__isnull=True,
+        condition__barrier_refill_percent__gt=0,
+    ).select_related("condition"):
+        refill_barrier_pool(instance)
+
+
+def _wear_pool(instance: ConditionInstance, soaked: int) -> None:
+    """Take ``soaked`` out of a pool that absorbed it, and end what the absorb used up.
+
+    A once-only (``UNTIL_USED``) barrier soaks one blow and ends through ``spend_condition_use``
+    (#4584), whatever buffer is left, so CONDITION_REMOVED, the stories hook and the trigger
+    refresh run as for every other spend. A lasting barrier that refills (#5424) stays at 0 to
+    refill; one that does not is deleted when absorb_remaining reaches 0 (buffer spent).
+    """
+    instance.absorb_remaining -= soaked
+    if spend_condition_use(instance):
+        return  # a once-only barrier is used up by its first soak
+    if instance.absorb_remaining <= 0 and instance.condition.barrier_refill_percent <= 0:
+        instance.delete()  # buffer fully consumed; condition expires
+    else:
+        instance.save(update_fields=["absorb_remaining"])
+
+
+@dataclass(frozen=True)
+class BarrierHit:
+    """What a blow came to against a barrier: what got past the pool, what the pool took, and
+    whether the defense roll deflected the blow free."""
+
+    through: int
+    absorbed: int
+    deflected: bool
+
+
+def barrier_leak_percent(defense_success_level: int) -> int:
+    """The share of what the pool would absorb that leaks through, from the defense roll."""
+    from world.combat.constants import (  # noqa: PLC0415
+        BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL,
+        BARRIER_LEAK_PERCENT_ON_FAILURE,
+    )
+
+    return BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL.get(
+        defense_success_level,
+        BARRIER_LEAK_PERCENT_ON_FAILURE
+        if defense_success_level < 0
+        else min(BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL.values()),
+    )
+
+
+def resolve_barrier_hit(
+    pool: ConditionInstance, amount: int, *, defense_success_level: int
+) -> BarrierHit:
+    """A player's barrier meets one blow of ``amount``, after her defense roll (#5424).
+
+    A critical defense deflects the blow free: nothing gets through and the barrier pays and
+    spends nothing. On any other result the pool would absorb what it can hold of the blow,
+    but a share of that, set by the defense roll (``barrier_leak_percent``), leaks through;
+    the pool takes only the rest, so a weaker roll wears it less and lets more past. The
+    barrier pays its anima only now that a blow has reached it, and a blow it cannot pay for
+    passes whole (``_try_spend_reactive`` narrates the fizzle). What gets through is mitigated
+    by the caller.
+    """
+    from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL  # noqa: PLC0415
+
+    if amount <= 0 or pool.absorb_remaining is None:
+        return BarrierHit(through=max(0, amount), absorbed=0, deflected=False)
+    if defense_success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+        return BarrierHit(through=0, absorbed=0, deflected=True)
+    would_absorb = min(pool.absorb_remaining, amount)
+    leak = would_absorb * barrier_leak_percent(defense_success_level) // 100
+    absorbed = would_absorb - leak
+    if absorbed <= 0 or not _try_spend_reactive(pool):
+        return BarrierHit(through=amount, absorbed=0, deflected=False)
+    _wear_pool(pool, absorbed)
+    return BarrierHit(through=amount - absorbed, absorbed=absorbed, deflected=False)
 
 
 def absorb_pool(*, payload: Any) -> None:
@@ -242,47 +418,27 @@ def absorb_pool(*, payload: Any) -> None:
 
     Mechanics:
     - Finds the bearer's oldest active ConditionInstance holding a buffer
-      (``absorb_remaining > 0``), whatever its template is named.
-    - Pays reactive_anima_cost (fizzles if unaffordable, narrated by
-      ``_try_spend_reactive``, unless the instance is consented (#3573)).
-    - Reduces payload.amount by min(buffer, amount); decrements absorb_remaining.
-      While an NPC blow resolves against a BARRIER defender (#4759), the ward first
-      rolls the attack's defense check (``world.covenants.defense.barrier_absorb_fraction``)
-      and takes only that share of the blow: all, half or none.
-    - A once-only (``UNTIL_USED``) barrier soaks one blow and ends through
-      ``spend_condition_use`` (#4584), whatever buffer is left, so CONDITION_REMOVED,
-      the stories hook and the trigger refresh run as for every other spend.
-    - A lasting barrier is deleted when absorb_remaining reaches 0 (buffer spent);
-      otherwise the remaining buffer is saved.
+      (``absorb_remaining`` set), whatever its template is named.
+    - Does nothing for a blow the defender's barrier already answered with her defense roll
+      (``barrier_answered``, ``resolve_barrier_hit``), or for a technique profile that
+      ``bypasses_wards`` (#5424).
+    - Pays reactive_anima_cost only for a blow it takes (fizzles if unaffordable, narrated by
+      ``_try_spend_reactive``, unless the payer consented (#3573)). A ward that takes none of
+      the blow pays and spends nothing (#5424).
+    - Reduces payload.amount by min(buffer, amount); decrements absorb_remaining (``_wear_pool``).
     """
-    if payload.amount <= 0:
-        return
-    instance = (
-        ConditionInstance.objects.filter(
-            target=payload.target,
-            absorb_remaining__gt=0,
-            resolved_at__isnull=True,
-        )
-        .order_by("pk")  # oldest first — pk is monotone; no applied_at on this model
-        .first()
-    )
-    if instance is None or not _try_spend_reactive(instance):
-        return
-    from world.covenants.defense import barrier_absorb_fraction  # noqa: PLC0415
+    from world.covenants.defense import BARRIER_ANSWERED, WARDS_BYPASSED  # noqa: PLC0415
 
-    # A barrier defender's ward rolls before it absorbs (#4759); otherwise it takes
-    # the whole blow, as it always has.
-    fraction = barrier_absorb_fraction(payload.target)
-    takes = payload.amount if fraction is None else int(Decimal(payload.amount) * fraction)
-    soaked = min(instance.absorb_remaining, takes)
+    if payload.amount <= 0 or BARRIER_ANSWERED.get() or WARDS_BYPASSED.get():
+        return
+    instance = barrier_pool_instance(payload.target)
+    if instance is None or instance.absorb_remaining <= 0:
+        return
+    soaked = min(instance.absorb_remaining, payload.amount)
+    if not _try_spend_reactive(instance):
+        return
     payload.amount -= soaked
-    instance.absorb_remaining -= soaked
-    if spend_condition_use(instance):
-        return  # a once-only barrier is used up by its first soak
-    if instance.absorb_remaining <= 0:
-        instance.delete()  # buffer fully consumed; condition expires
-    else:
-        instance.save(update_fields=["absorb_remaining"])
+    _wear_pool(instance, soaked)
 
 
 #: Dotted path a reflect ward's flow step carries.  ``reflect_damage`` designates the
@@ -339,7 +495,9 @@ def reflect_damage(*, payload: Any) -> None:
     if instance is None or not _try_spend_reactive(instance):
         return
 
-    amount = payload.amount
+    # The attacker meets its own toughness once: the blow goes back as it was before the
+    # bearer's toughness took its share (#5424).
+    amount = payload.before_mitigation(payload.amount)
     payload.amount = 0
     _bounce_to_attacker(payload, amount)
     spend_condition_use(instance)
@@ -364,7 +522,7 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
 
     if isinstance(ref, CombatOpponent):
         apply_damage_to_opponent(
-            ref, amount, bypass_pre_apply=True, damage_type=payload.damage_type
+            ref, amount, bypass_pre_apply=True, damage_type=payload.damage_type, flat=True
         )
         return
 
@@ -382,7 +540,11 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
         ).first()
         if participant is not None:
             bounced = apply_damage_to_participant(
-                participant, amount, bypass_pre_apply=True, damage_type=payload.damage_type
+                participant,
+                amount,
+                bypass_pre_apply=True,
+                damage_type=payload.damage_type,
+                flat=True,
             )
             # No knockout check follows a bounced hit, so its wound triggers roll now.
             settle_wound_triggers(participant, bounced)
@@ -442,6 +604,7 @@ def strike_back(*, payload: Any, instance: ConditionInstance) -> None:
             bypass_pre_apply=True,
             damage_type=template.retaliation_damage_type,
             source_sheet=_sheet_of(payer),
+            flat=True,
         )
         defeated = result.defeated
     if template.retaliation_condition is not None and opponent.objectdb_id and not defeated:
@@ -1068,25 +1231,60 @@ def init_absorb_buffer(*, payload: Any, buffer: int) -> None:
     """CONDITION_APPLIED init: seed the force-field instance's absorb buffer.
 
     Called by the Aegis Field condition's CONDITION_APPLIED reactive trigger.
-    Sets ``absorb_remaining`` to *buffer* on the freshly applied instance only
-    when the field is still uninitialized (``absorb_remaining is None``), so a
-    double-fire (idempotent seed calls) never overwrites an already-seeded value.
+    Sets ``absorb_remaining`` on the freshly applied instance only when the field is still
+    uninitialized (``absorb_remaining is None``), so a double-fire (idempotent seed calls)
+    never overwrites an already-seeded value. The pool starts full: the barrier-pool lane at
+    the barrier's level (``barrier_pool_max``, #5424), or *buffer* where the lane is not seeded.
+
+    A *buffer* above 0 authored on this flow step overrides the lane: staff who write a number
+    on the step get that number, whatever the barrier's level. Write 0, or no number, to let the
+    lane set the pool.
     """
     inst = payload.instance
     if inst is not None and inst.absorb_remaining is None:
-        inst.absorb_remaining = buffer
+        maximum = barrier_pool_max(inst)
+        inst.absorb_remaining = buffer if buffer > 0 or maximum is None else maximum
         inst.save(update_fields=["absorb_remaining"])
 
 
+def _hazard_defense_avoids(target: Any, amount: int) -> bool:  # noqa: OBJECTDB_PARAM - the ward's bearer, any object
+    """Whether a defense roll at the hazard's level avoids it (#5424).
+
+    A hazard (a trap, a fall, a blast with no attacker's roll) has the damage level its amount
+    reads back to. The ward no longer avoids it free: the bearer rolls the melee defense check
+    against that level and avoids it on a Success or better. With no defense check authored the
+    ward cannot roll and does not avoid.
+    """
+    from world.checks.models import CheckType  # noqa: PLC0415
+    from world.checks.services import level_opposition, perform_check  # noqa: PLC0415
+    from world.combat.constants import DEFENSE_AVOIDS_HIT_LEVEL  # noqa: PLC0415
+    from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.combat.services.damage_level import level_of_damage_amount  # noqa: PLC0415
+    from world.combat.stat_mapping import DEFENSE_STAT  # noqa: PLC0415
+
+    check_type = CheckType.objects.filter(name=MELEE_DEFENSE_CHECK_TYPE_NAME).first()
+    if check_type is None:
+        return False
+    level = max(1, round(level_of_damage_amount(amount)))
+    roll = perform_check(
+        target,
+        check_type,
+        target_difficulty=level_opposition(check_type, level=level),
+        stat_override=DEFENSE_STAT,
+    )
+    return (roll.success_level or 0) >= DEFENSE_AVOIDS_HIT_LEVEL
+
+
 def blink_dodge(*, payload: Any) -> None:
-    """Phase Step outside an NPC attack: avoid the hit, landing where she planned (#4676).
+    """Phase Step outside an NPC attack: a defense roll avoids the hit (#4676, #5424).
 
     Highest-priority DAMAGE_PRE_APPLY interceptor (priority 30). Against an NPC attack
     the ward is a dodge source instead (``world.combat.services.reactions``): her
     defense roll decides the hit and her dodge plan decides the landing, so this
     handler steps aside while ``DODGE_ROLL_ACTIVE`` is set. Anywhere else (damage
-    with no defense roll) it still avoids the whole hit when the bearer can pay
-    ``reactive_anima_cost`` via ``_try_spend_reactive``, and she lands on her
+    with no defense roll) the bearer pays ``reactive_anima_cost`` via
+    ``_try_spend_reactive`` and rolls a defense at the hazard's level
+    (``_hazard_defense_avoids``): a Success or better avoids the whole hit, and she lands on her
     combat dodge plan's place if she set one, else stays where she is. The game
     never picks a place for her.
 
@@ -1117,6 +1315,8 @@ def blink_dodge(*, payload: Any) -> None:
         .first()
     )
     if instance is None or not _try_spend_reactive(instance):
+        return
+    if not _hazard_defense_avoids(payload.target, payload.amount):
         return
 
     from world.combat.services.movement_budget import (  # noqa: PLC0415

@@ -838,7 +838,9 @@ class CombatAndSpeciesRollSiteTests(ActivityTermTestCase):
         from world.combat.services.encounter.sustained_absorption import (
             roll_sustained_absorption_budget,
         )
+        from world.seeds.modifier_values import seed_level_seam_tables
 
+        seed_level_seam_tables()  # the pool reads the barrier-pool lane (#5424)
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         participant = CombatParticipantFactory()
 

@@ -208,7 +208,7 @@ class ResolveClashTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Three CheckOutcome tiers used across tests.
-        cls.outcome_critical = CheckOutcomeFactory(name="Resolve_Critical", success_level=3)
+        cls.outcome_critical = CheckOutcomeFactory(name="Resolve_Critical", success_level=2)
         cls.outcome_partial = CheckOutcomeFactory(name="Resolve_Partial", success_level=0)
         cls.outcome_botch = CheckOutcomeFactory(name="Resolve_Botch", success_level=-2)
 
@@ -266,7 +266,7 @@ class ResolveClashTests(TestCase):
         c_botch = ConsequenceFactory(outcome_tier=self.outcome_botch, label="Botch Entry", weight=1)
         ConsequencePoolEntryFactory(pool=pool, consequence=c_botch)
 
-        # Resolve with PC_DECISIVE -> maps to critical (success_level=3).
+        # Resolve with PC_DECISIVE -> maps to critical (success_level=2).
         # Pool only has botch tier -> no match.
         clash = ClashFactory(resolution_consequence_pool=pool, progress=3, pc_win_threshold=5)
 

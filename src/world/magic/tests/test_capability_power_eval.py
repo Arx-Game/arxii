@@ -12,12 +12,13 @@ from decimal import Decimal
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeCapabilityModifierFactory, CheckTypeFactory
-from world.conditions.factories import CapabilityTypeFactory, DamageSuccessLevelMultiplierFactory
+from world.conditions.factories import CapabilityTypeFactory
 from world.magic.services.capability_power_eval import (
     NO_AUTHORED_BRIDGE_FLAG,
     evaluate_capability,
 )
 from world.magic.types.technique_power import EvalContext, ReferenceFrame, ValuationProvenance
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -35,12 +36,12 @@ class CapabilityPowerEvalTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckRankFactory(rank=0, min_points=0)
+        seed_modifier_value_tables()
         cls.sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         cls.sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl1, min_roll=1, max_roll=50)
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl3, min_roll=51, max_roll=100)
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
 
     def setUp(self) -> None:
         ResultChart.clear_cache()

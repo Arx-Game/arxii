@@ -19,6 +19,7 @@ from world.combat.models import (
     ComboLearning,
     ComboSlot,
 )
+from world.combat.services.combos.combo_progress import finisher_is_ready
 from world.combat.services.combos.resolution_order import _fill_slots
 from world.combat.types import AvailableCombo, RoundCombo
 
@@ -294,14 +295,16 @@ def detect_available_combos(
 ) -> list[AvailableCombo]:
     """Scan declared actions to find combos whose slots are all satisfied.
 
-    The complete fills from ``scan_round_combos``; see it for the gates.
+    The complete fills from ``scan_round_combos``; see it for the gates. A finisher with a
+    build-up condition is listed only once a contributor is locked in (#5424).
 
     Returns:
         List of ``AvailableCombo`` instances with slot→participant mappings.
     """
-    return [
+    available = [
         rc.as_available() for rc in _svc.scan_round_combos(encounter, round_number) if rc.complete
     ]
+    return [item for item in available if finisher_is_ready(item.combo, item.slot_matches)]
 
 
 def _combo_composition_is_eligible(
@@ -334,3 +337,32 @@ def _available_combo_for_action(
         if any(match.action.pk == action.pk for match in available.slot_matches):
             return available if _combo_composition_is_eligible(available) else None
     return None
+
+
+def _set_up_combo_for_action(
+    action: CombatRoundAction,
+    combo: ComboDefinition,
+) -> bool:
+    """Whether *action* is a set-up for the finisher *combo* this round (#5424).
+
+    A set-up is an action that fills a slot of a finisher with a build-up condition while the
+    composition cannot fire yet: a slot is still open, or no contributor is locked in. The
+    composition needs only one filled slot, so one character can build up alone.
+    """
+    if combo.required_progress_condition_id is None:
+        return False
+    for round_combo in _svc.scan_round_combos(action.participant.encounter, action.round_number):
+        if round_combo.combo.pk != combo.pk:
+            continue
+        fills_a_slot = any(
+            fill.match is not None and fill.match.action.pk == action.pk
+            for fill in round_combo.slot_fills
+        )
+        if not fills_a_slot:
+            continue
+        if round_combo.complete and finisher_is_ready(
+            combo, round_combo.as_available().slot_matches
+        ):
+            return False
+        return True
+    return False

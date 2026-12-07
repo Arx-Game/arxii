@@ -164,7 +164,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   `effect_kind`) to the roll of an attack on an opponent, **once per attack**: a plain Strike's
   hit roll, an attack technique's roll (a cast at an opponent, a joust pass) and an enchanted
   Strike's technique roll, never that Strike's hit roll (ADR-5026's counted-once table). Dodges,
-  defense rolls, casts at oneself or an ally, clash contributions, penetration rolls and damage
+  defense rolls, casts at oneself or an ally, clash contributions and damage
   rolls never take it. It ANDs with `check_type` like every other scope column. The roll's
   caller marks it: `CombatTechniqueResolver._roll_kind` (from `is_attack_on_opponent`, skipping an
   enchanted Strike's hit roll) and `EnchantedStrikeCast._roll_technique`.
@@ -1195,8 +1195,8 @@ The other seams in the module:
   rows and an ally's alike. Authoring no longer refuses such a condition.
 - `vow_damage_profiles(fired)` pairs each fired row's damage profiles with its
   `damage_bonus`; combat's `_apply_damage` runs them through the same per-target loop as the
-  technique's and thread perk's profiles, the bonus added to the budget right after the weapon
-  augment. A vow damage profile receives the caster's weapon augment and a CHARGE
+  technique's and thread perk's profiles, the bonus added to the damage level right after the
+  weapon augment. A vow damage profile receives the caster's weapon augment and a CHARGE
   maneuver's damage bonus exactly as a technique's or thread perk's profile does.
 - `record_vow_effect_firings(fired, *, encounter)` spends the limited rows: one
   `CombatParticipant` query for the holders, one `bulk_create`; no query when no fired row is
@@ -1484,10 +1484,11 @@ combat style defense. Read only. See `src/web/admin/CLAUDE.md` "Kit view".
 
 ### Role bonuses (#985)
 
-`apply_equipped_armor_soak` adds `_covenant_armor_soak_bonus` (armor-soak
-`ModifierTarget` total) on top of raw soak; `_weapon_augmented_budget` adds
-`_combat_target_bonus(sheet, WEAPON_DAMAGE_TARGET_NAME)` to technique budget. Both
-route through `get_modifier_total` → `covenant_role_bonus` equipment walk.
+Since #5424 a covenant role bonus on a combat target is a level term, not flat points: a sized
+role or level bonus on attack, defense, toughness or damage reaches the roll through
+`collect_level_terms` (`world/mechanics/level_terms.py`) and `levels_to_points`, and the gear
+blend in `covenant_role_bonus` scales the term. `apply_equipped_armor_soak` and the flat armor
+soak it subtracted were retired: armor reaches a hit through the target's toughness level.
 
 In combat, the covenant role bonus reads the **bond-adjusted level** rather than the
 raw primary level: `_combat_target_bonus(sheet)` calls `bond_adjusted_level(sheet)` and
@@ -1504,11 +1505,11 @@ shrinks; an elevated sidekick's bonus grows.
   defense style, all armor counts, the behavior before #4759. Since #4975 the vow's defense
   profile is no longer a fallback (the table is gone, `from_combat_style` and
   `engaged_primary_defense_profile` went with it).
-- `NpcHitDefense` / `npc_hit_defense(...)` is the context `resolve_npc_attack` sets for a
-  barrier or mitigation defender. `barrier_absorb_fraction(character)` rolls the barrier
-  ward's check (called by `absorb_pool`). `mitigation_leak(character, soaked)` and
-  `mitigation_tuning()` read `MovementConfig.mitigation_level_gap_cap` and
-  `mitigation_leak_percent`, falling back to the field defaults when there is no row.
+- `barrier_answered()` and `wards_bypassed()` (context managers over the `BARRIER_ANSWERED` and
+  `WARDS_BYPASSED` variables) tell `absorb_pool` that a defense roll already ran the barrier for
+  the blow, or that the technique's profile `bypasses_wards` (#5424). The `NpcHitDefense` context,
+  the barrier ward's own re-roll (`barrier_absorb_fraction`) and `mitigation_leak` are gone: the
+  defense roll sets the barrier's leak (`resolve_barrier_hit`) and armor is toughness.
 
 The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles".
 
@@ -1540,7 +1541,7 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
 - Readers: `CombatTechniqueResolver.roll_check_with_breakdown` (the shared attack-roll
   seam: Strike, technique, joust) adds the term; a Strike also hits with `hit_stat`
   (`_stat_override`), a technique keeps its weapon's stat. `resolve_npc_attack` adds it to
-  the PC defense roll and hands it to a barrier's re-roll (`NpcHitDefense.extra_traits`).
+  the PC defense roll and to the toughness roll that meets a landed hit (#5424).
   A combat cast's TRAIT thread pulls (`pull_helpers._with_style_skill`) see the style
   skill's trait while it counts.
 - The Strike records the style at roll time on `ConsequenceOutcome` (`style_name`,
@@ -1766,7 +1767,7 @@ Graduation: when the adjusted party's real primary level re-enters the band,
   + `faction_affiliation` to gate COURT engagement)
 - Mechanics (`covenant_role_bonus` in modifier walk; `level_override` via `bond_adjusted_level`)
 - Items (`gear_archetype` on `ItemTemplate`)
-- Combat (`apply_equipped_armor_soak` + `_weapon_augmented_budget`; the combat style's
+- Combat (level terms for attack, defense, toughness and damage; the combat style's
   `armor_share_tenths` scales worn armor, #4975; `compute_party_profile` via `effective_combat_level`)
 - Achievements (`CovenantRole.discovery_achievement` FK; `grant_achievement` on sub-role
   threshold crossing; `Discovery` row created on first-ever earner)

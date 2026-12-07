@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from world.magic.models.weaving import ThreadWeavingUnlock
     from world.mechanics.models import Property
     from world.relationships.models import RelationshipType
-    from world.seeds.game_content.combat import FleeSeedResult, PenetrationContestResult
+    from world.seeds.game_content.combat import FleeSeedResult
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -1809,6 +1809,26 @@ class MagicConfigResult:
     mishap_pool_tier: MishapPoolTier
 
 
+def _seed_soulfray_death_failure_pool(soulfray_config: SoulfrayConfig | None) -> None:
+    """Point the Soulfray config at its placeholder death-failure pool (#5424).
+
+    A failed Soulfray death check draws from this pool. A pool staff already pointed the
+    config at keeps their choice.
+    """
+    if soulfray_config is None or soulfray_config.death_failure_pool_id is not None:
+        return
+    from world.vitals.seeds import (  # noqa: PLC0415
+        ensure_soulfray_death_failure_pool,
+        existing_unconscious_condition,
+    )
+
+    # The coma applies Unconscious when it is authored; the vitals seed wires it otherwise.
+    soulfray_config.death_failure_pool = ensure_soulfray_death_failure_pool(
+        existing_unconscious_condition()
+    )
+    soulfray_config.save(update_fields=["death_failure_pool"])
+
+
 def seed_magic_config() -> MagicConfigResult:
     """Lazy-create the 5 magic config singletons plus IntensityTier and MishapPoolTier rows.
 
@@ -1879,6 +1899,7 @@ def seed_magic_config() -> MagicConfigResult:
                 "ritual_severity_cost_per_point": 1,
             },
         )
+    _seed_soulfray_death_failure_pool(soulfray_config)
 
     # --- AnimaRitualBudgetAward: one authored row per canonical CheckOutcome tier ---
     # Replaces the old SoulfrayConfig.ritual_budget_critical_success/_success/_partial/
@@ -2168,8 +2189,9 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
     - the reference TRAIT pull effects, keyed to the first authored Resonance
     - CapabilityType "endurance" — used by the CAPABILITY_GRANT effect
     - ThreadPullEffect rows:
-        - FLAT_BONUS (tier=1, min_thread_level=0, flat_bonus_amount=10)
-        - INTENSITY_BUMP (tier=2, min_thread_level=0, intensity_bump_amount=10)
+        - FLAT_BONUS (tier=1, min_thread_level=0, size Moderate)
+        - INTENSITY_BUMP (tier=2, min_thread_level=0, size Large)
+        - FLAT_BONUS (tier=3, min_thread_level=0, size Full)
         - VITAL_BONUS (tier=0, min_thread_level=0, vital_bonus_amount=10, MAX_HEALTH)
         - CAPABILITY_GRANT (tier=3, min_thread_level=50, capability=endurance)
 
@@ -2185,7 +2207,12 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         ThreadPullCatalogResult dataclass with all created/fetched instances.
     """
     from world.conditions.models import CapabilityType  # noqa: PLC0415
-    from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget  # noqa: PLC0415
+    from world.magic.constants import (  # noqa: PLC0415
+        PULL_TIER_SIZES,
+        EffectKind,
+        TargetKind,
+        VitalBonusTarget,
+    )
     from world.magic.factories import ThreadPullCostFactory  # noqa: PLC0415
     from world.magic.models.threads import ThreadPullEffect  # noqa: PLC0415
     from world.magic.seeds_resonance import reference_resonance  # noqa: PLC0415
@@ -2250,9 +2277,24 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         defaults={
             "effect_kind": EffectKind.FLAT_BONUS,
             "flat_bonus_amount": 10,
+            "size": PULL_TIER_SIZES[1],
         },
     )
     pull_effects[EffectKind.FLAT_BONUS] = flat_bonus_effect
+
+    # The hard pull's boost (#5424): a full level at the thread's own level. The flat amount is
+    # only what the effect's constraint requires of a flat bonus; the size is what a pull reads.
+    ThreadPullEffect.objects.get_or_create(
+        target_kind=TargetKind.TRAIT,
+        resonance=resonance,
+        tier=3,
+        min_thread_level=0,
+        defaults={
+            "effect_kind": EffectKind.FLAT_BONUS,
+            "flat_bonus_amount": 10,
+            "size": PULL_TIER_SIZES[3],
+        },
+    )
 
     intensity_bump_effect, _ = ThreadPullEffect.objects.get_or_create(
         target_kind=TargetKind.TRAIT,
@@ -2262,6 +2304,7 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         defaults={
             "effect_kind": EffectKind.INTENSITY_BUMP,
             "intensity_bump_amount": 10,
+            "size": PULL_TIER_SIZES[2],
         },
     )
     pull_effects[EffectKind.INTENSITY_BUMP] = intensity_bump_effect
@@ -2604,8 +2647,6 @@ class MagicDevSeedResult:
     is no longer called from this orchestrator (#2973 — content-repo-owned), so
     there is no ``magic_content`` field either; callers needing that shape build
     it directly via ``MagicContent.create_all()`` as a test fixture.
-    ``penetration`` holds the penetration CheckType, factor ladder, and
-    check-scoped ModifierTarget seeded by seed_penetration_contest() (#767).
     ``flee`` holds the flee CheckType, ModifierTarget, and FleeConfig singleton
     seeded by seed_flee_check() (#878).
     ``technique_cast_template`` is the shared Technique Cast ActionTemplate seeded
@@ -2632,7 +2673,6 @@ class MagicDevSeedResult:
     rituals: RitualSeedResult
     thread_pull_catalog: ThreadPullCatalogResult
     facet_thread_unlock: FacetThreadUnlockResult
-    penetration: PenetrationContestResult
     flee: FleeSeedResult
     magic_checks: MagicCheckContentResult
     technique_cast_template: ActionTemplate
@@ -2780,8 +2820,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
        "Hallowed Rejection", the achievement bridge, and the Hallowed
        Threshold story no longer seed here — the first two are lore-repo
        content, the story is a test fixture with no production destination)
-    6. ``seed_penetration_contest()`` — penetration CheckType + factor ladder +
-       check-scoped ModifierTarget (#767)
     7. ``seed_flee_check()`` — flee CheckType + ModifierTarget + FleeConfig
        singleton + tier modifiers + starter consequence pool (#878)
     8. ``seed_relationship_track_thread_unlock()`` — RELATIONSHIP_TRACK
@@ -2832,7 +2870,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
     from world.magic.services import seed_thread_survivability_tuning  # noqa: PLC0415
     from world.seeds.game_content.combat import (  # noqa: PLC0415
         seed_flee_check,
-        seed_penetration_contest,
     )
 
     config = seed_magic_config()
@@ -2852,7 +2889,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
     facet_thread_unlock = seed_facet_thread_unlock()
     relationship_track_thread_unlock = seed_relationship_track_thread_unlock()
     seed_starter_magic_story()
-    penetration = seed_penetration_contest()
     flee = seed_flee_check()
     magic_checks = MagicContent.seed_magic_checks()
     from world.magic.seeds_cast import (  # noqa: PLC0415
@@ -2906,7 +2942,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
         rituals=rituals,
         thread_pull_catalog=thread_pull_catalog,
         facet_thread_unlock=facet_thread_unlock,
-        penetration=penetration,
         flee=flee,
         magic_checks=magic_checks,
         technique_cast_template=technique_cast_template,

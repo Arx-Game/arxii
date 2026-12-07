@@ -45,13 +45,13 @@ from world.combat.services import (
     _resolve_pc_action,
     apply_damage_to_opponent,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import ActionOutcome
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
 )
 from world.conditions.models import ConditionInstance
@@ -269,10 +269,12 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
     roll's own internals (covered by ``AttemptAllegianceBreakTests`` above).
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full 4091 round1"
-        )
         self.break_check = CheckTypeFactory(name="Allegiance Break Harm Round1 4091")
         self.charm = ConditionTemplateFactory(
             name="Charm Hold Round1 4091",
@@ -303,7 +305,6 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
         if second_profile_damage is not None:
             TechniqueDamageProfileFactory(
                 technique=technique,
-                base_damage=second_profile_damage,
                 damage_type=DamageTypeFactory(),
                 minimum_success_level=1,
             )
@@ -328,8 +329,11 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
         kwargs = mock_break.call_args.kwargs
         self.assertEqual(kwargs["opponent"], self.opp)
         self.assertEqual(kwargs["striker"], self.sheet)
-        # 10 (auto-seeded profile) + 5 (second profile), soak 0, SL2 multiplier 1.0.
-        self.assertEqual(kwargs["damage_dealt"], 15)
+        # Both profiles' damage, summed once: exactly what the opponent lost.
+        self.opp.refresh_from_db()
+        lost = self.opp.max_health - self.opp.health
+        self.assertGreater(lost, 0)
+        self.assertEqual(kwargs["damage_dealt"], lost)
 
     def test_combo_rider_plus_a_profile_rolls_once(self):
         combo = ComboDefinitionFactory(bonus_damage=7, bypass_soak=True)
@@ -342,8 +346,12 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
             _resolve_pc_action(self.participant, action)
         mock_break.assert_called_once()
         kwargs = mock_break.call_args.kwargs
-        # 10 (the technique's own profile) + 7 (the combo rider), summed once.
-        self.assertEqual(kwargs["damage_dealt"], 17)
+        # The technique's own profile and the combo rider (a flat 7, landing whole), summed
+        # once: exactly what the opponent lost, and more than the rider alone.
+        self.opp.refresh_from_db()
+        lost = self.opp.max_health - self.opp.health
+        self.assertGreater(lost, combo.bonus_damage)
+        self.assertEqual(kwargs["damage_dealt"], lost)
 
 
 class MissingBreakCheckTypeTests(TestCase):
@@ -352,10 +360,12 @@ class MissingBreakCheckTypeTests(TestCase):
     warning, rather than raising inside the atomic ``resolve_round`` and leaving
     the encounter stuck retrying forever."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full 4091 nocheck"
-        )
         self.charm = ConditionTemplateFactory(
             name="Charm No Break Check 4091",
             sets_allegiance=Allegiance.ALLY_OF_CASTER,
@@ -471,6 +481,11 @@ class ResolveNpcActionOnOpponentTargetNeverRollsTest(TestCase):
     latter) is structurally unreachable here.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.break_check = CheckTypeFactory(name="Allegiance Break Harm NPC 4091")
         self.charm = ConditionTemplateFactory(
@@ -486,9 +501,7 @@ class ResolveNpcActionOnOpponentTargetNeverRollsTest(TestCase):
             target=self.target_opponent.objectdb, condition=self.charm, severity=6
         )
         self.attacker = CombatOpponentFactory(encounter=self.encounter)
-        self.npc_action = CombatOpponentActionFactory(
-            opponent=self.attacker, threat_entry__base_damage=20
-        )
+        self.npc_action = CombatOpponentActionFactory(opponent=self.attacker)
 
     def test_npc_action_on_opponent_target_never_rolls(self):
         outcome = ActionOutcome(entity_type="npc", entity_label="Attacker")

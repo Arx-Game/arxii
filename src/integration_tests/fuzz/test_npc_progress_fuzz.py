@@ -58,6 +58,7 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponentMove
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.test_helpers import seed_damage_levels
 from world.mechanics.factories import ChallengeInstanceFactory
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
@@ -130,6 +131,11 @@ def stuck(field: dict, start: int, tactics: str, bow: bool) -> bool:
 
 
 class NoEnemyIdles(HypothesisTestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def build(self, field: dict):
         OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=60, base_soak=0)
         room = create_object("typeclasses.rooms.Room", key="Fuzz Field", nohome=True)
@@ -168,7 +174,6 @@ class NoEnemyIdles(HypothesisTestCase):
             ThreatPoolEntryFactory(
                 pool=pool,
                 name=f"Enemy{index} bite",
-                base_damage=5,
                 delivery=StrikeDelivery.MELEE,
                 targeting_mode=TargetingMode.SINGLE,
                 target_selection=TargetSelection.RANDOM,
@@ -177,7 +182,6 @@ class NoEnemyIdles(HypothesisTestCase):
                 ThreatPoolEntryFactory(
                     pool=pool,
                     name=f"Enemy{index} arrow",
-                    base_damage=5,
                     delivery=StrikeDelivery.MISSILE,
                     targeting_mode=TargetingMode.SINGLE,
                     target_selection=TargetSelection.RANDOM,

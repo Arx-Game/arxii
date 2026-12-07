@@ -11,7 +11,6 @@ from actions.serializers import (
 from actions.types import (
     ActionRef,
     PlayerAction,
-    StrainAvailability,
     TargetFilters,
     TargetSpec,
     TargetType,
@@ -29,13 +28,11 @@ class PlayerActionSerializerTests(TestCase):
                 cardinality=TargetType.SINGLE,
                 filters=TargetFilters(in_same_scene=True, exclude_self=True),
             ),
-            strain=StrainAvailability(cap=10),
         )
         data = PlayerActionSerializer(action).data
         self.assertEqual(data["target_spec"]["kind"], "persona")
         self.assertEqual(data["target_spec"]["cardinality"], "single")
         self.assertTrue(data["target_spec"]["filters"]["in_same_scene"])
-        self.assertEqual(data["strain"]["cap"], 10)
         self.assertEqual(list(data["enhancements"]), [])
         self.assertFalse(data["is_movement"])
 
@@ -47,7 +44,6 @@ class PlayerActionSerializerTests(TestCase):
         )
         data = PlayerActionSerializer(action).data
         self.assertIsNone(data["target_spec"])
-        self.assertIsNone(data["strain"])
 
     def test_movement_marker_is_serialized(self) -> None:
         action = PlayerAction(

@@ -42,8 +42,10 @@ from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
     apply_technique_conditions,
     apply_technique_treatments,
+    heal_roll_inputs,
     remove_technique_conditions,
 )
+from world.magic.services.healing import CastRoll, HealRollInputs
 from world.magic.services.hostility import is_allegiance_renewal, is_technique_hostile
 from world.magic.services.magic_skills import resolve_cast_check
 from world.magic.services.perk_casts import apply_perk_conditions
@@ -78,12 +80,13 @@ if TYPE_CHECKING:
     from actions.types import PendingActionResolution
     from world.character_sheets.models import CharacterSheet
     from world.conditions.types import AppliedConditionResult, CastApplied
+    from world.covenants.types import FiredVowEffect
     from world.magic.models import FuryTier, Resonance, Technique
     from world.magic.services.cast_observation import CastAudience
     from world.magic.services.fury import FuryResolution
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
-    from world.quirks.types import CheckContext
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.models import Interaction, Persona, Scene
 
 
@@ -166,7 +169,6 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     difficulty: int,
     scene: Scene | None = None,
     character_sheet: CharacterSheet | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -174,6 +176,7 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     apply_variant: bool = True,
     preferred_resonance: Resonance | None = None,
     after_roll: Callable[[PendingActionResolution, PowerLedger], None] | None = None,
+    heal: HealRollInputs | None = None,
     context_modifiers: int = 0,
     outcome_lift: int = 0,
 ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, FuryResolution | None]:
@@ -189,12 +192,12 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         difficulty: Pre-computed cast difficulty (from ``derive_cast_difficulty``);
             passed in so the caller only computes it once and reuses it for
             ``resolved_difficulty`` on the ``SceneActionRequest``.
-        strain_commitment: Extra anima committed beyond the technique baseline,
-            forwarded to ``use_technique`` so anima costs are tallied correctly.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         after_roll: Run with the resolved roll and the power ledger inside ``use_technique``'s
             resolution, so what it does is part of the one cast (#5363).
+        heal: What the technique's heal rows add to the roll (#5424): the hardest wound
+            raises its difficulty, the bond bonus and the Magical treatment skills ride it.
         context_modifiers: Points the caster's check context adds to the roll (#5381): the
             bonus of the goal she says the cast is about. 0 with no context.
         outcome_lift: Tiers the roll's result is lifted (#5381): 1 when she spent a reverie
@@ -271,14 +274,21 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
                 extra_contributions=surroundings_contributions(character, technique),
             )
             check_modifier_total = cast_breakdown.extra_modifiers_total
+        heal_inputs = heal or HealRollInputs()
         resolution = start_action_resolution(
             character=character,
             template=action_template,
-            target_difficulty=difficulty,
+            target_difficulty=max(difficulty, heal_inputs.difficulty_points),
             context=context,
             check_type=cast_check.check_type if cast_check is not None else None,
-            extra_modifiers=extra_modifiers + check_modifier_total + context_modifiers,
-            extra_traits=cast_check.extra_traits if cast_check is not None else (),
+            extra_modifiers=(
+                extra_modifiers
+                + check_modifier_total
+                + heal_inputs.extra_modifiers
+                + context_modifiers
+            ),
+            extra_traits=(cast_check.extra_traits if cast_check is not None else ())
+            + heal_inputs.extra_traits,
             outcome_lift=outcome_lift,
         )
         # Settled here, not after use_technique: a gate (the Soulfray confirmation) can stop
@@ -296,7 +306,6 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         technique=technique,
         resolve_fn=_resolve_fn,
         confirm_soulfray_risk=confirm_soulfray_risk,
-        strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,
         cast_pull=cast_pull,
         pull_target=target,
@@ -579,6 +588,33 @@ def _cast_targets_by_kind(
     return {relationship: [p.character_sheet.character for p in resolved_personas]}
 
 
+def _heal_cast_roll(
+    resolution: PendingActionResolution,
+    *,
+    technique: Technique,
+    resonance: Resonance | None,
+) -> CastRoll | None:
+    """The scene cast's own roll as a heal reads it (#5424), or None when nothing was rolled."""
+    from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
+    from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
+
+    main_result = resolution.main_result
+    if main_result is None:
+        return None
+    result = main_result.check_result
+    return CastRoll(
+        result=result,
+        extra_traits=tuple(resolution.extra_traits),
+        context=LevelTermContext(
+            technique=technique,
+            cast_resonance=resonance,
+            cast_check=CastCheck(
+                check_type=result.check_type, extra_traits=resolution.extra_traits
+            ),
+        ),
+    )
+
+
 def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by its caller
     resolution: PendingActionResolution,
     ledger: PowerLedger,
@@ -588,12 +624,13 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     caster_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    supplied_personas: list[Persona] | None,
     preferred_resonance: Resonance | None,
     position_params: dict[str, int] | None,
     soulfray_consented: bool,
     resolved_intensity: int,
     applied: list[AppliedConditionResult],
+    targets_by_kind: dict[str, list],
+    vow_effects: list[FiredVowEffect],
 ) -> None:
     """What the cast does to its targets, run as the roll settles.
 
@@ -622,24 +659,16 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     main_result = resolution.main_result
     success_level = main_result.check_result.success_level if main_result is not None else 0
     effective_power = ledger.total if ledger is not None else resolved_intensity
-    targets_by_kind = _cast_targets_by_kind(
-        technique=technique,
-        caster_persona=caster_persona,
-        target_persona=target_persona,
-        scene=scene,
-        supplied_personas=supplied_personas,
-    )
     # The caster's condition severity and duration modifiers (#4822), worked out per target so
     # an opponent scope reads who each condition lands on (#4823), ride the technique's own
     # rows only; the signature and vow rows below keep their own sources.
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
+    cast_resonance = cast_resonance_for(
+        character, technique, preferred_resonance, refuse_off_thread=False
+    )
     condition_bonus = TechniqueConditionBonus.for_cast(
-        caster_persona.character_sheet,
-        technique,
-        cast_resonance=cast_resonance_for(
-            character, technique, preferred_resonance, refuse_off_thread=False
-        ),
+        caster_persona.character_sheet, technique, cast_resonance=cast_resonance
     )
     # #5403: one record for the whole cast, so a perk or vow row never counts as a later
     # cast of a sight the technique's own row just applied.
@@ -672,6 +701,8 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # targets. Fires BEFORE remove_technique_conditions so the wound condition
     # is still present when the treatment looks for it. No-op when the technique
     # has no treatment rows.
+    # A heal rides the cast's own roll (#5424): its grade and roll set the amount healed.
+    cast_roll = _heal_cast_roll(resolution, technique=technique, resonance=cast_resonance)
     apply_technique_treatments(
         technique=technique,
         success_level=success_level,
@@ -679,6 +710,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         targets_by_kind=targets_by_kind,
         source_character=character,
         scene=scene,
+        cast_roll=cast_roll,
     )
     # Covenant vow added effects (#4581): the staff-authored payload the caster's own
     # vow, or a co-present covenant ally's, adds to this cast. Same resolved targets
@@ -689,18 +721,10 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # technique's treatments and before its removals: the seam runs every vow treatment
     # before any vow removal, so all treatments precede all removals.
     if success_level >= 1:
-        from world.covenants.added_effects import (  # noqa: PLC0415
-            apply_vow_effect_payloads,
-            vow_added_effects_for_cast,
-        )
+        from world.covenants.added_effects import apply_vow_effect_payloads  # noqa: PLC0415
 
         vow_applied, _removed = apply_vow_effect_payloads(
-            vow_added_effects_for_cast(
-                caster_persona.character_sheet,
-                technique,
-                resolution=None,
-                target=target_persona.character_sheet if target_persona is not None else None,
-            ),
+            vow_effects,
             technique=technique,
             success_level=success_level,
             effective_power=effective_power,
@@ -709,6 +733,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             scene=scene,
             soulfray_consented=soulfray_consented,
             cast_applied=cast_applied,
+            cast_roll=cast_roll,
         )
         applied += vow_applied
     # Dispel/cleanse sibling (#1585): strip technique-authored conditions from the
@@ -724,6 +749,29 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     )
 
 
+def _settle_or_release_check_context(
+    opened: OpenedCheckContext,
+    request: SceneActionRequest,
+    result: EnhancedSceneActionResult,
+    pose: Interaction,
+) -> None:
+    """Settle the opened check context on the cast's roll, or release it when the cast made none.
+
+    The record hangs on the cast's attributed pose. A cast stores no roll of its own, so the
+    record keeps the result tier itself.
+    """
+    from world.quirks.check_context import (  # noqa: PLC0415
+        release_check_context,
+        settle_check_context,
+    )
+
+    main = result.action_resolution.main_result
+    if main is None:
+        release_check_context(opened, scene_action_request=request)
+        return
+    settle_check_context(opened, main.check_result, interaction=pose)
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -731,7 +779,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     caster_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -767,6 +814,30 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
 
     difficulty = derive_cast_difficulty(technique)
+    # Worked out before the roll: a heal's wounds set its difficulty (#5424).
+    targets_by_kind = _cast_targets_by_kind(
+        technique=technique,
+        caster_persona=caster_persona,
+        target_persona=target_persona,
+        scene=scene,
+        supplied_personas=supplied_personas,
+    )
+    from world.covenants.added_effects import vow_added_effects_for_cast  # noqa: PLC0415
+
+    # Out of combat no row is spent and none depends on the roll but the success gate, so the
+    # vow effects riding the cast are known before it (a vow's mend rides the heal's roll too).
+    vow_effects = vow_added_effects_for_cast(
+        caster_persona.character_sheet,
+        technique,
+        resolution=None,
+        target=target_persona.character_sheet if target_persona is not None else None,
+    )
+    heal = heal_roll_inputs(
+        technique=technique,
+        targets_by_kind=targets_by_kind,
+        source_character=character,
+        vow_effects=vow_effects,
+    )
 
     applied: list[AppliedConditionResult] = []
 
@@ -776,7 +847,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     from world.quirks.check_context import (  # noqa: PLC0415
         open_stored_check_context,
         release_check_context,
-        settle_check_context,
     )
 
     opened = open_stored_check_context(
@@ -794,13 +864,13 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         outcome_lift=opened.outcome_lift if opened is not None else 0,
         scene=scene,
         character_sheet=caster_persona.character_sheet,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
         confirm_soulfray_risk=confirm_soulfray_risk,
         apply_variant=not use_base_form,
         preferred_resonance=preferred_resonance,
+        heal=heal,
         after_roll=partial(
             _apply_cast_effects,
             scene=scene,
@@ -808,12 +878,13 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             caster_persona=caster_persona,
             target_persona=target_persona,
             technique=technique,
-            supplied_personas=supplied_personas,
             preferred_resonance=preferred_resonance,
             position_params=position_params,
             soulfray_consented=soulfray_consented,
             resolved_intensity=resolved_intensity,
             applied=applied,
+            targets_by_kind=targets_by_kind,
+            vow_effects=vow_effects,
         ),
     )
 
@@ -853,13 +924,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
     if opened is not None:
-        main = result.action_resolution.main_result
-        if main is None:
-            release_check_context(opened, scene_action_request=request)
-        else:
-            # The record hangs on the cast's attributed pose. A cast stores no roll of
-            # its own, so the record keeps the result tier itself.
-            settle_check_context(opened, main.check_result, interaction=pose)
+        _settle_or_release_check_context(opened, request, result, pose)
     # #5403: after the pose, so a sight holder reads the cast first.
     from world.magic.services.perk_casts import tell_perk_sights_of_cast  # noqa: PLC0415
 
@@ -880,7 +945,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         persona=caster_persona,
         scene=scene,
         summary_label=f"{resolved_name}",
-        strain_committed=strain_commitment,
         fury_committed=fury_res.realized_tier if fury_res else None,
     )
     if audience.concealed:
@@ -1002,7 +1066,6 @@ def _route_filtered_group_cast(  # noqa: PLR0913
     scene: Scene,
     initiator_persona: Persona,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None,
     fury_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None,
@@ -1034,7 +1097,6 @@ def _route_filtered_group_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=None,  # no single primary target; resolve_targets uses supplied_personas
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -1055,7 +1117,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
     initiator_persona: Persona,
     target_persona: Persona,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None,
     fury_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None,
@@ -1085,7 +1146,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1115,7 +1175,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=target_persona,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -1135,7 +1194,6 @@ def request_technique_cast(  # noqa: PLR0913
     initiator_persona: Persona,
     target_persona: Persona | None = None,
     technique: Technique,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -1156,7 +1214,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona: The casting persona (FK to a CharacterSheet).
         target_persona: The targeted persona, or None for self/room/no-target.
         technique: The technique being cast (must be castable standalone).
-        strain_commitment: Extra anima committed beyond the technique baseline.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         cast_pull: Optional declared thread pull. Charged in-line on the
@@ -1209,27 +1266,6 @@ def request_technique_cast(  # noqa: PLR0913
             FILTERED_GROUP technique (a deferred path).
     """
     from actions.constants import ActionTargetType  # noqa: PLC0415
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-
-    if isinstance(strain_commitment, bool) or not isinstance(strain_commitment, int):
-        raise ValidationError({"strain_commitment": "Strain commitment must be an integer."})
-    if strain_commitment < 0:
-        raise ValidationError({"strain_commitment": "Strain commitment cannot be negative."})
-    anima_current = (
-        CharacterAnima.objects.filter(character=initiator_persona.character_sheet)
-        .values_list("current", flat=True)
-        .first()
-        or 0
-    )
-    if strain_commitment > anima_current:
-        raise ValidationError(
-            {
-                "strain_commitment": (
-                    f"Strain commitment ({strain_commitment}) exceeds available "
-                    f"anima ({anima_current})."
-                )
-            }
-        )
 
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1263,7 +1299,6 @@ def request_technique_cast(  # noqa: PLR0913
             scene=scene,
             initiator_persona=initiator_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1288,7 +1323,6 @@ def request_technique_cast(  # noqa: PLR0913
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1307,7 +1341,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=target_persona,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -1328,7 +1361,6 @@ def _create_cast_request(  # noqa: PLR0913
     target_persona: Persona | None,
     technique: Technique,
     status: str,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     resolved_at: datetime | None = None,
@@ -1349,7 +1381,6 @@ def _create_cast_request(  # noqa: PLR0913
         target_persona=target_persona,
         technique=technique,
         status=status,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         resolved_at=resolved_at,
@@ -1480,7 +1511,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
     initiator_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -1515,7 +1545,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
         warning = soulfray_warning_for_cast(
             character,
             technique,
-            strain_commitment=strain_commitment,
             lethal=False,  # a standalone scene cast is never lethal (the charge below)
             apply_variant=not use_base_form,
             preferred_resonance=preferred_resonance,
@@ -1530,7 +1559,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             target_persona=target_persona,
             technique=technique,
             status=ActionRequestStatus.PENDING,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_openly=cast_openly,
@@ -1545,7 +1573,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             caster_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,

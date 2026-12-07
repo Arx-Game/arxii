@@ -79,6 +79,7 @@ from world.combat.models import (
 from world.combat.services import resolve_round, select_npc_actions
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.movement_budget import hops_left
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -231,7 +232,6 @@ class _TheCauseway(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} strike",
-            base_damage=BITE,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
@@ -408,6 +408,11 @@ class AWalkerStopsInHeldGround(_TheCauseway):
 class AnNpcStopsInHeldGround(_TheCauseway):
     """A wolf at the Tower goes for Wren at the Lane; Hobb stands in the Yard between."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.hobb = self.fighter("Hobb", at=self.yard)
@@ -482,6 +487,11 @@ class AnNpcStopsInHeldGround(_TheCauseway):
 
 class AnAllyHoldsTheWay(_TheCauseway):
     """No player stands between: a Bandit fighting on the players' side holds the Yard."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_an_ally_opponent_stops_an_enemy_walker(self) -> None:
         wren = self.fighter("Wren", at=self.lane)

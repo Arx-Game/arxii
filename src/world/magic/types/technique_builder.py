@@ -18,8 +18,7 @@ class CapabilityGrantSpec:
 @dataclass(frozen=True)
 class DamageProfileSpec:
     damage_type_id: int | None
-    base_damage: int = 0
-    damage_intensity_multiplier: float = 0.0
+    damage_size: int | None = None
     ignores_soak: bool = False
     resistance_shift: int = 0
     bypasses_wards: bool = False

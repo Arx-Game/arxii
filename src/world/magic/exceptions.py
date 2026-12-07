@@ -954,19 +954,19 @@ class ResonanceBurnUnavailable(MagicError):
     something, so the burn is refused with a message rather than silently dropped.
     """
 
-    user_message = "No check is set up for pushing hard yet, so you cannot stoke resonance."
+    user_message = "No check is set up for pushing hard yet, so you cannot burn resonance."
 
 
 class ResonanceBurnNeedsPull(MagicError):
     """A burn was asked for without a thread pull in the same action (#4736)."""
 
-    user_message = "Stoking resonance needs a thread pull in the same action."
+    user_message = "Burning resonance needs a thread pull in the same action."
 
 
 class ResonanceBurnInvalid(MagicError):
     """A burn amount that is not a whole number from 0 up (#4736)."""
 
-    user_message = "What you stoke must be a whole number of resonance, 0 or more."
+    user_message = "What you burn must be a whole number of resonance, 0 or more."
 
 
 class DriftCorrectionError(MagicError):

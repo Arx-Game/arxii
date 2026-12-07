@@ -2,6 +2,7 @@ from django.test import TestCase, override_settings
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.magic.exceptions import DuplicateTechniqueName, TechniqueBudgetExceeded
 from world.magic.factories import (
     CharacterGiftFactory,
@@ -143,7 +144,9 @@ class PriceDesignTests(TestCase):
         d = _design(
             intensity=10,
             control=10,
-            damage_profiles=(DamageProfileSpec(damage_type_id=None, base_damage=5),),
+            damage_profiles=(
+                DamageProfileSpec(damage_type_id=None, damage_size=ModifierSize.LARGE),
+            ),
         )
         bd = price_design(d, config=cfg, budget=20)
         # 10 + 10 + (payload_base 2 + damage 5*1) = 27

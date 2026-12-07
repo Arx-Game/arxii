@@ -51,6 +51,7 @@ from world.magic.factories import (
 )
 from world.magic.models.soulfray import SoulfrayConfig
 from world.military.models import MilitaryUnitCapability
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 from world.vitals.factories import CharacterVitalsFactory, ensure_surrounded_content
 
 
@@ -70,6 +71,9 @@ class ResolveBattleRoundQueryScalingTests(TestCase):
         SoulfrayConfig.objects.flush_singleton_cache()
         SoulfrayConfig.flush_instance_cache()
         self.soulfray_config = SoulfrayConfigFactory()
+        # The anima cost table is read once and served from memory only when it has rows (an
+        # empty table is never kept, so a game with none would re-read it on every cast, #5424).
+        seed_anima_cost_multipliers()
 
     def _build_round_with_declarations(self, num_declarations: int):
         """Build a battle round with N STRIKE declarations, return the round."""

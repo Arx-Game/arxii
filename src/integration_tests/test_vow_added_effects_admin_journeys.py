@@ -22,6 +22,7 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from integration_tests.harness import JourneyCase, untouched_fields
+from world.checks.constants import ModifierSize
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
@@ -192,7 +193,7 @@ class StaffAuthorVowAddedEffectsInAdmin(JourneyCase):
         self.assertFalse(VowAddedEffect.objects.exists())
 
     def test_staff_cannot_save_damage_on_an_any_context_row(self) -> None:
-        data = self.add_post("damage_profiles", {"base_damage": 4})
+        data = self.add_post("damage_profiles", {"damage_size": ModifierSize.MODERATE})
 
         response = self.client.post(reverse("admin:arxii_vowaddedeffect_add"), data)
 
@@ -208,7 +209,7 @@ class StaffAuthorVowAddedEffectsInAdmin(JourneyCase):
     def test_staff_save_a_good_row_and_read_its_summary(self) -> None:
         data = self.add_post(
             "damage_profiles",
-            {"base_damage": 4},
+            {"damage_size": ModifierSize.MODERATE},
             cast_context=VowEffectContext.IN_COMBAT,
             frequency=VowEffectFrequency.ONCE_PER_ROUND,
         )

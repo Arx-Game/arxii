@@ -44,9 +44,23 @@ export interface CapabilityGrantRow {
 
 export interface DamageProfileRow {
   damage_type_id: number | null;
-  base_damage: number;
-  damage_intensity_multiplier: number;
+  damage_size: number;
 }
+
+/** The sizes a staff author may give a damage row: the size ladder up to Major. The value is the
+ *  percent of one level the size is worth; larger sizes are reached only through a vow's step.
+ *  The names are placeholders the owner renames (ModifierSize in world/checks/constants.py). */
+const DAMAGE_SIZE_OPTIONS: { value: number; label: string }[] = [
+  { value: 1, label: 'Trace' },
+  { value: 3, label: 'Tiny' },
+  { value: 6, label: 'Slight' },
+  { value: 12, label: 'Minor' },
+  { value: 18, label: 'Small' },
+  { value: 25, label: 'Moderate' },
+  { value: 37, label: 'Sizable' },
+  { value: 50, label: 'Large' },
+  { value: 75, label: 'Major' },
+];
 
 export interface AppliedConditionRow {
   condition_id: number;
@@ -246,8 +260,7 @@ export function DamageProfilesEditor({
       ...rows,
       {
         damage_type_id: damageTypes[0]?.id ?? null,
-        base_damage: 0,
-        damage_intensity_multiplier: 1,
+        damage_size: 50,
       },
     ]);
   }
@@ -284,30 +297,24 @@ export function DamageProfilesEditor({
               </SelectContent>
             </Select>
           </div>
-          <div className="w-20 space-y-1">
-            <Label className="text-xs text-muted-foreground">Base dmg</Label>
-            <Input
-              type="number"
-              min={0}
-              className="h-8 text-xs"
-              value={row.base_damage}
+          <div className="w-28 space-y-1">
+            <Label className="text-xs text-muted-foreground">Size</Label>
+            <Select
+              value={String(row.damage_size)}
+              onValueChange={(val) => updateRow(i, { damage_size: Number(val) })}
               disabled={disabled}
-              onChange={(e) => updateRow(i, { base_damage: Number(e.target.value) })}
-            />
-          </div>
-          <div className="w-24 space-y-1">
-            <Label className="text-xs text-muted-foreground">×Intensity</Label>
-            <Input
-              type="number"
-              min={0}
-              step={0.1}
-              className="h-8 text-xs"
-              value={row.damage_intensity_multiplier}
-              disabled={disabled}
-              onChange={(e) =>
-                updateRow(i, { damage_intensity_multiplier: Number(e.target.value) })
-              }
-            />
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DAMAGE_SIZE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={String(option.value)}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <RemoveRowButton disabled={disabled} onClick={() => removeRow(i)} />
         </div>

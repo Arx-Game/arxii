@@ -2,7 +2,7 @@ from django.test import TestCase
 
 from actions.base import Action
 from actions.constants import TargetKind
-from actions.types import StrainAvailability, TargetFilters, TargetSpec, TargetType
+from actions.types import TargetFilters, TargetSpec, TargetType
 
 
 class TargetSpecTests(TestCase):
@@ -21,11 +21,6 @@ class TargetSpecTests(TestCase):
         self.assertEqual(spec.kind, TargetKind.PERSONA)
         self.assertEqual(spec.cardinality, TargetType.SINGLE)
         self.assertTrue(spec.filters.in_same_scene)
-
-    def test_strain_availability_defaults(self) -> None:
-        a = StrainAvailability(cap=10)
-        self.assertEqual(a.cap, 10)
-        self.assertEqual(a.default, 0)
 
 
 class ActionBaseClassFieldsTests(TestCase):

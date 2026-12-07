@@ -17,6 +17,7 @@ from world.combat.constants import (
     OpponentStatus,
 )
 from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.services.boss.break_bar_contributions import cast_was_critical
 from world.combat.services.combos.combo_outcome import _apply_combo_rider
 from world.combat.services.declarations.charge import _resolve_charge_movement
 from world.combat.services.declarations.rally import _resolve_rally, rally_survives
@@ -25,6 +26,7 @@ from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVER
 from world.combat.services.techniques.allegiance_break import _attempt_allegiance_breaks_for_action
 from world.combat.services.techniques.entrance_moment import _maybe_suggest_entrance_dramatic_moment
 from world.combat.services.techniques.insight import _maybe_produce_insight_for_cast
+from world.combat.services.techniques.intensity import cast_missed, record_miss_intensity
 from world.combat.services.techniques.kindled_deed import (
     _technique_check,
     award_for_technique_cast,
@@ -251,19 +253,9 @@ def _maybe_record_miss(
 
     ``target`` is the action's opponent: no opponent, no attack, no miss.
     """
-    if target is None or not isinstance(combat_result, CombatTechniqueResult):
+    if target is None or not cast_missed(combat_result):
         return
-    use = combat_result.technique_use_result
-    check = use.resolution_result.check_result if use.resolution_result else None
-    if check is None:
-        return
-    from world.combat.services.techniques.intensity import (  # noqa: PLC0415
-        is_miss,
-        record_miss_intensity,
-    )
-
-    if is_miss(check.success_level):
-        record_miss_intensity(participant)
+    record_miss_intensity(participant)
 
 
 def _resolve_pc_action(
@@ -332,6 +324,32 @@ def _resolve_pc_main_action(
         award_unrolled(participant, action, kind=KindlingActKind.AID, what="Covered", aids=True)
 
     return resolve_pc_technique(participant, action, offense_check_fn)
+
+
+def _record_cast_aftermath(  # noqa: PLR0913 - one cast's result and what it feeds
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    technique: Technique,
+    target: CombatOpponent | None,
+    combat_result: CombatTechniqueResult,
+    cast_check: CastCheck | None,
+    outcome: ActionOutcome,
+) -> None:
+    """Put a cast that went off into ``outcome`` and feed what it earned or revealed.
+
+    The damage it dealt and the opponent it critically hit go into ``outcome``. A miss, the
+    deed's award, an entrance's dramatic moment, an insight and a weakness selection follow
+    in that order.
+    """
+    outcome.damage_results.extend(combat_result.damage_results)
+    if target is not None and cast_was_critical(combat_result):
+        outcome.crit_opponent_id = target.pk
+    _maybe_record_miss(participant, target, combat_result)
+    award_for_technique_cast(participant, action, combat_result, cast_check)
+    if action.from_entrance:
+        _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
+    _maybe_produce_insight_for_cast(participant, combat_result, technique)
+    _maybe_create_weakness_selection_for_cast(participant, combat_result, technique, target)
 
 
 def resolve_pc_technique(
@@ -411,17 +429,14 @@ def resolve_pc_technique(
             _release_action_check_context(opened_context)
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
-        outcome.damage_results.extend(combat_result.damage_results)
-        _maybe_record_miss(participant, target, combat_result)
-        award_for_technique_cast(participant, action, combat_result, cast_check)
-        if action.from_entrance:
-            _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
-        _maybe_produce_insight_for_cast(participant, combat_result, technique)
-        _maybe_create_weakness_selection_for_cast(participant, combat_result, technique, target)
+        _record_cast_aftermath(
+            participant, action, technique, target, combat_result, cast_check, outcome
+        )
 
     # Combo rider: appended in addition to the pipeline result when the
     # action is combo-upgraded and the target is alive.
-    if action.combo_upgrade and target is not None:
+    # The rider is the bonus of an attack that landed: a miss earns none (#5424).
+    if action.combo_upgrade and target is not None and not cast_missed(combat_result):
         _apply_combo_rider(participant, action, target, outcome)
 
     # #4091 Decision 16: one break-attempt roll per opponent this action

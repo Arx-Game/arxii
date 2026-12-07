@@ -588,6 +588,14 @@ do not, the property or journey is written first. Never build a `Cmd` and call
 PR names the row its change is covered by; `docs/testing/README.md` has the
 rubric and recipes.
 
+**Many rules on one situation share one scenario.** Build the situation once in
+`setUpTestData`, store only primary keys on the class, flush the idmapper on the last
+line of `setUpTestData`, re-fetch by key in accessors, and let each test change one
+piece inside its own savepoint. A bug's failing-first test is a variation of that
+scenario, never a unit test that repeats it. The boss fight
+(`integration_tests/test_boss_fight_scenario_journeys.py`) is the worked example;
+`docs/testing/README.md` has the pattern.
+
 **Always use `arx test` or its `just` wrappers** — never `uv run python -m`,
 `python manage.py test`, or sourcing venvs. Two tiers: SQLite for fast local
 iteration (`just test-fast <app>`), Postgres for parity (`just test-parity` /

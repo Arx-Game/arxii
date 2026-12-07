@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for issue #3912.
+Accepted for issue #3912. Superseded by ADR-5424: the strain commitment was removed and an anima cost is now the base cost times a multiplier at the level gap.
 
 ## Decision
 

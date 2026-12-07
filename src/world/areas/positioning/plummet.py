@@ -211,14 +211,16 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
     opponent grounded from the air, #4608) can apply it to the faller's own health.
 
     Damage scales with the Plummeting instance's accumulated ``severity`` (one per
-    level descended) times the configured ``FALL_IMPACT_PER_LEVEL`` magnitude, and
-    routes through ``process_damage_consequences`` (wound/death/knockout pools;
-    null pools on the fall type fall back to the configured default). Removes the
-    Plummeting condition and clears the catch challenge afterwards.
+    level descended) times the configured ``FALL_IMPACT_PER_LEVEL`` magnitude, meets the
+    faller's toughness (#5424) and routes through ``process_damage_consequences``
+    (wound/death/knockout pools; null pools on the fall type fall back to the configured
+    default). Removes the Plummeting condition and clears the catch challenge afterwards.
     """
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.models import DamageType  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
     from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     sheet = target.character_sheet
@@ -235,6 +237,11 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
         except (AttributeError, ObjectDoesNotExist):
             vitals = None
         if vitals is not None:
+            # A fall is a flat amount (#5424): the faller's toughness mitigates it. A faller
+            # with no vitals (a combat opponent) is mitigated by its caller instead.
+            damage = mitigate_flat_damage(
+                damage, sheet, damage_type=resolved_damage_type(fall_type)
+            )
             vitals.health -= damage
             vitals.save(update_fields=["health"])
 

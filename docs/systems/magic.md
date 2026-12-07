@@ -9,8 +9,8 @@ Techniques are the primary magical abilities, powered by intensity and control s
 **How it works (start here):**
 - `docs/architecture/technique-use-pipeline.md` — **How Magic Works**: the end-to-end
   cast lifecycle (entry paths → cost → resolution → consequences → narration), with diagram.
-- `docs/architecture/power-derivation.md` — the power ledger (assembly phases) and the
-  penetration-vs-resistance contest, with diagrams.
+- `docs/architecture/power-derivation.md` — the power ledger (assembly phases), with diagrams;
+  its penetration contest was removed by #5424.
 
 **Design Docs:**
 - `docs/plans/2026-01-20-magic-system-design.md` (original system design)
@@ -152,8 +152,12 @@ See `derive_target_relationship` in `world/magic/services/targeting.py`, and
 **Intensity and Control:** These are base/static values on the technique. Runtime casting
 values (after resonance bonuses, combat escalation, audere states) are tracked by a
 separate casting handler. When intensity exceeds control at runtime, effects become
-unpredictable and anima cost spikes. If anima cost exceeds the character's pool, the
-excess deals damage to the caster.
+unpredictable and anima cost spikes. Both are levels (#5424): the anima cost of a cast is its
+technique's own base cost times the `AnimaCostMultiplier` row at the gap of intensity level over
+control level (`calculate_effective_anima_cost`, `anima_cost_multiplier`; one row per gap, 0 allowed,
+a gap past either end reads that end's row, an empty table multiplies by 1). Very high control makes
+a cast free. There is no player-chosen extra anima (the strain commitment was removed). If anima cost
+exceeds the character's pool, the excess goes to Soulfray, as before.
 
 - **Authored outcome lines (#3554, ADR-0270):** `hit_narration` / `miss_narration`
   (`TextField`, blank = default sentence). `{actor}` and `{target}` are required and are
@@ -301,7 +305,7 @@ so that web case calls `author_staff_technique()` directly.)
 | Model | Purpose |
 |-------|---------|
 | `AbstractCapabilityGrant` | Shared capability-grant columns; no owner FK |
-| `AbstractDamageProfile` | Shared damage-profile columns; no owner FK |
+| `AbstractDamageProfile` | Shared damage-profile columns (`damage_size` on the size ladder, since #5424 in place of the base damage, intensity multiplier and per-success-level columns; no owner FK) |
 | `AbstractAppliedCondition` | Shared applied-condition columns; no owner FK |
 
 **Draft workbench models** (`models/technique_draft.py`):
@@ -882,7 +886,7 @@ with no Path gives no term, and so does an inactive skill.
 **Which rolls add what.**
 - A magic check rolls `CastCheck.check_type` and adds `CastCheck.extra_traits` (the technique term
   and, for a caster with a Path, the Path's stats, #5394): scene cast, combat round and joust,
-  clash, technique interception, battle technique, ward penetration. A mapped weapon's stat
+  clash, technique interception, battle technique. A mapped weapon's stat
   override replaces the one Path stat (see `docs/systems/checks.md`, "Stat override").
 - A technique-enhanced social action and a standoff display cast keep their own check type (the
   template's, the approach's) and add the technique term only. A casting standoff approach
@@ -1503,11 +1507,11 @@ may itself exceed the band, and the unclamped sum still reports on the raw
 controls across technique, draft, variant, thread perk, miracle and vow-added-effect damage rows:
 `ignores_soak` (false), `resistance_shift` (nonnegative points, 0) and
 `bypasses_wards` (false). The builder API and draft publication preserve them.
-Soak piercing skips armor-like protection without granting an unarmored damage
-bonus. A typed hit subtracts its shift from signed resistance, crossing zero and
-deepening vulnerability without mutating the target. Any effective profile's ward
-flag bypasses the cast-wide barrier contest, so damage and associated conditions
-pass together. Other success checks still apply. Effect summaries show the authored
+Since #5424 each is read as a level: `ignores_soak` gives the hit no toughness mitigation
+(no unarmored damage bonus), `resistance_shift` takes that many points, at the target's level
+width, off its toughness for the hit (`resistance_shift_levels`), and `bypasses_wards` makes the
+hit skip the barrier pool (`wards_bypassed`) and the cast-wide ward contest, so damage and
+associated conditions pass together. Other success checks still apply. Effect summaries show the authored
 per-hit properties and whole-technique ward scope. See
 [Combat Defense Composition](COMBAT_DEFENSES.md#authored-defense-piercing-4575).
 
@@ -1519,8 +1523,8 @@ in the plain focused slot (`ActionDispatchError.CAST_INTO_STRIKE`). The cast is 
 for lack of anima). Its technique roll (cast check, technique skill, combat pull, unopposed)
 sets the additions: a to-hit line from `Technique.strike_to_hit_size` (a `ModifierSize`,
 valued on the TO_HIT lane at the cast level, as a sized buff is) and each typed damage part
-(the profile's own budget at the technique roll's power and success level, its damage
-multiplier and the technique-scoped damage modifiers). The weapon's damage stays the
+(the profile's own `damage_size` read as a share of a level at the technique roll's grade, and
+the technique-scoped damage modifiers). The weapon's damage stays the
 weapon's, dealt as the weapon's own type; a typed weapon profile no longer turns it into the
 profile's type, and an untyped one still joins it. Outside a Strike (a Charge, a waiting
 strike, a vow or thread perk profile) a typed weapon profile deals the weapon's part as a hit
@@ -1536,7 +1540,7 @@ at both `world.combat.services.apply_damage_to_opponent` and
 `apply_damage_to_participant` via the shared `_apply_execute_multiplier` helper — the
 opponent seam is threaded from a live caller (`CombatTechniqueResolver
 ._apply_profiles_to_target`, where the resolving damage profile is already in hand,
-mirroring how `damage_intensity_multiplier` reaches `compute_damage_budget`); the
+reading the profile's `damage_size` as the other damage reads do); the
 participant seam accepts the same kwarg and is unit-tested directly, since combat
 technique damage in this codebase currently only ever resolves against
 `CombatOpponent` targets, not PC `CombatParticipant`s — ready for PC-vs-PC technique
@@ -1733,8 +1737,8 @@ refused (`VOLATILE_TARGET_CONFLICT`).
   the main action (a Rally) does not come through it.
 - **Damage** - `CombatTechniqueResolver._set_off_volatile_object` runs the cast's check as
   usual. On success level 1 or more it calls `detonate_volatile_object` with
-  `pool_damage=False`; each caught enemy takes the cast's own per-target damage (budget,
-  target property bonus, success-level multiplier, through
+  `pool_damage=False`; each caught enemy takes the cast's own per-target damage (damage
+  level, target property bonus, impact grade share, through
   `_apply_profiles_to_target`) times `PropertyDetonation.amplify_percent` / 100 before that
   enemy's soak and resistance (`apply_damage_to_opponent`). Every enemy takes the full
   amount; it is not divided. The charge bonus never applies. A technique that uses the
@@ -2614,7 +2618,7 @@ pull and anima was `anima_per_thread x (n - 1)`.
 parsed by the shared `_CombatCommandMixin` pull parser (a thread answers to its own name, its anchor's
 name, so a Gift thread to its Gift's name, or its number; `imbue thread=` resolves the same way); `:<resonance>` names the held resonance
 that pays for that thread (a bare thread is paid by its leading resonance; an unheld one is
-refused in words, nothing charged); `resonance=` is refused with the `stoke=<resonance>:<points>`
+refused in words, nothing charged); `resonance=` is refused with the `burn=<resonance>:<points>`
 usage, since a burn names its own resonances (#5347). A pull on its own is `combat pull <tier>=<thread>[:<resonance>][,…]`. The pull rides the declaration;
 one pull per combat round (cap → `PULL_ALREADY_COMMITTED`).
 
@@ -2645,7 +2649,7 @@ cast's own overspend path. Pull effects key on the payer, not the thread's own r
 resonance-scoped POWER bonus applies once per distinct paying resonance, and an unscoped POWER target once per pull
 (`_fold_distinction_pull_bonus`, one folded entry for the pull as a whole). A burn
 (#4736) is a list of parts, each naming any resonance she holds, a payer of the pull or not
-(`CastPullDeclaration.burn_parts`, `stoke=<resonance>:<points>[,...]` on telnet, `pull_burn` and
+(`CastPullDeclaration.burn_parts`, `burn=<resonance>:<points>[,...]` on telnet, `pull_burn` and
 `pull.burn` on the web, #5347). `CombatPull` stores no resonance of its own: what each resonance paid is
 derived from the pull's threads and their payers (`techniques._add_thread_spends`, for corruption per
 resonance), and a burn's parts are `PullBurnPart` rows on `CombatPull.burn_parts` (and
@@ -2795,9 +2799,9 @@ technique can end the surge early via the existing `remove_condition` path.
 ### Burning Resonance as a Strain Option (#4736, slice 7 of #4672; several resonances and the safe amount, #5347, ADR-5347-A) [BUILT & WIRED]
 
 A character who pulls a thread may also **burn** resonance to push the cast harder. Players read and type
-"stoke" for this (owner ruling 2026-11-30: the web heads the panel "Stoke resonance" and shows "Stoked <Resonance> +N", the
-server lines say "You stoke", telnet writes `stoke=`); every code name (`burn`, `burn_parts`, `pull_burn`,
-`PullBurnPart`, `BurnPartRequest`) keeps "burn". A burn is a list of
+"burn" for this (owner ruling 2026-12-06, replacing the 2026-11-30 choice of another word: the web heads the panel
+"Burn resonance" and shows "Burned <Resonance> +N", the server lines say "You burn", telnet writes `burn=`), and
+every code name (`burn`, `burn_parts`, `pull_burn`, `PullBurnPart`, `BurnPartRequest`) says the same word. A burn is a list of
 parts, one per resonance she holds, a payer of the pull or not. The burn rides the pull: no pull, no burn
 (`ResonanceBurnNeedsPull`, `ActionDispatchError.BURN_NEEDS_PULL`). Code: `world/magic/services/burn.py`
 (`resolve_burn`), the safe amount and the surplus in `world/magic/services/surplus.py`, types in
@@ -2817,13 +2821,15 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   with no row reaches 0%; the Required content page lists the missing tiers. A zero cap rolls nothing
   (`check_result` is None).
 - **Strain units.** Reached points become strain units at the burned resonance's `Affinity.burn_value` (default
-  1.00), summed over the parts, and added to the anima strain before the one diminishing curve
-  (`strain_to_intensity`) in `use_technique`. Anima strain stays deterministic; only the burn is rolled.
+  1.00), summed over the parts. In `use_technique` they are the cast's burn power as they stand (`_burn_power`,
+  no curve: `strain_to_intensity` and the player's extra-anima commitment were removed, #5424), and they reach
+  damage once as a level term (`burn_part_level_terms`, units over the holder's level width). Only the burn is
+  rolled.
 - **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns resonance of any
   other affinity falls hastily on that part: the points are first converted at the Fall pair rate
   (`conversion_pair(source, abyssal).conversion_multiplier`) and valued at the Abyssal `burn_value`. A part with
   no Fall pair authored refuses the whole burn before anything is rolled (`BURN_NO_FALL_RATE`, "No Fall rate is
-  set up for stoking that resonance."). Corruption for the fallen points accrues on the burned resonance at the
+  set up for burning that resonance."). Corruption for the fallen points accrues on the burned resonance at the
   Abyssal coefficient times `CorruptionConfig.hasty_fall_multiplier` (integer tenths, default 20 = 2.0x), even
   when the burned resonance's own affinity (Celestial) has coefficient 0. It does not move to a mapped Abyssal
   resonance. Every other pairing burns raw.
@@ -2836,10 +2842,9 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   daily decay, a Sineater's rescue and Sineating (a Sineater takes it on, #5177; the Rite of Atonement was
   removed, ADR-4751). The caster's share of the ordinary tick grows with her Abyssal share (see "The corruption
   part of a cast" below).
-- **Engagement share.** After every cast whose strain bonus is above 0 (anima-only strain included),
-  `_share_strain_with_engagement` adds `StrainConfig.engagement_share_percent` (default 50) of the bonus, floored,
-  to `CharacterEngagement.intensity_modifier` under a row lock (`select_for_update`). Out of an engagement nothing
-  is added. #4738 reuses it.
+- **No engagement share.** The share of a burn's power that used to feed `CharacterEngagement.intensity_modifier`
+  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as its
+  level terms. The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
 - **One burn per declared action, resolved once at resolution (#5347).** Declaration only records what she asked
   (`commit_combat_pull` -> `_resolve_combat_burn` -> `burn.declared_burn`: `PullBurnPart` rows on
   `CombatPull.burn_parts` with `requested` and nothing reached; `burned_for` stays on `CombatPull` = `PullBurnAction`
@@ -2847,7 +2852,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   `techniques._fight_cast_burn` reads the request back (`declared_combat_burn`), adds every forced part from the
   cast's one resist roll, and resolves them under one ceiling and one strain roll, as a scene cast does; her parts
   are debited then (`debit_burn_parts`), the rows brought up to what was reached (`record_combat_burn`: `reached`,
-  `valued_points`, `strain_units`, `hasty_fall`, `forced`) and the stoke lines told. A declared cast that never
+  `valued_points`, `strain_units`, `hasty_fall`, `forced`) and the burn lines told. A declared cast that never
   resolves costs no burn. Only the action it was declared with
   (`use_technique(combat_burn_for=)`) gets its strain units and burn corruption, so a focused cast plus a clash
   contribution in one round is strained once; the engagement share follows it once. The pull's own cost still
@@ -2875,18 +2880,18 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
 - **Refusals.** No strain check type designated: `ResonanceBurnUnavailable` / `BURN_UNAVAILABLE` (a pending cast
   refused at accept time degrades to the pull-fizzle path). Bad web value (not a list of `{resonance_id, points}`
   whole numbers, a negative number of points, a resonance named twice, points adding up above
-  `MAX_RESONANCE_BURN` = 2**31-1): `BURN_INVALID` / `ResonanceBurnInvalid`, "What you stoke must be a whole number of
+  `MAX_RESONANCE_BURN` = 2**31-1): `BURN_INVALID` / `ResonanceBurnInvalid`, "What you burn must be a whole number of
   resonance, 0 or more." Balance below cost plus burn: `spend_resonance_for_pull(burn=)` refuses under the same
   lock and debits nothing. A web focused pull with a Soulfray warning and no `confirm_soulfray_risk` is refused
   (`PULL_NEEDS_SOULFRAY_CONSENT`) before anything is charged; telnet instead holds the declaration for
   `accept soulfray`.
-- **Telling her.** `announce_burn` sends, on commit, one line per part: "You stoke {reached} of {requested}
+- **Telling her.** `announce_burn` sends, on commit, one line per part: "You burn {reached} of {requested}
   {Resonance} resonance." (a hasty fall adds "; it falls at the pair rate to {valued}."). A part that reached
-  nothing says why: "You stoke none of the {requested} {Resonance} resonance you asked for: " then "you can stoke
+  nothing says why: "You burn none of the {requested} {Resonance} resonance you asked for: " then "you can burn
   none of it at this intensity", "you have no {Resonance} resonance left once the pull is paid", or "your strain
   check reached none of it".
-- **Surfaces.** Telnet `cast` and `clash` take `stoke=<resonance>:<points>[,<resonance>:<points>]`, valid only
-  beside `pull=` (`_extract_burn_keyword` in `commands/pull_parsing.py`; the bare `stoke=<n>` form and `resonance=`
+- **Surfaces.** Telnet `cast` and `clash` take `burn=<resonance>:<points>[,<resonance>:<points>]`, valid only
+  beside `pull=` (`_extract_burn_keyword` in `commands/pull_parsing.py`; the bare `burn=<n>` form and `resonance=`
   are refused with the burn usage text, a resonance named twice and a burn with no `pull=` are refused too).
   Web combat dispatch takes `pull_burn` (a list of `{resonance_id, points}`) beside `pull_tier` / `pull_thread_ids`
   (`_parse_pull_burn` in `world/combat/pull_helpers.py`). Web scene cast `POST /api/action-requests/cast/` takes
@@ -2904,9 +2909,9 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   paid, and `available` is False when no strain check is designated or a part's hasty fall has no Fall pair. The
   preview takes every roll at its middle: the burn reaches what the balances and the one ceiling cap it to
   (`capped_burn`), nothing is rolled, written or announced to the room.
-- **Web Strain area.** The burn is entered in the Strain area, not the pull dialog: in combat,
-  `ActionDeclarationCard`'s Strain block under the anima strain slider (`strainBurn` prop, fed by `YourTurn` from
-  `usePullBurnPreview`); on the scene cast, which has no anima strain control, a Strain block of its own under the
+- **Web Strain area.** The burn is entered beside the pull, not in the pull dialog: in combat,
+  `ActionDeclarationCard`'s burn input under the effort pills (`strainBurn` prop, fed by `YourTurn` from
+  `usePullBurnPreview`; the anima strain slider is gone, #5424); on the scene cast, a Strain block of its own under the
   pull picker (`ActionPanel`, `useCastPullSelection`). `PullBurnInput` shows a row for each resonance with balance
   left after the pull is paid, each with its own amount and cells to the one shared ceiling; the corrupting row is
   marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` draws only the warning
@@ -2919,7 +2924,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   Compulsion set would take `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the preview does
   not carry it yet, so no caller passes it.
 - **Authored numbers.** `StrainConfig.burn_per_intensity`, `safe_burn_per_spare_control`,
-  `engagement_share_percent`, `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows;
+  `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows;
   `Affinity.burn_value`; `CorruptionConfig.hasty_fall_multiplier`; and for digging deep (#4738)
   `dig_deep_fatigue_category`, `dig_deep_fatigue_cost`, `free_dig_deeps_per_encouragement`. Migrations 0314
   (fields, `CombatPull` burn columns) and 0315 (`SceneActionPullDeclaration.burn`); #5347's single migration
@@ -2977,7 +2982,7 @@ A cast has a safe amount of the Abyss she may burn into it. The Abyss she burns 
   `containment_lines`, `containment_outcome` (the outcome tier the containment roll landed in), `power_parts` and
   `power_total`; the web cast result (`ActionResult`) shows the same sentences and the tier. The power is one row
   per part (`cast_power_parts`: "Technique 18", "Pull +4", "Kindled +7", one row per line the place added or
-  took away, "Stoked Cruelty +10", "Abyssal edge +3") and a total row, drawn by `CastPowerRows`
+  took away, "Burned Cruelty +10", "Abyssal edge +3") and a total row, drawn by `CastPowerRows`
   (`ContainmentPanel.tsx`); telnet prints one line per part then "Power 35" (`power_part_texts`). A place row
   names what the place holds, with "here" (owner ruling 2026-11-30, `here_label`): the part of the cast
   resonance's kindling a charged room adds (`kindled_place_power`, split out of the Kindled row) and the place's
@@ -3176,7 +3181,7 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   lost it since, which drops it to None. An enchanted Strike names no resonance and shows no picker: it is always
   worked in the default resonance (a worn alternate self's, else the Gift thread's leading one), and its combat
   descriptor carries no `cast_resonance_options`. A scene cast confirmed after the Soulfray warning carries the resonance, the
-  form, `cast_openly`, the strain commitment and any pull.
+  form, `cast_openly` and any pull.
 - **Corruption follows it.** `_build_resonance_involvements(character=, runtime_intensity=, cast_resonance=, ...)`
   gives the whole intensity to the cast's resonance as its `stat_bonus_contribution` and gives no other resonance
   any; a pull's spend still attaches to the resonance that paid for it, so a pull paid in Abyssal corrupts
@@ -4922,9 +4927,10 @@ makes the very next eligibility poll pass — no separate re-sync step.
 (`world/magic/services/techniques.py`) reads `SoulfrayConfig.social_safety_bonus`
 (`PositiveIntegerField`, default 10) — the control bonus `get_runtime_technique_stats`
 adds for a caster with no active `CharacterEngagement` row (i.e. not currently in
-combat). Via `calculate_effective_anima_cost`'s control-delta formula (`effective_cost
-= max(base_cost − (control − intensity), 0)`), raising this knob lowers the anima cost
-of social/out-of-combat casting — high enough, it's nearly free. Falls back to the
+combat). It adds to the control level, so through `calculate_effective_anima_cost`
+(`effective_cost = ceil(base_cost x AnimaCostMultiplier(intensity level - control level))`, #5424)
+raising this knob lowers the anima cost of social/out-of-combat casting; high enough, the multiplier is
+0 and the cast is free. Falls back to the
 field's own default (10) when no `SoulfrayConfig` row exists yet, matching
 `apply_anima_ritual_outcome`'s handling of the same singleton in `anima.py`; the
 "soulfray-config" TUNING row on the required-content dashboard already reports that
@@ -5096,6 +5102,16 @@ listing snapshots its shown `choice_key`s onto `caller.ndb.ultimate_reveal_choic
 pool has changed since that snapshot (e.g. a stale listing after the character leveled
 mid-read). Undiscovered cards show the authored label only, never the raw
 Sword/Shield/Crown word.
+
+**Soulfray death is a roll (#5424).** A selected `character_loss` row no longer kills
+outright: it rolls the one death check (`world.vitals.services.roll_death_check`) at the
+row's `Consequence.death_check_difficulty_level` (blank: the vitals base), and a failure
+draws from `SoulfrayConfig.death_failure_pool`, whose death row is the certain death below
+and whose coma row applies Unconscious. With no pool, a roll below zero is the loss. The
+warning carries `SoulfrayWarning.loss_risk` (`LossRisk`, and the line `loss_risk_line`),
+read from the stage pool's own rows with no odds computed (`loss_risk_of`): rows that can
+lose the character holding half or more of the pool's weight read "WARNING: HIGH risk of
+character loss", any less "Warning: risk of character loss". Only a lethal context shows it.
 
 **Deferred certain death.** Soulfray's `character_loss` consequence under Audere no
 longer kills synchronously - see the "Soulfray" note below, `docs/systems/INDEX.md`'s
@@ -5552,6 +5568,25 @@ technique row, not on `TreatmentTemplate`, because the template is a shared, nam
 that mundane first aid uses too. The scene `treat` path passes `FIRST_AID_MEND_FRACTION` (0.50)
 only for a mundane treatment (`conditions.services.is_magical_treatment` False); a magical
 template offered through `treat` keeps the 0.75 ceiling.
+
+**A cast heal rides the cast roll (#5424) [BUILT & WIRED]:** a treatment row that authors a
+`mend_on_*` column and is cast through a technique makes no treatment check of its own. The cast
+roll is the impact roll. `heal_roll_inputs` (`services/condition_application.py`) folds the
+patients' hardest wound difficulty, their smallest bond bonus and the Magical treatment skills
+into that roll as modifiers before it is made (in combat the wound difficulty is the roll's
+`unopposed_difficulty` when no opponent is targeted). `heal_amount` (`services/healing.py`) then
+reads the heal's level (the caster's own level on the check, plus every `LevelTarget.HEALING`
+term, plus `impact_share` of the roll's grade) and takes the amount from `healing_range(level)`
+at `roll_fraction` of the way up, with no new random roll. `perform_treatment(cast_roll=)`
+passes that amount to `mend_wound`, so the technique's `mend_cap_fraction` and the wound's
+running total still bound it. `mend_intensity_multiplier` is not read in cast mode. The scene
+`treat` command and an enchanted strike's treatments keep their own roll and authored amounts.
+Vow-added treatment rows ride the same cast roll (`apply_vow_effect_payloads(cast_roll=)`), and
+their wounds, bonds and skills are folded into `heal_roll_inputs(vow_effects=)` before the roll.
+Several patients share one cast roll: the hardest wound sets the difficulty, and the smallest bond
+bonus among treatments that author one applies. A patient the treatment would skip (no wound, no
+required bond thread, no character sheet) adds nothing. A mixed cast keeps the heal's bond bonus and
+skills on its first roll only. An enchanted Strike's treatments keep their own roll.
 
 **Service:** `apply_technique_treatments` (`services/condition_application.py`) —
 sibling to `apply_technique_conditions` / `remove_technique_conditions`. For each
@@ -6678,8 +6713,8 @@ declared burn left of the ceiling). It joins the burn's one ceiling and strain r
 the safe amount (`safe_amount` leaves it out of the safe share and adds its Abyssal points to the
 surplus whole), the containment roll settles it, and it corrupts like every other burn. She is told
 "You fail to resist. {Resonance} floods into your cast." (the Compulsion's line, naming the resonance; the
-owner's ruling of 2026-11-30 supersedes #3771's never-name rule), the stoke line, and its power row reads
-"Stoked {Resonance}" like every other part.
+owner's ruling of 2026-11-30 supersedes #3771's never-name rule), the burn line, and its power row reads
+"Burned {Resonance}" like every other part.
 **One resist roll per cast:** when a place tested the cast, its roll is the one roll, and a resonance
 Compulsion reads its band from that outcome (`compelled_burn(place_roll=)`) instead of rolling; the
 two forced shares add (`forcing`, owner ruling 2026-11-30), one forced line per resonance. A fight
