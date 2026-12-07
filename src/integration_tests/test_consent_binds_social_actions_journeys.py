@@ -24,7 +24,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 
-from actions.constants import ActionCategory
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory
 from actions.factories import ActionTemplateFactory
 from actions.models import ActionTemplate
 from evennia_extensions.factories import ObjectDBFactory
@@ -467,7 +467,9 @@ class ConsentBindsSocialActions(JourneyCase):
         Hobb is on Ysmay's Romantic whitelist and she wears a mask he has not seen through. A
         client can name her primary persona's id whatever she wears. If her lists answered
         that id, the answer would tell Hobb the mask is Ysmay, so on the menu, on the request
-        endpoint and on a direct dispatch he reads exactly what Wat, a stranger, reads.
+        endpoint and on a direct dispatch he reads exactly what Wat, a stranger, reads. Since
+        #5403 a face she is not wearing reaches nobody: the menu lists nothing and every send
+        is refused with the line a character out of sight gives.
         """
         self.telnet(self.ysmay, "consent category romantic=whitelist")
         self.telnet(self.ysmay, "consent whitelist add Hobb to romantic")
@@ -481,23 +483,22 @@ class ConsentBindsSocialActions(JourneyCase):
         hobb_dispatch = self.web(self.hobb, "flirt", target_persona_id=own_face.pk)
         wat_dispatch = self.web(self.wat, "flirt", target_persona_id=own_face.pk)
 
-        self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, hobb_menu)
-        self.assertNotIn("Flirt", hobb_menu)
-        self.assertNotIn("Seduce", hobb_menu)
+        self.assertEqual(hobb_menu, set())
         self.assertEqual(hobb_menu, wat_menu)
         self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(hobb_post.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
+        self.assertEqual(hobb_post.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
         self.assertEqual(hobb_post.json(), wat_post.json())
-        self.assertEqual(hobb_dispatch.detail.message, NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(hobb_dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
         self.assertEqual(hobb_dispatch.detail.message, wat_dispatch.detail.message)
         self.assertEqual(self.requests(), 0)
 
     def test_naming_a_mask_she_is_not_wearing_does_not_get_past_her_blacklist(self) -> None:
         """Regression for #5412. Wat is blacklisted and names a mask Ysmay owns and is not in.
 
-        Ysmay is barefaced, so nothing hides her from Wat and her blacklist binds him. The
-        refusal names the persona as he addressed it. Hobb, whom she has not listed, is
-        admitted through the same id, so the refusal comes from the list.
+        Ysmay is barefaced, so nothing hides her from Wat and her blacklist binds him. Since
+        #5403 the mask's id reaches nobody while she is not wearing it, Hobb as much as Wat,
+        so it is no way round the list. Through the face she wears the list still binds Wat,
+        and Hobb, whom she has not listed, is admitted, so that refusal comes from the list.
         """
         self.telnet(self.ysmay, "consent category romantic=everyone")
         self.telnet(self.ysmay, "consent blacklist add Wat to romantic")
@@ -508,14 +509,24 @@ class ConsentBindsSocialActions(JourneyCase):
         response = self.post_request(self.wat, mask, "flirt")
         dispatch = self.web(self.wat, "flirt", target_persona_id=mask.pk)
 
+        self.assertEqual(listed, set())
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"detail": CANNOT_SEE_THEM_MESSAGE})
+        self.assertEqual(dispatch.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        self.assertEqual(self.listed_for(self.hobb, mask), set())
+        self.assertEqual(self.post_request(self.hobb, mask, "flirt").json(), response.json())
+        self.assertEqual(self.requests(), 0)
+
+        own_face = persona_of(self.ysmay)
+        listed = self.listed_for(self.wat, own_face)
         self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, listed)
         self.assertNotIn("Flirt", listed)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.json(), {"detail": ["Owl Mask is not receptive."]})
-        self.assertEqual(dispatch.detail.message, "Owl Mask is not receptive.")
+        refused = self.post_request(self.wat, own_face, "flirt")
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(refused.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
         self.assertEqual(self.requests(), 0)
-        self.assertIn("Flirt", self.listed_for(self.hobb, mask))
-        admitted = self.post_request(self.hobb, mask, "flirt")
+        self.assertIn("Flirt", self.listed_for(self.hobb, own_face))
+        admitted = self.post_request(self.hobb, own_face, "flirt")
         self.assertEqual(admitted.status_code, status.HTTP_201_CREATED)
 
     def test_a_blacklisted_sender_in_a_mask_is_admitted_where_everyone_is(self) -> None:
@@ -857,14 +868,15 @@ class ConsentBindsSocialActions(JourneyCase):
         """Regression for #5412. Ysmay wears a mask; the web dispatch names the mask.
 
         Hobb reads the name the room shows him for her, the mask's description and never her
-        real name, whether the master switch or a block closed the challenge.
+        real name, whether the master switch or a block closed the challenge. The client sends
+        the face the room shows; her own face's id reaches nobody while she is masked (#5403).
         """
-        self._ysmay_in_a_mask()
+        mask = self._ysmay_in_a_mask()
         self.telnet(self.ysmay, "consent off")
-        switch = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
+        switch = self.web(self.hobb, "challenge", target=mask.pk)
         self.telnet(self.ysmay, "consent on")
         self.telnet(self.ysmay, "+block Hobb=He will not take no for an answer.")
-        block = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
+        block = self.web(self.hobb, "challenge", target=mask.pk)
 
         self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")
         self.assertEqual(block.detail.message, switch.detail.message)
