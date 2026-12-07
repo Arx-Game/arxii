@@ -47,6 +47,9 @@ class AnnounceArrivalTests(TestCase):
             announce_arrival(char, self.room)
             mock_echo.assert_called_once()
             args, kwargs = mock_echo.call_args
-            self.assertIn(doorman.get_active_target_name(), args[0])
-            self.assertIn("Visitor", args[0])
+            # The arriving character is a marker, named per listener by their face (#5403).
+            self.assertEqual(kwargs["mapping"]["arriving"], char)
+            line = args[0].format(**kwargs["mapping"])
+            self.assertIn(doorman.get_active_target_name(), line)
+            self.assertIn("Visitor", line)
             self.assertEqual(kwargs.get("exclude"), char)
