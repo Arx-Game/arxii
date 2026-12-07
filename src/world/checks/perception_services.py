@@ -34,10 +34,20 @@ if TYPE_CHECKING:
 
 
 def perception_check_type() -> CheckType | None:
-    """The active "Perception" CheckType, or None where it has not been set up."""
+    """The active "Perception" CheckType, or None where it has not been set up.
+
+    Read from the cached table, so a repeat look costs no query (#5403).
+    """
     from world.checks.models import CheckType  # noqa: PLC0415
 
-    return CheckType.objects.filter(name=PERCEPTION_CHECK_TYPE_NAME, is_active=True).first()
+    return next(
+        (
+            check
+            for check in CheckType.objects.cached_all()
+            if check.name == PERCEPTION_CHECK_TYPE_NAME and check.is_active
+        ),
+        None,
+    )
 
 
 def resolve_perception_check(  # noqa: PLR0913 - keyword-only options of the one seam

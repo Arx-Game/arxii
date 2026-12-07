@@ -80,11 +80,15 @@ from world.items.factories import (
 from world.items.models import EquippedItem
 from world.items.services.equip import unequip_item
 from world.magic.factories import (
+    CharacterTechniqueFactory,
     MagicalAlterationTemplateFactory,
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
     ThreadFactory,
     ThreadPerkFactory,
     ThreadPerkHoldingFactory,
 )
+from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.perks import set_perk_shown
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -350,6 +354,19 @@ class LookingTwiceScene(_TheLantern):
         )
         with force_every_check_outcome(self.success):
             self.assert_repeats_are_free(self.wren, "sight")
+
+    @tag("regression")
+    def test_a_viewer_who_knows_a_sight_technique(self) -> None:
+        """Regression for #5403. Each repeat look read the Perception check type again."""
+        sight = ConditionTemplateFactory(name="<cast sight>", sight_reads_scars=True)
+        technique = TechniqueFactory(name="<sight technique>")
+        TechniqueAppliedConditionFactory(
+            technique=technique, condition=sight, target_kind=ConditionTargetKind.SELF
+        )
+        CharacterTechniqueFactory(character=self.wren.sheet_data, technique=technique)
+        set_active_persona(self.sheet, self.mask)
+        with force_every_check_outcome(self.success):
+            self.assert_repeats_are_free(self.wren, "knows a sight")
 
     def test_in_a_fight(self) -> None:
         encounter = CombatEncounterFactory(room=self.room, scene=self.scene)
