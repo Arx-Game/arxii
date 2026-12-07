@@ -6127,7 +6127,10 @@ def _treatment_attempt_gate(
     condition-keyed guard. Mutually exclusive with the once_per_scene_per_helper gate (a
     wound treatment authors that False).
     """
-    from world.conditions.exceptions import TreatmentAlreadyAttempted  # noqa: PLC0415
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        TreatmentAlreadyAttempted,
+        WoundAlreadyTended,
+    )
 
     if treatment.once_per_wound_per_helper:
         if wound is not None:
@@ -6137,12 +6140,11 @@ def _treatment_attempt_gate(
                 isinstance(target_effect, ConditionInstance)
                 and target_effect.pk in context.wound_attempt_condition_ids
             )
-    else:
-        tried = (
-            treatment.once_per_scene_per_helper
-            and treatment.pk in context.scene_attempt_treatment_ids
-        )
-    if tried:
+        if tried:
+            raise WoundAlreadyTended
+    elif (
+        treatment.once_per_scene_per_helper and treatment.pk in context.scene_attempt_treatment_ids
+    ):
         raise TreatmentAlreadyAttempted
 
 
@@ -6449,7 +6451,10 @@ def _persist_treatment_attempt(  # noqa: PLR0913
     from django.utils import timezone as tz  # noqa: PLC0415
     from psycopg.errors import UniqueViolation  # noqa: PLC0415
 
-    from world.conditions.exceptions import TreatmentAlreadyAttempted  # noqa: PLC0415
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        TreatmentAlreadyAttempted,
+        WoundAlreadyTended,
+    )
 
     attempt_kwargs: dict[str, Any] = {
         "helper": helper_sheet,
@@ -6482,6 +6487,8 @@ def _persist_treatment_attempt(  # noqa: PLR0913
         return TreatmentAttempt.objects.create(**attempt_kwargs)
     except IntegrityError as exc:
         if isinstance(exc.__cause__, UniqueViolation):
+            if treatment.once_per_wound_per_helper:
+                raise WoundAlreadyTended from exc
             raise TreatmentAlreadyAttempted from exc
         raise
 

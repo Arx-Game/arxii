@@ -38,6 +38,10 @@ class TreatmentAlreadyAttempted(TreatmentError):
     user_message = "You've already attempted this treatment on the target this scene."
 
 
+class WoundAlreadyTended(TreatmentAlreadyAttempted):
+    user_message = "You have already tended that wound."
+
+
 class TreatmentScenePrerequisiteFailed(TreatmentError):
     user_message = "You cannot attempt this treatment right now."
 
