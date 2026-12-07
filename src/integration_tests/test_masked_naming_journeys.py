@@ -50,9 +50,10 @@ from world.magic.factories import (
     ThreadWeavingUnlockFactory,
     wire_soul_tether_content,
 )
-from world.magic.models import RecordedAct
+from world.magic.models import RecordedAct, StylePresentationEndorsement
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
 from world.magic.services.kindling import award_scene_act
+from world.magic.tests.test_style_presentation import _make_worn_style_setup
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.models import Missive
 from world.messengers.services import NO_SUCH_PERSONA
@@ -525,6 +526,19 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         rook = self.api(self.account_of(self.rook))
         mine = rook.get(f"{runway}?presenter={self.rook_sheet.pk}").json()["results"]
         self.assertEqual([r["presenter"] for r in mine], [self.rook_sheet.pk])
+
+    def test_a_style_endorsement_of_the_mask_stays_the_masks(self) -> None:
+        SceneFactory(room=self.room)
+        resonance = ResonanceFactory()
+        CharacterResonanceFactory(character_sheet=self.rook_sheet, resonance=resonance)
+        _make_worn_style_setup(self.rook_sheet, resonance)
+        said = self.told(f"endorse style Stag resonance={resonance.name}")
+        self.assertNamesOnlyTheMask(said, "endorse style")
+        row = StylePresentationEndorsement.objects.get()
+
+        ash = self.api(self.account_of(self.ash))
+        seen = ash.get(f"/api/magic/style-presentation-endorsements/{row.pk}/").json()
+        self.assertEqual((seen["endorsee_sheet"], seen["persona_snapshot"]), (None, self.stag.pk))
 
     def test_a_first_discovery_is_credited_to_the_face_that_made_it(self) -> None:
         found = AchievementFactory(hidden=False)

@@ -1093,7 +1093,8 @@ def create_style_presentation_endorsement(
     # lowest (UNDERSTATED) tier.
     grant_amount = max(1, int(cfg.style_presentation_grant * multiplier))
     try:
-        _persona_snapshot = endorsee_sheet.primary_persona
+        # The face presenting the style, never the character behind it (#5403).
+        _persona_snapshot = active_persona_for_sheet(endorsee_sheet)
     except Persona.DoesNotExist:
         _persona_snapshot = None
     endorsement = StylePresentationEndorsement.objects.create(
