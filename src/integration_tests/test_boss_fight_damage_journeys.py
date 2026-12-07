@@ -21,6 +21,7 @@ from decimal import Decimal
 from itertools import pairwise
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
@@ -635,3 +636,60 @@ class DamageVariations(BossFightScenarioCase):
         self.assertEqual(
             two_parts_resisted, half_up(fire_part * (100 - percent) / 100) + frost_part
         )
+
+    @tag("regression")
+    def test_impact_roll_meets_toughness_weighted_by_part_size(self) -> None:
+        """Regression for #5424. A hit with several damage parts makes one impact roll against
+        the target's toughness averaged across the parts' damage types, each weighted by its
+        part's size (maintainer ruling 2026-12-07), so the order the parts were authored in
+        never changes the roll. Before, the roll met the first-listed part's toughness alone.
+
+        A Full part is a whole level and a Large part half a level, so fire takes two thirds of
+        the hit and frost one third. The mook is level 3, so tough 3 against frost; resisting
+        fire by two levels (16 points at a width of 8) makes it 5 against fire. The weighted
+        toughness is 5 x 2/3 + 3 x 1/3, 4 and 1/3. The toughness lane is 18 points at level 1
+        and 8 more at each level after, so the roll's difficulty is 18 + 8 x 3 and 1/3, 44 and
+        2/3, rounded half up to 45. The first-listed part's alone would have been 50 (fire
+        first) or 34 (frost first)."""
+        technique = (
+            CharacterTechnique.objects.filter(character=self.caster().sheet_data).first().technique
+        )
+        cast_check = technique.action_template.check_type
+        fire, frost = DamageTypeFactory(name="Fire"), DamageTypeFactory(name="Frost")
+        first = technique.damage_profiles.get()
+        first.damage_type = fire
+        first.save()
+        second = TechniqueDamageProfileFactory(technique=technique, damage_type=frost)
+        weighted = (Decimal(5) * 1 + Decimal(3) * Decimal("0.5")) / Decimal("1.5")
+        expected = half_up(Decimal(FIRST_LEVEL_POINTS) + LEVEL_WIDTH * (weighted - 1))
+        self.assertEqual(expected, 45)
+
+        difficulties = []
+        for fire_row, frost_row in ((first, second), (second, first)):
+            # Swapping the rows' types swaps which part is authored first. A row's type moves
+            # through a third value, as a technique has one profile for each damage type.
+            fire_row.damage_type = None
+            fire_row.save()
+            frost_row.damage_type = frost
+            frost_row.damage_size = ModifierSize.LARGE
+            frost_row.save()
+            fire_row.damage_type, fire_row.damage_size = fire, ModifierSize.FULL
+            fire_row.save()
+            technique.__dict__.pop("cached_damage_profiles", None)
+            flush_cache()
+            mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=3)
+            resistance = ConditionTemplateFactory(name=f"<placeholder> Resistance {mook.pk}")
+            ConditionResistanceModifierFactory(
+                condition=resistance, damage_type=fire, modifier_value=2 * LEVEL_WIDTH
+            )
+            apply_condition(mook.objectdb, resistance)
+            flush_cache()
+            self.fresh_round()
+            self.declare_cast(self.caster(), CombatOpponent.objects.get(pk=mook.pk))
+            with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as rolled:
+                resolve_round(self.encounter())
+            own = [call for call in rolled.calls if call.check_type == cast_check]
+            self.assertEqual(len(own), 2, "an attack roll and an impact roll")
+            difficulties.append(own[1].target_difficulty)
+
+        self.assertEqual(difficulties, [expected, expected])

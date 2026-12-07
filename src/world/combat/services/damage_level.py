@@ -6,7 +6,8 @@ toughness:
 
 1. ``gather_damage_level`` adds the attacker's own points (as one level, where points become a
    level), the technique's size, the weapon's level and every boost (``collect_level_terms``).
-2. ``roll_impact`` rolls the attacker against the target's toughness. A landed attack floors the
+2. ``roll_impact`` rolls the attacker against the target's toughness, averaged across the
+   hit's damage types weighted by each part's size (``hit_toughness``). A landed attack floors the
    roll (``impact_floor``): a crit makes it at least a Success, a Success at least a Partial
    Success. The roll's grade adds a share of a level (``impact_share``).
 3. ``resolve_impact`` reads the damage inside the range at the final level, partway given by
@@ -654,6 +655,32 @@ def toughness_level(
     if isinstance(target, CombatOpponent):
         return _opponent_toughness(target, damage_type, encounter, resistance_shift)
     return _sheet_toughness(target, damage_type, encounter, resistance_shift)
+
+
+def hit_toughness(
+    target: CharacterSheet | CombatOpponent,
+    parts: Sequence[tuple[DamageLevel, DamageType | None]],
+    *,
+    encounter: CombatEncounter | None = None,
+) -> Decimal:
+    """The toughness a hit's one impact roll is made against (#5424): the target's toughness
+    to each part's damage type, averaged with each part weighted by the slice of the hit it takes.
+
+    ``parts`` pairs each part's ``DamageLevel`` (from ``DamageGatherer.levels``, whose ``span``
+    is the slice of the range the part's own size earns) with its damage type. The roll uses
+    the same weights that split the range, so the order the parts were authored in never
+    changes it: a hit of 80 percent fire and 20 percent physical against fire toughness 6 and
+    physical toughness 4 is rolled against 5.6. A hit of one part is rolled against that part's
+    toughness exactly. Mitigation and resistance stay with each part; a technique's resistance
+    shift is taken off the part's own mitigation, never off this roll.
+    """
+    return sum(
+        (
+            level.share * toughness_level(target, damage_type=damage_type, encounter=encounter)
+            for level, damage_type in parts
+        ),
+        Decimal(0),
+    )
 
 
 def toughness_difficulty_points(toughness: Decimal) -> int:

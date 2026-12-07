@@ -686,6 +686,9 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
 ) -> StrikeLanding:
     """The hit roll, then on a hit the impact roll and each damage part (#4858, #5026, #5424).
 
+    The impact roll is one roll against the target's toughness averaged across the parts'
+    damage types, each weighted by the slice of the hit its size earns (``hit_toughness``).
+
     ``enchantment`` is a technique cast into the Strike, already rolled: its roll's row
     comes first, its to-hit line joins the hit roll as one labelled contribution, and on a
     hit its typed parts land after the weapon's part. The weapon's part and the typed parts share
@@ -700,6 +703,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         DamageGatherer,
         ImpactRoll,
         fire_crit_pool,
+        hit_toughness,
     )
     from world.combat.services.declarations.enchanted_strike import WeaponPierce  # noqa: PLC0415
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
@@ -743,8 +747,6 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         if weapon.item_instance is not None
         else None
     )
-    impact_roll = resolver.impact_roll_against(inputs, hit, target, weapon_type)
-    impact = ImpactRoll.of(impact_roll)
     gatherer = DamageGatherer.build(
         sheet,
         LevelTermContext(
@@ -762,6 +764,21 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     weapon_level, plans, typed_levels = _strike_levels(
         participant, weapon, target, weapon_type, gatherer, enchantment
     )
+    # One impact roll for the hit, against the toughness of every part's type weighted by the
+    # slice of the hit it takes (the weapon's part first, then the enchantment's).
+    impact_roll = resolver.impact_roll_against(
+        inputs,
+        hit,
+        hit_toughness(
+            target,
+            [
+                (weapon_level, weapon_type),
+                *zip(typed_levels, (p.damage_type for p in plans), strict=True),
+            ],
+            encounter=participant.encounter,
+        ),
+    )
+    impact = ImpactRoll.of(impact_roll)
     dealt, weapon_ratio = _weapon_blow(
         participant, weapon_level, impact, target, weapon_type, pierce
     )

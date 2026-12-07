@@ -38,6 +38,7 @@ from world.combat.services.damage_level import (
     ImpactResult,
     ImpactRoll,
     fire_crit_pool,
+    hit_toughness,
     resistance_shift_levels,
     resolve_impact,
     roll_impact,
@@ -142,18 +143,6 @@ def _amplified(amount: int, percent: int) -> int:
     100 leaves the amount as it is, so a cast that is not amplified takes no detour.
     """
     return (amount * percent + 50) // 100
-
-
-def _profile_hit_type(
-    profile: AbstractDamageProfile, weapon: WeaponContribution | None
-) -> DamageType | None:
-    """The damage type a profile's own hit lands as (#5026): its own type; an untyped weapon
-    profile with a weapon in hand takes the weapon's; None is Physical."""
-    if profile.damage_type is not None:
-        return profile.damage_type
-    if profile.uses_equipped_weapon and weapon is not None:
-        return weapon.damage_type
-    return None
 
 
 def _is_technique_scoped(target: ModifierTarget) -> bool:
@@ -721,19 +710,17 @@ class CombatTechniqueResolver:
         self,
         inputs: OffenseInputs | None,
         attack: CheckResult,
-        target: CombatOpponent,
-        damage_type: DamageType | None,
+        toughness: Decimal,
     ) -> CheckResult:
-        """The impact roll of a landed attack on ``target`` (#5424): the cast's own skill
-        against the target's toughness to ``damage_type``, floored by the attack's grade.
-        It takes the same stat and skill terms as the attack roll, the style's skill
-        included, and no effort."""
+        """The impact roll of a landed attack (#5424): the cast's own skill against the
+        ``toughness`` of the hit (``hit_toughness``: the target's toughness to each part's
+        damage type, weighted by the part's size), floored by the attack's grade. It takes the
+        same stat and skill terms as the attack roll, the style's skill included, and no
+        effort."""
         return roll_impact(
             self.participant.character_sheet,
             self.offense_check_type,
-            toughness=toughness_level(
-                target, damage_type=damage_type, encounter=self.participant.encounter
-            ),
+            toughness=toughness,
             attack=attack,
             stat_override=inputs.stat_override if inputs is not None else None,
             extra_traits=inputs.offense_traits if inputs is not None else self.offense_extra_traits,
@@ -782,11 +769,12 @@ class CombatTechniqueResolver:
         vow added effect's (#4581).
 
         The attack roll against this target (``attack``) gates each profile by its minimum
-        success level. A target that is hit gets one impact roll against its toughness to the
-        first profile's damage type (#5424); every part then reads its damage inside its damage
-        level's range, with its own mitigation. ``amplify_percent`` scales every amount the cast
-        deals to this target, the weapon's part included (#4154: a blast the object's own kind
-        amplifies). 100 leaves the cast's damage as it is.
+        success level. A target that is hit gets one impact roll against its toughness averaged
+        across the parts' damage types, each weighted by its part's size (#5424); every part
+        then reads its damage inside its damage level's range, with its own mitigation.
+        ``amplify_percent`` scales every amount the cast deals to this target, the weapon's part
+        included (#4154: a blast the object's own kind amplifies). 100 leaves the cast's damage
+        as it is.
 
         Skips profiles that deal zero damage and aborts early if the target is
         defeated mid-loop (can happen when a preceding profile triggers a kill).
@@ -804,8 +792,6 @@ class CombatTechniqueResolver:
         ]
         if not hits:
             return results, False
-        lead_type = _profile_hit_type(hits[0][0], weapon)
-        impact = ImpactRoll.of(self.impact_roll_against(inputs, attack, target, lead_type))
         # The weapon's part is dealt once per target (#5026): never once per typed weapon
         # profile, and not at all when an untyped weapon profile already folds it in.
         weapon_part_due = not any(
@@ -840,6 +826,22 @@ class CombatTechniqueResolver:
                 )
             )
         levels = gatherer.levels([plan.part for plan, _ in plans])
+        # One impact roll for the hit, against the toughness of every part's type weighted by
+        # the slice of the hit it takes, so the order the parts were authored in changes nothing.
+        impact = ImpactRoll.of(
+            self.impact_roll_against(
+                inputs,
+                attack,
+                hit_toughness(
+                    target,
+                    [
+                        (level, plan.damage_type)
+                        for (plan, _), level in zip(plans, levels, strict=True)
+                    ],
+                    encounter=self.participant.encounter,
+                ),
+            )
+        )
         for (plan, is_weapon_part), level in zip(plans, levels, strict=True):
             if is_weapon_part:
                 # A typed weapon profile deals the weapon's damage as the weapon's own type,
