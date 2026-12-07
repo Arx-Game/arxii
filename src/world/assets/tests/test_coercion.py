@@ -10,17 +10,21 @@ from world.assets.constants import AssetAcquisitionSource, AssetRoleContext
 from world.assets.models import NPCAsset
 from world.assets.services import CoercionError, coerce_into_asset
 from world.scenes.factories import PersonaFactory
-from world.secrets.factories import LeverageFactory
+from world.secrets.factories import LeverageFactory, SecretFactory
 
 
 class CoerceIntoAssetTests(TestCase):
     def setUp(self) -> None:
         self.coercer = PersonaFactory()
         self.target = PersonaFactory()
-        # Establish standing leverage between the two sheets (as a successful Blackmail would).
+        # Establish standing leverage over the target's face (as a successful Blackmail would):
+        # leverage is over the face its secret is about (#5403).
         LeverageFactory(
             holder_sheet=self.coercer.character_sheet,
             subject_sheet=self.target.character_sheet,
+            founded_on=SecretFactory(
+                subject_sheet=self.target.character_sheet, subject_persona=self.target
+            ),
         )
 
     def test_mints_a_coercion_asset_of_the_chosen_kind(self) -> None:
