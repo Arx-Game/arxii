@@ -6335,13 +6335,60 @@ def _levels_dodge_capability(sheet: CharacterSheet) -> None:
         )
 
 
+def _levels_magic_defense(sheet: CharacterSheet) -> None:
+    """Give the character Blink Step, a technique that answers her dodges: a magic way to defend.
+
+    The same shape as the dodging journey's Blink Step. Idempotent: a second run teaches nothing
+    twice.
+    """
+    from actions.factories import ActionTemplateFactory  # noqa: PLC0415
+    from world.areas.positioning.constants import CreatureTraversal  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.conditions.factories import CapabilityTypeFactory  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        CharacterTechniqueFactory,
+        TechniqueCapabilityGrantFactory,
+        TechniqueFactory,
+    )
+    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+    from world.mechanics.factories import (  # noqa: PLC0415
+        MovementApplicationFactory,
+        PropertyFactory,
+    )
+
+    if CharacterTechnique.objects.filter(character=sheet, technique__name="Blink Step").exists():
+        return
+    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    teleport = PropertyFactory(name="teleport")
+    MovementApplicationFactory(
+        name="Evade",
+        capability=traversal,
+        required_effect_property=teleport,
+        dodges=True,
+        way_of_moving=CreatureTraversal.BLINKS,
+    )
+    blink_step = TechniqueFactory(
+        name="Blink Step",
+        anima_cost=2,
+        intensity=1,
+        control=1,
+        action_template=ActionTemplateFactory(check_type=CheckTypeFactory(name="Blink Cast")),
+    )
+    blink_step.properties.add(teleport)
+    TechniqueCapabilityGrantFactory(
+        technique=blink_step, capability=traversal, base_value=4, intensity_multiplier=0
+    )
+    CharacterTechniqueFactory(character=sheet, technique=blink_step)
+
+
 def _levels_fight() -> tuple[int, int]:
     """The thrown-strike fight made deadly, with a held dodge: (character id, encounter id).
 
-    The fight is declaring, round 1, and the character stands in the Lane able to dodge. Every
+    The fight is declaring, round 1, and the character stands in the Lane able to dodge, by
+    trained Tumble and by Blink Step, so she has a magic way to defend. Every
     run turns the dodge back on, points it at no landing and reopens the round, so the spec
     always starts from a set dodge. Her anima is empty, so the strike's enchantment costs more
-    than she has and its Soulfray warning shows. A scene cast never shows the chance of losing
+    than she has and its Soulfray warning shows. A scene cast never shows the risk of losing
     the character, because a scene cast is never lethal; a cast in a deadly fight does.
     """
     from world.combat.constants import RiskLevel  # noqa: PLC0415
@@ -6351,6 +6398,7 @@ def _levels_fight() -> tuple[int, int]:
     thrown = seed_thrown_strike_spec(username="e2e_test_account")
     participant = CombatParticipant.objects.filter(encounter_id=thrown.encounter_id).get()
     _levels_dodge_capability(participant.character_sheet)
+    _levels_magic_defense(participant.character_sheet)
     encounter = participant.encounter
     encounter.risk_level = RiskLevel.LETHAL
     encounter.save(update_fields=["risk_level"])

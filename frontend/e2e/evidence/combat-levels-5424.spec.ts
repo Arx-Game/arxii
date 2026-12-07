@@ -8,9 +8,11 @@ import { test, expect, type Page } from '@playwright/test';
  * Expected, written from the issue before running:
  *  - Your turn panel: no strain slider or strain commitment anywhere. A dodge is set ("Dodge in
  *    place" pressed) and stays set after a full reload, because the stance is held across the
- *    fight. She has only trained Tumble, so neither "No magic in defense" nor the Soulfray
- *    switch shows for her (a character with a magic way to defend sees both; the vitest case
- *    for the dialog covers that).
+ *    fight. She knows Blink Step, a magic way to defend, so "No magic in defense" shows. In
+ *    this deadly fight pressing it first asks "Defend without magic in a deadly fight":
+ *    "Keep using magic" leaves the dodge set, and "Defend without magic" turns magic off,
+ *    which a reload still shows. (A character with no magic way to defend is shown neither
+ *    control; the dodging journey checks the payload that decides it.)
  *  - In the deadly fight, with no anima left, choosing the strike's enchantment shows the
  *    Soulfray warning, which reads "Warning: risk of character loss" because a quarter of the
  *    Fraying stage's pool can lose the character (under half, so not the HIGH line). A scene
@@ -112,14 +114,27 @@ test.describe('combat levels (#5424)', () => {
       .getByTestId('reactions')
       .screenshot({ path: testInfo.outputPath('your-turn-dodge-set-reactions.png') });
 
-    // She has only trained Tumble, no magic way to defend: nothing to turn off, so neither the
-    // no-magic option nor the Soulfray switch shows. The dialog is covered by the vitest case.
-    await expect(page.getByTestId('dodge-off')).toHaveCount(0);
-    await expect(page.getByTestId('dodge-into-soulfray')).toHaveCount(0);
-    await page.screenshot({
-      path: testInfo.outputPath('your-turn-no-magic-controls-absent.png'),
-      fullPage: true,
-    });
+    // Turning magic off in a deadly fight asks first; backing out keeps the dodge as it was.
+    const off = page.getByTestId('dodge-off');
+    await off.click();
+    const dialog = page.getByTestId('dodge-drop-confirm');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Defend without magic in a deadly fight');
+    await page.screenshot({ path: testInfo.outputPath('dodge-stop-dialog.png') });
+    await dialog.getByRole('button', { name: 'Keep using magic' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true');
+
+    // Confirming turns magic off, and a reload still shows it off.
+    await off.click();
+    await page.getByTestId('dodge-drop-confirm-action').click();
+    await expect(page.getByTestId('dodge-drop-confirm')).toHaveCount(0);
+    await page.reload();
+    await openCombat(page);
+    await expect(page.getByTestId('dodge-off')).toHaveAttribute('aria-pressed', 'true');
+    await page
+      .getByTestId('reactions')
+      .screenshot({ path: testInfo.outputPath('your-turn-magic-off-reactions.png') });
   });
 
   test('the Soulfray warning names the risk of losing the character', async ({

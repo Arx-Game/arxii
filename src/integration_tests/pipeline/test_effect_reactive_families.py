@@ -26,13 +26,17 @@ from evennia.utils.idmapper import models as idmapper_models
 
 from world.areas.positioning.factories import PositionFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import CombatAllegiance, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
 )
+from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
 from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     BLINK_CONDITION_NAME,
     FORCE_FIELD_CONDITION_NAME,
@@ -47,6 +51,7 @@ from world.magic.effect_palette_content import (
     ensure_reflect_content,
 )
 from world.magic.factories import CharacterAnimaFactory
+from world.traits.factories import CheckOutcomeFactory
 from world.vitals.models import CharacterVitals
 
 
@@ -63,10 +68,11 @@ class BlinkDodgeReactiveE2ETests(TestCase):
     def setUp(self) -> None:
         idmapper_models.flush_cache()
 
-        # Damage multiplier rows required by apply_damage_to_participant
-
         # Seed the Phase Step bundle (idempotent)
         ensure_blink_content()
+        # Outside an NPC attack the paid ward rolls a defense at the hit's level (#5424).
+        seed_damage_levels()
+        CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
 
         # Encounter + bearer participant
         self.encounter = CombatEncounterFactory()
@@ -128,7 +134,8 @@ class BlinkDodgeReactiveE2ETests(TestCase):
         return inst
 
     def test_blink_dodges_attack_when_anima_sufficient(self) -> None:
-        """Bearer has ≥ cost anima → damage_dealt == 0, and she lands where she planned."""
+        """Bearer has ≥ cost anima and her defense roll succeeds → damage_dealt == 0, and she
+        lands where she planned."""
         from world.areas.positioning.services import position_of
 
         # Install blink condition + trigger
@@ -142,9 +149,10 @@ class BlinkDodgeReactiveE2ETests(TestCase):
         self.participant.dodge_landing = self.pos_b
         self.participant.save(update_fields=["dodge_landing"])
 
-        result = apply_damage_to_participant(
-            self.participant, 30, damage_type=None, source=self.enemy
-        )
+        with force_check_outcome(CheckOutcomeFactory(name="<defense passed>", success_level=2)):
+            result = apply_damage_to_participant(
+                self.participant, 30, damage_type=None, source=self.enemy
+            )
 
         # Attack fully avoided: blink sets payload.amount=0 (mutation-only)
         self.assertEqual(
@@ -155,6 +163,24 @@ class BlinkDodgeReactiveE2ETests(TestCase):
 
         # Bearer lands on her planned place.
         self.assertEqual(position_of(self.character), self.pos_b)
+
+    def test_a_hazard_the_ward_fails_to_avoid_is_paid_for_and_lands(self) -> None:
+        """Outside an NPC attack the paid ward rolls a defense (#5424): a failed roll still
+        pays its 2 anima, the hit lands, and she stays where she stood."""
+        from world.areas.positioning.services import force_move_to_position, position_of
+        from world.magic.models.anima import CharacterAnima
+
+        self._install_blink()
+        force_move_to_position(self.character, self.pos_a)
+        self.participant.dodge_landing = self.pos_b
+        self.participant.save(update_fields=["dodge_landing"])
+
+        with force_check_outcome(CheckOutcomeFactory(name="<defense failed>", success_level=0)):
+            result = apply_damage_to_participant(self.participant, 30, damage_type=None)
+
+        self.assertGreater(result.damage_dealt, 0)
+        self.assertEqual(CharacterAnima.objects.get(character=self.sheet).current, 18)
+        self.assertEqual(position_of(self.character), self.pos_a)
 
     def test_blink_fizzles_when_anima_insufficient(self) -> None:
         """Anima < cost → blink_dodge no-ops → attack lands (damage_dealt > 0)."""

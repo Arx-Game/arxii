@@ -165,45 +165,6 @@ describe('DodgePlanPanel', () => {
   });
 });
 
-describe('DodgePlanPanel dropping the held stance in a lethal fight', () => {
-  it('asks first, and drops the stance only when she confirms', async () => {
-    const dispatch = ok();
-    render(
-      <DodgePlanPanel
-        plan={PLAN}
-        currentPositionId={13}
-        isLocked={false}
-        dispatchAction={dispatch}
-        lethal
-      />
-    );
-    await userEvent.click(screen.getByText('No magic in defense'));
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(screen.getByTestId('dodge-drop-confirm')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('dodge-drop-confirm-action'));
-    expect(dispatch).toHaveBeenLastCalledWith({
-      ref: { backend: 'registry', registry_key: 'combat_dodge' },
-      kwargs: { dodge: false },
-    });
-  });
-
-  it('keeps the stance when she backs out', async () => {
-    const dispatch = ok();
-    render(
-      <DodgePlanPanel
-        plan={PLAN}
-        currentPositionId={13}
-        isLocked={false}
-        dispatchAction={dispatch}
-        lethal
-      />
-    );
-    await userEvent.click(screen.getByText('No magic in defense'));
-    await userEvent.click(screen.getByText('Keep using magic'));
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-});
-
 describe('DodgePlanPanel dodge settings', () => {
   function renderPanel(plan: DodgePlan, dispatch = ok(), isLocked = false) {
     render(
@@ -245,16 +206,6 @@ describe('DodgePlanPanel dodge settings', () => {
   it('hides the technique picker when no technique can answer her dodges', () => {
     renderPanel(PLAN);
     expect(screen.queryByTestId('dodge-technique')).not.toBeInTheDocument();
-  });
-
-  it('shows neither the no-magic option nor the Soulfray switch without a magic way to defend', () => {
-    renderPanel({ ...PLAN, has_magic: false });
-    expect(screen.getByTestId('dodge-in-place')).toBeInTheDocument();
-    expect(screen.queryByTestId('dodge-off')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('dodge-into-soulfray')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('switch', { name: 'Defend even into Soulfray' })
-    ).not.toBeInTheDocument();
   });
 
   it('turns dodging into Soulfray on', async () => {

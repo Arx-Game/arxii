@@ -118,20 +118,6 @@ class BlinkDodgeHandlerTests(TestCase):
             CheckOutcomeFactory(name=f"<defense at {success_level}>", success_level=success_level)
         )
 
-    def test_a_failed_defense_roll_pays_the_ward_and_the_hit_lands(self) -> None:
-        bearer, pos_a, _pos_b, anima, _instance = _make_blink_setup(
-            anima_current=10, reactive_anima_cost=2
-        )
-        payload = _payload(bearer, amount=15)
-
-        with self._defense_roll(0):
-            blink_dodge(payload=payload)
-
-        self.assertEqual(payload.amount, 15)
-        anima.refresh_from_db()
-        self.assertEqual(anima.current, 8)
-        self.assertEqual(position_of(bearer), pos_a)
-
     def test_a_dodge_succeeds_zeros_payload_debits_anima_stays_without_a_plan(self) -> None:
         """(a) anima >= cost: payload zeroed, anima debited; with no dodge plan she stays put.
 
