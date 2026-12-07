@@ -79,20 +79,6 @@ export function fetchArchitecturalStyles(
   );
 }
 
-export interface PersonaSearchResult {
-  id: number;
-  name: string;
-}
-
-/** Search personas by name for the assign-tenant picker (PersonaViewSet search). */
-export async function searchPersonas(term: string): Promise<PersonaSearchResult[]> {
-  const data = await getJson<{ results: PersonaSearchResult[] }>(
-    `/api/scenes/personas/?search=${encodeURIComponent(term)}`,
-    'Persona search failed.'
-  );
-  return data.results;
-}
-
 /**
  * Dispatch a Room Builder REGISTRY action for `characterId` (the #1470
  * `editRoom` shape, generalized). Kwargs carry the explicit `room_id`
