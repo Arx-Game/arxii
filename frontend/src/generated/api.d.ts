@@ -28158,10 +28158,12 @@ export interface paths {
     /**
      * @description The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
      *
-     *     ``?participant=<combat participant id>`` is required (the patient's sheet is resolved
-     *     server-side; a participant that does not exist or shares no fight or scene answers 403). Lists each wound still open (health left to heal)
-     *     and each minor wound still filling in its own round, major wounds first. A wound shows its
-     *     kind, round, size and how much can still be healed, never what condition it carries.
+     *     ``?participant=<combat participant id>`` is required: the fight payload hides every other
+     *     participant's sheet id, so the patient's sheet is resolved server-side. A participant that
+     *     does not exist or shares no fight or scene with the requester answers 403. Lists each wound
+     *     still open (health left to heal) and each minor wound still filling in its own round, major
+     *     wounds first. A wound shows its kind, round, size and how much can still be healed, never
+     *     what condition it carries.
      *     Open to the patient, a character in the same unfinished fight, and a character with the
      *     patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
      *     the project default.
