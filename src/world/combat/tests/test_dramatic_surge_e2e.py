@@ -51,10 +51,13 @@ def _make_technique():
     return TechniqueFactory(gift=gift, effect_type=effect_type, intensity=10, control=10)
 
 
-def _bond(source_sheet, target_sheet, *, valence=TypeValence.WARM, fuels=True, points=10):
-    rel_type = RelationshipTypeFactory(valence=valence, fuels_escalation_spikes=fuels)
+def _bond(source_sheet, target_sheet, *, valence=TypeValence.WARM, points=10, **side_fields):
+    rel_type = RelationshipTypeFactory(valence=valence, fuels_escalation_spikes=True)
     relationship = CharacterRelationshipFactory(
-        source=source_sheet, target=target_sheet, is_active=True
+        source=source_sheet,
+        target=target_sheet,
+        is_active=True,
+        **side_fields,
     )
     RelationshipLabelFactory(relationship=relationship, type=rel_type)
     relationship.invested_depth = points
@@ -133,6 +136,7 @@ class DramaticSurgeE2ETests(TestCase):
             foe_sheet,
             valence=TypeValence.HOSTILE,
             points=0,
+            target_persona=foe_persona,
         )
         before = self._runtime_intensity(self.protector_char)
 
