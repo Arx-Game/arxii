@@ -685,9 +685,10 @@ They do not use the command system, dispatchers, or handlers.
   because a task acts on a face's standing and its mark need not be present. An action may empty it
   only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face
   aimed at to the character behind it. `mint_accusation`, `smear_accusation`, `start_frame_job` and
-  `coerce` do not pass that test today and stay gated: a minted secret lists its subject by real
-  name, the frame job refuses a patsy who did the deed under another face, and leverage is held
-  over the character, whichever face is named. A resolved character (telnet resolves a
+  `coerce` empty it too, because they act on the persona named (owner ruling 2026-12-07: "It needs
+  to target the *persona*"): the secret they mint records that face (`Secret.subject_persona`) and
+  every reader names it, the frame job compares faces, and leverage is over the face its secret is
+  about (`has_leverage`, `world.scenes.services.same_face_for`). See `docs/systems/secrets.md`. A resolved character (telnet resolves a
   typed name first, see `world.scenes.name_search`) is never checked here. Not covered: kwargs that
   name a role other than "who the action is aimed at" (`persona_id` for the actor's own face,
   `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`, `tenant_persona_id`,

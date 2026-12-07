@@ -79,10 +79,10 @@ enforcing society's dominion. ADR-0080 records the jurisdiction decision.
   - `record_accusation_crime(*, secret, crime_kind, real_deed=None)` — attaches (or
     updates, idempotent per secret) the alleged crime to an ACCUSATION secret.
   - `accrue_accusation_heat(*, secret, area, scale=1)` — reads the claim and defers
-    to `accrue_heat`, landing heat on `secret.subject_sheet.primary_persona` where
-    `area`'s law criminalizes the alleged kind. Returns None if there's no claim,
-    no subject persona, or nothing is criminal there.
-  - `file_criminal_accusation(*, accuser_persona, subject_sheet, content, crime_kind,
+    to `accrue_heat`, landing heat on `secret.subject_face` (the face the accusation
+    names, #5403, never the person under a mask) where `area`'s law criminalizes the
+    alleged kind. Returns None if there's no claim or nothing is criminal there.
+  - `file_criminal_accusation(*, accuser_persona, subject_persona, content, crime_kind,
     level=WHISPERS, real_deed=None, area=None, scale=1)` — the one-move composition:
     `secrets.mint_accusation` + `record_accusation_crime` + (when `area` given)
     `accrue_accusation_heat`. Lives justice-side because it depends on both systems
@@ -187,8 +187,11 @@ NPC/automated by design tenet (#2378).
 - **Frame jobs** (`frame_jobs.py`, `models.FrameJobDetails`): an L3 frame only ever grows
   from a real crime's gathered evidence, doctored in a **Workshop of Iniquity**
   (`RoomFeatureKind`, strategy WORKSHOP_OF_INIQUITY) via a FRAME_JOB `Project` advanced
-  with the seeded "Doctor the Evidence" Forge Evidence method. `start_frame_job` guards:
-  held GATHERED evidence, crime kind ∈ deed's tags, patsy ≠ framer ≠ actual culprit,
+  with the seeded "Doctor the Evidence" Forge Evidence method. `start_frame_job` (takes
+  `subject_persona`, stored on `FrameJobDetails.subject_persona`, #5403) guards: held GATHERED
+  evidence, crime kind ∈ deed's tags, the patsy is not one of the framer's faces, the patsy's
+  face is not the culprit's face (`same_face_for`: the same persona, or one the framer has
+  discovered is the same person; another face of the culprit's character is a frame),
   `accusation_permitted`. `resolve_frame_job` (registered at app-ready) RE-CHECKS consent,
   files via `file_criminal_accusation` (heat lands at the crime's area), stores
   `tamper_quality` (the project's progress), sends the evidence OFF_GRID, and plants the

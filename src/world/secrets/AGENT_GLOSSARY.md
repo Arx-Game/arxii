@@ -4,6 +4,10 @@
 A hidden fact or relationship about one character (its `subject_sheet`, who is both the subject and sole owner), with a level, an optional category, and consequences. The missing fourth privacy primitive alongside Distinction (permanent trait), Condition (live state), and Resonance — a fact that must be earned and shared rather than a trait or state.
 _Avoid_: private distinction, hidden flag, shared secret (a multi-party situation is two distinct single-owner Secrets).
 
+**Subject face (#5403)**:
+The persona a secret is about: `Secret.subject_persona`, or the subject's PRIMARY face when that is blank. An accusation, smear or frame aimed at a mask is about the mask, so every reader names it (`Secret.subject_face`, `subject_name`, `about_face_q`) and nothing ties it to the character behind it. Leverage is over the subject face of the secret it was founded on.
+_Avoid_: reading `subject_sheet.character` for a name; "the accused character" when the accused is a face.
+
 **Secret links (#4528)**:
 `Secret.about_persona` (who the secret is about when not the subject: the demon behind a voice, a familiar, a person) and `Secret.story` (the story the truth belongs to, the fourth act anchor beside deed, legend and scene; `Story.anchored_secrets`). Staff-set, on `AuthoredSecretSerializer` only, never on the knowledge-scoped shape. The held distinctions a secret holds (`secret.distinctions`, a plain FK since #4528) are ticked from the secret's side on the Secret admin (`set_secret_distinctions`); a ticked one is private, an unticked one public again.
 _Avoid_: a story or persona link on the distinction kind or the held row; "NPC link" as a field name.

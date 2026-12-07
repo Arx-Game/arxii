@@ -3081,7 +3081,9 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   (roster-scoped held record with partial-knowledge layers — fact / `knows_category` /
   `knows_consequences`, monotonic; tracks *others* learning a secret),
   `Leverage` (#1680 — standing coercive hold `holder_sheet → subject_sheet`, `founded_on` a
-  `Secret`; minted by a successful Blackmail)
+  `Secret`; minted by a successful Blackmail; over the face its secret is about, #5403).
+  `Secret.subject_persona` (#5403) is the face a secret is about (null = the PRIMARY face);
+  `Secret.subject_face` / `subject_name` and `about_face_q` are the one way to read it
 - **Blackmail → leverage loop (#1680):** the `Blackmail` social action (register-gated by a
   `blackmail` `SocialConsentCategory` at `FRIENDS_WHITELIST` default, resolved by the defender's
   plausibility band, ammo = a `SecretKnowledge` you hold about the target) mints `Leverage`.
