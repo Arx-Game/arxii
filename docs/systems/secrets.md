@@ -35,7 +35,7 @@ A hidden fact, anchored to a subject.
 | Field | Purpose |
 |---|---|
 | `subject_sheet` | FK `CharacterSheet` — who the secret is about, **and its sole owner** |
-| `subject_persona` | FK `Persona`, null, PROTECT (#5403) — the face the secret is about when it was aimed at one (an accusation, a smear, a frame, the authorship fact a nullification mints). Null means the subject's PRIMARY face. Every reader asks `Secret.subject_face` / `subject_name` (or `about_face_q` in a query), never `subject_sheet.character`, so a secret about a mask never names the person under it |
+| `subject_persona` | FK `Persona`, null, PROTECT (#5403) — the face the secret is about when it was aimed at one (an accusation, a smear, a frame, the authorship fact a nullification mints, the truth a contained scandalous deed hides, the residue a task leaves on its handler). Null means the subject's PRIMARY face. Every reader asks `Secret.subject_face` / `subject_name` (or `about_face_q` in a query), never `subject_sheet.character`, so a secret about a mask never names the person under it |
 | `level` | 1–4 (`SecretLevel`) — narrative weight + default share-scope. **Names are PLACEHOLDER** (spec §10 fork; values are load-bearing, labels are provisional) |
 | `category` | FK `SecretCategory`, null — what it's about. **Null = Unknown** (first-class) |
 | `consequences` | Text, blank = Unknown |
