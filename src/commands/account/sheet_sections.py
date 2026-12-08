@@ -768,12 +768,12 @@ def _render_known_section(command: Command) -> list[str]:
     Mirrors the web sheet's "Known for" list through the same read
     (``character_sheets.serializers.known_for``): a well known entry is everyone's, a
     rumor shows only when the viewing character has learned its secret, and a private
-    entry never shows. The list is empty while the character presents a mask the viewer
-    has not seen through, or a named alternate identity: the name typed finds the
-    character, and the list must not then say whose face it is. An empty list reads the
-    same whatever the reason. With no character it reads the viewer's own, as a stranger
-    who has learned nothing would; a player reads every entry of their own on bare
-    ``sheet``.
+    entry never shows. The name of a mask or alternate face the viewer has not seen through
+    lists nothing, so the list never says whose face it is; an empty list reads the same
+    whatever the reason. The character's real name lists what their roster page does,
+    whatever they wear (#5403, ADR-5403-F). With no character it reads the viewer's own, as
+    a stranger who has learned nothing would; a player reads every entry of their own on
+    bare ``sheet``.
     """
     from world.character_sheets.serializers import known_for  # noqa: PLC0415
     from world.quirks.constants import EntryKind  # noqa: PLC0415
