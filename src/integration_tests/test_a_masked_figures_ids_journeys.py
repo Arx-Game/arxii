@@ -16,12 +16,16 @@ from typing import Any
 from django.test import tag
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
+from actions.factories import ConsequencePoolFactory
+from actions.registry import get_action
 from actions.target_resolution import character_for_web_ref
 from actions.types import ActionRef
+from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.areas.services import get_room_profile
 from world.currency.services import get_or_create_purse, transfer
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
@@ -55,6 +59,7 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             ("whisper", "target", {"text": "Psst."}),
             ("give_coins", "recipient", {"amount": 5}),
             ("propose_trade", "target", {}),
+            ("look_at_item", "owner", {"item_name": "hat"}),
         ):
             for spelling in (name, f"{name}_id"):
                 for number in (self.alice.pk, str(self.alice.pk), self.carol.pk):
@@ -62,6 +67,28 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                         self.assertEqual(
                             self.said_to_bob(key, **{spelling: number}, **extra), refused
                         )
+
+    def test_a_use_target_is_listed_and_sent_by_the_face_worn(self) -> None:
+        salve = ItemTemplateFactory(
+            name="<salve>", on_use_pool=ConsequencePoolFactory(), on_use_target_kind="character"
+        )
+        item = ItemInstanceFactory(
+            template=salve,
+            holder_character_sheet=self.bob.sheet_data,
+            game_object=ObjectDBFactory(
+                db_typeclass_path="typeclasses.objects.Object", location=self.bob
+            ),
+        )
+        source = {"menu_target": {"kind": "items", "target_id": item.pk}}
+        action = get_action("use_item")
+        rows, _ = action.use_candidate_page(self.bob, kwargs=source, after=None, page_size=20)
+        listed = [row["use_target"] for row in rows]
+        self.assertIn({"kind": "personas", "target_id": self.mask.pk}, listed)
+        self.assertNotIn(self.alice.pk, [w["target_id"] for w in listed if w["kind"] == "objects"])
+        by_number = {**source, "use_target": {"kind": "objects", "target_id": self.alice.pk}}
+        self.assertEqual(self.said_to_bob("use_item", **by_number)[0], False)
+        by_face = {**source, "use_target": {"kind": "personas", "target_id": self.mask.pk}}
+        self.assertTrue(action.check_availability(self.bob, context={"kwargs": by_face}).available)
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")

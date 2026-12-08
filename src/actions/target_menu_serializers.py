@@ -52,7 +52,7 @@ class MenuTargetSerializer(serializers.Serializer):
 
 
 class MenuUseTargetSerializer(serializers.Serializer):
-    kind = serializers.ChoiceField(choices=("items", "objects"))
+    kind = serializers.ChoiceField(choices=("items", "objects", "personas"))
     target_id = serializers.IntegerField(min_value=1)
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:

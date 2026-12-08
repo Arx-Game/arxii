@@ -33,6 +33,7 @@ from flows.object_states.character_look import CharacterLookParts, format_charac
 from flows.object_states.character_state import CharacterState
 from flows.scene_data_manager import SceneDataManager
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from actions.models import ActionEnhancement
@@ -472,6 +473,12 @@ class GlanceAction(Action):
         return ActionResult(success=True, message=message)
 
 
+def _name_worn(owner: ObjectDB) -> str:
+    """What others see a wearer called: never the real name under a mask (#5403)."""
+    sheet = owner.character_sheet
+    return owner.key if sheet is None else worn_name(sheet)
+
+
 ITEM_LOOK_UNAVAILABLE_MESSAGE = "That isn't available to look at."
 _ITEM_LOOK_MENU_TARGET_KEY = "menu_target"
 
@@ -507,6 +514,8 @@ class LookAtItemAction(Action):
     icon: str = "eye"
     category: str = "perception"
     target_type: TargetType = TargetType.SINGLE
+    # ``owner_id`` names the wearer, so a web client's is checked like any other (#5403).
+    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"owner"})
 
     def execute(
         self,
@@ -524,7 +533,8 @@ class LookAtItemAction(Action):
             return ActionResult(success=True, message=self._render_item(resolved.item))
 
         item_name = kwargs.get("item_name")
-        owner_id = kwargs.get("owner_id")
+        owner = kwargs.get("owner")
+        owner_id = owner.pk if isinstance(owner, ObjectDB) else kwargs.get("owner_id")
         container_id = kwargs.get("container_id")
 
         if not item_name:
@@ -570,7 +580,7 @@ class LookAtItemAction(Action):
         if item is None:
             return ActionResult(
                 success=False,
-                message=f"You don't see anything by that name on {owner.key}.",
+                message=f"You don't see anything by that name on {_name_worn(owner)}.",
             )
 
         return ActionResult(success=True, message=self._render_item(item))

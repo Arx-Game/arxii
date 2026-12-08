@@ -303,17 +303,18 @@ class StagedUseTests(TestCase):
             )
         )
         target_ids = {row["use_target"]["target_id"] for row in rows}
-        assert self.other.pk in target_ids
-        assert hidden.pk not in target_ids
+        # A character is listed by the face worn, never by their own number (#5403).
+        worn = {"kind": "personas", "target_id": mask.pk}
+        assert worn in [row["use_target"] for row in rows]
+        assert self.other.pk not in target_ids
+        assert hidden.sheet_data.primary_persona.pk not in target_ids
         assert "Private underlying character key" not in str(rows)
         from world.scenes.persona_display import resolve_display_for_viewer
 
         label, _ = resolve_display_for_viewer(
             mask, viewer_sheet=self.actor.character_sheet, is_staff=False
         )
-        assert {
-            row["target_name"] for row in rows if row["use_target"]["target_id"] == self.other.pk
-        } == {label}
+        assert {row["target_name"] for row in rows if row["use_target"] == worn} == {label}
         options = {self.old.pk, self.option.pk, self.exotic.pk, self.composite.pk}
         assert {(row["use_target"]["target_id"], row["option_id"]) for row in rows} == {
             (target_id, option) for target_id in target_ids for option in options
@@ -338,14 +339,13 @@ class StagedUseTests(TestCase):
         assert len(rows) == len(target_ids) * 37
         self.category.default_mode = ConsentMode.ALLOWLIST
         self.category.save(update_fields=["default_mode"])
-        denied = self.action.use_candidates(
-            self.actor, kwargs=self.values(target=True, option=False)
-        )
+        aimed = {**self.values(target=False, option=False), "use_target": worn}
+        denied = self.action.use_candidates(self.actor, kwargs=aimed)
         assert denied
         assert not any(row["available"] for row in denied)
         condition = self.conceal(self.other)
-        assert self.action.use_candidates(self.actor, kwargs=self.values(option=False)) == ()
-        assert not self.post(self.values())["success"]
+        assert self.action.use_candidates(self.actor, kwargs=aimed) == ()
+        assert not self.post({**aimed, "option_id": self.option.pk})["success"]
         condition.delete()
         self.other.location = self.remote
         assert self.action.use_candidates(self.actor, kwargs=self.values(option=False)) == ()
