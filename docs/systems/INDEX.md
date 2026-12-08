@@ -6291,7 +6291,9 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
   Board), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
   and `MissionSupportDeclaration.pattern` / `.support_option` are `PROTECT` since #4464, so a
-  used pattern or support gem is never deleted), `MissionInvite`/
+  used pattern or support gem is never deleted), `MissionInvite` (one per face; the participant
+  who accepts keeps that face in `MissionParticipant.persona`/`face_name` and `run_face` names
+  them by it, #5403)/
   `MissionGroupBallot` (co-op), `MissionOption.encounter_risk_level` (`RiskLevel`, ENCOUNTER
   options only, #3565), `MissionOptionOpponentLine` (the `BeatOpponentLine` shape keyed on
   an ENCOUNTER option instead of a beat, #3565).

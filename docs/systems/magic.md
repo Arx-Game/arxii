@@ -4519,9 +4519,14 @@ hook creates the companion `RitualLiturgy` via `RitualLiturgyFactory`.
 `CmdRitual` adapter for the Ritual of the Durance (mirroring the covenant adapters) — is
 tracked in **#1700** (under the telnet-E2E umbrella #1328).
 
-**Who is invited (#5403).** The draft takes `invitee_persona_ids` (the web picker's) or
-`invitee_ids` (sheet numbers). Both go through `character_for_web_ref`, so a face not worn, or a
-sheet number for a character under another face, is refused like an unknown one.
+**Who is invited (#5403).** The draft takes `invitee_persona_ids` (the web picker's) and
+`invitee_ids` (sheet numbers, which name the primary face). An invitation is contact and reaches
+a person wherever they are (`known_faces.contact_face`), under the face named. Each face named is
+its own row, two faces of one character included (`draft_session(invitee_faces=...)`, unique on
+(session, face)); telnet records the face the typed name names (`name_search.face_called`). The
+character joins once (unique on (session, character) among accepted rows):
+`invitation_to_answer` picks the row for the face worn, else the first waiting, and the other row
+stays unanswered like any invitee who never replies.
 `RitualSessionParticipant` keeps the face it is about (`persona`, and `face_name` if that face is
 removed): the one invited, and for the initiator the one worn at drafting. Every list, the telnet
 one included, shows that name whatever is worn since (ADR-5403-E). `initiator_id` and a

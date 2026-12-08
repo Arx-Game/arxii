@@ -916,6 +916,11 @@ dict carrying `treatment`, `target_effect`, `target_effect_type`
 gates used by `perform_treatment` are applied during discovery, so the candidate
 list is authoritative.
 
+`patient_here=False` asks about the patient as somebody elsewhere (#5403): they are not in the
+scene, and neither their engagement nor what was tried on them in this scene counts. The web
+endpoint passes it when the face asked about is not one `face_reaches`, so a face not worn is
+answered as an absent person is and its scars are named by that face.
+
 The web discovery endpoint `GET /api/conditions/treatments/?target_persona_id=N`
 returns a `TreatmentCandidateResponse` envelope (`candidates` + `scene_id`).
 Telnet uses the same query to prompt the helper.
