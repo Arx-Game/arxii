@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { RegionMapFootprint, RegionMapPips, RegionMapSummary } from '../../types';
 import { DEFAULT_VIEW } from '../latticeState';
+import type { Label } from '../mapViews';
 import {
   centroid,
+  COUNTY_LINE_PX,
   drawNamesLayer,
   drawRegionMap,
+  edgeSegments,
   TERRAIN_COLORS,
   footprintAt,
   holderColor,
@@ -313,15 +316,101 @@ describe('region map drawing', () => {
         { x: 30, y: 40, r: 3 },
         { x: 90, y: 40, r: 6 },
       ],
-      [{ text: 'County', x: 50, y: 60, w: 50, h: 16, areaId: 10 }],
+      [{ text: 'Aberwen', x: 50, y: 60, w: 50, h: 16, areaId: 10, tier: 'barony' }],
       { x: 120, y: 80, r: 3 }
     );
     expect(context.clearRect).toHaveBeenCalledWith(0, 0, 300, 200);
     expect(context.arc).toHaveBeenCalledWith(30, 40, 3, 0, Math.PI * 2);
     expect(context.arc).toHaveBeenCalledWith(90, 40, 6, 0, Math.PI * 2);
     expect(context.arc).toHaveBeenCalledWith(120, 80, 3, 0, Math.PI * 2);
-    expect(context.font).toContain('12px');
-    expect(context.strokeText).toHaveBeenCalledWith('County', 50, 60);
-    expect(context.fillText).toHaveBeenCalledWith('County', 50, 60);
+    expect(context.font).toContain('13px');
+    expect(context.strokeText).toHaveBeenCalledWith('Aberwen', 50, 60);
+    expect(context.fillText).toHaveBeenCalledWith('Aberwen', 50, 60);
+  });
+
+  it('lists the outer edges of footprints on pip corners, an edge two of them share once', () => {
+    const side = (area_id: number, x: number): RegionMapFootprint => ({
+      ...footprints[0],
+      area_id,
+      pips: [[x, 0]],
+    });
+    // two one-pip counties side by side: four edges each, the shared one between them once
+    const edges = edgeSegments([side(1, 0), side(2, 1)]);
+    expect(edges).toHaveLength(7 * 4);
+    const segments = Array.from({ length: edges.length / 4 }, (_, i) =>
+      edges.slice(i * 4, i * 4 + 4).join(',')
+    );
+    expect(segments).toContain('1,0,1,1');
+    expect(segments.filter((s) => s === '1,0,1,1')).toHaveLength(1);
+    expect(edgeSegments([])).toEqual([]);
+  });
+
+  it('strokes the county lines at one width before any marker or name (owner ruling 2026-12-07)', () => {
+    const { ctx, context } = recordingCanvas();
+    let widthAtStroke = 0;
+    context.stroke.mockImplementation(() => {
+      widthAtStroke = widthAtStroke || context.lineWidth;
+    });
+    drawNamesLayer(
+      ctx,
+      { width: 300, height: 200 },
+      [{ x: 30, y: 40, r: 3 }],
+      [{ text: 'Aberwen', x: 50, y: 60, w: 50, h: 16, areaId: 10, tier: 'county' }],
+      null,
+      [0, 0, 10, 0, 10, 0, 10, 10]
+    );
+    expect(context.moveTo).toHaveBeenCalledWith(0, 0);
+    expect(context.lineTo).toHaveBeenCalledWith(10, 0);
+    expect(context.moveTo).toHaveBeenCalledWith(10, 0);
+    expect(context.lineTo).toHaveBeenCalledWith(10, 10);
+    expect(widthAtStroke).toBe(COUNTY_LINE_PX);
+    expect(context.stroke.mock.invocationCallOrder[0]).toBeLessThan(
+      context.arc.mock.invocationCallOrder[0]
+    );
+    expect(context.stroke.mock.invocationCallOrder[0]).toBeLessThan(
+      context.fillText.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('writes each tier in its own style, sprawl names first and in capitals (owner ruling 2026-12-07)', () => {
+    const { ctx, context } = recordingCanvas();
+    const fonts: string[] = [];
+    const fills: string[] = [];
+    context.fillText.mockImplementation(() => {
+      fonts.push(context.font);
+      fills.push(context.fillStyle);
+    });
+    const label = (text: string, tier: Label['tier']): Label => ({
+      text,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      areaId: 1,
+      tier,
+    });
+    drawNamesLayer(
+      ctx,
+      { width: 300, height: 200 },
+      [],
+      [
+        label('Seat', 'barony'),
+        label('Aberwen', 'county'),
+        label('Carradyn', 'duchy'),
+        label('Vestyr', 'kingdom'),
+        label('The Umbral Empire', 'empire'),
+      ]
+    );
+    expect(context.fillText.mock.calls.map((call) => call[0])).toEqual([
+      'THE UMBRAL EMPIRE',
+      'VESTYR',
+      'Carradyn',
+      'Aberwen',
+      'Seat',
+    ]);
+    const sizes = fonts.map((font) => Number(/(\d+)px/.exec(font)![1]));
+    for (let i = 1; i < sizes.length; i += 1) expect(sizes[i]).toBeLessThan(sizes[i - 1]);
+    expect(fonts[3]).toContain('italic');
+    expect(new Set(fills).size).toBe(5);
   });
 });

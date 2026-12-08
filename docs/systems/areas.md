@@ -333,7 +333,7 @@ not drawn below `MAP_CELL_LINES_HIDE_BELOW` (0.3).
 child with a border line, since the lines between a duchy's counties are what the owner reads the
 map for), **Domain-Vassal** (the anchor and everything beneath it on the ladder, every tier
 bordered, one step lighter per tier: `BORDER_WIDTHS` 2, 1, 0.5) and **All** (fills by holder, no
-borders). The anchor is the selected domain at any tier, or the domain being carved; with none,
+tier borders; every view but Geography still draws the county lines below). The anchor is the selected domain at any tier, or the domain being carved; with none,
 the picked realm's roots (`mapViews.ts`: `rootsOf`, `visibleFootprints`, `borderWidths`,
 `placeNames`, pure). Borders are `drawRegionMap`'s `borderWidths`, drawn after every fill,
 lightest first; the selected or carved footprint keeps its own outline and emphasis, and the
@@ -347,6 +347,20 @@ anchor that has children (its name is the panel's heading); a childless anchor i
 Domain; Domain-Vassal names deeper tiers where they fit; All names what fits, top tiers placed first, a name whose box would cross a placed one
 skipped. "Fits" is the footprint's projected width against the measured name. A click selects
 through every footprint whatever the view, which is how the anchor is chosen.
+
+**Names by tier and county lines (owner ruling 2026-12-07).** Each tier's name reads as that
+tier's at a glance (`nameStyles.ts`: `NAME_STYLES`, `nameTierOfLevel`, by `AreaLevel` 65 and
+above, 60, 56, 53, and below). Empire and kingdom names sprawl: Cinzel capitals set wide (34px
+and 24px), in translucent crimson and blue, drawn first so everything else lies over them, and
+kept clear only of each other, a kingdom's name moving a row up or down off its empire's while
+it stays over its own land. Duchy names are solid Cinzel at 18px, county names EB Garamond
+italic at 16px, barony and capital names EB Garamond at 13px; those three share one layer and
+never cross. `placeNames` measures each name in its own style (`Label.tier`), and the page loads
+the two faces before redrawing, since a canvas never asks for a web font. Every county the view
+draws has its edge line, in every view but Geography, while County is on or the county is the
+anchor (`countyLines`, `edgeSegments`): drawn on the names layer at `COUNTY_LINE_PX` (1.5) at
+every zoom, because a line on the map canvas grows with the zoom and vanished far out, and a
+duchy's colour alone never told its counties apart. The viewport exposes `data-county-lines`.
 
 **Tiers, capitals and baronies (#5157).** Under the view picker sit four toggles, any mix:
 **Kingdom**, **Duchy**, **County**, **Barony** (`mapViews.ts`: `MAP_TIERS`, matched on

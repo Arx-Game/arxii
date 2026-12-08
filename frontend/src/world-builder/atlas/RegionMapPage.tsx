@@ -68,6 +68,7 @@ import {
   PIP_PX,
   drawNamesLayer,
   drawRegionMap,
+  edgeSegments,
   footprintAt,
   pipAt,
   pipKey,
@@ -87,8 +88,10 @@ import {
 } from './regionMapFill';
 import { regionMapTabUrl } from './constants';
 import { clearMapFocus, peekMapFocus } from './mapFocus';
+import { applyNameStyle, NAME_STYLES, nameFont, type NameTier } from './nameStyles';
 import {
   borderWidths,
+  countyLines,
   markerRadius,
   placeNames,
   rootsOf,
@@ -403,6 +406,13 @@ export function RegionMapPage({
     () => borderWidths(mapView, data?.footprints ?? [], anchors, tiers),
     [anchors, data, mapView, tiers]
   );
+  // Every drawn county's edges (owner ruling 2026-12-07), in world pips; the names layer
+  // projects them on each redraw so they keep one width at every zoom.
+  const counties = useMemo(
+    () => countyLines(mapView, data?.footprints ?? [], anchors, tiers),
+    [anchors, data, mapView, tiers]
+  );
+  const countyEdges = useMemo(() => edgeSegments(counties), [counties]);
   // The seat markers the view draws (#5157): the handles of the seat drag too.
   const markers = useMemo(
     () => seatMarkers(mapView, data?.footprints ?? [], anchors, tiers),
@@ -475,6 +485,23 @@ export function RegionMapPage({
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [mapLoaded]);
+  // the names are drawn in web fonts a canvas never asks the page to load: load each tier's
+  // face, then draw the names again, or a first paint in the fallback serif would stay
+  // until the next pan
+  const [fontsLoaded, setFontsLoaded] = useState(false);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return undefined;
+    let live = true;
+    const faces = (Object.keys(NAME_STYLES) as NameTier[]).map((tier) =>
+      document.fonts.load(nameFont(tier))
+    );
+    void Promise.allSettled(faces).then(() => {
+      if (live) setFontsLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     const canvas = namesRef.current;
     if (!canvas || !data || !bounds) return;
@@ -484,21 +511,42 @@ export function RegionMapPage({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const project = projector(bounds, view);
-    ctx.font = '12px "Cormorant Garamond", Georgia, serif';
     const labels = placeNames(
       mapView,
       data.footprints,
       anchors,
       project,
-      (text) => ctx.measureText(text).width,
+      (text, tier) => {
+        applyNameStyle(ctx, tier);
+        return ctx.measureText(text).width;
+      },
       tiers
     );
     const dots = markers.map((marker) => {
       const [x, y] = project(marker.x, marker.y);
       return { x, y, r: markerRadius(marker.rank) };
     });
-    drawNamesLayer(ctx, size, dots, labels, seatGhost);
-  }, [anchors, bounds, data, mapView, markers, seatGhost, tiers, view, viewportSize]);
+    // `project` takes a pip's centre; an edge runs along pip corners, half a pip up and left
+    const edges = new Array<number>(countyEdges.length);
+    for (let i = 0; i < countyEdges.length; i += 2) {
+      const [x, y] = project(countyEdges[i] - 0.5, countyEdges[i + 1] - 0.5);
+      edges[i] = x;
+      edges[i + 1] = y;
+    }
+    drawNamesLayer(ctx, size, dots, labels, seatGhost, edges);
+  }, [
+    anchors,
+    bounds,
+    countyEdges,
+    data,
+    fontsLoaded,
+    mapView,
+    markers,
+    seatGhost,
+    tiers,
+    view,
+    viewportSize,
+  ]);
 
   // ---- pointer handling: pan, select, or drag pips ----
   const [panning, setPanning] = useState(false);
@@ -1127,6 +1175,7 @@ export function RegionMapPage({
           data-struck={struck.size}
           data-visible={visible.length}
           data-bordered={borders.size}
+          data-county-lines={counties.length}
           data-ghost-pips={ghostPips.size}
           data-map-tiers={[...tiers].join(',')}
           data-seat-markers={markers.length}

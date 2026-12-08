@@ -4,6 +4,7 @@ import type { RegionMapFootprint } from '../../types';
 import { PIP_PX } from '../regionMapCanvas';
 import {
   borderWidths,
+  countyLines,
   DEFAULT_MAP_TIERS,
   MAP_TIER_LABELS,
   MAP_TIERS,
@@ -163,6 +164,19 @@ describe('mapViews: the four views (#5030)', () => {
     expect(borderWidths('geography', all, [west], DEFAULT)).toEqual(new Map());
   });
 
+  it('every drawn county has its line in every view but Geography, and none with County off (owner ruling 2026-12-07)', () => {
+    const ids = (rows: RegionMapFootprint[]) => rows.map((f) => f.area_id);
+    expect(ids(countyLines('all', all, [], DEFAULT))).toEqual([county.area_id]);
+    expect(ids(countyLines('domain', all, [duchy], DEFAULT))).toEqual([county.area_id]);
+    expect(ids(countyLines('domain-vassal', all, [west], DEFAULT))).toEqual([county.area_id]);
+    // Domain on the kingdom shows its duchy, not the county beneath
+    expect(countyLines('domain', all, [west], DEFAULT)).toEqual([]);
+    expect(countyLines('geography', all, [], DEFAULT)).toEqual([]);
+    expect(countyLines('all', all, [], tiersOf('kingdom', 'duchy'))).toEqual([]);
+    // the selected county keeps its line with County off
+    expect(ids(countyLines('domain', all, [county], tiersOf('kingdom')))).toEqual([county.area_id]);
+  });
+
   it('Domain-Vassal shows the anchor and everything beneath it, at every tier', () => {
     expect(
       visibleFootprints('domain-vassal', all, [west])
@@ -193,10 +207,20 @@ describe('mapViews: names that do not stack (#5030)', () => {
 
   it('All names only what fits, top tiers first, and never over a placed name', () => {
     // at zoom 1 the empire's name (127 px wide, centred at x 120) covers both kingdoms'
-    // centres, so the parent wins; the short-named county "Aberwen" (57 px) fits its 60 px
+    // centres, so the parent takes the centre and each kingdom's name moves a row off it
+    // (owner ruling 2026-12-07); the short-named county "Aberwen" (57 px) fits its 60 px
     // footprint and sits clear of the empire's row, so it is named while "Carradyn" is not
-    const close = placeNames('all', all, [], project(1), measure, DEFAULT).map((l) => l.text);
-    expect(close).toEqual(['The Umbral Empire', 'Luxen', 'Aberwen']);
+    const close = placeNames('all', all, [], project(1), measure, DEFAULT);
+    expect(close.map((l) => l.text)).toEqual([
+      'The Umbral Empire',
+      'Vestyr',
+      'Norbyria',
+      'Luxen',
+      'Aberwen',
+    ]);
+    const empireRow = close[0].y;
+    expect(close[1].y).not.toBe(empireRow);
+    expect(close[2].y).not.toBe(empireRow);
     // at zoom 2 the empire (480 px wide) and the kingdoms (240 px) fit side by side; the
     // 10-pip duchy (120 px) does not fit "Carradyn" (56 + padding) over its parent's name;
     // the seat never fits
@@ -455,6 +479,42 @@ describe('mapViews: tiers, capitals and baronies (#5157)', () => {
     const yOf = (text: string) => labels.find((l) => l.text === text)!.y;
     expect(yOf('Upper')).toBeGreaterThan(upperY);
     expect(yOf('Lower')).not.toBe(lowerY + markerRadius(0) + 8);
+  });
+
+  it("a kingdom's name sprawls under the duchy names and never hides one (owner ruling 2026-12-07)", () => {
+    // one duchy filling the whole kingdom: both names centre on the same point
+    const whole = { ...northDuchy, pips: crown.pips };
+    const labels = placeNames('all', [crown, whole], [], project(4), measure, DEFAULT);
+    expect(labels.map((l) => [l.text, l.tier])).toEqual([
+      ['Vestyr', 'kingdom'],
+      ['Carradyn', 'duchy'],
+    ]);
+    // each box is its own tier's height, so the kingdom's is the taller
+    expect(labels[0].h).toBeGreaterThan(labels[1].h);
+    // two duchies on the same spot still keep apart
+    const twin = { ...whole, area_id: 99, name: 'Hollin' };
+    expect(names(placeNames('all', [whole, twin], [], project(4), measure, DEFAULT))).toEqual([
+      'Carradyn',
+    ]);
+  });
+
+  it('measures each name as shown: capitals and the style of its tier', () => {
+    const seen: [string, string][] = [];
+    placeNames(
+      'all',
+      [crown, northDuchy, aldmere, kingsport],
+      [],
+      project(4),
+      (text, tier) => {
+        seen.push([text, tier]);
+        return text.length * 7;
+      },
+      DEFAULT
+    );
+    expect(seen).toContainEqual(['VESTYR', 'kingdom']);
+    expect(seen).toContainEqual(['Carradyn', 'duchy']);
+    expect(seen).toContainEqual(['Aldmere', 'county']);
+    expect(seen).toContainEqual(['Kingsport', 'barony']);
   });
 
   it('an undefined barony is marked and not named', () => {
