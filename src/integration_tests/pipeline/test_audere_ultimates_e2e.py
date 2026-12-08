@@ -92,7 +92,12 @@ from world.covenants.constants import RoleArchetype
 from world.gm.constants import GMPromptKind
 from world.gm.models import GMPrompt
 from world.magic.audere import PendingAudereOffer
-from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME, GiftKind, UltimateCardKind
+from world.magic.constants import (
+    AUDERE_SEED_TEMPLATE_NAME,
+    GiftKind,
+    UltimateCardKind,
+    UltimateSource,
+)
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterGiftFactory,
@@ -313,7 +318,12 @@ class AudereUltimateJourneyTests(_AudereCombatFixture):
         self.assertEqual(card["name"], "")
         self.assertEqual(card["description"], "")
         self.assertNotIn(self.ultimate.name, str(state))
-        self.assertNotIn(str(self.ultimate.pk), card["choice_key"].split(":"))
+        # The key names the category in this grant's pool, so it carries no technique id.
+        self.assertEqual(
+            card["choice_key"],
+            f"{UltimateCardKind.CATEGORY}:{UltimateSource.OWNED}:{self.grant.pk}:"
+            f"{RoleArchetype.SWORD}",
+        )
 
         # 4. Choose the card: revealed, readied, recorded.
         response = self.client.post(
