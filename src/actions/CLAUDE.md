@@ -741,7 +741,10 @@ They do not use the command system, dispatchers, or handlers.
   `run()`. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
   never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
   another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
-  because a task acts on a face's standing and its mark need not be present. An action may empty it
+  because a task acts on a face's standing and its mark need not be present. The organisation
+  invite, promote, demote and expel actions, `charm_asset`, `invite_to_voyage` and `dreamwalk`
+  empty it because the shared line would differ from what they say of a person who is not there:
+  each asks `face_reaches` itself and answers with its own absent-person reply. An action may empty it
   only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face
   aimed at to the character behind it. `mint_accusation`, `smear_accusation`, `start_frame_job` and
   `coerce` empty it too, because they act on the persona named (owner ruling 2026-12-07: "It needs
@@ -1127,8 +1130,11 @@ that takes a character declares how:
   character under `<name>`, and an object id the actor may not use, or for someone they cannot
   perceive, is refused with `CANNOT_SEE_THEM_MESSAGE`. `persona_ids_it_reads` names a
   `_persona_id` kwarg the action resolves itself.
-- `unplaced_character_kwargs`: sheet number(s) of someone who need not be here. A number the
-  actor may not use is replaced by one nobody has, so the action answers its own "not found".
+- `unplaced_character_kwargs`: sheet number(s) of someone the action needs here but reads for
+  itself (`train_language`'s teacher, a GM's check targets). A number the actor may not use is
+  replaced by one nobody has, so the action answers its own "not found". A number that names
+  somebody from anywhere (a death honoured, materials granted, a planted lie) is taken as it is:
+  "not found" there would say the person is near under another face.
 - `gm_gated_targets`: a GM tool whose GM gate runs before it reads a target.
 - `Action.web_refusal(actor, kwargs)`: a web-only refusal for a number the generic rules cannot
   see (a wound, a cast's target).
