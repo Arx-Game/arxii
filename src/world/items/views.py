@@ -1387,7 +1387,7 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
     filterset_class = VisibleWornItemFilter
 
     def list(self, request: Request) -> Response:
-        """Return the slim visible-worn list for ``?character=<pk>``."""
+        """Return the slim visible-worn list for ``?persona=<id>`` or ``?character=<pk>``."""
         user = cast(AccountDB, request.user)
         observer = self._resolve_observer(request, user)
         if observer is None:
@@ -1404,17 +1404,31 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
         identity inputs, not queryset filters, so the FilterSet pattern
         doesn't apply.
         """
+        from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
+        from actions.target_resolution import (  # noqa: PLC0415
+            character_for_web_ref,
+            resolve_persona_pk_to_character,
+        )
+
         # noqa: USE_FILTERSET
-        target = _fetch_objectdb(request.query_params.get("character"))  # noqa: USE_FILTERSET
-        if target is None:
-            return None
+        persona_id = request.query_params.get("persona")  # noqa: USE_FILTERSET
+        object_id = request.query_params.get("character")  # noqa: USE_FILTERSET
 
         if user.is_staff:
             # Staff bypass: no observer needed, layer hiding bypassed.
-            return _VisibleWornContext(target=target, observer=user)
+            target = (
+                _fetch_objectdb(object_id)
+                if persona_id is None
+                else resolve_persona_pk_to_character(id_kwarg(persona_id))
+            )
+            return None if target is None else _VisibleWornContext(target=target, observer=user)
 
         observer_obj = _fetch_owned_observer(request, user)
         if observer_obj is None:
+            return None
+        # A masked figure is named by the face worn, never by their own number (#5403).
+        target = character_for_web_ref(observer_obj, persona_id=persona_id, object_id=object_id)
+        if target is None:
             return None
 
         if observer_obj.pk == target.pk:
@@ -1447,7 +1461,7 @@ class VisibleMarkingViewSet(VisibleWornItemViewSet):
     filterset_class = VisibleMarkingFilter
 
     def list(self, request: Request) -> Response:
-        """Return the visible-markings list for ``?character=<pk>``."""
+        """Return the visible-markings list for ``?persona=<id>`` or ``?character=<pk>``."""
         from world.forms.services.markings import visible_markings_for  # noqa: PLC0415
 
         user = cast(AccountDB, request.user)

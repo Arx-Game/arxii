@@ -67,6 +67,7 @@ class VisibleWornItemFilter(django_filters.FilterSet):
     """
 
     character = django_filters.NumberFilter(field_name="character__id")
+    persona = django_filters.NumberFilter()
 
     class Meta:
         model = EquippedItem
@@ -82,6 +83,7 @@ class VisibleMarkingFilter(django_filters.FilterSet):
     """
 
     character = django_filters.NumberFilter(field_name="form__character__id")
+    persona = django_filters.NumberFilter()
 
     class Meta:
         model = FormMarking

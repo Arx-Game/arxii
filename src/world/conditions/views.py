@@ -439,7 +439,11 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
 
         Query params:
             target_id: ID of the character being observed (via filterset)
+            target_persona_id: the face being observed. A character showing a face other than
+                their primary one is reached by it, not by their own number (#5403).
         """
+        from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
+
         filterset = ObservedConditionFilter(
             request.query_params, queryset=ConditionInstance.objects.all()
         )
@@ -447,19 +451,26 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             return Response(filterset.form.errors, status=status.HTTP_400_BAD_REQUEST)
 
         target_id = filterset.form.cleaned_data.get("target_id")
-        if not target_id:
+        persona_id = filterset.form.cleaned_data.get("target_persona_id")
+        if not target_id and not persona_id:
             return Response(
                 {"detail": "target_id query parameter required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        target = self._get_character_by_id(target_id)
+        viewer = self._get_character(request)
+        if target_id:
+            target = self._get_character_by_id(target_id)
+        else:
+            face_of = resolve_persona_pk_to_character(int(persona_id))
+            target = None if face_of is None else self._get_character_by_id(face_of.pk)
         owned = target is not None and target.pk in {
             character.pk for character in request.user.get_available_characters()
         }
-        viewer = self._get_character(request)
         sees_all = owned or request.user.is_staff
-        if target is None or not (sees_all or _in_view(viewer, target)):
+        if target is None or not (
+            sees_all or (_names(viewer, target_id, persona_id) and _in_view(viewer, target))
+        ):
             return Response(
                 {"detail": "Target not found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -489,6 +500,17 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             UNNAMED_SCARS_CONTEXT_KEY: not sees_all,
         }
         return Response(ConditionInstanceObserverSerializer(shown, many=True, context=context).data)
+
+
+def _names(viewer: ObjectDB | None, target_id: object, persona_id: object) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether the number ``viewer`` sent reaches anybody for them (#5403)."""
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
+    if viewer is None:
+        return False
+    if target_id:
+        return character_for_web_ref(viewer, object_id=int(target_id)) is not None
+    return character_for_web_ref(viewer, persona_id=int(persona_id)) is not None
 
 
 def _in_view(viewer: ObjectDB | None, target: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
@@ -583,20 +605,21 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from world.scenes.models import Persona  # noqa: PLC0415
-
-        try:
-            target_persona = Persona.objects.get(pk=target_persona_id)
-        except (ValueError, Persona.DoesNotExist):
-            return Response(
-                {"detail": "Target persona not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
         character = self._get_character(request)
         if not character:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.name_search import face_reaches  # noqa: PLC0415
+
+        # A face not worn now is answered like a face nobody has (#5403).
+        target_persona = known_persona(target_persona_id)
+        if target_persona is None or not face_reaches(character, target_persona):
+            return Response(
+                {"detail": "Target persona not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 

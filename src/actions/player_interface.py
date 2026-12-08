@@ -196,12 +196,12 @@ def dispatch_player_action(
     if from_telnet:
         return _route_player_action(character, ref, kwargs, from_telnet=True)
     # A web client names characters by number; each one is checked before anything reads it.
-    checked = _web_dispatch_kwargs(character, ref, kwargs)
-    if checked is None:
+    checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
+    if refusal is not None:
         return DispatchResult(
             backend=ref.backend,
             deferred=False,
-            detail=ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE),
+            detail=ActionResult(success=False, message=refusal),
         )
     return _route_player_action(character, ref, checked, from_telnet=False)
 
@@ -275,16 +275,22 @@ def _route_player_action(
 
 def _web_dispatch_kwargs(
     character: ObjectDB, ref: ActionRef, kwargs: dict[str, Any]
-) -> dict[str, Any] | None:
-    """``kwargs`` with a web client's references to characters checked, or None to refuse."""
+) -> tuple[dict[str, Any], str | None]:
+    """A web client's ``kwargs`` with its references to characters checked.
+
+    Returns the kwargs to dispatch and None, or the line refusing the request.
+    """
     if ref.target_object_id is not None and not web_object_ref_passes(
         character, ref.target_object_id
     ):
-        return None
+        return kwargs, CANNOT_SEE_THEM_MESSAGE
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
-        return kwargs
-    return web_action_kwargs(character, action_obj, kwargs)
+        return kwargs, None
+    checked = web_action_kwargs(character, action_obj, kwargs)
+    if checked is None:
+        return kwargs, CANNOT_SEE_THEM_MESSAGE
+    return checked, action_obj.web_refusal(character, checked)
 
 
 def _telnet_challenge_confirmation(

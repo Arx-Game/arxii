@@ -263,6 +263,24 @@ class CastTechniqueAction(Action):
         sight_applied = cast.result is not None and cast.result.sight_applied
         return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
 
+    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """Refuse a wound number sent at a face the caster has not seen through (#5403).
+
+        Accepting it, or refusing it differently, would say whose wound it is. The answer is
+        the one a number naming nobody's wound gets.
+        """
+        from actions.errors import ActionDispatchError  # noqa: PLC0415
+        from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
+        from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+        persona = known_persona(id_kwarg(kwargs.get("target_persona_id")))
+        if kwargs.get("focused_wound_id") is None or persona is None:
+            return None
+        if character_for_web_ref(actor, object_id=persona.character_sheet_id) is not None:
+            return None
+        return ActionDispatchError(ActionDispatchError.TARGET_INVALID).user_message
+
     @staticmethod
     def _named_resonance(
         preferred_resonance_id: int | None,

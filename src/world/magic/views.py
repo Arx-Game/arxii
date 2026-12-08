@@ -1384,21 +1384,16 @@ def _pull_preview_target(sheet: CharacterSheet, action_ctx: dict) -> ObjectDB | 
     # (mirrors pull_applicability.py's _court_pull_would_have_effect /
     # _relationship_pull_would_have_effect gates, ADR-0086). An unresolvable or
     # unperceivable target silently degrades to the unmodulated preview.
-    target = None
     target_persona_id = action_ctx.get("target_persona_id") if action_ctx else None
-    if target_persona_id:
-        from world.conditions.services import can_perceive  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+    if not target_persona_id:
+        return None
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+    from world.conditions.services import can_perceive  # noqa: PLC0415
 
-        target_persona = (
-            Persona.objects.select_related("character_sheet__character")
-            .filter(pk=target_persona_id)
-            .first()
-        )
-        if target_persona is not None:
-            target_character = target_persona.character_sheet.character
-            if can_perceive(sheet.character, target_character):
-                target = target_character
+    # A face not worn now reaches nobody (#5403).
+    target = character_for_web_ref(sheet.character, persona_id=target_persona_id)
+    if target is None or not can_perceive(sheet.character, target):
+        return None
     return target
 
 
@@ -1409,17 +1404,31 @@ def _cast_preview_target(sheet: CharacterSheet, target_id: int) -> ObjectDB | No
     the persona target: a free, repeatable read must not tell her the affinity of something
     she cannot see. An unknown or unseen target degrades to a preview with no edge.
     """
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
     from world.conditions.services import can_perceive  # noqa: PLC0415
 
-    target = ObjectDB.objects.filter(pk=target_id).first()
+    # A character showing another face is not reached by their own number (#5403).
+    target = character_for_web_ref(sheet.character, object_id=target_id)
     if target is None or not can_perceive(sheet.character, target):
         return None
     return target
 
 
-def _cast_preview_wound(wound_id: int | None, target: ObjectDB | None) -> Wound | None:  # noqa: OBJECTDB_PARAM - the previewed target
-    """The wound a heal preview mends, or None unless it is one of ``target``'s (#5347, #5436)."""
+def _cast_preview_wound(
+    sheet: CharacterSheet,
+    wound_id: int | None,
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the previewed target
+) -> Wound | None:
+    """The wound a heal preview mends, or None unless it is one of ``target``'s (#5347, #5436).
+
+    A target showing a face the caster has not seen through has no wound to name by number:
+    the answer would say whose wound it is (#5403).
+    """
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
     if wound_id is None or target is None:
+        return None
+    if character_for_web_ref(sheet.character, object_id=target.pk) is None:
         return None
     # A wound's sheet shares its character's pk, so the target's pk names the sheet.
     return Wound.objects.filter(pk=wound_id, character_sheet_id=target.pk).first()
@@ -1502,7 +1511,7 @@ class ThreadPullPreviewView(APIView):
         target = _pull_preview_target(sheet, action_ctx)
         if data.get("target_id") is not None:
             target = _cast_preview_target(sheet, data["target_id"]) or target
-        wound = _cast_preview_wound(data.get("wound_id"), target)
+        wound = _cast_preview_wound(sheet, data.get("wound_id"), target)
 
         technique = None
         technique_id = data.get("technique_id")

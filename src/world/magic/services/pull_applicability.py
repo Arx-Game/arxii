@@ -198,16 +198,18 @@ def _court_pull_would_have_effect(thread: Thread, target_persona_id: int) -> boo
     )
     from world.magic.services.thread_rows import payer_level_read  # noqa: PLC0415
     from world.npc_services.regard import get_regard  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+    from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
-    target_persona = Persona.objects.filter(pk=target_persona_id).first()
-    if target_persona is None:
+    requester_character = thread.owner.character
+    target_persona = known_persona(target_persona_id)
+    # A face not worn now is read like one nobody has (#5403).
+    if target_persona is None or not face_reaches(requester_character, target_persona):
         return True
     # character_sheet is a non-null FK and character is its non-null OneToOne PK,
     # so a resolvable persona always has a character (same access as cast_services).
     target_character = target_persona.character_sheet.character
 
-    requester_character = thread.owner.character
     if not can_perceive(requester_character, target_character):
         return True
 
@@ -245,10 +247,11 @@ def _relationship_pull_would_have_effect(thread: Thread, target_persona_id: int)
         _relationship_pull_would_trigger,
         _thread_relationship_side,
     )
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+    from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
-    target_persona = Persona.objects.filter(pk=target_persona_id).first()
-    if target_persona is None:
+    target_persona = known_persona(target_persona_id)
+    if target_persona is None or not face_reaches(thread.owner.character, target_persona):
         return True
     target_character = target_persona.character_sheet.character
     x_sheet = target_persona.character_sheet

@@ -106,6 +106,18 @@ class Action:
         """
         return []
 
+    def web_refusal(
+        self,
+        actor: ObjectDB,
+        kwargs: dict[str, Any],
+    ) -> str | None:
+        """The line refusing what a web client sent that telnet cannot send, or None.
+
+        Asked by ``dispatch_player_action`` for a web dispatch only. Telnet names things by
+        place in a listing it has just shown, where a web client sends a stored number.
+        """
+        return None
+
     def round_declaration(
         self, ctx: Any, **kwargs: Any
     ) -> tuple[Any, dict[str, Any]] | ActionResult | None:

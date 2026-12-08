@@ -1211,12 +1211,14 @@ class SupportDeclareRequestSerializer(serializers.Serializer):
 class MissionInviteRequestSerializer(serializers.Serializer):
     """POST body for the #887 invite endpoint.
 
-    ``invitee_character_id`` is the ObjectDB pk of the character to invite
-    (web clients speak character ids). The view resolves it to that
-    character's primary ``Persona``.
+    The invitee is named by ``invitee_persona_id``, the face in the room, or by
+    ``invitee_character_id``, which does not reach a character showing a face other than
+    their primary one unless the inviter knows who that is (#5403). The face wins when
+    both are sent.
     """
 
-    invitee_character_id = serializers.IntegerField(min_value=1)
+    invitee_character_id = serializers.IntegerField(min_value=1, required=False)
+    invitee_persona_id = serializers.IntegerField(min_value=1, required=False)
 
 
 class MissionInviteRespondSerializer(serializers.Serializer):

@@ -16,6 +16,7 @@ from typing import Any
 from django.test import tag
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
+from actions.errors import ActionDispatchError
 from actions.factories import ConsequencePoolFactory
 from actions.registry import get_action
 from actions.target_resolution import character_for_web_ref
@@ -27,11 +28,18 @@ from world.areas.services import get_room_profile
 from world.combat.factories import CombatEncounterFactory
 from world.combat.models import CombatParticipant
 from world.currency.services import get_or_create_purse, transfer
-from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.factories import (
+    EquippedItemFactory,
+    ItemInstanceFactory,
+    ItemTemplateFactory,
+)
+from world.magic.factories import TechniqueFactory
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
+from world.vitals.constants import WoundKind
+from world.vitals.models import Wound
 
 
 @tag("regression")
@@ -99,6 +107,56 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         )
         self.assertEqual(said, (False, "You have no character to join with."))
         self.assertFalse(CombatParticipant.objects.filter(encounter=fight).exists())
+
+    def test_the_pages_that_read_a_body_answer_the_face_and_not_the_number(self) -> None:
+        hat = ItemTemplateFactory(name="<hat>")
+        worn = ItemInstanceFactory(
+            template=hat,
+            holder_character_sheet=self.alice.sheet_data,
+            game_object=ObjectDBFactory(
+                db_typeclass_path="typeclasses.objects.Object", location=self.alice
+            ),
+        )
+        EquippedItemFactory(character=self.alice.sheet_data, item_instance=worn)
+        client = self.api(self.account_of(self.bob))
+        header = {"HTTP_X_CHARACTER_ID": str(self.bob.pk)}
+        for path in ("visible-worn", "visible-markings"):
+            url = f"/api/items/{path}/?observer={self.bob.pk}"
+            self.assertEqual(client.get(f"{url}&character={self.alice.pk}").json(), [])
+        shown = client.get(
+            f"/api/items/visible-worn/?observer={self.bob.pk}&persona={self.mask.pk}"
+        ).json()
+        self.assertEqual([row["id"] for row in shown], [worn.pk])
+        observed = "/api/conditions/character/observed/"
+        by_number = client.get(f"{observed}?target_id={self.alice.pk}", **header)
+        self.assertEqual(by_number.status_code, 404)
+        by_face = client.get(f"{observed}?target_persona_id={self.mask.pk}", **header)
+        self.assertEqual(by_face.status_code, 200)
+        not_worn = client.get(
+            "/api/conditions/treatments/?target_persona_id="
+            f"{self.alice.sheet_data.primary_persona.pk}",
+            **header,
+        )
+        self.assertEqual(
+            (not_worn.status_code, not_worn.json()), (404, {"detail": "Target persona not found."})
+        )
+
+    def test_a_wound_number_says_nothing_about_who_is_under_the_mask(self) -> None:
+        hers = Wound.objects.create(
+            character_sheet=self.alice.sheet_data, kind=WoundKind.MAJOR, damage_taken=10
+        )
+        SceneFactory(location=get_room_profile(self.lantern), is_active=True)
+        technique = TechniqueFactory()
+        refused = ActionDispatchError(ActionDispatchError.TARGET_INVALID).user_message
+        for wound_id in (hers.pk, hers.pk + 1000):
+            with self.subTest(wound_id=wound_id):
+                said = self.said_to_bob(
+                    "cast_technique",
+                    technique_id=technique.pk,
+                    target_persona_id=self.mask.pk,
+                    focused_wound_id=wound_id,
+                )
+                self.assertEqual(said, (False, refused))
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
