@@ -152,6 +152,7 @@ describe('TargetMenu', () => {
         available_characters: [
           {
             id: 7,
+            roster_entry_id: 1,
             name: 'Current',
             portrait_url: null,
             character_type: 'PC',
@@ -162,6 +163,7 @@ describe('TargetMenu', () => {
           },
           {
             id: 8,
+            roster_entry_id: 2,
             name: 'Other',
             portrait_url: null,
             character_type: 'PC',

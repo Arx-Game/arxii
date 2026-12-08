@@ -44,7 +44,15 @@ async function mockApi(page: Page, hasSelection: () => boolean) {
           is_staff: false,
           is_gm: false,
           is_guide: false,
-          available_characters: hasSelection() ? [selectedEntry] : [],
+          available_characters: hasSelection()
+            ? [
+                {
+                  ...selectedEntry,
+                  id: selectedEntry.character_id,
+                  roster_entry_id: selectedEntry.id,
+                },
+              ]
+            : [],
           pending_applications: [],
           selected_entry_id: hasSelection() ? 1 : null,
           selected_entry: hasSelection() ? selectedEntry : null,

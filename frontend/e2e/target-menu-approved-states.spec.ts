@@ -261,7 +261,9 @@ async function ready(page: Page) {
         can_create_characters: false,
         is_staff: false,
         is_gm: false,
-        available_characters: [{ ...CHARACTER, id: CHARACTER.character_id }],
+        available_characters: [
+          { ...CHARACTER, id: CHARACTER.character_id, roster_entry_id: CHARACTER.id },
+        ],
         pending_applications: [],
         selected_entry_id: CHARACTER.id,
         selected_entry: CHARACTER,

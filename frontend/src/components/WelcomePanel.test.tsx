@@ -47,6 +47,7 @@ describe('WelcomePanel', () => {
         available_characters: [
           {
             id: 1,
+            roster_entry_id: 11,
             name: 'Aria',
             portrait_url: null,
             character_type: 'PC',

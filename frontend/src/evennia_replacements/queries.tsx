@@ -39,8 +39,10 @@ function restoreStoredIdentity(
     // of this list even though the account row still technically exists.
     // That is exactly the case this branch's fallthrough (clear + reseed)
     // is for.
-    const ownedIds = account?.available_characters.map((c) => c.id) ?? [];
-    if (ownedIds.includes(stored.entryId)) {
+    const ownedEntry = account?.available_characters.find(
+      (c) => c.roster_entry_id === stored.entryId
+    );
+    if (ownedEntry) {
       // This tab already has a browsing identity it still owns. Gate the
       // dispatch on REDUX's own state, not on storage presence alone
       // (#3479 review round 1): after a hard reload, sessionStorage
@@ -52,11 +54,8 @@ function restoreStoredIdentity(
       // overwriting an already-hydrated tab (never tears down a live
       // session either way; selection isn't presence).
       if (store.getState().game.browsingEntryId !== stored.entryId) {
-        const ownedEntry = account?.available_characters.find((c) => c.id === stored.entryId);
         dispatch(setBrowsingIdentity(stored.entryId));
-        if (ownedEntry) {
-          dispatch(hydrateActiveCharacter({ name: ownedEntry.name, entryId: stored.entryId }));
-        }
+        dispatch(hydrateActiveCharacter({ name: ownedEntry.name, entryId: stored.entryId }));
       }
       return true;
     }

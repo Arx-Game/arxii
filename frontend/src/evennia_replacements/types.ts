@@ -8,7 +8,9 @@ export interface PersonaPayload {
 }
 
 export interface AvailableCharacter {
+  /** The character's id. */
   id: number;
+  roster_entry_id: number;
   name: string;
   portrait_url: string | null;
   // Open union — backend may add new typeclasses (NPC, etc.) without
