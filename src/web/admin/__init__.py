@@ -225,7 +225,6 @@ class ArxAdminSite(admin.AdminSite):
     # domain (``model["domain"]``), which is what a pin, an export tick and the content
     # repo's folders are keyed on, so none of those move.
     BLOCK_MERGES = {
-        "comms": "channels",
         "messengers": "channels",
         "boards": "channels",
         "account": "accounts",
@@ -233,6 +232,10 @@ class ArxAdminSite(admin.AdminSite):
         "mfa": "accounts",
         "registration": "accounts",
         "auth": "accounts",
+        # Evennia's own comms tables sit with its other tables, not in Communication:
+        # its ChannelDB is also titled "Channels", and two rows with one name in one
+        # block cannot be told apart.
+        "comms": "server",
         "objects": "server",
         "scripts": "server",
         "typeclasses": "server",

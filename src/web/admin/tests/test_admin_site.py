@@ -140,7 +140,7 @@ class ArxAdminSiteTestCase(TestCase):
         self.assertEqual(domains["Channel"], "channels")
         self.assertEqual(domains["Board"], "boards")
         self.assertEqual(domains["TransmissionMethod"], "messengers")
-        self.assertEqual(domains["ChannelDB"], "comms")
+        self.assertNotIn("ChannelDB", domains)
 
     def test_arxii_mega_entry_is_split_by_domain(self):
         """The collapsed ``arxii`` app_dict entry must not survive as one bucket.
@@ -330,6 +330,12 @@ class AdminFrontPageGroupsTest(TestCase):
 
         self.assertGreater(len(expected), 500)
         self.assertEqual(shown, expected)
+        # Two rows with one name in one block cannot be told apart, which is why
+        # Evennia's "Channels" sits in Server and not beside ours in Communication.
+        for app in response.context["app_list"]:
+            names = [model["name"] for model in app["models"]]
+            repeated = sorted({name for name in names if names.count(name) > 1})
+            self.assertEqual(repeated, [], f"{app['name']} lists these names twice: {repeated}")
 
     def test_staff_who_may_open_only_a_folded_page_still_get_its_holding_block(self) -> None:
         """A staff account allowed to view Boards and nothing else in Communication is
@@ -357,11 +363,12 @@ class AdminFrontPageGroupsTest(TestCase):
         self.assertIn(reverse("admin:arxii_board_changelist"), page)
 
     def test_the_app_page_of_a_folded_app_still_opens(self) -> None:
-        """Evennia's comms app is drawn inside Communication; its own app page lists it."""
+        """Evennia's comms app is drawn inside Server; its own app page lists it."""
         response = self.client.get(reverse("admin:app_list", kwargs={"app_label": "comms"}))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Communication")
+        self.assertContains(response, "Server")
+        self.assertContains(response, reverse("admin:comms_channeldb_changelist"))
 
 
 #: The most queries a repeat load of each page may make for a superuser. The front page

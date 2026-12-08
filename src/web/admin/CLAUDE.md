@@ -194,9 +194,11 @@ app. `ArxAdminSite` (`web/admin/__init__.py`) sorts and folds them with three ta
   rules, Society and economy, Grid, Stories and play, Players and safety, System. A block
   listed nowhere is drawn in "Other" at the end. A new sub-package with an admin page must
   be added to a group: `test_every_block_on_the_front_page_has_a_group` fails until it is.
-- **`BLOCK_MERGES`** folds a small block into a neighbour's block (`comms`, `messengers`
-  and `boards` into `channels`; `objects`, `scripts`, `sites` and others into `server`;
-  `realms` into `societies`). The folded block is not drawn and takes the holding block's
+- **`BLOCK_MERGES`** folds a small block into a neighbour's block (`messengers` and
+  `boards` into `channels`; `objects`, `scripts`, `comms`, `sites` and others into `server`;
+  `realms` into `societies`). Evennia's `comms` sits in Server and not in Communication
+  because its `ChannelDB` is also titled "Channels": no block may list one name twice, and
+  the front page test fails for a fold that makes it so. The folded block is not drawn and takes the holding block's
   group. `_merge_blocks` makes the holding block when the viewer can see none of its own
   models, so a folded model is never dropped.
 - **`BLOCK_NAMES`** gives a block its heading where the titled key would misread ("GM") or
