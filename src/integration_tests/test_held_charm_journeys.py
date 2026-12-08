@@ -18,6 +18,7 @@ reply to an accept, the typed ``nudge`` replies, and the condition list the web 
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
@@ -323,3 +324,40 @@ class ACharmOnAnNpcOrOnTheCasterLandsAtOnce(_YsmayCharmsHobb):
         self.assertEqual(self.row_of(self.ysmay, self.charmed), (False, False))
         self.assertNotTold(self.ysmay, "offers")
         self.assertIsNone(self.row_of(self.hobb, self.charmed))
+
+
+@tag("regression")
+class ACharmOnAStaffHeldNpcWaitsLikeOnAPlayer(_YsmayCharmsHobb):
+    """Galleron is a story NPC a staff member plays: his charm is held until that player answers."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.row(self.honeyed_words, self.charmed, ConditionTargetKind.ALLY)
+        self.galleron = self.player("Galleron")
+        self.galleron.sheet_data.roster_entry.move_to_roster(
+            RosterFactory(roster_type=RosterType.NPC)
+        )
+        staff = self.account_of(self.galleron)
+        staff.is_staff = True
+        staff.save()
+        self.watch(self.galleron)
+
+    def test_the_cast_resolves_and_the_charm_waits_for_the_staff_member(self) -> None:
+        """Regression for #5439. Held for Galleron's player, not landed at once as for an NPC."""
+        self.cast(self.galleron)
+
+        self.assertEqual(self.request_status(), ActionRequestStatus.RESOLVED)
+        self.assertEqual(self.row_of(self.galleron, self.warmed), (False, False))
+        self.assertEqual(self.row_of(self.galleron, self.charmed), (True, True))
+        self.assertTold(self.galleron, "Ysmay's Honeyed Words reached you and offers Charmed.")
+        self.assertIn("- Charmed", self.telnet(self.galleron, "nudge"))
+
+    def test_the_staff_member_declines_and_only_the_charm_is_removed(self) -> None:
+        """Regression for #5439. The staff member answers as a player does."""
+        self.cast(self.galleron)
+
+        declined = self.telnet(self.galleron, "nudge decline Charmed")
+
+        self.assertIn("You decline Charmed, and the rest of the cast stays.", declined)
+        self.assertIsNone(self.row_of(self.galleron, self.charmed))
+        self.assertEqual(self.row_of(self.galleron, self.warmed), (False, False))

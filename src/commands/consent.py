@@ -424,10 +424,11 @@ class _FeedingCommand(ConsentRequestCommand):
         <key> <character> [aim=<what for>]  - PC target: opens a consent request (DRINK)
         <key> <character> = <mode>          - NPC target only: sip / drink / gorge
 
-    An NPC target (no active RosterTenure -- not just "no player account": an
-    offline PC still has one, #4091 task 12 fix round 3) skips consent entirely
-    — wide open at the consent layer, priced at the justice layer — and
-    dispatches the registry action directly with the chosen amount mode.
+    An NPC target skips consent entirely (wide open at the consent layer, priced at the
+    justice layer) and dispatches the registry action directly with the chosen amount
+    mode. The test is ``answers_for_itself``: a player character waits for consent even
+    while offline, and so does a story NPC a staff account plays (#5439). A story NPC a GM
+    or Guide plays is fed on at once (ADR-4418).
     """
 
     _MODES: ClassVar[dict[str, str]] = {"sip": "SIP", "drink": "DRINK", "gorge": "GORGE"}
@@ -441,7 +442,7 @@ class _FeedingCommand(ConsentRequestCommand):
             raw, _, mode_token = raw.partition("=")
             mode = self._MODES[parse_choice("mode", mode_token, list(self._MODES))]
             self.args = raw.strip()
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
         name = self.require_args(f"Whom do you want to {self.action_key}?")
         target = self.search_or_raise(name)
@@ -450,7 +451,7 @@ class _FeedingCommand(ConsentRequestCommand):
         if target_sheet is None:
             target_is_pc = target.db_account is not None
         else:
-            target_is_pc = is_player_character(target_sheet)
+            target_is_pc = answers_for_itself(target_sheet)
         if not target_is_pc:
             self._feed_npc(target, mode or self._DEFAULT_MODE)
             return

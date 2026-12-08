@@ -301,10 +301,52 @@ def is_player_character(sheet: CharacterSheet) -> bool:
     """
     if is_story_npc(sheet):
         return False
+    return _is_held_or_puppeted(sheet)
+
+
+def _is_held_or_puppeted(sheet: CharacterSheet) -> bool:
+    """The two halves of ``is_player_character`` that follow its story-NPC test."""
     if sheet.character.db_account is not None:
         return True
     entry = current_roster_entry(sheet)
     return entry is not None and entry.current_tenure is not None
+
+
+def is_staff_held_story_npc(sheet: CharacterSheet) -> bool:
+    """Whether this is a story NPC that a staff account plays (#5439, ADR-5439).
+
+    The account that plays an NPC is ``current_player_of``: the borrower of its ACTIVE
+    loan, or else the holder of its tenure. Being connected does not matter, so the answer
+    is the same while the staff member is offline. A story NPC a GM or Guide plays reads
+    False, and so does one that nobody plays.
+    """
+    return is_story_npc(sheet) and _played_by_staff(sheet)
+
+
+def _played_by_staff(sheet: CharacterSheet) -> bool:
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+
+    player = current_player_of(sheet)
+    return bool(player is not None and player.is_staff)
+
+
+def answers_for_itself(sheet: CharacterSheet) -> bool:
+    """Whether this character is asked before another character's action lands on it (#5439).
+
+    True for a player character (``is_player_character``) and for a story NPC a staff
+    account plays (``is_staff_held_story_npc``). A staff member's story NPC carries other
+    players' stories, so it gets a player's say over what is done to it: the consent prompt
+    and the consent settings. Every other story NPC takes what is done to it (ADR-4418).
+
+    This is the TARGET's question only, and it is not the PC/NPC ruling. A staff-held story
+    NPC stays a story NPC wherever ``is_player_character``, ``is_story_npc`` or
+    ``is_pvp_protected_victim`` is asked: a player character can kill it, it acts as an NPC,
+    and it earns nothing a player character earns. Ask this only where being a player
+    character gives the target a prompt, a refusal or a hold.
+    """
+    if is_story_npc(sheet):
+        return _played_by_staff(sheet)
+    return _is_held_or_puppeted(sheet)
 
 
 def is_pvp_protected_victim(sheet: CharacterSheet) -> bool:

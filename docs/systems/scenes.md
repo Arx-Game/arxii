@@ -488,6 +488,13 @@ runs right after `_refuse_untagged_action_on_pc`, through `_refuse_closed_social
 the primary target and every additional target; the request is refused whole and names the
 first closed target.
 
+**Which targets are asked (#5439, ADR-5439).** Previously a request aimed at any Story NPC
+resolved at creation. Now `_target_answers_for_itself` decides for each target: a player
+character and a Story NPC that a staff account holds stay PENDING, read their consent
+settings, pick their own difficulty and resist effort, and take no NPC Boon band; every other
+Story NPC and a character nobody holds resolve at once in `_auto_resolve_npc_targets`. The
+initiator's side still reads `_persona_is_npc`, so a staff-held NPC acts as an NPC.
+
 - **The decision** is `social_action_closed_to_sender` (and `social_actions_closed_to_sender`
   for several templates at once), in `world/scenes/action_services.py`. Its order, the disguise
   rule and the block and IC mute rule are in `docs/systems/consent.md`.
@@ -547,7 +554,8 @@ instead of raising).
 `_persona_is_npc` reads `not is_player_character(sheet)`, and `is_player_character`
 is False for a story NPC (a character on the NPC shelf) whoever plays it. So an
 action aimed at a GM- or Guide-played NPC is auto-accepted like one aimed at an
-unheld NPC.
+unheld NPC. A story NPC that a staff account holds is the exception (#5439, ADR-5439):
+its requests wait for the staff member, as described under "Which targets are asked".
 
 **When an NPC acts on a PC** (`npc_acts_on_pc`; primary and extra targets alike):
 
@@ -625,7 +633,8 @@ from world.scenes.action_services import (
 )
 
 # Create a request (primary + additional targets).
-# NPC targets (primary or additional) are auto-resolved immediately at creation (#2214).
+# NPC targets (primary or additional) are auto-resolved immediately at creation (#2214),
+# except a story NPC a staff account holds, whose row stays PENDING (#5439).
 # The primary's result, when auto-resolved, is available via the create-endpoint response's
 # "result" key (or, calling the service directly, via the transient
 # request._auto_resolve_result attribute) — not via this function's return value, which
