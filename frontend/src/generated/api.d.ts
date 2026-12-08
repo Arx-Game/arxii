@@ -8004,6 +8004,8 @@ export interface paths {
      *
      *     Query params:
      *         target_id: ID of the character being observed (via filterset)
+     *         target_persona_id: the face being observed. A character showing a face other than
+     *             their primary one is reached by it, not by their own number (#5403).
      */
     get: operations['conditions_character_observed_retrieve'];
     put?: never;
@@ -14116,7 +14118,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return the visible-markings list for ``?character=<pk>``. */
+    /** @description Return the visible-markings list for ``?persona=<id>`` or ``?character=<pk>``. */
     get: operations['items_visible_markings_retrieve'];
     put?: never;
     post?: never;
@@ -14133,7 +14135,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return the slim visible-worn list for ``?character=<pk>``. */
+    /** @description Return the slim visible-worn list for ``?persona=<id>`` or ``?character=<pk>``. */
     get: operations['items_visible_worn_retrieve'];
     put?: never;
     post?: never;
@@ -41032,12 +41034,14 @@ export interface components {
     /**
      * @description POST body for the #887 invite endpoint.
      *
-     *     ``invitee_character_id`` is the ObjectDB pk of the character to invite
-     *     (web clients speak character ids). The view resolves it to that
-     *     character's primary ``Persona``.
+     *     The invitee is named by ``invitee_persona_id``, the face in the room, or by
+     *     ``invitee_character_id``, which does not reach a character showing a face other than
+     *     their primary one unless the inviter knows who that is (#5403). The face wins when
+     *     both are sent.
      */
     MissionInviteRequestRequest: {
-      invitee_character_id: number;
+      invitee_character_id?: number;
+      invitee_persona_id?: number;
     };
     /**
      * @description POST body for the #887 respond endpoint.
@@ -83354,7 +83358,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['MissionInviteRequestRequest'];
       };
