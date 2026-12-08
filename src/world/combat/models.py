@@ -1858,6 +1858,14 @@ class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, Shared
         blank=True,
         related_name="+",
     )
+    focused_wound = models.ForeignKey(
+        "arxii.Wound",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The wound of the ally a declared heal names (#5436); null mends the largest.",
+    )
     rally_resonance = models.ForeignKey(
         "arxii.Resonance",
         on_delete=models.PROTECT,

@@ -84,7 +84,8 @@ from world.seeds.modifier_values import seed_modifier_value_tables
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 #: A wound big enough that its mend cap never limits a heal read here.
 WOUND_DAMAGE = 10_000
@@ -187,7 +188,7 @@ class OtherRollVariations(BossFightScenarioCase):
         CharacterTechniqueFactory(character=self.caster().sheet_data, technique=technique)
         return technique.pk
 
-    def wound(self, character: ObjectDB) -> WoundDetails:
+    def wound(self, character: ObjectDB) -> Wound:
         """A fresh wound on ``character``, with room in their health for a heal to fill."""
         ConditionInstance.objects.filter(target=character, condition=self.wound_condition).delete()
         instance = ConditionInstanceFactory(
@@ -197,7 +198,12 @@ class OtherRollVariations(BossFightScenarioCase):
         vitals.max_health = TANK_MAX_HEALTH
         vitals.health = TANK_HEALTH
         vitals.save()
-        return WoundDetails.objects.create(condition_instance=instance, damage_taken=WOUND_DAMAGE)
+        return Wound.objects.create(
+            character_sheet=instance.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=instance,
+            damage_taken=WOUND_DAMAGE,
+        )
 
     def heal(self, technique_pk: int, outcome: str) -> int:
         """Round of the caster casting Binding Light at the mitigation tank's fresh wound, every
@@ -227,7 +233,7 @@ class OtherRollVariations(BossFightScenarioCase):
             resolve_round(self.encounter())
         self.heal_rolls = [c for c in capture.calls if c.check_type.name == "Mending Cast"]
         self.assertShownRow(caster, f"{caster.key} uses Binding Light.")
-        return WoundDetails.objects.get(pk=wound.pk).health_mended_total
+        return Wound.objects.get(pk=wound.pk).health_mended_total
 
     def test_heal_scales_like_damage(self) -> None:
         """A heal is the cast roll. A critical heal reads a higher level than a plain success of

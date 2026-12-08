@@ -51,7 +51,11 @@ class TreatmentContext:
     both_in_active_scene: bool
     #: Either party is in a fight, and the caller does not lift the out-of-combat gate.
     engagement_blocks: bool
-    #: Pks of the conditions this helper has already tended under a once-per-wound treatment.
+    #: Pks of the patient's wounds this helper has already tended under a once-per-wound
+    #: treatment (#5436).
+    wound_attempt_ids: frozenset[int]
+    #: Pks of the conditions this helper has tended under a once-per-wound treatment without
+    #: naming a wound: the attempts the condition-keyed one-try guard still covers.
     wound_attempt_condition_ids: frozenset[int]
     #: Pks of the treatments this helper already tried on this patient in this scene.
     scene_attempt_treatment_ids: frozenset[int]

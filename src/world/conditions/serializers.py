@@ -15,6 +15,7 @@ from world.checks.serializers import CheckCardSerializer
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
+    TARGET_EFFECT_WOUND,
 )
 from world.conditions.control_loss import condition_source_name
 from world.conditions.models import (
@@ -29,6 +30,7 @@ from world.conditions.models import (
 from world.conditions.services import can_break_free
 from world.conditions.types import CompulsionSummary
 from world.gm.models import GMProfile
+from world.vitals.serializers import WoundSummarySerializer
 
 # =============================================================================
 # Lookup Table Serializers
@@ -531,7 +533,9 @@ class TreatmentCandidateSerializer(serializers.Serializer):
     ``PendingAlteration`` serialization when ``target_effect_type ==
     'alteration'``. Modeled as a ``DictField`` because the two target
     serializers live in different apps; ``target_effect_type`` is the
-    discriminator the client switches on.
+    discriminator the client switches on. A mending treatment is offered per wound
+    (``target_effect_type == 'wound'``, #5436): ``wound`` is the wound and ``target_effect``
+    its matching condition, or null.
     """
 
     treatment = TreatmentTemplateSerializer(read_only=True)
@@ -539,9 +543,11 @@ class TreatmentCandidateSerializer(serializers.Serializer):
         choices=[
             (TARGET_EFFECT_CONDITION, TARGET_EFFECT_CONDITION),
             (TARGET_EFFECT_ALTERATION, TARGET_EFFECT_ALTERATION),
+            (TARGET_EFFECT_WOUND, TARGET_EFFECT_WOUND),
         ]
     )
-    target_effect = serializers.DictField(read_only=True)
+    target_effect = serializers.DictField(read_only=True, allow_null=True)
+    wound = WoundSummarySerializer(read_only=True, allow_null=True)
     bond_thread = serializers.IntegerField(allow_null=True)
     scene_id = serializers.IntegerField()
 

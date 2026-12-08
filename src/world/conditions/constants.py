@@ -79,6 +79,9 @@ BREAK_FREE_WORDS = "break free"
 # discriminator, not a model field or enumerated selection set.
 TARGET_EFFECT_CONDITION: str = "condition"
 TARGET_EFFECT_ALTERATION: str = "alteration"
+#: A mending treatment aimed at one wound (#5436); the wound's matching condition, if any,
+#: rides in ``target_effect``.
+TARGET_EFFECT_WOUND: str = "wound"
 
 
 # Foundational capability name constants.

@@ -45813,6 +45813,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterVitals'
           description: ''
+  /api/vitals/wounds/:
+    get:
+      operationId: vitals_wounds_list
+      description: |-
+        The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
+
+        ``?participant=<combat participant id>`` is required: the fight payload hides every other
+        participant's sheet id, so the patient's sheet is resolved server-side. A participant that
+        does not exist or shares no fight or scene with the requester answers 403. Lists each wound
+        still open (health left to heal) and each minor wound still filling in its own round, major
+        wounds first. A wound shows its kind, round, size and how much can still be healed, never
+        what condition it carries.
+        Open to the patient, a character in the same unfinished fight, and a character with the
+        patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
+        the project default.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: participant
+        schema:
+          type: integer
+        required: true
+      tags:
+      - vitals
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWoundSummaryList'
+          description: ''
   /api/weather/conditions/:
     get:
       operationId: weather_conditions_retrieve
@@ -84884,6 +84928,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorshippedBeingRef'
+    PaginatedWoundSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WoundSummary'
     ParentageEdge:
       type: object
       description: One visible parentage edge in a family tree payload.
@@ -90384,6 +90451,9 @@ components:
           items:
             type: string
           readOnly: true
+        mends:
+          type: boolean
+          readOnly: true
       required:
       - action_category
       - action_template
@@ -90401,6 +90471,7 @@ components:
       - enhancements
       - is_movement
       - is_ultimate
+      - mends
       - position_target_shape
       - prerequisite_met
       - prerequisite_reasons
@@ -95941,6 +96012,9 @@ components:
           type: integer
           nullable: true
         target_pending_alteration_id:
+          type: integer
+          nullable: true
+        target_wound_id:
           type: integer
           nullable: true
         bond_thread_id:
@@ -102699,10 +102773,12 @@ components:
       enum:
       - condition
       - alteration
+      - wound
       type: string
       description: |-
         * `condition` - condition
         * `alteration` - alteration
+        * `wound` - wound
     TargetFilters:
       type: object
       description: Read-only serializer for TargetFilters — boolean filter flags.
@@ -105753,7 +105829,9 @@ components:
         ``PendingAlteration`` serialization when ``target_effect_type ==
         'alteration'``. Modeled as a ``DictField`` because the two target
         serializers live in different apps; ``target_effect_type`` is the
-        discriminator the client switches on.
+        discriminator the client switches on. A mending treatment is offered per wound
+        (``target_effect_type == 'wound'``, #5436): ``wound`` is the wound and ``target_effect``
+        its matching condition, or null.
       properties:
         treatment:
           allOf:
@@ -105765,6 +105843,12 @@ components:
           type: object
           additionalProperties: {}
           readOnly: true
+          nullable: true
+        wound:
+          allOf:
+          - $ref: '#/components/schemas/WoundSummary'
+          readOnly: true
+          nullable: true
         bond_thread:
           type: integer
           nullable: true
@@ -105776,6 +105860,7 @@ components:
       - target_effect
       - target_effect_type
       - treatment
+      - wound
     TreatmentCandidateResponse:
       type: object
       description: |-
@@ -108287,6 +108372,49 @@ components:
           maxLength: 100
       required:
       - name
+    WoundSummary:
+      type: object
+      description: |-
+        One wound a heal can name (#5436): its kind, round, size and what can still be healed.
+
+        Never names the wound's condition: what a wound does stays hidden until it is identified.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/WoundSummaryKindEnum'
+        created_round:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The round of that fight the wound landed in. Blank means the
+            wound did not land in a fight, so its healable limit never shrinks.
+        damage_taken:
+          type: integer
+          readOnly: true
+          description: The size of the wound (the mend-cap basis).
+        healable_left:
+          type: integer
+          readOnly: true
+        heals_next_round:
+          type: boolean
+          readOnly: true
+      required:
+      - created_round
+      - damage_taken
+      - healable_left
+      - heals_next_round
+      - id
+      - kind
+    WoundSummaryKindEnum:
+      enum:
+      - major
+      - minor
+      type: string
+      description: |-
+        * `major` - Major
+        * `minor` - Minor
     ZoneEnum:
       enum:
       - fresh

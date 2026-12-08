@@ -20,6 +20,13 @@ class CharacterLifeState(models.TextChoices):
     DEAD = "dead", "Dead"
 
 
+class WoundKind(models.TextChoices):
+    """The two kinds of wound (#5436)."""
+
+    MAJOR = "major", "Major"
+    MINOR = "minor", "Minor"
+
+
 # ---------------------------------------------------------------------------
 # Derived wire-status strings
 # ---------------------------------------------------------------------------
@@ -191,7 +198,7 @@ WOUND_LINGERING_ACHE_NAME: str = "Lingering Ache"
 WOUND_CRIPPLING_NAME: str = "Crippling Wound"
 WOUND_BLEEDING_NAME: str = "Bleeding Wound"
 
-# The ceiling on the fraction of a wound's causing damage (WoundDetails.damage_taken)
+# The ceiling on the fraction of a wound's causing damage (Wound.damage_taken)
 # that can EVER be mended back across every healer who ever tends it. The
 # remainder is permanent attrition by design (heals are real but bounded; the
 # party is always net-weaker for having fought). Each mend brings its own

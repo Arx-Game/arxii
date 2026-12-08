@@ -107,6 +107,7 @@ if TYPE_CHECKING:
     from world.mechanics.models import ModifierTarget
     from world.mechanics.types import TechniqueEffectContext
     from world.quirks.types import OpenedCheckContext
+    from world.vitals.models import Wound
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -1392,6 +1393,19 @@ class CombatTechniqueResolver:
             targets_by_kind[ConditionTargetKind.ENEMY] = enemy_objectdbs
         return targets_by_kind
 
+    def chosen_wounds(self) -> dict[int, Wound]:
+        """The wound a declared heal names, keyed by its patient's ObjectDB pk (#5436).
+
+        Empty when the declaration names none. The wound is the focused ally's (declaration
+        refuses any other), and a character sheet shares its character's pk, so the key needs
+        no query. A wound that has since closed is still passed: the treatment falls back to
+        the ally's most healable wound when the named one is no longer open.
+        """
+        action = self.action
+        if action.focused_wound_id is None or action.focused_ally_target_id is None:
+            return {}
+        return {action.focused_ally_target.character_sheet_id: action.focused_wound}
+
     def _apply_conditions(
         self,
         check_result: CheckResult,
@@ -1500,6 +1514,7 @@ class CombatTechniqueResolver:
             source_character=caster_od,
             scene=self.participant.encounter.scene,
             cast_roll=cast_roll,
+            chosen_wounds=self.chosen_wounds(),
         )
         # Vow added effects (#4581): the payloads of the covenant vow rows riding this
         # cast, over the same resolved targets (SELF is the caster). An NPC enemy is
@@ -1664,6 +1679,7 @@ class CombatTechniqueResolver:
             targets_by_kind=condition_targets,
             source_character=self.participant.character_sheet.character,
             vow_effects=riding,
+            chosen_wounds=self.chosen_wounds(),
         )
         # The heal's bond bonus and skills ride the first roll only: the attacks on the other
         # targets of a mixed cast keep the cast's own inputs. Its wound sets the difficulty only

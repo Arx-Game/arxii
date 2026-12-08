@@ -45,6 +45,7 @@ from commands.conditions import (
     CmdRally,
     CmdRevealCondition,
     CmdTreatCondition,
+    CmdWounds,
 )
 from commands.consent import (
     CmdAccept,
@@ -375,6 +376,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdSendAway,
             CmdRetain,
             CmdTreatCondition,
+            CmdWounds,
             # #2706 — break-free from behavior-altering conditions.
             CmdBreakFree,
             CmdBreathe,

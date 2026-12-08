@@ -282,7 +282,7 @@ look and glance path is a cached list, and each list's writers clear it:
 second look and glance, and makes each write above once to prove the next look shows it.
 - Who has detected a concealment is read from the instance's `cached_detections`.
   `ConditionInstance.detected_by` runs through the explicit model `ConditionInstanceDetection`,
-  which keeps the table Django made for the many-to-many (migration 0146 changes only Django's
+  which keeps the table Django made for the many-to-many (migration 0156 changes only Django's
   state). Its rows pop the list on `add`, `remove`, `set`, `clear`, an admin inline save and a
   cascade, so a concealed person or worn item costs nothing on a repeat look either.
 

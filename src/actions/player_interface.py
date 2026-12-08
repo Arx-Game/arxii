@@ -94,6 +94,7 @@ from actions.types import (
 from world.areas.positioning.constants import CreatureTraversal
 from world.checks.text import card_text, head_label
 from world.magic.models import CharacterTechnique, FuryTier
+from world.magic.services.edges import is_mend_technique
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
 from world.mechanics.services import attach_check_cards, get_available_actions
 
@@ -1041,6 +1042,7 @@ def _combat_actions(
                 cast_preview=preview,
                 enchants_strike=technique.enchants_strike,
                 enchant_damage_types=_enchant_damage_types(technique),
+                mends=is_mend_technique(technique),
             )
         )
 

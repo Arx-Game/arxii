@@ -178,6 +178,14 @@ class SceneActionRequest(CommittingDeclaration, DefenderConsentFields, SharedMem
             "target_condition_name / target_condition_template say what it was (#4475)."
         ),
     )
+    target_wound = models.ForeignKey(
+        "arxii.Wound",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The wound a mending treatment names (#5436); blank mends the largest.",
+    )
     target_condition_template = models.ForeignKey(
         "arxii.ConditionTemplate",
         on_delete=models.SET_NULL,
@@ -401,12 +409,13 @@ class SceneActionRequest(CommittingDeclaration, DefenderConsentFields, SharedMem
             if (
                 self.target_condition_instance_id is None
                 and self.target_pending_alteration_id is None
+                and self.target_wound_id is None
             ):
                 raise ValidationError(
                     {
                         "treatment": (
                             "A treatment request must target a condition "
-                            "instance or pending alteration."
+                            "instance, a wound or a pending alteration."
                         ),
                     }
                 )

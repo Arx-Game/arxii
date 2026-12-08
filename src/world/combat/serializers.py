@@ -1339,6 +1339,8 @@ class RoundActionSerializer(serializers.ModelSerializer):
             "focused_action",
             "focused_opponent_target",
             "focused_ally_target",
+            # #5436: the ally's wound a declared heal names, so the picker re-selects it.
+            "focused_wound",
             # #3771: a declared Rally is this ally beside the round's action, never a maneuver.
             "rally_target",
             "physical_passive",

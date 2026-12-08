@@ -581,12 +581,12 @@ through the command handler, `web()` through dispatch, `api()`), fuzz at those
 seams (Hypothesis, `integration_tests/fuzz/`), cross-system integration. A unit
 test is written only as the failing-first evidence of a bug fix (ADR-4248); a
 rule gets a Hypothesis property whose statement comes from a spec, a docstring
-or a ruling. An existing unit test is removed only when a mutation run
-(`just mutate`) shows the kept tests catch every change it catches; where they
-do not, the property or journey is written first. Never build a `Cmd` and call
-`.func()` by hand. The curated journeys live in `docs/testing/journeys.md` and a
-PR names the row its change is covered by; `docs/testing/README.md` has the
-rubric and recipes.
+or a ruling. An existing unit test is removed when the PR names the file and line
+of a journey or property test that asserts the same rule with the same expected
+value (ADR-5471); where none does, the property or journey is written first.
+Never build a `Cmd` and call `.func()` by hand. The curated journeys live in
+`docs/testing/journeys.md` and a PR names the row its change is covered by;
+`docs/testing/README.md` has the rubric and recipes.
 
 **Many rules on one situation share one scenario.** Build the situation once in
 `setUpTestData`, store only primary keys on the class, flush the idmapper on the last
@@ -603,9 +603,9 @@ iteration (`just test-fast <app>`), Postgres for parity (`just test-parity` /
 
 **Locally, run only the test module you added or changed**, on the SQLite tier,
 serially, one app per invocation (`just test-fast <app>.tests.test_module`). Never
-the Postgres tier locally, except a `just mutate --tier postgres` run made to retire
-unit tests (ADR-4248), and never several apps in one run (that turns on
-`--parallel` and can crash the shared devcontainer); the `running-tests` skill
+the Postgres tier locally unless the maintainer asks for that run, and never
+several apps in one run (that turns on `--parallel` and can crash the shared
+devcontainer); the `running-tests` skill
 has the detail (#4924).
 
 Then push and **monitor the PR**, fixing what CI catches. **CI is the

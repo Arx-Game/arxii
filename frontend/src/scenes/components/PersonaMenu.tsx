@@ -995,7 +995,11 @@ export function PersonaMenu({
           <DialogHeader>
             <DialogTitle>Offer treatment to {personaName}</DialogTitle>
           </DialogHeader>
-          <TreatActionPanel sceneId={String(data?.scene_id ?? '')} targetPersonaId={personaId} />
+          <TreatActionPanel
+            sceneId={String(data?.scene_id ?? '')}
+            targetPersonaId={personaId}
+            targetName={personaName}
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setTreatDialogOpen(false)}>
               Close

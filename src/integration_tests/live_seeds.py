@@ -6482,6 +6482,272 @@ def seed_combat_levels_spec() -> CombatLevelsSeed:
 
 
 @dataclass(frozen=True)
+class FightHealingSeed:
+    """What `frontend/e2e/evidence/fight-healing-5436.spec.ts` reads back (#5436)."""
+
+    scene_id: int
+    scene_name: str
+    encounter_id: int
+    healer_character: str
+    ally_character: str
+    ally_account: str
+    scene_healer_character: str
+    scene_healer_account: str
+    password: str
+
+
+FIGHT_HEALING_PASSWORD = "TestPass123!"  # noqa: S105 - the public e2e password, throwaway databases
+FIGHT_HEALING_ALLY_ACCOUNT = "rt_5436_ally"
+FIGHT_HEALING_ALLY = "Brannoch Vale"
+#: The scene's own healer stands outside the fight. A fighter is engaged, and a scene Treat is
+#: refused to an engaged helper (only a cast mends in a fight), so the Treat dialog is read as
+#: a character who is not fighting.
+FIGHT_HEALING_SCENE_ACCOUNT = "rt_5436_scene"
+FIGHT_HEALING_SCENE_HEALER = "Brin Ashdale"
+FIGHT_HEALING_SCENE = "Skirmish at the Steading"
+FIGHT_HEALING_TECHNIQUE = "Field Mend"
+#: The fight is declaring this round. A wound is healable up to 75 percent of its size, less 5
+#: points for each round since the end of the round after it landed (the tuning default).
+FIGHT_HEALING_ROUND = 3
+#: (kind, size, round it landed in, health already mended), listed major first, then by round.
+#: At round 3 these read 33 and 30 healable (round 2 wounds, 75 percent), 14 (round 1, 70
+#: percent), and the round 3 wound still filling, so it heals next round.
+FIGHT_HEALING_WOUNDS = (
+    ("major", 45, 2, 0),
+    ("major", 41, 2, 0),
+    ("minor", 21, 1, 0),
+    ("minor", 8, 3, 0),
+)
+
+
+def _fight_healing_technique(healer: CharacterSheet) -> None:
+    """Give the healer Field Mend: a technique tagged Mend whose treatment mends a wound.
+
+    The same construction as the fight wounds journey's Field Mend. The treatment template is
+    also what the scene's Treat dialog offers. Idempotent: a second run teaches nothing twice.
+    """
+    from actions.factories import ActionTemplateFactory  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory  # noqa: PLC0415
+    from world.conditions.constants import TreatmentTargetKind  # noqa: PLC0415
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionTemplateFactory,
+        TreatmentTemplateFactory,
+    )
+    from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        BinaryEffectTypeFactory,
+        CharacterTechniqueFactory,
+        GiftFactory,
+        TechniqueFactory,
+        TechniqueFunctionTagFactory,
+    )
+    from world.magic.models import CharacterTechnique, TechniqueTreatment  # noqa: PLC0415
+    from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
+    from world.traits.models import Trait, TraitType  # noqa: PLC0415
+
+    if CharacterTechnique.objects.filter(
+        character=healer, technique__name=FIGHT_HEALING_TECHNIQUE
+    ).exists():
+        return
+    willpower = Trait.objects.filter(name__iexact="willpower").first() or Trait.objects.create(
+        name="willpower", trait_type=TraitType.STAT
+    )
+    treatment = TreatmentTemplateFactory(
+        name="Field Mend Treatment",
+        target_kind=TreatmentTargetKind.PRIMARY,
+        target_condition=ConditionTemplateFactory(name="<placeholder> Field wound"),
+        check_type=CheckTypeFactory(name="Field Mend Treatment Check"),
+        target_difficulty_level=0,
+        scene_required=False,
+        once_per_scene_per_helper=False,
+        once_per_wound_per_helper=True,
+        mend_on_success=5,
+    )
+    check_type = CheckTypeFactory(name="Field Mend Cast")
+    CheckTypeTraitFactory(check_type=check_type, trait=willpower, weight=1)
+    technique = TechniqueFactory(
+        name=FIGHT_HEALING_TECHNIQUE,
+        gift=GiftFactory(name="Mending"),
+        anima_cost=1,
+        effect_type=BinaryEffectTypeFactory(),
+        damage_profile=False,
+        action_template=ActionTemplateFactory(check_type=check_type),
+    )
+    TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.MEND)
+    TechniqueTreatment.objects.create(
+        technique=technique,
+        treatment_template=treatment,
+        target_kind=ConditionTargetKind.ALLY,
+        minimum_success_level=1,
+    )
+    CharacterTechniqueFactory(character=healer, technique=technique)
+
+
+def _fight_healing_wounds(ally: CharacterSheet, encounter: object) -> None:
+    """The ally's four wounds in the fight, written fresh: any an earlier run left go first."""
+    from world.vitals.models import Wound  # noqa: PLC0415
+
+    for wound in Wound.objects.filter(character_sheet=ally):
+        wound.delete()
+    for kind, size, landed, mended in FIGHT_HEALING_WOUNDS:
+        Wound.objects.create(
+            character_sheet=ally,
+            kind=kind,
+            damage_taken=size,
+            health_mended_total=mended,
+            created_encounter=encounter,
+            created_round=landed,
+        )
+
+
+def _fight_healing_scene(
+    encounter: object,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the scene is attached to
+    seats: tuple[tuple[AccountDB, bool, bool], ...],
+) -> Scene:
+    """The room's one running scene, and the scene the fight belongs to.
+
+    The web client finds a fight through the scene the room is running (``/api/combat/?scene=``),
+    so the fight's own scene (the thrown strike seed's factory scene) is renamed and used as the
+    scene, never a second scene beside it: a second active scene is the one the room resolves to,
+    and the fight is then not found, so the Combat mode never appears. A scene an earlier run made
+    under the name is kept and the fight is pointed at it; every other scene in the room is ended.
+    """
+    from world.scenes.interaction_services import invalidate_active_scene_cache  # noqa: PLC0415
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    fight_scene = encounter.scene
+    if fight_scene is not None and not Scene.objects.filter(name=FIGHT_HEALING_SCENE).exists():
+        fight_scene.name = FIGHT_HEALING_SCENE
+        fight_scene.description = "Wounded fighters, and a few hands to tend them."
+        fight_scene.save(update_fields=["name", "description"])
+    scene = _attested_scene(room, seats, name=FIGHT_HEALING_SCENE)
+    if encounter.scene_id != scene.pk:
+        encounter.scene = scene
+        encounter.save(update_fields=["scene"])
+    for other in Scene.objects.active_for_room(room).exclude(pk=scene.pk):
+        other.is_active = False
+        other.save(update_fields=["is_active"])
+    invalidate_active_scene_cache(room)
+    return scene
+
+
+def seed_fight_healing_spec() -> FightHealingSeed:
+    """Everything the #5436 evidence spec reads, in an ``rt_`` database only.
+
+    ``e2e_test_account``'s Strike Tester is the healer, an active fighter who knows Field Mend.
+    The ally, Brannoch Vale (account ``rt_5436_ally``), fights beside her in the Lane and carries
+    four wounds: two major (45 and 41, round 2), a round 1 minor wound of 21 and a round 3 minor
+    wound of 8. The fight is declaring round 3 with nothing declared, so the picker reads 33, 30
+    and 14 healable and the last row heals next round. A scene runs in the same room, and Brin
+    Ashdale (account ``rt_5436_scene``, not in the fight) and the ally have each posed in it, so
+    Brin's persona menu on the ally opens a Treat dialog that lists the ally's three open
+    wounds (a wound still filling is not offered). Idempotent: a second run rewrites the
+    wounds, clears the declarations and puts the fight back at round 3. Prints the scene name,
+    fight id and character names.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.areas.positioning.models import Position  # noqa: PLC0415
+    from world.areas.positioning.services import place_in_position  # noqa: PLC0415
+    from world.combat.constants import PaceMode, ParticipantStatus  # noqa: PLC0415
+    from world.combat.factories import CombatParticipantFactory  # noqa: PLC0415
+    from world.combat.models import (  # noqa: PLC0415
+        CombatEncounter,
+        CombatParticipant,
+        CombatRoundAction,
+    )
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    _require_throwaway_database()
+    thrown = seed_thrown_strike_spec(username="e2e_test_account")
+    fight_character_id, encounter_id = thrown.character_id, thrown.encounter_id
+    healer_account = AccountDB.objects.get(username="e2e_test_account")
+    ally_account = _levels_account(FIGHT_HEALING_ALLY_ACCOUNT, staff=False)
+    scene_account = _levels_account(FIGHT_HEALING_SCENE_ACCOUNT, staff=False)
+
+    with transaction.atomic():
+        encounter = CombatEncounter.objects.get(pk=encounter_id)
+        healer_entry = RosterEntry.objects.get(character_sheet__character_id=fight_character_id)
+        healer = healer_entry.character_sheet
+        room = healer.character.location
+
+        ally_tenure = _played_character(ally_account, FIGHT_HEALING_ALLY, room)
+        ally_entry = ally_tenure.roster_entry
+        ally = ally_entry.character_sheet
+        if not CharacterVitals.objects.filter(character_sheet=ally).exists():
+            CharacterVitals.objects.create(
+                character_sheet=ally, health=85, max_health=200, base_max_health=200
+            )
+        place_in_position(ally.character, Position.objects.get(room=room, name="Lane"))
+        if not CombatParticipant.objects.filter(encounter=encounter, character_sheet=ally).exists():
+            CombatParticipantFactory(
+                encounter=encounter, character_sheet=ally, status=ParticipantStatus.ACTIVE
+            )
+
+        scene_entry = _played_character(
+            scene_account, FIGHT_HEALING_SCENE_HEALER, room
+        ).roster_entry
+        scene_healer = scene_entry.character_sheet
+        _fight_healing_technique(healer)
+        _fight_healing_wounds(ally, encounter)
+
+        # Round 3, declaring, nothing declared yet: a second run starts from the same screen.
+        # The pace is manual: declaring does not mark her ready, so the screen is not locked
+        # after she declares and a reload shows the declaration with the pickers still open.
+        for action in CombatRoundAction.objects.filter(participant__encounter=encounter):
+            action.delete()
+        encounter.round_number = FIGHT_HEALING_ROUND
+        encounter.status = RoundStatus.DECLARING
+        encounter.pace_mode = PaceMode.MANUAL
+        encounter.save(update_fields=["round_number", "status", "pace_mode"])
+
+        for account, entry in (
+            (healer_account, healer_entry),
+            (ally_account, ally_entry),
+            (scene_account, scene_entry),
+        ):
+            set_selected_entry(PlayerData.objects.get(account=account), entry)
+        scene = _fight_healing_scene(
+            encounter,
+            room,
+            (
+                (scene_account, False, True),
+                (healer_account, False, False),
+                (ally_account, False, False),
+            ),
+        )
+        for sheet, text in (
+            (ally, "Brannoch Vale presses a hand to his side and keeps his feet."),
+            (scene_healer, "Brin Ashdale kneels by the wounded man with a roll of linen."),
+        ):
+            _consent_binds_pose(sheet, scene, text)
+
+    seed = FightHealingSeed(
+        scene_id=scene.pk,
+        scene_name=scene.name,
+        encounter_id=encounter_id,
+        healer_character=healer.character.db_key,
+        ally_character=ally.character.db_key,
+        ally_account=FIGHT_HEALING_ALLY_ACCOUNT,
+        scene_healer_character=scene_healer.character.db_key,
+        scene_healer_account=FIGHT_HEALING_SCENE_ACCOUNT,
+        password=FIGHT_HEALING_PASSWORD,
+    )
+    print(
+        f"SEEDED scene={seed.scene_name!r} (id {seed.scene_id}) fight_id={seed.encounter_id} "
+        f"healer={seed.healer_character!r} ally={seed.ally_character!r} "
+        f"scene_healer={seed.scene_healer_character!r}"
+    )
+    return seed
+
+
+@dataclass(frozen=True)
 class ConsentBindsCharacter:
     """One character in the Lantern scene: who plays them and the ids a spec looks up."""
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.definitions.conditions import answer_condition_consent
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from world.conditions.consent import held_nudges
-from world.conditions.constants import TARGET_EFFECT_CONDITION
+from world.conditions.constants import TARGET_EFFECT_CONDITION, TARGET_EFFECT_WOUND
 from world.conditions.serializers import condition_display_name
 from world.conditions.services import get_treatment_candidates
 from world.scenes.action_services import create_action_request
@@ -30,6 +31,16 @@ _NUDGE_NAME_MSG = "More than one nudge is waiting. Name the one you mean."
 _NO_SUCH_NUDGE_MSG = "No nudge named '{}' is waiting for your answer."
 _NUDGE_ANSWERS = {"accept": True, "decline": False}
 _NO_CANDIDATES_MSG = "There are no treatable conditions on that character in this scene."
+_WOUNDS_USAGE_MSG = "Usage: wounds <name>"
+_NO_WOUNDS_MSG = "None."
+
+
+def _candidate_subject(candidate: dict[str, Any]) -> str:
+    """What a treatment offer is aimed at, in words: the wound it mends, else the effect."""
+    from world.vitals.wounds import wound_summary  # noqa: PLC0415
+
+    wound = candidate["wound"]
+    return wound_summary(wound) if wound is not None else str(candidate["target_effect"])
 
 
 class CmdTreatCondition(ArxCommand):
@@ -89,7 +100,11 @@ class CmdTreatCondition(ArxCommand):
         treatment = candidate["treatment"]
         target_effect = candidate["target_effect"]
         bond_thread = candidate.get("bond_thread")
-        is_condition_target = candidate["target_effect_type"] == TARGET_EFFECT_CONDITION
+        wound = candidate["wound"]
+        is_condition_target = candidate["target_effect_type"] in (
+            TARGET_EFFECT_CONDITION,
+            TARGET_EFFECT_WOUND,
+        )
 
         request = create_action_request(
             scene=scene,
@@ -99,11 +114,13 @@ class CmdTreatCondition(ArxCommand):
             treatment=treatment,
             target_condition_instance=(target_effect if is_condition_target else None),
             target_pending_alteration=(target_effect if not is_condition_target else None),
+            target_wound=wound,
             thread_used=bond_thread,
         )
 
         self.msg(
-            f"You offer to treat {target_persona.name} for {target_effect} with {treatment.name}. "
+            f"You offer to treat {target_persona.name} for {_candidate_subject(candidate)} "
+            f"with {treatment.name}. "
             f"Awaiting their response (request #{request.pk})."
         )
 
@@ -111,9 +128,51 @@ class CmdTreatCondition(ArxCommand):
         lines = [f"Treatable conditions on {target_persona.name}:"]
         for i, candidate in enumerate(candidates, start=1):
             treatment = candidate["treatment"]
-            effect = candidate["target_effect"]
             bond_note = " (requires bond thread)" if treatment.requires_bond else ""
-            lines.append(f"{i}. {treatment.name} on {effect}{bond_note}")
+            lines.append(f"{i}. {treatment.name} on {_candidate_subject(candidate)}{bond_note}")
+        self.msg("\n".join(lines))
+
+
+class CmdWounds(ArxCommand):
+    """List the wounds a heal can mend on a character (#5436).
+
+    Usage:
+        wounds <name>
+
+    Each line is numbered, with the wound's round, its size and how much of it a heal can
+    still mend. A number is what ``cast <technique> at <name> wound=<n>`` takes to mend that
+    wound. A heal with no wound named mends the wound with the most left to heal. A minor
+    wound still collecting damage this round says it heals next round. Open to the person
+    herself, to anyone in the same fight, and to anyone in the same scene.
+    """
+
+    key = "wounds"
+    locks = "cmd:all()"
+    action = None
+    help_category = "Conditions"
+
+    def _execute(self) -> None:
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.vitals.wounds import (  # noqa: PLC0415
+            listed_wounds_of,
+            shares_scene_or_fight,
+            wound_summary,
+        )
+
+        name = self.require_args(_WOUNDS_USAGE_MSG)
+        target = self.search_or_raise(name)
+        # A character's sheet shares its pk; an object that is not a character has none.
+        sheet = CharacterSheet.objects.filter(pk=target.pk).first()
+        if sheet is None:
+            raise CommandError(_TARGET_NO_IDENTITY_MSG.format(target))
+        if not shares_scene_or_fight(self.caller, sheet.pk):
+            raise CommandError(TARGET_NOT_HERE_MESSAGE)
+        wounds = listed_wounds_of(sheet)
+        lines = [f"Wounds on {target.get_display_name(self.caller)}:"]
+        if not wounds:
+            lines.append(_NO_WOUNDS_MSG)
+        for number, wound in enumerate(wounds, start=1):
+            lines.append(f"{number}. {wound_summary(wound)}")
         self.msg("\n".join(lines))
 
 

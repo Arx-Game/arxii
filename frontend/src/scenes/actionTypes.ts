@@ -207,6 +207,11 @@ export interface PlayerAction {
   /** The damage types a weapon technique adds to a Strike ("fire"), once each. */
   enchant_damage_types?: string[];
   /**
+   * A technique tagged Mend (#5436): aimed at an ally, the combat screen lists the ally's
+   * wounds so the healer names the one it mends. Absent / false for every other action.
+   */
+  mends?: boolean;
+  /**
    * The volatile objects in the fight's room this cast can be aimed at (#4154), one "Set off"
    * target row each. Empty or absent for any other action.
    */

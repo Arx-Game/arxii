@@ -5,3 +5,5 @@ Each affinity beats one other (the maintainer's ruling of 2026-11-29: "Each affi
 **Rejected:** an edge that multiplies the cast's power (ADR-0158's one-lane rule exists because independent multipliers compound, and a multiplier on top of a pull and a kindled term is the exact stacking it forbids).
 
 > Status: accepted · Related: ADR-0158 (bounded percent lanes), ADR-0237 (the discard of the clash tilt coefficient) · Source: issue #5347, maintainer rulings 2026-11-29 · verify against `src/world/magic/services/edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`), `src/world/magic/services/entity_affinity.py` (`beaten_affinity`, `entity_affinity`), `src/world/magic/models/power_config.py` (`AuraPowerConfig`) and `src/world/combat/services/npc/npc_attack.py` (`_with_wind_and_edge`)
+>
+> Naming note (#5436, ADR-5436): the `WoundDetails` row named above is now the `Wound` record, and a heal reads the affinity of the wound it names (`edge_target_for_cast` takes the chosen wound), else of the target's most healable wound. The decision is unchanged.

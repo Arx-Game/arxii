@@ -75,6 +75,7 @@ function makeConditionCandidate(
     },
     target_effect_type: 'condition',
     target_effect: { id: 88, name: 'Bleeding' },
+    wound: null,
     bond_thread: null,
     scene_id: 42,
     ...overrides,
@@ -94,7 +95,7 @@ describe('TreatActionPanel', () => {
   it('renders loading then candidates', async () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
 
@@ -116,7 +117,7 @@ describe('TreatActionPanel', () => {
     vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 999 });
     const user = userEvent.setup();
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
 
@@ -155,7 +156,7 @@ describe('TreatActionPanel', () => {
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const user = userEvent.setup();
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(queryClient),
     });
     await user.click(await screen.findByRole('button', { name: /offer/i }));
@@ -197,7 +198,7 @@ describe('TreatActionPanel', () => {
     vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
     const user = userEvent.setup();
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
 
@@ -222,10 +223,89 @@ describe('TreatActionPanel', () => {
     expect(call).not.toHaveProperty('target_condition_instance_id');
   });
 
+  it('offers a mending treatment on the picked wound with one button, never showing the condition', async () => {
+    const mendRow = (id: number, healableLeft: number, treatmentId = 10) =>
+      makeConditionCandidate({
+        treatment: { ...makeConditionCandidate().treatment, id: treatmentId, name: 'First aid' },
+        target_effect_type: 'wound',
+        // The wound's own condition rides along, and is never shown.
+        target_effect: { id: 88, name: 'Hidden Condition' },
+        wound: {
+          id,
+          kind: 'major',
+          created_round: 2,
+          damage_taken: 45,
+          healable_left: healableLeft,
+          heals_next_round: false,
+        },
+      });
+    vi.mocked(fetchTreatmentCandidates).mockResolvedValue({
+      candidates: [mendRow(7, 30), mendRow(8, 33)],
+      scene_id: 42,
+    });
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 5 });
+    const user = userEvent.setup();
+
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByText('Treat Guard with First aid')).toBeInTheDocument();
+    expect(screen.queryByText(/Hidden Condition/)).not.toBeInTheDocument();
+    // The wound with the most left is picked until the player picks another.
+    expect(screen.getByTestId('treat-wound-8')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('button', { name: /offer/i })).toHaveLength(1);
+
+    await user.click(screen.getByTestId('treat-wound-7'));
+    expect(screen.getByTestId('treat-wound-7')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('treat-wound-8')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(screen.getByRole('button', { name: 'Offer treatment' }));
+
+    await waitFor(() => {
+      expect(createActionRequest).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({ treatment_id: 10, target_wound_id: 7 })
+      );
+    });
+  });
+
+  it('groups the wound rows under a header for each mending treatment', async () => {
+    const mendRow = (id: number, treatmentId: number, name: string) =>
+      makeConditionCandidate({
+        treatment: { ...makeConditionCandidate().treatment, id: treatmentId, name },
+        target_effect_type: 'wound',
+        target_effect: null,
+        wound: {
+          id,
+          kind: 'major',
+          created_round: 2,
+          damage_taken: 45,
+          healable_left: 33,
+          heals_next_round: false,
+        },
+      });
+    vi.mocked(fetchTreatmentCandidates).mockResolvedValue({
+      candidates: [
+        mendRow(7, 10, 'First aid'),
+        mendRow(8, 10, 'First aid'),
+        mendRow(7, 11, 'Salve'),
+      ],
+      scene_id: 42,
+    });
+
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByText('Treat Guard with First aid')).toBeInTheDocument();
+    expect(screen.getByText('Treat Guard with Salve')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Offer treatment' })).toHaveLength(2);
+  });
+
   it('renders "No treatable conditions." when the candidate list is empty', async () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue({ candidates: [], scene_id: 42 });
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
 
@@ -239,7 +319,7 @@ describe('TreatActionPanel', () => {
     vi.mocked(createActionRequest).mockRejectedValue(new Error('You are not in an active scene.'));
     const user = userEvent.setup();
 
-    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
 
@@ -256,7 +336,7 @@ describe('TreatActionPanel', () => {
 
   it('renders the select-target prompt when targetPersonaId is null', () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
-    render(<TreatActionPanel sceneId="42" targetPersonaId={null} />, {
+    render(<TreatActionPanel sceneId="42" targetPersonaId={null} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByText('Select a target to offer treatment.')).toBeInTheDocument();

@@ -816,7 +816,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
     `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
     `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
-    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `WoundDetails.source_affinity`,
+    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `Wound.source_affinity`,
     `ConditionResonanceEffect` and `ResonanceEffectAction`, `GainSource.SURPLUS_INFECTION` /
     `CONDITION_EFFECT` and the matching `CorruptionSource` members, `AlternateSelf.assumption_act` with
     `TransformationCause`, `Situation.THREAD_TIE_IN_DANGER` / `COVENANT_IN_BAD_SHAPE` / `TARGET_AFFINITY` /
@@ -11524,14 +11524,53 @@ combat, poison, spells, exhaustion, and any damage source.
   the final puppet lock), `VitalsConsequenceConfig` (singleton pk=1; tunable difficulty scaling +
   pool FKs: `knockout_pool`, `default_wound_pool`, `default_death_pool`; #2287: wake-arc knobs
   `wake_base_difficulty_level`/`wake_scaling_per_percent_tenths`/`wake_ease_per_round_tenths`/`wake_guaranteed_rounds`,
-  `auto_retire_days`, admin-editable `death_condolence_body`), `WoundDetails` (#2644; OneToOne →
-  `conditions.ConditionInstance`, CASCADE, `related_name="wound_details"` — FK direction
-  specific→general per ADR-0010; `damage_taken` PositiveInt — the debit that caused the wound,
-  the mend-cap basis; `health_mended_total` PositiveInt, default 0 — running sum every
-  `mend_wound()` call has ever mended on this wound, across every healer; stamped by
-  `_record_wound_details` the moment the wound tier applies a wound condition; #4759:
-  `created_encounter` (nullable FK `CombatEncounter`, SET_NULL) and `created_round` (nullable
-  PositiveInt), the fight and round a wound landed in: `_record_wound_details` stamps them through `world.combat.services.damage.damage.stamp_combat_wound_origin` when the wounded character is an ACTIVE participant of an unfinished fight, #4810)
+  `auto_retire_days`, admin-editable `death_condolence_body`), `Wound` (#2644, renamed from `WoundDetails` and rebuilt by #5436, ADR-5436: a wound is its
+  own record, not a condition's one-to-one detail row; the table keeps its old name,
+  `arxii_wounddetails`; FK `character_sheet` → `CharacterSheet`, CASCADE,
+  `related_name="wounds"`; `kind` (`WoundKind`: MAJOR = one blow at or past the major-wound
+  threshold, MINOR = one character's damage below it in one round of one fight, at most one
+  per sheet, fight and round); `condition_instance` nullable FK → `conditions.ConditionInstance`,
+  SET_NULL, `related_name="wounds"` — blank for a minor wound, for a major wound whose check
+  passed, and once the condition is cured (FK direction specific→general per ADR-0010);
+  `damage_taken` PositiveInt, the wound's size and the mend-cap basis; `health_mended_total`
+  PositiveInt, default 0 — running sum every `mend_wound()` call has restored on this wound,
+  across every healer; `created_encounter` (nullable FK `CombatEncounter`, SET_NULL) and
+  `created_round` (nullable PositiveInt), the fight and round it landed in, stamped through
+  `world.combat.services.damage.damage.stamp_combat_wound_origin` for an ACTIVE participant of an
+  unfinished fight (damage before round 1 counts as round 1); `source_affinity` nullable FK
+  `magic.Affinity`, SET_NULL, #5347). Three other models point at a wound:
+  `TreatmentAttempt.target_wound` (one try per healer per wound),
+  `CombatRoundAction.focused_wound` (the wound a declared heal names) and
+  `SceneActionRequest.target_wound` (the wound a scene treatment names).
+- **Wounds (#5436, `world/vitals/wounds.py`):** every point of fight damage lands in a wound. A
+  hit at or past the major-wound threshold (`_reaches_wound`) is a major wound of its own
+  (`_record_major_wound`: one `Wound` per hit, whether or not the wound check applied a
+  condition, never added to an earlier wound); the rest of a character's damage below the
+  threshold in one round collects in that round's minor wound (`record_minor_damage(sheet,
+  amount)`, called by `process_damage_consequences` for a hit that did not reach the
+  threshold, by the condition damage tick with the tick's per-target total, and by reflected
+  damage in `_bounce_to_attacker`; it does nothing outside a fight and for a body with no
+  sheet). Damage outside a fight forms no wound. A wound's healable share is
+  `NEVER_TO_FULL_FRACTION` (0.75) less `MovementConfig.wound_cap_shrink_per_round` (default 5)
+  percentage points for each round since the end of the round after it landed
+  (`wound_share`, read from the wound's own fight and held at that fight's last round once the
+  fight is over, so it never grows back); `healable_left(wound)` is the share of its size less
+  `health_mended_total`. A minor wound is still filling in its own round (`is_filling`) and
+  cannot be healed until the next one; `is_open` is not filling and `healable_left > 0`. A
+  grace of one round is built into the share: a wound is at its full share through the round
+  after it landed. `listed_wounds(wounds)` / `listed_wounds_of(sheet)` give what a healer is
+  shown, open wounds and filling minor wounds, major first, then by round, then oldest;
+  `open_wounds(sheet)` is the open ones; `choose_mend_wound(target_sheet, chosen)` is the
+  wound a heal mends (the named one when it is the target's and open, else the open wound
+  with the most left, ties to the newest, else none); `wound_label` ("Major wound" / "Round N
+  injuries", never a condition name) and `wound_summary` (the telnet line);
+  `shares_scene_or_fight(requester, patient_sheet_id)` is who may read a patient's wounds.
+  Surfaces: `GET /api/vitals/wounds/?participant=<combat participant id>` (`WoundViewSet`; id, kind,
+  created_round, damage_taken, healable_left, heals_next_round), the web wound picker under a
+  heal's ally target (`frontend/src/vitals/`) and the treat panel's one row per wound, and
+  telnet `wounds <name>` (`CmdWounds`, numbered as the endpoint lists) with `cast <technique>
+  at <name> wound=<n>` for a fight declaration and a scene cast alike. A heal that names no
+  wound mends the open wound with the most left.
 - **Old-age decline (#2756, ADR-0172):** the Frailty condition (severity counts accumulated
   decline; its `ConditionModifierEffect` −1 × severity vs the `max_health` ModifierTarget is
   that target's first writer, folded in by `recompute_max_health`). `world/vitals/aging.py`
@@ -11555,24 +11594,23 @@ combat, poison, spells, exhaustion, and any damage source.
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
     `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and
     stops health at 1, so such harm never kills (#3771).
-    The wound tier now actually applies conditions (#2644 — closed the audit's central gap) and
-    stamps `WoundDetails` on each applied instance via `_record_wound_details`.
-  - `mend_wound(healer_sheet, target_sheet, wound_instance, amount, cap_fraction=None) -> int`
-    (#2644, #4600): double-bounded HP mend, the attrition invariant (ADR-0156). Caps at
-    `int(min(cap_fraction or NEVER_TO_FULL_FRACTION, NEVER_TO_FULL_FRACTION) x
-    wound_details.damage_taken) - health_mended_total`, so a wound's total never passes the
-    highest fraction any mend on it used; clamps to `max_health`, returns the amount actually
-    mended (0 is legal, not an error). The healing clock (#4810): a mend in the fight the
-    wound landed in (the target's live encounter is `created_encounter`) first loses
-    `MovementConfig.wound_cap_shrink_per_round` percent (default 5) of its fraction per
-    round since `created_round`; another fight, a finished fight, or a null round never
-    shrinks. A technique cast passes its treatment row's
-    `mend_cap_fraction`; the scene `treat` path passes `FIRST_AID_MEND_FRACTION` for a mundane
-    treatment (`conditions.services.is_magical_treatment` False) and nothing for a magical one. Raises
-    `world.vitals.exceptions.NotAWoundError` when the instance has no `WoundDetails`. Never
+    The wound tier applies conditions (#2644) and records a major `Wound` for every hit at or
+    past the threshold (`_record_major_wound`, #5436); a hit below it goes to
+    `record_minor_damage`.
+  - `mend_wound(healer_sheet, target_sheet, wound, amount, cap_fraction=None) -> int`
+    (#2644, #4600, #5436): double-bounded HP mend on one `Wound`, the attrition invariant
+    (ADR-0156). Caps at `int(min(cap_fraction or NEVER_TO_FULL_FRACTION, wound_share(wound)) x
+    wound.damage_taken) - health_mended_total`, so a wound's total never passes the highest
+    fraction any mend on it used; clamps to `max_health`, returns the amount actually mended
+    (0 is legal, not an error). The healing clock reads the wound's own fight (see Wounds
+    above). A technique cast passes its treatment row's `mend_cap_fraction`; the scene `treat`
+    path passes `FIRST_AID_MEND_FRACTION` for a mundane treatment
+    (`conditions.services.is_magical_treatment` False) and nothing for a magical one. Raises
+    `world.vitals.exceptions.NotAWoundError` when the wound belongs to another character. Never
     callable outside the treatment flow (`conditions.services.perform_treatment` is the sole
     caller) — the once-per-healer-per-wound bound lives one layer up, on
-    `conditions.TreatmentAttempt`'s partial `UniqueConstraint`.
+    `conditions.TreatmentAttempt`'s partial `UniqueConstraint`s (on the wound, or on the
+    condition instance when no wound is named).
   - `advance_bleed_out(sheet) -> bool` — per-round progression; terminal stage routes to
     `_resolve_terminal_bleed_out` (guarded pool, not unconditional death; ADR-0049).
   - `_resolve_peril_via_pool(sheet, instance, pool, *, death_permitted) -> bool` — shared

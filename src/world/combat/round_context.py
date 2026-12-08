@@ -50,6 +50,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.scenes.constants import RoundStatus
+from world.vitals.models import Wound
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -475,6 +476,37 @@ class CombatRoundContext(RoundContext):
         except (TypeError, ValueError, OverflowError, ObjectDB.DoesNotExist) as exc:
             raise ActionDispatchError(ActionDispatchError.VOLATILE_TARGET_INVALID) from exc
 
+    @staticmethod
+    def _merge_focused_wound(
+        slot: str,
+        focused: Any,
+        existing: CombatRoundAction | None,
+        kwargs: dict[str, Any],
+    ) -> Wound | None:
+        """The wound the merged declaration's heal names (#5436), if any.
+
+        Like the ally target it belongs to the focused slot: a FOCUSED dispatch re-supplies it
+        from ``focused_wound_id`` (absent means none, so re-aiming the cast forgets the wound),
+        and a passive dispatch keeps the row's own while a focused technique is still declared.
+        Whether the wound is the ally's and open is ``declare_action``'s to refuse.
+
+        Raises:
+            ActionDispatchError: ``TARGET_INVALID`` if the id names no wound. A missing
+                wound answers as another person's wound, so an id probes nothing.
+        """
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
+
+        if slot != CombatActionSlot.FOCUSED:
+            return existing.focused_wound if existing and focused is not None else None
+        wound_id = kwargs.get("focused_wound_id")
+        if wound_id is None:
+            return None
+        try:
+            return Wound.objects.get(pk=int(wound_id))
+        # OverflowError: a websocket JSON ``Infinity`` reaches int() as a float.
+        except (TypeError, ValueError, OverflowError, Wound.DoesNotExist) as exc:
+            raise ActionDispatchError(ActionDispatchError.TARGET_INVALID) from exc
+
     def _resolve_cast_positions(
         self,
         technique: Any,
@@ -712,6 +744,7 @@ class CombatRoundContext(RoundContext):
             cast_positions,
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
         volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
+        focused_wound = self._merge_focused_wound(slot, focused, existing, kwargs)
         # #5381: a passive call names no check context; it keeps the focused action's.
         if slot != CombatActionSlot.FOCUSED:
             check_context = _carried_check_context(existing)
@@ -753,6 +786,7 @@ class CombatRoundContext(RoundContext):
                 cast_position_b=cast_positions["cast_position_b"],
                 cast_resonance=cast_resonance,
                 volatile_object_target=volatile_object_target,
+                focused_wound=focused_wound,
             )
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).

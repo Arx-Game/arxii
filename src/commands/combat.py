@@ -46,6 +46,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionCategory, CombatActionSlot
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_whole_number
@@ -68,6 +69,9 @@ if TYPE_CHECKING:
 _POSITION_PREFIX = "position="
 # Keyword prefix used to parse variant=<resonance> from cast command args (#1619).
 _VARIANT_PREFIX = "variant="
+# Keyword prefix used to parse wound=<n> from cast command args (#5436): the heal's wound, by
+# its number in the `wounds <name>` listing.
+_WOUND_PREFIX = "wound="
 # Trailing consent keyword (#3573): a standalone "soulfray" token on `cast`/`declare`
 # pre-consents to hold a ward-bearing cast's protective condition alive past zero
 # anima via Soulfray, skipping the two-step "accept soulfray"/"decline soulfray"
@@ -206,6 +210,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     Usage:
         cast
         cast <technique> [at <target>] [effort=<level>] [secondary] [base] [openly] [soulfray]
+        cast <technique> at <target> wound=<n>
         cast <technique> [at <target>] givein=<resonance>:<tier>
         declare <technique> [at <target>] [effort=<level>] [secondary] [base] [openly] [soulfray]
 
@@ -218,6 +223,9 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     Optionally focus a specific target with ``at <name>`` and set your effort
     level with ``effort=<level>`` (very_low/low/medium/high/extreme;
     defaults to medium).
+
+    Use ``wound=<n>`` with a healing technique to mend one wound of the target, by its number
+    in ``wounds <name>``; without it the heal mends the wound with the most left to heal.
 
     Use ``secondary`` to declare the technique as a passive action in its
     arena slot (the technique's action_category decides the slot).
@@ -273,6 +281,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     _confirm_soulfray: bool = False
     # #1619: Variant resonance selection for multi-resonance characters.
     _variant_resonance_str: str | None = None
+    # #5436: the heal's wound, by its number in the target's `wounds` listing (1-based).
+    _wound_number: int | None = None
 
     # --------------------------------------------------------------------------
 
@@ -326,6 +336,10 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # resolve_action_args.
         raw, variant_str = self._extract_variant_keyword(raw)
 
+        # #5436: Strip wound=<n> (order-independent); resolved against the target in
+        # resolve_action_args.
+        raw, wound_number = self._extract_wound_keyword(raw)
+
         # Strip off effort=<level> if present.  After pull keywords are removed,
         # only effort= and positional tokens remain, so a simple split is safe.
         effort_str: str = EffortLevel.MEDIUM
@@ -377,8 +391,11 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         self._burn = burn
         self._fury_str = fury_str
         self._give_in_str = give_in_str
-        self._position_str = position_str
-        self._variant_resonance_str = variant_str
+        self._position_str, self._variant_resonance_str, self._wound_number = (
+            position_str,
+            variant_str,
+            wound_number,
+        )
         self._parsed = True
 
     @staticmethod
@@ -504,6 +521,24 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             else:
                 kept.append(token)
         return " ".join(kept), variant_val
+
+    @staticmethod
+    def _extract_wound_keyword(raw: str) -> tuple[str, int | None]:
+        """Strip the ``wound=<n>`` token from *raw* (#5436).
+
+        Returns ``(remainder, number)``; the number is ``None`` when the keyword is absent.
+
+        Raises:
+            CommandError: If the value is not a whole number of 1 or more.
+        """
+        kept: list[str] = []
+        number: int | None = None
+        for token in raw.split():
+            if token.lower().startswith(_WOUND_PREFIX):
+                number = parse_whole_number("wound", token[len(_WOUND_PREFIX) :], minimum=1)
+            else:
+                kept.append(token)
+        return " ".join(kept), number
 
     def _resolve_variant_resonance(self) -> int | None:
         """Resolve ``variant=<resonance>`` into a Resonance PK (#1619).
@@ -1040,6 +1075,11 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         if self._target_name:
             self._inject_target_kwargs(kwargs)
 
+        # #5436: wound=<n> names a wound on the target's `wounds` listing.
+        focused_wound_id = self._resolve_focused_wound_id(kwargs)
+        if focused_wound_id is not None:
+            kwargs["focused_wound_id"] = focused_wound_id
+
         # #2019: Resolve position= keyword into position_params for the cast.
         position_params = self._resolve_position_params()
         if position_params is not None:
@@ -1051,6 +1091,39 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             kwargs["preferred_resonance_id"] = preferred_resonance_id
 
         return kwargs
+
+    def _resolve_focused_wound_id(self, kwargs: dict[str, Any]) -> int | None:
+        """The pk of the wound ``wound=<n>`` names on the target's listing (#5436).
+
+        The target is the ally the cast was aimed at: in a fight the participant
+        (``focused_ally_target_id``), out of one the persona (``target_persona_id``). The number
+        is its place in ``wounds <name>``, which both read from ``listed_wounds_of``.
+
+        Returns ``None`` when no wound was named.
+
+        Raises:
+            CommandError: If a wound was named with no ally target, or the number is past the
+                end of the target's listing.
+        """
+        if self._wound_number is None:
+            return None
+
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.vitals.wounds import listed_wounds_of  # noqa: PLC0415
+
+        ally_id = kwargs.get("focused_ally_target_id")
+        persona_id = kwargs.get("target_persona_id")
+        if ally_id is not None:
+            sheet = CombatParticipant.objects.get(pk=ally_id).character_sheet
+        elif persona_id is not None:
+            sheet = Persona.objects.get(pk=persona_id).character_sheet
+        else:
+            raise CommandError(TARGET_MISSING_MESSAGE)
+        wounds = listed_wounds_of(sheet)
+        if self._wound_number > len(wounds):
+            raise CommandError(TARGET_INVALID_MESSAGE)
+        return wounds[self._wound_number - 1].pk
 
     def _inject_target_kwargs(self, kwargs: dict[str, Any]) -> None:
         """Resolve ``at <target>`` into the right kwarg based on combat context.

@@ -16,6 +16,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.errors import TARGET_NOT_HERE_MESSAGE
 from actions.prerequisites import IsRoomOwnerPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 
@@ -135,7 +136,7 @@ class ExpelCharacterAction(Action):
         if target == actor:
             return ActionResult(success=False, message="You can't expel yourself.")
         if actor.location is None or target.location != actor.location:
-            return ActionResult(success=False, message="They aren't here.")
+            return ActionResult(success=False, message=TARGET_NOT_HERE_MESSAGE)
 
         persona = _actor_persona_or_none(actor)
         if persona is None:

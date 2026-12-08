@@ -2574,6 +2574,17 @@ class TreatmentAttempt(SharedMemoryModel):
         on_delete=models.SET_NULL,
         related_name="treatment_attempts_targeting_alteration",
     )
+    target_wound = models.ForeignKey(
+        "arxii.Wound",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="treatment_attempts",
+        help_text=(
+            "The wound this attempt mended or tried to mend (#5436). Blank for a treatment "
+            "that names no wound."
+        ),
+    )
 
     # CheckOutcome lookup row — FK to the catalog row, not a choices string.
     outcome = models.ForeignKey(
@@ -2617,8 +2628,9 @@ class TreatmentAttempt(SharedMemoryModel):
         help_text=(
             "Denormalized from treatment.once_per_wound_per_helper at insert time "
             "(#2644) — mirrors once_per_scene_guard's pattern. True = the partial "
-            "unique constraint enforces one attempt per (helper, target_condition_"
-            "instance), scene-independent. False = the once_per_scene_guard (or no) "
+            "unique constraint enforces one attempt per (helper, target_wound), or per "
+            "(helper, target_condition_instance) when no wound is named, "
+            "scene-independent. False = the once_per_scene_guard (or no) "
             "gate governs instead."
         ),
     )
@@ -2632,8 +2644,13 @@ class TreatmentAttempt(SharedMemoryModel):
             ),
             models.UniqueConstraint(
                 fields=["helper", "target_condition_instance"],
-                condition=models.Q(once_per_wound_guard=True),
+                condition=models.Q(once_per_wound_guard=True, target_wound__isnull=True),
                 name="unique_treatment_attempt_per_helper_wound",
+            ),
+            models.UniqueConstraint(
+                fields=["helper", "target_wound"],
+                condition=models.Q(once_per_wound_guard=True, target_wound__isnull=False),
+                name="unique_treatment_attempt_per_helper_target_wound",
             ),
         ]
 

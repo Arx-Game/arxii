@@ -291,7 +291,7 @@ from world.conditions.services import (
     # (save, delete, a queryset or cascade delete, a rolled-back delete, an admin import) pops
     # the target's handler (parent_cached_rows); passes_concealment_check and concealed_from read it
     # too, and read who detected each row from its cached_detections. detected_by's table is
-    # the explicit through model ConditionInstanceDetection (state-only migration 0146), so
+    # the explicit through model ConditionInstanceDetection (state-only migration 0156), so
     # add/remove/set/clear, the admin inline and cascades all pop that list.
     condition_modifier_totals_by_sheet, # Batched get_condition_modifier_total across many sheets (#4090)
 

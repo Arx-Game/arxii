@@ -754,6 +754,8 @@ class TreatmentRollSiteTests(ActivityTermTestCase):
             treatment=treatment,
             target_condition_instance=self.wound,
             target_pending_alteration=None,
+            target_wound=None,
+            target_wound_id=None,
             initiator_persona=SimpleNamespace(character_sheet=self.helper_sheet),
             target_persona=SimpleNamespace(character_sheet=self.target_sheet),
             scene=self.scene,

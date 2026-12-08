@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from actions.errors import TARGET_NOT_HERE_MESSAGE
+
 CANNOT_BE_USED_MESSAGE = "That can't be used."
 CANNOT_SEE_MESSAGE = "You can't see that."
 NO_ACTIVE_CHARACTER_MESSAGE = "No active character."
@@ -1006,7 +1008,7 @@ def _check_character_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, st
     if not target.is_typeclass("typeclasses.characters.Character", exact=False):
         return False, "That can only be used on a character."
     if target.location != actor.location:
-        return False, "They aren't here."
+        return False, TARGET_NOT_HERE_MESSAGE
     if not _is_visible_to(actor, target):
         return False, CANNOT_SEE_MESSAGE
     return True, ""
@@ -1029,7 +1031,7 @@ def _check_room_target(actor: ObjectDB, target: ObjectDB) -> tuple[bool, str]:
     if not target.is_typeclass("typeclasses.rooms.Room", exact=False):
         return False, "That can only be used on a place."
     if actor.location != target:
-        return False, "They aren't here."
+        return False, TARGET_NOT_HERE_MESSAGE
     if not room_use_is_visible(actor, target):
         return False, CANNOT_SEE_MESSAGE
     return True, ""

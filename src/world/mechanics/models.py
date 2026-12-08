@@ -953,10 +953,8 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return super().delete(*args, **kwargs)
 
 
-# The target maps live on the class, outside the identity map, so a test's rollback does not
-# reach them: a botch-immunity target one test authors would otherwise stay in the map for
-# the next test in the process and make every roll read for it (#5403). Each test starts
-# with the maps unbuilt, as a fresh process does.
+# A test that authors a botch-immunity target would otherwise leave it in these class-level
+# caches after its rows roll back, and every later roll in that worker reads the stale target.
 register_test_cache_flusher(ModifierTarget.clear_trait_cache)
 
 

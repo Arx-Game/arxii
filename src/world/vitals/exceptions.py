@@ -7,14 +7,13 @@ str(exc) pitfalls.
 
 
 class NotAWoundError(Exception):
-    """Raised by mend_wound() when the ConditionInstance has no WoundDetails.
+    """Raised by mend_wound() when the wound belongs to a different character than the target.
 
-    mend_wound() is a bounded-healing seam over an authored wound, not a
-    general condition-severity API — calling it on a plain (non-wound)
-    condition instance is a caller bug, not a recoverable game state.
+    mend_wound() mends a wound on the character who bears it, so a wound of someone else
+    is a caller bug, not a recoverable game state.
     """
 
-    user_message = "That condition isn't a mendable wound."
+    user_message = "That isn't a wound this character bears."
 
 
 class DeathCheckNotAuthored(Exception):

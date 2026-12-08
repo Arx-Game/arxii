@@ -29,9 +29,12 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.magic.models import Resonance
     from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
+    from world.scenes.models import Persona
     from world.scenes.types import CastResult
+    from world.vitals.models import Wound
 
 
 # The keys a combat cast's declaration reads from its kwargs (#5231). The declaration and the
@@ -39,6 +42,7 @@ if TYPE_CHECKING:
 _COMBAT_DECLARATION_KEYS: tuple[str, ...] = (
     "focused_opponent_target_id",
     "focused_ally_target_id",
+    "focused_wound_id",
     "volatile_object_target_id",
     "confirm_soulfray_risk",
     "fury_commitment_id",
@@ -147,6 +151,7 @@ class CastTechniqueAction(Action):
         position_params: dict[str, int] | None = None,
         preferred_resonance_id: int | None = None,
         cast_openly: bool = False,
+        focused_wound_id: int | None = None,
         **kwargs: Any,
     ) -> ActionResult:
         """Resolve or gate the cast.
@@ -158,6 +163,10 @@ class CastTechniqueAction(Action):
                 charged and applied as part of the cast.  Rejected on hostile
                 techniques (``request_technique_cast`` raises; we surface a
                 clean failure).
+            focused_wound_id: The wound a heal at the target is aimed at (#5436), as a fight
+                declaration carries it. A wound named without a target, one that is not the
+                target's, or one a heal cannot reach now is refused with the shared target
+                lines, as a fight declaration refuses it.
 
         Returns:
             ``success=False`` when the soulfray gate fires (pending consent).
@@ -168,7 +177,7 @@ class CastTechniqueAction(Action):
         from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
-        from world.scenes.models import Persona, Scene  # noqa: PLC0415
+        from world.scenes.models import Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         # deliberately includes battle-backed scenes: a standalone cast made while
@@ -192,20 +201,15 @@ class CastTechniqueAction(Action):
             if target is None:
                 return ActionResult(success=False, message="Target persona not found.")
 
-        # #1619: Resolve the preferred resonance for multi-resonance variant
-        # selection. When the character holds multiple GIFT threads at different
-        # resonances, this lets the player choose which variant to manifest.
-        preferred_resonance = None
-        if preferred_resonance_id is not None:
-            from world.magic.models import Resonance  # noqa: PLC0415
-
-            try:
-                preferred_resonance = Resonance.objects.get(pk=preferred_resonance_id)
-            except Resonance.DoesNotExist:
-                return ActionResult(success=False, message="Resonance not found.")
+        preferred_resonance, resonance_refusal = self._named_resonance(preferred_resonance_id)
+        if resonance_refusal is not None:
+            return ActionResult(success=False, message=resonance_refusal)
 
         from world.magic.exceptions import MagicError  # noqa: PLC0415
 
+        chosen_wound, wound_refusal = self._named_wound(focused_wound_id, target)
+        if wound_refusal is not None:
+            return ActionResult(success=False, message=wound_refusal)
         try:
             cast = request_technique_cast(
                 scene=scene,
@@ -218,6 +222,7 @@ class CastTechniqueAction(Action):
                 position_params=position_params,
                 preferred_resonance=preferred_resonance,
                 cast_openly=cast_openly,
+                chosen_wound=chosen_wound,
             )
         except MagicError as exc:
             # Surface magic-layer failures (e.g. invalid/inert pull
@@ -241,6 +246,7 @@ class CastTechniqueAction(Action):
                         "preferred_resonance_id": preferred_resonance_id,
                         "use_base_form": use_base_form,
                         "cast_openly": cast_openly,
+                        "focused_wound_id": focused_wound_id,
                         # A pull declared with the cast was not charged (the cast stopped
                         # before it); the confirmed cast carries it, as the combat
                         # path's replay carries the pull's own kwargs.
@@ -256,6 +262,51 @@ class CastTechniqueAction(Action):
         message = _resolved_message(cast)
         sight_applied = cast.result is not None and cast.result.sight_applied
         return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
+
+    @staticmethod
+    def _named_resonance(
+        preferred_resonance_id: int | None,
+    ) -> tuple[Resonance | None, str | None]:
+        """The resonance a cast names, and the line refusing it (None when none).
+
+        #1619: when the character holds several GIFT threads at different resonances, this
+        lets the player choose which variant to manifest.
+        """
+        from world.magic.models import Resonance  # noqa: PLC0415
+
+        if preferred_resonance_id is None:
+            return None, None
+        resonance = Resonance.objects.filter(pk=preferred_resonance_id).first()
+        if resonance is None:
+            return None, "Resonance not found."
+        return resonance, None
+
+    @staticmethod
+    def _named_wound(
+        focused_wound_id: int | None, target: Persona | None
+    ) -> tuple[Wound | None, str | None]:
+        """The wound a cast names, and the shared target line refusing it (None when none).
+
+        No wound named is ``(None, None)``. A wound named without a target, one that does not
+        exist or is not the target's, or one a heal cannot reach now is refused by the same
+        codes a fight declaration refuses it with.
+        """
+        from actions.errors import ActionDispatchError  # noqa: PLC0415
+        from world.vitals.models import Wound  # noqa: PLC0415
+        from world.vitals.wounds import wound_aim_refusal  # noqa: PLC0415
+
+        if focused_wound_id is None:
+            return None, None
+        wound = Wound.objects.filter(pk=focused_wound_id).first()
+        if target is None:
+            code: str | None = ActionDispatchError.TARGET_MISSING
+        elif wound is None:
+            code = ActionDispatchError.TARGET_INVALID
+        else:
+            code = wound_aim_refusal(wound, target.character_sheet_id)
+        if code is not None:
+            return None, ActionDispatchError(code).user_message
+        return wound, None
 
     def round_declaration(
         self,
