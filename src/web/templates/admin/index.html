@@ -44,9 +44,13 @@
         </div>
     {% endif %}
     {% if app_list %}
-        {% regroup app_list by app_group_name as grouped_apps %}
+        {% comment %}
+            Grouped by the group's key, not its heading: the key is one word, so it is
+            a valid element id and a stable name for the remembered collapse state.
+        {% endcomment %}
+        {% regroup app_list by app_group as grouped_apps %}
         {% for group in grouped_apps %}
-            <div class="app-group" data-group="{{ group.grouper|lower }}">
+            <div class="app-group" data-group="{{ group.grouper }}">
                 <h2 class="app-group-heading">
                     {% comment %}
                         A real <button> rather than role="button" on the heading: the
@@ -56,12 +60,12 @@
                     <button type="button"
                             class="app-group-header collapsible"
                             aria-expanded="true"
-                            aria-controls="group-{{ group.grouper|lower }}">
+                            aria-controls="group-{{ group.grouper }}">
                         <span class="toggle-icon" aria-hidden="true">▼</span>
-                        {{ group.grouper }}
+                        {{ group.list.0.app_group_name }}
                     </button>
                 </h2>
-                <div class="app-group-content" id="group-{{ group.grouper|lower }}">
+                <div class="app-group-content" id="group-{{ group.grouper }}">
                     {% for app in group.list %}
                         <div class="app-{{ app.app_label }} module">
                             <table>
@@ -73,10 +77,10 @@
                                         <td class="export-checkbox-cell">
                                             <input type="checkbox"
                                                    class="export-checkbox"
-                                                   data-app-label="{{ app.app_label }}"
+                                                   data-app-label="{{ model.domain }}"
                                                    data-model-name="{{ model.object_name|lower }}"
                                                    {% if not model.export_excluded %}checked{% endif %}
-                                                   aria-label="Include {{ app.app_label }}.{{ model.object_name|lower }} in export"
+                                                   aria-label="Include {{ model.domain }}.{{ model.object_name|lower }} in export"
                                                    title="Include in export">
                                         </td>
                                         {% if model.admin_url %}

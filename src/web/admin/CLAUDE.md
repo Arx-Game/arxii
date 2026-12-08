@@ -43,7 +43,7 @@ fixture; the fixture upload on the hub loads one.
 **Location:** Header link ("Game Setup") visible to superusers, next to the "Load sane defaults" Big Button. The Big Button's post-seed redirect lands here.
 
 - `game_setup_views.py` — `game_setup` view; `@staff_member_required` + superuser gate (same gate as the Big Button, ADR-0022). Read-only.
-- `templates/admin/game_setup.html` — extends `base_site.html`. Three regions: (1) the flow (Seed defaults → Author content → Load private content repo → Tune mechanics [#1221] → Monitor live game → Export/Import), (2) a per-cluster content inventory table with live row counts (via `seeded_models_by_cluster()`), (3) "Jump to authoring" links to the World apps.
+- `templates/admin/game_setup.html` — extends `base_site.html`. Three regions: (1) the flow (Seed defaults → Author content → Load private content repo → Tune mechanics [#1221] → Monitor live game → Export/Import), (2) a per-cluster content inventory table with live row counts (via `seeded_models_by_cluster()`), (3) "Jump to authoring" links named for eight content sub-packages, each to the one `arxii` app page.
 - URL: `_game_setup/` → name `admin_game_setup`.
 
 ### External Content-Repo Load (#1220)
@@ -182,6 +182,36 @@ character name, one query), shown to staff who can view `CharacterSheet`, note "
 character, read only". Every combat role authoring page belongs
 here, so staff never hunt for one (owner ruling 2026-11-01). Tests:
 `tests/test_combat_roles_panel.py` follows every link.
+
+### Front page groups and folded blocks
+
+The front page (and the sidebar) draws one block per first-party sub-package, split out of
+the single `arxii` app by `core.app_domains.domain_of`, plus one per separate installed
+app. `ArxAdminSite` (`web/admin/__init__.py`) sorts and folds them with three tables:
+
+- **`APP_GROUPS`** lists each block key under one of eight groups, and `GROUP_NAMES` gives
+  the headings and the order they are drawn in: Characters, Magic and faith, Combat and
+  rules, Society and economy, Grid, Stories and play, Players and safety, System. A block
+  listed nowhere is drawn in "Other" at the end. A new sub-package with an admin page must
+  be added to a group: `test_every_block_on_the_front_page_has_a_group` fails until it is.
+- **`BLOCK_MERGES`** folds a small block into a neighbour's block (`messengers` and
+  `boards` into `channels`; `objects`, `scripts`, `comms`, `sites` and others into `server`;
+  `realms` into `societies`). Evennia's `comms` sits in Server and not in Communication
+  because its `ChannelDB` is also titled "Channels": no block may list one name twice, and
+  the front page test fails for a fold that makes it so. The folded block is not drawn and takes the holding block's
+  group. `_merge_blocks` makes the holding block when the viewer can see none of its own
+  models, so a folded model is never dropped.
+- **`BLOCK_NAMES`** gives a block its heading where the titled key would misread ("GM") or
+  where the block holds more than its key names ("Communication", "Currency and Estates").
+
+Folding is display only. `get_app_list` stamps every model with `model["domain"]` before
+any block is folded, and the export tick in `templates/admin/index.html` posts that domain,
+not the block's key. Pins (`AdminPinnedModel`), export exclusions (`AdminExcludedModel`)
+and the content repo's `fixtures/<domain>/` folders all stay keyed on the model's own
+domain. A block that holds a folded one has no `app_url`, because Django's own app page
+would list only the one real app. The template groups by the group's key, which is one
+word, so it is a valid element id and the name `arx_admin.js` remembers a collapsed group
+by. Tests: `tests/test_admin_site.py`.
 
 ### Save as new on every change form (#4094)
 
