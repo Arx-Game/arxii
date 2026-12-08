@@ -480,7 +480,8 @@ class FlipListenerAction(Action):
 class PlantRedHerringAction(Action):
     """Queue a false catch on a listener you control.
 
-    Kwargs: post_id, subject_sheet_id, content.
+    Kwargs: post_id, content, and either subject_persona_id (the face the lie names, #5403)
+    or subject_sheet_id (that character's own face).
     """
 
     key: str = "plant_red_herring"
@@ -497,6 +498,7 @@ class PlantRedHerringAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.tasking.counterplay_services import plant_red_herring  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
         from world.tasking.models import ListenerPost  # noqa: PLC0415
@@ -505,12 +507,15 @@ class PlantRedHerringAction(Action):
         if persona is None:
             return _NO_PERSONA
         post = ListenerPost.objects.filter(pk=kwargs.get("post_id")).first()
-        subject = CharacterSheet.objects.filter(pk=kwargs.get("subject_sheet_id")).first()
+        face = known_persona(kwargs.get("subject_persona_id"))
+        if face is None:
+            subject = CharacterSheet.objects.filter(pk=kwargs.get("subject_sheet_id")).first()
+            face = None if subject is None else subject.primary_persona
         content = (kwargs.get("content") or "").strip()
-        if post is None or subject is None or not content:
+        if post is None or face is None or not content:
             return ActionResult(success=False, message="Plant what, about whom, where?")
         try:
-            plant_red_herring(persona, post, subject_sheet=subject, content=content)
+            plant_red_herring(persona, post, subject_persona=face, content=content)
         except TaskingError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(

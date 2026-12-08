@@ -213,7 +213,6 @@ class AnswerPoseProposalAction(Action):
             decline_pose_proposal,
             player_of_sheet,
         )
-        from world.magic.services.kindling import shown_names  # noqa: PLC0415
 
         endorsement = kwargs.get("endorsement")
         if endorsement is None:
@@ -223,9 +222,9 @@ class AnswerPoseProposalAction(Action):
         if account is None:
             return ActionResult(success=False, message="You need a player to answer a proposal.")
         resonance = endorsement.resonance
-        witness = shown_names(sheet, [endorsement.endorser_sheet_id]).get(
-            endorsement.endorser_sheet_id, "Someone"
-        )
+        # The face the pick was made as, never the one the witness shows now (#5403).
+        face = endorsement.endorser_persona
+        witness = "Someone" if face is None else face.name
         number = kwargs.get("pose_number")
         pose = "your pose" if number is None else f"your pose #{number}"
         try:
@@ -311,6 +310,7 @@ class SceneEntryEndorseAction(Action):
         endorsee_sheet: CharacterSheet — whose entry to endorse
         scene: Scene — the scene containing the entry pose
         resonance: Resonance — which resonance to award
+        endorsee_persona: Persona | None — the face named; only its entry counts (#5403)
     """
 
     key: str = "endorse_scene_entry"
@@ -341,7 +341,9 @@ class SceneEntryEndorseAction(Action):
 
         sheet = actor.sheet_data
         try:
-            endorsement = create_scene_entry_endorsement(sheet, endorsee_sheet, scene, resonance)
+            endorsement = create_scene_entry_endorsement(
+                sheet, endorsee_sheet, scene, resonance, face=kwargs.get("endorsee_persona")
+            )
         except EndorsementValidationError as exc:
             return ActionResult(success=False, message=exc.user_message)
 

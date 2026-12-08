@@ -21,14 +21,15 @@ def extract_dispatch_message_data(
 
     - ``ChallengeResolutionResult`` → ``(roll_line or challenge_name, {challenge_instance_id,
       resolution_type, challenge_deactivated})``.
-    - ``ActionResult`` → ``(message, data or None)``.
+    - ``ActionResult`` → ``(message, data or None)``, without a ``PendingActionResolution``
+      (a social action keeps it in ``data`` for server callers; it is not JSON).
     - ``None`` / unknown → ``(None, None)``.
 
     Imports are deferred via runtime ``isinstance`` checks so this module can
     be imported from both ``actions/serializers.py`` (Django app boot) and
     ``server/conf/inputfuncs.py`` (Evennia conf, which defers all app imports).
     """
-    from actions.types import ActionResult  # noqa: PLC0415
+    from actions.types import ActionResult, PendingActionResolution  # noqa: PLC0415
     from world.mechanics.types import ChallengeResolutionResult  # noqa: PLC0415
 
     if isinstance(detail, ChallengeResolutionResult):
@@ -39,6 +40,11 @@ def extract_dispatch_message_data(
         }
 
     if isinstance(detail, ActionResult):
-        return detail.message, detail.data or None
+        data = {
+            key: value
+            for key, value in (detail.data or {}).items()
+            if not isinstance(value, PendingActionResolution)
+        }
+        return detail.message, data or None
 
     return None, None

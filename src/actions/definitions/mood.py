@@ -231,6 +231,13 @@ class SenseMoodAction(Action):
     )
     action_category: ActionCategory | None = ActionCategory.MENTAL
 
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        can_read, why_not = HasEmpathySpecializationPrerequisite().is_met(actor)
+        return _NOT_PRESENT_MESSAGE if can_read else f"{why_not}; {_NOT_PRESENT_MESSAGE}"
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [
             HasCharacterSheetPrerequisite(),

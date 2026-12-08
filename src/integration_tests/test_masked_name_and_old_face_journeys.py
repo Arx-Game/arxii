@@ -7,10 +7,15 @@ task is the exception: its mark need not be present, so it may name a face not w
 (``actions/tests/test_old_face_regressions.py``).
 """
 
+from django.test import tag
+
+from actions.factories import ActionTemplateFactory
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
 from world.societies.factories import OrganizationFactory
 
-FOX_ACTIONS = ("identify", "challenge", "sense_mood", "rally", "persuade")
+# identify, challenge, sense_mood, rally and send_away have their own line for somebody
+# elsewhere, and read as that (``OldFaceReadsAsElsewhereJourneyTests``).
+FOX_ACTIONS = ("persuade",)
 
 
 class OldFaceAcrossActionsJourneyTests(_LookCase):
@@ -37,10 +42,48 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
             (False, "You must be in the same room to invite someone."),
         )
 
-    def test_the_persona_menu_dispatch_by_target_gets_the_same_refusal(self) -> None:
-        for key in ("identify", "challenge", "sense_mood", "rally"):
-            result = self.web(self.wren, key, target=self.mask.pk).detail
-            self.assertEqual(result.message, NOT_VISIBLE_LINE, key)
+
+@tag("regression")
+class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
+    """Regression for #5403. The mask taken off and a stranger across town answer alike."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+        ash = self.make_player("Ash", room=self.make_room("The Docks"))
+        self.away = ash.sheet_data.primary_persona
+
+    def answer(self, key: str, **kwargs: int) -> tuple[bool, str | None, object]:
+        result = self.web(self.wren, key, **kwargs).detail
+        return result.success, result.message, result.data or None
+
+    def test_every_action_answers_both_alike(self) -> None:
+        for key in ("identify", "challenge", "sense_mood", "rally", "send_away"):
+            for name in ("target", "target_persona_id"):
+                with self.subTest(key=key, name=name):
+                    self.assertEqual(
+                        self.answer(key, **{name: self.mask.pk}),
+                        self.answer(key, **{name: self.away.pk}),
+                    )
+
+    def test_a_social_action_sent_by_the_web_answers_instead_of_failing(self) -> None:
+        ActionTemplateFactory(key="persuade", name="Persuade")
+        client = self.api(self.account_of(self.wren))
+        url = f"/api/actions/characters/{self.wren.pk}/dispatch/"
+        ref = {"backend": "registry", "registry_key": "persuade"}
+
+        def sent(persona_id: int) -> dict:
+            body = {"ref": ref, "kwargs": {"target_persona_id": persona_id}}
+            response = client.post(url, body, format="json")
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        for persona_id in (999999, self.away.pk, self.mask.pk):
+            with self.subTest(persona_id=persona_id):
+                reply = sent(persona_id)
+                self.assertEqual((reply["success"], reply["message"]), (False, NOT_VISIBLE_LINE))
+        # Somebody standing here is rolled against, and the reply reaches the browser.
+        self.assertFalse(sent(self.rook_sheet.primary_persona.pk)["deferred"])
 
 
 class RealNameJourneyTests(_LookCase):

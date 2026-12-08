@@ -293,6 +293,9 @@ class RevealConditionAction(Action):
 reveal_condition = RevealConditionAction()
 
 
+_RALLY_NOT_HERE = "They are not here."
+
+
 def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | None, str]:
     """Who is being rallied and the name to call them, or None and why not.
 
@@ -313,7 +316,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
             return None, "You must specify a target."
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
-            return None, "They are not here."
+            return None, _RALLY_NOT_HERE
         name = known_persona(persona_id).name
     else:
         name = target.get_display_name(actor)
@@ -474,6 +477,12 @@ class RallyAction(Action):
 
     def __post_init__(self) -> None:
         self.target_filters = TargetFilters(in_same_scene=True, exclude_self=True)
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _RALLY_NOT_HERE
 
     def execute(
         self,

@@ -18,6 +18,7 @@ from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.achievements.factories import AchievementFactory
 from world.achievements.services import grant_achievement
 from world.assets.factories import NPCAssetFactory
+from world.assets.models import NPCAsset
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
 from world.ceremonies.models import Ceremony
@@ -29,6 +30,15 @@ from world.ceremonies.services import (
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition
 from world.consent.factories import SocialConsentCategoryFactory
+from world.covenants.constants import BattleBinding, CovenantType
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantFactory,
+    CovenantManagerRankFactory,
+    CovenantRankFactory,
+    CovenantRoleFactory,
+)
+from world.covenants.models import CharacterCovenantRole
 from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
@@ -58,7 +68,7 @@ from world.magic.factories import (
     ThreadWeavingUnlockFactory,
     wire_soul_tether_content,
 )
-from world.magic.models import RecordedAct, StylePresentationEndorsement
+from world.magic.models import PoseEndorsement, RecordedAct, StylePresentationEndorsement
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
 from world.magic.services.kindling import award_scene_act
 from world.magic.tests.test_style_presentation import _make_worn_style_setup
@@ -74,8 +84,13 @@ from world.room_features.models import VaultDetails
 from world.roster.constants import MembershipBasis
 from world.roster.factories import KinspersonFactory, UnionKindFactory
 from world.roster.models import FamilyMembership
-from world.scenes.constants import PersonaType
-from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.constants import PersonaType, PoseKind
+from world.scenes.factories import (
+    InteractionFactory,
+    PersonaFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.models import Interaction
 from world.scenes.services import (
     active_persona_for_sheet,
@@ -87,6 +102,7 @@ from world.scenes.speaker_queue_models import SpeakerQueueEntry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.pact_services import propose_betrothal
 from world.societies.tests.test_pacts import _house
+from world.tasking.models import ListenerPost
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.factories import WorshippedBeingFactory
@@ -730,3 +746,159 @@ def _give(holder, name: str) -> None:
         game_object=obj,
         holder_character_sheet=holder.sheet_data,
     )
+
+
+@tag("regression")
+class OneFacesPosesJourneyTests(_StagCase):
+    """Regression for #5403. A name lists and endorses only the poses that face made."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.scene = SceneFactory(room=self.room)
+        for player in (self.wren, self.rook):
+            SceneParticipationFactory(scene=self.scene, account=self.account_of(player))
+        self.sorrow = ResonanceFactory(name="Sorrow")
+        CharacterResonanceFactory(character_sheet=self.rook_sheet, resonance=self.sorrow)
+        self.bare()
+        self.telnet(self.rook, "pose waves barefaced.")
+        self.wear_the_stag()
+        self.telnet(self.rook, "pose nods antlered.")
+
+    def bare(self) -> None:
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+
+    def wear_the_stag(self) -> None:
+        self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
+
+    def test_the_masks_name_reaches_only_the_masks_poses(self) -> None:
+        listed = self.told("poses Stag")
+        self.assertIn("#1: nods antlered.", listed)
+        self.assertNotIn("barefaced", listed)
+        self.assertNotIn("#2", listed)
+        self.assertNotIn("Rook", listed)
+
+        self.assertEqual(
+            self.told("endorse pose Stag resonance=Sorrow"),
+            "You endorse Stag's pose #1 with Sorrow. It pays only if Stag accepts.",
+        )
+        self.assertEqual(
+            self.told("endorse withdraw Stag"),
+            "You withdraw your Sorrow endorsement of Stag's pose #1.",
+        )
+        self.assertEqual(
+            self.told("react favorite Stag #2"), "No visible pose #2 from Stag. Available: #1"
+        )
+
+    def test_the_real_name_reaches_only_the_bare_faces_poses(self) -> None:
+        self.bare()
+        listed = self.told("poses Rook")
+        self.assertIn("#1: waves barefaced.", listed)
+        self.assertNotIn("antlered", listed)
+        self.assertNotIn("Stag", listed)
+
+        self.assertEqual(
+            self.told("endorse pose Rook #2 resonance=Sorrow"),
+            "No visible pose #2 from Rook. Available: #1",
+        )
+        self.assertEqual(
+            self.told("endorse pose Rook resonance=Sorrow"),
+            "You endorse Rook's pose #1 with Sorrow. It pays only if Rook accepts.",
+        )
+
+    def test_the_bare_faces_entrance_is_not_endorsed_under_the_mask(self) -> None:
+        InteractionFactory(
+            scene=self.scene, persona=self.rook_sheet.primary_persona, pose_kind=PoseKind.ENTRY
+        )
+        self.assertEqual(
+            self.told("endorse entry Stag resonance=Sorrow"),
+            "Endorsee has no entry pose in this scene",
+        )
+
+    def test_a_pick_made_under_a_mask_is_not_answered_by_the_real_name(self) -> None:
+        self.telnet(self.wren, "persona mask Owl")
+        self.told("endorse pose Stag resonance=Sorrow")
+        self.telnet(self.wren, "persona Wren")
+
+        answered = strip_ansi(self.telnet(self.rook, "endorse accept Wren #1"))
+
+        self.assertEqual(answered, "Wren has no proposal waiting on that pose of yours.")
+        self.assertTrue(PoseEndorsement.objects.filter(awaiting_acceptance=True).exists())
+
+
+@tag("regression")
+class CovenantByAFaceJourneyTests(_StagCase):
+    """Regression for #5403. A covenant verb acts only on the vow the named face swore."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        banner = CovenantFactory(
+            name="Iron Banner",
+            covenant_type=CovenantType.BATTLE,
+            battle_binding=BattleBinding.STANDING,
+        )
+        role = CovenantRoleFactory(covenant_type=CovenantType.BATTLE)
+        CharacterCovenantRoleFactory(
+            character_sheet=self.wren.sheet_data,
+            covenant=banner,
+            covenant_role=role,
+            rank=CovenantManagerRankFactory(covenant=banner, name="Commander", tier=1),
+        )
+        self.soldier = CovenantRankFactory(covenant=banner, name="Soldier", tier=3)
+        self.veteran = CovenantRankFactory(covenant=banner, name="Veteran", tier=2)
+        self.vow = CharacterCovenantRoleFactory(
+            character_sheet=self.rook_sheet,
+            covenant=banner,
+            covenant_role=role,
+            rank=self.soldier,
+        )
+
+    def vow_row(self) -> tuple[int, bool]:
+        rank_id, left_at = CharacterCovenantRole.objects.filter(pk=self.vow.pk).values_list(
+            "rank_id", "left_at"
+        )[0]
+        return rank_id, left_at is None
+
+    def test_the_mask_is_not_a_member_for_rank_kick_or_transfer(self) -> None:
+        for line in (
+            "covenant rank Stag Veteran",
+            "covenant kick Stag",
+            "covenant transfer Stag",
+        ):
+            self.assertEqual(self.told(line), "'Stag' is not a member of that covenant.", line)
+        self.assertEqual(self.vow_row(), (self.soldier.pk, True))
+        self.assertNotIn("Rook", strip_ansi(self.said(self.wren) + self.said(self.ash)))
+
+    def test_the_face_that_swore_is_ranked_by_its_name(self) -> None:
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+        self.assertEqual(self.told("covenant rank Rook Veteran"), "Rank assigned.")
+        self.assertEqual(self.vow_row(), (self.veteran.pk, True))
+
+
+@tag("regression")
+class RecordsTypedAtTheMaskJourneyTests(_StagCase):
+    """Regression for #5403. A record made by naming the Stag is the Stag's."""
+
+    def test_an_introduction_goes_to_the_face_that_was_named(self) -> None:
+        owner = active_persona_for_sheet(self.wren.sheet_data)
+        NPCAssetFactory(promoter_persona=owner, asset_persona=PersonaFactory(name="Fingers"))
+        self.told("introduce Fingers=Stag")
+        introduced = NPCAsset.objects.exclude(promoter_persona=owner).get()
+        self.assertEqual(introduced.promoter_persona_id, self.stag.pk)
+
+    def test_a_planted_lie_is_about_the_face_that_was_named(self) -> None:
+        RoomProfile.objects.get_or_create(objectdb=self.room)
+        NPCAssetFactory(
+            promoter_persona=self.ash.sheet_data.primary_persona,
+            asset_persona=PersonaFactory(name="Magpie"),
+        )
+        self.telnet(self.ash, "network post Magpie")
+        post = ListenerPost.objects.get()
+        post.flipped_controller = self.wren.sheet_data.primary_persona
+        post.save(update_fields=["flipped_controller"])
+
+        told = self.told(f"network plant {post.pk} Stag = The Stag sold the key.")
+
+        self.assertIn("The lie is seeded.", told)
+        secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret
+        self.assertEqual(secret.subject_persona_id, self.stag.pk)

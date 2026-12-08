@@ -527,7 +527,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
         Poses the target made under another face count only once the actor has discovered
         the two are one person (#5403).
         """
-        from world.magic.services.gain import get_endorseable_poses_in_scene  # noqa: PLC0415
+        from world.magic.services.gain import visible_poses_of_faces  # noqa: PLC0415
         from world.relationships.models import (  # noqa: PLC0415
             CharacterRelationship,
             RelationshipBump,
@@ -543,13 +543,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
         if scene is None:
             return None
         faces = faces_known_as(sheet, target_persona)
-        poses = [
-            interaction
-            for _, interaction in get_endorseable_poses_in_scene(
-                sheet, target_persona.character_sheet, scene
-            )
-            if interaction.persona_id in faces
-        ]
+        poses = [interaction for _, interaction in visible_poses_of_faces(sheet, faces, scene)]
         if not poses:
             return None
         relationship = CharacterRelationship.objects.filter(

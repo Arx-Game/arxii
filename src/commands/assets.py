@@ -24,6 +24,7 @@ class CmdIntroduce(ArxCommand):
     def func(self) -> None:
         from actions.registry import get_action  # noqa: PLC0415
         from world.assets.models import NPCAsset  # noqa: PLC0415
+        from world.scenes.name_search import face_called  # noqa: PLC0415
         from world.scenes.services import (  # noqa: PLC0415
             MissingPrimaryPersonaError,
             persona_for_character,
@@ -62,12 +63,11 @@ class CmdIntroduce(ArxCommand):
         if ally is None:
             return  # search() sends its own error message
 
-        # Resolve ally's persona.
-        try:
-            ally_persona = persona_for_character(ally)
-        except (AttributeError, MissingPrimaryPersonaError):
+        if ally.character_sheet is None:
             self.msg(f"{ally.get_display_name(self.caller)} has no active character sheet.")
             return
+        # The face the line named holds the introduction, not the one under it (#5403).
+        ally_persona = face_called(self.caller, ally, ally_name)
 
         action = get_action("introduce_asset")
         result = action.run(

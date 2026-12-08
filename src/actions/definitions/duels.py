@@ -32,6 +32,10 @@ if TYPE_CHECKING:
     from world.combat.models import DuelChallenge
 
 
+_CHALLENGE_WHOM = "Challenge whom?"
+_NOT_SAME_ROOM = "You can only challenge someone in the same room."
+
+
 def _sheet(actor: ObjectDB) -> CharacterSheet | None:
     """Return *actor*'s CharacterSheet, or None if absent."""
     try:
@@ -99,13 +103,13 @@ def _not_closed_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
     if _sheet(actor) is None:
         return "You must be a real character to issue a duel challenge."
     if target is None:
-        return "Challenge whom?"
+        return _CHALLENGE_WHOM
     if target.pk == actor.pk:
         return "You cannot challenge yourself to a duel."
     actor_room = actor.db_location
     target_room = target.db_location
     if actor_room is None or target_room is None or actor_room.pk != target_room.pk:
-        return "You can only challenge someone in the same room."
+        return _NOT_SAME_ROOM
     if _sheet(target) is None:
         return "You can only challenge a real character to a duel."
     return None
@@ -224,6 +228,15 @@ class ChallengeAction(Action):
     target_type: TargetType = TargetType.SINGLE
     target_kind: TargetKind = TargetKind.CHARACTER
     target_filters: TargetFilters = field(default=_CHALLENGE_TARGET_FILTERS)
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403).
+
+        This action reads only ``target``; a client that named nobody there is asked whom.
+        """
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _CHALLENGE_WHOM if kwargs.get("target") is None else _NOT_SAME_ROOM
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [ChallengeTargetPrerequisite()]

@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
-from actions.constants import ActionCategory, TargetKind
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
+from actions.target_resolution import character_in_front_of
 from actions.types import TargetFilters, TargetType
 
 if TYPE_CHECKING:
@@ -83,6 +84,16 @@ class _SocialTemplateAction(Action):
         from actions.prerequisites import SocialConsentPrerequisite  # noqa: PLC0415
 
         return [SocialConsentPrerequisite(action=self)]
+
+    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """Refuse a persona id that reaches nobody here (#5403).
+
+        An unused number, somebody elsewhere and a face not worn now read the same.
+        """
+        persona_id = kwargs.get("target_persona_id")
+        if persona_id is None or character_in_front_of(actor, persona_id) is not None:
+            return None
+        return CANNOT_SEE_THEM_MESSAGE
 
     def execute(
         self,

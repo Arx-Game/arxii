@@ -224,7 +224,7 @@ def plant_red_herring(
     controller: Persona,
     post: ListenerPost,
     *,
-    subject_sheet,
+    subject_persona: Persona,
     content: str,
 ) -> Clue:
     """Queue a false catch on a flipped post (#2820 phase 4).
@@ -243,8 +243,8 @@ def plant_red_herring(
         raise CounterplayError
     secret = mint_accusation(
         accuser_persona=controller,
-        # A red herring names a character, so it is about that character's own face (#5403).
-        subject_persona=subject_sheet.primary_persona,
+        # The face the lie names, never another face of the same character (#5403).
+        subject_persona=subject_persona,
         content=content,
     )
     clue, _ = Clue.objects.get_or_create(

@@ -104,7 +104,7 @@ class FlipTests(CounterplayTestBase):
         clue = plant_red_herring(
             self.actor,
             self.post,
-            subject_sheet=mark.character_sheet,
+            subject_persona=mark.character_sheet.primary_persona,
             content="PLACEHOLDER they meet a foreign paymaster at dusk.",
         )
         self.assertEqual(clue.target_secret.provenance, SecretProvenance.ACCUSATION)
@@ -133,7 +133,7 @@ class FlipTests(CounterplayTestBase):
         clue = plant_red_herring(
             self.actor,
             self.post,
-            subject_sheet=RosterEntryFactory().character_sheet,
+            subject_persona=RosterEntryFactory().character_sheet.primary_persona,
             content="PLACEHOLDER they meet a foreign paymaster at dusk.",
         )
         clue.resolution_mode = ClueResolution.RESEARCH
@@ -160,7 +160,7 @@ class FlipTests(CounterplayTestBase):
             plant_red_herring(
                 self.actor,
                 self.post,
-                subject_sheet=mark.character_sheet,
+                subject_persona=mark.character_sheet.primary_persona,
                 content="no control, no lies",
             )
 

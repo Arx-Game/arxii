@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
 from world.scenes.known_faces import person_named_anywhere
+from world.scenes.name_search import face_called
 
 if TYPE_CHECKING:
     from world.assets.models import NPCAsset
@@ -141,7 +142,7 @@ class CmdNetwork(ArxCommand):
         if not post_id.isdigit() or not char_name or not content:
             self.msg("Usage: network plant <post id> <character> = <the lie>")
             return
-        target, _face = person_named_anywhere(self.caller, char_name, quiet=True)
+        target, face = person_named_anywhere(self.caller, char_name, quiet=True)
         try:
             sheet = target.sheet_data if target else None
         except AttributeError:
@@ -149,10 +150,12 @@ class CmdNetwork(ArxCommand):
         if sheet is None:
             self.msg("No such character.")
             return
+        # The lie is about the face the line named (#5403).
+        face = face or face_called(self.caller, target, char_name)
         self._run(
             "plant_red_herring",
             post_id=int(post_id),
-            subject_sheet_id=sheet.pk,
+            subject_persona_id=face.pk,
             content=content,
         )
 

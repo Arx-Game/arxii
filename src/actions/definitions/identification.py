@@ -214,6 +214,12 @@ class IdentifyAction(Action):
     action_category: ActionCategory | None = ActionCategory.MENTAL
     costs_turn: bool = True
 
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _NOT_PRESENT_MESSAGE
+
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IdentifiableTargetPrerequisite()]
 
