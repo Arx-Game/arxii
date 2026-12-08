@@ -95,7 +95,7 @@ def check_partner_ritual(
         has_performed_anima_ritual_in_scene,
     )
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
-    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
     from world.roster.services.npc_lending import played_by_one_account  # noqa: PLC0415
     from world.scenes.action_constants import ActionRequestStatus  # noqa: PLC0415
     from world.scenes.action_models import SceneActionRequest  # noqa: PLC0415
@@ -116,7 +116,7 @@ def check_partner_ritual(
         raise ValidationError(_ONE_PLAYER)
     if CharacterEngagement.objects.filter(character_id=sheet.character.pk).exists():
         raise ValidationError(CharacterEngagedForRitual.user_message)
-    if not is_player_character(partner_sheet) and not partner_is_run_by_a_gm(
+    if not answers_for_itself(partner_sheet) and not partner_is_run_by_a_gm(
         partner_sheet, scene, sheet
     ):
         raise ValidationError(_NOBODY_PLAYING)

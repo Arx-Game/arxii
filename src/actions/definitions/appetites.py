@@ -55,9 +55,9 @@ class _FeedBaseAction(Action):
         target_sheet = target.character_sheet
         if target_sheet is None:
             return ActionResult(success=False, message="There is nothing there to draw from.")
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
-        if is_player_character(target_sheet):
+        if answers_for_itself(target_sheet):
             return ActionResult(
                 success=False,
                 message=(
