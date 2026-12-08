@@ -445,8 +445,10 @@ class LikesStrugglesAndRumors(JourneyCase):
     @tag("regression")
     def test_what_she_is_known_for_is_not_read_through_a_mask(self) -> None:
         """Regression for #5381. ``sheet/known Kathryn`` listed her well known like while
-        she wore a mask Hobb had not seen through. The web list was already empty there;
-        telnet now reads the same rule, and both list it again once she is herself."""
+        she wore a mask Hobb had not seen through. Telnet looks at who stands there, so it
+        lists nothing for the mask; the web list is on her roster page, which a mask
+        changes nothing on (#5403, ADR-5403-F)."""
+        on_her_page = [("like", "Being admired", "well_known")]
         self.telnet(self.kathryn, "like add name=Being admired")
         self.telnet(self.kathryn, "like wellknown 1")
         self.assertIn(
@@ -462,7 +464,7 @@ class LikesStrugglesAndRumors(JourneyCase):
         known = strip_ansi(self.telnet(self.hobb, "sheet/known Stag Mask"))
         self.assertNotIn("Being admired", known)
         self.assertIn("Nothing you know of.", known)
-        self.assertEqual(self._known_for(self.hobb), [])
+        self.assertEqual(self._known_for(self.hobb), on_her_page)
         # She still reads her own list from behind the mask.
         self.assertIn("Like: Being admired", strip_ansi(self.telnet(self.kathryn, "sheet/known")))
 
@@ -473,13 +475,13 @@ class LikesStrugglesAndRumors(JourneyCase):
         known = strip_ansi(self.telnet(self.hobb, "sheet/known The Grey Lady"))
         self.assertNotIn("Being admired", known)
         self.assertIn("Nothing you know of.", known)
-        self.assertEqual(self._known_for(self.hobb), [])
+        self.assertEqual(self._known_for(self.hobb), on_her_page)
 
         self.telnet(self.kathryn, f"persona {self.name}")
         self.assertIn(
             "Like: Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
         )
-        self.assertEqual(self._known_for(self.hobb), [("like", "Being admired", "well_known")])
+        self.assertEqual(self._known_for(self.hobb), on_her_page)
 
     def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
         self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")

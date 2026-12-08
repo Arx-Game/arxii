@@ -55,11 +55,6 @@ class SeeingThroughAMask(JourneyCase):
         self.assertIn("You can't place who's really underneath", told)
         return capture.target_difficulty
 
-    def _sheet_name_seen_by(self, viewer) -> str:
-        response = self.api(self.account_of(viewer)).get(f"/api/character-sheets/{self.ysmay.pk}/")
-        self.assertEqual(response.status_code, 200, response.content)
-        return response.data["identity"]["name"]
-
     def test_keen_eyes_ease_a_plain_mask_and_show_nothing_by_themselves(self) -> None:
         self.telnet(self.ysmay, "persona mask Stag Mask")
 
@@ -68,7 +63,6 @@ class SeeingThroughAMask(JourneyCase):
                 told = strip_ansi(self.telnet(viewer, "look"))
                 self.assertIn("wearing a Stag Mask", told)
                 self.assertNotIn("Ysmay", told)
-                self.assertEqual(self._sheet_name_seen_by(viewer), "a person wearing a Stag Mask")
 
         plain = self._difficulty_for(self.wat, "Stag Mask")
         # A plain mask is not floored at 0, so the whole sight comes off.

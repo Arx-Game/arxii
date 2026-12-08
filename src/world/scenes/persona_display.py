@@ -85,7 +85,8 @@ def mask_description(persona: Persona | None) -> str:
 def kit_hides_written_description(sheet: CharacterSheet) -> bool:
     """Whether a kit disguise over the character's own face withholds their description (#5403).
 
-    The portrait and home are withheld the same way. The caller exempts the character and
+    This is about the person standing in the room (``look`` and ``glance``). The roster page
+    and entry never change for a kit (ADR-5403-F). The caller exempts the character and
     staff. No ``PersonaDiscovery`` lifts it: with no mask under the kit there is no identity
     link to discover. The text is kept and reads again once the kit comes off.
     """

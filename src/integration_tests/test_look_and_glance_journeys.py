@@ -439,7 +439,7 @@ def _names(shown: dict) -> list[str]:
 
 
 class MaskedSheetJourneyTests(_LookCase):
-    """Wren opens the web sheet of Rook, who wears the Stag Mask."""
+    """Wren opens the web sheet of Rook, who wears the Stag Mask: it is Rook's own page."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -476,6 +476,9 @@ class MaskedSheetJourneyTests(_LookCase):
             equipment_layer=EquipmentLayer.BASE,
         )
         self.rook.equipped_items.invalidate()
+        # While the mask is on, the page lists nothing worn: it would match the figure.
+        self.assertEqual(_names(self.sheet_as(self.wren)), [])
+        self.telnet(self.rook, "persona Rook")
         self.assertEqual(_names(self.sheet_as(self.wren)), ["<charm>"])
 
         hidden = ConditionTemplateFactory(
@@ -486,28 +489,20 @@ class MaskedSheetJourneyTests(_LookCase):
         self.assertEqual(_names(self.sheet_as(self.wren)), [])
         self.assertEqual(_names(self.sheet_as(self.rook)), ["<charm>"])
 
-    def test_the_sheet_reads_the_mask_until_the_viewer_knows_who_is_under_it(self) -> None:
-        shown = self.sheet_as(self.wren)
-        identity = shown["identity"]
-        self.assertEqual(identity["species"]["name"], CLAIMED)
-        self.assertIsNone(identity["gender"])
-        self.assertIsNone(identity["age"])
-        unfilled = {line["label"]: line["value"] for line in shown["appearance"]["unknown_lines"]}
-        self.assertEqual((unfilled.get("Gender"), unfilled.get("Age")), ("???", "???"))
-        self.assertNotIn("Species", unfilled)
-        self.assertNotIn(REAL, str(shown))
-        self.assertNotIn("<real gender>", str(shown))
+    def test_the_sheet_never_reads_the_mask(self) -> None:
+        def facts(shown: dict) -> tuple:
+            identity = shown["identity"]
+            return identity["species"]["name"], identity["gender"]["name"], identity["age"]
 
-        own = self.sheet_as(self.rook)["identity"]
-        self.assertEqual(
-            (own["species"]["name"], own["gender"]["name"], own["age"]),
-            (REAL, "<real gender>", 47),
-        )
+        real = (REAL, "<real gender>", 47)
+        shown = self.sheet_as(self.wren)
+        self.assertEqual(facts(shown), real)
+        unfilled = [line["label"] for line in shown["appearance"]["unknown_lines"]]
+        self.assertNotIn("Gender", unfilled)
+        self.assertNotIn("Age", unfilled)
+        self.assertNotIn(CLAIMED, str(shown))
+        self.assertEqual(facts(self.sheet_as(self.rook)), real)
 
         record_persona_discovery(self.mask, self.rook_sheet.primary_persona, self.wren.sheet_data)
 
-        known = self.sheet_as(self.wren)["identity"]
-        self.assertEqual(
-            (known["species"]["name"], known["gender"]["name"], known["age"]),
-            (REAL, "<real gender>", 47),
-        )
+        self.assertEqual(facts(self.sheet_as(self.wren)), real)

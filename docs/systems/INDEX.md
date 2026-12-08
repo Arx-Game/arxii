@@ -2005,8 +2005,12 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   (`glance` action, `CmdGlance`) shows the box and health and never rolls. One look roll per
   viewer per face per scene or day (`forms.services.looks`). Web: `LookDialog`,
   `DetailsBoxDialog`, `PerksThatShow`, `MageScarLookCard`.
+- **A roster page is a persona's page (#5403, ADR-5403-F, BUILT & WIRED):**
+  `world.roster.services.roster_page` (`roster_page_persona`, `roster_page_entry_id`,
+  `body_shows_persona`) and `forms.services.appearance.page_reading`. The character page never
+  changes when a mask goes on; today only the primary persona has one.
 - **A face's own description and portrait (#4033, #4889, BUILT):** `Persona.description`
-  (`mask_description`, read by `look` and the sheet for a viewer who has not seen through the
+  (`mask_description`, read by `look` for a viewer who has not seen through the
   face), `world.scenes.face_services` (`set_persona_description`, `set_face_portrait`,
   `sync_persona_portrait`, `pickable_portrait_media`), `FacePlaceholderConfig` +
   `placeholder_portrait_url` / `persona_face_url` (`world.conditions.thumbnail_services`),
@@ -2019,11 +2023,10 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   web dispatch; depends on #1044. **Look now gated the same way as the sheet (#4030,
   supersedes the "not wired" note that used to sit against the render-composition row):**
   `identity_revealed_to_viewer` (`world.scenes.persona_display`) is the one reveal rule
-  the character sheet and `LookAction`/`CharacterState.get_display_desc` both follow (`look`
+  `LookAction`/`CharacterState.get_display_desc` follows (`look`
   through `written_description_revealed_to_viewer`, which adds that a kit disguise over the
   primary face withholds the description, #5403), so a masked persona's real description no longer leaks through `look` for a
-  viewer who hasn't seen through the mask (self, staff, and a discoverer still see it, exactly
-  as the sheet already did). **Sight (#4396, #5337):** sight through a kind of mask
+  viewer who hasn't seen through the mask (self, staff, and a discoverer still see it). **Sight (#4396, #5337):** sight through a kind of mask
   (`disguise_sight` lever target per `DisguiseKind`) never reveals here: it eases the
   identification check (`forms.services.identification.disguise_sight_ease`, `IdentificationOdds
   .sight_ease`); see `mechanics.md` "Levers". **The viewer is the one character

@@ -625,7 +625,7 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
 
 def _presented_name(plan: _Plan) -> str:
     """The plate's name as the owner reads it: the worn face's with the true one beside it
-    (``_resolve_presented_identity``), else the character's own."""
+    (``_resolve_page_identity``), else the character's own."""
     if plan.worn_face:
         return f"{plan.worn_face} ({plan.full_name})"
     return plan.full_name

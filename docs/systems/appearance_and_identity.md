@@ -119,27 +119,29 @@ artist changes persona with an *identical* body; a curse changes the body and
   uploads a portrait for each of her masks, and a portrait for each alternate self
   (`world.scenes.face_services`). The reveal rule picks the prose: a viewer who has not seen
   through the face reads `mask_description(persona)` where the real description used to be
-  hidden, in `look` (`CharacterState.get_display_desc`) and on the sheet (`_build_appearance`),
+  hidden, in `look` (`CharacterState.get_display_desc`),
   and the worn items and markings stay appended; a viewer who has seen through it, the owner
   and staff read the real one. A mask with no description shows only its short line. The
   portrait is one picture everywhere: a pick is stored as a private copy under the opaque
   `faces/` Cloudinary folder (no player or character number in its URL, no gallery owner, no
   media id in any payload) and counts against the player's storage; `persona_face_url` (poses,
-  combat and battle rows, the persona list) and `resolve_thumbnail` (room state, the sheet's
-  persona entries; it skips a PRIMARY face's own picture while an alternate self is worn) both end in `placeholder_portrait_url()` for a face that hides the real one
+  combat and battle rows, the persona list) and `resolve_thumbnail` (room state, the owner's and
+  staff's persona entries on the sheet; it skips a PRIMARY face's own picture while an alternate self is worn) both end in `placeholder_portrait_url()` for a face that hides the real one
   and has no picture: staff's `FacePlaceholderConfig.placeholder`, else a built-in grey
   silhouette, never a letter and never the real face. A worn alternate self hides the real
   face the same way, and its picture reaches only the face presented now, and only a mask it is tied to (a true
   face presented over a worn self tied to a mask shows the placeholder). A kit disguise over the
   true face hides its picture the same way, in every list (#5403). It also withholds the
-  written description from everyone but the character and staff, in `look`, on the sheet and in
-  the roster entry payload (`kit_hides_written_description`); the text is kept and reads again
-  once the kit comes off. No discovery lifts this, since a kit with no mask under it hides no
-  name. The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
+  written description from everyone but the character and staff in `look` and `glance`
+  (`kit_hides_written_description`); the text is kept and reads again once the kit comes off.
+  No discovery lifts this, since a kit with no mask under it hides no name. The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
   room's persistent state was built with, so a mask switch reaches its persona id and portrait.
-  The sheet payload's
-  real-character fields (`profile_picture`, `looks`, `viewer_is_friend`, `current_residence`)
-  are withheld from a viewer of a mask or a worn alternate self (`shows_real_face`).
+
+- **A roster page is a persona's page and a mask changes nothing on it (#5403, ADR-5403-F).**
+  The character page, its sheet payload and the roster entry show the primary persona to
+  everyone but the owner and staff, whatever is worn, and leave off what only the body as it is
+  now could say (`docs/systems/character_sheets.md`). A masked person in a room opens the
+  mask's look card and has no link to a character page (`roster_page_entry_id`).
 - **Two kinds of secret**, both driving mystery loops:
   - **Hidden link** between two *public* faces (Bob *is* Robert) — the protected
     unit; discovered via `PersonaDiscovery` / investigation. Showing each public
@@ -391,7 +393,7 @@ path copies a descriptor from a sibling persona.
 | Natural baseline + change log | **BUILT (#1120)** | `CharacterFormValue.natural_option` + `AppearanceChangeLog` (`world/forms/models.py:300+`, #1120); `change_appearance` writes both |
 | Item-declared cosmetic scope | **BUILT & WIRED (#1126)** | `ItemTemplateAppearanceEffect` sidecar (`world/items/models.py`); `use_item` calls `change_appearance` per declared effect (`world/items/services/usage.py`); admin inline + seed data |
 | Two-slot active state (`current_real_form` + `active_fake_overlay`) | **BUILT (#1110)** | `forms.CharacterFormState.active_form` (real) + `active_fake_overlay` + `overlay_kind` (`DisguiseKind`); `apply_disguise`/`remove_disguise`; `get_presented_appearance(pierced=)` swaps the overlay in unless pierced (the pierce *contest* stays the senior dev's) |
-| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and shows the free-text `description` only when `reveal_identity`; `look` now applies the same rule (`identity_revealed_to_viewer`, shared by both call sites, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; the form traits, box claims, markings and Mage Scars all come from the one resolver since #5403, the worn kit disguise included |
+| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and sends the roster page persona's `description` to everyone else (ADR-5403-F); `look` applies the reveal rule (`identity_revealed_to_viewer`, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; the form traits, box claims, markings and Mage Scars all come from the one resolver since #5403, the worn kit disguise included |
 
 **Consolidation to ratify:** retire the legacy `Characteristic` path for skin/eye/hair
 so `FormTrait` is the single home (kills the telnet-vs-web duplication).

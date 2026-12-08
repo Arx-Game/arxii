@@ -525,7 +525,9 @@ items and description, and the new `glance` shows the box and health. Each perso
 disguise has its own details box, edited on the web. A viewer gets one look roll per persona per
 scene or day, and a passed look sets the real details beside the claimed ones. Held thread perks
 and Mage Scars carry text the player writes, and a cast magical sight reads aura, scars, perks
-and true nature for one look. Details: `docs/systems/forms.md`, `docs/systems/magic.md`,
+and true nature for one look. The character page is the primary persona's page and a mask
+changes nothing on it (ADR-5403-F); pages for other personas are expected later and are not
+built. Details: `docs/systems/forms.md`, `docs/systems/magic.md`,
 `docs/systems/conditions.md`.
 Not built: authored sights and their gift, staff text on form traits, perks and library scars
 (authoring), and the ideas the spec lists as floated (a Motif link for perk text, text for a
