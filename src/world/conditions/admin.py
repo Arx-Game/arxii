@@ -217,11 +217,10 @@ DISCOVERY_ACHIEVEMENT_HELP = (
 
 
 class ConditionTemplateAdminForm(forms.ModelForm):
-    """A condition, refusing a sight text with something in braces that cannot be filled."""
+    """A condition, refusing a sight text with something in braces that cannot be filled.
 
-    class Meta:
-        model = ConditionTemplate
-        fields = "__all__"  # noqa: DJ007 - the page's fieldsets pick the columns
+    It has no ``Meta``: the admin builds the model form, and its fieldsets pick the columns.
+    """
 
     def clean_sight_text(self) -> str:
         value = self.cleaned_data["sight_text"]

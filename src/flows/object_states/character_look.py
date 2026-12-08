@@ -116,18 +116,28 @@ def _sight_sections(parts: CharacterLookParts) -> list[str]:
     if parts.aura:
         lines += [_heading(AURA_HEADING), parts.aura]
     if parts.scars:
-        lines.append(_heading(SCARS_HEADING))
-        for scar in parts.scars:
-            if scar.eye_line:
-                lines.append(scar.eye_line)
-            if scar.sight_line:
-                lines.append(_sight_text(scar.sight_line))
+        lines += _scar_section(parts.scars)
     if parts.perks:
-        lines.append(_heading(PERKS_HEADING))
-        for perk in parts.perks:
-            lines.append(perk.staff_name)
-            if perk.line:
-                lines.append(_sight_text(perk.line))
+        lines += _perk_section(parts.perks)
+    return lines
+
+
+def _scar_section(scars: list[SightScarLine]) -> list[str]:
+    lines = [_heading(SCARS_HEADING)]
+    for scar in scars:
+        if scar.eye_line:
+            lines.append(scar.eye_line)
+        if scar.sight_line:
+            lines.append(_sight_text(scar.sight_line))
+    return lines
+
+
+def _perk_section(perks: list[PerkSightLine]) -> list[str]:
+    lines = [_heading(PERKS_HEADING)]
+    for perk in perks:
+        lines.append(perk.staff_name)
+        if perk.line:
+            lines.append(_sight_text(perk.line))
     return lines
 
 

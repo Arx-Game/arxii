@@ -128,6 +128,30 @@ def _presented_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
+def _scars_of(
+    wanted: set[int], templates: Mapping[int, MagicalAlterationTemplate] | None
+) -> Mapping[int, MagicalAlterationTemplate]:
+    """The Mage Scar of each condition in ``wanted``, read unless the caller passed them."""
+    if templates is None:
+        return mage_scars_by_condition(wanted)
+    return {key: value for key, value in templates.items() if key in wanted}
+
+
+def _said_hidden(
+    persona: Persona,
+    scar_ids: set[int],
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None,
+) -> set[int]:
+    """The scars among ``scar_ids`` that the face's box says how it hides."""
+    if read_hidden is not None:
+        return {row.scar_template_id for row in read_hidden()} & scar_ids
+    return set(
+        HiddenFeature.objects.filter(
+            box__persona=persona, scar_template_id__in=scar_ids
+        ).values_list("scar_template_id", flat=True)
+    )
+
+
 def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
     sheet: CharacterSheet,
     persona: Persona | None = None,
@@ -151,24 +175,14 @@ def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
     if not instances:
         return []
     wanted = {i.condition_id for i in instances}
-    if templates is None:
-        templates = mage_scars_by_condition(wanted)
-    else:
-        templates = {key: value for key, value in templates.items() if key in wanted}
+    templates = _scars_of(wanted, templates)
     if persona is None and templates:
         persona = _presented_persona(sheet)
     if not templates or persona is None:
         return []
 
     scar_ids = {t.pk for t in templates.values()}
-    if read_hidden is not None:
-        said_hidden = {row.scar_template_id for row in read_hidden()} & scar_ids
-    else:
-        said_hidden = set(
-            HiddenFeature.objects.filter(
-                box__persona=persona, scar_template_id__in=scar_ids
-            ).values_list("scar_template_id", flat=True)
-        )
+    said_hidden = _said_hidden(persona, scar_ids, read_hidden)
     concealed = face_conceals_fully(sheet, persona)
     looks = scar_looks_of(sheet)
     spots = {

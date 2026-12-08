@@ -292,6 +292,29 @@ def _checked_traits(
     return checked
 
 
+def _may_hide(sheet: CharacterSheet, edit: HiddenEdit, kept: Sequence[HiddenFeature]) -> bool:
+    """Whether the box already hides this target, or the character has it to hide."""
+    if edit.trait_id is not None:
+        on_box = any(row.trait_id == edit.trait_id for row in kept)
+        return on_box or edit.trait_id in _body_features(sheet)
+    if edit.marking_id is not None:
+        on_box = any(row.marking_id == edit.marking_id for row in kept)
+        return (
+            on_box
+            or FormMarking.objects.filter(pk=edit.marking_id, form__character_id=sheet.pk).exists()
+        )
+    if edit.corruption_condition_id is not None:
+        on_box = any(row.corruption_condition_id == edit.corruption_condition_id for row in kept)
+        return on_box or edit.corruption_condition_id in _corruption_ids(sheet)
+    on_box = any(row.scar_template_id == edit.scar_template_id for row in kept)
+    return (
+        on_box
+        or _scar_instances(sheet)
+        .filter(condition__magical_alteration__pk=edit.scar_template_id)
+        .exists()
+    )
+
+
 def _checked_hidden(
     sheet: CharacterSheet, hidden: Sequence[HiddenEdit], box: DetailsBox | None
 ) -> list[tuple[dict[str, int], str | None]]:
@@ -319,31 +342,7 @@ def _checked_hidden(
         how = None if edit.how is None else edit.how.strip()
         if how is not None and len(how) > limit:
             raise DetailTextTooLong
-        if edit.trait_id is not None:
-            on_box = any(row.trait_id == edit.trait_id for row in kept)
-            allowed = on_box or edit.trait_id in _body_features(sheet)
-        elif edit.marking_id is not None:
-            on_box = any(row.marking_id == edit.marking_id for row in kept)
-            allowed = (
-                on_box
-                or FormMarking.objects.filter(
-                    pk=edit.marking_id, form__character_id=sheet.pk
-                ).exists()
-            )
-        elif edit.corruption_condition_id is not None:
-            on_box = any(
-                row.corruption_condition_id == edit.corruption_condition_id for row in kept
-            )
-            allowed = on_box or edit.corruption_condition_id in _corruption_ids(sheet)
-        else:
-            on_box = any(row.scar_template_id == edit.scar_template_id for row in kept)
-            allowed = (
-                on_box
-                or _scar_instances(sheet)
-                .filter(condition__magical_alteration__pk=edit.scar_template_id)
-                .exists()
-            )
-        if not allowed:
+        if not _may_hide(sheet, edit, kept):
             raise NotOnThisCharacter
         checked.append((targets, how))
     return checked
@@ -352,8 +351,10 @@ def _checked_hidden(
 def _set_persona_trait(persona: Persona, trait: FormTrait, edit: TraitEdit) -> None:
     """What the persona shows for one trait. Neither an option nor words means no row."""
     row = PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).first()
-    option_id = edit.option_id if edit.sends_option else (row.option_id if row else None)
-    text = edit.text if edit.text is not None else (row.text if row else "")
+    kept_option_id = row.option_id if row else None
+    kept_text = row.text if row else ""
+    option_id = edit.option_id if edit.sends_option else kept_option_id
+    text = edit.text if edit.text is not None else kept_text
     if option_id is None and not text:
         if row is not None:
             row.delete()

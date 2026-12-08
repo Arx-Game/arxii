@@ -91,6 +91,16 @@ def _agree(verb: str, *, plural: bool) -> str:
     return verb_actor_stance_components(verb, plural)[1]
 
 
+def _slot_problem(slot: str, *, decorated: bool, subject: str) -> str:
+    """Why one slot of a persona line cannot be used after ``subject``, or ''."""
+    fixed = _FIXED_SLOTS.get(slot)
+    if decorated or (fixed is None and not _is_verb(slot)):
+        return UNKNOWN_SLOT_PROBLEM
+    if fixed is None and not subject:
+        return VERB_WITHOUT_SUBJECT_PROBLEM
+    return ""
+
+
 def _read_persona_line(line: str) -> tuple[list[tuple[str, str | None, str]], str]:
     """The line's ``(literal, slot, subject)`` pieces, or why it cannot be used.
 
@@ -104,11 +114,10 @@ def _read_persona_line(line: str) -> tuple[list[tuple[str, str | None, str]], st
             plain.append(literal.replace("{", "{{").replace("}", "}}"))
             if slot is not None:
                 plain.append("{" + slot + "}")
+                problem = _slot_problem(slot, decorated=decorated, subject=subject)
+                if problem:
+                    return [], problem
                 fixed = _FIXED_SLOTS.get(slot)
-                if decorated or (fixed is None and not _is_verb(slot)):
-                    return [], UNKNOWN_SLOT_PROBLEM
-                if fixed is None and not subject:
-                    return [], VERB_WITHOUT_SUBJECT_PROBLEM
                 if fixed in _SUBJECT_SLOTS:
                     subject = fixed
             pieces.append((literal, slot, subject))

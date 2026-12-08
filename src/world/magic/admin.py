@@ -4703,15 +4703,13 @@ class MagicalAlterationTemplateAdminForm(forms.ModelForm):
 
     ``sight_text`` is a column of the scar's condition, beside the condition's other
     two texts. It is written only when staff change it here.
+
+    It has no ``Meta``: the admin builds the model form, with every column.
     """
 
     sight_text = forms.CharField(
         required=False, label="Sight text", widget=forms.Textarea(attrs={"rows": 3})
     )
-
-    class Meta:
-        model = MagicalAlterationTemplate
-        fields = "__all__"  # noqa: DJ007 - the admin shows every column
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

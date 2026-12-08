@@ -328,6 +328,13 @@ def _fill(face: _Face, trait_id: int, body: BodyValue | None) -> _Shown | None:
             return None
         # The words describe the true body, not a changed one.
         return _Shown(body.trait, body.label, "" if body.changed else words)
+    return _fill_other(row, words, body)
+
+
+def _fill_other(
+    row: PersonaTraitDescriptor | None, words: str, body: BodyValue | None
+) -> _Shown | None:
+    """What a face that is not the primary one shows for one trait the kit leaves alone."""
     if row is not None and row.option is not None:
         return _Shown(row.trait, row.option.display_name, words)
     if body is not None and body.trait.trait_type == TraitType.FEATURE:
@@ -386,13 +393,16 @@ def _covered_traits(sheet: CharacterSheet, traits: list[FormTrait]) -> set[int]:
 # --- Species, gender, age, height, pronouns ---
 
 
-def _column_claims(sheet: CharacterSheet) -> FaceClaims:
-    """The sheet's own species, gender, age and pronouns, with no height band read."""
+def _column_claims(sheet: CharacterSheet, height_band: HeightBand | None = None) -> FaceClaims:
+    """The sheet's own species, gender, age and pronouns.
+
+    No height band is read here: a caller that has read one passes it in.
+    """
     return FaceClaims(
         species=sheet.species,
         gender=sheet.gender,
         age=sheet.apparent_age,
-        height_band=None,
+        height_band=height_band,
         pronouns=ShownPronouns(
             sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
         ),
@@ -418,7 +428,7 @@ def _sheet_claims(
     """The sheet's own claims. ``skip`` names the traits whose height does not count."""
     inches = _height_inches(sheet, body, skip)
     band = get_height_band(inches) if inches is not None else None
-    return replace(_column_claims(sheet), height_band=band)
+    return _column_claims(sheet, band)
 
 
 def _tall_covered(sheet: CharacterSheet, body: dict[int, BodyValue]) -> set[int]:
@@ -583,6 +593,18 @@ def _box_trait_lines(
     return lines
 
 
+def _lacked_part_lines(trait: FormTrait, value: str, truth: str) -> list[OddityLine]:
+    """The Oddities lines for a part the shown species lacks: what shows, then the real one."""
+    key = trait_detail_key(trait.pk)
+    text, real_text = _oddity_text(trait, value), _oddity_text(trait, truth)
+    lines = []
+    if text:
+        lines.append(OddityLine(key, text))
+    if real_text and real_text != text:
+        lines.append(OddityLine(key, real_text, revealed=True))
+    return lines
+
+
 def _feature_lines(
     traits: list[FormTrait], parts: dict[int, int], reading: _Reading
 ) -> tuple[list[BoxLine], list[OddityLine]]:
@@ -596,16 +618,11 @@ def _feature_lines(
     for trait in traits:
         if trait.trait_type != TraitType.FEATURE or trait.name in labels:
             continue
-        key = trait_detail_key(trait.pk)
         value, truth = reading.value(trait.pk), reading.truth(trait.pk)
         if trait.pk not in parts:
-            text, real_text = _oddity_text(trait, value), _oddity_text(trait, truth)
-            if text:
-                oddities.append(OddityLine(key, text))
-            if real_text and real_text != text:
-                oddities.append(OddityLine(key, real_text, revealed=True))
+            oddities.extend(_lacked_part_lines(trait, value, truth))
         elif parts[trait.pk] > 1 and (value or truth):
-            box.append(BoxLine(key, trait.display_name, value, truth))
+            box.append(BoxLine(trait_detail_key(trait.pk), trait.display_name, value, truth))
     return box, oddities
 
 
