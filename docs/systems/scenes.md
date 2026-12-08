@@ -206,7 +206,9 @@ after (`can_act`, `conditions.services.can_perceive`) gets a `PersonaDiscovery` 
 face before to the face after, through `record_persona_discovery`. A watcher who already had a
 face linked to the one before is linked to the new face too. Ties, Rally and every other
 reader of `faces_known_as` then count toward the new face for that watcher. Someone who
-arrives later learns nothing. A mask or a disguise kit writes no discovery.
+arrives later learns nothing. A mask or a disguise kit writes no discovery. A link between two
+faces that are not the character's own tells the watcher they are one figure, not who: only
+links that reach the PRIMARY face clear a viewer (`identity_revealed_to_viewer`).
 
 ### Looking at a character, and what a cast tells a sight (#5403)
 

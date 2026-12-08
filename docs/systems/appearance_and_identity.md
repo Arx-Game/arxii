@@ -98,7 +98,10 @@ artist changes persona with an *identical* body; a curse changes the body and
 - **No list ties a mask or a named alter ego to its character for a stranger** (#4888,
   #5403). One function decides it, `identity_revealed_to_viewer`: a PRIMARY face is linked
   for everyone; any other face only for its own character and staff, and a mask also for a
-  viewer holding a `PersonaDiscovery` of it (since #5337 a sight reveals nothing here).
+  viewer whose `PersonaDiscovery` rows lead from that mask to the character's PRIMARY face
+  (since #5337 a sight reveals nothing here). A link between two masks, or between a mask and
+  a named alter ego, says they are one figure and not who that figure is, so on its own it
+  clears nobody; `look` still names the linked face in parentheses.
   `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) also sends the
   link to the account that plays the character, and sends null `character_sheet` and
   `roster_entry` to everyone else. The scene list's `participants` send a null

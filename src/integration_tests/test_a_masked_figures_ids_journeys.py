@@ -51,8 +51,10 @@ from world.mechanics.factories import (
 )
 from world.mechanics.models import ObjectProperty
 from world.relationships.factories import CharacterRelationshipFactory
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
+from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import record_persona_discovery
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue
@@ -95,6 +97,27 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                         self.assertEqual(
                             self.said_to_bob(key, **{spelling: number}, **extra), refused
                         )
+
+    def test_two_masks_seen_to_be_one_figure_do_not_say_who_wears_them(self) -> None:
+        refused = (False, CANNOT_SEE_THEM_MESSAGE)
+        fox = PersonaFactory(
+            character_sheet=self.alice.sheet_data,
+            name="Fox Mask",
+            persona_type=PersonaType.TEMPORARY,
+            is_fake_name=True,
+        )
+        record_persona_discovery(self.mask, fox, self.bob.sheet_data)
+
+        def cleared() -> bool:
+            shown = build_persona_display_map([self.mask], viewer_sheet=self.bob.sheet_data)
+            return shown[self.mask.pk][2]
+
+        self.assertEqual(self.said_to_bob("look", target=self.alice.pk), refused)
+        self.assertFalse(cleared())
+        # Learning whose face the other mask was settles both.
+        record_persona_discovery(fox, self.alice.sheet_data.primary_persona, self.bob.sheet_data)
+        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+        self.assertTrue(cleared())
 
     def test_a_use_target_is_listed_and_sent_by_the_face_worn(self) -> None:
         salve = ItemTemplateFactory(

@@ -191,7 +191,10 @@ def _resolve_single_display(
         name, is_discovered = _staff_reveal(persona)
         return name, is_discovered, True
     if persona.pk in revealed:
-        return f"{persona.name} ({revealed[persona.pk].name})", True, True
+        # A link to another mask names the pair, not the person: only a trail to the
+        # character's own face clears the viewer.
+        cleared = _knows_who_wears(persona, viewer_sheet)
+        return f"{persona.name} ({revealed[persona.pk].name})", True, cleared
     return sdescs[persona.pk], False, False
 
 
@@ -271,6 +274,35 @@ def _discovered_link(persona: Persona, viewer_sheet: CharacterSheet | None) -> P
     return discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
 
 
+def _knows_who_wears(persona: Persona, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether the viewer's discoveries lead from ``persona`` to its character's own face.
+
+    A link between two masks says they are one figure and not who that figure is, so the
+    trail is followed from face to face until it reaches the PRIMARY face (#5403). Read from
+    the viewer's cached discoveries, so asking again costs nothing.
+    """
+    if viewer_sheet is None:
+        return False
+    seen = {persona.pk}
+    unread = [persona.pk]
+    while unread:
+        face_id = unread.pop()
+        for row in viewer_sheet.cached_persona_discoveries:
+            if face_id not in (row.persona_id, row.linked_to_id):
+                continue
+            other = row.linked_to if row.persona_id == face_id else row.persona
+            if other.pk in seen:
+                continue
+            if (
+                other.persona_type == PersonaType.PRIMARY
+                and other.character_sheet_id == persona.character_sheet_id
+            ):
+                return True
+            seen.add(other.pk)
+            unread.append(other.pk)
+    return False
+
+
 def identity_revealed_to_viewer(
     persona: Persona,
     *,
@@ -280,17 +312,17 @@ def identity_revealed_to_viewer(
     """Whether this viewer may see the real character behind ``persona`` (#1325, #4030).
 
     The one rule for identity-linked prose (the free-text description on the sheet and in
-    ``look``): the viewer's own face, staff, the PRIMARY public face and a discovered mask
-    reveal; a named alt (its link to the
-    primary stays hidden) and an undiscovered mask do not. The viewer is the one character
-    doing the looking (#4413). One discovery query, only for an anonymous face the viewer
-    doesn't own.
+    ``look``): the viewer's own face, staff, the PRIMARY public face and a mask the viewer
+    has traced to the character's own face reveal; a named alt (its link to the primary
+    stays hidden), an undiscovered mask and a mask linked only to another mask or alt do
+    not. The viewer is the one character doing the looking (#4413). One discovery query,
+    only for an anonymous face the viewer doesn't own.
     """
     if _is_own_face(persona, viewer_sheet) or is_staff:
         return True
     if not persona.is_fake_name:
         return persona.persona_type == PersonaType.PRIMARY
-    return _discovered_link(persona, viewer_sheet) is not None
+    return _knows_who_wears(persona, viewer_sheet)
 
 
 def sheet_id_for_request(request: Any, *, sheet_id: int, face: Persona | None) -> int | None:
