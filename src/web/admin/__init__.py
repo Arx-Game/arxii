@@ -9,8 +9,9 @@ from core.app_domains import domain_of
 
 class ArxAdminSite(admin.AdminSite):
     """
-    Custom admin site that groups models by app and organizes apps into
-    logical categories (World → Players → System).
+    Custom admin site that draws each first-party sub-package as its own block, sorts
+    the blocks into named groups (``APP_GROUPS``) and folds the smallest blocks into a
+    neighbour (``BLOCK_MERGES``).
     """
 
     site_header = "Arx II Administration"
@@ -111,50 +112,159 @@ class ArxAdminSite(admin.AdminSite):
     # installed Django app, unaffected by the collapse.
     _COLLAPSED_APP_LABEL = "arxii"
 
-    # Define app groups and their priority order.
-    # IMPORTANT: When adding new Django apps, add them to the appropriate group:
-    #   - world: Game content apps (characters, stories, realms, etc.)
-    #   - players: User/account management apps
-    #   - system: Infrastructure and behavior apps
-    # Apps not listed here will appear in an "Other" group at the end.
+    # The front page's groups. Each lists the blocks it holds by block key: a
+    # first-party sub-package's domain (``core.app_domains.domain_of``), or a separate
+    # installed app's label. A block listed nowhere is drawn in "Other" at the end, and
+    # ``tests/test_admin_site.py`` fails for it, so a new sub-package with an admin page
+    # has to be given a group here or folded into a neighbour's block through
+    # ``BLOCK_MERGES`` below.
     APP_GROUPS = {
-        "world": [
+        "characters": [
             "character_creation",
             "character_sheets",
             "classes",
+            "species",
+            "traits",
+            "skills",
+            "distinctions",
+            "quirks",
             "forms",
             "progression",
-            "realms",
             "roster",
-            "scenes",
-            "species",
+            "goals",
+            "achievements",
+            "relationships",
+        ],
+        "magic": [
+            "magic",
+            "worship",
+            "covenants",
+            "ceremonies",
+            "dreams",
+        ],
+        "rules": [
+            "combat",
+            "battles",
+            "companions",
+            "standoffs",
+            "conditions",
+            "checks",
+            "mechanics",
+            "actions",
+            "vitals",
+            "captivity",
+        ],
+        "society": [
+            "societies",
+            "justice",
+            "currency",
+            "agriculture",
+            "items",
+            "buildings",
+            "tasking",
+            "tavern_games",
+            "npc_services",
+        ],
+        "grid": [
+            "areas",
+            "locations",
+            "room_features",
+            "travel",
+            "weather",
+            "game_clock",
+        ],
+        "stories": [
             "stories",
-            "traits",
+            "scenes",
+            "gm",
+            "missions",
+            "events",
+            "narrative",
+            "clues",
+            "secrets",
+            "codex",
+            "journals",
         ],
         "players": [
-            "account",
-            "socialaccount",
+            "accounts",
             "evennia_extensions",
+            "consent",
+            "boundaries",
+            "player_submissions",
+            "channels",
         ],
         "system": [
+            "server",
             "behaviors",
             "core_management",
             "flows",
+            "contributors",
+            "help",
             "admin",
-            "auth",
             "contenttypes",
             "sessions",
-            "sites",
         ],
     }
 
-    # Group display names for headers
+    # Each group's heading. The page draws the groups in this order.
     GROUP_NAMES = {
         "recent": "Recent",
-        "world": "World",
-        "players": "Players",
+        "characters": "Characters",
+        "magic": "Magic and faith",
+        "rules": "Combat and rules",
+        "society": "Society and economy",
+        "grid": "Grid",
+        "stories": "Stories and play",
+        "players": "Players and safety",
         "system": "System",
         "other": "Other",
+    }
+
+    # Small blocks drawn inside a neighbour's block: the block's key -> the key of the
+    # block that holds its models on the page. Display only. Each model keeps its own
+    # domain (``model["domain"]``), which is what a pin, an export tick and the content
+    # repo's folders are keyed on, so none of those move.
+    BLOCK_MERGES = {
+        "comms": "channels",
+        "messengers": "channels",
+        "boards": "channels",
+        "account": "accounts",
+        "socialaccount": "accounts",
+        "mfa": "accounts",
+        "registration": "accounts",
+        "auth": "accounts",
+        "objects": "server",
+        "scripts": "server",
+        "typeclasses": "server",
+        "sites": "server",
+        "flatpages": "server",
+        "downtime": "server",
+        "action_points": "vitals",
+        "fatigue": "vitals",
+        "military": "battles",
+        "ships": "battles",
+        "predators": "combat",
+        "instances": "locations",
+        "realms": "societies",
+        "tarot": "character_creation",
+        "pacts": "worship",
+        "estates": "currency",
+        "assets": "npc_services",
+        "projects": "buildings",
+    }
+
+    # A block's heading where the titled key would misread, or where the block holds
+    # more than its key names.
+    BLOCK_NAMES = {
+        "channels": "Communication",
+        "accounts": "Accounts",
+        "server": "Server",
+        "vitals": "Vitals, Fatigue and Action Points",
+        "battles": "Battles, Armies and Ships",
+        "currency": "Currency and Estates",
+        "npc_services": "NPC Services and Assets",
+        "buildings": "Buildings and Projects",
+        "gm": "GM",
     }
 
     def _index_sort_key(self, entry: dict) -> str:
@@ -224,10 +334,10 @@ class ArxAdminSite(admin.AdminSite):
             return app["app_label"]
         return domain_of(models[0]["model"])
 
-    @staticmethod
-    def _domain_display_name(domain):
-        """Turn a domain key (e.g. ``"character_creation"``) into a display name."""
-        return domain.replace("_", " ").title()
+    @classmethod
+    def _domain_display_name(cls, domain):
+        """Turn a block key (e.g. ``"character_creation"``) into its heading."""
+        return cls.BLOCK_NAMES.get(domain) or domain.replace("_", " ").title()
 
     @classmethod
     def _split_by_domain(cls, app_dict):
@@ -273,12 +383,41 @@ class ArxAdminSite(admin.AdminSite):
         return split
 
     def _mark_export_exclusion(self, app, excluded, app_label_key):
-        """Mark export exclusion status on each model in an app."""
+        """Mark each model in a block with its domain and its export exclusion status."""
         for model in app["models"]:
+            model["domain"] = app_label_key
             model["export_excluded"] = (
                 app_label_key,
                 model["object_name"].lower(),
             ) in excluded
+
+    @classmethod
+    def _merge_blocks(cls, app_dict):
+        """Fold each ``BLOCK_MERGES`` block into the block that holds it on the page.
+
+        The holding block takes the folded block's models. It is made here when the
+        viewer can see none of the holding block's own models, so the folded ones are
+        never dropped. A block that holds another's models takes its ``BLOCK_NAMES``
+        heading and has no ``app_url``: Django's own app page would list only the one
+        real app.
+        """
+        merged = {key: app for key, app in app_dict.items() if key not in cls.BLOCK_MERGES}
+        for key, app in app_dict.items():
+            host_key = cls.BLOCK_MERGES.get(key)
+            if host_key is None:
+                continue
+            host = merged.get(host_key)
+            if host is None:
+                host = {
+                    "app_label": host_key,
+                    "has_module_perms": app["has_module_perms"],
+                    "models": [],
+                }
+                merged[host_key] = host
+            host["models"] = [*host["models"], *app["models"]]
+            host["name"] = cls._domain_display_name(host_key)
+            host["app_url"] = ""
+        return merged
 
     def get_app_list(self, request, app_label=None):
         """Return app list with Recent section at top."""
@@ -292,8 +431,15 @@ class ArxAdminSite(admin.AdminSite):
         # Get excluded models for export
         excluded = {(e.app_label, e.model_name.lower()) for e in AdminExcludedModel.objects.all()}
 
-        # Build Recent section from pinned models
+        # Each model is marked with its own domain before any block is folded into
+        # another, so an export tick still names the model's domain afterwards.
+        for app in app_dict.values():
+            self._mark_export_exclusion(app, excluded, self._domain_key(app))
+
+        # Build Recent section from pinned models (keyed by domain, so before folding)
         recent_models = self._build_recent_models(app_dict, excluded)
+
+        app_dict = self._merge_blocks(app_dict)
 
         # Create app_to_group mapping
         app_to_group = {}
@@ -301,14 +447,8 @@ class ArxAdminSite(admin.AdminSite):
             for label in app_labels:
                 app_to_group[label] = group_name
 
-        # Sort apps into groups
-        grouped_apps = {
-            "recent": [],
-            "world": [],
-            "players": [],
-            "system": [],
-            "other": [],
-        }
+        # Sort apps into groups, in the order the page draws them
+        grouped_apps = {group: [] for group in self.GROUP_NAMES}
 
         # Add Recent as a pseudo-app if there are pinned models
         if recent_models:
@@ -324,10 +464,8 @@ class ArxAdminSite(admin.AdminSite):
                 }
             )
 
-        for app in app_dict.values():
-            app_label_key = self._domain_key(app)
-            group = app_to_group.get(app_label_key, "other")
-            self._mark_export_exclusion(app, excluded, app_label_key)
+        for key, app in app_dict.items():
+            group = app_to_group.get(key, "other")
             app["models"].sort(key=self._index_sort_key)
             app["app_group"] = group
             app["app_group_name"] = self.GROUP_NAMES[group]
@@ -336,13 +474,7 @@ class ArxAdminSite(admin.AdminSite):
         for group in grouped_apps.values():
             group.sort(key=lambda x: x["name"])
 
-        return (
-            grouped_apps["recent"]
-            + grouped_apps["world"]
-            + grouped_apps["players"]
-            + grouped_apps["system"]
-            + grouped_apps["other"]
-        )
+        return [app for group in grouped_apps.values() for app in group]
 
 
 # Create the custom admin site instance
