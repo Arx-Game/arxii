@@ -9,8 +9,9 @@ A character has real values, each a word nothing else uses. The body may be shap
 temporarily changed. A generated face (the primary one or a mask, with or without a kit disguise
 at any concealment level) claims some details, describes some in its own words, says how it
 hides some features, a marking or a Mage Scar, and has clothing over some. The read goes through
-the resolver, the web sheet's appearance section, and look and glance (their text and their web
-data). Which words must be absent is worked out here from the spec's rules, never by asking the
+the resolver and look and glance (their text and their web data). The web sheet is read apart:
+it is the primary persona's roster page, which shows nothing a mask or kit changes. Which words
+must be absent is worked out here from the spec's rules, never by asking the
 code under test:
 
 - a mask's box is its own: a line it never filled reads unknown, so the real species, gender,
@@ -22,8 +23,7 @@ code under test:
 - a changed body replaces the real value, and a form that says nothing about a trait leaves it;
 - a marking or scar the persona says how it hides is not shown, a kit disguise shows its own
   markings in place of the body's, and the strongest concealment hides body scars;
-- a reveal never uncovers what only clothing covers, for a viewer with some details or for one
-  who knows who is under the mask;
+- a reveal never uncovers what only clothing covers;
 - a mask never gives the character's real name, and only the face being worn is answered when
   a look or glance names a persona;
 - a failed look roll reads the same as a look at a character who does not have the hidden
@@ -482,10 +482,8 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
     def test_a_viewer_who_has_not_passed_reads_nothing_changed_or_hidden(self, face) -> None:
         flush_test_caches()
         sheet, rows = self._build(face)
-        page = get_character_sheet_queryset().get(pk=sheet.pk)
-        stranger = _build_appearance(page, reveal_identity=not face["masked"], privileged=False)
 
-        sent = "\n".join([self._everything_sent(sheet), _trait_words(stranger["form_traits"])])
+        sent = self._everything_sent(sheet)
 
         for word in self._forbidden_fields(face):
             self.assertNotIn(word, sent)
@@ -499,8 +497,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
                 self.assertIn(_token(_body_kind(face, name), name), sent)
 
         self._check_partial_reveal(sheet, rows, face)
-        if face["masked"] and face["disguise"] is None:
-            self._check_seen_through(page, face)
+        self._check_the_roster_page(sheet, face)
         self._check_look_and_glance(sheet, face)
 
     def _check_partial_reveal(self, sheet, rows: _Rows, face: dict) -> None:
@@ -524,13 +521,22 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
             for word in forbidden:
                 self.assertNotIn(word, sent)
 
-    def _check_seen_through(self, page, face: dict) -> None:
-        """Knowing who is under a mask does not see through clothing."""
+    def _check_the_roster_page(self, sheet, face: dict) -> None:
+        """The web sheet is the primary persona's page: no mask or kit changes it.
+
+        Under either, it reads the true body, and a part clothing could be over (it has a
+        spot on the body) is left out rather than say what is worn now.
+        """
+        if not face["masked"] and face["disguise"] is None:
+            return
+        page = get_character_sheet_queryset().get(pk=sheet.pk)
         section = _build_appearance(page, reveal_identity=True, privileged=False)
         sent = _trait_words(section["form_traits"])
         for name in REGIONS:
-            if face[name]["covered"]:
-                for kind in VALUE_KINDS:
+            for kind in VALUE_KINDS:
+                if kind not in ("real", "words"):
                     self.assertNotIn(_token(kind, name), sent)
+            if face[name]["covered"]:
+                self.assertNotIn(_token("real", name), sent)
             else:
-                self.assertIn(_token(_body_kind(face, name), name), sent)
+                self.assertIn(_token("real", name), sent)

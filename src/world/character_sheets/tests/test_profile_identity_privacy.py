@@ -1,9 +1,9 @@
 """Fail-closed identity gating on the character-sheet profile endpoint (#1109).
 
 GET /api/character-sheets/{pk}/ is the "click a name -> profile" surface, reachable for any
-character. It must not de-anonymize: a non-privileged viewer of a character presenting a
-non-primary face (an anonymous mask, or a named alt with a hidden link) never sees the real
-name / bio, and only the owner / staff ever see the full secret alt list.
+character. It must not de-anonymize: a viewer who is not the owner or staff reads the primary
+persona's page whatever is worn (#5403, ADR-5403-F), so nothing on it comes from a mask or a
+named alt, and only the owner / staff ever see the full secret alt list.
 """
 
 from django.test import tag
@@ -60,18 +60,17 @@ class ProfileIdentityPrivacyTests(APITestCase):
         self.client.force_authenticate(user=viewer)
         return self.client.get(f"/api/character-sheets/{sheet.pk}/")
 
-    def test_non_owner_of_an_anonymous_character_sees_sdesc_and_redacted_bio(self) -> None:
+    def test_non_owner_of_a_masked_character_reads_the_primary_page(self) -> None:
         sheet = self._character_sheet(AccountFactory(), fake_active=True, extra_alt=True)
         viewer = AccountFactory()
         self._character_sheet(viewer)  # the viewer needs to be a player
 
         data = self._get(sheet, viewer).data
-        assert data["identity"]["name"] == "a man wearing a stag mask"
-        assert data["identity"]["concept"] == ""  # bio withheld
-        assert data["identity"]["family"] is None
-        # Only the presented face — never the secret alt list.
-        assert len(data["personas"]) == 1
-        assert data["personas"][0]["name"] == "a man wearing a stag mask"
+        assert data["identity"]["name"] == sheet.primary_persona.name
+        assert data["identity"]["concept"] == "A secret villain"
+        # Only the page's persona — never the mask or the secret alt list.
+        assert [face["name"] for face in data["personas"]] == [sheet.primary_persona.name]
+        assert "stag mask" not in str(data)
 
     def test_owner_sees_their_full_sheet_including_every_persona(self) -> None:
         owner = AccountFactory()
@@ -138,13 +137,8 @@ class ProfileIdentityPrivacyTests(APITestCase):
         sheet.additional_desc = desc
         sheet.save(update_fields=["true_height_inches", "additional_desc"])
 
-    def test_non_owner_of_an_anonymous_face_gets_band_not_exact_height_and_no_description(
-        self,
-    ) -> None:
-        """A masked character leaks neither exact height nor identifying prose (#1325).
-
-        The band is the one the mask claims (#5403), never the real body's.
-        """
+    def test_non_owner_of_a_masked_character_reads_nothing_the_mask_claims(self) -> None:
+        """The page's band and prose are the primary persona's, never the mask's (#5403)."""
         from world.forms.factories import HeightBandFactory
 
         HeightBandFactory(name="average", display_name="Average", min_inches=66, max_inches=72)
@@ -162,9 +156,8 @@ class ProfileIdentityPrivacyTests(APITestCase):
         appearance = self._get(sheet, viewer).data["appearance"]
         # Exact inches are owner/staff-only; the observer sees only the coarse band.
         assert appearance["height_inches"] is None
-        assert appearance["height_band"] == "Towering"
-        # The free-text description must not leak through the mask.
-        assert appearance["description"] == ""
+        assert appearance["height_band"] == "Average"
+        assert appearance["description"] == "a tall auburn-haired woman with a birthmark"
 
     def test_owner_sees_exact_height_and_description(self) -> None:
         """The owner's own sheet shows the precise height + their description (#1325)."""
@@ -199,7 +192,7 @@ class ProfileIdentityPrivacyTests(APITestCase):
         assert appearance["height_band"] == "Average"
         assert appearance["description"] == "an imposing figure"
 
-    def test_a_discoverer_sees_the_revealed_identity(self) -> None:
+    def test_a_discoverer_reads_the_same_primary_page(self) -> None:
         owner = AccountFactory()
         sheet = self._character_sheet(owner, fake_active=True)
         viewer = AccountFactory()
@@ -211,8 +204,8 @@ class ProfileIdentityPrivacyTests(APITestCase):
         )
 
         data = self._get(sheet, viewer).data
-        assert data["identity"]["name"] == f"stag mask ({sheet.primary_persona.name})"
-        assert data["identity"]["concept"] == "A secret villain"  # discovery reveals the bio
+        assert data["identity"]["name"] == sheet.primary_persona.name
+        assert "stag mask" not in str(data)
 
     def test_mechanical_sections_are_private_from_a_non_owner(self) -> None:
         # A fully public, named character: roster transparency reveals the bio + story, but the
@@ -245,47 +238,19 @@ class ProfileIdentityPrivacyTests(APITestCase):
         assert data["stats"] == {"strength": 50}
         assert data["story"]["background"] == "Born in the undercity"
 
-    def test_covenant_roles_are_withheld_from_a_non_revealed_anonymous_figure(self) -> None:
-        """#4207: the covenant block is public, but it belongs to the real identity.
-
-        A covenant role is keyed on the sheet, so for a masked face it names the real
-        character's covenant - and anyone who knows that covenant's roster then knows who
-        is behind the mask. It follows the same reveal flag as the bio and appearance.
-        """
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)
-        CharacterCovenantRoleFactory(character_sheet=sheet)
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-
-        data = self._get(sheet, viewer).data
-        assert data["covenants"] == []
-
-    def test_covenant_roles_are_withheld_behind_a_named_alt_with_a_hidden_link(self) -> None:
-        """A named ESTABLISHED alt keeps its link to the primary hidden, covenant included."""
-        sheet = self._character_sheet(AccountFactory(), extra_alt=True)
-        sheet.active_persona = sheet.personas.get(name="Robert")
-        sheet.save()
-        CharacterCovenantRoleFactory(character_sheet=sheet)
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-
-        data = self._get(sheet, viewer).data
-        assert data["identity"]["name"] == "Robert"
-        assert data["covenants"] == []
-
     @tag("regression")
-    def test_a_face_made_after_the_sheet_was_read_still_hides_the_character(self) -> None:
-        """Regression for #5381. A face made after a first read showed the real character.
+    def test_a_face_made_after_the_sheet_was_read_never_reaches_the_page(self) -> None:
+        """Regression for #5381. A face made after a first read was read as no face.
 
         The list of a character's faces is kept on the shared sheet instance and is not
-        read again on a later request, so a face made since was missing from it. A worn
-        face the list lacked was read as no face at all, which shows the real name and bio.
+        read again on a later request, so a face made since is missing from it. The page is
+        the primary persona's (#5403), so the new face must not reach it either way.
         """
         sheet = self._character_sheet(AccountFactory())
         viewer = AccountFactory()
         self._character_sheet(viewer)
         # A first read, which leaves the list of faces on the sheet.
-        assert self._get(sheet, viewer).data["identity"]["concept"] == "A secret villain"
+        first = self._get(sheet, viewer).data
 
         sheet.active_persona = PersonaFactory(
             character_sheet=sheet, name="The Grey Lady", persona_type=PersonaType.ESTABLISHED
@@ -293,24 +258,8 @@ class ProfileIdentityPrivacyTests(APITestCase):
         sheet.save()
 
         data = self._get(sheet, viewer).data
-        assert data["identity"]["name"] == "The Grey Lady"
-        assert data["identity"]["concept"] == ""
-        assert data["known_for"] == []
-        assert [face["name"] for face in data["personas"]] == ["The Grey Lady"]
-
-    def test_covenant_roles_show_once_the_mask_is_discovered(self) -> None:
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)
-        role = CharacterCovenantRoleFactory(character_sheet=sheet)
-        viewer = AccountFactory()
-        viewer_sheet = self._character_sheet(viewer)
-        PersonaDiscoveryFactory(
-            persona=sheet.active_persona,
-            linked_to=sheet.primary_persona,
-            discovered_by=viewer_sheet,
-        )
-
-        data = self._get(sheet, viewer).data
-        assert [row["covenant"] for row in data["covenants"]] == [role.covenant.name]
+        assert data["identity"]["name"] == first["identity"]["name"]
+        assert "The Grey Lady" not in str(data)
 
     def test_owner_sees_covenant_roles_behind_their_own_mask(self) -> None:
         owner = AccountFactory()
@@ -320,35 +269,26 @@ class ProfileIdentityPrivacyTests(APITestCase):
         data = self._get(sheet, owner).data
         assert [row["covenant"] for row in data["covenants"]] == [role.covenant.name]
 
-    def test_a_vow_sworn_under_an_alt_shows_on_the_alt_and_not_on_the_primary(self) -> None:
-        """#4208: the block follows the face that swore. An unrevealed viewer of Robert
-        sees Robert's covenant and nothing of the primary's; the same viewer of the
-        primary face sees the primary's covenant and nothing of Robert's."""
+    def test_the_page_shows_the_primarys_vows_whatever_is_worn(self) -> None:
+        """#4208: the block follows the face that swore, and the page is the primary's."""
         owner = AccountFactory()
         sheet = self._character_sheet(owner, extra_alt=True)
         robert = sheet.personas.get(name="Robert")
         as_primary = CharacterCovenantRoleFactory(character_sheet=sheet)
-        as_robert = CharacterCovenantRoleFactory(character_sheet=sheet, sworn_as=robert)
+        CharacterCovenantRoleFactory(character_sheet=sheet, sworn_as=robert)
         viewer = AccountFactory()
         self._character_sheet(viewer)
 
-        sheet.active_persona = robert
-        sheet.save()
-        data = self._get(sheet, viewer).data
-        assert data["identity"]["name"] == "Robert"
-        assert [(row["covenant"], row["sworn_as"]) for row in data["covenants"]] == [
-            (as_robert.covenant.name, "")
-        ]
+        for worn in (robert, None):
+            sheet.active_persona = worn
+            sheet.save()
+            data = self._get(sheet, viewer).data
+            assert [(row["covenant"], row["sworn_as"]) for row in data["covenants"]] == [
+                (as_primary.covenant.name, "")
+            ]
 
-        sheet.active_persona = None
-        sheet.save()
-        data = self._get(sheet, viewer).data
-        assert [(row["covenant"], row["sworn_as"]) for row in data["covenants"]] == [
-            (as_primary.covenant.name, "")
-        ]
-
-    def test_a_revealed_viewer_sees_every_vow_each_naming_its_face(self) -> None:
-        """The owner (or staff, or a discoverer) reads both rows on either face; a row
+    def test_the_owner_sees_every_vow_each_naming_its_face(self) -> None:
+        """The owner (or staff) reads both rows on either face; a row
         sworn under a face other than the one presented says which."""
         owner = AccountFactory()
         sheet = self._character_sheet(owner, extra_alt=True)
@@ -369,16 +309,6 @@ class ProfileIdentityPrivacyTests(APITestCase):
             as_robert.covenant.name: "",
         }
 
-    def test_story_is_withheld_from_a_non_revealed_anonymous_figure(self) -> None:
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-
-        data = self._get(sheet, viewer).data
-        # Anonymous and undiscovered: even the (otherwise public) story is withheld, because a
-        # masked figure's real background would de-anonymize them.
-        assert data["story"]["background"] == ""
-
     def test_owner_viewing_a_non_primary_face_sees_the_primary_in_parens(self) -> None:
         owner = AccountFactory()
         sheet = self._character_sheet(owner, fake_active=True)
@@ -388,44 +318,28 @@ class ProfileIdentityPrivacyTests(APITestCase):
         # identity in parens so it is never ambiguous which character the mask belongs to.
         assert data["identity"]["name"] == f"stag mask ({sheet.primary_persona.name})"
 
-    def test_cover_persona_with_its_own_profile_shows_the_cover_bio(self) -> None:
-        # #1270 slice 2 — a cover face that has authored its own profile reads as a real person:
-        # its fabricated bio shows, NOT the real one, NOT blank. With no fabricated family on the
-        # cover profile, family reads as None (the real one is never substituted in).
-        from world.character_sheets.factories import ProfileFactory
-
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)  # presents "stag mask"
-        cover = sheet.active_persona
-        cover.profile = ProfileFactory(concept="A kindly merchant", background="Sells fine silks.")
-        cover.save()
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-
-        data = self._get(sheet, viewer).data
-        assert data["identity"]["concept"] == "A kindly merchant"  # the cover's own bio
-        assert data["story"]["background"] == "Sells fine silks."
-        assert data["identity"]["family"] is None  # no fabricated family → none, never the real
-
-    def test_cover_persona_presents_its_own_fabricated_lineage(self) -> None:
-        # #1270 slice 3 — a cover with a fabricated family/heritage shows THAT lineage to an
-        # outsider (so the cover reads as a real person), while the real lineage stays hidden.
+    def test_a_worn_covers_bio_and_lineage_never_reach_the_page(self) -> None:
+        """A cover persona has no roster page yet (#5403), so its profile shows on none."""
         from world.character_sheets.factories import ProfileFactory
         from world.roster.factories import FamilyFactory
 
-        real_family = FamilyFactory(name="Blackmoor")
-        cover_family = FamilyFactory(name="Greenvale")
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)
-        sheet.family = real_family  # the real lineage on true_profile
+        sheet = self._character_sheet(AccountFactory(), fake_active=True)  # presents "stag mask"
+        sheet.family = FamilyFactory(name="Blackmoor")
         sheet.save()
         cover = sheet.active_persona
-        cover.profile = ProfileFactory(concept="A kindly merchant", family=cover_family)
+        cover.profile = ProfileFactory(
+            concept="A kindly merchant",
+            background="Sells fine silks.",
+            family=FamilyFactory(name="Greenvale"),
+        )
         cover.save()
         viewer = AccountFactory()
         self._character_sheet(viewer)
 
         data = self._get(sheet, viewer).data
-        # The outsider sees the cover's fabricated family, never the real "Blackmoor".
-        assert data["identity"]["family"]["name"] == "Greenvale"
+        assert data["identity"]["concept"] == "A secret villain"
+        assert data["story"]["background"] == "Born in the undercity"
+        assert data["identity"]["family"]["name"] == "Blackmoor"
 
     def test_owner_of_a_cover_sees_their_real_lineage_not_the_cover(self) -> None:
         # The owner is revealed → sees the REAL family on true_profile, not the cover's fake one.
@@ -444,28 +358,6 @@ class ProfileIdentityPrivacyTests(APITestCase):
 
         data = self._get(sheet, owner).data
         assert data["identity"]["family"]["name"] == "Blackmoor"  # the real lineage
-
-    def test_anonymous_face_without_a_cover_profile_withholds_lineage(self) -> None:
-        # No cover profile → an outsider sees no lineage at all (never the real one).
-        from world.roster.factories import FamilyFactory
-
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)
-        sheet.family = FamilyFactory(name="Blackmoor")
-        sheet.save()
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-
-        data = self._get(sheet, viewer).data
-        assert data["identity"]["family"] is None
-
-    def test_anonymous_face_without_a_cover_profile_still_redacts_bio(self) -> None:
-        # No authored cover profile → the real bio is never shown to a non-owner (no de-anon).
-        sheet = self._character_sheet(AccountFactory(), fake_active=True)  # mask, no own profile
-        viewer = AccountFactory()
-        self._character_sheet(viewer)
-        data = self._get(sheet, viewer).data
-        assert data["identity"]["concept"] == ""
-        assert data["story"]["background"] == ""
 
     def _distinction_names(self, data) -> set[str]:
         return {d["name"] for d in data["distinctions"]}

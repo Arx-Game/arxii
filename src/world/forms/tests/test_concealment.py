@@ -118,16 +118,13 @@ class ConcealmentWebTests(APITestCase):
         RosterTenureFactory(player_data=pd, roster_entry=RosterEntryFactory())
         return stranger
 
-    def test_web_descriptor_concealment_hides_descriptor(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.DESCRIPTOR)
-        appearance = self._appearance(self._stranger())
-        traits = {t["trait"]: t for t in appearance["form_traits"]}
-        assert traits["Hair Color"]["value"] == "Blonde"
-
-    def test_web_full_concealment_hides_traits(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
-        appearance = self._appearance(self._stranger())
-        assert appearance["form_traits"] == []
+    def test_a_strangers_web_page_reads_the_same_under_any_concealment(self):
+        """The web sheet is the primary persona's page, which no kit changes (#5403)."""
+        stranger = self._stranger()
+        for level in (ConcealmentLevel.DESCRIPTOR, ConcealmentLevel.FULL):
+            apply_disguise(self.character, self.disguise, concealment_level=level)
+            traits = {t["trait"]: t for t in self._appearance(stranger)["form_traits"]}
+            assert traits["Hair Color"]["value"] == "Red"
 
     def test_web_owner_sees_through_concealment(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)

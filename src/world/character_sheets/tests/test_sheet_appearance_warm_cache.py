@@ -1,10 +1,8 @@
-"""A sheet reread in the same process shows a mask's current rows (#5403)."""
+"""A face reread in the same process shows a mask's current rows (#5403)."""
 
-from django.test import tag
-from rest_framework.test import APITestCase
+from django.test import TestCase, tag
 
-from evennia_extensions.factories import AccountFactory
-from evennia_extensions.models import PlayerData
+from world.character_sheets.models import CharacterSheet
 from world.forms.factories import (
     CharacterFormFactory,
     CharacterFormStateFactory,
@@ -14,13 +12,14 @@ from world.forms.factories import (
     PersonaTraitDescriptorFactory,
 )
 from world.forms.models import FormType, TraitType
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.forms.services.appearance import presented_traits
+from world.roster.factories import RosterEntryFactory
 from world.scenes.factories import PersonaFactory
 
 
 @tag("regression")
-class MaskSheetRereadTests(APITestCase):
-    """Regression for #5403. The sheet composed a mask from rows cached on the persona."""
+class MaskRereadTests(TestCase):
+    """Regression for #5403. A mask was composed from rows cached on the persona."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -36,14 +35,10 @@ class MaskSheetRereadTests(APITestCase):
         cls.mask = PersonaFactory(character_sheet=cls.sheet, name="Mask", is_fake_name=True)
         cls.sheet.active_persona = cls.mask
         cls.sheet.save(update_fields=["active_persona"])
-        cls.stranger = AccountFactory()
-        player_data, _ = PlayerData.objects.get_or_create(account=cls.stranger)
-        RosterTenureFactory(player_data=player_data, roster_entry=RosterEntryFactory())
 
     def _shown_tail(self) -> str:
-        self.client.force_authenticate(user=self.stranger)
-        response = self.client.get(f"/api/character-sheets/{self.sheet.pk}/")
-        traits = {t["trait"]: t["value"] for t in response.data["appearance"]["form_traits"]}
+        sheet = CharacterSheet.objects.get(pk=self.sheet.pk)
+        traits = {t.trait_display: t.display for t in presented_traits(sheet)}
         return traits.get("Tail", "")
 
     def test_a_row_added_or_removed_after_a_first_read_shows(self) -> None:

@@ -1,7 +1,8 @@
 """Every reader of a body reads what the face presents (#5403).
 
-The sheet, the mask phrase, the ambient species line, the apparent height and the owner's
-telnet sheet, each against a character whose real body differs from what the mask shows.
+The mask phrase, the ambient species line, the apparent height and the owner's telnet sheet,
+each against a character whose real body differs from what the mask shows. The web sheet is
+the one reader that never reads the mask: it is the primary persona's page.
 """
 
 from dataclasses import dataclass
@@ -23,7 +24,6 @@ from world.forms.factories import (
     FormTraitOptionFactory,
     HeightBandFactory,
     PersonaTraitDescriptorFactory,
-    SpeciesFormTraitFactory,
 )
 from world.forms.models import DetailsBox, FormType, HiddenFeature, TraitType
 from world.forms.services import get_apparent_height
@@ -122,45 +122,18 @@ class MaskedReaderTests(APITestCase):
         self.client.force_authenticate(user=account)
         return self.client.get(f"/api/character-sheets/{self.sheet.pk}/").data
 
-    def test_a_mask_nobody_filled_in_gives_the_sheet_no_real_detail(self) -> None:
-        """Regression for #5403."""
-        data = self._sheet_as(self.stranger)
-
-        identity, appearance = data["identity"], data["appearance"]
-        assert identity["age"] is None
-        assert identity["species"] is None
-        assert identity["gender"] is None
-        assert identity["birthday"] is None
-        assert identity["pronouns"] == {"subject": "they", "object": "them", "possessive": "their"}
-        assert appearance["build"] is None
-        assert appearance["height_band"] is None
-
-    def test_the_sheet_shows_what_the_mask_claims(self) -> None:
-        """Regression for #5403."""
+    def test_the_sheet_reads_the_character_and_nothing_the_mask_claims(self) -> None:
+        """Regression for #5403. A roster page is the primary persona's, mask or none."""
         self._claim()
 
         data = self._sheet_as(self.stranger)
 
-        assert data["identity"]["age"] == 23
-        assert data["identity"]["species"]["name"] == "Claimedkind"
-        assert data["identity"]["gender"]["name"] == "Male"
-        assert data["appearance"]["height_band"] == "Claimedband"
-        assert data["appearance"]["build"] is None
-
-    def test_the_sheet_reads_question_marks_on_the_lines_look_does(self) -> None:
-        """Regression for #5403. The web sheet left an unfilled line out."""
-        SpeciesFormTraitFactory(species=self.claimed_species, trait=self.eyes)
-        DetailsBox.objects.create(persona=self.mask, shown_species=self.claimed_species)
-
-        lines = self._sheet_as(self.stranger)["appearance"]["unknown_lines"]
-
-        assert [(line["label"], line["value"]) for line in lines] == [
-            ("Gender", "???"),
-            ("Age", "???"),
-            ("Height", "???"),
-            ("Eyes", "???"),
-        ]
-        assert self._sheet_as(self.owner)["appearance"]["unknown_lines"] == []
+        assert data["identity"]["age"] == 40
+        assert data["identity"]["species"]["name"] == "Realkind"
+        assert data["identity"]["gender"]["name"] == "Female"
+        assert data["appearance"]["height_band"] == "Realband"
+        assert data["appearance"]["build"]["name"] == "Realbuild"
+        assert "Claimed" not in str(data)
 
     def test_the_mask_phrase_names_no_real_gender(self) -> None:
         """Regression for #5403."""
