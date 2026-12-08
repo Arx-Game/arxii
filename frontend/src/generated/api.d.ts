@@ -73794,7 +73794,9 @@ export interface operations {
   };
   forms_builds_list: {
     parameters: {
-      query?: never;
+      query?: {
+        all?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;

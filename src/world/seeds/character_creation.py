@@ -1396,26 +1396,26 @@ def seed_character_creation_dev() -> None:
     authored_or_sample(Gender, {"display_name": "Male"}, key="male")
     authored_or_sample(Gender, {"display_name": "Female"}, key="female")
     authored_or_sample(Gender, {"display_name": "Non-Binary"}, key="non_binary")
+    # Keyed by the authored rows' own names, so a database that authors its bands and
+    # builds finds them instead of gaining a second "Average" beside them.
     authored_or_sample(
         HeightBand,
         {
             "display_name": "Average",
-            "min_inches": 60,
-            "max_inches": 74,
-            "weight_min": 120,
-            "weight_max": 220,
+            "min_inches": 68,
+            "max_inches": 71,
             "is_cg_selectable": True,
         },
-        name="average_band",
+        name="average",
     )
     authored_or_sample(
         Build,
         {
             "display_name": "Average",
-            "weight_factor": Decimal("1.0"),
+            "weight_factor": Decimal("2.5"),
             "is_cg_selectable": True,
         },
-        name="average_build",
+        name="average",
     )
     _seed_form_traits(species)
     _seed_form_traits(species_khati)

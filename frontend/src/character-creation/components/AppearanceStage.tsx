@@ -7,8 +7,11 @@
  *   then day, and read back as "Day 14 of <the game's name for that month>"; a row
  *   of twelve month names a new player cannot place in the year is gone.
  * - Height band and build are dropdowns on one line with the height in inches.
- * - Each physical feature is one `TraitBlock`: a strip of swatches for a colour, a
- *   dropdown for anything else, two across.
+ * - Each physical feature is one `TraitBlock` on a line of its own: a strip of swatches
+ *   for a color, a dropdown for anything else. The side panel lists every feature
+ *   after Build, then the markings and the striking features.
+ * - Markings and striking features take a smaller heading than Physical features,
+ *   because they are parts of it; Physical description comes last.
  * - Under the features and the markings, `StrikingFeatures` (#5283): one row for each
  *   feature that is alluring, menacing or majestic, with the player's description of
  *   it. The first is free and each one after costs 1 CG point, said only in the hover
@@ -25,13 +28,20 @@ import { HelpWord } from '@/help/HelpWord';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { ChapterLeaf, Field, Marginalia, Note, RecordRail, stageEyebrow } from '../folio';
+import {
+  ChapterLeaf,
+  Field,
+  Marginalia,
+  Note,
+  RecordRail,
+  stageEyebrow,
+  type RecordRow,
+} from '../folio';
 import {
   useBuilds,
   useCGExplanations,
   useDraftOffers,
   useFormOptions,
-  useHeightBands,
   useUpdateDraft,
 } from '../queries';
 import { formatHeight } from '../utils';
@@ -52,12 +62,11 @@ import {
 } from './appearance/StrikingFeatures';
 import { TraitBlock } from './appearance/TraitBlock';
 import { Stage } from '../types';
-import type { BeforeLeave, CharacterDraft, FormTraitOption, HeightBand } from '../types';
+import type { BeforeLeave, CharacterDraft, FormTrait, FormTraitOption, HeightBand } from '../types';
 import { cgRecord } from '../cgRecord';
 
 interface AppearanceStageProps {
   draft: CharacterDraft;
-  isStaff?: boolean;
   onRegisterBeforeLeave?: (check: BeforeLeave) => (() => void) | void;
 }
 
@@ -129,21 +138,7 @@ function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[
   });
 }
 
-/** Staff see every band; a player sees the bands the draft is offered, which a taller
- *  height band card widens (#5315). */
-function bandsShown(
-  isStaff: boolean,
-  allBands: HeightBand[] | undefined,
-  draft: CharacterDraft
-): HeightBand[] {
-  return (isStaff ? allBands : draft.height_bands) ?? [];
-}
-
-export function AppearanceStage({
-  draft,
-  isStaff = false,
-  onRegisterBeforeLeave,
-}: AppearanceStageProps) {
+export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   // The chapter's own offers, read once here to know its sections (#3709); each
@@ -158,8 +153,9 @@ export function AppearanceStage({
     }
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
-  const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
-  const bandOptions = bandsShown(isStaff, heightBands, draft);
+  // The bands the draft is offered, which a taller height band card widens (#5315).
+  // Staff get the same list: the draft refuses any other band, staff included.
+  const bandOptions = draft.height_bands ?? [];
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
     draft.selected_species?.id,
@@ -391,7 +387,7 @@ export function AppearanceStage({
     }
   }
 
-  // The last striking feature came off a trait. A colour only a trait with one may
+  // The last striking feature came off a trait. A color only a trait with one may
   // hold is let go here; left in place, the stage would report it as not available to
   // the species.
   const handleTraitLeft = (traitName: string) => {
@@ -420,9 +416,24 @@ export function AppearanceStage({
   };
   const strikingNames = strikingRowNames(draft, strikingChoices);
 
-  // Staff see the bands and builds players are not normally offered, marked.
-  const staffOnly = (selectable: boolean) =>
-    !selectable && isStaff ? ' (not normally offered)' : '';
+  // The side panel lists every feature in the page's order (owner ruling 2026-12-07),
+  // so a player sees what is chosen and what is left without scrolling back up. An
+  // empty one reads "not yet chosen", as every other empty row does.
+  const featureRows: RecordRow[] = [];
+  const railed = new Set<string>();
+  const addFeatureRow = (trait: FormTrait, options: FormTraitOption[]) => {
+    if (railed.has(trait.name)) return;
+    railed.add(trait.name);
+    const selected = getSelectedOptionId(trait.name);
+    featureRows.push({
+      label: trait.display_name,
+      value: options.find((o) => o.id === selected)?.display_name,
+    });
+  };
+  for (const t of formOptions?.traits ?? []) {
+    addFeatureRow(t.trait, t.all_options ?? ordinaryOptions(t.trait.id, t.options));
+  }
+  for (const group of strayInherited) addFeatureRow(group.trait, group.options);
 
   const rail = (
     <>
@@ -439,6 +450,12 @@ export function AppearanceStage({
                 : undefined,
           },
           { label: 'Build', value: draft.build?.display_name },
+          ...featureRows,
+          {
+            label: 'Markings',
+            value: markings.length > 0 ? markings.map((m) => m.name).join(', ') : 'None',
+            absent: markings.length === 0,
+          },
           ...(draft.striking_qualities.length > 0 || strikingNames.length > 0
             ? [
                 {
@@ -487,16 +504,16 @@ export function AppearanceStage({
             are drawn from the palette your species offers, plus anything a parent line passes down.
           </Note>
         )}
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Physical description">
-          is optional, and is appended to the automatic description.
-        </Note>
         {/* Moved from MarkingsEditor.tsx, which has no margin of its own. */}
         {/* PLACEHOLDER: Apostate rewrite */}
         <Note lead="Markings">
           are tattoos, scars, brands and birthmarks: what your character’s skin remembers. Clothing
           conceals a marking at the regions it covers; revealing garments and the in-game reveal
           bare it. Optional.
+        </Note>
+        {/* PLACEHOLDER: Apostate rewrite */}
+        <Note lead="Physical description">
+          is optional, and is appended to the automatic description.
         </Note>
       </Marginalia>
     </>
@@ -560,38 +577,31 @@ export function AppearanceStage({
       {ageHint && <p className="ledger-line">{ageHint}</p>}
 
       <div className="field-row">
-        {heightBandsLoading ? (
-          <p className="ledger-line" aria-busy="true">
-            Loading height bands…
-          </p>
-        ) : (
-          <Field
+        <Field
+          id="height-band"
+          label={copy?.appearance_height_heading ?? 'Height'}
+          hint={draft.height_band?.cg_hint || undefined}
+        >
+          <select
             id="height-band"
-            label={copy?.appearance_height_heading ?? 'Height'}
-            hint={draft.height_band?.cg_hint || undefined}
+            value={draft.height_band?.id ?? ''}
+            onChange={(e) => {
+              const band = bandOptions.find((b) => b.id === Number(e.target.value));
+              if (band) handleHeightBandSelect(band);
+            }}
           >
-            <select
-              id="height-band"
-              value={draft.height_band?.id ?? ''}
-              onChange={(e) => {
-                const band = bandOptions.find((b) => b.id === Number(e.target.value));
-                if (band) handleHeightBandSelect(band);
-              }}
-            >
-              {!draft.height_band && (
-                <option value="" disabled>
-                  Select
-                </option>
-              )}
-              {bandOptions.map((band) => (
-                <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
-                  {band.display_name}
-                  {staffOnly(band.is_cg_selectable)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+            {!draft.height_band && (
+              <option value="" disabled>
+                Select
+              </option>
+            )}
+            {bandOptions.map((band) => (
+              <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
+                {band.display_name}
+              </option>
+            ))}
+          </select>
+        </Field>
         {draft.height_band && (
           <Field
             id="height"
@@ -634,7 +644,6 @@ export function AppearanceStage({
               {(builds ?? []).map((build) => (
                 <option key={build.id} value={build.id}>
                   {build.display_name}
-                  {staffOnly(build.is_cg_selectable)}
                 </option>
               ))}
             </select>
@@ -722,20 +731,15 @@ export function AppearanceStage({
         </>
       )}
 
-      <h2 className="section-h">
-        <HelpWord copyKey="appearance_description_heading">
-          {copy?.appearance_description_heading ?? 'Physical description'}
-        </HelpWord>
-      </h2>
-      <Field id="description" label="Physical description">
-        <textarea id="description" rows={6} {...register('description')} />
-      </Field>
-
-      <h2 className="section-h">
+      {/* Markings, then the striking features that sit on a feature or a marking,
+          then the description last: it sums up everything above it. Markings and
+          striking features are parts of the body, so they take a smaller heading
+          under Physical features (owner rulings 2026-12-07). */}
+      <h3 className="sub-h">
         <HelpWord copyKey="appearance_markings_heading">
           {copy?.appearance_markings_heading ?? 'Markings'}
         </HelpWord>
-      </h2>
+      </h3>
       <MarkingsEditor draft={draft} />
 
       <StrikingFeatures
@@ -745,6 +749,21 @@ export function AppearanceStage({
         onTraitLeft={handleTraitLeft}
         syncErrorHint={copy?.offers_sync_error}
       />
+
+      <h2 className="section-h">
+        <HelpWord copyKey="appearance_description_heading">
+          {copy?.appearance_description_heading ?? 'Physical description'}
+        </HelpWord>
+      </h2>
+      {/* The heading names the box; a visible label under it said the same words again. */}
+      <div className="field">
+        <textarea
+          id="description"
+          rows={6}
+          aria-label="Physical description"
+          {...register('description')}
+        />
+      </div>
     </ChapterLeaf>
   );
 }

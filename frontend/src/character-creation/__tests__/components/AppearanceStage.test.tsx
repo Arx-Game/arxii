@@ -29,7 +29,6 @@ import {
 import { unreachableClasses } from './offers/classGuard';
 
 const mutate = vi.fn();
-let heightBands: (typeof mockHeightBandAverage)[] = [mockHeightBandAverage, mockHeightBandTall];
 let copy: Record<string, string> = mockCGExplanations;
 
 const black = { id: 5, name: 'black', display_name: 'Black', sort_order: 1, color_hex: '#1c1a1a' };
@@ -48,7 +47,6 @@ vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
   useCGExplanations: () => ({ data: copy }),
   useUpdateDraft: () => ({ mutate, mutateAsync: vi.fn() }),
-  useHeightBands: () => ({ data: heightBands, isLoading: false }),
   useBuilds: () => ({ data: [mockBuildAverage, mockBuildAthletic], isLoading: false }),
   useFormOptions: () => ({
     data: {
@@ -57,7 +55,7 @@ vi.mock('../../queries', async (importOriginal) => ({
           trait: { id: 1, name: 'hair_color', display_name: 'Hair color', trait_type: 'color' },
           is_required: true,
           options: [black, prismatic],
-          // Blue is not a colour this species lists: only a trait with a striking
+          // Blue is not a color this species lists: only a trait with a striking
           // feature on it reaches it.
           all_options: [black, prismatic, blue],
         },
@@ -133,7 +131,6 @@ describe('AppearanceStage (folio)', () => {
   const props = { draft, onRegisterBeforeLeave: vi.fn() } as const;
 
   beforeEach(() => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall];
     copy = mockCGExplanations;
     offersResponse = { offers: [giantsBlood, attractive], terms: [], glimpse_cards: [] };
     mutate.mockClear();
@@ -183,14 +180,14 @@ describe('AppearanceStage (folio)', () => {
     expect(screen.getByLabelText('Birthday month')).toHaveValue(3);
   });
 
-  it('offers a colour as swatches in its own colour and writes the pick', async () => {
+  it('offers a color as swatches in its own color and writes the pick', async () => {
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const hair = screen.getByRole('group', { name: /Hair color/ });
     const swatch = within(hair).getByRole('button', { name: 'Black' });
     expect(swatch).toHaveAttribute('title', 'Black');
     expect(swatch.style.getPropertyValue('--swatch')).toBe('#1c1a1a');
-    // No single colour: still a swatch, drawn striped.
+    // No single color: still a swatch, drawn striped.
     expect(within(hair).getByRole('button', { name: 'Prismatic' })).toHaveClass('no-hue');
     await user.click(swatch);
     expect(mutate).toHaveBeenCalledWith(
@@ -204,15 +201,31 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('prints the chosen colour’s name beside the feature’s name', () => {
+  it('prints the chosen color’s name under the feature’s name', () => {
     const chosen = createMockDraft({ ...draft, draft_data: { form_traits: { hair_color: 5 } } });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={chosen} />);
-    const heading = screen.getByRole('heading', { name: /Hair color/ });
-    expect(within(heading).getByText('Black')).toBeInTheDocument();
+    const swatches = screen.getByRole('group', { name: /Hair color/ });
+    const line = swatches.closest('.trait') as HTMLElement;
+    expect(within(line).getByText('Black')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Black' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('offers a feature that is not a colour as one dropdown and writes the pick', async () => {
+  it('lists every feature in the side panel, chosen or not, then the markings', () => {
+    const chosen = createMockDraft({ ...draft, draft_data: { form_traits: { hair_color: 5 } } });
+    const { container } = renderWithCharacterCreationProviders(
+      <AppearanceStage {...props} draft={chosen} />
+    );
+    const rail = container.querySelector('.record-rail') as HTMLElement;
+    const rows = Array.from(rail.querySelectorAll('.row')).map((row) => row.textContent);
+    const build = rows.findIndex((text) => text?.startsWith('Build'));
+    expect(rows.slice(build + 1, build + 4)).toEqual([
+      'Hair colorBlack',
+      'Earsnot yet chosen',
+      'MarkingsNone',
+    ]);
+  });
+
+  it('offers a feature that is not a color as one dropdown and writes the pick', async () => {
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const ears = screen.getByRole('combobox', { name: 'Ears' });
@@ -305,7 +318,6 @@ describe('AppearanceStage (folio)', () => {
   });
 
   it("reads the chosen band's own authored cg_hint under the height (#3675 fix round 1)", () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const towering = createMockDraft({
       ...draft,
       height_band: mockHeightBandTowering,
@@ -320,7 +332,6 @@ describe('AppearanceStage (folio)', () => {
   });
 
   it('lists the bands the draft is offered, and a taller one only once a card opens it (#5315)', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     expect(screen.getByRole('option', { name: 'Tall' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Towering/ })).toBeNull();
@@ -331,14 +342,6 @@ describe('AppearanceStage (folio)', () => {
     });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={opened} />);
     expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
-  });
-
-  it('marks a band players are not normally offered, for staff only', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTowering];
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} isStaff />);
-    expect(
-      screen.getByRole('option', { name: 'Towering (not normally offered)' })
-    ).toBeInTheDocument();
   });
 
   it('says nothing of the price on a button that cannot add a row', () => {
@@ -504,7 +507,7 @@ describe('AppearanceStage (folio)', () => {
     expect(screen.getByText('Alluring hair color, Menacing hair color')).toBeInTheDocument();
   });
 
-  it('lets go of a colour only a striking trait may hold when its last row is removed', async () => {
+  it('lets go of a color only a striking trait may hold when its last row is removed', async () => {
     const user = userEvent.setup();
     vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
     const blueHaired = createMockDraft({
@@ -524,7 +527,7 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('keeps a colour the species lists when the last row is removed', async () => {
+  it('keeps a color the species lists when the last row is removed', async () => {
     const user = userEvent.setup();
     vi.mocked(deleteStrikingFeature).mockResolvedValue(undefined);
     const blackHaired = createMockDraft({
@@ -540,17 +543,39 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('asks a marking’s name, kind and region on one line, the last two as dropdowns', () => {
+  it('asks a marking’s name, kind and region on one line, the last two as dropdowns', async () => {
+    const user = userEvent.setup();
     const { container } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    // Closed until asked for: most characters have no marking.
+    expect(container.querySelector('.marking-row')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add marking' }));
     const row = container.querySelector('.marking-row') as HTMLElement;
     expect(within(row).getByLabelText('Name')).toHaveAttribute('type', 'text');
     expect(within(row).getByRole('combobox', { name: 'Kind' })).toHaveValue('tattoo');
     expect(within(row).getByRole('combobox', { name: 'Region' })).toHaveValue('torso');
     expect(screen.queryByRole('button', { name: 'Left Arm' })).toBeNull();
+    // The close mark takes the form away unsaved, and it opens again empty.
+    await user.type(within(row).getByLabelText('Name'), 'Seam');
+    await user.click(screen.getByRole('button', { name: 'Close the new marking' }));
+    expect(container.querySelector('.marking-row')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add marking' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('');
+  });
+
+  it('puts the markings and the striking features, as smaller headings, before the physical description', () => {
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    const features = screen.getByRole('heading', { level: 2, name: 'Physical features' });
+    const markings = screen.getByRole('heading', { level: 3, name: 'Markings' });
+    const striking = screen.getByRole('heading', { level: 3, name: 'Striking features' });
+    const description = screen.getByRole('heading', { level: 2, name: 'Physical description' });
+    const follows = (later: Element, earlier: Element) =>
+      Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(markings, features)).toBe(true);
+    expect(follows(striking, markings)).toBe(true);
+    expect(follows(description, striking)).toBe(true);
   });
 
   it('emits no class hook that cg.css has no rule for (#3667 shape)', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const striking = createMockDraft({
       ...draft,
       draft_data: { form_traits: { hair_color: black.id } },

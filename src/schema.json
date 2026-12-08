@@ -17102,6 +17102,11 @@ paths:
     get:
       operationId: forms_builds_list
       description: ViewSet for browsing builds in character creation.
+      parameters:
+      - in: query
+        name: all
+        schema:
+          type: boolean
       tags:
       - forms
       security:

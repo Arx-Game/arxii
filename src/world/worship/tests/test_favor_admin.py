@@ -17,6 +17,7 @@ from world.checks.factories import CheckTypeFactory
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
 from world.game_clock.week_services import get_current_game_week
 from world.mechanics.constants import FAVOR_EARNING_CATEGORY_NAME, FAVOR_INVOCATION_CATEGORY_NAME
+from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.admin import invocation_difficulty_rows
@@ -519,3 +520,56 @@ class DistinctionBuilderFavorTargetTests(TestCase):
                 "Ombrin favor invocation (favor_invocation)",
             ],
         )
+
+
+class ModifierTargetListWithManyBeingsTests(TestCase):
+    """The Modifier Targets list as beings are added: a being's two favor targets sort
+    after every other target, so they never stand in front of the rest."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountDB.objects.create_superuser("manybeings", "mb@example.com", "pw-1234567")
+        for name in ("Zathrin", "Ombrin", "Calvar"):
+            ensure_being_modifier_targets(WorshippedBeingFactory(name=name))
+        cls.strength = ModifierTargetFactory(
+            name="strength", category=ModifierCategoryFactory(name="stat", display_order=1)
+        )
+        cls.url = reverse("admin:arxii_modifiertarget_changelist")
+
+    def setUp(self) -> None:
+        self.client.force_login(self.staff)
+
+    def _names(self, query: str = "") -> list[str]:
+        response = self.client.get(self.url + query)
+        self.assertEqual(response.status_code, 200)
+        return [target.name for target in response.context["cl"].result_list]
+
+    def test_a_beings_rows_come_last_and_sit_together(self) -> None:
+        names = self._names()
+
+        self.assertEqual(
+            names[-6:],
+            [
+                "Calvar favor earning",
+                "Calvar favor invocation",
+                "Ombrin favor earning",
+                "Ombrin favor invocation",
+                "Zathrin favor earning",
+                "Zathrin favor invocation",
+            ],
+        )
+        self.assertLess(names.index("strength"), names.index("Calvar favor earning"))
+        self.assertLess(names.index("Any being favor earning"), names.index("Calvar favor earning"))
+        self.assertLess(
+            names.index("Your patron favor earning"), names.index("Calvar favor earning")
+        )
+
+    def test_the_filter_hides_them_or_shows_only_them(self) -> None:
+        hidden = self._names("?being_rows=hide")
+        only = self._names("?being_rows=only")
+
+        self.assertIn("strength", hidden)
+        self.assertIn("Any being favor earning", hidden)
+        self.assertFalse([name for name in hidden if name.startswith(("Calvar", "Ombrin"))])
+        self.assertEqual(len(only), 6)
+        self.assertNotIn("strength", only)

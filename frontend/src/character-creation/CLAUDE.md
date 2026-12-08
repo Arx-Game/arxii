@@ -87,10 +87,10 @@ character-creation/
 │   │                        #   the foot keeps one door, Select before and Clear after
 │   ├── InstrumentFrame.tsx  # InstrumentGroup/StatRow: labeled stat instruments
 │   ├── ChoiceRow.tsx        # Segmented choice: a few named options, one pressed (#3630)
-│   ├── SwatchRow.tsx        # A colour choice (#5241): one round swatch per option in the
-│   │                        #   option's own colour (`--swatch`, checked as #rrggbb before
+│   ├── SwatchRow.tsx        # A color choice (#5241): one round swatch per option in the
+│   │                        #   option's own color (`--swatch`, checked as #rrggbb before
 │   │                        #   it goes into a style), named on hover and to a screen
-│   │                        #   reader; an option with no colour is striped (`no-hue`), one
+│   │                        #   reader; an option with no color is striped (`no-hue`), one
 │   │                        #   outside the ordinary list dashed (`beyond`); `onPreview`
 │   │                        #   hands the caller the name under the pointer or the focus
 │   ├── Field.tsx            # Inscription label over a serif control on a hairline (#3630);
@@ -193,25 +193,36 @@ character-creation/
     │                        #   (forms.HeightBand, #3675 fix round 1) reads under it, never
     │                        #   a name match against a literal band name. A player's band
     │                        #   list is `draft.height_bands`, the server's offer, which a
-    │                        #   taller height band card widens (#5315); staff see every
-    │                        #   band. No control on the
+    │                        #   taller height band card widens (#5315); staff read the
+    │                        #   same offer. No control on the
     │                        #   stage is a row of a button per option. Then this chapter's
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
-    │                        #   features, two across (`.feature-grid`), each an
-    │                        #   `appearance/TraitBlock`. Under the markings,
-    │                        #   `appearance/StrikingFeatures` (#5283). The side panel's
-    │                        #   "Striking features" row names each row ("Alluring eye
-    │                        #   color") or reads "None"
+    │                        #   features, one to a line (`.feature-grid`), each an
+    │                        #   `appearance/TraitBlock`, in the traits' `sort_order`
+    │                        #   then name (the form-options view sorts them). Then the
+    │                        #   markings, then `appearance/StrikingFeatures` (#5283), both
+    │                        #   under a smaller `h3.sub-h` heading as parts of Physical
+    │                        #   features, and the physical description last, since it
+    │                        #   sums up the rest (owner rulings 2026-12-07). The side
+    │                        #   panel lists every feature after Build ("not yet chosen"
+    │                        #   when empty), then Markings (names, or "None"), then a
+    │                        #   "Striking features" row that names each row ("Alluring
+    │                        #   eye color") or reads "None"
     ├── appearance/
-    │   ├── TraitBlock.tsx   # One feature: a `SwatchRow` for a colour (`trait_type`
-    │   │                    #   "color"; the chosen colour's name beside the trait's name),
-    │   │                    #   a dropdown for anything else. Options outside the ordinary
+    │   ├── TraitBlock.tsx   # One feature on one line: its name in a fixed left column
+    │   │                    #   (above the picker on a phone), then a `SwatchRow` for a
+    │   │                    #   color (`trait_type` "color"; the chosen color's name
+    │   │                    #   under the trait's name) or a dropdown for anything
+    │   │                    #   else. Options outside the ordinary
     │   │                    #   list (offered while the trait holds a striking feature)
     │   │                    #   are a dashed swatch or a "Striking" group
     │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below
-    ├── MarkingsEditor.tsx   # Markings (#2985): the form asks name, kind and region on one
-    │                        #   line, kind and region as dropdowns (#5241). Removing a
+    ├── MarkingsEditor.tsx   # Markings (#2985): the form is closed until "Add marking"
+    │                        #   opens it, and its ✕ closes it unsaved; "Save marking" adds
+    │                        #   the marking (owner ruling 2026-12-07). It asks name, kind
+    │                        #   and region on one line, kind and region as dropdowns
+    │                        #   (#5241). Removing a
     │                        #   marking also refetches the draft and its CG points: the
     │                        #   server removes the marking's striking features in the
     │                        #   same request, and their point with them
@@ -712,7 +723,7 @@ and there are no tiers.
   later row on it shows the same words greyed as they are typed, and removing the first row
   hands the field to the next.
 - `onTraitLeft` fires when the last row comes off a trait, and the Appearance stage then
-  lets go of a colour only a trait with a striking feature may hold.
+  lets go of a color only a trait with a striking feature may hold.
 - Striking features are not picks. Their points are in the draft's own total, and
   `useShownPicks` re-prices only the cards (`picksCost`).
 

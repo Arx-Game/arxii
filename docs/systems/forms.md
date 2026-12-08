@@ -492,11 +492,12 @@ All act on the character named by `X-Character-ID` (else the puppet).
   (`persona_id`, `persona_name`; null and blank when there is none)
 
 ### Height Bands
-- `GET /api/forms/height-bands/` - List CG-selectable height bands (all for staff)
+- `GET /api/forms/height-bands/` - List CG-selectable height bands (staff too: the draft accepts no other band)
 - `GET /api/forms/height-bands/{id}/` - Get single height band
 
 ### Builds
-- `GET /api/forms/builds/` - List CG-selectable builds (all for staff)
+- `GET /api/forms/builds/` - List CG-selectable builds (staff too). Staff passing `?all=true` get every build;
+  the staff sheet editor's build picker reads that, since a sheet may hold any build
 - `GET /api/forms/builds/{id}/` - Get single build
 
 ### Alternate Selves

@@ -215,9 +215,11 @@ export function StrikingFeatures({
 
   return (
     <section aria-labelledby={`${tipId}-heading`}>
-      <h2 className="section-h" id={`${tipId}-heading`}>
+      {/* A part of Physical features, so a smaller heading under it (owner ruling
+          2026-12-07). */}
+      <h3 className="sub-h" id={`${tipId}-heading`}>
         <HelpWord>Striking features</HelpWord>
-      </h2>
+      </h3>
       {rows.length > 0 && (
         <div className="striking-rows">
           {rows.map((row) => {

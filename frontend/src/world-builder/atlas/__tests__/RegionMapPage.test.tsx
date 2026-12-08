@@ -273,11 +273,17 @@ describe('RegionMapPage', () => {
     const picker = screen.getByRole('group', { name: 'view' });
     await user.click(within(picker).getByRole('button', { name: 'Domain' }));
     expect(viewport).toHaveAttribute('data-map-view', 'domain');
-    // the county and its seat barony are drawn, the barony with a border
+    // the county and its seat barony are drawn, the barony with a border; the county has
+    // the line every county has (owner ruling 2026-12-07)
     expect(viewport).toHaveAttribute('data-visible', '2');
     expect(viewport).toHaveAttribute('data-bordered', '1');
+    expect(viewport).toHaveAttribute('data-county-lines', '1');
+    // All borders no tier below, and the county keeps its line
     await user.click(within(picker).getByRole('button', { name: 'All' }));
     expect(viewport).toHaveAttribute('data-bordered', '0');
+    expect(viewport).toHaveAttribute('data-county-lines', '1');
+    await user.click(within(picker).getByRole('button', { name: 'Geography' }));
+    expect(viewport).toHaveAttribute('data-county-lines', '0');
   });
 
   it('the up arrow beside the selected domain walks to the domain it lies in, and stops at the top (#5116)', async () => {
