@@ -211,7 +211,9 @@ class ThePortraitsOwnRows(DisguiseFaceCase):
         self.assertNotEqual(copy.cloudinary_url, original.cloudinary_url)
         self.assertEqual(self.cloudinary.calls[0]["file"], original.cloudinary_url)
 
-    def test_hobb_reads_the_mask_portrait_everywhere_and_never_her_real_face(self) -> None:
+    def test_hobb_meets_the_mask_portrait_in_the_feed_and_her_roster_page_does_not_change(
+        self,
+    ) -> None:
         real_url = self.give_her_a_real_look()
         self.sheet.current_residence = RoomProfileFactory(objectdb=self.lantern)
         self.sheet.save(update_fields=["current_residence"])
@@ -224,19 +226,18 @@ class ThePortraitsOwnRows(DisguiseFaceCase):
         sheet = self.hobb_reads_sheet()
         poses, feed = self.feed_pictures()
 
-        self.assertEqual(sheet["profile_picture"], copy_url)
-        self.assertEqual(sheet["looks"], [])
-        # Her home and her friend flag are facts about the real character: withheld too.
-        self.assertIsNone(sheet["current_residence"])
-        self.assertFalse(sheet["viewer_is_friend"])
-        mine = self.ysmay_api().get(f"/api/character-sheets/{self.sheet.pk}/").json()
-        self.assertEqual(mine["current_residence"]["name"], "The Lantern")
+        self.assertEqual(sheet["profile_picture"], real_url)
+        self.assertEqual(sheet["current_residence"]["name"], "The Lantern")
+        self.assertNotIn(copy_url, str(sheet))
+        self.assertNotIn("Owl Mask", str(sheet))
         self.assertIn(copy_url, poses)
-        # Nothing Hobb can fetch carries her real look, the original, or a media id of hers.
-        everything = str((sheet, feed))
+        # Nothing in the feed carries her real look, the original, or a media id of hers.
         for forbidden in (real_url, original.cloudinary_url, f"player_{self.player.account_id}"):
-            self.assertNotIn(forbidden, everything)
-        self.assertNotIn("media_id", everything)
+            self.assertNotIn(forbidden, str(feed))
+        self.assertNotIn("media_id", str(feed))
+        # Taking the mask off changes nothing on the page.
+        self.telnet(self.ysmay, "persona Ysmay")
+        self.assertEqual(self.hobb_reads_sheet(), sheet)
 
     def test_an_uploaded_portrait_lands_in_the_opaque_folder_and_raises_her_storage(self) -> None:
         before = media_usage(self.player).used_bytes
@@ -495,7 +496,10 @@ class OnlyHerOwnFacesAndPictures(DisguiseFaceCase):
 
 
 class TheMasksOwnDescription(DisguiseFaceCase):
-    """Her description replaces the real prose for a stranger; seeing through brings it back."""
+    """Her description replaces the real prose for a stranger who looks, never on her roster page.
+
+    Seeing through the mask brings the real prose back to `look`.
+    """
 
     def describe(self, text: str) -> Any:
         response = self.ysmay_api().post(
@@ -504,7 +508,7 @@ class TheMasksOwnDescription(DisguiseFaceCase):
         self.assertEqual(response.status_code, 200, response.content)
         return response
 
-    def test_a_stranger_reads_the_mask_and_never_the_real_description(self) -> None:
+    def test_a_stranger_looking_reads_the_mask_and_the_roster_page_never_does(self) -> None:
         self.assertEqual(
             self.describe("Slim.%rGrey cloak.").json()["description"], "Slim.\nGrey cloak."
         )
@@ -518,7 +522,7 @@ class TheMasksOwnDescription(DisguiseFaceCase):
         # The worn items stay appended beneath the mask's own prose.
         self.assertLess(told.index(MASK_DESCRIPTION), told.index("Wearing"))
         sheet = self.hobb_reads_sheet()
-        self.assertEqual(sheet["appearance"]["description"], MASK_DESCRIPTION)
+        self.assertEqual(sheet["appearance"]["description"], REAL_DESCRIPTION)
         roster = self.hobb_api().get(f"/api/roster/entries/{self.sheet.roster_entry.pk}/")
         self.assertNotIn(MASK_DESCRIPTION, str(roster.content))
         # Her own look at herself still reads the real description.
@@ -528,11 +532,11 @@ class TheMasksOwnDescription(DisguiseFaceCase):
 
     def test_a_mask_with_no_description_shows_nothing_and_a_blank_clears_one(self) -> None:
         self.assertNotIn("scar", self.hobb_looks())
-        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], "")
         self.describe(MASK_DESCRIPTION)
         self.describe("")
-        self.assertNotIn(MASK_DESCRIPTION, self.hobb_looks())
-        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], "")
+        told = self.hobb_looks()
+        self.assertNotIn(MASK_DESCRIPTION, told)
+        self.assertNotIn("scar", told)
 
     def test_a_viewer_who_has_seen_through_the_mask_reads_the_real_description_again(self) -> None:
         self.describe(MASK_DESCRIPTION)
@@ -545,7 +549,9 @@ class TheMasksOwnDescription(DisguiseFaceCase):
         self.assertEqual(sheet["appearance"]["description"], REAL_DESCRIPTION)
 
     @tag("regression")
-    def test_a_kit_disguise_over_her_own_face_withholds_her_written_description(self) -> None:
+    def test_a_kit_disguise_over_her_own_face_withholds_her_description_from_the_room(
+        self,
+    ) -> None:
         """Regression for #5403. A stranger still read her description under the kit."""
         self.telnet(self.ysmay, "persona Ysmay")
         true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
@@ -558,34 +564,31 @@ class TheMasksOwnDescription(DisguiseFaceCase):
 
         for command in ("look Ysmay", "glance Ysmay"):
             self.assertNotIn("scar", strip_ansi(self.telnet(self.hobb, command)), command)
-        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], "")
-        self.assertEqual(self.hobb_api().get(roster_url).json()["description"], "")
-        self.assertEqual(self.api().get(roster_url).json()["description"], "")
-        # She and staff still read it.
+        # Her roster page and entry do not change: they are not the room.
+        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], REAL_DESCRIPTION)
+        self.assertEqual(self.hobb_api().get(roster_url).json()["description"], REAL_DESCRIPTION)
+        # She still reads it on herself.
         self.assertIn(REAL_DESCRIPTION, strip_ansi(self.telnet(self.ysmay, "look me")))
-        for reader in (self.account_of(self.ysmay), AccountFactory(is_staff=True)):
-            mine = self.api(reader).get(f"/api/character-sheets/{self.sheet.pk}/").json()
-            self.assertEqual(mine["appearance"]["description"], REAL_DESCRIPTION)
-            listed = self.api(reader).get(roster_url).json()
-            self.assertEqual(listed["description"], REAL_DESCRIPTION)
 
         remove_disguise(self.ysmay)
 
         self.assertIn(REAL_DESCRIPTION, strip_ansi(self.telnet(self.hobb, "look Ysmay")))
-        self.assertEqual(self.hobb_reads_sheet()["appearance"]["description"], REAL_DESCRIPTION)
-        self.assertEqual(self.hobb_api().get(roster_url).json()["description"], REAL_DESCRIPTION)
 
 
 class TheFaceWithNoPortrait(DisguiseFaceCase):
     """One placeholder for every portraitless face, never a letter and never the real face."""
 
+    def mask_row_picture(self) -> str:
+        listed = self.ysmay_api().get(f"/api/personas/?character_sheet={self.sheet.pk}").json()
+        return {row["name"]: row["thumbnail_media_url"] for row in listed["results"]}["Owl Mask"]
+
     def test_a_mask_with_no_portrait_shows_the_built_in_silhouette_until_staff_choose_one(
         self,
     ) -> None:
         real_url = self.give_her_a_real_look()
-        sheet = self.hobb_reads_sheet()
-        self.assertEqual(sheet["profile_picture"], BUILTIN_FACE_PLACEHOLDER_URL)
-        self.assertNotIn(real_url, str(sheet))
+        self.assertEqual(self.mask_row_picture(), BUILTIN_FACE_PLACEHOLDER_URL)
+        # Her roster page keeps her own look while the mask is worn.
+        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], real_url)
         # The address is the frontend's public file, sent to the built bundle's copy rather
         # than answered with the app shell.
         file_reply = self.api().get(BUILTIN_FACE_PLACEHOLDER_URL)
@@ -596,10 +599,10 @@ class TheFaceWithNoPortrait(DisguiseFaceCase):
         config = get_face_placeholder_config()
         config.placeholder = art
         config.save()
-        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], art.cloudinary_url)
+        self.assertEqual(self.mask_row_picture(), art.cloudinary_url)
 
         art.delete()
-        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], BUILTIN_FACE_PLACEHOLDER_URL)
+        self.assertEqual(self.mask_row_picture(), BUILTIN_FACE_PLACEHOLDER_URL)
         self.assertEqual(FacePlaceholderConfig.objects.count(), 1)
 
     def test_the_pose_and_the_persona_list_read_the_same_silhouette(self) -> None:
@@ -765,37 +768,38 @@ class AnAlternateSelfsPortrait(DisguiseFaceCase):
 
         self.assertEqual(by_name["Ashen Wolf"], self.with_persona.thumbnail.cloudinary_url)
         self.assertNotEqual(by_name["Ysmay"], self.with_persona.thumbnail.cloudinary_url)
-        self.assertEqual(sheet["profile_picture"], BUILTIN_FACE_PLACEHOLDER_URL)
+        self.assertEqual(sheet["profile_picture"], self.real_url)
 
     def test_a_worn_form_with_no_persona_shows_the_silhouette_then_her_pick_over_staffs(
         self,
     ) -> None:
+        def listed() -> dict[str, str]:
+            rows = self.ysmay_api().get(f"/api/personas/?character_sheet={self.sheet.pk}").json()
+            return {row["name"]: row["thumbnail_media_url"] for row in rows["results"]}
+
         self.wear(self.bare)
+        self.assertEqual(listed()["Owl Mask"], BUILTIN_FACE_PLACEHOLDER_URL)
+        # Her roster page is not the room: it keeps her own look while a form is worn.
         sheet = self.hobb_reads_sheet()
-        self.assertEqual(sheet["profile_picture"], BUILTIN_FACE_PLACEHOLDER_URL)
-        self.assertEqual(sheet["looks"], [])
-        self.assertNotIn(self.real_url, str(sheet))
+        self.assertEqual(sheet["profile_picture"], self.real_url)
         # Her true face's own picture is the real one: it is skipped while a form is worn.
         primary = self.sheet.primary_persona
         primary.thumbnail = MediaFactory(player_data=self.player, cloudinary_public_id="real_face")
         primary.save(update_fields=["thumbnail"])
-        listed = self.ysmay_api().get(f"/api/personas/?character_sheet={self.sheet.pk}").json()
-        by_name = {row["name"]: row["thumbnail_media_url"] for row in listed["results"]}
-        self.assertEqual(by_name["Ysmay"], BUILTIN_FACE_PLACEHOLDER_URL)
+        self.assertEqual(listed()["Ysmay"], BUILTIN_FACE_PLACEHOLDER_URL)
 
         staff_art = MediaFactory(player_data=None, slug="wolf-art", cloudinary_public_id="art/wolf")
         self.bare.thumbnail = staff_art
         self.bare.save(update_fields=["thumbnail"])
-        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], staff_art.cloudinary_url)
+        self.assertEqual(listed()["Owl Mask"], staff_art.cloudinary_url)
 
         replaced = self.set_portrait(self.bare, media_id=self.her_picture().pk)
 
         self.assertEqual(replaced.status_code, 200, replaced.content)
         self.assertIsNone(replaced.json()["persona_id"])
         self.bare.refresh_from_db()
-        self.assertEqual(
-            self.hobb_reads_sheet()["profile_picture"], self.bare.thumbnail.cloudinary_url
-        )
+        self.assertEqual(listed()["Owl Mask"], self.bare.thumbnail.cloudinary_url)
+        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], self.real_url)
         # Staff's picture stays in Media, so the admin can restore it.
         self.assertTrue(Media.objects.filter(pk=staff_art.pk).exists())
 
@@ -860,8 +864,10 @@ class TheMaskedFaceInFightsAndCastLists(DisguiseFaceCase):
             self.assertNotIn(real, str(payload))
 
     @tag("regression")
-    def test_a_kit_disguise_over_her_own_face_sends_nobody_the_real_picture(self) -> None:
-        """Regression for #5403. The sheet and the fight still sent her real picture."""
+    def test_a_kit_disguise_over_her_own_face_keeps_the_real_picture_out_of_the_scene(
+        self,
+    ) -> None:
+        """Regression for #5403. The poses and the fight still sent her real picture."""
         self.telnet(self.ysmay, "persona Ysmay")
         self.telnet(self.ysmay, "pose waits.")
         encounter = CombatEncounterFactory(scene=self.scene, room=self.lantern)
@@ -871,7 +877,8 @@ class TheMaskedFaceInFightsAndCastLists(DisguiseFaceCase):
         face.thumbnail = MediaFactory(player_data=self.player, cloudinary_public_id="own_face")
         face.save(update_fields=["thumbnail"])
         real = (self.real_url, face.thumbnail.cloudinary_url)
-        self.assertIn(face.thumbnail.cloudinary_url, str(self.hobb_reads_sheet()["personas"]))
+        page_before = self.hobb_reads_sheet()
+        self.assertIn(face.thumbnail.cloudinary_url, str(page_before["personas"]))
         true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
         CharacterFormStateFactory(character=self.sheet, active_form=true_form)
         kit = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
@@ -880,8 +887,9 @@ class TheMaskedFaceInFightsAndCastLists(DisguiseFaceCase):
             self.ysmay, kit, kind=DisguiseKind.MUNDANE, concealment_level=ConcealmentLevel.FULL
         )
 
+        # Her roster page does not change; what the room shows of her does.
+        self.assertEqual(self.hobb_reads_sheet()["profile_picture"], page_before["profile_picture"])
         sent = {
-            "sheet": self.hobb_reads_sheet(),
             "poses": self.feed_pictures()[1],
             "fight": self.hobb_api().get(f"/api/combat/{encounter.pk}/").json(),
         }
