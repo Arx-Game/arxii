@@ -6955,6 +6955,91 @@ def seed_consent_binds_spec(*, username: str, target_username: str) -> ConsentBi
     )
 
 
+STAFF_HELD_NPC_SCENE = "A Quiet Hour at The Lantern"
+STAFF_HELD_NPC_GM_ACCOUNT = "staffnpc5439_gm"
+
+
+@dataclass(frozen=True)
+class StaffHeldNpcSeed:
+    """What `frontend/e2e/evidence/staff-held-npc-5439.spec.ts` reads back (#5439)."""
+
+    scene_id: int
+    password: str
+    hobb: ConsentBindsCharacter
+    galleron: ConsentBindsCharacter
+    tam: ConsentBindsCharacter
+
+
+def seed_staff_held_npc_spec(*, username: str, staff_username: str) -> StaffHeldNpcSeed:
+    """The Lantern with a staff-held Story NPC, for `staff-held-npc-5439.spec.ts` (#5439).
+
+    Run once on a fresh `rt_` database (schema and *username*'s account already there); it
+    refuses any database whose name does not start with `rt_`.
+
+    *username*'s account plays Hobb, a player character. *staff_username*'s account (made
+    here with `is_staff` set, password "TestPass123!") holds Galleron, a Story NPC. Tam is a
+    Story NPC that a third account holds, which is not staff. All three stand in The Lantern,
+    in one running scene with a participation row and one pose each. The game's own social
+    action templates, consent groups and kudos category are seeded, and nobody has changed a
+    consent setting, so Hobb's menu lists Flirt on both NPCs.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+
+    _require_throwaway_database()
+    with transaction.atomic():
+        hobb_account = AccountDB.objects.get(username=username)
+        staff_account = _consent_binds_account(staff_username)
+        staff_account.is_staff = True
+        staff_account.save()
+        gm_account = _consent_binds_account(STAFF_HELD_NPC_GM_ACCOUNT)
+        _consent_binds_game_rows()
+
+        room = _attested_room(CONSENT_BINDS_ROOM)
+        accounts = {"Hobb": hobb_account, "Galleron": staff_account, "Tam": gm_account}
+        tenures = {
+            name: _played_character(account, name, room) for name, account in accounts.items()
+        }
+        # The web client acts as the account's selected character.
+        for name in ("Hobb", "Galleron"):
+            set_selected_entry(
+                PlayerData.objects.get(account=accounts[name]), tenures[name].roster_entry
+            )
+        for name in ("Galleron", "Tam"):
+            _consent_binds_story_npc(tenures[name])
+        scene = _attested_scene(
+            room,
+            tuple((account, False, False) for account in accounts.values()),
+            name=STAFF_HELD_NPC_SCENE,
+        )
+        for name, text in (
+            ("Galleron", "Galleron sets his ledger on the table and looks up."),
+            ("Tam", "Tam leans against the post by the stairs."),
+            ("Hobb", "Hobb takes the stool nearest the fire."),
+        ):
+            _consent_binds_pose(tenures[name].roster_entry.character_sheet, scene, text)
+
+    def character(name: str) -> ConsentBindsCharacter:
+        sheet = tenures[name].roster_entry.character_sheet
+        return ConsentBindsCharacter(
+            name=sheet.primary_persona.name,
+            character_id=sheet.character_id,
+            persona_id=sheet.primary_persona.pk,
+            username=accounts[name].username,
+        )
+
+    return StaffHeldNpcSeed(
+        scene_id=scene.pk,
+        password=CONSENT_BINDS_PASSWORD,
+        hobb=character("Hobb"),
+        galleron=character("Galleron"),
+        tam=character("Tam"),
+    )
+
+
 CHECK_LEVELS_GM = "check-levels-gm"
 CHECK_LEVELS_STAFF = "check-levels-staff"
 CHECK_LEVELS_PARTICIPANT = "check-levels-participant"

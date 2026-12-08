@@ -83,7 +83,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   GM Prompt, Narratable Event, GM Prompt Filter, Prompt Narration; and Guide (#4418, ADR-4418;
   _Avoid_: helper, co-GM, assistant GM)
 - [flows](src/flows/AGENT_GLOSSARY.md) - the authoring-API vocabulary (#3417); root Flow/Trigger/Event terms stay in this file's Architecture seam section
-- [roster / kinship](src/world/roster/AGENT_GLOSSARY.md) - the #4418 playing-major-NPCs terms (ADR-4418): Story NPC, NPC roster, Loan, Owner, Template (_Avoid_: major NPC, held NPC); character slots, original vs roster character, freeze / give up (#3996); the family page, the roll, the tree name, no tier words on player kin surfaces (#4209); also holds the CG Lineage-step
+- [roster / kinship](src/world/roster/AGENT_GLOSSARY.md) - the #4418 playing-major-NPCs terms (ADR-4418): Story NPC, Staff-held Story NPC (#5439), NPC roster, Loan, Owner, Template (_Avoid_: major NPC, held NPC); character slots, original vs roster character, freeze / give up (#3996); the family page, the roll, the tree name, no tier words on player kin surfaces (#4209); also holds the CG Lineage-step
   terms (#3617): Upbringing, Family Path, Prompt (Upbringing), Choice (Upbringing), Family
   Kind, Influence, plus (#3648) Family Template, Vacancy, Importance / Presumed importance,
   Served house, (#3660) Connection, Anchor, Stance, Follow-up, Question kind, (#3675)

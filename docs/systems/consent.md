@@ -107,7 +107,19 @@ inherit the previous player's consent preferences.
 
 **Played NPCs (#4418, ADR-4418).** A story NPC is not a player character whoever plays it, so
 actions aimed at one never wait for consent (the NPC's player writes the response), and an
-NPC has no consent settings of its own. When an NPC acts on a PC with a contested social
+NPC has no consent settings of its own. **The one exception is a story NPC that a staff account
+holds (#5439, ADR-5439).** Previously it took every action at once like any other story NPC.
+Now it answers for itself as a player character does: a request aimed at it stays PENDING for
+the staff member, who accepts or denies it and picks the difficulty and resist effort, and its
+consent settings (group modes, blacklist, master switch) are read from the NPC's own tenure.
+`answers_for_itself(sheet)` (`world/roster/services/activity.py`) is the test: a player
+character, or a story NPC whose `current_player_of` (the borrower of its active loan, or else
+its tenure holder) has `is_staff`. It does not depend on being connected. Lending the NPC to a
+GM or a Guide ends the protection and taking it back restores it. The same test gates feeding
+and draining, charm and coercion into an asset, send away, a held nudge
+(`needs_consent_hold`) and the anima ritual partner check. It is the target's question only:
+a staff-held NPC is still a story NPC for death (`is_pvp_protected_victim` is False), for
+rewards, and when it acts on a player character. When an NPC acts on a PC with a contested social
 template (category social, single target), consent does not decide whether the PC
 rolls: the PC always rolls `ActionTemplate.resist_check_type`. `refusable_from_npcs` decides
 only whether they may also *refuse*. Set on `romantic` (seeded, and by migration `0251` on
@@ -247,8 +259,9 @@ block or mute, a hidden identity, the two tenures) are read once, and the consen
 per consent group, however many templates share the group. In order:
 
 1. A template that is not a social template is never closed.
-2. A target that is not a player character (`_persona_is_npc`, so a Story NPC counts as an
-   NPC) has no settings and nothing is closed.
+2. A target that does not answer for itself (`_target_answers_for_itself` is False: a Story
+   NPC that no staff account holds, or a character nobody holds) has no settings and nothing
+   is closed. A Story NPC a staff account holds is read like a player character (#5439).
 3. A contested social template (`is_contested_social_template`: category social, single
    target) with no consent group is closed, the same case `_refuse_untagged_action_on_pc`
    refuses on a request, so the menu does not offer it. This rule is read before the target's

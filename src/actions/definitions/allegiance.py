@@ -73,11 +73,10 @@ def _drop_named_npc(body: ObjectDB, condition: ConditionTemplate | None) -> None
         remove_condition(body, condition)
 
 
-#: A player character can't be "sent away" like a hireling (#4091 task 12).
-#: Canonical PC/NPC test per ``is_player_character``
-#: (``world/roster/services/activity.py``) -- an active ``RosterTenure`` OR a
-#: live puppet; ``db_account`` alone reads None for an OFFLINE PC, since
-#: Evennia's ``unpuppet_object`` clears it. Never matched on a name.
+#: A character that answers for itself can't be "sent away" like a hireling
+#: (#4091 task 12, #5439). The test is ``answers_for_itself``
+#: (``world/roster/services/activity.py``): a player character, or a story NPC a staff
+#: account plays. Never matched on a name.
 _NOT_AN_NPC_SEND_AWAY_MESSAGE = "They have a will of their own; you cannot send them away."
 
 
@@ -95,7 +94,7 @@ class HoldsAllegianceOverTargetPrerequisite(Prerequisite):
             ALLEGIANCE_HOLD_KINDS,
             actor_holds_sway_present,
         )
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
         body, _opponent = _resolve_send_away_target((context or {}).get("kwargs", {}))
         if (
@@ -105,7 +104,7 @@ class HoldsAllegianceOverTargetPrerequisite(Prerequisite):
         ):
             return False, "They are not here."
         sheet = body.character_sheet
-        if sheet is not None and is_player_character(sheet):
+        if sheet is not None and answers_for_itself(sheet):
             return False, _NOT_AN_NPC_SEND_AWAY_MESSAGE
         if not actor_holds_sway_present(actor, body, kinds=ALLEGIANCE_HOLD_KINDS):
             return False, "They are not under your sway."

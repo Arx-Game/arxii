@@ -25,11 +25,11 @@ if TYPE_CHECKING:
 # Same role contexts as coercion — charm-acquired assets serve the same roles.
 _CHARMABLE_ROLE_CONTEXTS = frozenset({"informant", "contact", "personal_favor"})
 
-#: A player character can't be "taken into service" like an NPC (#4091 task 12).
-#: Canonical PC/NPC test per ``is_player_character``
-#: (``world/roster/services/activity.py``) -- an active ``RosterTenure`` OR a
-#: live puppet; ``db_account`` alone reads None for an OFFLINE PC, since
-#: Evennia's ``unpuppet_object`` clears it. Never matched on a name.
+#: A character that answers for itself can't be "taken into service" like an NPC
+#: (#4091 task 12, #5439). The test is ``answers_for_itself``
+#: (``world/roster/services/activity.py``): a player character, or a story NPC a staff
+#: account plays. A story NPC a GM or Guide plays can still be taken into service
+#: (ADR-4418). Never matched on a name.
 _NOT_AN_NPC_RETAIN_MESSAGE = "They have a will of their own; you cannot take them into service."
 
 
@@ -52,7 +52,7 @@ class CharmedByActorPrerequisite(Prerequisite):
     ) -> tuple[bool, str]:
         from world.conditions.constants import Allegiance  # noqa: PLC0415
         from world.npc_services.allegiance import actor_holds_sway_present  # noqa: PLC0415
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
@@ -67,7 +67,7 @@ class CharmedByActorPrerequisite(Prerequisite):
             or not face_reaches(actor, persona)
         ):
             return False, "They are not here."
-        if is_player_character(persona.character_sheet):
+        if answers_for_itself(persona.character_sheet):
             return False, _NOT_AN_NPC_RETAIN_MESSAGE
         kinds = frozenset({Allegiance.ALLY_OF_CASTER})
         if not actor_holds_sway_present(actor, body, kinds=kinds):
@@ -121,9 +121,9 @@ class CharmAssetAction(Action):
         # A player character is never auto-acquired -- they retain full agency
         # (ADR-0024). A story NPC is acquirable even while a GM or Guide plays it:
         # NPC-ness follows the character, not who holds it (#4418, ADR-4418).
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
-        if is_player_character(target_persona.character_sheet):
+        if answers_for_itself(target_persona.character_sheet):
             return _ActionResult(
                 success=False,
                 message="They're being played; you can't charm them into service.",

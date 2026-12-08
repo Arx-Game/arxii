@@ -40,6 +40,13 @@ character also sits there but is excluded by typeclass; `is_story_npc` in
 `services/activity.py`). The rules follow the character, never who plays it. A GM
 or a Guide plays one with an ordinary tenure or an active loan.
 
+One rule reads who plays it (#5439, ADR-5439): a story NPC that a staff account holds
+answers for itself. `answers_for_itself(sheet)` is true for a player character and for a
+story NPC whose `current_player_of` has `is_staff`; `is_staff_held_story_npc(sheet)` is the
+second half alone. Callers ask it only about a TARGET that would get a consent prompt, a
+refusal or a hold. `is_player_character`, `is_story_npc` and `is_pvp_protected_victim` do
+not change for a staff-held NPC.
+
 **Models** (`models/npc_lending.py`, constants in `constants.py`):
 
 - `StoryNPCSettings` (O2O on `RosterEntry`, created by `mint_story_npc`):

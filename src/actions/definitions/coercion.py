@@ -70,14 +70,13 @@ class CoerceAssetAction(Action):
         target_character = target_persona.character_sheet.character
         if target_character is None:
             return _ActionResult(success=False, message="There's no one there to coerce.")
-        from world.roster.services.activity import is_player_character  # noqa: PLC0415
+        from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
-        # A player character (active RosterTenure -- not just "has an account": that
-        # reads None for an OFFLINE PC too, #4091 task 12 fix round 3) is never
-        # auto-coerced -- they get player-style agency via Blackmail's resist
-        # register. A story NPC is coercible even while a GM or Guide plays it:
-        # NPC-ness follows the character, not who holds it (#4418, ADR-4418).
-        if is_player_character(target_persona.character_sheet):
+        # A player character is never auto-coerced: they get player-style agency via
+        # Blackmail's resist register. A story NPC is coercible even while a GM or Guide
+        # plays it (#4418, ADR-4418). A story NPC a staff account plays answers for itself
+        # like a player character, so it is not auto-coerced either (#5439, ADR-5439).
+        if answers_for_itself(target_persona.character_sheet):
             return _ActionResult(
                 success=False,
                 message="They're being played; press them with blackmail, where they answer.",

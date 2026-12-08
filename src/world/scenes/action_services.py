@@ -570,7 +570,7 @@ def _refuse_untagged_action_on_pc(
 
     if not is_contested_social_template(action_template):
         return
-    if not any(target is not None and not _persona_is_npc(target) for target in targets):
+    if not any(target is not None and _target_answers_for_itself(target) for target in targets):
         return
     if _persona_is_npc(initiator_persona):
         if (
@@ -638,7 +638,9 @@ def social_actions_closed_to_sender(
     group. In order:
 
     - a template that is not a social template is never closed;
-    - a target that is not a player character has no settings, so nothing is closed;
+    - a target that does not answer for itself has no settings, so nothing is closed. A
+      player character answers for itself, and so does a Story NPC a staff account holds
+      (``_target_answers_for_itself``, #5439);
     - a contested social template with no consent group is closed, the same case
       ``_refuse_untagged_action_on_pc`` refuses on a request. This holds even for a player
       character with no current tenure, who has no settings to read;
@@ -671,7 +673,7 @@ def social_actions_closed_to_sender(
     from world.scenes.block_services import social_control_excluded_target_ids  # noqa: PLC0415
 
     social = [t for t in action_templates if t.category == ActionCategory.SOCIAL]
-    if not social or _persona_is_npc(target_persona):
+    if not social or not _target_answers_for_itself(target_persona):
         return set()
     templates_by_group: dict[int | None, list[ActionTemplate]] = {}
     closed: set[int] = set()
@@ -1215,6 +1217,12 @@ def _npc_passive_resist_increment(persona: Persona) -> int:
 
     PCs choose a resist effort and pay fatigue for it; an NPC has no one to choose, so it
     resists at a fixed medium effort with no fatigue and no development award.
+
+    This asks ``_persona_is_npc``, not ``_target_answers_for_itself``: a story NPC a staff
+    account holds keeps its NPC resist rating (#5439). Its player may pick an effort, and
+    when they pick none it resists as any NPC does. Returning 0 for it would leave
+    ``points_against_target`` subtracting its level's strength with nothing added, so it
+    would be easier to sway than the same NPC held by a GM.
     """
     if not _persona_is_npc(persona):
         return 0
@@ -1361,7 +1369,7 @@ def npc_acts_on_pc(
     request's primary target.
     """
     target = target_persona if target_persona is not None else action_request.target_persona
-    if target is None or _persona_is_npc(target):
+    if target is None or not _target_answers_for_itself(target):
         return False
     return _persona_is_npc(action_request.initiator_persona)
 
@@ -2197,6 +2205,22 @@ def _persona_is_npc(persona: Persona) -> bool:
     return not is_player_character(persona.character_sheet)
 
 
+def _target_answers_for_itself(persona: Persona) -> bool:
+    """True when this TARGET is asked before an action lands on it (#5439, ADR-5439).
+
+    A player character, and a story NPC that a staff account plays
+    (``answers_for_itself``). Such a target's request stays PENDING, its consent settings
+    are read, and it picks its own difficulty and resist effort. Every other story NPC, and a
+    character nobody holds, takes the action at once (ADR-4418).
+
+    Ask this about the target only. The initiator's side keeps ``_persona_is_npc``: a
+    staff-held story NPC still acts as an NPC, so a player character resists what it does.
+    """
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
+
+    return answers_for_itself(persona.character_sheet)
+
+
 def _deny_action_target(action_target: SceneActionTarget, blacklist_actor: bool) -> None:
     """Mark an action target row as denied, optionally blacklisting the initiator."""
     action_target.status = ActionRequestStatus.DENIED
@@ -2414,7 +2438,8 @@ def _is_ritual_with_own_check(action_request: SceneActionRequest) -> bool:
 def _auto_resolve_npc_targets(
     action_request: SceneActionRequest,
 ) -> EnhancedSceneActionResult | None:
-    """Resolve NPC targets immediately at dispatch; PC targets stay PENDING.
+    """Resolve NPC targets immediately at dispatch; a target that answers for itself stays
+    PENDING: a player character, or a Story NPC a staff account holds (#5439).
 
     The primary target (if present, NPC, and resolvable) is resolved via
     ``respond_to_action_request``, whose result is returned to the caller (#2214 — the
@@ -2426,12 +2451,18 @@ def _auto_resolve_npc_targets(
     """
     primary = action_request.target_persona
     result: EnhancedSceneActionResult | None = None
-    if primary is not None and _persona_is_npc(primary) and _request_is_resolvable(action_request):
+    if (
+        primary is not None
+        and not _target_answers_for_itself(primary)
+        and _request_is_resolvable(action_request)
+    ):
         result = respond_to_action_request(
             action_request=action_request, decision=ConsentDecision.ACCEPT
         )
     for row in action_request.additional_targets.filter(status=ActionRequestStatus.PENDING):
-        if _persona_is_npc(row.target_persona) and _request_is_resolvable(action_request):
+        if not _target_answers_for_itself(row.target_persona) and _request_is_resolvable(
+            action_request
+        ):
             respond_to_action_target(action_target=row, decision=ConsentDecision.ACCEPT)
     return result
 

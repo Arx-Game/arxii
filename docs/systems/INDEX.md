@@ -3150,7 +3150,8 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
 - **Blackmail → leverage loop (#1680):** the `Blackmail` social action (register-gated by a
   `blackmail` `SocialConsentCategory` at `FRIENDS_WHITELIST` default, resolved by the defender's
   plausibility band, ammo = a `SecretKnowledge` you hold about the target) mints `Leverage`.
-  Spend it two ways: **`coerce`** (`CoerceAssetAction`) extracts an un-played NPC as a
+  Spend it two ways: **`coerce`** (`CoerceAssetAction`) extracts an NPC that does not answer for itself (unheld, or held by a GM or Guide; an NPC a
+  staff account holds is refused like a player character, #5439) as a
   `COERCION` `NPCAsset` of a chosen kind (a played/piloted target keeps agency — routed back to
   the register); **`reveal_secret`** (`reveal_leveraged_secret`) exposes the secret to the
   subject's societies and spends the leverage. Services in `world/secrets/services.py`
@@ -3924,7 +3925,9 @@ Character lifecycle management with web-first applications and player anonymity.
   `request_borrow`, `answer_loan`, `end_loan`, `end_scene_loans`, `playable_entries`),
   `npc_copy` (`copy_npc_section`, `copy_npc_as_new`), `npc_placement`
   (`place_npc_in_scene`), `activity.is_story_npc` / `story_npc_sheet_ids` /
-  `is_pvp_protected_victim`. `Character.active_account` returns a lent NPC's borrower;
+  `is_pvp_protected_victim`, and `activity.answers_for_itself` /
+  `is_staff_held_story_npc` (#5439, ADR-5439: a story NPC a staff account holds is asked
+  first as a player character is; the target-side test for consent prompts and settings). `Character.active_account` returns a lent NPC's borrower;
   minted NPCs carry the `can_play()` puppet lock (`server/conf/lockfuncs.py`). API:
   `/api/roster/npcs/` (list, detail/PATCH, `templates`, `borrow`, `offers`, `answer`,
   `regard`, `preferences`, `copy-section`, `copy-as-new`; `IsGMOrGuide`);

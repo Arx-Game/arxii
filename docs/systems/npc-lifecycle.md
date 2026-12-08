@@ -228,6 +228,8 @@ The mint above now makes an NPC a GM *owns* and can lend, not just one the GM ho
 - NPC-ness follows the character: `is_story_npc` (NPC shelf, minus GM and Staff OOC
   typeclasses). A held or lent NPC gets no consent prompts and no PvP protection, and a PC
   can kill it (`is_pvp_protected_victim`, `death_is_permitted`; see `vitals/CLAUDE.md`).
+  One exception (#5439, ADR-5439): an NPC whose current player is a staff account gets the
+  consent prompt and the consent settings (`answers_for_itself`). A PC can still kill it.
 - A GM or Guide plays it as a tab; a Guide borrows it by loan (`NPCLoan`), and
   `Character.active_account` is the borrower during a loan. Lending, the NPC roster and the
   cast list are in `docs/systems/roster.md` and `docs/systems/scenes.md`.

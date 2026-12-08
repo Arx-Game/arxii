@@ -475,7 +475,8 @@ combat action records whom it targeted.
 ### Played NPCs: no consent, flipped roll, cast list - DONE (#4418, ADR-4418)
 
 A Story NPC (a character on the NPC shelf, not a GM or Staff OOC character) is an NPC in the rules
-whoever plays it. Built: actions aimed at a played NPC resolve at once; when an NPC acts on a PC with
+whoever plays it. Built: actions aimed at a played NPC resolve at once (since #5439 an NPC a staff
+account holds is asked first, ADR-5439); when an NPC acts on a PC with
 a contested social template the PC rolls `ActionTemplate.resist_check_type` against the NPC's own
 rating (`start_resisted_action_resolution`, `mirrored_outcome`) and the wheel spins the PC's own roll;
 DENY is refused (`ResistOnlyError`, `resist_only` on request and target rows) unless the category is

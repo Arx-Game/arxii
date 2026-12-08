@@ -65,16 +65,18 @@ def needs_consent_hold(
     *,
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, a character
 ) -> bool:
-    """Whether a nudge landing on ``target`` waits for its answer: another player character.
+    """Whether a nudge landing on ``target`` waits for its answer.
 
-    An NPC (NPCs are targets, not choosers) and the caster herself get it at once.
+    It waits for another character that answers for itself (``answers_for_itself``): a
+    player character, or a story NPC a staff account plays (#5439). Any other NPC (NPCs are
+    targets, not choosers) and the caster herself get it at once.
     """
-    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
 
     if target.pk == source_character.pk:
         return False
     sheet = target.character_sheet
-    return sheet is not None and is_player_character(sheet)
+    return sheet is not None and answers_for_itself(sheet)
 
 
 def _is_a_mend(technique: Technique | None) -> bool:

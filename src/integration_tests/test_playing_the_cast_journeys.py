@@ -6,6 +6,7 @@ import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 from evennia.utils.idmapper import models as idmapper_models
 from rest_framework import status
@@ -35,6 +36,7 @@ from world.progression.models import WeeklySocialEngagement
 from world.roster.factories import RosterEntryFactory, RosterFactory
 from world.roster.models import RosterEntry
 from world.roster.models.choices import RosterType
+from world.roster.services.activity import is_pvp_protected_victim
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import create_action_request
 from world.scenes.constants import RoundStatus
@@ -635,6 +637,20 @@ class APlayedNpcCanDieAndKill(JourneyCase):
     def test_a_pc_kills_a_played_npc(self) -> None:
         self.assertTrue(
             death_is_permitted(victim_sheet=self.vael.sheet_data, source_character=self.ysmay)
+        )
+
+    @tag("regression")
+    def test_a_pc_kills_a_staff_held_npc(self) -> None:
+        """Regression for #5439. A staff member's NPC answers for itself yet can still die."""
+        galleron = self.make_player("Galleron", room=self.room)
+        galleron.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        staff = self.account_of(galleron)
+        staff.is_staff = True
+        staff.save()
+
+        self.assertFalse(is_pvp_protected_victim(galleron.sheet_data))
+        self.assertTrue(
+            death_is_permitted(victim_sheet=galleron.sheet_data, source_character=self.ysmay)
         )
 
     def test_a_pc_cannot_kill_a_pc(self) -> None:
