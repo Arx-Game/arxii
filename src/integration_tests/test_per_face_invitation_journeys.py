@@ -16,8 +16,11 @@ from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from integration_tests.harness import JourneyCase
+from world.areas.services import get_room_profile
+from world.conditions.constants import TreatmentTargetKind
+from world.conditions.factories import TreatmentTemplateFactory
 from world.magic.constants import ParticipationRule
-from world.magic.factories import RitualFactory
+from world.magic.factories import PendingAlterationFactory, RitualFactory
 from world.magic.models import Ritual, RitualSessionParticipant
 from world.missions.constants import ConflictMode, OptionKind, OptionSource
 from world.missions.factories import (
@@ -32,6 +35,7 @@ from world.missions.models import (
     MissionParticipant,
 )
 from world.missions.services.run import staff_assign_mission
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
 
@@ -207,3 +211,40 @@ class AJobInvitationKeepsTheFaceInvited(_TheLantern):
         self.assertEqual(
             {invite.target_persona_id for invite in invited}, {self.alice_face.pk, self.mask.pk}
         )
+
+
+@tag("regression")
+class TreatmentsForHerOwnNameWhileMasked(_TheLantern):
+    """Regression for #5403."""
+
+    def offered(self, face: int) -> list[tuple[int, str, int]]:
+        url = f"/api/conditions/treatments/?target_persona_id={face}"
+        response = self.get(self.bob, url)
+        self.assertEqual(response.status_code, 200, response.content)
+        return [
+            (
+                offer["target_effect"]["id"],
+                offer["target_effect"]["character_name"],
+                offer["target_effect"]["character_id"],
+            )
+            for offer in response.json()["candidates"]
+        ]
+
+    def test_she_is_answered_as_somebody_elsewhere_is(self) -> None:
+        """Regression for #5403."""
+        hers = PendingAlterationFactory(character=self.alice.sheet_data)
+        carols = PendingAlterationFactory(character=self.carol.sheet_data)
+        TreatmentTemplateFactory(
+            target_kind=TreatmentTargetKind.PENDING_ALTERATION, scene_required=False
+        )
+        TreatmentTemplateFactory(
+            target_kind=TreatmentTargetKind.PENDING_ALTERATION, scene_required=True
+        )
+        scene = SceneFactory(location=get_room_profile(self.lantern), is_active=True)
+        for who in (self.bob, self.alice):
+            SceneParticipationFactory(scene=scene, account=self.account_of(who))
+        self.assertEqual(
+            self.offered(self.carol.sheet_data.primary_persona.pk),
+            [(carols.pk, "Carol", self.carol.pk)],
+        )
+        self.assertEqual(self.offered(self.alice_face.pk), [(hers.pk, "Alice", self.alice.pk)])

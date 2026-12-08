@@ -70,8 +70,7 @@ _NO_CHARACTER_FOUND_DETAIL = "No character found."
 # =============================================================================
 
 if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
-    from world.scenes.models import Persona, Scene
+    from world.scenes.models import Persona
 
 
 class ConditionCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -575,22 +574,26 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 # =============================================================================
 
 
-def _candidates_for_face(
+def _bearer_of(
+    request: Request,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
-    helper_sheet: "CharacterSheet",
     face: "Persona",
-    scene: "Scene",
-) -> list[dict]:
-    """The treatments to offer on ``face``.
+    *,
+    here: bool,
+) -> dict[str, object]:
+    """Who a scar in the offers names: its bearer as ``character`` may know them (#5403).
 
-    A face not worn now is answered as somebody who is not here is: with nothing, and never
-    with the wounds of the figure the character is showing (#5403).
+    The figure here is named by the face it wears. A face not worn now is somebody
+    elsewhere, named by that face alone.
     """
-    from world.scenes.name_search import face_reaches  # noqa: PLC0415
+    from actions.target_resolution import web_ids_of  # noqa: PLC0415
+    from world.scenes.persona_display import sheet_id_for_request  # noqa: PLC0415
 
-    if not face_reaches(character, face):
-        return []
-    return get_treatment_candidates(helper_sheet, face.character_sheet, scene)
+    if here:
+        bearer_id, _ = web_ids_of(character, face.character_sheet.character)
+        return {"character_id": bearer_id}
+    bearer_id = sheet_id_for_request(request, sheet_id=face.character_sheet_id, face=face)
+    return {"character_id": bearer_id, "character_name": face.name}
 
 
 class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
@@ -661,15 +664,20 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        candidates = _candidates_for_face(character, helper_sheet, target_persona, scene)
+        from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
-        from actions.target_resolution import web_ids_of  # noqa: PLC0415
+        # A face not worn now is answered as somebody who is elsewhere is (#5403).
+        here = face_reaches(character, target_persona)
+        candidates = get_treatment_candidates(
+            helper_sheet, target_persona.character_sheet, scene, patient_here=here
+        )
+
         from world.magic.serializers import (  # noqa: PLC0415
             PendingAlterationSerializer,
         )
 
-        # A scar names its bearer's sheet: only a viewer cleared for the face reads it (#5403).
-        bearer_id, _ = web_ids_of(character, target_persona.character_sheet.character)
+        # A scar names its bearer: only a viewer cleared for the face reads their sheet (#5403).
+        bearer = _bearer_of(request, character, target_persona, here=here)
 
         serialized: list[dict[str, object]] = []
         for candidate in candidates:
@@ -684,7 +692,7 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
             elif target_effect_type == TARGET_EFFECT_ALTERATION:
                 target_effect = {
                     **PendingAlterationSerializer(candidate["target_effect"], many=False).data,
-                    "character_id": bearer_id,
+                    **bearer,
                 }
             else:  # pragma: no cover - defensive; service only emits the two
                 target_effect = None

@@ -6120,6 +6120,8 @@ def get_treatment_candidates(
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
+    *,
+    patient_here: bool = True,
 ) -> list[dict[str, Any]]:
     """Return valid treatment offers for helper to attempt on target.
 
@@ -6136,13 +6138,20 @@ def get_treatment_candidates(
     condition, or None. A patient with no open wound is offered such a treatment against
     each matching condition, as before, with ``wound`` None. Any other treatment is offered
     against the target's open conditions and pending alterations, with ``wound`` None.
+
+    ``patient_here=False`` asks about the patient as somebody elsewhere: nothing the figure
+    in the room is doing counts (#5403).
     """
     from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
     from world.magic.models import PendingAlteration  # noqa: PLC0415
     from world.vitals.wounds import open_wounds  # noqa: PLC0415
 
     context = _build_treatment_context(
-        helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
+        helper_sheet,
+        target_sheet,
+        scene,
+        find_bond_thread(helper_sheet, target_sheet),
+        patient_here=patient_here,
     )
     effects: list[ConditionInstance | PendingAlteration] = [
         *ConditionInstance.objects.filter(
@@ -6257,13 +6266,14 @@ def find_bond_thread(
     return _find_bond_thread(threads, target_sheet)
 
 
-def _build_treatment_context(
+def _build_treatment_context(  # noqa: PLR0913 - four rows and two keyword switches
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
     bond_thread: "Thread | None",
     *,
     skip_engagement_gate: bool = False,
+    patient_here: bool = True,
 ) -> TreatmentContext:
     """Load, once, everything the treatment gates need that does not depend on the pair.
 
@@ -6285,12 +6295,14 @@ def _build_treatment_context(
         and _thread_anchors_to_character(bond_thread, target_sheet)
     )
     both_in_active_scene = (
-        scene.is_active
+        patient_here
+        and scene.is_active
         and _scene_participant(scene, helper_sheet)
         and _scene_participant(scene, target_sheet)
     )
+    engaged = [helper.pk, target.pk] if patient_here else [helper.pk]
     engagement_blocks = not skip_engagement_gate and (
-        CharacterEngagement.objects.filter(character_id__in=[helper.pk, target.pk]).exists()
+        CharacterEngagement.objects.filter(character_id__in=engaged).exists()
     )
     return TreatmentContext(
         helper_sheet=helper_sheet,
@@ -6318,6 +6330,8 @@ def _build_treatment_context(
             TreatmentAttempt.objects.filter(
                 helper=helper_sheet, target=target_sheet, scene=scene
             ).values_list("treatment_id", flat=True)
+            if patient_here
+            else ()
         ),
     )
 
