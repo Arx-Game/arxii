@@ -35,7 +35,7 @@ from world.scenes.constants import PersonaType
 from world.scenes.models import Persona, PersonaDiscovery
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
     from world.character_sheets.models import CharacterSheet
 
@@ -274,6 +274,13 @@ def _discovered_link(persona: Persona, viewer_sheet: CharacterSheet | None) -> P
     return discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
 
 
+def _faces_linked_to(face_id: int, viewer_sheet: CharacterSheet) -> Iterator[Persona]:
+    """The faces the viewer's own discoveries join to the face ``face_id``, one step away."""
+    for row in viewer_sheet.cached_persona_discoveries:
+        if face_id in (row.persona_id, row.linked_to_id):
+            yield row.linked_to if row.persona_id == face_id else row.persona
+
+
 def _knows_who_wears(persona: Persona, viewer_sheet: CharacterSheet | None) -> bool:
     """Whether the viewer's discoveries lead from ``persona`` to its character's own face.
 
@@ -286,11 +293,7 @@ def _knows_who_wears(persona: Persona, viewer_sheet: CharacterSheet | None) -> b
     seen = {persona.pk}
     unread = [persona.pk]
     while unread:
-        face_id = unread.pop()
-        for row in viewer_sheet.cached_persona_discoveries:
-            if face_id not in (row.persona_id, row.linked_to_id):
-                continue
-            other = row.linked_to if row.persona_id == face_id else row.persona
+        for other in _faces_linked_to(unread.pop(), viewer_sheet):
             if other.pk in seen:
                 continue
             if (

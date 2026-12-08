@@ -394,6 +394,14 @@ def _match_points(
         return 0, ""
     if keepsake.subject_kind != KeepsakeSubject.TIE:
         return 0, ""
+    return _tie_match_points(item, keepsake, holder)
+
+
+def _tie_match_points(
+    item: ItemInstance, keepsake: Keepsake, holder: CharacterSheet
+) -> tuple[int, str]:
+    """``_match_points`` for a keepsake of a tie: the tie's tier when it is with the item's
+    giver or maker."""
     side = keepsake.subject_relationship
     if side is None or side.target_id is None or side.tier <= 0:
         return 0, ""

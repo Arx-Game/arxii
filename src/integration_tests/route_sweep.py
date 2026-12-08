@@ -19,7 +19,7 @@ answered by the same route before the mask existed, while the character stood el
 from __future__ import annotations
 
 from collections import ChainMap, deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from http import HTTPStatus
@@ -44,7 +44,7 @@ SKIPPED_PREFIXES = {
 
 _MAX_ROWS = 6
 _QUERY_READ = re.compile(
-    r"(?:query_params|GET|params|data)(?:\.get(?:list)?\(\s*|\[)\s*[\"'](\w+)[\"']"
+    r"(?:query_params|GET|params|data)(?:\.get(?:list)?\(|\[)\s*[\"'](\w+)[\"']"
 )
 _NAMED_GROUP = re.compile(r"\(\?P<(\w+)>[^)]*\)")
 _CONVERTER = re.compile(r"<(?:\w+:)?(\w+)>")
@@ -381,6 +381,21 @@ _NOBODY_NUMBER = 999_999_999
 _NOBODY_NAME = "Nobodyxq"
 
 
+def _asked_alone(
+    reply: Reply,
+    combo: tuple[Any, ...],
+    query: dict[str, Any],
+    refused: set[tuple[Any, ...]],
+) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+    """Note a refused bare address, and give the one-parameter requests to send next."""
+    if not query and reply.status in _REFUSED:
+        refused.add(combo)
+    if len(query) > 1 and not reply.answered and combo not in refused:
+        # One parameter can spoil the rest, so each is then asked alone.
+        return [(combo, {name: value}) for name, value in query.items()]
+    return []
+
+
 class Sweep:
     """The stranger's client. Nothing a request writes is kept."""
 
@@ -405,29 +420,40 @@ class Sweep:
         sent: set[tuple[Any, ...]] = set()
         refused: set[tuple[Any, ...]] = set()
         while True:
-            wanted: set[str] = set()
-            waiting = deque(requests_for(route, self.asker, names))
-            while waiting:
-                combo, query = waiting.popleft()
-                request = (combo, tuple(sorted(query.items())))
-                lone = len(query) == 1 and not query.keys() & self.asker.own.keys()
-                if request in sent or (combo in refused and lone):
-                    continue
-                sent.add(request)
-                reply = self.send(route, combo, query)
-                yield reply
-                if reply.status == HTTPStatus.METHOD_NOT_ALLOWED:
-                    return
-                if not query and reply.status in _REFUSED:
-                    refused.add(combo)
-                if len(query) > 1 and not reply.answered and combo not in refused:
-                    # One parameter can spoil the rest, so each is then asked alone.
-                    waiting.extend((combo, {name: value}) for name, value in query.items())
-                if reply.status == HTTPStatus.BAD_REQUEST:
-                    wanted |= names_wanted(reply.body, self.asker)
-            if wanted <= set(names):
+            wanted = yield from self._ask_names(route, names, sent, refused)
+            if wanted is None or wanted <= set(names):
                 return
             names = tuple(sorted(wanted | set(names)))
+
+    def _ask_names(
+        self,
+        route: Route,
+        names: tuple[str, ...],
+        sent: set[tuple[Any, ...]],
+        refused: set[tuple[Any, ...]],
+    ) -> Generator[Reply, None, set[str] | None]:
+        """One pass over a route with these query names.
+
+        Returns the names its "bad request" replies asked for, or None where the route does
+        not take a GET.
+        """
+        wanted: set[str] = set()
+        waiting = deque(requests_for(route, self.asker, names))
+        while waiting:
+            combo, query = waiting.popleft()
+            request = (combo, tuple(sorted(query.items())))
+            lone = len(query) == 1 and not query.keys() & self.asker.own.keys()
+            if request in sent or (combo in refused and lone):
+                continue
+            sent.add(request)
+            reply = self.send(route, combo, query)
+            yield reply
+            if reply.status == HTTPStatus.METHOD_NOT_ALLOWED:
+                return None
+            waiting.extend(_asked_alone(reply, combo, query, refused))
+            if reply.status == HTTPStatus.BAD_REQUEST:
+                wanted |= names_wanted(reply.body, self.asker)
+        return wanted
 
     def ask_nobody(self, reply: Reply, telling: frozenset[Any]) -> Reply:
         """The same request with every value in ``telling`` swapped for one nobody has."""

@@ -779,6 +779,15 @@ def _settle_or_release_check_context(
     settle_check_context(opened, main.check_result, interaction=pose)
 
 
+def _chosen_wounds_by_sheet(
+    target_persona: Persona | None, chosen_wound: Wound | None
+) -> dict[int, Wound] | None:
+    """The wound a heal was aimed at, keyed by the target's sheet, or None for no choice."""
+    if chosen_wound is None or target_persona is None:
+        return None
+    return {target_persona.character_sheet_id: chosen_wound}
+
+
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     *,
     request: SceneActionRequest,
@@ -842,11 +851,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         resolution=None,
         target=target_persona.character_sheet if target_persona is not None else None,
     )
-    chosen_wounds = (
-        {target_persona.character_sheet_id: chosen_wound}
-        if chosen_wound is not None and target_persona is not None
-        else None
-    )
+    chosen_wounds = _chosen_wounds_by_sheet(target_persona, chosen_wound)
     heal = heal_roll_inputs(
         technique=technique,
         targets_by_kind=targets_by_kind,

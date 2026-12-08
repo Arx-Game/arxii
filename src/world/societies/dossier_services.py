@@ -17,6 +17,7 @@ from django.db import models
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
+    from world.societies.houses.models import PactKind
     from world.societies.models import Organization
 
 
@@ -65,6 +66,20 @@ def _stature_block(org: Organization) -> dict:
     }
 
 
+def _pact_levers(kind: PactKind) -> list[str]:
+    """What a pact of this kind commits its parties to, in words."""
+    levers = []
+    if kind.allied_share_pct:
+        levers.append(f"allied {kind.allied_share_pct}%")
+    if kind.income_share_pct:
+        levers.append(f"tithe {kind.income_share_pct}%")
+    if kind.non_aggression:
+        levers.append("non-aggression")
+    if kind.mutual_defense:
+        levers.append("mutual defense")
+    return levers
+
+
 def _pact_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[dict]:
     from world.roster.services.kinship import union_faces_known  # noqa: PLC0415
     from world.societies.houses.models import MarriagePact  # noqa: PLC0415
@@ -73,15 +88,7 @@ def _pact_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[d
     rows = []
     for pact in standing_org_pacts(org):
         other = pact.party_b if pact.party_a_id == org.pk else pact.party_a
-        levers = []
-        if pact.kind.allied_share_pct:
-            levers.append(f"allied {pact.kind.allied_share_pct}%")
-        if pact.kind.income_share_pct:
-            levers.append(f"tithe {pact.kind.income_share_pct}%")
-        if pact.kind.non_aggression:
-            levers.append("non-aggression")
-        if pact.kind.mutual_defense:
-            levers.append("mutual defense")
+        levers = _pact_levers(pact.kind)
         rows.append(
             {
                 "kind": pact.kind.name,

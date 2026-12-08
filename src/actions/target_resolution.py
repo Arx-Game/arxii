@@ -7,7 +7,7 @@ additionally checks the viewer's readable scope; actions still enforce their rul
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
@@ -144,29 +144,46 @@ def web_action_kwargs(
     resolved = dict(kwargs)
     for key in action.unplaced_character_kwargs:
         value = resolved.get(key)
-        if isinstance(value, (list, tuple)):
-            resolved[key] = [_named_or_nobody(actor, each) for each in value]
-        elif value is not None:
-            resolved[key] = _named_or_nobody(actor, value)
+        if value is not None:
+            resolved[key] = _named_or_nobody_each(actor, value)
+    # A typed menu request carries its own wire, which its action resolves.
+    typed_menu = MENU_TARGET_KEY in kwargs
     for name in action.objectdb_target_kwargs:
-        persona_key = f"{name}_persona_id"
-        # A typed menu request carries its own wire, which its action resolves.
-        reads_it = MENU_TARGET_KEY in kwargs or persona_key in action.persona_ids_it_reads
-        if not reads_it and resolved.get(persona_key) is not None:
-            target = character_for_web_ref(actor, persona_id=resolved.pop(persona_key))
-            if target is None or not (action.gm_gated_targets or _in_front_of(actor, target)):
-                return None
-            resolved[name] = target
-        if action.gm_gated_targets:
-            continue
-        for key in (name, f"{name}_id"):
-            if not web_object_ref_passes(actor, resolved.get(key)):
-                return None
+        if not _settle_target_kwarg(actor, action, resolved, name, typed_menu=typed_menu):
+            return None
     return resolved
+
+
+def _settle_target_kwarg(
+    actor: ObjectDB,
+    action: Action,
+    resolved: dict[str, Any],
+    name: str,
+    *,
+    typed_menu: bool,
+) -> bool:
+    """Check one target name of ``resolved`` in place. False refuses the request."""
+    persona_key = f"{name}_persona_id"
+    reads_it = typed_menu or persona_key in action.persona_ids_it_reads
+    if not reads_it and resolved.get(persona_key) is not None:
+        target = character_for_web_ref(actor, persona_id=resolved.pop(persona_key))
+        if target is None or not (action.gm_gated_targets or _in_front_of(actor, target)):
+            return False
+        resolved[name] = target
+    if action.gm_gated_targets:
+        return True
+    return all(web_object_ref_passes(actor, resolved.get(key)) for key in (name, f"{name}_id"))
 
 
 # A primary key no row has, so an action answers it with its own "not found" line.
 _NOBODY = -1
+
+
+def _named_or_nobody_each(actor: ObjectDB, value: object) -> object:
+    """``_named_or_nobody`` for one value, or for each of a list or tuple of them."""
+    if isinstance(value, (list, tuple)):
+        return [_named_or_nobody(actor, each) for each in value]
+    return _named_or_nobody(actor, value)
 
 
 def _named_or_nobody(actor: ObjectDB, value: object) -> object:
@@ -231,7 +248,7 @@ def _options_by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
             object_id, persona_id = web_ids_of(actor, target)
             option = replace(option, object_id=object_id, persona_id=persona_id)  # noqa: PLW2901
         options.append(option)
-    return replace(action, volatile_object_options=tuple(options))
+    return cast("PlayerAction", replace(action, volatile_object_options=tuple(options)))
 
 
 def _by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
@@ -246,7 +263,10 @@ def _by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
     ref = action.ref
     if ref.target_object_id is not None:
         ref = replace(ref, target_object_id=None, target_persona_id=face_id)
-    return replace(action, ref=ref, target_object_id=None, target_persona_id=face_id)
+    return cast(
+        "PlayerAction",
+        replace(action, ref=ref, target_object_id=None, target_persona_id=face_id),
+    )
 
 
 def _in_front_of(actor: ObjectDB, target: ObjectDB) -> bool:

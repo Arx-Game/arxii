@@ -307,9 +307,12 @@ def _render_character_look(
         reveal, read = _chosen_look_reveal(viewer_sheet, face)
     parts = target_state.appearance_parts(looker_state, reveal=reveal, face=face)
     assert parts is not None  # noqa: S101 - the caller sends only a character with a sheet
-    parts = replace(parts, extras=list(extras.sections))
+    parts = cast("CharacterLookParts", replace(parts, extras=list(extras.sections)))
     if read is not None:
-        parts = replace(parts, aura=read.aura, scars=read.scars, perks=read.perks)
+        parts = cast(
+            "CharacterLookParts",
+            replace(parts, aura=read.aura, scars=read.scars, perks=read.perks),
+        )
     message = target_state.format_appearance(format_character_look(parts))
     data = _character_look_worn_data(actor, target)
     data["character_look"] = _character_look_data(parts)

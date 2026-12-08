@@ -8,7 +8,7 @@ Provides read-only endpoints for:
 - Condition summaries with aggregated effects
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db.models import Prefetch, Q, QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -429,6 +429,15 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             }
         )
 
+    def _observed_target(self, target_id: Any, persona_id: Any) -> ObjectDB | None:
+        """The character ``observed`` asks about, by their own number or else by a face."""
+        from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
+
+        if target_id:
+            return self._get_character_by_id(target_id)
+        face_of = resolve_persona_pk_to_character(int(persona_id))
+        return None if face_of is None else self._get_character_by_id(face_of.pk)
+
     @action(detail=False, methods=["get"])
     def observed(self, request: Request) -> Response:
         """
@@ -447,8 +456,6 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             target_persona_id: the face being observed. A character showing a face other than
                 their primary one is reached by it, not by their own number (#5403).
         """
-        from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
-
         filterset = ObservedConditionFilter(
             request.query_params, queryset=ConditionInstance.objects.all()
         )
@@ -464,11 +471,7 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             )
 
         viewer = self._get_character(request)
-        if target_id:
-            target = self._get_character_by_id(target_id)
-        else:
-            face_of = resolve_persona_pk_to_character(int(persona_id))
-            target = None if face_of is None else self._get_character_by_id(face_of.pk)
+        target = self._observed_target(target_id, persona_id)
         owned = target is not None and target.pk in {
             character.pk for character in request.user.get_available_characters()
         }

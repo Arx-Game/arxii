@@ -245,10 +245,7 @@ def _route_player_action(
         player_action = _avail_to_player_action(avail)
 
     else:
-        # COMBAT: only surfaced during a DECLARING round; no round = invalid ref.
-        if ctx is None or not ctx.is_declaration_open:
-            raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
-
+        _require_declaring_round(ctx)
         player_action = _recover_combat_player_action(character, ref)
         avail = None  # COMBAT doesn't use AvailableAction
 
@@ -272,6 +269,12 @@ def _route_player_action(
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
+
+
+def _require_declaring_round(ctx: RoundContext | None) -> None:
+    """COMBAT: only surfaced during a DECLARING round; no round = invalid ref."""
+    if ctx is None or not ctx.is_declaration_open:
+        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
 
 def _web_dispatch_kwargs(
