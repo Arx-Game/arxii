@@ -541,6 +541,8 @@ repos:
               cleaned+=("${file#frontend/}")
             done
             pnpm exec eslint "${cleaned[@]}"
+          # Stands in for $0: without it bash takes the first filename and it is never linted.
+          - ""
         language: system
         pass_filenames: true
         files: ^frontend/.*\.(ts|tsx|js|jsx)$
