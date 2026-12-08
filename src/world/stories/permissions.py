@@ -1441,6 +1441,21 @@ class CanReplyToBulletinPost(permissions.BasePermission):
 # ---------------------------------------------------------------------------
 
 
+def user_runs_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
+    """Whether ``user`` is staff or one of the story's GMs: an active GM of it, or the Lead
+    GM of its primary table. Owning the story is not running it."""
+    if not user.is_authenticated:
+        return False
+    if user.is_staff:
+        return True
+    gm_profile = user.gm_profile_or_none
+    if gm_profile is None:
+        return False
+    if story.active_gms.filter(pk=gm_profile.pk).exists():
+        return True
+    return story.primary_table_id is not None and story.primary_table.gm_id == gm_profile.pk
+
+
 def _user_can_access_story_notes(
     user: AbstractBaseUser | AnonymousUser,
     story: Story,

@@ -13,12 +13,15 @@ from __future__ import annotations
 from typing import Any
 
 from django.test import tag
+from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 
+from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.areas.services import get_room_profile
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import TreatmentTemplateFactory
+from world.gm.factories import GMProfileFactory
 from world.magic.constants import ParticipationRule
 from world.magic.factories import PendingAlterationFactory, RitualFactory
 from world.magic.models import Ritual, RitualSessionParticipant
@@ -38,6 +41,8 @@ from world.missions.services.run import staff_assign_mission
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
+from world.stories.factories import StoryFactory
+from world.stories.types import StoryPrivacy
 
 _SESSIONS = "/api/magic/rituals/sessions/"
 
@@ -248,3 +253,27 @@ class TreatmentsForHerOwnNameWhileMasked(_TheLantern):
             [(carols.pk, "Carol", self.carol.pk)],
         )
         self.assertEqual(self.offered(self.alice_face.pk), [(hers.pk, "Alice", self.alice.pk)])
+
+
+@tag("regression")
+class AStoryPageNamesItsOwnersToFewPeople(_TheLantern):
+    """Regression for #5403."""
+
+    def test_only_the_owner_the_gms_and_staff_read_an_owners_username(self) -> None:
+        """Regression for #5403."""
+        alice, carol = (self.account_of(who) for who in (self.alice, self.carol))
+        gm = GMProfileFactory()
+        story = StoryFactory(privacy=StoryPrivacy.PUBLIC, active_gms=[gm])
+        story.owners.add(alice, carol)
+        url = f"/api/stories/{story.pk}/"
+
+        def owners(account: AccountDB) -> list[str]:
+            response = self.api(account).get(url)
+            self.assertEqual(response.status_code, 200, response.content)
+            return sorted(response.json()["owners"])
+
+        both = sorted([str(alice), str(carol)])
+        self.assertEqual(owners(self.account_of(self.bob)), [])
+        self.assertEqual(owners(alice), [str(alice)])
+        self.assertEqual(owners(gm.account), both)
+        self.assertEqual(owners(AccountFactory(is_staff=True)), both)
