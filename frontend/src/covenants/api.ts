@@ -94,6 +94,8 @@ export interface RolePower {
   membership_id: number;
   /** Null when the viewer may not link the member's face to a character. */
   character_sheet: number | null;
+  /** The face the vow was sworn under, or the block placeholder. */
+  display_name: string;
   covenant_role_id: number;
   covenant_role_name: string;
   resonance_name: string | null;

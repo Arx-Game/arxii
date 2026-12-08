@@ -41,7 +41,7 @@ class CharacterCovenantRoleFilter(django_filters.FilterSet):
 
     class Meta:
         model = CharacterCovenantRole
-        fields = ["character_sheet", "covenant_role", "is_active"]
+        fields = ["character_sheet", "covenant", "covenant_role", "is_active"]
 
     def filter_character_sheet(
         self,

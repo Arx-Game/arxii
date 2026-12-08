@@ -58,6 +58,7 @@ from world.covenants.serializers import (
     ReorderRanksRequestSerializer,
     SphinxVerdictSerializer,
     TransferTopRequestSerializer,
+    member_display_name,
     member_sheet_id,
     reads_the_vow_now,
 )
@@ -284,6 +285,7 @@ def _build_role_power_row(
     return {
         "membership_id": membership.pk,
         "character_sheet": member_sheet_id(request, membership),
+        "display_name": member_display_name(request, membership),
         "covenant_role_id": membership.covenant_role_id,
         "covenant_role_name": membership.covenant_role.name,
         "resonance_name": resonance_name,

@@ -2,7 +2,7 @@
  * RolePowersPanel — read-only display of each active member's passive role power.
  *
  * Reads role_powers from useCovenantPowers and renders one card per membership:
- *   - The covenant role name prominently, plus the bearer (Character #{sheet}).
+ *   - The covenant role name prominently, plus the bearer's name as the covenant knows it.
  *   - When a capability is woven, its name + narrative snippet (italic, muted),
  *     with an "Engaged" badge if the power is live, or a muted "Latent" badge
  *     when it lies dormant until the member engages.
@@ -38,9 +38,7 @@ function RolePowerCard({ power }: { power: RolePower }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <CardTitle className="text-base">{power.covenant_role_name}</CardTitle>
-            {power.character_sheet !== null && (
-              <p className="text-xs text-muted-foreground">Character #{power.character_sheet}</p>
-            )}
+            <p className="text-xs text-muted-foreground">{power.display_name}</p>
           </div>
           {hasCapability &&
             (power.engaged ? (

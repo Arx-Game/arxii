@@ -29,6 +29,28 @@ def member_sheet_id(request: Any, membership: CharacterCovenantRole) -> int | No
     )
 
 
+def member_display_name(request: Any, membership: CharacterCovenantRole) -> str:
+    """The member as the covenant knows them, or a placeholder if they blocked the viewer.
+
+    The name is the face the vow was sworn under (``sworn_as``, #4208), never the
+    character behind it: a covenant mate addresses an alt as the alt. When the viewer
+    is blocked by this member's player, returns "a member has blocked you" (#2086),
+    never the member's name or identity.
+    """
+    from world.scenes.block_services import member_blocked_viewer  # noqa: PLC0415
+
+    if request is None or not request.user.is_authenticated:
+        return membership.sworn_as.name
+    try:
+        if member_blocked_viewer(
+            viewer_account=request.user, member_sheet=membership.character_sheet
+        ):
+            return "a member has blocked you"
+    except ObjectDoesNotExist:
+        pass  # No roster entry on this sheet — show the normal name.
+    return membership.sworn_as.name
+
+
 def reads_the_vow_now(request: Any, membership: CharacterCovenantRole) -> bool:
     """Whether this viewer may read what the vow is doing now (#5403).
 
@@ -298,24 +320,8 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
         }
 
     def get_display_name(self, obj: CharacterCovenantRole) -> str:
-        """The member as the covenant knows them, or a placeholder if they blocked the viewer.
-
-        The name is the face the vow was sworn under (``sworn_as``, #4208), never the
-        character behind it: a covenant mate addresses an alt as the alt. When the viewer
-        is blocked by this member's player, returns "a member has blocked you" (#2086),
-        never the member's name or identity.
-        """
-        from world.scenes.block_services import member_blocked_viewer  # noqa: PLC0415
-
-        request = self.context.get("request")
-        if request is None or not request.user.is_authenticated:
-            return obj.sworn_as.name
-        try:
-            if member_blocked_viewer(viewer_account=request.user, member_sheet=obj.character_sheet):
-                return "a member has blocked you"
-        except ObjectDoesNotExist:
-            pass  # No roster entry on this sheet — show the normal name.
-        return obj.sworn_as.name
+        """The member as the covenant knows them (``member_display_name``)."""
+        return member_display_name(self.context.get("request"), obj)
 
 
 class CovenantSerializer(serializers.ModelSerializer):
@@ -446,6 +452,7 @@ class CovenantRolePassivePowerSerializer(serializers.Serializer):
 
     membership_id = serializers.IntegerField(read_only=True)
     character_sheet = serializers.IntegerField(read_only=True, allow_null=True)
+    display_name = serializers.CharField(read_only=True)
     covenant_role_id = serializers.IntegerField(read_only=True)
     covenant_role_name = serializers.CharField(read_only=True)
     resonance_name = serializers.CharField(read_only=True, allow_null=True)

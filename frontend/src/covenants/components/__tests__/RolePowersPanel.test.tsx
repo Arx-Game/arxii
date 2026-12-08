@@ -47,6 +47,7 @@ function createWrapper() {
 const makeRolePower = (overrides: Partial<RolePower> = {}): RolePower => ({
   membership_id: 1,
   character_sheet: 42,
+  display_name: 'Seren',
   covenant_role_id: 7,
   covenant_role_name: 'Warlord',
   resonance_name: 'Fury',
@@ -79,7 +80,7 @@ describe('RolePowersPanel', () => {
     render(<RolePowersPanel covenantId={1} />, { wrapper: createWrapper() });
 
     expect(screen.getByText('Warlord')).toBeInTheDocument();
-    expect(screen.getByText('Character #42')).toBeInTheDocument();
+    expect(screen.getByText('Seren')).toBeInTheDocument();
     expect(screen.getByText('Banner of the Vanguard')).toBeInTheDocument();
     expect(screen.getByText('The host rallies to a single unbroken line.')).toBeInTheDocument();
     expect(screen.getByText('Engaged')).toBeInTheDocument();

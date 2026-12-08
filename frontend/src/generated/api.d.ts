@@ -32888,14 +32888,7 @@ export interface components {
       readonly can_engage: boolean;
       readonly engage_blocked_reason: string | null;
       readonly viewer_capabilities: components['schemas']['ViewerCapabilities'];
-      /**
-       * @description The member as the covenant knows them, or a placeholder if they blocked the viewer.
-       *
-       *     The name is the face the vow was sworn under (``sworn_as``, #4208), never the
-       *     character behind it: a covenant mate addresses an alt as the alt. When the viewer
-       *     is blocked by this member's player, returns "a member has blocked you" (#2086),
-       *     never the member's name or identity.
-       */
+      /** @description The member as the covenant knows them (``member_display_name``). */
       readonly display_name: string;
     };
     /** @description Serializer for character drafts. */

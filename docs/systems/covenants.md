@@ -1677,7 +1677,10 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 - `GET /api/covenants/gear-compatibilities/` — **removed in #4975** with the table it listed
 - `GET /api/covenants/character-roles/` — read-only; a non-staff list shows the members of
   the viewer's covenants and a retrieve is scoped to own currently-played sheets; exposes
-  nested `rank` + `viewer_capabilities`. `CharacterCovenantRoleSerializer` fields:
+  nested `rank` + `viewer_capabilities`. `?covenant=` keeps one covenant's rows.
+  `?character_sheet=` returns only the rows whose payload would carry that number, so asking by
+  number never gathers a vow sworn under a face the viewer has not tied to the character
+  (#5403). `CharacterCovenantRoleSerializer` fields:
   - `character_sheet` — null unless the viewer may link the sworn face to it (#5403). The
     covenant `powers` read follows the same rule.
   - `engaged`, `can_engage`, `engage_blocked_reason` — while the member shows a face other

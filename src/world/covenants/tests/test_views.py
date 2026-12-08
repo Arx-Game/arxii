@@ -4,7 +4,7 @@ from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from world.covenants.factories import CovenantRoleFactory
+from world.covenants.factories import CharacterCovenantRoleFactory, CovenantRoleFactory
 from world.roster.services.selection import set_selected_entry
 
 
@@ -274,6 +274,19 @@ class CharacterCovenantRoleViewTests(CovenantsViewTestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    @tag("regression")
+    def test_a_covenant_page_asks_for_that_covenant_alone(self) -> None:
+        """Regression for #5403. The page listed the members of every covenant of the viewer."""
+        other = CharacterCovenantRoleFactory(
+            character_sheet=self.sheet, covenant_role=CovenantRoleFactory(name="Second Oath")
+        )
+        response = self.client.get(
+            "/api/covenants/character-roles/", {"covenant": self.assignment.covenant_id}
+        )
+        listed = [row["id"] for row in response.json()["results"]]
+        self.assertEqual(listed, [self.assignment.pk])
+        self.assertNotEqual(other.covenant_id, self.assignment.covenant_id)
 
 
 class CovenantViewTests(CovenantsViewTestCase):

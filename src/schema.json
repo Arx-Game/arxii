@@ -55138,13 +55138,7 @@ components:
           readOnly: true
         display_name:
           type: string
-          description: |-
-            The member as the covenant knows them, or a placeholder if they blocked the viewer.
-
-            The name is the face the vow was sworn under (``sworn_as``, #4208), never the
-            character behind it: a covenant mate addresses an alt as the alt. When the viewer
-            is blocked by this member's player, returns "a member has blocked you" (#2086),
-            never the member's name or identity.
+          description: The member as the covenant knows them (``member_display_name``).
           readOnly: true
       required:
       - anchor_role
