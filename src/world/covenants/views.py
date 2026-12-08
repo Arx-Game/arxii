@@ -58,6 +58,8 @@ from world.covenants.serializers import (
     ReorderRanksRequestSerializer,
     SphinxVerdictSerializer,
     TransferTopRequestSerializer,
+    member_sheet_id,
+    reads_the_vow_now,
 )
 from world.covenants.services import (
     assign_rank,
@@ -104,6 +106,7 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
                 "character_sheet__character",
                 "covenant_role",
                 "covenant",
+                "sworn_as",
             )
             # Serialized twice per row (anchor_role + the resolved covenant_role,
             # which for non-promoted rows IS the same covenant_role instance) —
@@ -257,6 +260,7 @@ def _build_role_power_row(
     membership: CharacterCovenantRole,
     threads_by_key: dict,
     effects_by_resonance: dict,
+    request: Request,
 ) -> dict:
     """Join one active membership to its current passive role power (no queries).
 
@@ -279,13 +283,13 @@ def _build_role_power_row(
             narrative_snippet = effect.narrative_snippet or None
     return {
         "membership_id": membership.pk,
-        "character_sheet": membership.character_sheet_id,
+        "character_sheet": member_sheet_id(request, membership),
         "covenant_role_id": membership.covenant_role_id,
         "covenant_role_name": membership.covenant_role.name,
         "resonance_name": resonance_name,
         "capability_name": capability_name,
         "narrative_snippet": narrative_snippet,
-        "engaged": membership.engaged,
+        "engaged": membership.engaged and reads_the_vow_now(request, membership),
     }
 
 
@@ -409,7 +413,9 @@ class CovenantViewSet(viewsets.ReadOnlyModelViewSet):
 
         # --- Active memberships (one query, role pre-joined) -----------------
         memberships = list(
-            covenant.memberships.filter(left_at__isnull=True).select_related("covenant_role")
+            covenant.memberships.filter(left_at__isnull=True).select_related(
+                "covenant_role", "covenant", "character_sheet", "sworn_as"
+            )
         )
         active_member_count = len(memberships)
 
@@ -444,7 +450,7 @@ class CovenantViewSet(viewsets.ReadOnlyModelViewSet):
 
         # --- Join in Python --------------------------------------------------
         role_power_rows = [
-            _build_role_power_row(membership, threads_by_key, effects_by_resonance)
+            _build_role_power_row(membership, threads_by_key, effects_by_resonance, request)
             for membership in memberships
         ]
         role_power_data = CovenantRolePassivePowerSerializer(role_power_rows, many=True).data

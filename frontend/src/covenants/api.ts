@@ -92,7 +92,8 @@ export interface CovenantRiteRow {
  */
 export interface RolePower {
   membership_id: number;
-  character_sheet: number;
+  /** Null when the viewer may not link the member's face to a character. */
+  character_sheet: number | null;
   covenant_role_id: number;
   covenant_role_name: string;
   resonance_name: string | null;

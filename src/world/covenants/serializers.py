@@ -6,6 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.covenants.constants import CovenantType
 from world.covenants.handlers import can_engage_membership
 from world.covenants.models import (
     CharacterCovenantRole,
@@ -17,6 +18,31 @@ from world.covenants.models import (
     CovenantRoleTechniqueSpecialty,
 )
 from world.covenants.services import resolve_effective_role
+from world.relationships.faces import presented_face
+from world.scenes.persona_display import sheet_id_for_request
+
+
+def member_sheet_id(request: Any, membership: CharacterCovenantRole) -> int | None:
+    """The member's sheet number, for a viewer who may link the sworn face to it (#5403)."""
+    return sheet_id_for_request(
+        request, sheet_id=membership.character_sheet_id, face=membership.sworn_as
+    )
+
+
+def reads_the_vow_now(request: Any, membership: CharacterCovenantRole) -> bool:
+    """Whether this viewer may read what the vow is doing now (#5403).
+
+    An engaged vow follows where the member's body is. It is read while the member shows the
+    sworn face, and otherwise only by a viewer who may link both faces to the character.
+    """
+    worn = presented_face(membership.character_sheet)
+    if worn is not None and worn.pk == membership.sworn_as_id:
+        return True
+    if member_sheet_id(request, membership) is None:
+        return False
+    return (
+        sheet_id_for_request(request, sheet_id=membership.character_sheet_id, face=worn) is not None
+    )
 
 
 class CovenantRoleTechniqueSpecialtySerializer(serializers.ModelSerializer):
@@ -176,6 +202,8 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
     (anchor) role, providing context for what sub-roles are possible.
     """
 
+    character_sheet = serializers.SerializerMethodField()
+    engaged = serializers.SerializerMethodField()
     covenant_role = serializers.SerializerMethodField()
     anchor_role = CovenantRoleSerializer(source="covenant_role", read_only=True)
     rank = CovenantRankNestedSerializer(read_only=True)
@@ -223,14 +251,22 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
     def get_is_active(self, obj: CharacterCovenantRole) -> bool:
         return obj.left_at is None
 
+    def get_character_sheet(self, obj: CharacterCovenantRole) -> int | None:
+        return member_sheet_id(self.context.get("request"), obj)
+
+    def get_engaged(self, obj: CharacterCovenantRole) -> bool:
+        return obj.engaged and reads_the_vow_now(self.context.get("request"), obj)
+
     def get_can_engage(self, obj: CharacterCovenantRole) -> bool:
-        return can_engage_membership(obj)
+        if reads_the_vow_now(self.context.get("request"), obj):
+            return can_engage_membership(obj)
+        # What the covenant alone says, the same as for a member who is elsewhere.
+        covenant = obj.covenant
+        return covenant.covenant_type == CovenantType.BATTLE and not covenant.is_dormant
 
     def get_engage_blocked_reason(self, obj: CharacterCovenantRole) -> str | None:
-        if can_engage_membership(obj):
+        if self.get_can_engage(obj):
             return None
-        from world.covenants.constants import CovenantType  # noqa: PLC0415
-
         if obj.covenant.covenant_type == CovenantType.BATTLE and obj.covenant.is_dormant:
             return (
                 "This battle covenant is dormant — it must be raised again before you can engage."
@@ -409,7 +445,7 @@ class CovenantRolePassivePowerSerializer(serializers.Serializer):
     """
 
     membership_id = serializers.IntegerField(read_only=True)
-    character_sheet = serializers.IntegerField(read_only=True)
+    character_sheet = serializers.IntegerField(read_only=True, allow_null=True)
     covenant_role_id = serializers.IntegerField(read_only=True)
     covenant_role_name = serializers.CharField(read_only=True)
     resonance_name = serializers.CharField(read_only=True, allow_null=True)

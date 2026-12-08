@@ -32867,8 +32867,7 @@ export interface components {
      */
     CharacterCovenantRole: {
       readonly id: number;
-      /** @description The character this sheet belongs to */
-      readonly character_sheet: number;
+      readonly character_sheet: number | null;
       readonly covenant: number;
       readonly covenant_role: components['schemas']['CovenantRole'];
       readonly anchor_role: components['schemas']['CovenantRole'];
@@ -32880,7 +32879,6 @@ export interface components {
        *     * `minor` - Minor Member
        */
       readonly standing: components['schemas']['StandingEnum'];
-      /** @description True when the character is currently 'fulfilling' this role for this covenant. At most one engaged active row per (character_sheet, covenant.covenant_type) — service-enforced + clean()-enforced. Drives role bonuses (modifier pipeline) and COVENANT_ROLE Thread pull eligibility. See spec 2026-05-09 §3.6. */
       readonly engaged: boolean;
       /** Format: date-time */
       readonly joined_at: string;

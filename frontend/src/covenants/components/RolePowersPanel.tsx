@@ -38,7 +38,9 @@ function RolePowerCard({ power }: { power: RolePower }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <CardTitle className="text-base">{power.covenant_role_name}</CardTitle>
-            <p className="text-xs text-muted-foreground">Character #{power.character_sheet}</p>
+            {power.character_sheet !== null && (
+              <p className="text-xs text-muted-foreground">Character #{power.character_sheet}</p>
+            )}
           </div>
           {hasCapability &&
             (power.engaged ? (

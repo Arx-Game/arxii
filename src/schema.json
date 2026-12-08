@@ -55084,7 +55084,7 @@ components:
           readOnly: true
         character_sheet:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
           readOnly: true
         covenant:
           type: integer
@@ -55113,11 +55113,6 @@ components:
         engaged:
           type: boolean
           readOnly: true
-          description: True when the character is currently 'fulfilling' this role
-            for this covenant. At most one engaged active row per (character_sheet,
-            covenant.covenant_type) — service-enforced + clean()-enforced. Drives
-            role bonuses (modifier pipeline) and COVENANT_ROLE Thread pull eligibility.
-            See spec 2026-05-09 §3.6.
         joined_at:
           type: string
           format: date-time

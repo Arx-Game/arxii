@@ -1675,9 +1675,14 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 ## API Endpoints
 
 - `GET /api/covenants/gear-compatibilities/` — **removed in #4975** with the table it listed
-- `GET /api/covenants/character-roles/` — read-only; non-staff scoped to own
-  currently-played sheets; exposes nested `rank` + `viewer_capabilities`.
-  `CharacterCovenantRoleSerializer` fields:
+- `GET /api/covenants/character-roles/` — read-only; a non-staff list shows the members of
+  the viewer's covenants and a retrieve is scoped to own currently-played sheets; exposes
+  nested `rank` + `viewer_capabilities`. `CharacterCovenantRoleSerializer` fields:
+  - `character_sheet` — null unless the viewer may link the sworn face to it (#5403). The
+    covenant `powers` read follows the same rule.
+  - `engaged`, `can_engage`, `engage_blocked_reason` — while the member shows a face other
+    than the sworn one, a viewer who may not link both reads them as for a member who is
+    elsewhere (#5403), because an engaged vow says where the member's body is.
   - `covenant_role` — the **resolved (effective) sub-role** when the character's thread has
     crossed a sub-role threshold; otherwise the stored parent role. Derive-on-read via
     `resolve_effective_role`.

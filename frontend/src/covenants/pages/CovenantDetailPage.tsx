@@ -358,7 +358,7 @@ function MemberRow({
       {canAssignRank && (
         <div className="flex shrink-0 flex-col items-end gap-1">
           <label htmlFor={`assign-rank-${membership.id}`} className="sr-only">
-            Assign rank for member {characterSheetId}
+            Assign rank for member {characterSheetId ?? membership.display_name}
           </label>
           <select
             id={`assign-rank-${membership.id}`}
@@ -542,7 +542,9 @@ export function CovenantDetailInner({ covenantId }: { covenantId: number }) {
               <MemberRow
                 key={membership.id}
                 membership={membership}
-                isOwnMembership={membership.character_sheet === characterSheetId}
+                isOwnMembership={
+                  characterSheetId !== null && membership.character_sheet === characterSheetId
+                }
                 viewerCapabilities={viewerCapabilities}
                 viewerRankTier={viewerRankTier}
                 covenantId={covenantId}

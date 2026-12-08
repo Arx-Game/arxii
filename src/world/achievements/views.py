@@ -1,16 +1,18 @@
 """API views for the achievements system."""
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from world.achievements.models import (
     Achievement,
     AchievementReward,
     CharacterAchievement,
+    Discovery,
     PersonaTitle,
 )
 from world.achievements.serializers import (
@@ -19,6 +21,8 @@ from world.achievements.serializers import (
     CharacterAchievementSerializer,
     PersonaTitleSerializer,
 )
+from world.scenes.constants import PersonaType
+from world.scenes.persona_display import sheet_id_for_request
 from world.stories.pagination import StandardResultsSetPagination
 
 
@@ -70,6 +74,7 @@ class CharacterAchievementViewSet(ReadOnlyModelViewSet):
     def get_queryset(self):  # type: ignore[override]
         """Return character achievements with related data prefetched.
 
+
         ``achievement__discovery`` is select_related so ``is_discoverer()`` can read
         ``discovered_by_tenure_id`` for free; the shared-co-discoverer M2M is
         prefetched onto ``Discovery.cached_shared_tenures`` so no row triggers an
@@ -89,6 +94,29 @@ class CharacterAchievementViewSet(ReadOnlyModelViewSet):
                 to_attr="cached_shared_tenures",
             ),
         )
+
+    def filter_queryset(self, queryset):  # type: ignore[override]
+        """Leave out a first discovery made under a face this viewer may not link (#5403).
+
+        Naming the character in the question and the face in the answer says who wore it.
+        """
+        filtered = super().filter_queryset(queryset)
+        return filtered.exclude(_credited_to_a_face_not_linked(self.request))
+
+
+def _credited_to_a_face_not_linked(request: Request) -> Q:
+    """The rows whose first discovery names a face this viewer may not link to them."""
+    hidden = Q(pk__in=[])
+    # At most one discovery an achievement, and only those made under another face.
+    face_credits = Discovery.discoverer_faces.through.objects.exclude(
+        persona__persona_type=PersonaType.PRIMARY
+    ).select_related("persona", "discovery")
+    for credit in face_credits:
+        face = credit.persona
+        sheet_id = face.character_sheet_id
+        if sheet_id_for_request(request, sheet_id=sheet_id, face=face) is None:
+            hidden |= Q(character_sheet_id=sheet_id, achievement_id=credit.discovery.achievement_id)
+    return hidden
 
 
 class PersonaTitleFilterSet(django_filters.FilterSet):

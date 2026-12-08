@@ -141,6 +141,9 @@ Records when a character earned an achievement.
   `can_earn_achievements` gate already guarantees one exists). Every co-earner of a party
   grant gets their own individually durable (player, character) pairing, not just the
   primary Discovery slot's discoverer — the acquisition-provenance ledger's achievement leg.
+- `CharacterAchievementViewSet` leaves out a row whose first discovery was credited to a face
+  the viewer may not link to the character (#5403): the owner, staff and a viewer who has seen
+  through the face still read it
 - `is_discoverer()` — no `discovery` FK exists on this model (removed #3055: tenure records
   are the single discovery-credit mechanism, replacing a redundant parallel FK whose credit
   died with the character and couldn't distinguish primary/shared). Derives discoverer status
