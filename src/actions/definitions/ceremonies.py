@@ -81,8 +81,9 @@ def _require_officiant(actor: ObjectDB):
 def _resolve_sheet_by_name(actor: ObjectDB, name: str):
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
-    found = actor.search(name, global_search=True, quiet=True)
-    target = found[0] if found else None
+    from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
+
+    target, _face = person_named_anywhere(actor, name, quiet=True)
     if target is None:
         return None
     try:

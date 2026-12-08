@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from world.scenes.known_faces import person_named_anywhere
 
 _USAGE = (
     "Usage:\n"
@@ -63,9 +64,9 @@ class CmdDemandRansom(ArxCommand):
         if not name:
             raise CommandError(_USAGE)
 
-        target = self.caller.search(name, global_search=True)
+        target, _face = person_named_anywhere(self.caller, name)
         if target is None:
-            return  # search() already messaged the caller.
+            return  # The search already messaged the caller.
 
         sheet = target.character_sheet
         if sheet is None:

@@ -64,6 +64,7 @@ _GET_DROP_KINDS = frozenset({MenuTargetKind.ITEMS, MenuTargetKind.OBJECTS})
 _GET_DROP_UNAVAILABLE = "That isn't available."
 _KWARGS_KEY = "kwargs"
 _MOVEMENT_TARGET_KEY = "target"
+NO_PUBLIC_PATH = "There's no clear public path there."
 
 
 def _movement_item(actor, kwargs):
@@ -665,7 +666,7 @@ class TravelAction(Action):
 
         route = find_route(origin, destination)
         if route is None:
-            return ActionResult(success=False, message="There's no clear public path there.")
+            return ActionResult(success=False, message=NO_PUBLIC_PATH)
         if not route:
             return ActionResult(success=False, message="You're already there.")
 

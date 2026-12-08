@@ -251,8 +251,14 @@ class CmdDomain(ArxCommand):
         self._send(result)
 
     def _resolve_holder_persona(self, char_name: str) -> Any:
+        from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
+        # An office is given to somebody named from anywhere: under the face named when
+        # they show another one (#5403).
+        _character, face = person_named_anywhere(self.caller, char_name, quiet=True)
+        if face is not None:
+            return face
         # Quiet: the loud search had said "Could not find" untyped before this
         # command's own line did (#3657 tranche 15).
         target = self.search_or_raise(char_name, global_search=True)

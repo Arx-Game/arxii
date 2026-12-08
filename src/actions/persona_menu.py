@@ -327,10 +327,13 @@ def _targeted_scene_actions(
     group. A viewer with no face in play can send no social action, so none is listed.
     """
     from actions.player_interface import get_player_actions  # noqa: PLC0415
+    from actions.target_resolution import named_by_face  # noqa: PLC0415
     from world.scenes.action_services import social_actions_closed_to_sender  # noqa: PLC0415
     from world.scenes.boon_services import BOON_ACTION_KEYS  # noqa: PLC0415
 
-    actions = [a for a in get_player_actions(actor, with_cards=False) if a.target_spec is not None]
+    # Sent to a browser, so no character under another face goes out by number (#5403).
+    listed = named_by_face(actor, get_player_actions(actor, with_cards=False))
+    actions = [a for a in listed if a.target_spec is not None]
     social = [a for a in actions if _is_social_template_action(a)]
     if not social:
         return actions

@@ -138,6 +138,33 @@ def contact_faces_named(typed: str) -> list[Persona]:
     )
 
 
+def person_named_anywhere(
+    searcher: ObjectDB, typed: str, *, quiet: bool = False
+) -> tuple[Any, Persona | None]:
+    """``(character, face)`` for a command that names somebody wherever they are (#5403).
+
+    Whom the searcher's own global search finds comes first, with ``face`` None. A name it
+    does not find is then read as a primary or established face, so somebody who shows
+    another face is answered as anybody elsewhere is. A caller given a ``face`` acts on that
+    face only: it never says what the character shows now, and never goes to them. With
+    neither, ``(None, None)`` comes back, and unless ``quiet`` the searcher has been told
+    the usual line.
+    """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    if not isinstance(searcher, ObjectDB):  # out of character, an account searches
+        return searcher.search(typed, global_search=True), None
+    # Several matches are the usual search's to sort out, unless the caller is quiet.
+    found = searcher.search(typed, global_search=True, quiet=True)
+    if not found:
+        face = next(iter(listed_faces_named(typed)), None)
+        if face is not None:
+            return face.character_sheet.character, face
+    if quiet or len(found) == 1:
+        return (found[0] if found else None), None
+    return searcher.search(typed, global_search=True), None
+
+
 def matches_face_name(viewer: ObjectDB, face: Persona, typed: str) -> bool:
     """Whether ``typed`` names ``face``, a face a row was made against, worn now or not.
 

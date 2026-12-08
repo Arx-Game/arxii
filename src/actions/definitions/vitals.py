@@ -6,7 +6,7 @@ The retire and death-kudos actions from the same issue also live here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
 from actions.types import ActionResult, TargetType
@@ -96,7 +96,6 @@ class GiveDeathKudosAction(Action):
     cap, and the retire-closed window all live in the service.
     """
 
-    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     key: str = "death_kudos"
     name: str = "Honor a Death"
     icon: str = "wreath"
@@ -111,6 +110,7 @@ class GiveDeathKudosAction(Action):
     ) -> ActionResult:
         from evennia.objects.models import ObjectDB as ObjectDBModel  # noqa: PLC0415
 
+        from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
         from world.vitals.death_kudos import DeathKudosError, award_death_kudos  # noqa: PLC0415
 
         target = kwargs.get("target")
@@ -119,8 +119,7 @@ class GiveDeathKudosAction(Action):
         if target is None:
             target_name = kwargs.get("target_name")
             if target_name:
-                found = actor.search(target_name, global_search=True, quiet=True)
-                target = found[0] if found else None
+                target, _face = person_named_anywhere(actor, target_name, quiet=True)
         if target is None:
             return ActionResult(success=False, message="Honor whose death?")
         account = actor.db_account

@@ -46,12 +46,12 @@ class WillReadingAction(Action):
         from world.estates.constants import SettlementDoor, SettlementStatus  # noqa: PLC0415
         from world.estates.models import EstateSettlement, Will, WillExecutor  # noqa: PLC0415
         from world.estates.services import execute_settlement  # noqa: PLC0415
+        from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
 
         target_name = kwargs.get("target_name")
         if not target_name:
             return ActionResult(success=False, message="Whose will is being read?")
-        found = actor.search(target_name, global_search=True, quiet=True)
-        target = found[0] if found else None
+        target, _face = person_named_anywhere(actor, target_name, quiet=True)
         if target is None:
             return ActionResult(success=False, message=f"No character '{target_name}' found.")
         try:

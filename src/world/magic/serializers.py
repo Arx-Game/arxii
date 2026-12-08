@@ -20,7 +20,6 @@ from rest_framework.exceptions import NotFound
 
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
-from actions.target_resolution import character_for_web_ref
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 
@@ -105,7 +104,7 @@ from world.magic.services.alterations import (
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
-from world.scenes.known_faces import known_persona
+from world.scenes.known_faces import contact_face
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
 from world.scenes.persona_display import sheet_id_for_request
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
@@ -3977,19 +3976,17 @@ class RitualSessionDraftSerializer(serializers.Serializer):
             raise serializers.ValidationError({"expires_at": _ERR_EXPIRES_AT_IN_PAST})
         # Remap field names to match draft_session keyword arguments.
         invitees = attrs.pop("invitee_ids")
-        # A character showing another face is not invited by their own number, nor through a
-        # face they do not wear (#5403).
-        actor = initiator_sheet.character
-        if any(character_for_web_ref(actor, object_id=sheet.pk) is None for sheet in invitees):
-            raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
-        faces = {}
+        # An invitation is contact and reaches a person wherever they are: it is kept under
+        # the face named, whatever they show now (#5403). A number names their roster page,
+        # which is the primary face.
+        faces = {sheet.pk: sheet.primary_persona for sheet in invitees}
         for persona_id in attrs.pop("invitee_persona_ids"):
-            character = character_for_web_ref(actor, persona_id=persona_id)
-            if character is None:
+            face = contact_face(persona_id)
+            if face is None:
                 raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
-            if character.character_sheet not in invitees:
-                invitees.append(character.character_sheet)
-            faces[character.character_sheet.pk] = known_persona(persona_id)
+            if face.character_sheet not in invitees:
+                invitees.append(face.character_sheet)
+            faces[face.character_sheet.pk] = face
         attrs["invitee_faces"] = faces
         attrs["ritual"] = attrs.pop("ritual_id")
         attrs["initiator"] = initiator_sheet

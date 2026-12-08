@@ -10,7 +10,7 @@ leverage gate, and the asset persists beyond the condition's duration.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -54,14 +54,17 @@ class CharmedByActorPrerequisite(Prerequisite):
         from world.npc_services.allegiance import actor_holds_sway_present  # noqa: PLC0415
         from world.roster.services.activity import is_player_character  # noqa: PLC0415
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.name_search import face_reaches  # noqa: PLC0415
 
         kwargs = (context or {}).get("kwargs", {})
         persona = known_persona(kwargs.get("target_persona_id"))
         body = persona.character_sheet.character if persona else None
+        # A face not worn now is as far off as anybody in another room (#5403).
         if (
             body is None
             or body.db_location_id is None
             or body.db_location_id != actor.db_location_id
+            or not face_reaches(actor, persona)
         ):
             return False, "They are not here."
         if is_player_character(persona.character_sheet):
@@ -76,6 +79,8 @@ class CharmedByActorPrerequisite(Prerequisite):
 class CharmAssetAction(Action):
     """Extract a charmed NPC as a charm-acquired asset (#2502)."""
 
+    # The prerequisite answers a face not worn now in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "charm_asset"
     name: str = "Charm into Asset"
     icon: str = "heart"

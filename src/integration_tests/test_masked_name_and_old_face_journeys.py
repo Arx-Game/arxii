@@ -8,8 +8,9 @@ task is the exception: its mark need not be present, so it may name a face not w
 """
 
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
+from world.societies.factories import OrganizationFactory
 
-FOX_ACTIONS = ("identify", "challenge", "sense_mood", "rally", "persuade", "org_invite")
+FOX_ACTIONS = ("identify", "challenge", "sense_mood", "rally", "persuade")
 
 
 class OldFaceAcrossActionsJourneyTests(_LookCase):
@@ -25,6 +26,16 @@ class OldFaceAcrossActionsJourneyTests(_LookCase):
             self.assertFalse(result.success, key)
             self.assertEqual(result.message, NOT_VISIBLE_LINE, key)
             self.assertFalse(result.data, key)
+
+    def test_an_invitation_to_an_organization_reads_the_mask_as_somebody_elsewhere(self) -> None:
+        organization = OrganizationFactory()
+        result = self.web(
+            self.wren, "org_invite", target_persona_id=self.mask.pk, organization_id=organization.pk
+        ).detail
+        self.assertEqual(
+            (result.success, result.message),
+            (False, "You must be in the same room to invite someone."),
+        )
 
     def test_the_persona_menu_dispatch_by_target_gets_the_same_refusal(self) -> None:
         for key in ("identify", "challenge", "sense_mood", "rally"):

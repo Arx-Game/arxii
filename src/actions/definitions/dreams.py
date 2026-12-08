@@ -1,7 +1,7 @@
 """Dream realm actions — sleep, dreamwalk, descend, ascend (#2290)."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from actions.base import Action
 from actions.types import ActionContext, ActionResult, TargetType
@@ -168,6 +168,37 @@ class AscendAction(Action):
         )
 
 
+def _dreamer_named(actor: Any, target: Any, persona_id: int | None) -> tuple[Any, str | None, bool]:
+    """``(character, the name asked for, reached)`` for whom a dreamwalk names.
+
+    The web names a dreamer by a face or a number, from anywhere. One who shows another
+    face is answered as anybody elsewhere is: not ``reached``, and called what was asked
+    for (#5403). ``reached`` dreamers carry no asked name.
+    """
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.known_faces import contact_face  # noqa: PLC0415
+    from world.scenes.name_search import face_reaches  # noqa: PLC0415
+    from world.scenes.real_person import character_behind  # noqa: PLC0415
+
+    if persona_id is not None:
+        face = contact_face(persona_id)
+        if face is None:
+            return None, None, False
+        if face_reaches(actor, face):
+            return character_behind(face), None, True
+        return character_behind(face), face.name, False
+    if not isinstance(target, int):  # telnet hands over the character it searched
+        return target, None, True
+    character = character_for_web_ref(actor, object_id=target)
+    if character is not None:
+        return character, None, True
+    sheet = CharacterSheet.objects.filter(pk=target).first()
+    if sheet is None:
+        return None, None, False
+    return sheet.character, sheet.character.key, False
+
+
 @dataclass
 class DreamwalkAction(Action):
     """Travel to a bonded dreamer's dreamspace (#2290).
@@ -185,6 +216,8 @@ class DreamwalkAction(Action):
     at wake time, so it still follows the host if they've moved.
     """
 
+    # A dreamer is named from anywhere; ``execute`` answers a face not worn now.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "dreamwalk"
     name: str = "Dreamwalk"
     icon: str = "wind"
@@ -229,20 +262,13 @@ class DreamwalkAction(Action):
         # same-room short-circuit below). So resolve a plain pk ourselves,
         # mirroring ``_resolve_room()`` (definitions/locations.py:92-100)
         # rather than declaring ``objectdb_target_kwargs``.
-        # The web names a dreamer by the face shown. A number reaches a character only where
-        # it says nothing about who is under another face (#5403).
         persona_id = kwargs.get("target_persona_id")
         target = kwargs.get("target")
         if persona_id is None and target is None:
             return ActionResult(success=False, message="Dreamwalk to whom?")
-        if persona_id is not None or isinstance(target, int):
-            from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
-
-            target = character_for_web_ref(actor, persona_id=persona_id, object_id=target)
-            if target is None:
-                return ActionResult(
-                    success=False, message="You cannot find that person in the dream."
-                )
+        target, asked_name, reached = _dreamer_named(actor, target, persona_id)
+        if target is None:
+            return ActionResult(success=False, message="You cannot find that person in the dream.")
 
         try:
             target_sheet = target.sheet_data
@@ -252,14 +278,12 @@ class DreamwalkAction(Action):
             return ActionResult(success=False, message="You cannot find that person in the dream.")
 
         # Target must also be dreamside
+        name = asked_name or target.get_display_name(actor)
         if not perceives_dreamside(target_sheet):
-            return ActionResult(
-                success=False,
-                message=f"{target.get_display_name(actor)} is not dreaming.",
-            )
+            return ActionResult(success=False, message=f"{name} is not dreaming.")
 
         # Check for same room (no dreamwalk needed)
-        if actor.location == target.location:
+        if reached and actor.location == target.location:
             return ActionResult(
                 success=False,
                 message=(
@@ -288,5 +312,5 @@ class DreamwalkAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"You dreamwalk toward {target.get_display_name(actor)}...",
+            message=f"You dreamwalk toward {name}...",
         )

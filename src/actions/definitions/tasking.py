@@ -483,7 +483,6 @@ class PlantRedHerringAction(Action):
     Kwargs: post_id, subject_sheet_id, content.
     """
 
-    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"subject_sheet_id"})
     key: str = "plant_red_herring"
     name: str = "Plant Red Herring"
     icon: str = "fish"

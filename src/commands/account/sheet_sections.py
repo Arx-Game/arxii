@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 
 from commands.exceptions import CommandError
+from world.scenes.known_faces import person_named_anywhere
+from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -35,6 +37,7 @@ if TYPE_CHECKING:
     )
     from world.relationships.models import RelationshipLabel
     from world.roster.models import ParentageEdge as ParentageEdgeType
+    from world.scenes.models import Persona
     from world.secrets.models import Secret, SecretKnowledge
 
 _UNKNOWN = "Unknown"
@@ -61,16 +64,23 @@ def _viewer_sheet(command: Command) -> CharacterSheet:
         raise CommandError(_NO_IDENTITY) from exc
 
 
-def _resolve_target_sheet(command: Command, name: str) -> CharacterSheet | None:
-    """Resolve a named character to its sheet; None when the search fails (already notified)."""
-    target = command.caller.search(name, global_search=True)
+def _resolve_target(command: Command, name: str) -> tuple[CharacterSheet | None, Persona | None]:
+    """The sheet a typed name asks about, and the face when only the face was found.
+
+    ``(None, None)`` when the search fails (already notified). A face is given back when the
+    name belongs to somebody who shows another face now (#5403): the section then reads
+    that face and never the one worn.
+    """
+    target, face = person_named_anywhere(command.caller, name)
+    if face is not None:
+        return face.character_sheet, face
     if target is None:
-        return None
+        return None, None
     try:
-        return target.sheet_data
+        return target.sheet_data, None
     except (AttributeError, ObjectDoesNotExist):
         command.caller.msg(f"{target} is not a character.")
-        return None
+        return None, None
 
 
 def _render_secret_section(command: Command) -> list[str]:
@@ -79,7 +89,6 @@ def _render_secret_section(command: Command) -> list[str]:
     Mirrors the web Secrets tab. Your own show in full; secrets about others render any layer you
     haven't uncovered as "Unknown". Scoped to the active (viewing) character.
     """
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.secrets.services import known_secrets_for, secrets_owned_by  # noqa: PLC0415
 
     viewer = _viewer_sheet(command)
@@ -89,12 +98,12 @@ def _render_secret_section(command: Command) -> list[str]:
     entry = viewer.roster_entry
     if entry is None:
         raise CommandError(_NO_IDENTITY)
-    target_sheet = _resolve_target_sheet(command, arg)
-    if target_sheet is None:
+    sheet, face = _resolve_target(command, arg)
+    if sheet is None:
         return []
-    # The name searched finds the face being worn, so the secrets listed are about that face
-    # and never about another face of the same character (#5403).
-    face = active_persona_for_sheet(target_sheet)
+    # The name searched finds one face, so the secrets listed are about that face and never
+    # about another face of the same character (#5403).
+    face = face or active_persona_for_sheet(sheet)
     return _render_known(known_secrets_for(entry, subject_persona=face))
 
 
@@ -725,8 +734,12 @@ def _render_house_section(command: object) -> list[str]:
     return lines
 
 
-def _identity_revealed_to(command: Command, viewer: CharacterSheet, target: CharacterSheet) -> bool:
-    """Whether the viewing character may see who is behind the face ``target`` presents.
+def _identity_revealed_to(
+    command: Command, viewer: CharacterSheet, target: CharacterSheet, face: Persona | None
+) -> bool:
+    """Whether the viewing character may see who is behind the face asked about.
+
+    That is ``face`` when the name found only a face, else the face ``target`` presents.
 
     The rule is ``identity_revealed_to_viewer``, the one ``look`` and the web sheet
     read: the viewer's own character, staff, the primary face and a mask the viewer has
@@ -734,10 +747,9 @@ def _identity_revealed_to(command: Command, viewer: CharacterSheet, target: Char
     """
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     try:
-        presented = active_persona_for_sheet(target)
+        presented = face or active_persona_for_sheet(target)
     except Persona.DoesNotExist:
         # A sheet with no face at all has no mask to keep, as ``look`` reads it.
         return True
@@ -769,14 +781,14 @@ def _render_known_section(command: Command) -> list[str]:
 
     viewer = _viewer_sheet(command)
     arg = (command.args or "").strip()
-    target = _resolve_target_sheet(command, arg) if arg else viewer
+    target, face = _resolve_target(command, arg) if arg else (viewer, None)
     if target is None:
         return []
     lines = ["|wKnown for|n"]
     rows = known_for(
         target,
         viewer_sheet=lambda: viewer,
-        identity_revealed=_identity_revealed_to(command, viewer, target),
+        identity_revealed=_identity_revealed_to(command, viewer, target, face),
     )
     for row in rows:
         rumor = f" ({PublicReach.RUMOR.label})" if row["public_reach"] == PublicReach.RUMOR else ""

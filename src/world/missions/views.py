@@ -1109,20 +1109,16 @@ class MissionJournalViewSet(viewsets.ViewSet):
         # The faces the two show each other (#5403, #981), never either primary.
         holder_persona = worn_persona_of_sheet(character.sheet_data)
 
-        from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
 
-        invitee_character = character_for_web_ref(
-            character,
-            persona_id=body.validated_data.get("invitee_persona_id"),
-            object_id=body.validated_data.get("invitee_character_id"),
-        )
-        invitee_sheet = (
-            None if invitee_character is None else _resolve_character_sheet(invitee_character.pk)
-        )
-        if invitee_sheet is None:
-            msg = "No such character."
-            raise NotFound(msg)
-        invitee_persona = worn_persona_of_sheet(invitee_sheet)
+        # The invitation is kept under the face named, whatever the invitee shows now; a
+        # number names their roster page, which is the primary face (#5403).
+        persona_id = body.validated_data.get("invitee_persona_id")
+        if persona_id is not None:
+            invitee_persona = contact_face(persona_id)
+        else:
+            sheet = _resolve_character_sheet(body.validated_data.get("invitee_character_id"))
+            invitee_persona = None if sheet is None else sheet.primary_persona
         if holder_persona is None or invitee_persona is None:
             msg = "No such character."
             raise NotFound(msg)

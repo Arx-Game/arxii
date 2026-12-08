@@ -8,6 +8,8 @@ Provides read-only endpoints for:
 - Condition summaries with aggregated effects
 """
 
+from typing import TYPE_CHECKING
+
 from django.db.models import Prefetch, Q, QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from evennia.objects.models import ObjectDB
@@ -66,6 +68,10 @@ _NO_CHARACTER_FOUND_DETAIL = "No character found."
 # =============================================================================
 # Lookup Table ViewSets
 # =============================================================================
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona, Scene
 
 
 class ConditionCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -569,6 +575,24 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 # =============================================================================
 
 
+def _candidates_for_face(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    helper_sheet: "CharacterSheet",
+    face: "Persona",
+    scene: "Scene",
+) -> list[dict]:
+    """The treatments to offer on ``face``.
+
+    A face not worn now is answered as somebody who is not here is: with nothing, and never
+    with the wounds of the figure the character is showing (#5403).
+    """
+    from world.scenes.name_search import face_reaches  # noqa: PLC0415
+
+    if not face_reaches(character, face):
+        return []
+    return get_treatment_candidates(helper_sheet, face.character_sheet, scene)
+
+
 class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
     """Read-only discovery endpoint: treatments a character may offer a target.
 
@@ -612,12 +636,10 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        from world.scenes.known_faces import known_persona  # noqa: PLC0415
-        from world.scenes.name_search import face_reaches  # noqa: PLC0415
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
 
-        # A face not worn now is answered like a face nobody has (#5403).
-        target_persona = known_persona(target_persona_id)
-        if target_persona is None or not face_reaches(character, target_persona):
+        target_persona = contact_face(target_persona_id)
+        if target_persona is None:
             return Response(
                 {"detail": "Target persona not found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -639,11 +661,7 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        candidates = get_treatment_candidates(
-            helper_sheet,
-            target_persona.character_sheet,
-            scene,
-        )
+        candidates = _candidates_for_face(character, helper_sheet, target_persona, scene)
 
         from actions.target_resolution import web_ids_of  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415

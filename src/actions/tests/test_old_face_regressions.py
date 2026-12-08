@@ -35,13 +35,18 @@ BY_TARGET_PERSONA_ID = (
     "persuade",
     "flirt",
     "intimidate",
-    "charm_asset",
     "send_away",
-    "invite_to_voyage",
-    "org_invite",
     "scene_succor",
     "scene_interpose",
 )
+
+# These answer such a face with what they say of anybody who is not there, so that the reply
+# never says the person is in front of the asker under another face.
+ANSWERED_AS_ELSEWHERE = {
+    "charm_asset": "They are not here.",
+    "invite_to_voyage": "You aren't on a voyage.",
+    "org_invite": "You must be in the same room to invite someone.",
+}
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
 BY_TARGET = ("identify", "sense_mood", "rally", "challenge")
@@ -75,6 +80,15 @@ class OldFaceAcrossActionsTests(TestCase):
             self.assertFalse(result.success, key)
             self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE, key)
             self.assertFalse(result.data, key)
+        organization = OrganizationFactory()
+        for key, said in ANSWERED_AS_ELSEWHERE.items():
+            result = get_action(key).run(
+                actor,
+                target_persona_id=persona.pk,
+                organization_id=organization.pk,
+                role_context="contact",
+            )
+            self.assertEqual((result.success, result.message), (False, said), key)
         for key in BY_TARGET:
             result = get_action(key).run(actor, target=persona.pk)
             self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE, key)

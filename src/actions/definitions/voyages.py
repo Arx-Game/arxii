@@ -243,6 +243,8 @@ class AbandonVoyageAction(Action):
 class InviteToVoyageAction(Action):
     """Invite a co-located character to join your voyage."""
 
+    # ``invite_to_voyage`` answers a face not worn now in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "invite_to_voyage"
     name: str = "Invite to Voyage"
     icon: str = "user-plus"

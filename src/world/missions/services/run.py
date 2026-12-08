@@ -337,6 +337,7 @@ def invite_to_mission(
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
     from world.missions.services.multiplayer import contract_holder  # noqa: PLC0415
+    from world.relationships.faces import presented_face  # noqa: PLC0415
 
     if instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_NOT_ACTIVE)
@@ -344,9 +345,15 @@ def invite_to_mission(
     # Any face of the holder's (#5403): the invite is sent as the face they show.
     if holder.character_id != holder_persona.character_sheet_id:
         raise InviteError(_ERR_NOT_HOLDER)
-    if MissionParticipant.objects.filter(
-        instance=instance, character_id=invitee_persona.character_sheet.character_id
-    ).exists():
+    # Said only of the face a participant shows: a refusal for any other face of theirs would
+    # tie that face to somebody in the run (#5403).
+    invitee = invitee_persona.character_sheet
+    if (
+        MissionParticipant.objects.filter(
+            instance=instance, character_id=invitee.character_id
+        ).exists()
+        and presented_face(invitee) == invitee_persona
+    ):
         raise InviteError(_ERR_ALREADY_PARTICIPANT)
     return MissionInvite.objects.create(
         instance=instance,
@@ -368,7 +375,7 @@ def respond_to_mission_invite(
     from django.utils import timezone  # noqa: PLC0415
 
     from world.missions.constants import MissionStatus  # noqa: PLC0415
-    from world.missions.models import MissionInvite  # noqa: PLC0415
+    from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
 
     if invite.response != MissionInvite.Response.PENDING:
         raise InviteError(_ERR_ALREADY_RESPONDED)
@@ -380,4 +387,8 @@ def respond_to_mission_invite(
     if decision != MissionInvite.Response.ACCEPTED:
         return None
     invitee_character = invite.target_persona.character_sheet.character
-    return share_mission(invite.instance, invitee_character)
+    # Somebody already in the run may have been invited under another face (#5403).
+    existing = MissionParticipant.objects.filter(
+        instance=invite.instance, character_id=invitee_character.pk
+    ).first()
+    return existing or share_mission(invite.instance, invitee_character)

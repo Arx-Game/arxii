@@ -14,6 +14,7 @@ from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS
 from commands.command import split_switches
 from commands.exceptions import CommandError
 from world.roster.services.selection import selected_character
+from world.scenes.known_faces import person_named_anywhere
 from world.secrets.constants import (
     GOAL_ENTRY_NAMES,
     LIKE_ENTRY_NAMES,
@@ -143,7 +144,7 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
 
         if self.args.strip():
             # Looking at another character
-            return self.caller.search(self.args.strip(), global_search=True)
+            return person_named_anywhere(self.caller, self.args.strip())[0]
         # Looking at own character: the puppet when the command runs as one, else the
         # character the account has selected (one account plays several; none is "first").
         if isinstance(self.caller, ObjectDB):

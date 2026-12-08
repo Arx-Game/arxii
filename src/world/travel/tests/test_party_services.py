@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
-from world.scenes.factories import PersonaFactory
+from world.character_sheets.factories import CharacterSheetFactory
 from world.travel.constants import TravelMode, VoyageStatus
 from world.travel.factories import TravelHubFactory, TravelMethodFactory, TravelRouteFactory
 from world.travel.models import Voyage, VoyageInvite, VoyageParticipant
@@ -18,8 +18,8 @@ from world.travel.services import (
 
 
 def _make_persona():
-    """Create a real Persona for FK assignment."""
-    return PersonaFactory()
+    """The face a character wears, which is what an invitation in a room can name."""
+    return CharacterSheetFactory().primary_persona
 
 
 class InviteToVoyageTests(TestCase):

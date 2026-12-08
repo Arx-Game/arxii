@@ -23,6 +23,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
+from world.scenes.known_faces import person_named_anywhere
 
 if TYPE_CHECKING:
     from world.assets.models import NPCAsset
@@ -140,8 +141,7 @@ class CmdNetwork(ArxCommand):
         if not post_id.isdigit() or not char_name or not content:
             self.msg("Usage: network plant <post id> <character> = <the lie>")
             return
-        target = self.caller.search(char_name, global_search=True, quiet=True)
-        target = target[0] if target else None
+        target, _face = person_named_anywhere(self.caller, char_name, quiet=True)
         try:
             sheet = target.sheet_data if target else None
         except AttributeError:
