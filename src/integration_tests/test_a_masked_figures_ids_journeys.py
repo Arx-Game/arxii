@@ -11,6 +11,7 @@ API response though? ... Should only have that data returned if you're cleared t
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import Decimal
 import os
@@ -18,12 +19,14 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import PropertyMock, patch
 
-from django.db import connection
+from django.apps import apps
+from django.core.cache import cache
+from django.db import connection, transaction
 from django.test import tag
 from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
-from evennia.utils.idmapper.models import flush_cache
+from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
 from actions.errors import ActionDispatchError
@@ -117,6 +120,7 @@ from world.scenes.services import record_persona_discovery
 from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
 from world.secrets.factories import SecretFactory, SecretKnowledgeFactory
 from world.societies.factories import LegendEntryFactory, OrganizationMembershipFactory
+from world.stories.factories import StoryFactory, StoryParticipationFactory
 from world.tavern_games.factories import GameSeatFactory, GameSessionFactory
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue
@@ -576,6 +580,35 @@ def _next_row_gets(model: type, number: int) -> None:
             )
 
 
+@dataclass
+class _Doubt:
+    """A reply that says her name to a request that did not name her."""
+
+    reply: Reply
+    found: dict[str, set[str]]
+    #: The rows the same request still gets with made-up values; None if it sent none.
+    with_made_up_values: set[str] | None
+
+    def joins(
+        self, by_route: dict[str, set[str]], by_url: dict[str, set[str]]
+    ) -> dict[str, set[str]]:
+        """The rows that join the figure to her, given what was said before the mask.
+
+        Her name may be said only where the route already said it, and a row that some room,
+        scene or face now brings up, which a made-up one does not, is a join even so.
+        """
+        public = by_route.get(self.reply.route.pattern, set())
+        joined = {row: labels for row, labels in self.found.items() if row not in public}
+        if self.with_made_up_values is not None:
+            said_here = by_url.get(self.reply.url, set())
+            joined |= {
+                row: labels
+                for row, labels in self.found.items()
+                if row not in said_here and row not in self.with_made_up_values
+            }
+        return joined
+
+
 @tag("regression")
 class EveryPageKeepsTheMaskOn(JourneyCase):
     """Regression for #5403. The covenant roster and an achievement row said who she was.
@@ -589,17 +622,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        """Her public life. The mask and the evening come in the test, so it can be undone."""
         super().setUpTestData()
-        driver = cls("test_no_reply_joins_the_figure_to_her")
-        driver._mailboxes, driver._account_sessions = {}, {}
-        try:
-            cls._build(driver)
-        finally:
-            driver.doCleanups()
-        flush_cache()
-
-    @classmethod
-    def _build(cls, driver: JourneyCase) -> None:
         lantern = cls.make_room("The Lantern")
         docks = cls.make_room("The Docks")
         bob = cls.make_player("Bob", room=lantern)
@@ -618,8 +642,6 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         account.save(update_fields=["username"])
         cls.bob_pk, cls.her_pk, cls.lantern_pk = bob.pk, her.pk, lantern.pk
 
-        # Her public life, all of it before there is any mask.
-        cls._log_in(driver, bob, her)
         JournalEntryFactory(author=her.sheet_data, is_public=True, title="<a public page>")
         OrganizationMembershipFactory(persona=her.sheet_data.primary_persona)
         sworn = CharacterCovenantRoleFactory(character_sheet=her.sheet_data)
@@ -629,13 +651,21 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             covenant_role=sworn.covenant_role,
         )
         LegendEntryFactory(persona=her.sheet_data.primary_persona, title="<a public deed>")
-        cls.public = cls._public_rows()
+        story = StoryFactory()
+        for character in (her, bob):
+            StoryParticipationFactory(story=story, character=character.sheet_data)
+        flush_cache()
 
+    def _put_on_the_mask(self) -> None:
+        bob = ObjectDB.objects.get(pk=self.bob_pk)
+        her = ObjectDB.objects.get(pk=self.her_pk)
+        lantern = ObjectDB.objects.get(pk=self.lantern_pk)
+        self._log_in(self, bob, her)
         _next_row_gets(Persona, MASK_NUMBER)
-        driver.telnet(her, "persona mask Owl Mask")
+        self.telnet(her, "persona mask Owl Mask")
         mask = Persona.objects.get(pk=MASK_NUMBER)
         her.move_to(lantern, quiet=True)
-        cls._share_a_scene(driver, bob, her, mask, lantern)
+        self._share_a_scene(self, bob, her, mask, lantern)
 
     @classmethod
     def _log_in(cls, case: JourneyCase, *characters: ObjectDB) -> None:
@@ -831,7 +861,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         )
         SecretKnowledgeFactory(roster_entry=bob.sheet_data.roster_entry, secret=secret)
         CeremonyHonoreeFactory(honoree_sheet=her.sheet_data)
-        FashionPresentationFactory(event=event, presenter=her.sheet_data, presenter_persona=mask)
+        FashionPresentationFactory(event=event, presenter=her.sheet_data)
         pose = Interaction.objects.filter(persona=mask).order_by("pk").first()
         PoseEndorsementFactory(
             endorser_sheet=bob.sheet_data, endorsee_sheet=her.sheet_data, interaction=pose
@@ -877,6 +907,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             q=[HER_NAME],
             name=[HER_NAME],
         )
+        theirs["character"] = [HER_NUMBER, HER_NAME]
         faces = ["persona_id", "persona", "target_persona_id", "target_persona"]
         seen: dict[str, list[Any]] = {name: [MASK_NUMBER, persona] for name in faces}
         seen.update(
@@ -913,6 +944,9 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
                 "roster_entry": [bob.sheet_data.roster_entry.pk],
                 "tenure": [bob.sheet_data.roster_entry.current_tenure.pk],
                 "initiator_persona": [persona],
+                "persona": [persona],
+                "persona_id": [persona],
+                "viewer_persona": [persona],
                 "owner": [bob.sheet_data.roster_entry.current_tenure.pk],
                 "difficulty": ["normal"],
             },
@@ -944,82 +978,105 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         )
         return hers, figures
 
-    @classmethod
-    def _public_rows(cls) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-        """What the server says about her while there is no mask and she is elsewhere.
-
-        Kept twice: by route, and by the exact address asked.
-        """
-        hers, _figures = cls._marks()
-        by_route: dict[str, set[str]] = {}
-        by_url: dict[str, set[str]] = {}
-        for reply in Sweep(cls._asker()).ask(all_routes()):
-            rows = set(reply.rows_holding(hers))
-            by_route.setdefault(reply.route.pattern, set()).update(rows)
-            by_url[reply.url] = rows
-        return by_route, by_url
-
-    def _joins(self, sweep: Sweep, reply: Reply) -> dict[str, set[str]]:
-        """The rows of ``reply`` that join the figure in the room to her.
+    def _read(self, sweep: Sweep, reply: Reply) -> tuple[dict[str, set[str]], _Doubt | None]:
+        """The rows of ``reply`` that join the figure to her, and what is still in doubt.
 
         A request that named her may be answered about her, never about the figure: whatever
-        her name or number brought up that nobody's would not. Any other request may say her
-        name only where the server already said it before there was a mask, and a row that
-        some room, scene or face now brings up, which a made-up one does not, is a join even
-        so.
+        her name or number brought up that nobody's would not. Any other request that says her
+        name is in doubt until the server is asked what it said before there was a mask.
         """
         hers, figures = self._marks()
         named_her = frozenset(reply.sent) & HER_VALUES
         sought = figures if named_her else hers
         found = reply.rows_holding(sought)
         if not found:
-            return {}
+            return {}, None
         if named_her:
             without = sweep.ask_nobody(reply, named_her).rows_holding(sought)
-            return {row: labels for row, labels in found.items() if row not in without}
-        by_route, by_url = self.public
-        public = by_route.get(reply.route.pattern, set())
-        joined = {row: labels for row, labels in found.items() if row not in public}
-        newly = {row for row in found if row not in by_url.get(reply.url, set())}
-        if newly - set(joined) and reply.sent:
-            without = sweep.ask_nobody(reply, frozenset(reply.sent)).rows_holding(sought)
-            joined |= {row: found[row] for row in newly if row not in without}
-        return joined
+            return {row: labels for row, labels in found.items() if row not in without}, None
+        # Asked now, while the mask is on: the same request with made-up values.
+        without = None
+        if reply.sent:
+            without = set(sweep.ask_nobody(reply, frozenset(reply.sent)).rows_holding(sought))
+        return {}, _Doubt(reply, found, without)
+
+    def _before_the_mask(
+        self, doubts: list[_Doubt], answered: dict[str, list[Reply]]
+    ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+        """What the doubtful routes said about her while there was no mask and she was away.
+
+        Asked of every address of theirs that answered. Kept twice: by route, and by address.
+        """
+        hers, _figures = self._marks()
+        bob = ObjectDB.objects.get(pk=self.bob_pk)
+        self._log_in(self, bob, ObjectDB.objects.get(pk=self.her_pk))
+        sweep = Sweep(replace(self.asker, account=self.account_of(bob)))
+        by_route: dict[str, set[str]] = {}
+        by_url: dict[str, set[str]] = {}
+        for pattern in {doubt.reply.route.pattern for doubt in doubts}:
+            for reply in answered[pattern]:
+                rows = set(sweep.send(reply.route, reply.combo, reply.query).rows_holding(hers))
+                by_route.setdefault(pattern, set()).update(rows)
+                by_url[reply.url] = rows
+        return by_route, by_url
 
     def test_no_reply_joins_the_figure_to_her(self) -> None:
+        mask_off = transaction.savepoint()
+        self._put_on_the_mask()
         _hers, figures = self._marks()
-        self._log_in(
-            self,
-            ObjectDB.objects.get(pk=self.bob_pk),
-            ObjectDB.objects.get(pk=self.her_pk),
-        )
-        sweep = Sweep(self._asker())
+        self.asker = self._asker()
+        sweep = Sweep(self.asker)
         routes = all_routes()
         leaks: dict[tuple[str, tuple[str, ...]], Hit] = {}
         statuses: dict[str, set[int]] = {route.pattern: set() for route in routes}
+        answered: dict[str, list[Reply]] = {}
         about_the_figure: set[str] = set()
         broken: dict[str, str] = {}
+        doubts: list[_Doubt] = []
+
+        def leaked(reply: Reply, rows: dict[str, set[str]]) -> None:
+            for row, labels in rows.items():
+                hit = Hit(reply.route.pattern, reply.url, tuple(sorted(labels)), row)
+                leaks.setdefault((hit.route, hit.marks), hit)
+
         for reply in sweep.ask(routes):
             pattern = reply.route.pattern
             statuses[pattern].add(reply.status)
             if reply.status >= 500:
                 broken.setdefault(pattern, f"{reply.url}: {reply.error}")
+            if reply.answered:
+                answered.setdefault(pattern, []).append(reply)
             if reply.rows_holding(figures):
                 about_the_figure.add(pattern)
-            for row, labels in self._joins(sweep, reply).items():
-                hit = Hit(pattern, reply.url, tuple(sorted(labels)), row)
-                leaks.setdefault((pattern, hit.marks), hit)
-        answered = {
-            pattern for pattern, seen in statuses.items() if any(200 <= s < 300 for s in seen)
-        }
-        _write_sweep_report(statuses, answered, about_the_figure, broken, leaks)
+            joined, doubt = self._read(sweep, reply)
+            leaked(reply, joined)
+            if doubt is not None:
+                doubts.append(doubt)
+
+        # Take the mask and the whole evening back, and ask again where there is a doubt.
+        self.doCleanups()
+        self._account_sessions.clear()
+        transaction.savepoint_rollback(mask_off)
+        _forget_everything()
+        by_route, by_url = self._before_the_mask(doubts, answered)
+        for doubt in doubts:
+            leaked(doubt.reply, doubt.joins(by_route, by_url))
+        _write_sweep_report(statuses, set(answered), about_the_figure, broken, leaks)
 
         self.assertEqual(
             [str(hit) for hit in leaks.values()], [], "\n\n".join(map(str, leaks.values()))
         )
-        # The sweep must not go quietly empty. It reached 512 and 63 when it was written.
+        # The sweep must not go quietly empty. It reached 516 and 63 when it was written.
         self.assertGreater(len(answered), 450)
         self.assertGreater(len(about_the_figure), 50)
+
+
+def _forget_everything() -> None:
+    """Drop every row held in memory, so what was rolled back cannot be read from it."""
+    for model in apps.get_models():
+        if issubclass(model, SharedMemoryModel):
+            model.flush_instance_cache(force=True)
+    cache.clear()
 
 
 def _write_sweep_report(

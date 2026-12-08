@@ -40,6 +40,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 SKIPPED_PREFIXES = {
     "admin/": "the Django admin, which only staff can open, and staff are cleared",
     "accounts/": "the sign-in pages of allauth, which read only the caller's own account",
+    "api/schema": "the description of the API, written from the code: it holds no row of the game",
 }
 
 _MAX_ROWS = 6
@@ -132,6 +133,7 @@ def query_names(view: type | None) -> tuple[str, ...]:
     return tuple(sorted(names - {"format", "page", "page_size", "cursor", "ordering", "limit"}))
 
 
+@cache
 def _source_of(thing: Any) -> str:
     try:
         return inspect.getsource(thing)
@@ -366,6 +368,9 @@ class Reply:
         return rows_holding(self.body, self.content_type, marks)
 
 
+#: Replies that say the stranger may not read the address.
+_REFUSED = frozenset({HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND})
+
 #: What a stranger sends when they have no number or name to send.
 _NOBODY_NUMBER = 999_999_999
 _NOBODY_NAME = "Nobodyxq"
@@ -381,21 +386,41 @@ class Sweep:
         self.client.force_login(asker.account)
 
     def ask(self, routes: list[Route]) -> Iterator[Reply]:
-        """Send every request of every route, and again with what a refusal asked for."""
+        """Send every request of every route, and again with what a "bad request" asked for.
+
+        No request is sent twice, and two kinds are left out. A route with no GET answers 405
+        whatever is sent, so it is asked once. Where the bare address is refused (403 or 404),
+        only a parameter saying who is asking could lift the refusal: those are tried one at a
+        time, with every parameter together.
+        """
         for route in routes:
-            names = query_names(route.view)
-            asked: set[str] = set()
-            while True:
-                wanted: set[str] = set()
-                for combo, query in requests_for(route, self.asker, names, asked):
-                    reply = self._send(route, combo, query)
-                    if reply.status == HTTPStatus.BAD_REQUEST:
-                        wanted |= names_wanted(reply.body, self.asker)
-                    yield reply
-                if wanted <= asked:
-                    break
-                asked |= wanted
-                names = tuple(sorted(asked | set(names)))
+            yield from self._ask_route(route)
+
+    def _ask_route(self, route: Route) -> Iterator[Reply]:
+        names = query_names(route.view)
+        asked: set[str] = set()
+        sent: set[tuple[Any, ...]] = set()
+        refused: set[tuple[Any, ...]] = set()
+        while True:
+            wanted: set[str] = set()
+            for combo, query in requests_for(route, self.asker, names, asked):
+                request = (combo, tuple(sorted(query.items())))
+                lone = len(query) == 1 and not query.keys() & self.asker.own.keys()
+                if request in sent or (combo in refused and lone):
+                    continue
+                sent.add(request)
+                reply = self.send(route, combo, query)
+                yield reply
+                if reply.status == HTTPStatus.METHOD_NOT_ALLOWED:
+                    return
+                if not query and reply.status in _REFUSED:
+                    refused.add(combo)
+                if reply.status == HTTPStatus.BAD_REQUEST:
+                    wanted |= names_wanted(reply.body, self.asker)
+            if wanted <= asked:
+                return
+            asked |= wanted
+            names = tuple(sorted(asked | set(names)))
 
     def ask_nobody(self, reply: Reply, telling: frozenset[Any]) -> Reply:
         """The same request with every value in ``telling`` swapped for one nobody has."""
@@ -405,13 +430,13 @@ class Sweep:
                 return value
             return _NOBODY_NUMBER if isinstance(value, int) else _NOBODY_NAME
 
-        return self._send(
+        return self.send(
             reply.route,
             tuple(blank(value) for value in reply.combo),
             {name: blank(value) for name, value in reply.query.items()},
         )
 
-    def _send(self, route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> Reply:
+    def send(self, route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> Reply:
         reply = Reply(route, combo, query, address(route, combo, query), 0)
         header = {"HTTP_X_CHARACTER_ID": str(self.asker.character_id)}
         savepoint = transaction.savepoint()
