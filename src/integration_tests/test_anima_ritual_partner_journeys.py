@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from rest_framework import status
 
 from actions.constants import ActionCategory
@@ -292,6 +292,30 @@ class AnNpcPartner(_RitualWithAPartner):
             "Your ritual feeds on Hobb. You recover 6 anima. Your Hollow grows by 3."
             " Your Ruin grows by 3.",
         )
+
+
+@tag("regression")
+class AStaffHeldNpcPartner(_RitualWithAPartner):
+    """Hobb is a story NPC a staff member plays: he is asked like a player, with no GM at all."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.hobb.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        staff = self.account_of(self.hobb)
+        staff.is_staff = True
+        staff.save()
+
+    def test_he_is_asked_and_not_refused_for_want_of_a_gm(self) -> None:
+        """Regression for #5439. The request waits for Hobb's player; nobody GMs the scene."""
+        told = self.telnet(self.mara, "ritual anima Hobb")
+
+        self.assertNotIn("Nobody is playing that character.", told)
+        self.assertIn("You ask Hobb to take part in your ritual.", told)
+        self.assertTold(self.hobb, "Mara asks you to take part in their ritual.")
+        request = SceneActionRequest.objects.get(action_key="anima_ritual")
+        self.assertEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertFalse(AnimaRitualPerformance.objects.exists())
+        self.assertEqual(CharacterAnima.objects.get(character=self.mara.sheet_data).current, 2)
 
 
 class ACelestialRitualEasesItsPartner(_RitualWithAPartner):
