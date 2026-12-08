@@ -99,6 +99,8 @@ export interface RoundActionTyped extends RoundAction {
   strike_thrown?: boolean;
   /** ObjectDB pk of the volatile object a declared cast is aimed at (#4154); null for none. */
   volatile_object_target?: number | null;
+  /** The face that target wears, when it is a character (#5403). */
+  volatile_object_target_persona_id?: number | null;
   /** Technique PK of the declared focused action (the held strike for "await_opening"). */
   focused_action?: number | null;
   /** ComboDefinition PK when this round's action has been upgraded to a combo, else null (#3381). */
@@ -149,6 +151,8 @@ export interface ActionRef {
   /** WORLD_INTERACTION target identity (#2503). */
   application_id?: number | null;
   target_object_id?: number | null;
+  /** Sent instead of the object id for a character under another face (#5403). */
+  target_persona_id?: number | null;
 }
 
 /** POST /api/actions/characters/{id}/dispatch/ request body. */

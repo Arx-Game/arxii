@@ -234,8 +234,8 @@ def thread_anchor_evidence(
                 TargetKind.ORGANIZATION,
             ),
         ).select_related(
-            "target_relationship",
-            "target_capstone__relationship",
+            "target_relationship__target",
+            "target_capstone__relationship__target",
             "target_organization",
         )
     )
@@ -281,10 +281,16 @@ def _anchor_hit(
         return None
     if aimed_at is not None and aimed_at != side.target_id:
         return None
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
+
+    # Nothing kindles from someone showing a face the tie does not reach (#5403).
+    if not side_holds_for(side, side.target):
+        return None
     # The one bond measure (#5354): the tie's depth, read as the tier that depth reaches.
     from world.relationships.services import bond_depth, tier_reached_at_depth  # noqa: PLC0415
 
-    depth = bond_depth(side.source_id, side.target_id)
+    # A tether side holds whatever either wears, so its own depth is the bond.
+    depth = side.depth if side.is_soul_tether else bond_depth(side.source, side.target)
     return side.target_id, "", tier_reached_at_depth(depth)
 
 
@@ -1588,6 +1594,8 @@ def _record_act(
     from django.db import transaction  # noqa: PLC0415
     from django.utils import timezone  # noqa: PLC0415
 
+    from world.relationships.faces import presented_face  # noqa: PLC0415
+
     suggested = sorted(
         (entry for entry in entries if entry.fed_tier is not None),
         key=lambda entry: -entry.fed_tier.rank,
@@ -1603,6 +1611,7 @@ def _record_act(
             check_type=check_type,
             stat=_term_stat(check_type, act),
             target_sheet=act.target,
+            target_persona=None if act.target is None else presented_face(act.target),
             fatigue_category=act_fatigue_category(act),
         )
         RecordedActSuggestion.objects.bulk_create(

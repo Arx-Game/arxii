@@ -215,17 +215,17 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
         private = ItemInstanceFactory(holder_character_sheet=self.sheet_a, game_object=None)
         result = self._look()
         assert result["success"] is True
-        assert result["data"] == {
-            "visible_worn_items": [
-                {
-                    "id": self.coat.pk,
-                    "display_name": self.coat.display_name,
-                    "body_region": BodyRegion.TORSO,
-                    "equipment_layer": EquipmentLayer.OVER,
-                    "owner_persona_id": self.mask.pk,
-                }
-            ]
-        }
+        # A look at a character also sends its details box and any sight readings (#5403).
+        assert set(result["data"]) == {"visible_worn_items", "character_look", "sights"}
+        assert result["data"]["visible_worn_items"] == [
+            {
+                "id": self.coat.pk,
+                "display_name": self.coat.display_name,
+                "body_region": BodyRegion.TORSO,
+                "equipment_layer": EquipmentLayer.OVER,
+                "owner_persona_id": self.mask.pk,
+            }
+        ]
         assert private.pk not in {row["id"] for row in result["data"]["visible_worn_items"]}
         assert self.character_a.key not in str(result["data"])
 
@@ -338,7 +338,7 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
     def test_ac2_empty_character_and_ac5_self_layers(self):
         for item in (self.coat, self.shirt):
             unequip_item(equipped_item=item.equipped_slots.first())
-        assert self._look()["data"] == {"visible_worn_items": []}
+        assert self._look()["data"]["visible_worn_items"] == []
         # Existing self/staff layer bypass is covered by the retained detail tests.
         self.client.force_authenticate(user=self.account_a)
         assert self._detail(self.coat, self.character_a).status_code == 404

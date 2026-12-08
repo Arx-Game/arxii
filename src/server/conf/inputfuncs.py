@@ -308,11 +308,10 @@ def _resolve_registry_kwargs(ref: object, raw_kwargs: dict, actor: object) -> "d
     ``ref`` is typed as ``object`` because all ``actions.*`` imports are deferred
     in this Evennia conf module; the concrete type is ``ActionRef``.
     """
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
     from actions.constants import ActionBackend  # noqa: PLC0415
     from actions.prerequisites import _is_visible_to  # noqa: PLC0415
     from actions.registry import get_action  # noqa: PLC0415
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
     from actions.types import ActionRef  # noqa: PLC0415
 
     typed_ref = cast("ActionRef", ref)
@@ -328,8 +327,9 @@ def _resolve_registry_kwargs(ref: object, raw_kwargs: dict, actor: object) -> "d
     resolved: dict = {}
     for key, value in raw_kwargs.items():
         if key.endswith("_id") and isinstance(value, int) and key[:-3] in objectdb_targets:
-            obj = ObjectDB.objects.filter(pk=value).first()
-            # Out-of-scope and non-existent collapse to one error — no existence probe.
+            obj = character_for_web_ref(actor, object_id=value)
+            # Out-of-scope, non-existent and a character the actor may not name by number
+            # (#5403) collapse to one error, so none of them can be probed.
             if obj is None or not _is_visible_to(actor, obj):
                 return f"Object not found: {key}={value}."
             resolved[key[:-3]] = obj

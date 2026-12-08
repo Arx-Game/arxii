@@ -15,7 +15,7 @@ perk now (``world.magic.services.perks``).
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
@@ -176,11 +176,13 @@ class CmdThreads(ArxCommand):
                 lambda row: row.perk.pk,
                 "perk open to this thread",
             )
+            # No name typed leaves a name written before as it was.
+            named: dict[str, Any] = {"custom_name": custom_name} if custom_name else {}
             result = BuyThreadPerkAction().run(
                 actor=self.caller,
                 thread_id=thread.pk,
                 perk_id=open_perk.perk.pk,
-                custom_name=custom_name,
+                **named,
             )
         else:
             held = _pick(

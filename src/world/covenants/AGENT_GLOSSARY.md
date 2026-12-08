@@ -273,7 +273,7 @@ prepared grounds) but `prepared_by` is a OneToOne to `CharacterSheet` — one ac
 ground per character; re-preparing elsewhere MOVES the row (`update_or_create`), never stacks
 a second one. Recorded by `world.covenants.perks.services
 .record_ground_preparation_from_cast` — a RIDER on an out-of-combat standalone cast of a
-PERCEPTION-tagged technique by a character holding an active engaged `CharacterCovenantRole`
+perception technique by a character holding an active engaged `CharacterCovenantRole`
 whose `covenant_role.prepares_ground` flag is set (data-authored — not every role prepares
 ground). "The vow never hands you a new verb": this is not a new player action, it answers to
 an existing one (the cast). Consumed by Chosen Ground's evaluator via `CombatEncounter
@@ -446,7 +446,7 @@ do not build a hard gate at role assignment on top of it).
 
 **Insight (the)**:
 The Know need's (scout/loremaster vows) once-per-fight ace (#2645). A character with an
-engaged `CovenantRole.grants_insight` role, casting a PERCEPTION-tagged technique in combat,
+engaged `CovenantRole.grants_insight` role, casting a perception technique in combat,
 reads the fight and shares one entry drawn at random from the curated `InsightTableEntry`
 table with an ally, the team, or themself — installing a large, narrowly-scoped, ONE-ROUND
 condition. Once per encounter (`CombatParticipant.insight_used`); rides the existing cast per
@@ -463,7 +463,7 @@ dormant/disengaged variant, it simply doesn't fire off a disengaged role); "Look
 
 **Weakness Reading (the)**:
 The Sage vow's boss-reading rider (#2665). A character with an engaged
-`CovenantRole.reveals_weakness` role, casting a PERCEPTION-tagged technique against a BOSS-tier
+`CovenantRole.reveals_weakness` role, casting a perception technique against a BOSS-tier
 opponent, reads the boss and creates a `PendingSelection` from the boss's authored
 `WeaknessPoolEntry` pool. The player chooses which weakness to actualize via the `select`
 command; the chosen entry's `ConditionTemplate` is applied to the boss as a standing

@@ -36,14 +36,47 @@ rejects deletion outright instead of falling through to attribute-not-found.
 
 from __future__ import annotations
 
+from typing import Any, ClassVar
+
+from django.db import transaction
+from django.db.models import Model
 from django.utils.functional import cached_property
+
+#: How many times each parent list has been popped, by (concrete model, pk, list name).
+#: A list remembers the count it was read at, so a pop reaches every copy of the parent,
+#: not only the one the identity map holds: a copy held across an identity-map flush, or a
+#: deep copy, reads again too (#5403). The count is kept for the life of the process, one
+#: int per parent row a write has touched.
+_POP_COUNTS: dict[tuple[Any, Any, str], int] = {}
+
+
+def _pop_count(model: type, pk: Any, name: str) -> int:
+    return _POP_COUNTS.get((model._meta.concrete_model, pk, name), 0)  # type: ignore[attr-defined]  # noqa: SLF001
+
+
+def _count_a_pop(model: type, pk: Any, name: str) -> None:
+    key = (model._meta.concrete_model, pk, name)  # type: ignore[attr-defined]  # noqa: SLF001
+    _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
 
 
 class PrunedCachedProperty(cached_property):
-    """A cached_property for a list of rows, self-healing against nulled pks."""
+    """A cached_property for a list of rows, self-healing against nulled pks.
+
+    The list is read again after any ``pop_cached_rows`` for its parent, on whichever copy
+    of the parent it lives (``_POP_COUNTS``).
+    """
+
+    def _stamp_name(self) -> str:
+        return f"{self.name}__pops"
+
+    def _pops(self, instance: Any) -> int:
+        if not isinstance(instance, Model) or instance.pk is None:
+            return 0
+        return _pop_count(type(instance), instance.pk, self.name)
 
     def __set__(self, instance, value) -> None:
         instance.__dict__[self.name] = value
+        instance.__dict__[self._stamp_name()] = self._pops(instance)
 
     def __delete__(self, instance) -> None:
         instance.__dict__.pop(self.name, None)
@@ -51,8 +84,11 @@ class PrunedCachedProperty(cached_property):
     def __get__(self, instance, cls=None):
         if instance is None:
             return self
-        if self.name not in instance.__dict__:
+        pops = self._pops(instance)
+        stamp = self._stamp_name()
+        if self.name not in instance.__dict__ or instance.__dict__.get(stamp, 0) != pops:
             instance.__dict__[self.name] = self.func(instance)
+            instance.__dict__[stamp] = pops
         rows = instance.__dict__[self.name]
         if not all(row.pk for row in rows):
             rows = instance.__dict__[self.name] = [row for row in rows if row.pk]
@@ -60,13 +96,100 @@ class PrunedCachedProperty(cached_property):
 
 
 def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
-    """Drop the row list cached as *name* on *model*'s identity-mapped *pk*, if loaded.
+    """Drop the row list cached as *name* on *model*'s row *pk*, on every copy of it.
 
     The write-side half of a ``PrunedCachedProperty`` (ADR-0298): a child row's
     ``save()``/``delete()`` calls this for its parent so the next read reloads. It
     pops one name only, never a blanket cached-property clear, and asks the identity
-    map rather than the database, so a parent nobody has loaded costs no query.
+    map rather than the database, so a parent nobody has loaded costs no query. It also
+    counts the pop, so a ``PrunedCachedProperty`` on a copy the identity map no longer
+    holds reads again too.
     """
-    parent = model.get_cached_instance(pk) if pk is not None else None
+    if pk is None:
+        return
+    _count_a_pop(model, pk, name)
+    parent = model.get_cached_instance(pk)
     if parent is not None:
         parent.__dict__.pop(name, None)
+    # A read between this pop and the write's commit would keep rows from before the
+    # write, so inside a transaction the name is popped again on commit, as
+    # ``RelatedCacheClearingMixin`` does.
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(lambda: _pop_again(model, pk, name))
+
+
+def _pop_again(model: type, pk: Any, name: str) -> None:
+    _count_a_pop(model, pk, name)
+    parent = model.get_cached_instance(pk)
+    if parent is not None:
+        parent.__dict__.pop(name, None)
+
+
+def pop_parent_list(model: type, entry: tuple[Any, ...], pk: Any) -> None:
+    """Pop one ``parent_cached_rows`` entry of ``model`` on the parent with ``pk``."""
+    field, name, *elsewhere = entry
+    if elsewhere:
+        parent_model = elsewhere[0]
+    else:
+        parent_model = model._meta.get_field(field).remote_field.model  # type: ignore[attr-defined]  # noqa: SLF001
+    pop_cached_rows(parent_model, pk, name)
+
+
+class PopsParentRowsMixin:
+    """The write side of a parent's ``PrunedCachedProperty`` row lists (#5403).
+
+    A child model names, in ``parent_cached_rows``, each foreign key whose parent keeps a
+    list of rows it is in, with the name of that list: ``[("persona", "cached_details_box")]``.
+    ``save()`` pops the list on the parent the row points at now and, when the key was
+    moved, on the parent it pointed at before; ``delete()`` pops it on the parent. Each pop
+    is ``pop_cached_rows``: one name, through the identity map, so a parent nobody loaded
+    costs nothing. A queryset or cascade delete skips ``delete()``; the identity-map
+    collector pops the same lists for each row it deletes (``core.deletion``). A queryset
+    ``update_with_reason``, ``update_held_with_reason``, ``bulk_update_with_reason`` or
+    ``bulk_create`` pops them too
+    (``core.managers``), as does an admin data import (``core.row_caches``).
+
+    A third item names the model the list lives on when it is not the key's own target, for
+    a key whose value is also that model's pk: ``("character", "equipped_items", ObjectDB)``
+    for a sheet key and a handler kept on the character object.
+    """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._parent_row_ids = self._current_parent_ids()
+
+    def _current_parent_ids(self) -> dict[str, Any]:
+        return {
+            entry[0]: self.__dict__.get(self._meta.get_field(entry[0]).attname)  # type: ignore[attr-defined]
+            for entry in self.parent_cached_rows
+        }
+
+    def _pop_parent_rows(self, ids: dict[str, Any]) -> None:
+        for entry in self.parent_cached_rows:
+            pop_parent_list(type(self), entry, ids.get(entry[0]))
+
+    def pop_parent_lists_after_write(self) -> None:
+        """Pop the lists of the parents the row points at now and, where a key moved, of
+        the parent it pointed at before, then remember where it points now.
+
+        ``save()`` calls this; so does every write that skips ``save()``
+        (``core.row_caches.pop_parent_lists_of``).
+        """
+        before, now = self._parent_row_ids, self._current_parent_ids()
+        self._pop_parent_rows(now)
+        moved = {field: pk for field, pk in before.items() if pk != now.get(field)}
+        if moved:
+            self._pop_parent_rows(moved)
+        self._parent_row_ids = now
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)  # type: ignore[misc]
+        self.pop_parent_lists_after_write()
+
+    def delete(self, *args: Any, **kwargs: Any) -> Any:
+        ids = self._current_parent_ids()
+        result = super().delete(*args, **kwargs)  # type: ignore[misc]
+        self._pop_parent_rows(ids)
+        return result

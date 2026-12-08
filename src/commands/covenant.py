@@ -127,8 +127,12 @@ class CmdCovenant(ArxCommand):
         raise CommandError(msg)
 
     def _resolve_member(self, char_name: str, covenant: Covenant) -> CharacterCovenantRole:
-        """Resolve a covenant member by character name."""
+        """The vow the face ``char_name`` names swore in ``covenant`` (#5403).
+
+        A member sworn under another face is answered as someone who is not a member.
+        """
         from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+        from world.scenes.name_search import face_called  # noqa: PLC0415
 
         target = self.caller.search(char_name)
         if not target:
@@ -139,7 +143,10 @@ class CmdCovenant(ArxCommand):
             msg = f"'{char_name}' has no character sheet."
             raise CommandError(msg)
         membership = CharacterCovenantRole.objects.filter(
-            character_sheet=target_sheet, covenant=covenant, left_at__isnull=True
+            character_sheet=target_sheet,
+            sworn_as=face_called(self.caller, target, char_name),
+            covenant=covenant,
+            left_at__isnull=True,
         ).first()
         if membership is None:
             msg = f"'{char_name}' is not a member of that covenant."

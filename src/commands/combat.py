@@ -774,12 +774,15 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         name = self._target_name
-        matches = list(
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+        matches = rows_named(
+            self.caller,
             CombatParticipant.objects.filter(
-                encounter=participant.encounter,
-                status=ParticipantStatus.ACTIVE,
-                character_sheet__character__db_key__iexact=name,
-            )
+                encounter=participant.encounter, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            name,
+            character=lambda row: row.character_sheet.character,
         )
         if not matches:
             msg = f"No active ally named '{name}' in this encounter."
@@ -864,16 +867,17 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             return None
 
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
-        name = self._target_name.lower()
+        name = self._target_name
         scene = get_active_scene(self.caller.location)
         if scene is None:
             msg = "There is no active scene here."
             raise CommandError(msg)
 
-        for persona in scene.persona_handler.took_part_personas():
-            if persona.name.lower() == name:
-                return persona.pk
+        took_part = scene.persona_handler.took_part_personas()
+        for persona in rows_with_face_named(took_part, name, face=lambda row: row):
+            return persona.pk
 
         msg = f"No persona named '{self._target_name}' is participating in this scene."
         raise CommandError(msg)

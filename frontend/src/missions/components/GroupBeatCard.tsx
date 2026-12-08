@@ -265,7 +265,7 @@ function ParticipantRow({ beat }: { beat: GroupBeatView }) {
             : ballot.picked_option_id !== null;
         return (
           <span
-            key={ballot.character_id}
+            key={ballot.participant_id}
             className={`text-xs ${hasSpoken ? 'text-muted-foreground' : 'font-medium text-foreground'}`}
           >
             {ballot.character_name}

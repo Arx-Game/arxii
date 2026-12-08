@@ -90,8 +90,18 @@ class StoryFilter(django_filters.FilterSet):
         )
 
     def filter_owner(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
-        """Filter by owner username"""
-        return queryset.filter(owners__username__icontains=value)
+        """Filter by owner username.
+
+        Anyone but staff searches by their own username alone: the search would say which
+        stories, and so which characters, belong to another player (#5403). Another name
+        finds nothing, as a name nobody has does.
+        """
+        user = self.request.user
+        if user.is_staff:
+            return queryset.filter(owners__username__icontains=value)
+        if value.lower() != user.username.lower():
+            return queryset.none()
+        return queryset.filter(owners=user)
 
 
 class StoryParticipationFilter(django_filters.FilterSet):
@@ -119,7 +129,7 @@ class StoryParticipationFilter(django_filters.FilterSet):
         self, queryset: QuerySet[StoryParticipation], name: str, value: str
     ) -> QuerySet[StoryParticipation]:
         """Filter by character name"""
-        return queryset.filter(character__db_key__icontains=value)
+        return queryset.filter(character__character__db_key__icontains=value)  # noqa: PERSON_LOOKUP - list filter
 
 
 class ChapterFilter(django_filters.FilterSet):

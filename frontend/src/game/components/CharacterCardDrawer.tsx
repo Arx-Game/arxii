@@ -40,22 +40,27 @@ export interface CharacterCardDrawerProps {
  * `RosterListPage` uses) and only accepts an EXACT name match (the filter itself
  * is `icontains` server-side). No match — a disguise, a temporary persona, or an
  * unlisted character — renders name + avatar + "This face isn't on the public
- * roster." and no sheet data, no FriendButton. Never resolve through
+ * roster." and no sheet data. Never resolve through
  * `receiver_persona_ids`, scene participation, or any other non-public linkage.
  *
  * Quick actions: "Declare a tie" (#3957) leads to the VIEWER's own tie page in declare
  * mode — the route's `:id` is the character whose side the tie is, which is the viewer,
  * not the person in the drawer — carrying the clicked persona and its name so the page
- * can print who the tie is toward and the picker opens on the right person. The roster
- * match still gates the link, so a disguise or a temporary persona offers no door at
- * all. It replaced "Record an impression", whose writeup dialog went with the writeups.
- * "Write a journal" (#2160) opens `JournalComposerDialog` pre-tagged with the resolved
- * character's name once `entry` resolves. "Message the player" (#2160) opens
+ * can print who the tie is toward and the picker opens on the right person. It is
+ * offered for any face on a card, a disguise or a temporary one included: a tie is with
+ * the face (#5403), and the face goes along as router state because no search lists a
+ * temporary one. It replaced "Record an impression", whose writeup dialog went with the writeups.
+ * "Write a journal" (#2160) opens `JournalComposerDialog` already about the face on
+ * the card (#5403), roster match or not, and pre-tagged with the character's name
+ * when `entry` resolves. "Message the player" (#2160) opens
  * `MessagePlayerDialog` - an OOC message to whoever currently plays this
  * character, pre-addressed to their live tenure
  * (`entry.tenures.find(t => t.end_date === null)`) - hidden when there's no
  * live tenure, since a vacant character has no one to address (same gating
- * philosophy as the FriendButton viewer-required gate below).
+ * philosophy as the FriendButton's own viewer-required gate).
+ *
+ * The FriendButton is offered for any face on a card (#5403): a friendship names the face
+ * shown, sent by persona id, and never says who is behind it.
  *
  * "Send a missive" (#3289) opens `MissiveComposeDialog` addressed to the clicked persona.
  * It is offered for any face, roster match or not: addressing is by persona, and the
@@ -161,37 +166,34 @@ export function CharacterCardDrawer({
             </SheetHeader>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {matchId != null && (
-                <FriendButton
-                  viewerEntryId={viewerEntryId}
-                  targetEntryId={matchId}
-                  targetName={persona.name}
-                />
-              )}
+              <FriendButton
+                viewerEntryId={viewerEntryId}
+                targetPersonaId={persona.id}
+                targetName={persona.name}
+              />
               <Button type="button" variant="outline" size="sm" onClick={handleWhisper}>
                 Whisper
               </Button>
-              {matchId != null && viewerEntryId != null && (
+              {viewerEntryId != null && (
                 <Link
                   to={
                     `/characters/${viewerEntryId}/ties/new` +
                     `?persona=${persona.id}&name=${encodeURIComponent(persona.name)}`
                   }
+                  state={{ face: { id: persona.id, name: persona.name } }}
                   className="rounded border px-3 py-1 text-sm hover:bg-accent"
                 >
                   Declare a tie
                 </Link>
               )}
-              {entry && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setJournalOpen(true)}
-                >
-                  Write a journal
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setJournalOpen(true)}
+              >
+                Write a journal
+              </Button>
               {entry && liveTenure && (
                 <Button
                   type="button"
@@ -214,13 +216,12 @@ export function CharacterCardDrawer({
               )}
             </div>
 
-            {entry && (
-              <JournalComposerDialog
-                open={journalOpen}
-                onClose={() => setJournalOpen(false)}
-                initialTags={[entry.character.name]}
-              />
-            )}
+            <JournalComposerDialog
+              open={journalOpen}
+              onClose={() => setJournalOpen(false)}
+              initialTags={entry ? [entry.character.name] : undefined}
+              initialAbout={{ id: persona.id, name: persona.name }}
+            />
             {entry && liveTenure && (
               <MessagePlayerDialog
                 open={messageOpen}

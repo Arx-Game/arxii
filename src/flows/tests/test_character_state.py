@@ -38,9 +38,11 @@ class CharacterStateDisplayWornTests(TestCase):
             body_region=region,
             equipment_layer=layer,
         )
+        # Worn means carried: the worn list leaves out an item not on her (#4184).
         item_obj = ObjectDBFactory(
             db_key=f"{name}_obj",
             db_typeclass_path="typeclasses.objects.Object",
+            location=self.character,
         )
         item = ItemInstanceFactory(template=template, game_object=item_obj)
         EquippedItem.objects.create(
@@ -108,11 +110,10 @@ class CharacterStateDisplayStatusTests(TestCase):
         CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
         self.assertEqual(self.state.get_display_status(), "")
 
-    def test_includes_wound_descriptor_when_hurt(self) -> None:
+    def test_wounds_are_the_health_line_not_a_status_clause(self) -> None:
         CharacterVitals.objects.create(character_sheet=self.sheet, health=40, max_health=100)
-        result = self.state.get_display_status()
-        self.assertIn("Status", result)
-        self.assertIn("badly wounded", result)
+        self.assertIn("badly wounded", self.state.get_display_health())
+        self.assertEqual(self.state.get_display_status(), "")
 
     def test_includes_fatigue_zone_when_fatigued(self) -> None:
         CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
@@ -189,6 +190,7 @@ class CharacterStateReturnAppearanceTests(TestCase):
         item_obj = ObjectDBFactory(
             db_key="cloak_obj",
             db_typeclass_path="typeclasses.objects.Object",
+            location=self.character,
         )
         item = ItemInstanceFactory(template=template, game_object=item_obj)
         EquippedItem.objects.create(

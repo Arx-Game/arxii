@@ -32,9 +32,11 @@ import {
 } from '@/store/gameSlice';
 import { clearTabIdentity, readTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
 
-function availableCharacter(id: number, name: string): AvailableCharacter {
+/** A character id is never the roster entry id; `rosterEntry` below uses the same pair. */
+function availableCharacter(entryId: number, name: string): AvailableCharacter {
   return {
-    id,
+    id: entryId * 10,
+    roster_entry_id: entryId,
     name,
     portrait_url: null,
     character_type: 'PC',
@@ -370,6 +372,7 @@ describe('useAccountQuery per-tab hydration (#3479)', () => {
     expect(readTabIdentity()?.entryId).toBe(3);
   });
 
+  // Regression for #5403: the stored id is a roster entry id, not a character id.
   // #3479 review round 1 (Critical): sessionStorage is per-tab but survives
   // a reload of that same tab; Redux does not. Before this fix, the "stored
   // and still owned" branch returned early unconditionally, so a reload left

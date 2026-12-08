@@ -939,7 +939,7 @@ class NewFiltersAndFieldsTests(TestCase):
         rows = self._get(about=self.corvin.pk)["results"]
         self.assertEqual([r["title"] for r in rows], ["About Corvin"])
         self.assertEqual(rows[0]["about"], self.corvin.pk)
-        self.assertEqual(rows[0]["about_name"], "Corvin")
+        self.assertEqual(rows[0]["about_name"], self.corvin.primary_persona.name)
         self.assertFalse(rows[0]["can_retort"])
         self.assertFalse(rows[0]["is_own"])
         self.assertIn("ic_timestamp", rows[0])
@@ -1011,13 +1011,17 @@ class CanRetortAnnotationTests(TestCase):
         mutual_rival = CharacterSheetFactory()
         mutual_rival_tenure = grant_test_tenure(mutual_rival)
         declare_label(
-            side=get_or_create_side(source=cls.viewer, target=mutual_rival),
+            side=get_or_create_side(
+                source=cls.viewer.primary_persona, target=mutual_rival.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=cls.viewer_tenure,
         )
         declare_label(
-            side=get_or_create_side(source=mutual_rival, target=cls.viewer),
+            side=get_or_create_side(
+                source=mutual_rival.primary_persona, target=cls.viewer.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=mutual_rival_tenure,
@@ -1027,7 +1031,9 @@ class CanRetortAnnotationTests(TestCase):
         one_sided_rival_tenure = grant_test_tenure(one_sided_rival)
         # Only ONE direction declares hostile — #3957's mutual_hostile requires both.
         declare_label(
-            side=get_or_create_side(source=one_sided_rival, target=cls.viewer),
+            side=get_or_create_side(
+                source=one_sided_rival.primary_persona, target=cls.viewer.primary_persona
+            ),
             type=cls.rival,
             awareness=LabelAwareness.PUBLIC,
             tenure=one_sided_rival_tenure,

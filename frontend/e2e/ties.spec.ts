@@ -225,6 +225,8 @@ function sheetPayload(ties: unknown[], tiesApThisWeek: number | null) {
       description: '',
       form_traits: [],
       striking_features: [],
+      // The sheet always sends the details lines the face leaves unknown (#5403).
+      unknown_lines: [],
     },
     stats: {},
     skills: [],
@@ -298,7 +300,9 @@ function tieOwner() {
   return {
     id: TIE_ID,
     source: SHEET_ID,
-    target: 91,
+    target: CORVIN_SHEET_ID,
+    // The face the tie is with (#5403): a capstone entry is picked against this face.
+    target_persona: 91,
     target_companion: null,
     target_name: 'Corvin Ashe',
     other_sheet_id: CORVIN_SHEET_ID,

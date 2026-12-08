@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -16,7 +16,9 @@ from world.magic.factories import (
 from world.magic.models import CharacterResonance, ResonanceGrant
 from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.magic.services.gain import create_dramatic_moment_tag
-from world.scenes.factories import SceneFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.services import set_active_persona
 from world.societies.models import PhilosophicalArchetype
 
 
@@ -227,6 +229,20 @@ class CreateDramaticMomentTagServiceTest(TestCase):
         )
         self.assertEqual(tag.interaction_id, interaction.id)
         self.assertEqual(tag.interaction_timestamp, interaction.timestamp)
+
+    @tag("regression")
+    def test_the_renown_goes_to_the_face_that_is_worn(self):
+        """Regression for #5403. A moment tagged on a masked character is the mask's."""
+        mask = PersonaFactory(character_sheet=self.sheet, persona_type=PersonaType.TEMPORARY)
+        set_active_persona(self.sheet, mask)
+        with patch("world.societies.renown.fire_renown_award") as mock_award:
+            create_dramatic_moment_tag(
+                character_sheet=self.sheet,
+                moment_type=self.moment_type,
+                tagged_by=self.tagger,
+                scene=None,
+            )
+        self.assertEqual(mock_award.call_args.kwargs["persona"], mask)
 
 
 class DramaticMomentCapTest(TestCase):

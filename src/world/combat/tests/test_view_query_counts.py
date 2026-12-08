@@ -170,7 +170,9 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # while staff have authored none.
         # The viewer's own declared set-off (#4154) adds one: their challenge declaration for
         # the round, read only when the viewer has a participant here.
-        with self.assertNumQueries(25):
+        # The VitalsConsequenceConfig row is no longer read on the warm call: the singleton
+        # is kept once read, and a save or bulk create of the row clears it (#5403).
+        with self.assertNumQueries(24):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

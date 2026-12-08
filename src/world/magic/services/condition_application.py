@@ -27,6 +27,7 @@ from world.conditions.services import (
 from world.conditions.types import (
     AppliedConditionResult,
     BulkConditionApplication,
+    CastApplied,
     RemovedConditionResult,
 )
 from world.magic.constants import MagicActivity
@@ -170,6 +171,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
                 modifier_size=modifier_size,
                 modifier_vow_level=vow_level,
                 modifier_vow_tenths=vow_tenths,
+                cast_success_level=success_level,
             )
         )
     return applications
@@ -189,6 +191,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     duration_bonus: int = 0,
     target_bonus: Callable[[ObjectDB], tuple[int, int]] | None = None,
     offer: NudgeOffer | None = None,
+    cast_applied: CastApplied | None = None,
 ) -> list[AppliedConditionResult]:
     """Apply authored applied-condition rows to pre-resolved targets.
 
@@ -244,6 +247,10 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
             behaviour-changing condition that newly lands on another player character is
             held for her answer (``world.conditions.consent.hold_behaviour_changes``) and the
             offer line names this part. The rest of the cast never waits for it.
+        cast_applied: The cast's record of what it has applied (#5403). A cast shares one
+            set between its technique, perk and vow rows, so a perk or vow row never
+            replaces a sight the technique's own row just applied. None for a call that is
+            the whole cast.
 
     Returns:
         List of ``AppliedConditionResult``, one per ``BulkConditionApplication``
@@ -316,6 +323,7 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
         source_character=source_character,
         source_technique=technique,
         soulfray_consented=soulfray_consented,
+        cast_applied=cast_applied,
     )
     out: list[AppliedConditionResult] = []
     for app, result in zip(bulk_applications, bulk_results, strict=True):

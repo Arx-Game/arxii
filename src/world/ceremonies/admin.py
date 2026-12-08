@@ -19,7 +19,7 @@ class CeremonyHonoreeInline(admin.TabularInline):
     model = CeremonyHonoree
     formset = OneRowPerFormSet
     extra = 0
-    raw_id_fields = ("honoree_sheet",)
+    raw_id_fields = ("honoree_sheet", "honoree_persona")
 
 
 class CeremonyOfferingInline(admin.TabularInline):

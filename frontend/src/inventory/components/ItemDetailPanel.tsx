@@ -228,7 +228,9 @@ function ItemContent({
 
   function handleUse() {
     useMutation.mutate(item.id, {
-      onSuccess: (result) => setUseResult(result),
+      onSuccess: (result) => {
+        setUseResult(result);
+      },
       onError: (err) => {
         setUseResult(null);
         toast.error(err instanceof Error ? err.message : 'Failed to use item.');

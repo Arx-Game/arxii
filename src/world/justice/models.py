@@ -333,6 +333,17 @@ class FrameJobDetails(SharedMemoryModel):
         related_name="frame_jobs_against",
         help_text="The patsy the crime is being pinned on.",
     )
+    #: #5403: the face the frame is aimed at; the finished frame's accusation is about it.
+    #: Null (a frame started before #5403) means the patsy's PRIMARY face. PROTECT like
+    #: ``subject_sheet``: play never deletes a persona.
+    subject_persona = models.ForeignKey(
+        "arxii.Persona",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="frame_jobs_against",
+        help_text="The patsy's face the crime is pinned on (#5403); blank means their own face.",
+    )
     crime_kind = models.ForeignKey(
         CrimeKind,
         on_delete=models.PROTECT,

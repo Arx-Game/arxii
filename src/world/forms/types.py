@@ -5,7 +5,11 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import Gender
+    from world.character_sheets.types import PronounsData
+    from world.forms.models import FormMarking, HeightBand
     from world.scenes.models import PersonaDiscovery
+    from world.species.models import Species
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,112 @@ def described_value(value: str, description: str) -> str:
     """
     description = description.strip()
     return f"{value} ({description})" if description else value
+
+
+def trait_detail_key(trait_id: int) -> str:
+    """The detail key of one form trait. The fixed lines use ``BoxField`` values."""
+    return f"trait:{trait_id}"
+
+
+@dataclass(frozen=True)
+class AppearanceReveal:
+    """What one viewer has turned up about one face (#5403).
+
+    ``keys`` are detail keys (``BoxField`` values and ``trait_detail_key``). A key reveals a
+    value the face changed, or a feature its persona or kit says is hidden. It never reveals
+    what only clothing covers. ``everything`` is the owner's and staff's read: every key,
+    clothing included.
+    """
+
+    keys: frozenset[str] = frozenset()
+    everything: bool = False
+
+    def shows(self, key: str) -> bool:
+        return self.everything or key in self.keys
+
+
+NOTHING_REVEALED = AppearanceReveal()
+
+
+@dataclass(frozen=True)
+class ShownPronouns:
+    """The pronoun forms a face goes by, as the sheet or the ``Pronouns`` row stores them."""
+
+    subject: str
+    object: str
+    possessive: str
+
+    def for_lines(self) -> PronounsData:
+        """The shape ``fill_persona_line`` reads."""
+        return {"subject": self.subject, "object": self.object, "possessive": self.possessive}
+
+
+@dataclass(frozen=True)
+class FaceClaims:
+    """The species, gender, age, height and pronouns one face presents. None is unfilled."""
+
+    species: Species | None
+    gender: Gender | None
+    age: int | None
+    height_band: HeightBand | None
+    pronouns: ShownPronouns
+
+
+@dataclass(frozen=True)
+class FaceKind:
+    """The species and gender one face presents (#5403). None is unfilled."""
+
+    species: Species | None
+    gender: Gender | None
+
+
+@dataclass(frozen=True)
+class FaceReading:
+    """The claims and the visible traits of one read of a body or a face (#5403)."""
+
+    claims: FaceClaims
+    traits: list[PresentedTrait]
+
+
+@dataclass(frozen=True)
+class BoxLine:
+    """One line of the details box.
+
+    ``value`` is what the face shows (``???`` when unfilled or hidden). It is empty only on a
+    line that exists because of the viewer's reveal. ``real`` is the real value to draw beside
+    it, empty unless this viewer revealed it and it differs.
+    """
+
+    key: str
+    label: str
+    value: str
+    real: str = ""
+
+
+@dataclass(frozen=True)
+class OddityLine:
+    """One line under Oddities, or one marking on a look's Markings line.
+
+    ``revealed`` marks a line only this viewer's reveal shows.
+    """
+
+    key: str
+    text: str
+    revealed: bool = False
+
+
+@dataclass(frozen=True)
+class Appearance:
+    """What one viewer reads of one character.
+
+    ``traits`` is every form trait the face visibly shows (the sheet and telnet list). It never
+    carries a revealed value; those are on ``box`` and ``oddities`` alone.
+    """
+
+    box: list[BoxLine]
+    oddities: list[OddityLine]
+    traits: list[PresentedTrait]
+    claims: FaceClaims
 
 
 @dataclass(frozen=True)
@@ -114,3 +224,104 @@ class IdentificationResult:
     revealed_name: str = ""
     persona_discovery: PersonaDiscovery | None = None
     player_message: str = ""
+
+
+@dataclass(frozen=True)
+class TraitEdit:
+    """What a face is to show for one trait (#5403).
+
+    ``sends_option`` False keeps the option; ``text`` None keeps the description.
+    """
+
+    trait_id: int
+    option_id: int | None = None
+    text: str | None = None
+    sends_option: bool = False
+
+
+@dataclass(frozen=True)
+class HiddenEdit:
+    """How a face hides one thing. Exactly one target.
+
+    Blank ``how`` stops hiding it; None changes nothing.
+    """
+
+    how: str | None
+    trait_id: int | None = None
+    marking_id: int | None = None
+    scar_template_id: int | None = None
+    corruption_condition_id: int | None = None
+
+
+@dataclass(frozen=True)
+class DetailsChoice:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class DetailsTraitRow:
+    trait_id: int
+    label: str
+    option_id: int | None
+    text: str
+    options: list[DetailsChoice]
+
+
+@dataclass(frozen=True)
+class DetailsFeatureRow:
+    """One part of the body. ``species_ids`` are the species that have such a part."""
+
+    trait_id: int
+    label: str
+    how: str
+    species_ids: list[int]
+
+
+@dataclass(frozen=True)
+class DetailsScarRow:
+    """One marking, Mage Scar or corruption condition; exactly one of the three ids is set."""
+
+    marking_id: int | None
+    scar_template_id: int | None
+    label: str
+    how: str
+    corruption_condition_id: int | None = None
+
+
+@dataclass(frozen=True)
+class DetailsEditorState:
+    """What the editor of one persona holds, and what it offers.
+
+    ``kit_instance_id`` is the item that put the worn kit on, when the editor was opened for
+    the persona a worn kit disguise is worn as.
+    """
+
+    persona_id: int
+    persona_name: str
+    kit_instance_id: int | None
+    species_id: int | None
+    gender_id: int | None
+    pronouns_id: int | None
+    age: int | None
+    height_band_id: int | None
+    species: list[DetailsChoice]
+    genders: list[DetailsChoice]
+    pronouns: list[DetailsChoice]
+    height_bands: list[DetailsChoice]
+    traits: list[DetailsTraitRow]
+    features: list[DetailsFeatureRow]
+    scars: list[DetailsScarRow]
+
+
+@dataclass(frozen=True)
+class FaceMarkings:
+    """The markings one face puts on show, read once per render (#5403).
+
+    ``shown`` are the presented form's, ``beneath`` the true form's that a worn kit covers,
+    and ``said_hidden`` the ids of those the face says how it hides.
+    """
+
+    shown: list[FormMarking]
+    beneath: list[FormMarking]
+    said_hidden: frozenset[int]

@@ -5,9 +5,10 @@ Modeled on CmdPosition (commands/positions.py): overrides func() directly
 since resolving the destination argument needs custom logic before dispatch.
 """
 
-from actions.definitions.movement import StopTravelAction, TravelAction
+from actions.definitions.movement import NO_PUBLIC_PATH, StopTravelAction, TravelAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from world.scenes.known_faces import person_named_anywhere
 
 _STOP_TOKEN = "stop"  # noqa: S105
 
@@ -39,13 +40,16 @@ class CmdTravel(ArxCommand):
             self.msg(str(err))
 
     def _do_travel(self, name: str) -> None:
-        target_char = self.caller.search(name, global_search=True)
+        target_char, face = person_named_anywhere(self.caller, name)
         if target_char is None:
-            # caller.search() already messaged the caller on no-match.
+            # The search already messaged the caller on no-match.
             return
+        if face is not None:
+            # Somebody who shows another face is not walked to under this name (#5403).
+            raise CommandError(NO_PUBLIC_PATH)
         destination = target_char.location
         if destination is None:
-            msg = f"{target_char.name} has no location to travel to."
+            msg = f"{target_char.get_display_name(self.caller)} has no location to travel to."
             raise CommandError(msg)
 
         result = TravelAction().run(self.caller, target=destination)

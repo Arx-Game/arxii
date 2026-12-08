@@ -25,11 +25,13 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from world.missions.constants import RewardGroupRule
-from world.missions.models import MissionRenownAward
+from world.missions.models import MissionParticipant, MissionRenownAward
 from world.missions.services.legend_pricing import mission_settlement_context
+from world.scenes.name_search import worn_persona_of_sheet
 from world.societies.named_organizations import mission_reactions, named_organization_bases
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.missions.models import (
         MissionDeedRecord,
         MissionInstance,
@@ -231,7 +233,7 @@ def _resolve_holder_persona(
     """Pick the persona to credit for a contract_holder_only award.
 
     Prefer ``MissionInstance.accepted_as_persona`` when set; fall back
-    to the contract-holding participant's character's PRIMARY persona.
+    to the face the contract-holding participant wears (#5403).
     Returns None when neither path resolves a persona.
     """
     if instance.accepted_as_persona_id is not None:
@@ -239,13 +241,39 @@ def _resolve_holder_persona(
     holder = next((p for p in participants if p.is_contract_holder), None)
     if holder is None:
         return None
-    return holder.character.primary_persona
+    return _resolve_participant_persona(holder)
 
 
 def _resolve_participant_persona(participant: object) -> Persona:
-    """Each broadcast recipient credits their PRIMARY persona.
+    """Each broadcast recipient is credited as the face invited, else the one worn (#5403).
 
     Broadcast renown distribution doesn't carry per-participant persona
     choice the way ``accepted_as_persona`` does for the holder.
     """
-    return participant.character.primary_persona
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    return participant.persona or active_persona_for_sheet(participant.character)
+
+
+def invited_face(instance: MissionInstance, sheet: CharacterSheet) -> Persona | None:
+    """The face ``sheet`` was invited to this run as, or None for one not invited (#5403)."""
+    row = MissionParticipant.objects.filter(instance=instance, character_id=sheet.pk).first()
+    return None if row is None else row.persona
+
+
+def run_face(
+    instance: MissionInstance,
+    sheet: CharacterSheet,
+    participant: MissionParticipant | None = None,
+) -> Persona | None:
+    """The face ``sheet`` goes by on this run (#5403).
+
+    The one who accepted the run keeps the face they accepted it as, and somebody invited
+    keeps the face they were invited as; everyone else goes by the face they wear.
+    ``participant`` is their row when the caller holds it.
+    """
+    accepted = instance.accepted_as_persona
+    if accepted is not None and accepted.character_sheet_id == sheet.pk:
+        return accepted
+    invited = participant.persona if participant is not None else invited_face(instance, sheet)
+    return invited or worn_persona_of_sheet(sheet)

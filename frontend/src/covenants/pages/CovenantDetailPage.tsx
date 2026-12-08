@@ -14,8 +14,7 @@
 
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import type { RootState } from '@/store/store';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -358,7 +357,7 @@ function MemberRow({
       {canAssignRank && (
         <div className="flex shrink-0 flex-col items-end gap-1">
           <label htmlFor={`assign-rank-${membership.id}`} className="sr-only">
-            Assign rank for member {characterSheetId}
+            Assign rank for member {characterSheetId ?? membership.display_name}
           </label>
           <select
             id={`assign-rank-${membership.id}`}
@@ -427,11 +426,8 @@ function findInductionRitual(rituals: RitualWithSchema[]): RitualWithSchema | nu
 
 export function CovenantDetailInner({ covenantId }: { covenantId: number }) {
   const navigate = useNavigate();
-  const account = useSelector((state: RootState) => state.auth.account);
-
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const characterSheetId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const characterSheetId = useActiveCharacterId();
 
   const { data: covenant, isLoading: covenantLoading } = useCovenantDetail(covenantId);
   const { data: membersPage, isLoading: membersLoading } = useCovenantMembers(covenantId);
@@ -542,7 +538,9 @@ export function CovenantDetailInner({ covenantId }: { covenantId: number }) {
               <MemberRow
                 key={membership.id}
                 membership={membership}
-                isOwnMembership={membership.character_sheet === characterSheetId}
+                isOwnMembership={
+                  characterSheetId !== null && membership.character_sheet === characterSheetId
+                }
                 viewerCapabilities={viewerCapabilities}
                 viewerRankTier={viewerRankTier}
                 covenantId={covenantId}

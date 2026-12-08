@@ -10,6 +10,7 @@
  */
 
 import type { components } from '@/generated/api';
+import type { BodyRegion } from '@/inventory/types';
 
 // ---------------------------------------------------------------------------
 // Re-exports from generated schema
@@ -55,15 +56,12 @@ export type StageAdvanceBonusResult = components['schemas']['StageAdvanceBonusRe
 // Tether bond — returned by getMyTetherBonds / useMyTetherBonds
 //
 // Derived from the caller's CharacterRelationship sides where is_soul_tether=true.
-// One entry per relationship; source vs target is normalised so bonded_*
-// always refers to the other party.
+// One entry per side; bonded_character_name is the face the side is with.
 // ---------------------------------------------------------------------------
 
 export interface TetherBond {
   relationship_id: number;
-  bonded_character_sheet_id: number;
   bonded_character_name: string;
-  soul_tether_role: string; // 'ABYSSAL' | 'SINEATER'
 }
 
 // ---------------------------------------------------------------------------
@@ -174,6 +172,18 @@ export type AvailableThreadPerk = components['schemas']['AvailableThreadPerk'];
 export type HeldThreadPerks = components['schemas']['HeldThreadPerks'];
 export type BuyThreadPerkRequest = components['schemas']['ThreadPerkBuyRequest'];
 export type RenameThreadPerkRequest = components['schemas']['ThreadPerkRenameRequest'];
+export type PreviewThreadPerkRequest = components['schemas']['ThreadPerkPreviewRequest'];
+export type PerkPreview = components['schemas']['PerkPreview'];
+export type ShowThreadPerkRequest = components['schemas']['ThreadPerkShowRequest'];
+
+// A resolved Mage Scar's spot on the body and sight text (#5403).
+export type MageScar = components['schemas']['MageScar'];
+
+/** Body of POST /api/magic/mage-scars/{id}/look/. A field left out is kept. */
+export interface MageScarLookPayload {
+  body_region?: BodyRegion | '';
+  sight_text?: string;
+}
 
 /** The success body of buy, refund and rename (the endpoints answer a plain dict). */
 export interface ThreadPerkResult {
@@ -343,6 +353,9 @@ export interface AlterationScratchPayload {
   resonance_bonus_magnitude: number;
   social_reactivity_magnitude: number;
   is_visible_at_rest: boolean;
+  /** Left out when the scar is not placed on the body yet. */
+  body_region?: BodyRegion;
+  sight_text?: string;
 }
 
 export type AlterationResolvePayload = AlterationLibraryPickPayload | AlterationScratchPayload;
@@ -717,7 +730,6 @@ export interface TechniquePerk {
   description: string;
   custom_name: string;
   custom_description: string;
-  narrative_snippet: string;
   intensity_delta: number;
 }
 

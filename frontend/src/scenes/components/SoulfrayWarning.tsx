@@ -4,7 +4,8 @@ import { soulfrayHeading } from '../soulfrayHeading';
 interface SoulfrayWarningProps {
   warning: SoulfrayWarningData;
   techniqueName: string;
-  animaCost: number;
+  /** Omitted where the caller does not know the cost. */
+  animaCost?: number;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -36,7 +37,12 @@ export function SoulfrayWarning({
         <p className="mb-4 text-sm text-gray-400">{warning.shortfall_line}</p>
       ) : (
         <p className="mb-4 text-sm text-gray-400">
-          Using <strong>{techniqueName}</strong> will cost <strong>{animaCost} anima</strong> and
+          Using <strong>{techniqueName}</strong>{' '}
+          {animaCost !== undefined && (
+            <>
+              will cost <strong>{animaCost} anima</strong> and{' '}
+            </>
+          )}
           may worsen your condition.
         </p>
       )}

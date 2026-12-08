@@ -5,6 +5,7 @@ from __future__ import annotations
 from world.combat import services as _svc
 from world.combat.constants import SUSTAINED_GENERIC_TELEGRAPH
 from world.combat.models import SustainedAction
+from world.scenes.name_search import worn_name
 
 
 def _broadcast_sustained_telegraph(sustained: SustainedAction) -> None:
@@ -14,7 +15,7 @@ def _broadcast_sustained_telegraph(sustained: SustainedAction) -> None:
     neither ``Technique`` nor ``Ritual`` authors a per-subject telegraph line
     (there is no analogous field), so there is nothing to fall back FROM.
     """
-    character_name = str(sustained.participant.character_sheet.character)
+    character_name = worn_name(sustained.participant.character_sheet)
     narration = SUSTAINED_GENERIC_TELEGRAPH.format(
         character=character_name, subject=sustained.subject_name
     )
@@ -30,7 +31,7 @@ def _broadcast_sustained_erosion(sustained: SustainedAction) -> None:
     the way an unflagged NPC wind-up is — so there is only ever one erosion
     line, not a blind/called-out pair.
     """
-    character_name = str(sustained.participant.character_sheet.character)
+    character_name = worn_name(sustained.participant.character_sheet)
     narration = f"{character_name}'s hold on {sustained.subject_name} takes a blow!"
     _svc._broadcast_commitment_line(sustained.encounter, narration)  # noqa: SLF001 (test patch seam)
 
@@ -42,7 +43,7 @@ def _broadcast_sustained_broken(sustained: SustainedAction, *, reason: str = "")
     ``downgrades >= absorption_budget`` at maturation, or when the
     participant can no longer hold the commitment together (left/died).
     """
-    character_name = str(sustained.participant.character_sheet.character)
+    character_name = worn_name(sustained.participant.character_sheet)
     if reason:
         narration = f"{character_name}'s hold on {sustained.subject_name} {reason}!"
     else:
@@ -59,6 +60,6 @@ def _broadcast_sustained_held(sustained: SustainedAction) -> None:
     its own (the cloned technique/dispatched ritual resolves silently into the
     normal PC pipeline), so this line is the only announcement it gets.
     """
-    character_name = str(sustained.participant.character_sheet.character)
+    character_name = worn_name(sustained.participant.character_sheet)
     narration = f"{character_name} completes {sustained.subject_name}!"
     _svc._broadcast_commitment_line(sustained.encounter, narration)  # noqa: SLF001 (test patch seam)

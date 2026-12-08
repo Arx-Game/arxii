@@ -1,10 +1,13 @@
-"""Magical alteration (Mage Scar) resolution action.
+"""Magical alteration (Mage Scar) actions.
 
 `ResolveAlterationAction` is the action.run() seam for resolving a pending
 Mage Scar, shared by the web ``PendingAlterationViewSet.resolve`` action and the
 upcoming telnet ``CmdMageScar``. It validates the pending alteration, dispatches
 to ``validate_alteration_resolution`` + ``resolve_pending_alteration``, and
 returns a user-safe ``ActionResult`` for both surfaces.
+
+`SetScarLookAction` (#5403) changes where a resolved scar sits on the body and what a
+magical sight reads of it, from the web ``MageScarViewSet``.
 """
 
 from __future__ import annotations
@@ -117,6 +120,8 @@ class ResolveAlterationAction(Action):
         is_visible_at_rest = kwargs.get("is_visible_at_rest", False)
         parent_template = kwargs.get("parent_template")
         is_library_entry = kwargs.get("is_library_entry", False)
+        body_region = str(kwargs.get("body_region") or "")
+        sight_text = str(kwargs.get("sight_text") or "").strip()
 
         weakness_damage_type_id = weakness_damage_type.pk if weakness_damage_type else None
         parent_template_id = parent_template.pk if parent_template else None
@@ -134,6 +139,8 @@ class ResolveAlterationAction(Action):
             "is_visible_at_rest": is_visible_at_rest,
             "parent_template_id": parent_template_id,
             "is_library_entry": is_library_entry,
+            "body_region": body_region,
+            "sight_text": sight_text,
         }
         try:
             errors = validate_alteration_resolution(
@@ -160,6 +167,8 @@ class ResolveAlterationAction(Action):
                 is_visible_at_rest=is_visible_at_rest,
                 resolved_by=account,
                 parent_template=parent_template,
+                body_region=body_region,
+                sight_text=sight_text,
             )
         except AlterationResolutionError as exc:
             return None, exc.user_message
@@ -237,3 +246,61 @@ class ResolveAlterationAction(Action):
                 data={"status": "RESOLVED", "event_id": result.event.pk},
             )
         return ActionResult(success=False, message=message)
+
+
+@dataclass
+class SetScarLookAction(Action):
+    """Change a Mage Scar's spot on the body and its sight text (#5403).
+
+    Kwargs: ``scar_id`` (the scar the character bears), ``body_region`` and ``sight_text``.
+    A value that is not sent stays as it is; a blank one goes back to the scar template's.
+    Any Mage Scar the character bears can be changed (``editable_scars``).
+    """
+
+    key: str = "set_scar_look"
+    name: str = "Change a Mage Scar"
+    icon: str = "scar"
+    category: str = "magic"
+    target_type: TargetType = TargetType.SELF
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+        from world.magic.exceptions import ScarLookRefused  # noqa: PLC0415
+        from world.magic.services.alterations import (  # noqa: PLC0415
+            editable_scars,
+            set_scar_look,
+        )
+
+        try:
+            sheet = actor.sheet_data
+        except (AttributeError, ObjectDoesNotExist):
+            return ActionResult(success=False, message=ScarLookRefused.user_message)
+        scar_id = kwargs.get("scar_id")
+        scar = (
+            editable_scars([sheet.pk]).filter(pk=scar_id).first()
+            if isinstance(scar_id, int)
+            else None
+        )
+        if scar is None:
+            return ActionResult(success=False, message=ScarLookRefused.user_message)
+        body_region = kwargs.get("body_region")
+        sight_text = kwargs.get("sight_text")
+        try:
+            set_scar_look(
+                scar,
+                body_region=None if body_region is None else str(body_region),
+                sight_text=None if sight_text is None else str(sight_text).strip(),
+            )
+        except ScarLookRefused as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        return ActionResult(
+            success=True,
+            message=f"Saved {scar.condition.name}.",
+            data={"scar_id": scar.pk},
+        )

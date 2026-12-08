@@ -103,8 +103,8 @@ export function CharacterSheetPage() {
   const titleNames = (titles ?? []).map((row) => row.title).filter(Boolean);
 
   // What they are wearing rides the sheet payload rather than the equipped-items
-  // endpoint. That endpoint answers only for a character its caller plays, which would
-  // empty the Wearing block for every visitor — and worn things are visible things.
+  // endpoint, which answers only for a character its caller plays. Only the owner and
+  // staff are sent it; others see clothing by looking in the room (#5403).
   const worn: WornItem[] = (sheet?.worn ?? []).map((row) => ({
     id: row.id,
     name: row.name,

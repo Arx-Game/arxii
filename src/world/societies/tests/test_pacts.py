@@ -267,10 +267,15 @@ class WeddingCeremonyResolutionTests(TestCase):
             senior_house=senior,
             junior_house=junior,
         )
-        # The handler reads ``honoree_sheet`` the way a ``CeremonyHonoree`` row carries it.
+        # The handler reads the honoree the way a ``CeremonyHonoree`` row carries it.
         honorees = [
-            SimpleNamespace(honoree_sheet=sheet_a, honoree_sheet_id=sheet_a.pk),
-            SimpleNamespace(honoree_sheet=sheet_b, honoree_sheet_id=sheet_b.pk),
+            SimpleNamespace(
+                honoree_sheet=sheet,
+                honoree_sheet_id=sheet.pk,
+                honoree_persona=sheet.primary_persona,
+                shown_name=sheet.primary_persona.name,
+            )
+            for sheet in (sheet_a, sheet_b)
         ]
         _solemnize_wedding_honorees(honorees)
         betrothal = Betrothal.objects.get()

@@ -53,7 +53,7 @@ describe('DreamspacePanel', () => {
     mockDreamState({
       is_dreamside: true,
       dream_room: { id: 3, key: 'The Shifting Mists', description: 'Wisps of grey mist.' },
-      co_dreamers: [{ id: 9, name: 'Bel' }],
+      co_dreamers: [{ persona_id: 9, name: 'Bel' }],
     });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     expect(screen.getByText('The Shifting Mists')).toBeInTheDocument();
@@ -75,10 +75,13 @@ describe('DreamspacePanel', () => {
   });
 
   it('dispatches dreamwalk with the chosen target', () => {
-    mockDreamState({ is_dreamside: true, dreamwalk_candidates: [{ id: 12, name: 'Cyra' }] });
+    mockDreamState({
+      is_dreamside: true,
+      dreamwalk_candidates: [{ persona_id: 12, name: 'Cyra' }],
+    });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     fireEvent.click(screen.getByRole('button', { name: 'Cyra' }));
-    expect(executeActionMock).toHaveBeenCalledWith('Aria', 'dreamwalk', { target: 12 });
+    expect(executeActionMock).toHaveBeenCalledWith('Aria', 'dreamwalk', { target_persona_id: 12 });
   });
 
   it('disables descend with a reason when there is no deeper dream', () => {
@@ -117,7 +120,7 @@ describe('DreamspacePanel', () => {
   });
 
   it('names the dreamwalk host when the walker arrived via dreamwalk', () => {
-    mockDreamState({ is_dreamside: true, dreamwalk_host: { id: 4, name: 'Marren' } });
+    mockDreamState({ is_dreamside: true, dreamwalk_host: { persona_id: 4, name: 'Marren' } });
     renderWithProviders(<DreamspacePanel characterId={7} characterName="Aria" />);
     expect(screen.getByText(/dreamwalked into Marren's dream/i)).toBeInTheDocument();
   });

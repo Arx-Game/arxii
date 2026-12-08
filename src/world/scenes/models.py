@@ -14,7 +14,11 @@ from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearingMixin
 from world.checks.constants import (
     VOW_ONLY_SIZE_REFUSAL,
@@ -53,6 +57,7 @@ if TYPE_CHECKING:
 
     from world.checks.outcome_models import ConsequenceOutcome
     from world.combat.models import CombatRoundAction
+    from world.forms.models import DetailsBox
     from world.gm.models import GMPromptNarration
     from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
     from world.magic.models.dramatic_moment import DramaticMomentTag
@@ -284,9 +289,35 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
         super().clean()
         self._validate_privacy_against_room()
 
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        # The room this row was loaded in, so a save that moves it clears both rooms.
+        self._location_id_loaded = self.__dict__.get("location_id")
+
     def save(self, *args: object, **kwargs: object) -> None:
         self._validate_privacy_against_room()
         super().save(*args, **kwargs)
+        # A scene that starts, ends or moves changes what the room's cached active scene
+        # should be, whoever saved it (an admin save included, #5403).
+        self._forget_room_scene()
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        result = super().delete(*args, **kwargs)
+        self._forget_room_scene()
+        return result
+
+    def _forget_room_scene(self) -> None:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            invalidate_active_scene_cache,
+        )
+
+        for room_id in {self.location_id, self._location_id_loaded} - {None}:
+            room = ObjectDB.get_cached_instance(room_id)
+            if room is not None:
+                invalidate_active_scene_cache(room)
+        self._location_id_loaded = self.location_id
 
     def finish_scene(self) -> None:
         """Mark the scene as finished and stop recording new messages.
@@ -648,6 +679,37 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.get_persona_type_display()})"
 
+    @PrunedCachedProperty
+    def cached_trait_descriptors(self) -> list:
+        """This face's words and values for appearance traits, with the trait and option
+        joined in, loaded once (#5403). Cleared by any ``PersonaTraitDescriptor`` save or
+        delete (``PopsParentRowsMixin``) and by this persona's own save."""
+        return list(self.trait_descriptors.select_related("trait", "option"))
+
+    @PrunedCachedProperty
+    def cached_details_box(self) -> list:
+        """This face's details box as a list of none or one, with its claims joined in,
+        loaded once (#5403). Cleared by any ``DetailsBox`` save or delete."""
+        from world.forms.models import DetailsBox  # noqa: PLC0415
+
+        return list(
+            DetailsBox.objects.filter(persona=self).select_related(
+                "shown_species", "shown_gender", "shown_pronouns", "shown_height_band"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_shown_perks(self) -> list:
+        """The held perks switched on for this face, loaded once (#5403). Cleared by any
+        ``ThreadPerkShown`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.shown_perks.order_by("pk"))
+
+    @property
+    def details_box_or_none(self) -> DetailsBox | None:
+        """This face's details box, or None, from ``cached_details_box``."""
+        rows = self.cached_details_box
+        return rows[0] if rows else None
+
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
         _pop_sheet_payload_personas(self.character_sheet_id)
@@ -725,12 +787,17 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         return f"{self.name} ({char_name} #{tenure.player_number}, played by {account_name})"
 
 
-class PersonaDiscovery(SharedMemoryModel):
+class PersonaDiscovery(PopsParentRowsMixin, SharedMemoryModel):
     """Records that a character discovered two personas are the same person.
 
     Stores only raw discovery pairs. A service function handles resolution
     logic (what name to display, transitive chains, etc.).
     """
+
+    # The discoverer's ``cached_persona_discoveries`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("discovered_by", "cached_persona_discoveries")
+    ]
 
     persona = models.ForeignKey(
         Persona,
@@ -867,7 +934,7 @@ class Block(SharedMemoryModel):
         return self.pending_removal_at is None or self.pending_removal_at > timezone.now()
 
 
-class Friendship(SharedMemoryModel):
+class Friendship(PopsParentRowsMixin, SharedMemoryModel):
     """An OOC friend designation — a trusted-RP-partner list, Block's positive twin (#1727).
 
     This is an **out-of-character** list (MMO friends-list style: people you like, have chemistry
@@ -882,7 +949,16 @@ class Friendship(SharedMemoryModel):
     characters, and the target is a character, not the person behind it — neither side outs alts).
     "Friend from all my characters" fans out into one row per *your current tenure*, each
     independently removable.
+
+    **The friend end is a face** (#5403, ADR-5403-E): ``friend_persona`` is the face that was
+    shown when the friend was added, and ``friend_tenure`` the run of the player behind it.
+    Access, alerts and admission follow that face alone.
     """
+
+    # The friender tenure's ``cached_friendships_made`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("friender_tenure", "cached_friendships_made")
+    ]
 
     friender_tenure = models.ForeignKey(
         ROSTER_TENURE_MODEL,
@@ -896,18 +972,47 @@ class Friendship(SharedMemoryModel):
         related_name="friendships_received",
         help_text="The friended character's tenure (a specific player's run of that character).",
     )
+    friend_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="friendships_naming",
+        help_text="The face that was friended.",
+    )
+    friend_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="The friended face's name, still shown if that face is removed.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["friender_tenure", "friend_tenure"], name="unique_friendship"
+                fields=["friender_tenure", "friend_tenure", "friend_persona"],
+                condition=models.Q(friend_persona__isnull=False),
+                name="unique_friendship_face",
             ),
         ]
         indexes = [models.Index(fields=["friend_tenure"])]
 
     def __str__(self) -> str:
-        return f"{self.friender_tenure} → {self.friend_tenure}"
+        return f"{self.friender_tenure} → {self.shown_name}"
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.friend_persona is not None and not self.friend_face_name:
+            self.friend_face_name = self.friend_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def shown_name(self) -> str:
+        """The friended face's name; the stored one once the face is removed."""
+        if self.friend_persona is not None:
+            return self.friend_persona.name
+        return self.friend_face_name
 
 
 class Mute(SharedMemoryModel):
@@ -1364,6 +1469,7 @@ class Interaction(SharedMemoryModel):
             self.endorsements.select_related(
                 "endorser_sheet",
                 "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                "endorser_persona__character_sheet__form_state__active_fake_overlay",
                 "resonance",
             )
         )
@@ -2144,8 +2250,13 @@ def get_face_placeholder_config() -> FacePlaceholderConfig:
     return obj
 
 
-class SceneRoundParticipant(SharedMemoryModel):
+class SceneRoundParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A character taking turns in a SceneRound."""
+
+    # The sheet's ``cached_scene_round_participations`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_scene_round_participations")
+    ]
 
     scene_round = models.ForeignKey(
         SceneRound, on_delete=models.CASCADE, related_name="participants"

@@ -46,14 +46,14 @@ class PairTierTests(TestCase):
         cls.b = CharacterSheetFactory()
 
     def test_no_tie_is_tier_zero(self) -> None:
-        self.assertEqual(pair_tier(self.a, self.b), 0)
+        self.assertEqual(pair_tier(self.a, self.b.primary_persona), 0)
 
     def test_the_two_sides_depth_adds_up(self) -> None:
         CharacterRelationshipFactory(source=self.a, target=self.b, scene_depth=120)
-        self.assertEqual(pair_tier(self.a, self.b), 1)
+        self.assertEqual(pair_tier(self.a, self.b.primary_persona), 1)
         CharacterRelationshipFactory(source=self.b, target=self.a, invested_depth=100)
-        self.assertEqual(pair_tier(self.a, self.b), 2)
-        self.assertEqual(pair_tier(self.b, self.a), 2)
+        self.assertEqual(pair_tier(self.a, self.b.primary_persona), 2)
+        self.assertEqual(pair_tier(self.b, self.a.primary_persona), 2)
 
 
 class ItemMeaningTests(TestCase):

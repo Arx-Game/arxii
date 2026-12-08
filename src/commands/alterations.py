@@ -24,6 +24,7 @@ class CmdMageScar(ArxCommand):
         magescar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
                            [weakness=<damage_type>] weak_mag=<n> res_mag=<n>
                            social_mag=<n> visible=yes|no [parent=<template_id>]
+                           [spot=<body_spot>]
     """
 
     key = "magescar"
@@ -150,6 +151,8 @@ class CmdMageScar(ArxCommand):
             raw.get("social_mag"), "social_mag"
         )
         kwargs["is_visible_at_rest"] = raw.get("visible", "").lower() in {"yes", "true", "y"}
+        if "spot" in raw:  # noqa: STRING_LITERAL
+            kwargs["body_region"] = raw["spot"].lower()
 
         if "parent" in raw:  # noqa: STRING_LITERAL
             from world.magic.models import (  # noqa: PLC0415

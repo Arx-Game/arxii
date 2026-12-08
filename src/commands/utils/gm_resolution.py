@@ -18,6 +18,7 @@ from world.stories.models import Episode, Story
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
+    from evennia.objects.models import ObjectDB
 
     from world.areas.positioning.models import Position
 
@@ -168,23 +169,27 @@ def resolve_numeric_beat_id_or_error(value: str) -> str:
 
 
 def resolve_character_sheet_in_room(
-    caller: object,
+    # Any puppet may type a GM verb: a player's character, a GM's or staff's.
+    caller: ObjectDB,  # noqa: OBJECTDB_PARAM
     name_or_id: str,
     *,
     room: object,
 ) -> CharacterSheet:
     """Resolve a ``CharacterSheet`` belonging to a character in *room*.
 
+    The name is matched as ``caller`` knows it (``matches_typed_name``, #5403): the face
+    worn now, and a real name only where the caller may know who is under that face. A GM
+    tool calls it through ``real_person.sheet_in_room_for_gm_tool`` instead.
+
     Args:
-        caller: The command caller (unused except for consistent GM-helper
-            signatures).
+        caller: The one typing the name.
         name_or_id: The character's database ID or display name.
         room: The room whose occupants should be searched.
 
     Raises:
         CommandError: When no matching PC is present in the room.
     """
-    del caller  # Reserved for a consistent GM-helper signature.
+    from world.scenes.name_search import rows_named  # noqa: PLC0415
 
     # ``location`` is a wrapper around ``db_location`` on ObjectDB, so we
     # query the underlying column directly.
@@ -192,15 +197,14 @@ def resolve_character_sheet_in_room(
 
     not_found_msg = f"No character named {name_or_id!r} here."
 
-    try:
-        if name_or_id.isdigit():
-            sheet = base_qs.get(pk=name_or_id)
-        else:
-            sheet = base_qs.get(character__db_key__iexact=name_or_id)
-    except (ObjectDoesNotExist, MultipleObjectsReturned) as exc:
-        raise CommandError(not_found_msg) from exc
+    if name_or_id.isdigit():
+        matches = list(base_qs.filter(pk=name_or_id))
+    else:
+        matches = rows_named(caller, base_qs, name_or_id, character=lambda row: row.character)
+    if len(matches) != 1:
+        raise CommandError(not_found_msg)
 
-    return sheet
+    return matches[0]
 
 
 def resolve_position_by_name(room: object, name: str) -> Position:

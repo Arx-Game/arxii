@@ -108,7 +108,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
                 parts=combat_result.technique_use_result.power_parts,
             )
 
-    from world.magic.services.perk_casts import resolve_perk_snippet  # noqa: PLC0415
+    from world.magic.services.perk_casts import tell_perk_sights_of_cast  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         paid_price_snippet,
         technique_display_name,
@@ -117,7 +117,9 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
 
     target_label = target.name if target is not None else None
     caster_character = participant.character_sheet.character
-    signature_snippet = resolve_perk_snippet(caster_character, technique)
+    # The persona this PC is CURRENTLY presenting as, not str(participant)
+    # -> "Sheet for {key}" (#4091 fix round 2). One call per action.
+    caster_persona = active_persona_for_sheet(participant.character_sheet)
     # #4099: the price THIS resolved cast paid (use_technique's one decision, made at
     # resolution, not declaration), never the hold's price.
     price_snippet = paid_price_snippet(
@@ -132,14 +134,11 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     opponent_labels = _opponent_labels(outcome)
     target_opponent_id = target.pk if target is not None else None
     narration = render_action_outcome_narration(
-        # The persona this PC is CURRENTLY presenting as, not str(participant)
-        # -> "Sheet for {key}" (#4091 fix round 2). One call per action.
-        actor_label=active_persona_for_sheet(participant.character_sheet).name,
+        actor_label=caster_persona.name,
         technique_name=technique_display_name(caster_character, technique),
         target_label=target_label,
         outcome=outcome,
         power_ledger=combat_result.power_ledger if combat_result is not None else None,
-        signature_snippet=signature_snippet,
         price_snippet=price_snippet,
         interaction_result=interaction_result,
         hit_text=technique.hit_narration,
@@ -162,4 +161,12 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         audience=audience,
         unattributed_narration=unattributed_narration,
         target_personas=target_personas,
+    )
+    # #5403: after the outcome line, so a sight holder reads the cast first.
+    tell_perk_sights_of_cast(
+        caster_persona=caster_persona,
+        technique=technique,
+        audience=audience,
+        location=participant.encounter.room,
+        scene=participant.encounter.scene,
     )

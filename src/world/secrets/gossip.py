@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.areas.models import Area
-    from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona
 
 
 _NOT_HUB = "You can only work the rumor mill at a social hub."
@@ -262,7 +262,7 @@ def plant_gossip(character: ObjectDB, secret: Secret, *, room: ObjectDB) -> Goss
 
 def plant_smear(
     character: ObjectDB,
-    subject_sheet: CharacterSheet,
+    subject_persona: Persona,
     content: str,
     *,
     room: ObjectDB,
@@ -275,7 +275,7 @@ def plant_smear(
     mints the ACCUSATION Secret at Level 1, seeds its ``SecretGossip`` heat at the
     plant delta, and plants the counter-clue in the hubs of its reach at the smearer's
     level plus the roll's tier minus one (your craft sets how hard your trail is to
-    unearth, #5405).
+    unearth, #5405). The smear is about the face named, ``subject_persona`` (#5403).
     """
     from world.progression.services.skill_development import (  # noqa: PLC0415
         get_character_path_level,
@@ -285,6 +285,7 @@ def plant_smear(
     _require_gossip_skill(character)
     area = _require_hub_area(room)
     smearer_sheet = character.sheet_data  # type: ignore[attr-defined] — typeclass extension
+    subject_sheet = subject_persona.character_sheet
     if smearer_sheet.pk == subject_sheet.pk:
         raise GossipError(_NO_SELF_SMEAR)
     if not accusation_permitted(framer_sheet=smearer_sheet, target_sheet=subject_sheet):
@@ -298,7 +299,7 @@ def plant_smear(
 
     secret = mint_accusation(
         accuser_persona=active_persona_for_sheet(smearer_sheet),
-        subject_sheet=subject_sheet,
+        subject_persona=subject_persona,
         content=content,
         level=SecretLevel.UNCOMMON_KNOWLEDGE,
     )

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.db import transaction
 from django.utils import timezone
@@ -429,6 +429,7 @@ class CallForCheckAction(Action):
     target's private synthesized magic check.
     """
 
+    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"targets"})
     key: str = "call_for_check"
     name: str = "Call For a Check"
     icon: str = "megaphone"

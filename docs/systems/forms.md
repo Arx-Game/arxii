@@ -31,7 +31,7 @@ from world.forms.models import (
 |-------|---------|------------|
 | `HeightBand` | Height ranges mapping to descriptive bands; `CreditedContent` because `cg_hint` is player-facing prose (#3675) | `name`, `display_name`, `min_inches`, `max_inches`, `weight_min`, `weight_max`, `is_cg_selectable`, `cg_hint` (staff copy shown on the CG option, e.g. what opens a band players cannot normally take), `hide_build`, `sort_order`, `written_by`, `written_on`, `reviewed_by`, `reviewed_on` |
 | `Build` | Body type with weight calculation factor | `name`, `display_name`, `weight_factor` (Decimal), `is_cg_selectable`, `sort_order` |
-| `FormTrait` | Physical characteristic type (e.g., hair_color) | `name`, `display_name`, `trait_type` (TraitType), `sort_order`, `composite_option` (the blend umbrella, #2632), `unnatural_option` (the off-species umbrella, #3739 — never in a CG palette, see below) |
+| `FormTrait` | Physical characteristic type (e.g., hair_color); `CreditedContent` because `oddity_line` is player-facing prose (#5403) | `name`, `display_name`, `trait_type` (TraitType), `sort_order`, `composite_option` (the blend umbrella, #2632), `unnatural_option` (the off-species umbrella, #3739 — never in a CG palette, see below), `body_region` (where clothing covers the trait; blank means clothing never covers it), `oddity_line` (the line read when the species shown does not have the trait, #5403) |
 | `FormTraitOption` | Valid value for a trait (e.g., "black" for hair_color) | `trait` (FK), `name`, `display_name`, `color_hex` (the colour drawn for a colour option where a player picks it, `#rrggbb`, blank for an option with no single colour, #5241), `height_modifier_inches` (nullable), `sort_order` |
 | `SpeciesFormTrait` | Links species to available traits/options in CG | `species` (FK), `trait` (FK), `is_available_in_cg`, `is_required` (species identity marker, #2815), `allowed_options` (M2M, empty = all) |
 
@@ -48,6 +48,16 @@ from world.forms.models import (
 | `FormCombatProfileEffect` | One stat modifier inside a profile | `profile` (FK), `target` (FK mechanics.ModifierTarget), `value` |
 | `AlternateSelf` | A character's access to an alternate self/facet bundle | `character` (FK CharacterSheet), `form` (FK CharacterForm, nullable), `persona` (FK scenes.Persona, nullable), `combat_profile` (FK FormCombatProfile, nullable), `techniques` (M2M magic.Technique), `tuning_value`, `display_name` |
 | `ActiveAlternateSelf` | Currently-assumed alternate self + return anchors | `character` (OneToOne CharacterSheet), `alternate_self` (FK AlternateSelf, nullable), `return_form` (FK CharacterForm, nullable), `return_persona` (FK scenes.Persona, nullable), `assumed_at_audere` |
+
+### What a face shows, hides and has been seen through (#5403)
+
+| Model | Purpose | Key Fields |
+|-------|---------|------------|
+| `PersonaTraitDescriptor` | A face's own value or words for one trait | `persona`, `trait`, `option` (nullable: the value the face shows), `text` (may be blank); a row needs an option or text (`persona_descriptor_option_or_text`), and `clear_trait_descriptor` keeps a row that still has an option |
+| `DetailsBox` | What a non-primary persona claims | `persona` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box, and neither has a kit disguise: a kit is worn as a persona and shows that persona's box |
+| `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `corruption_condition` (a corruption condition others can see), `how` (200 characters, shown to nobody who has not passed) |
+| `LookResult` | The one stored roll against a face | `viewer`, `persona`, `disguise_form` (nullable), exactly one of `scene` or `day`, `kind` (`LookResultKind.LOOK` or `IDENTIFY`), `success_level` |
+| `LookOutcomeAward` | Staff's chance per hidden detail for an outcome | an `OutcomeTierAward` with `detail_chance_percent` |
 
 ---
 
@@ -111,7 +121,8 @@ from world.forms.services.markings import (  # body markings (#2985)
     ensure_true_form,       # get-or-create — species without required form traits legally lack one
 )
 
-# Get apparent form (base + temporary overrides)
+# The body as it is now (active form over true form, plus temporary changes). No mask,
+# kit or clothing applies; use the resolver for what a viewer reads.
 apparent = get_apparent_form(character)
 # Returns: dict[FormTrait, FormTraitOption]
 
@@ -151,9 +162,8 @@ apply_disguise(character, disguise_form, kind=DisguiseKind.MUNDANE,
 remove_disguise(character)  # Drop the overlay; idempotent
 
 presented = get_presented_appearance(character, pierced=False)
-# Composes what a viewer sees: the presented form's traits overlaid with the
-# active persona's descriptors. pierced=True (owner/staff) ignores overlays.
-# Applies the overlay's concealment_level for unpierced viewers (#1272).
+# A thin name over the resolver below: presented_traits() for a viewer, or
+# real_traits() with pierced=True (the owner's and staff's read of the body).
 
 # Alternate-self lifecycle (slice 4)
 active = assume_alternate_self(sheet, alt_self)  # Raises AlternateSelfActiveError if
@@ -166,6 +176,151 @@ attempt_revert_form(sheet)                       # Player path (#4802): rolls a 
                                                  # holds an Audere talked-down self until
                                                  # she is talked down (#4887); else free.
 ```
+
+### The one appearance resolver (#5403, ADR-5403-A)
+
+`world/forms/services/appearance.py` answers what a character looks like to a viewer, and every
+reader of a body or a face goes through it. A face is composed in layers:
+
+1. **A worn kit disguise** (`CharacterFormState.active_fake_overlay`) lays over the persona
+   being worn, and over no other persona. A kit writes nothing of its own: it is worn as one
+   persona (`CharacterForm.persona`) and what it shows is that persona's box. It brings its
+   concealment level, and a disguise form staff filled in brings its trait values.
+2. **The persona.** The primary persona reads the character sheet and the body. Any other
+   persona reads its own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never
+   filled is unknown (`UNKNOWN_VALUE`, `???`). Nothing is copied from the sheet.
+3. **The body** (the active form over the true form, plus temporary changes). A trait of type
+   `FEATURE` is a physical part, so every persona shows it unless the persona hides it. A
+   changed value shows wherever the persona claims nothing.
+
+A trait is hidden by a `HiddenFeature` row or by clothing over its `body_region`. A feature the
+shown species is not offered in character creation reads under **Oddities** (its `oddity_line`,
+else "trait: value"); an ordinary feature the body lacks in one direction is left out. A kit at
+the strongest concealment shows nothing and lists no features.
+
+**Corruption on the Status line.** A corruption condition (a `ConditionTemplate` with a
+`corruption_resonance` that is visible to others) is part of how the character looks, so the
+strongest concealment hides its `observer_description` from the Status line and from the
+observed-conditions list, by the same test that hides a Mage Scar (`face_conceals_fully` in
+`world/magic/services/sight_reading.py`). A persona with no kit hides one by saying how in its
+box (`HiddenFeature.corruption_condition`), as it hides a Mage Scar; the details editor offers
+only the corruption conditions the character bears that others can see
+(`visible_corruption_ids`). A look turns it up like any hidden detail: its key is
+`corruption:<condition template pk>`, listed in `revealable_keys`, and `corruption_kept_from`
+is the one decision both readers call. The owner and staff read it whole. A condition a
+corruption sets off, and every other visible condition (wounds, fatigue, hunger), is an event or
+a state and stays on the line (owner ruling 2026-12-06: a mask may hide corruption, never what it
+triggers).
+
+| Function | Purpose |
+|----------|---------|
+| `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |
+| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
+| `face_markings(sheet, persona=None)` | The markings a face shows and the ones beneath a worn kit, in one read (`FaceMarkings`). `visible_markings_for(..., markings=)` and `revealable_marking_keys(..., markings=)` take it so a render reads the form once. |
+| `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
+| `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
+| `shown_claims` / `real_claims`, `shown_reading` / `real_reading` | The species, gender, age, height and pronouns presented or real, alone or with the traits. |
+| `unknown_box_lines(reading)` | The box lines a `FaceReading` leaves unfilled, the ones look reads as `???`. The web sheet sends them as `appearance.unknown_lines`. |
+| `apparent_height_inches`, `shown_species`, `face_kinds(personas)` | Height from what shows, the species presented, and the species and gender words list pages and `compose_sdesc` use. |
+| `body_values(sheet)`, `presented_form(sheet, *, pierced)` | The body now, and the form whose markings a face puts on show (a worn kit's until pierced, else the true form's). `visible_markings_for` adds the true form's markings a kit covers to a reveal that found them (#5403). |
+
+`get_apparent_height` adds nothing for a trait that is hidden, covered or replaced by a kit.
+
+### Looking: one roll per face (#5403)
+
+`world/forms/services/looks.py`. A face is the persona worn and any kit disguise on it. A
+viewer gets one roll against a face per scene, or per day where there is no scene, stored as a
+`LookResult`.
+
+- `look_reveal(viewer_sheet, target_sheet)`: a look the player chose. Rolls only when there is
+  something to reveal and no roll is stored: Perception at Normal for the target's Path level,
+  eased by `disguise_sight_ease`, silently. When a new roll shows something the target rolls to
+  notice, and on a success is told privately that the viewer's persona is looking closely.
+- `glance_reveal(...)`: every other read. Never rolls and writes nothing, and reads nothing of
+  the face when the stored roll shows nothing.
+- `sight_reveal(..., success_level, draw_seed)`: the one look a cast sight answers. No roll and
+  nothing stored; the cast's success sets what shows.
+- The owner and staff read everything (`SEES_EVERYTHING`).
+- `chance_for_success_level` reads `LookOutcomeAward`; a failure shows nothing, and so does an
+  outcome with no row. `drawn_detail_keys` draws each hidden detail from the stored roll, so a
+  repeat reads the same details.
+- `forget_disguise_rolls(disguise_form)` runs when a kit is put on, so each viewer gets one
+  new roll. Editing the persona a worn kit is worn as never calls it.
+
+`identify` keeps one result per face per scene or day in the same table
+(`LookResultKind.IDENTIFY`).
+
+### A repeat look reads nothing (#5403)
+
+Owner's rule: "Looking at the same person twice should never do queries in the second look."
+The first look, and the first look after a write, may read the database. Every read on the
+look and glance path is a cached list, and each list's writers clear it:
+
+- A child row whose parent keeps a list of it is a `PopsParentRowsMixin` model
+  (`evennia_extensions/cached_property.py`): its `save()` and `delete()` pop the parent's list,
+  and `core.managers` pops it on `bulk_create`, `update_with_reason` and
+  `bulk_update_with_reason`. A queryset or cascade delete nulls the row's pk, and
+  `PrunedCachedProperty` drops it on read. The lists: the sheet's `cached_forms`,
+  `cached_temporary_form_changes` (a real-time change past `expires_at` is skipped on each read),
+  `cached_scar_looks`, `cached_techniques`, `cached_look_results` (today's rolls and those of a
+  running scene), `cached_persona_discoveries` and its combat, battle and scene-round
+  participations; the form's `cached_values` and `cached_markings`; the value's
+  `cached_components`; the persona's `cached_trait_descriptors`, `cached_details_box` and
+  `cached_shown_perks`; the box's `cached_hidden_features`; the thread's `cached_perk_holdings`;
+  an object's `cached_behavior_packages` and `cached_mission_givers`. `EquippedItem` pops the
+  wearer's `equipped_items` handler, which also drops a row a queryset delete removed.
+- Authored catalogs are read whole through `cached_all()`: `HeightBand`, `FormTrait`,
+  `FormTraitOption`, `SpeciesFormTrait`, `MagicalAlterationTemplate`,
+  `TechniqueAppliedCondition`, `LookOutcomeAward` and `ActionEnhancement`. A species link's
+  `cached_allowed_options` is dropped by every writer of the options:
+  `SpeciesFormTrait.set_allowed_options` (the seeds), `SpeciesFormTraitAdmin.save_related`
+  and an admin data import's merge.
+- A look that stores a roll reads the viewer's rolls again at once and after the commit, so the
+  next look reads none. A `Scene` save or delete clears its room's cached active scene.
+
+`integration_tests/pipeline/test_look_queries_e2e.py` pins every scene at zero queries for the
+second look and glance, and makes each write above once to prove the next look shows it.
+- Who has detected a concealment is read from the instance's `cached_detections`.
+  `ConditionInstance.detected_by` runs through the explicit model `ConditionInstanceDetection`,
+  which keeps the table Django made for the many-to-many (migration 0156 changes only Django's
+  state). Its rows pop the list on `add`, `remove`, `set`, `clear`, an admin inline save and a
+  cascade, so a concealed person or worn item costs nothing on a repeat look either.
+
+### The details editor (#5403)
+
+`world/forms/services/details_editor.py` is the one read and write of what a non-primary
+persona shows: `read_details_editor`, `edit_details(sheet, *, persona_id, claims, traits=(),
+hidden=())`, `editable_persona`, `worn_kit_disguise`, `worn_kit_persona`. A `persona_id` of
+None names the persona the worn kit disguise is worn as. A write
+changes only what the caller sends: a claim, option or description left out is kept, and one
+sent blank is taken back. Only Eyes, Hair and Skin, the body's other features, the character's
+markings and body-marking Mage Scars, and what the box already hides can be set. A refusal is a
+`DetailsEditError` subclass with a `user_message`. The action is `edit_details_box`
+(`actions/definitions/details_box.py`). A kit at the strongest concealment ignores what the
+box says.
+
+### Disguise kits worn as personas (#5403)
+
+A character has one `DISGUISE` `CharacterForm` per kit she uses (`CharacterForm.kit_instance`,
+unique per character and kit), made by `use_item` (`world/items/services/usage.py`,
+`_apply_disguise_kit_effects`). The form names the persona the kit is worn as
+(`CharacterForm.persona`, nullable, `SET_NULL`). Several kits may name one persona.
+The form's `kit_instance` is the only record of which kit an overlay came from:
+`identification_difficulty` reads the kit-quality bonus from
+`CharacterFormState.active_fake_overlay.kit_instance`, and the details editor opens on it
+(`CharacterFormState` keeps no kit column of its own). A form with no kit is a narrative disguise
+and earns no bonus.
+
+- Using a kit linked to a persona switches the character to that persona
+  (`set_active_persona`), then lays the kit on. The room is sent one list.
+- Using a kit not yet linked links it to the persona worn, unless that is the primary persona,
+  which has no box. The kit then lies over the primary face with nothing written, and the web
+  opens no editor (`wears_kit_disguise` is false).
+- What the kit shows is the persona's: its `DetailsBox`, `PersonaTraitDescriptor` and
+  `HiddenFeature` rows. Nothing the player wrote is on the kit, so nothing is lost or carried
+  when the kit changes hands: a kit handed to another character starts blank for her (her own
+  form for that kit), and the first holder's form and persona stay as they were.
+- Staff may point a kit's form at another of its character's personas in the admin.
 
 ### Alternate-self services
 
@@ -325,6 +480,17 @@ The decoupling of control from the shift and the stacking guard are documented i
 - `GET /api/forms/character-forms/{id}/` - Get single form with values
 - `GET /api/forms/character-forms/apparent/` - Get apparent form for active character (base + temporaries)
 
+### Details box (#5403, `world/forms/editor_views.py`)
+
+All act on the character named by `X-Character-ID` (else the puppet).
+
+- `GET` / `POST /api/forms/details-box/persona/{persona_id}/` - Read or save what one of the
+  character's non-primary personas shows
+- `GET` / `POST /api/forms/details-box/kit/` - The same for the persona the worn kit disguise
+  is worn as (404 "No kit disguise is worn." when no kit is worn as a persona)
+- `GET /api/forms/details-box/kit/worn/` - The persona the worn kit is worn as
+  (`persona_id`, `persona_name`; null and blank when there is none)
+
 ### Height Bands
 - `GET /api/forms/height-bands/` - List CG-selectable height bands (staff too: the draft accepts no other band)
 - `GET /api/forms/height-bands/{id}/` - Get single height band
@@ -388,6 +554,12 @@ All models registered with appropriate filters, search, and inline editing:
 - **`CharacterFormAdmin`** - Inline `CharacterFormValueInline` with autocomplete fields.
 - **`CharacterFormStateAdmin`** - Simple list of character-to-active-form mappings.
 - **`TemporaryFormChangeAdmin`** - Filtered by source type and duration type.
+- **`DetailsBoxAdmin`** (#5403) - Edit only (`world.admin_utils.EditOnlyAdmin`: no add, no
+  delete), with `HiddenFeature` inline, so staff can correct what a player wrote. Staff can
+  delete any inline row; nothing deletes a row whose target was deleted by itself.
+- **`PersonaTraitDescriptorAdmin`** (#5403) - Staff correct a persona's value or words.
+- **`LookOutcomeAwardAdmin`** (#5403) - The chance per hidden detail for each outcome. The
+  Required content row `look-outcome-awards` reports an empty table.
 
 ---
 
@@ -411,11 +583,13 @@ of its own (ADR-5283): it is one `CharacterModifier` of `STRIKING_FEATURE_VALUE`
   with no target. Character creation calls it at finalize, once for each of the draft's rows.
   Nothing adds or removes one after creation yet.
 - **The sheet's lines** are `services.striking.striking_features(sheet, *,
-  visible_only=False)`: one `StrikingFeatureLine` per feature (`feature`, `qualities`), the
+  visible_only=False, lasting_only=False)`: one `StrikingFeatureLine` per feature (`feature`, `qualities`), the
   qualities in the page's order. A marking is named with its place, "Burn scar (face)"
   (`marking_feature_label`). The sheet returns them as `appearance.striking_features`. The
-  owner and staff read every one; anyone else reads only what shows (`visible_only`: a
-  marking under clothing is left out), and nothing at all when shown a mask or a disguise.
+  owner and staff read every one. Anyone else reads only the lasting ones (`lasting_only`):
+  no marking, covered or bare, and no trait with a spot on the body (#5403, ADR-5403-F,
+  which replaces #5283's uncovered markings). A page that does not reveal who the character
+  is lists none.
 - **A covered marking gives nothing.** `mechanics.services.visible_feature_modifiers` drops
   a modifier whose source names a marking while the worn layers cover that marking's region.
   A trait has no covering rule.

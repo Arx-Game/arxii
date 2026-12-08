@@ -64,6 +64,21 @@ describe('ConditionBadge', () => {
     expect(button.textContent?.trim()).not.toBe('');
   });
 
+  // Regression for #5403: another fighter's Mage Scar arrives with no name, icon or colour.
+  it('reads the seen line for a condition sent with no name and no icon', () => {
+    render(
+      <Wrapper>
+        <ConditionBadge
+          condition={makeCondition({ name: '', icon: '', description: '<seen line>' })}
+        />
+      </Wrapper>
+    );
+
+    const button = screen.getByRole('button', { name: '<seen line>' });
+    expect(button).toHaveAttribute('title', '<seen line>');
+    expect(button.textContent?.trim()).toBe('<');
+  });
+
   it('exposes an accessible name / tooltip with the condition name', () => {
     render(
       <Wrapper>

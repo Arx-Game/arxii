@@ -12,6 +12,7 @@ from world.combat.constants import (
     ParticipantStatus,
 )
 from world.combat.models import CombatEncounter, CombatParticipant, PendingOpponentAttack
+from world.scenes.name_search import worn_name
 
 
 def _find_windup_caller(encounter: CombatEncounter) -> CombatParticipant | None:
@@ -59,7 +60,7 @@ def _find_windup_caller(encounter: CombatEncounter) -> CombatParticipant | None:
 def _broadcast_windup_telegraph(pending: PendingOpponentAttack, *, caller_name: str | None) -> None:
     """Announce a newly-declared wind-up, always naming its target (#2637 design 2, 6; #3572)."""
     target_name = (
-        str(pending.target.character_sheet.character)
+        worn_name(pending.target.character_sheet)
         if pending.target is not None
         else WINDUP_NO_TARGET_LABEL
     )

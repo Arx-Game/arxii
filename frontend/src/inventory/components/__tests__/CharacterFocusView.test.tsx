@@ -164,7 +164,10 @@ describe('CharacterFocusView', () => {
     renderWithProviders(
       <CharacterFocusView character={character} observerId={null} onItemClick={vi.fn()} />
     );
-    expect(visibleWornHooks.useVisibleWornItems).toHaveBeenCalledWith(character.id, undefined);
+    expect(visibleWornHooks.useVisibleWornItems).toHaveBeenCalledWith(
+      { characterId: character.id },
+      undefined
+    );
   });
 
   it('renders a hidden status placeholder for the future combat slot', () => {
@@ -184,5 +187,28 @@ describe('CharacterFocusView', () => {
       expect(humanizeRegionLayer('left_finger', 'accessory')).toBe('Left Finger (Accessory)');
       expect(humanizeRegionLayer('feet', 'over')).toBe('Feet (Over)');
     });
+  });
+
+  it('opens the sheet page by its roster entry, not the object id (Regression for #5403)', () => {
+    mockUseVisibleWornItems({ data: [], isSuccess: true });
+    renderWithProviders(
+      <CharacterFocusView
+        character={{ ...character, rosterEntryId: 7 }}
+        observerId={1}
+        onItemClick={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('link', { name: 'Open Sera character sheet' })).toHaveAttribute(
+      'href',
+      '/characters/7'
+    );
+  });
+
+  it('offers no sheet link for a face with no sheet page (Regression for #5403)', () => {
+    mockUseVisibleWornItems({ data: [], isSuccess: true });
+    renderWithProviders(
+      <CharacterFocusView character={character} observerId={1} onItemClick={vi.fn()} />
+    );
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

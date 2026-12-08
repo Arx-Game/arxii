@@ -99,10 +99,10 @@ def denounce_framer(
     if societies:
         expose_secret(authorship_secret, societies=societies)
     false_accusation = CrimeKind.objects.filter(slug="false-accusation").first()
-    framer_persona = framer_sheet.primary_persona
-    if false_accusation is not None and framer_persona is not None:
+    if false_accusation is not None:
+        # The law hunts the face the framer accused with (#5403).
         accrue_heat(
-            persona=framer_persona,
+            persona=authorship_secret.subject_face,
             crime_kind=false_accusation,
             area=area_for_room(room),
             deed=None,

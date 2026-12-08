@@ -3,7 +3,7 @@
 Ratified design: ``design/covenant-vows-consolidated.md`` §5 (lore repo). The
 Know character (scout/loremaster vows) reads the fight and shares a large,
 narrowly-scoped, ONE-ROUND effect with an ally or the team — once per
-encounter. Rides an existing PERCEPTION-tagged technique cast per the riding
+encounter. Rides an existing perception technique cast per the riding
 rule (no new button); the skill expression is TIMING — holding the ace for
 the moment that turns the fight, distinct in weight from the light "Look
 out!" callout (#2637): the callout is frequent/small/names-no-counter, the
@@ -20,6 +20,7 @@ import random
 from typing import TYPE_CHECKING
 
 from world.covenants.constants import InsightTargetKind
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -38,7 +39,7 @@ def maybe_produce_insight(
     Conditions (all must hold, else silently returns False — this is a
     rider, never a hard requirement of the cast it rides):
 
-    - ``technique`` carries the PERCEPTION ``TechniqueFunctionTag``.
+    - ``technique`` counts as ``TechniqueFunction.PERCEPTION`` (``functions_of``).
     - ``caster_sheet`` has an active engaged ``CharacterCovenantRole`` whose
       ``covenant_role`` (or that role's ``parent_role``) has
       ``grants_insight=True``.
@@ -50,10 +51,9 @@ def maybe_produce_insight(
     stamps ``resolution_participant.insight_used = True``, and returns True.
     """
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.services.technique_functions import functions_of  # noqa: PLC0415
 
-    if not any(
-        tag.function == TechniqueFunction.PERCEPTION for tag in technique.cached_function_tags
-    ):
+    if TechniqueFunction.PERCEPTION not in functions_of(technique):
         return False
 
     if resolution_participant.insight_used:
@@ -133,8 +133,7 @@ def _resolve_targets(
 
 
 def _character_name(sheet: CharacterSheet) -> str:
-    character = sheet.character
-    return character.key if character is not None else str(sheet)
+    return worn_name(sheet) if sheet.character is not None else str(sheet)
 
 
 def _apply_insight(

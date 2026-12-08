@@ -7,11 +7,10 @@
  * viewer's own. API 400 ``detail`` messages (e.g. "You cannot judge your own
  * presentation.") are surfaced inline.
  *
- * The presentation read shape carries ``presenter`` as a CharacterSheet pk
- * only — no name — so rows render the viewer's own name (resolved from the
- * active roster entry) and a neutral "Presenter #<pk>" label for others. A
- * follow-up to add ``presenter_name`` to the serializer would let every row
- * show a real name; see the PR notes.
+ * Each row is named by the face that presented (``presenter_name``). ``presenter``,
+ * the character's sheet pk, is null unless the viewer may link that face to it
+ * (#5403). A row whose face has since been removed has no name and reads
+ * "Presenter #<presentation id>".
  */
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -71,8 +70,8 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
     return (
       <ul className="space-y-2" data-testid="fashion-rows">
         {(presentations ?? []).map((p) => {
-          const isOwn = p.presenter === mySheetId;
-          const name = isOwn ? (activeEntry?.name ?? 'You') : `Presenter #${p.presenter}`;
+          const isOwn = mySheetId !== null && p.presenter === mySheetId;
+          const name = p.presenter_name || `Presenter #${p.id}`;
           return (
             <li
               key={p.id}

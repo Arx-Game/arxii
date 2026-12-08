@@ -567,9 +567,9 @@ class InteractionViewSet(
         base_qs = Interaction.objects.select_related(
             "persona__character_sheet",
             "persona__character_sheet__roster_entry",
-            "persona__character_sheet__gender",  # #1109: apparent gender for anonymous sdesc
             # #4889: ``persona_face_url`` asks which alternate self a presented face wears.
             "persona__character_sheet__active_alternate_self__alternate_self",
+            "persona__character_sheet__form_state__active_fake_overlay",
             "persona",
             "scene",
             "place",
@@ -590,9 +590,11 @@ class InteractionViewSet(
                 queryset=PoseEndorsement.objects.select_related(
                     "endorser_sheet",
                     "endorser_sheet__active_alternate_self__alternate_self",  # #4889
+                    "endorser_sheet__form_state__active_fake_overlay",
                     # #5290: the face the endorser wore; persona_face_url reads its sheet's
                     # presented face and worn alternate self.
                     "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                    "endorser_persona__character_sheet__form_state__active_fake_overlay",
                     "resonance",
                 ).prefetch_related(
                     Prefetch(
@@ -611,7 +613,7 @@ class InteractionViewSet(
             Prefetch(
                 "marked_acts",
                 queryset=RecordedAct.objects.select_related(
-                    "marked_grant__resonance", "marked_grant__nullified_by"
+                    "marked_grant__resonance", "marked_grant__nullified_by", "target_persona"
                 ),
                 to_attr="cached_act_marks",
             ),
@@ -847,7 +849,7 @@ class InteractionViewSet(
 
         target_names: list[str] = data.get("target_names") or []
         target_characters = (
-            resolve_characters_by_name(target_names, character.location)
+            resolve_characters_by_name(target_names, character.location, viewer=character)
             if target_names and character.location is not None
             else []
         )
@@ -1019,7 +1021,7 @@ class InteractionReactionViewSet(viewsets.ModelViewSet):
             return False, None
         result = RelationshipBumpAction().run(
             actor=actor,
-            target_sheet=author_persona.character_sheet,
+            target_persona=author_persona,
             valence=catalog_entry.valence,
             interaction=interaction,
             source_emoji=catalog_entry,

@@ -243,6 +243,8 @@ class AbandonVoyageAction(Action):
 class InviteToVoyageAction(Action):
     """Invite a co-located character to join your voyage."""
 
+    # ``invite_to_voyage`` answers a face not worn now in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "invite_to_voyage"
     name: str = "Invite to Voyage"
     icon: str = "user-plus"
@@ -256,7 +258,7 @@ class InviteToVoyageAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
         from world.travel.services import invite_to_voyage  # noqa: PLC0415
 
         target_persona_id = kwargs.get("target_persona_id")
@@ -271,7 +273,7 @@ class InviteToVoyageAction(Action):
         if voyage is None:
             return ActionResult(success=False, message=_NOT_ON_VOYAGE)
 
-        invitee = Persona.objects.filter(pk=target_persona_id).first()
+        invitee = contact_face(target_persona_id)
         if invitee is None:
             return ActionResult(success=False, message="That person doesn't exist.")
 
@@ -280,7 +282,8 @@ class InviteToVoyageAction(Action):
         except VoyageError as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        return ActionResult(success=True, message=f"You invite {invitee} to join your voyage.")
+        invitee_name = invitee.character_sheet.character.get_display_name(actor)
+        return ActionResult(success=True, message=f"You invite {invitee_name} to join your voyage.")
 
 
 @dataclass

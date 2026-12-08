@@ -24,6 +24,7 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.magic.constants import KindlingSource
 from world.magic.factories import (
+    AffinityFactory,
     CharacterResonanceFactory,
     KindledStrengthTierFactory,
     RallyKindlingStrengthFactory,
@@ -43,8 +44,11 @@ RALLY_SUCCESS = 4
 class _KindledField(_DigDeepField):
     def setUp(self) -> None:
         super().setUp()
-        self.fury = ResonanceFactory(name="Fury")
-        self.mercy = ResonanceFactory(name="Mercy")
+        # One affinity: resonances list by affinity name and then their own, and two
+        # auto-numbered affinities sort "10" before "9".
+        shared = AffinityFactory()
+        self.fury = ResonanceFactory(name="Fury", affinity=shared)
+        self.mercy = ResonanceFactory(name="Mercy", affinity=shared)
         for held in (self.fury, self.mercy):
             CharacterResonanceFactory(character_sheet=self.mira.sheet_data, resonance=held)
         self.mira.sheet_data.__dict__.pop("cached_resonances", None)

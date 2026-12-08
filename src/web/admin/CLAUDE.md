@@ -1009,7 +1009,8 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   `_probe_perks_that_do_nothing`) lists each `ThreadPerk` that no vow row names (`VowAddedEffect`,
   `VowStatScaling` or `VowSituationalPerk` by `focus_pick`), whose condition has no mechanic
   `inspect_condition_template` recognises (or has none), and that has no cast payload (non-zero
-  `flat_intensity_delta`, a `narrative_snippet`, a damage profile or an applied condition). The cast
+  `flat_intensity_delta`, a `sight_text` that a magical sight reads off the cast, a damage profile
+  or an applied condition). The cast
   payload counts only for a perk with no thread kind or the technique kind, because only a technique
   thread reads it (`perk_casts._active_holdings`). A fixed number of queries however many perks
   (the condition prefetches). Tests: `ThreadPerkProbeTests` in `tests/test_required_content.py`.

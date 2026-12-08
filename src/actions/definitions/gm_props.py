@@ -127,6 +127,7 @@ class StagePropertyAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.mechanics.models import Property  # noqa: PLC0415
@@ -302,6 +303,7 @@ class KindleResonanceAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
@@ -360,6 +362,7 @@ class GMListKindlingAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.constants import KindlingSource  # noqa: PLC0415

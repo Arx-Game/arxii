@@ -117,8 +117,8 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         start_dreamwalk(dreamer=self.sheet, host=host)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        co_dreamer_ids = {entry["id"] for entry in response.data["co_dreamers"]}
-        self.assertIn(host.pk, co_dreamer_ids)
+        co_dreamer_ids = {entry["persona_id"] for entry in response.data["co_dreamers"]}
+        self.assertIn(host.primary_persona.pk, co_dreamer_ids)
 
     def test_co_dreamers_lists_same_room_sleeper(self) -> None:
         """Two characters sleeping in the same reflected waking room share a
@@ -138,8 +138,8 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
 
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        co_dreamer_ids = {entry["id"] for entry in response.data["co_dreamers"]}
-        self.assertIn(roommate_sheet.pk, co_dreamer_ids)
+        co_dreamer_ids = {entry["persona_id"] for entry in response.data["co_dreamers"]}
+        self.assertIn(roommate_sheet.primary_persona.pk, co_dreamer_ids)
 
     def test_co_dreamers_excludes_same_room_sleeper_without_reflection(self) -> None:
         """The liminal-placeholder fallback (no real ``DreamReflection``) must
@@ -176,9 +176,9 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         )
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        candidate_ids = {entry["id"] for entry in response.data["dreamwalk_candidates"]}
-        self.assertIn(bonded.pk, candidate_ids)
-        self.assertNotIn(unbonded.pk, candidate_ids)
+        candidate_ids = {entry["persona_id"] for entry in response.data["dreamwalk_candidates"]}
+        self.assertIn(bonded.primary_persona.pk, candidate_ids)
+        self.assertNotIn(unbonded.primary_persona.pk, candidate_ids)
 
     def test_dreamwalk_candidates_leave_out_a_bonded_sleeper_who_is_not_dreaming(self) -> None:
         """A sleeper with no condition that opens the dream side is not dreaming (#5381),
@@ -195,8 +195,8 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         )
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        candidate_ids = {entry["id"] for entry in response.data["dreamwalk_candidates"]}
-        self.assertNotIn(plain_sleeper.pk, candidate_ids)
+        candidate_ids = {entry["persona_id"] for entry in response.data["dreamwalk_candidates"]}
+        self.assertNotIn(plain_sleeper.primary_persona.pk, candidate_ids)
 
     def test_dreamwalk_candidates_includes_lapsed_suppression(self) -> None:
         """A Sleeping condition whose suppression window has passed still counts (#3003).
@@ -218,5 +218,5 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
 
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        candidate_ids = {entry["id"] for entry in response.data["dreamwalk_candidates"]}
-        self.assertIn(bonded.pk, candidate_ids)
+        candidate_ids = {entry["persona_id"] for entry in response.data["dreamwalk_candidates"]}
+        self.assertIn(bonded.primary_persona.pk, candidate_ids)

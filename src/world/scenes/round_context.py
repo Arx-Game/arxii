@@ -215,16 +215,14 @@ class SceneRoundContext(RoundContext):
 
 def resolve_scene_round_context(character: CharacterSheet) -> SceneRoundContext | None:
     """Return a SceneRoundContext for the character's active scene round, or None."""
-    participant = (
-        SceneRoundParticipant.objects.filter(
-            character_sheet=character,
-            status=SceneRoundParticipantStatus.ACTIVE,
-            scene_round__status__in=ACTIVE_SCENE_ROUND_STATUSES,
-        )
-        .select_related("scene_round")
-        .order_by("-scene_round__created_at")
-        .first()
-    )
+    # The sheet's cached ACTIVE turns, filtered by the round's own state, so a repeat read
+    # costs nothing (#5403).
+    running = [
+        row
+        for row in character.cached_scene_round_participations
+        if row.scene_round.status in ACTIVE_SCENE_ROUND_STATUSES
+    ]
+    participant = max(running, key=lambda row: row.scene_round.created_at, default=None)
     if participant is None:
         return None
     return SceneRoundContext(participant.scene_round)

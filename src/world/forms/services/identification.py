@@ -132,11 +132,24 @@ def _word_at_target(word: str, target_character) -> int:
 
 
 def _relationship_ease(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> int:
-    """Ease from an active CharacterRelationship the viewer holds toward the true sheet."""
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    """Ease from an active tie the viewer holds toward the person under the face.
 
+    A tie counts when it is about the target's own face, or a face the viewer has linked to
+    it; a tie with the mask itself says nothing about who wears it (#5403). Any of the
+    viewer's faces may hold it, because knowing someone does not depend on what is worn.
+    """
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import faces_known_as  # noqa: PLC0415
+
+    try:
+        true_persona = target_sheet.primary_persona
+    except Persona.DoesNotExist:
+        return 0
     holds_relationship = CharacterRelationship.objects.filter(
-        source=viewer_sheet, target=target_sheet, is_active=True
+        source=viewer_sheet,
+        target_persona_id__in=faces_known_as(viewer_sheet, true_persona),
+        is_active=True,
     ).exists()
     return _ACTIVE_RELATIONSHIP_EASE if holds_relationship else 0
 
@@ -156,15 +169,16 @@ def _fame_ease(target_sheet: CharacterSheet) -> int:
 def _kit_quality_bonus(target_character) -> int:
     """The additive baseline raise from a kit-crafted disguise (#2249).
 
-    Reads the active overlay's ``applied_kit_instance.quality_tier
-    .stat_multiplier``. Returns 0 when no kit instance is stamped (narratively-
-    applied disguise — baseline unchanged, the spec's "existing narrative-only
-    disguise flow is unaffected" requirement).
+    Reads the active overlay form's ``kit_instance.quality_tier.stat_multiplier``.
+    Returns 0 when the overlay form has no kit (narratively-applied disguise —
+    baseline unchanged, the spec's "existing narrative-only disguise flow is
+    unaffected" requirement).
     """
     form_state = target_character.form_state_or_none
-    if form_state is None or form_state.applied_kit_instance_id is None:
+    overlay = form_state.active_fake_overlay if form_state is not None else None
+    if overlay is None or overlay.kit_instance_id is None:
         return 0
-    kit = form_state.applied_kit_instance
+    kit = overlay.kit_instance
     if kit is None or kit.quality_tier is None:
         return 0
     from decimal import Decimal  # noqa: PLC0415
@@ -173,11 +187,11 @@ def _kit_quality_bonus(target_character) -> int:
     return max(0, int(mult * _KIT_QUALITY_SCALE) - _KIT_QUALITY_BASE)
 
 
-def _presented_disguise_kind(target_character) -> str:
+def presented_disguise_kind(target_character) -> str:
     """The ``DisguiseKind`` the target is presenting: the active overlay's kind, else MUNDANE.
 
-    Called only once ``_baseline_difficulty`` has found something to identify, so a target with
-    no overlay is wearing a bare fake name, which is a MUNDANE disguise.
+    A target with no overlay and something to see through is wearing a bare fake name or
+    another persona, which is a MUNDANE disguise.
     """
     form_state = target_character.form_state_or_none
     if form_state is not None and form_state.active_fake_overlay_id is not None:
@@ -185,7 +199,7 @@ def _presented_disguise_kind(target_character) -> str:
     return DisguiseKind.MUNDANE
 
 
-def _sight_ease(viewer_sheet: CharacterSheet, kind: str) -> int:
+def disguise_sight_ease(viewer_sheet: CharacterSheet, kind: str) -> int:
     """The viewer's sight through this kind of disguise (#4396, #5337): her total on the
     ``disguise_sight`` target named for the kind, eased off the difficulty like familiarity.
 
@@ -212,7 +226,7 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
     see the comment above ``_ACTIVE_RELATIONSHIP_EASE``): an active ``CharacterRelationship``
     the viewer holds toward the sheet under the mask, and the ``fame_tier`` of the target's TRUE
     (PRIMARY) persona. The viewer's sight through the presented kind of disguise eases it too
-    (``_sight_ease``, #5337), added the same way. ``guess_ease`` is exposed, not applied — a
+    (``disguise_sight_ease``, #5337), added the same way. ``guess_ease`` is exposed, not applied — a
     caller subtracts it only when a named guess is correct (Decision 3). ``auto_fail=True``
     once the post-familiarity difficulty reaches ``AUTO_FAIL_GAP`` beyond Harrowing at the
     target's level (fixed points for a magical disguise) — a gap no roll can close
@@ -238,8 +252,8 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
         familiarity_ease += _relationship_ease(viewer_sheet, target_sheet)
         familiarity_ease += _fame_ease(target_sheet)
 
-    kind = _presented_disguise_kind(target_character)
-    sight_ease = _sight_ease(viewer_sheet, kind)
+    kind = presented_disguise_kind(target_character)
+    sight_ease = disguise_sight_ease(viewer_sheet, kind)
     raw = baseline - familiarity_ease - sight_ease
     kit_bonus = _kit_quality_bonus(target_character)
     if kind == DisguiseKind.MAGICAL:
@@ -348,10 +362,41 @@ def _target_difficulty(
     return max(0, eased) if kind == DisguiseKind.MAGICAL else eased
 
 
+def _success_result(
+    presented_persona: Persona, true_persona: Persona, viewer_sheet: CharacterSheet
+) -> IdentificationResult:
+    from world.scenes.services import record_persona_discovery  # noqa: PLC0415
+
+    discovery = record_persona_discovery(presented_persona, true_persona, viewer_sheet)
+    return IdentificationResult(
+        outcome=IdentificationOutcome.SUCCESS,
+        revealed_name=true_persona.name,
+        persona_discovery=discovery,
+        player_message=_success_message(true_persona.name),
+    )
+
+
+def _replayed_result(
+    success_level: int,
+    presented_persona: Persona,
+    true_persona: Persona,
+    viewer_sheet: CharacterSheet,
+) -> IdentificationResult:
+    """The stored roll told again (#5403, call 88).
+
+    A repeat never names a new person: only a success names anyone, and it names the same
+    character. A botch is told as a plain failure, because the name it gave is not stored
+    and a second random one would be a new person.
+    """
+    if success_level > 0:
+        return _success_result(presented_persona, true_persona, viewer_sheet)
+    return _failure_result()
+
+
 def _roll_outcome_result(
     result: CheckResult,
-    presented_persona: Persona | None,
-    true_persona: Persona | None,
+    presented_persona: Persona,
+    true_persona: Persona,
     viewer_sheet: CharacterSheet,
 ) -> IdentificationResult:
     """SUCCESS / BOTCH_FAKE_ID / FAILURE from a resolved ``perform_check`` ``CheckResult``.
@@ -361,17 +406,9 @@ def _roll_outcome_result(
     (the spec's oracle rule) — degrading to a plain ``FAILURE`` when none exists to blame.
     """
     from world.npc_services.functionaries import random_active_functionary  # noqa: PLC0415
-    from world.scenes.services import record_persona_discovery  # noqa: PLC0415
 
     if result.success_level > 0:
-        discovery = record_persona_discovery(presented_persona, true_persona, viewer_sheet)
-        revealed = true_persona.name if true_persona is not None else ""
-        return IdentificationResult(
-            outcome=IdentificationOutcome.SUCCESS,
-            revealed_name=revealed,
-            persona_discovery=discovery,
-            player_message=_success_message(revealed),
-        )
+        return _success_result(presented_persona, true_persona, viewer_sheet)
     if result.success_level <= _BOTCH_SUCCESS_LEVEL:
         functionary = random_active_functionary()
         if functionary is not None:
@@ -388,6 +425,10 @@ def attempt_identification(
 ) -> IdentificationResult:
     """Roll an Identification check for ``viewer_character`` against ``target_character`` (#1107
     Task 2), writing a ``PersonaDiscovery`` row on success.
+
+    A viewer gets one roll against a face (the persona and any kit disguise on it) per scene,
+    or per day where there is no scene (#5403, call 88). The roll is stored as a
+    ``LookResult``; a repeat replays it (``_replayed_result``) whatever name is guessed.
 
     Short-circuits BEFORE rolling in four cases (checked in this order):
 
@@ -418,7 +459,11 @@ def attempt_identification(
     """
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.forms.constants import (  # noqa: PLC0415
+        IDENTIFICATION_CHECK_TYPE_NAME,
+        LookResultKind,
+    )
+    from world.forms.services.looks import look_key  # noqa: PLC0415 - looks imports this module
     from world.scenes.services import persona_discovery_between  # noqa: PLC0415
 
     viewer_sheet = viewer_character.character_sheet
@@ -453,19 +498,27 @@ def attempt_identification(
     # applicable=False semantics here (the brief's "reuse applicable=False semantics" option,
     # rather than growing the outcome enum) both carries no success message and keeps the oracle
     # rule's FAILURE/AUTO_FAIL indistinguishability intact for free.
-    if (
-        presented_persona is not None
-        and true_persona is not None
-        and presented_persona.pk == true_persona.pk
-    ):
+    # A target missing either persona is a broken invariant: nothing to link, so no roll.
+    if presented_persona is None or true_persona is None or presented_persona.pk == true_persona.pk:
         return _failure_result()
 
+    face = look_key(viewer_sheet, target_character.character_sheet)
+    if face is None:
+        return _failure_result()
+    stored = face.stored(LookResultKind.IDENTIFY)
+    if stored is not None:
+        return _replayed_result(stored.success_level, presented_persona, true_persona, viewer_sheet)
+
     target_difficulty = _target_difficulty(
-        odds, guess_name, true_persona, _presented_disguise_kind(target_character)
+        odds, guess_name, true_persona, presented_disguise_kind(target_character)
     )
     check_type = CheckType.objects.get(name=IDENTIFICATION_CHECK_TYPE_NAME)
     result = perform_check_with_modifiers(
         viewer_character, check_type, target_difficulty=target_difficulty
     )
+    kept, created = face.store(LookResultKind.IDENTIFY, result.success_level)
+    if not created:
+        # Another request kept a roll for this face first, so that roll is the answer.
+        return _replayed_result(kept.success_level, presented_persona, true_persona, viewer_sheet)
 
     return _roll_outcome_result(result, presented_persona, true_persona, viewer_sheet)

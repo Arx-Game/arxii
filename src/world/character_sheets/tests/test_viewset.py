@@ -16,7 +16,6 @@ from evennia_extensions.factories import (
     CharacterFactory,
     RoomProfileFactory,
 )
-from evennia_extensions.models import PlayerAllowList
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_creation.factories import BeginningsFactory, RealmFactory
@@ -110,6 +109,7 @@ from world.roster.factories import (
 )
 from world.roster.models import HiddenCharacterArt
 from world.scenes.factories import PersonaFactory
+from world.scenes.tests.friend_helpers import befriend
 from world.secrets.factories import SecretFactory
 from world.skills.factories import (
     CharacterSpecializationValueFactory,
@@ -188,6 +188,34 @@ class TestCharacterSheetViewSet(TestCase):
         response = self.client.get(url)
 
         assert response.status_code == 404
+
+    @tag("regression")
+    def test_a_character_off_the_roster_has_no_page_for_a_player(self) -> None:
+        """Regression for #5403. Every page of a character with no roster entry answered 500."""
+        url = f"/api/character-sheets/{CharacterSheetFactory().pk}/"
+        pages = (
+            "",
+            "maturation/",
+            "profile-text-versions/",
+            "stat-points/",
+            "xp-ledger/",
+            "standoff-profile/",
+            "staff-options/",
+            "staff-estate-options/",
+            "staff-group-options/",
+            "staff-magic-options/",
+        )
+
+        self.client.force_authenticate(user=self.other_player.account)
+        for page in pages:
+            with self.subTest(viewer="player", page=page):
+                assert self.client.get(url + page).status_code in (403, 404)
+
+        self.client.force_authenticate(user=self.staff_account)
+        assert self.client.get(url).status_code == 200
+        for page in pages:
+            with self.subTest(viewer="staff", page=page):
+                assert self.client.get(url + page).status_code < 500
 
     def test_can_edit_true_for_original_account(self) -> None:
         """Original creator (player_number=1) gets can_edit=true."""
@@ -554,6 +582,7 @@ class TestAppearanceSection(TestCase):
             "description",
             "form_traits",
             "striking_features",
+            "unknown_lines",
         }
         assert set(appearance.keys()) == expected_keys
 
@@ -2094,6 +2123,43 @@ class TestThemingSection(TestCase):
         assert _aura_percents(aura)["abyssal"] == Decimal("30.00")
 
 
+@tag("regression")
+class TestThemingForAnotherViewer(TestCase):
+    """Regression for #5403.
+
+    The sheet sent the character's real aura shares to every viewer, through a mask too.
+    Another character's aura is read only with a sight.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.sheet = CharacterSheetFactory()
+        RosterTenureFactory(
+            player_data=PlayerDataFactory(),
+            roster_entry=RosterEntryFactory(character_sheet=cls.sheet),
+            player_number=1,
+        )
+        CharacterAuraFactory(
+            character=cls.sheet,
+            celestial=Decimal("20.00"),
+            primal=Decimal("50.00"),
+            abyssal=Decimal("30.00"),
+        )
+
+    def _theming_for(self, account) -> dict:
+        client = APIClient()
+        client.force_authenticate(user=account)
+        response = client.get(f"/api/character-sheets/{self.sheet.pk}/")
+        assert response.status_code == 200
+        return response.data["theming"]
+
+    def test_another_player_is_sent_no_aura(self) -> None:
+        assert self._theming_for(PlayerDataFactory().account)["aura"] is None
+
+    def test_staff_are_sent_the_aura(self) -> None:
+        assert self._theming_for(AccountFactory(is_staff=True))["aura"] is not None
+
+
 class TestThemingNulls(TestCase):
     """Tests for the theming section when optional data is missing."""
 
@@ -2179,7 +2245,6 @@ class TestLooksSection(TestCase):
         cls.player = PlayerDataFactory()
         cls.stranger = PlayerDataFactory()
         cls.friend = PlayerDataFactory()
-        PlayerAllowList.objects.create(owner=cls.player, allowed_player=cls.friend)
         cls.character = CharacterFactory(db_key="LooksChar")
         CharacterSheetFactory(character=cls.character)
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
@@ -2188,6 +2253,7 @@ class TestLooksSection(TestCase):
             roster_entry=cls.roster_entry,
             player_number=1,
         )
+        befriend(cls.player, cls.friend)
         cls.guarded_mood = MoodOptionFactory(name="Guarded")
         upload = "https://res.cloudinary.com/test/image/upload/"
 
@@ -2266,11 +2332,8 @@ class TestLooksSection(TestCase):
 class TestWornSection(TestCase):
     """The Physical section's Wearing block (#3898): what the character has on.
 
-    Worn things are the most visible things a character has, so this rides the sheet
-    payload rather than the equipped-items endpoint, which answers only for a character
-    its caller plays. What separates viewers here is not a visibility tier but the
-    #2985 layer walk: a piece covered by something opaque above it is dropped for
-    everyone except the owner and staff, who keep it flagged.
+    Only the owner and staff are sent it (#5403, ADR-5403-F): others see clothing by looking
+    in the room. The #2985 layer walk flags a piece covered by something opaque above it.
     """
 
     @classmethod
@@ -2315,16 +2378,9 @@ class TestWornSection(TestCase):
         assert response.status_code == 200
         return response.data["worn"]
 
-    def test_a_stranger_sees_what_is_on_the_outside(self) -> None:
-        """The whole point of the section: a visitor is not sent away empty-handed."""
-        worn = self._worn(self.stranger)
-        assert [row["name"] for row in worn] == ["Ash-Grey Coat"]
-        assert worn[0]["description"] == "Cut long, and mended at one cuff."
-        assert worn[0]["is_hidden"] is False
-
-    def test_a_stranger_never_sees_what_the_coat_covers(self) -> None:
-        names = {row["name"] for row in self._worn(self.stranger)}
-        assert "Linen Shift" not in names
+    def test_a_stranger_is_sent_nothing_worn(self) -> None:
+        """What is worn is seen in the room, never on the roster page (#5403)."""
+        assert self._worn(self.stranger) == []
 
     def test_the_owner_sees_the_covered_piece_flagged(self) -> None:
         worn = {row["name"]: row for row in self._worn(self.player)}
@@ -2337,7 +2393,7 @@ class TestWornSection(TestCase):
         bare = CharacterFactory(db_key="BareChar")
         bare_sheet = CharacterSheetFactory(character=bare)
         RosterEntryFactory(character_sheet=bare_sheet)
-        self.client.force_authenticate(user=self.stranger.account)
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
         response = self.client.get(f"/api/character-sheets/{bare.pk}/")
         assert response.data["worn"] == []
 
@@ -2556,7 +2612,7 @@ class TestStandingAndCovenantSections(TestCase):
         default every character has -- it returned the PUBLIC rank without ever reading
         the allow list, and the friend was resolved as a stranger.
         """
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         standing = self._payload(self.friend)["standing"]
         assert [row["organization"] for row in standing["memberships"]] == ["House du Verane"]
         assert [row["organization"] for row in standing["reputations"]] == ["House du Verane"]
@@ -2568,7 +2624,7 @@ class TestStandingAndCovenantSections(TestCase):
 
         CharacterGoalFactory(character=self.sheet, title="Prove worthy", points=5, ordinal=1)
         CharacterGoalFactory(character=self.sheet, title="Find out who did it", points=5, ordinal=2)
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
 
         owner_goals = self._payload(self.player)["goals"]
         assert [g["title"] for g in owner_goals] == ["Prove worthy", "Find out who did it"], (
@@ -2584,7 +2640,7 @@ class TestStandingAndCovenantSections(TestCase):
         from world.character_creation.models import CharacterOriginSlot
 
         beat = LifeBeatFactory(name="The household")
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         assert self._payload(self.player)["beats"] == []
         # By pk, not ``self.sheet``: Django hands each test a deep copy of the class-level
         # row, and the clear has to land on the identity-mapped instance the view reads.
@@ -2601,7 +2657,7 @@ class TestStandingAndCovenantSections(TestCase):
         """#4106: favor shows as its label beside the title, and the default shows nothing."""
         from world.societies.constants import MembershipFavor
 
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
         row = self._payload(self.friend)["standing"]["memberships"][0]
         assert row["favor"] == ""
         assert row["favor_note"] == ""
@@ -2644,7 +2700,7 @@ class TestStandingAndCovenantSections(TestCase):
             persona=self.persona, organization=self.house
         )
         OrganizationReputationEventFactory(reputation=reputation, tier_after="disliked")
-        PlayerAllowList.objects.create(owner=self.player, allowed_player=self.friend)
+        befriend(self.player, self.friend)
 
         owner_row = self._payload(self.player)["standing"]["reputations"][0]
         assert owner_row["reasons"] == ["Disliked"]
@@ -2916,8 +2972,9 @@ class TestCharacterSheetQueryCount(TestCase):
                identity-mapped RosterEntry's cached_tenures, and Django skips a
                to_attr prefetch whose attribute already exists.)
          6.    path_history
-         7.    character forms (TRUE filter)
-         8.    character form values (traits + options)
+         7.    the body's form values (traits + options), read by the appearance
+               resolver (#5403)
+         8.    the body's temporary changes, read by the same resolver
         9.    character trait_values (stats)
         10.    character skill ratings (skill-type trait_values)
         11.    character specialization_values
@@ -2931,7 +2988,8 @@ class TestCharacterSheetQueryCount(TestCase):
         19.    motif resonance style_assignments (nested Prefetch, #2030)
         20.    goals
         21.    personas + thumbnails (via Prefetch select_related)
-        22.    persona trait_descriptors (nested Prefetch — appearance overlay)
+        22.    the real face's trait descriptors, read fresh by the appearance
+               resolver (#5403; a list prefetched onto a cached persona went stale)
         23.    HeightBand range lookup for the coarse band label (#1325; one constant
                query — the band is derived from inches, not stored on the sheet)
         24-26. Session management (savepoint, update, release)
@@ -3078,10 +3136,14 @@ class TestCharacterSheetQueryCount(TestCase):
         # ``Path.cached_stats``. A Path is identity-mapped, so this is one query the first
         # time a process reads that Path and none after, until staff save the Path. The
         # style's skill rides the path history prefetch.
+        # +1 (#5403): the Eyes, Hair and Skin traits behind the unknown appearance lines.
         # +1 (#5381): the owner's likes and struggles, one read cached on the sheet
         # (``CharacterSheet.quirk_rows``) as the goals are. Neither list asks for a
         # rumor's level unless an entry is a rumor: one more query each when one is.
-        with self.assertNumQueries(66):
+        # +2 (#5403): the appearance resolver reads the body from ``cached_forms`` and the
+        # primary face from ``primary_persona``, each one query the first time a process
+        # reads this sheet and none after, so a repeat look reads nothing.
+        with self.assertNumQueries(69):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3262,11 +3324,17 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_two_queries(self) -> None:
-        # 2 queries, each constant whatever the form or trait count: the HeightBand range
-        # lookup for the coarse band label (#1325), and the striking features (#5283).
+    def test_appearance_eight_queries(self) -> None:
+        # 6 queries, each constant whatever the form or trait count: the body's form values,
+        # its temporary changes and the face's trait descriptors (#5403, the one appearance
+        # resolver, which reads the rows fresh), the HeightBand range lookup for the coarse
+        # band label (#1325), the striking features (#5283), and the Eyes, Hair and Skin
+        # traits behind the unknown lines (#5403). A sheet with those traits authored and
+        # a shown species pays one more for the parts that species has. Two more fill the
+        # sheet's cached lists the first time (#5403): its forms (``cached_forms``) and its
+        # primary face (``primary_persona``); a repeat read pays neither.
         sheet = self._get_sheet()
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(8):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:
@@ -3376,7 +3444,7 @@ class TestPrefetchCompleteness(TestCase):
     def test_profile_picture_zero_queries(self) -> None:
         sheet = self._get_sheet()
         with self.assertNumQueries(0):
-            _build_profile_picture(sheet, active=None, shows_real_face=True)
+            _build_profile_picture(sheet, face=None, shows_real_face=True)
 
 
 class TestCurrentResidenceField(TestCase):

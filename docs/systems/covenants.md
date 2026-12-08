@@ -688,7 +688,8 @@ vow the Sphinx warned about).
   FIRST per the spec): every active anchor `CovenantRole` (`parent_role IS NULL`) × every
   active `Tradition`, comparing the role's specialty-function demand set (situation demands
   excluded — they read live per-character DB state, not a catalog's technique pool) against
-  the union of function tags over the tradition's `TraditionGiftGrant.signature_techniques`.
+  the union of functions over the tradition's `TraditionGiftGrant.special_techniques`: their
+  function tags, plus perception for a technique that puts up a magical sight (#5403).
   `coverage` is `"full"`/`"partial"`/`"none"`. Rendered at `_sphinx/` (`admin_sphinx_audit`,
   staff-only, linked from the Game Setup hub) via `templates/admin/sphinx_audit.html`.
 
@@ -1626,7 +1627,8 @@ resolution_participant) -> bool` is the rider service, hooked into
 `world.combat.services._resolve_pc_action` right after a focused technique
 cast resolves (`_maybe_produce_insight_for_cast`, best-effort/failure-
 isolated like the sibling `_maybe_suggest_entrance_dramatic_moment`). Fires
-when: the resolved technique carries the PERCEPTION `magic.TechniqueFunctionTag`;
+when: the resolved technique counts as PERCEPTION (tagged, or it puts up a magical sight;
+`magic.services.technique_functions.functions_of`);
 the caster has an active engaged `CharacterCovenantRole` whose role (or that
 role's parent) has `grants_insight=True`; and the participant hasn't used
 their Insight this encounter. On success: draws a weighted-random active
@@ -1673,9 +1675,17 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 ## API Endpoints
 
 - `GET /api/covenants/gear-compatibilities/` — **removed in #4975** with the table it listed
-- `GET /api/covenants/character-roles/` — read-only; non-staff scoped to own
-  currently-played sheets; exposes nested `rank` + `viewer_capabilities`.
-  `CharacterCovenantRoleSerializer` fields:
+- `GET /api/covenants/character-roles/` — read-only; a non-staff list shows the members of
+  the viewer's covenants and a retrieve is scoped to own currently-played sheets; exposes
+  nested `rank` + `viewer_capabilities`. `?covenant=` keeps one covenant's rows.
+  `?character_sheet=` returns only the rows whose payload would carry that number, so asking by
+  number never gathers a vow sworn under a face the viewer has not tied to the character
+  (#5403). `CharacterCovenantRoleSerializer` fields:
+  - `character_sheet` — null unless the viewer may link the sworn face to it (#5403). The
+    covenant `powers` read follows the same rule.
+  - `engaged`, `can_engage`, `engage_blocked_reason` — while the member shows a face other
+    than the sworn one, a viewer who may not link both reads them as for a member who is
+    elsewhere (#5403), because an engaged vow says where the member's body is.
   - `covenant_role` — the **resolved (effective) sub-role** when the character's thread has
     crossed a sub-role threshold; otherwise the stored parent role. Derive-on-read via
     `resolve_effective_role`.
@@ -1747,7 +1757,7 @@ Graduation: when the adjusted party's real primary level re-enters the band,
   .PreparedGround` model (OneToOne `prepared_by` — one active prepared ground per character;
   re-preparing elsewhere MOVES it, never stacks a second row) recorded by `world.covenants
   .perks.services.record_ground_preparation_from_cast`, a RIDER (no new player verb) on an
-  out-of-combat standalone cast of a PERCEPTION-tagged technique, gated on a new
+  out-of-combat standalone cast of a perception technique, gated on a new
   `CovenantRole.prepares_ground` data-authored flag on an active engaged role and on the caster
   NOT currently being an active `CombatParticipant` anywhere. `world.combat.chosen_ground
   .compute_on_chosen_ground` stamps the new `CombatEncounter.on_chosen_ground` at CREATE time

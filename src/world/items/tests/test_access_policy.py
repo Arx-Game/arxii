@@ -30,7 +30,7 @@ from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterTenure
-from world.scenes.models import Friendship
+from world.scenes.friend_services import add_friend
 
 
 class ContainerAccessPolicyTests(TestCase):
@@ -148,8 +148,8 @@ class ContainerAccessPolicyTests(TestCase):
     def test_friends_container_friend_taker_succeeds(self) -> None:
         owner_tenure = self._active_tenure(self.owner_sheet)
         actor_tenure = self._active_tenure(self.actor_sheet)
-        Friendship.objects.create(friender_tenure=owner_tenure, friend_tenure=actor_tenure)
-        Friendship.objects.create(friender_tenure=actor_tenure, friend_tenure=owner_tenure)
+        add_friend(friender_tenure=owner_tenure, friend_tenure=actor_tenure)
+        add_friend(friender_tenure=actor_tenure, friend_tenure=owner_tenure)
 
         container = self._container(
             owner_sheet=self.owner_sheet, policy=ContainerAccessPolicy.FRIENDS

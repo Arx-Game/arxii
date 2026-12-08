@@ -46,41 +46,52 @@ KEEPSAKE_BASE_POINTS = 1
 KEEPSAKE_BEING_MATCH_POINTS = 2
 
 
-def _persona_name(sheet: CharacterSheet) -> str:
-    persona = sheet.primary_persona
-    return persona.name if persona is not None else str(sheet)
+def _known_as(holder: CharacterSheet, face: Persona) -> set[int]:
+    """``face`` and the faces the holder has linked to it: one person to them (#5403)."""
+    from world.scenes.services import faces_known_as  # noqa: PLC0415
+
+    return faces_known_as(holder, face)
+
+
+def _tier_toward(holder: CharacterSheet, face: Persona) -> int:
+    """The tier the holder has claimed toward ``face`` (#5403), 0 with no such tie."""
+    from world.relationships.faces import counting_side  # noqa: PLC0415
+
+    side = counting_side(holder, face.character_sheet, other_face=face, active_only=False)
+    return side.tier if side is not None else 0
 
 
 def _carried_days(item: ItemInstance) -> int:
     return (timezone.now() - item.held_since).days
 
 
-def _makers(item: ItemInstance, holder: CharacterSheet) -> list[CharacterSheet]:
-    """Everyone who made the item for a holder: its crafter, and the seller of each
-    crafting-service sale on it. Never the holder."""
+def _makers(item: ItemInstance, holder: CharacterSheet) -> list[Persona]:
+    """The face of everyone who made the item for a holder: its crafter, and the seller of
+    each crafting-service sale on it. Never the holder. A face is the one recorded on the
+    piece or the sale (#5403), else the maker's own."""
     from world.items.market.models import MarketSale  # noqa: PLC0415
 
-    found: dict[int, CharacterSheet] = {}
+    found: dict[int, Persona] = {}
     if item.crafter_character_sheet_id is not None:
-        found[item.crafter_character_sheet_id] = item.crafter_character_sheet
+        face = item.crafter_persona_display or item.crafter_character_sheet.primary_persona
+        found[face.pk] = face
     sales = item.market_sales.filter(kind=MarketSale.SaleKind.SERVICE).select_related(
         "seller_persona__character_sheet"
     )
     for sale in sales:
         seller: Persona | None = sale.seller_persona
         if seller is not None:
-            found.setdefault(seller.character_sheet_id, seller.character_sheet)
-    found.pop(holder.pk, None)
-    return list(found.values())
+            found.setdefault(seller.pk, seller)
+    return [face for face in found.values() if face.character_sheet_id != holder.pk]
 
 
 def _made_by_tie(
     item: ItemInstance, holder: CharacterSheet, config: DevotionConfig
 ) -> tuple[MeaningSignal | None, int | None]:
-    """The made-by-a-tie signal for the best maker, and that maker's sheet pk."""
+    """The made-by-a-tie signal for the best maker, and that maker's face pk."""
     from world.relationships.helpers import pair_tier  # noqa: PLC0415
 
-    best: tuple[int, CharacterSheet] | None = None
+    best: tuple[int, Persona] | None = None
     for maker in _makers(item, holder):
         tier = pair_tier(holder, maker)
         if tier > 0 and (best is None or tier > best[0]):
@@ -89,9 +100,7 @@ def _made_by_tie(
         return None, None
     tier, maker = best
     points = min(tier, config.maker_tie_max_points)
-    signal = MeaningSignal(
-        MeaningSignalKind.MADE_BY_TIE, points, f"{_persona_name(maker)}, pair tier {tier}"
-    )
+    signal = MeaningSignal(MeaningSignalKind.MADE_BY_TIE, points, f"{maker.name}, pair tier {tier}")
     return signal, maker.pk
 
 
@@ -100,28 +109,26 @@ def _gift(
 ) -> MeaningSignal | None:
     """The gift signal: 1 plus the holder's claimed tier toward the giver. When the giver
     is someone whose tie already counted, only the flat 1 for the further act.
-    ``tie_counted_for`` gains the giver when their tie counts here."""
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-
+    ``tie_counted_for`` gains the giver's face when their tie counts here."""
     event = item.holding_event
     if event is None or event.event_type != OwnershipEventType.GIVEN:
         return None
-    giver = event.from_character_sheet
-    if giver is None or giver.pk == holder.pk:
+    sheet = event.from_character_sheet
+    if sheet is None or sheet.pk == holder.pk:
         return None
-    if giver.pk in tie_counted_for:
+    giver = event.from_persona_display or sheet.primary_persona
+    if _known_as(holder, giver) & tie_counted_for:
         return MeaningSignal(
             MeaningSignalKind.GIFT,
             GIFT_BASE_POINTS,
-            f"from {_persona_name(giver)}, whose tie already counted",
+            f"from {giver.name}, whose tie already counted",
         )
-    side = CharacterRelationship.objects.filter(source=holder, target=giver).first()
-    tier = side.tier if side is not None else 0
+    tier = _tier_toward(holder, giver)
     tie_counted_for.add(giver.pk)
     return MeaningSignal(
         MeaningSignalKind.GIFT,
         GIFT_BASE_POINTS + tier,
-        f"from {_persona_name(giver)}; tie tier {tier}",
+        f"from {giver.name}; tie tier {tier}",
     )
 
 
@@ -177,8 +184,6 @@ def _made_for(
     to ``made_for_max_points``; 0 when the holder bought it from the dedicator, and
     nothing unless the holder is the dedicatee. A dedicator whose tie already counted
     (as the maker or the giver) adds a flat 1 for the further act."""
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-
     to_persona, by_persona = item.dedicated_to_persona, item.dedicated_by_persona
     if to_persona is None or by_persona is None:
         return None
@@ -187,16 +192,15 @@ def _made_for(
     dedicator = by_persona.character_sheet
     if dedicator.pk == holder.pk or _bought_from(item, holder, dedicator):
         return None
-    name = _persona_name(dedicator)
-    if dedicator.pk in tie_counted_for:
+    name = by_persona.name
+    if _known_as(holder, by_persona) & tie_counted_for:
         return MeaningSignal(
             MeaningSignalKind.MADE_FOR,
             min(GIFT_BASE_POINTS, config.made_for_max_points),
             f"dedicated by {name}, whose tie already counted",
         )
-    side = CharacterRelationship.objects.filter(source=holder, target=dedicator).first()
-    tier = side.tier if side is not None else 0
-    tie_counted_for.add(dedicator.pk)
+    tier = _tier_toward(holder, by_persona)
+    tie_counted_for.add(by_persona.pk)
     return MeaningSignal(
         MeaningSignalKind.MADE_FOR,
         min(GIFT_BASE_POINTS + tier, config.made_for_max_points),
@@ -390,19 +394,24 @@ def _match_points(
         return 0, ""
     if keepsake.subject_kind != KeepsakeSubject.TIE:
         return 0, ""
+    return _tie_match_points(item, keepsake, holder)
+
+
+def _tie_match_points(
+    item: ItemInstance, keepsake: Keepsake, holder: CharacterSheet
+) -> tuple[int, str]:
+    """``_match_points`` for a keepsake of a tie: the tie's tier when it is with the item's
+    giver or maker."""
     side = keepsake.subject_relationship
     if side is None or side.target_id is None or side.tier <= 0:
         return 0, ""
     event = item.holding_event
-    giver_pk = (
-        event.from_character_sheet_id
-        if event is not None and event.event_type == OwnershipEventType.GIVEN
-        else None
-    )
-    maker_pks = {maker.pk for maker in _makers(item, holder)}
-    if side.target_id == giver_pk:
-        return side.tier, "the tie with the giver"
-    if side.target_id in maker_pks:
+    if event is not None and event.event_type == OwnershipEventType.GIVEN:
+        sheet = event.from_character_sheet
+        giver = event.from_persona_display or (sheet.primary_persona if sheet else None)
+        if giver is not None and side.target_persona_id in _known_as(holder, giver):
+            return side.tier, "the tie with the giver"
+    if any(side.target_persona_id in _known_as(holder, maker) for maker in _makers(item, holder)):
         return side.tier, "the tie with the maker"
     return 0, ""
 

@@ -178,53 +178,32 @@ export async function setTieSummary(body: SummaryBody): Promise<TieWriteResult> 
   return postTieAction('summary', body, 'Failed to save this summary');
 }
 
-/**
- * GET /api/personas/?character_sheet=
- *
- * The tie writes name their target by PERSONA (`_resolve_target` in the viewset), while
- * every tie payload names it by CharacterSheet — so one lookup stands between reading a
- * tie and writing to it. It lives here rather than in a page because the weave wizard
- * asks the same question about the same people.
- *
- * Returns the sheet's primary persona, falling back to its first: a character with no
- * primary is a data state, not a reason to refuse the write.
- */
-export async function getPersonaIdForSheet(characterSheetId: number): Promise<number | null> {
-  const res = await apiFetch(`/api/personas/?character_sheet=${characterSheetId}&page_size=50`);
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    results?: Array<{ id: number; persona_type: string }>;
-  };
-  const personas = data.results ?? [];
-  return personas.find((p) => p.persona_type === 'primary')?.id ?? personas[0]?.id ?? null;
-}
-
-/** Exactly one of the two target keys the write serializers demand (#3957). */
+/** Exactly one of the three keys the write serializers demand (#3957, #5403). */
 export interface TieTargetRef {
   target_persona_id?: number;
   target_companion_id?: number;
+  relationship_id?: number;
 }
 
 /**
- * Which side a tie write names. The serializers reject both keys and reject neither, so
- * this is the one place that picks: a companion tie by companion, everything else by the
- * other side's persona.
+ * A write on a tie that already exists names the tie itself: the other end is a face, and
+ * the page never looks one up from a character (#5403).
  */
-export function tieTargetRef(tie: Tie, targetPersonaId: number | null): TieTargetRef {
-  if (tie.target_companion != null) return { target_companion_id: tie.target_companion };
-  if (targetPersonaId != null) return { target_persona_id: targetPersonaId };
-  return {};
+export function tieTargetRef(tie: Tie): TieTargetRef {
+  return { relationship_id: tie.id };
 }
 
 /**
  * Whether a target ref names anybody yet.
  *
- * `tieTargetRef` answers `{}` while the persona lookup is in flight, or when it came back
- * empty. Posting that body earns "Provide exactly one of target_persona_id or
- * target_companion_id." from the serializer — a sentence written for a developer, which a
- * player must never be shown. So every write door is disabled until this is true, rather
- * than enabled and then apologising.
+ * The declare page has no target until a face is chosen. Posting that body earns a
+ * serializer sentence written for a developer, which a player must never be shown, so the
+ * write door is disabled until this is true.
  */
 export function hasTieTarget(target: TieTargetRef): boolean {
-  return target.target_persona_id != null || target.target_companion_id != null;
+  return (
+    target.target_persona_id != null ||
+    target.target_companion_id != null ||
+    target.relationship_id != null
+  );
 }

@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 
 # Internal serializer context only; never a response key or dispatch selector.
 AUTHOR_ENTRY_CONTEXT = "__author_entry_context__"
+# The kwarg that carries a typed menu request.
+MENU_TARGET_KEY = "menu_target"
 INPUT_USE_TARGET = "use_target"
 INPUT_OWNER_PERSONA = "owner_persona_id"
 INPUT_CONTAINER_ITEM = "container_item_id"

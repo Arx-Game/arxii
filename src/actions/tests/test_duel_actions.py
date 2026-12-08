@@ -98,6 +98,9 @@ class ChallengeActionConsentingTargetTests(django.test.TestCase):
         from world.scenes.factories import PersonaFactory
 
         persona = PersonaFactory(character_sheet=self.target_sheet)
+        # The face aimed at is the one worn now; a face not worn is refused (#5403).
+        self.target_sheet.active_persona = persona
+        self.target_sheet.save(update_fields=["active_persona"])
 
         result = get_action("challenge").run(self.actor, target=persona.pk)
 

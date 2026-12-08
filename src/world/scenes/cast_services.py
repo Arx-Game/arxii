@@ -36,6 +36,7 @@ from world.combat.cast_seed import (
     seed_or_feed_encounter_from_cast,
 )
 from world.combat.services import acknowledge_encounter_risk
+from world.conditions.types import sight_grants
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
@@ -78,6 +79,7 @@ if TYPE_CHECKING:
 
     from actions.types import PendingActionResolution
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.types import AppliedConditionResult, CastApplied
     from world.covenants.types import FiredVowEffect
     from world.magic.models import FuryTier, Resonance, Technique
     from world.magic.services.cast_observation import CastAudience
@@ -395,12 +397,6 @@ def create_cast_outcome_pose(  # noqa: PLR0913 - all params describe one pose; c
     outcome_label = check_result.outcome_name if check_result is not None else "Unknown"
     success_level = check_result.success_level if check_result is not None else 0
 
-    # Thread perk cosmetic (#4458): append the costliest active perk's staff narrative snippet
-    # to the cast-outcome narration.
-    from world.magic.services.perk_casts import resolve_perk_snippet  # noqa: PLC0415
-
-    signature_snippet = resolve_perk_snippet(caster_persona.character_sheet.character, technique)
-
     # Price clause (#4099): the authored cast-narration line of the price THIS cast
     # paid (use_technique's one decision), never the hold's price — a cast that
     # lacked the price's component narrates no cost.
@@ -421,7 +417,6 @@ def create_cast_outcome_pose(  # noqa: PLR0913 - all params describe one pose; c
         success_level=success_level,
         power_ledger=power_ledger,
         fizzle_note=fizzle_note,
-        signature_snippet=signature_snippet,
         price_snippet=price_snippet,
     )
 
@@ -634,6 +629,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     position_params: dict[str, int] | None,
     soulfray_consented: bool,
     resolved_intensity: int,
+    applied: list[AppliedConditionResult],
     targets_by_kind: dict[str, list],
     vow_effects: list[FiredVowEffect],
     chosen_wounds: Mapping[int, Wound] | None = None,
@@ -642,6 +638,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
 
     Inside ``use_technique``'s resolution, as a fight cast's effects are, so a treatment's
     anima joins the cast's one Soulfray accrual and the caster reads one reveal (#5363).
+    Every condition row's outcome is added to ``applied``.
     """
     _take_part_by_casting(scene, character)
 
@@ -675,27 +672,36 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     condition_bonus = TechniqueConditionBonus.for_cast(
         caster_persona.character_sheet, technique, cast_resonance=cast_resonance
     )
-    apply_technique_conditions(
-        technique=technique,
-        success_level=success_level,
-        effective_power=effective_power,
-        targets_by_kind=targets_by_kind,
-        source_character=character,
-        position_params=position_params,
-        soulfray_consented=soulfray_consented,
-        target_bonus=condition_bonus.for_target,
+    # #5403: one record for the whole cast, so a perk or vow row never counts as a later
+    # cast of a sight the technique's own row just applied.
+    cast_applied: CastApplied = set()
+    applied.extend(
+        apply_technique_conditions(
+            technique=technique,
+            success_level=success_level,
+            effective_power=effective_power,
+            targets_by_kind=targets_by_kind,
+            source_character=character,
+            position_params=position_params,
+            soulfray_consented=soulfray_consented,
+            target_bonus=condition_bonus.for_target,
+            cast_applied=cast_applied,
+        )
     )
     # Thread perks (#4458): apply every active perk's cast conditions through the SAME
     # shared seam, over the same resolved targets. No-op when the thread holds no active perk
     # or none carries a condition row.
-    apply_perk_conditions(
-        character=character,
-        technique=technique,
-        success_level=success_level,
-        effective_power=effective_power,
-        targets_by_kind=targets_by_kind,
-        source_character=character,
-        soulfray_consented=soulfray_consented,
+    applied.extend(
+        apply_perk_conditions(
+            character=character,
+            technique=technique,
+            success_level=success_level,
+            effective_power=effective_power,
+            targets_by_kind=targets_by_kind,
+            source_character=character,
+            soulfray_consented=soulfray_consented,
+            cast_applied=cast_applied,
+        )
     )
     # Technique treatment (#2668): perform bounded-mend treatments on resolved
     # targets. Fires BEFORE remove_technique_conditions so the wound condition
@@ -724,7 +730,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     if success_level >= 1:
         from world.covenants.added_effects import apply_vow_effect_payloads  # noqa: PLC0415
 
-        apply_vow_effect_payloads(
+        vow_applied, _removed = apply_vow_effect_payloads(
             vow_effects,
             technique=technique,
             success_level=success_level,
@@ -733,8 +739,10 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             source_character=character,
             scene=scene,
             soulfray_consented=soulfray_consented,
+            cast_applied=cast_applied,
             cast_roll=cast_roll,
         )
+        applied.extend(vow_applied)
     # Dispel/cleanse sibling (#1585): strip technique-authored conditions from the
     # same resolved targets. Independent of the apply call — a technique may apply
     # some conditions and remove others. No-op when the technique has no
@@ -769,6 +777,15 @@ def _settle_or_release_check_context(
         release_check_context(opened, scene_action_request=request)
         return
     settle_check_context(opened, main.check_result, interaction=pose)
+
+
+def _chosen_wounds_by_sheet(
+    target_persona: Persona | None, chosen_wound: Wound | None
+) -> dict[int, Wound] | None:
+    """The wound a heal was aimed at, keyed by the target's sheet, or None for no choice."""
+    if chosen_wound is None or target_persona is None:
+        return None
+    return {target_persona.character_sheet_id: chosen_wound}
 
 
 def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
@@ -834,11 +851,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         resolution=None,
         target=target_persona.character_sheet if target_persona is not None else None,
     )
-    chosen_wounds = (
-        {target_persona.character_sheet_id: chosen_wound}
-        if chosen_wound is not None and target_persona is not None
-        else None
-    )
+    chosen_wounds = _chosen_wounds_by_sheet(target_persona, chosen_wound)
     heal = heal_roll_inputs(
         technique=technique,
         targets_by_kind=targets_by_kind,
@@ -846,6 +859,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         vow_effects=vow_effects,
         chosen_wounds=chosen_wounds,
     )
+
+    applied: list[AppliedConditionResult] = []
 
     # #5381: what the caster says this cast is about, opened as the roll happens. The
     # request was made a moment ago in this transaction, so "stored" is only how the
@@ -888,6 +903,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             position_params=position_params,
             soulfray_consented=soulfray_consented,
             resolved_intensity=resolved_intensity,
+            applied=applied,
             targets_by_kind=targets_by_kind,
             vow_effects=vow_effects,
             chosen_wounds=chosen_wounds,
@@ -899,6 +915,12 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         if opened is not None:
             release_check_context(opened, scene_action_request=request)
         return None, None, None
+    # #5403: read off the apply's own results, so a window that waits on a sight is told
+    # whether this cast put one up.
+    result.sight_applied = any(
+        row.success and row.target.pk == character.pk and sight_grants(row.condition)
+        for row in applied
+    )
 
     request.status = ActionRequestStatus.RESOLVED
     request.resolved_at = timezone.now()
@@ -925,6 +947,16 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.save(update_fields=["result_interaction"])
     if opened is not None:
         _settle_or_release_check_context(opened, request, result, pose)
+    # #5403: after the pose, so a sight holder reads the cast first.
+    from world.magic.services.perk_casts import tell_perk_sights_of_cast  # noqa: PLC0415
+
+    tell_perk_sights_of_cast(
+        caster_persona=caster_persona,
+        technique=technique,
+        audience=audience,
+        location=scene.room,
+        scene=scene,
+    )
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
 
@@ -947,7 +979,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.action_interaction = action_interaction.stored
     request.save(update_fields=["action_interaction"])
 
-    # #2646: an out-of-combat PERCEPTION-tagged cast by a ground-preparing role
+    # #2646: an out-of-combat perception cast by a ground-preparing role
     # holder rides this resolved cast to record/refresh a PreparedGround. Pure
     # rider — no-op unless every condition holds (see the service docstring).
     from world.covenants.perks.services import (  # noqa: PLC0415

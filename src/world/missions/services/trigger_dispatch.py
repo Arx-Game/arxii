@@ -65,11 +65,7 @@ def _dispatch_for_target(
     """
     if character is None or target is None:
         return None
-    giver = (
-        MissionGiver.objects.filter(target=target, giver_kind=giver_kind, is_active=True)
-        .prefetch_related("templates")  # noqa: PREFETCH_STRING
-        .first()
-    )
+    giver = target.active_mission_giver(giver_kind)
     if giver is None:
         return None
     if giver.giver_kind == GiverKind.BOARD:

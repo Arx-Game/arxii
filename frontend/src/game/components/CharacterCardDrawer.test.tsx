@@ -225,7 +225,14 @@ describe('CharacterCardDrawer', () => {
       mockNoSearchResult(false);
     });
 
-    it('renders the not-on-roster copy and no FriendButton or sheet data', () => {
+    it('renders the not-on-roster copy and no sheet data, and friends the face by id', () => {
+      const mutate = vi.fn();
+      mockAddFriend.mockReturnValue({
+        mutate,
+        isPending: false,
+        isSuccess: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useAddFriendMutation>);
       renderWithProviders(
         <CharacterCardDrawer
           persona={PERSONA}
@@ -235,9 +242,31 @@ describe('CharacterCardDrawer', () => {
         />
       );
       expect(screen.getByText(/this face isn't on the public roster/i)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /\+ friend/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /\+ friend alice/i }));
+      expect(mutate).toHaveBeenCalledWith({
+        viewer: 7,
+        friend: undefined,
+        friendPersona: PERSONA.id,
+        allCharacters: false,
+      });
       expect(screen.queryByRole('link', { name: /full profile/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('starts a journal about a face that is on the public roster (Regression for #5403)', () => {
+    mockSearchMatch(matchedEntry([liveTenure()]));
+    renderWithProviders(
+      <CharacterCardDrawer
+        persona={PERSONA}
+        onClose={vi.fn()}
+        viewerEntryId={1}
+        onWhisper={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Write a journal' }));
+
+    expect(screen.getByLabelText('About a character')).toHaveValue('Alice');
   });
 
   it('fires onClose when the drawer close control is activated', () => {
@@ -315,7 +344,7 @@ describe('CharacterCardDrawer', () => {
       expect(screen.queryByRole('link', { name: 'Declare a tie' })).not.toBeInTheDocument();
     });
 
-    it('offers no tie door for a face that is not on the public roster', () => {
+    it('offers the tie door for a face that is not on the public roster (#5403)', () => {
       mockNoSearchResult(false);
       renderWithProviders(
         <CharacterCardDrawer
@@ -325,7 +354,10 @@ describe('CharacterCardDrawer', () => {
           onWhisper={vi.fn()}
         />
       );
-      expect(screen.queryByRole('link', { name: 'Declare a tie' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Declare a tie' })).toHaveAttribute(
+        'href',
+        '/characters/7/ties/new?persona=9&name=Alice'
+      );
     });
 
     it('has no impression or rival action left', () => {

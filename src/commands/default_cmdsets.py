@@ -112,7 +112,7 @@ from commands.evennia_overrides.items import (
     CmdWithdraw,
 )
 from commands.evennia_overrides.movement import CmdDrop, CmdGet, CmdGive, CmdHome
-from commands.evennia_overrides.perception import CmdInventory, CmdLook
+from commands.evennia_overrides.perception import CmdGlance, CmdInventory, CmdLook
 from commands.evennia_overrides.system import CmdAccounts, CmdNoMatch
 from commands.events import CmdEvent
 from commands.expulsion import CmdExpel  # #2989
@@ -281,6 +281,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
         # (PLR0915) as the command roster grows.
         command_classes = (
             CmdLook,
+            CmdGlance,
             # #3856 — Evennia's CMD_NOMATCH system command, so an unmatched
             # command name reaches the web client typed ``error`` (a red note)
             # instead of an untyped line it cannot place. Same wording as

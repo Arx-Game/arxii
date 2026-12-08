@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from world.relationships.models import BondCombatConfig, GrievanceOption
     from world.roster.models import RosterTenure
     from world.scenes.boon_models import Boon
-    from world.scenes.models import Interaction, ReactionEmoji, Scene
+    from world.scenes.models import Interaction, Persona, ReactionEmoji, Scene
 
 logger = logging.getLogger(__name__)
 
@@ -81,24 +81,58 @@ def get_growth_config() -> RelationshipGrowthConfig:
 
 def get_or_create_side(
     *,
-    source: CharacterSheet,
-    target: CharacterSheet | None = None,
+    source: Persona,
+    target: Persona | None = None,
     target_companion: Companion | None = None,
 ) -> CharacterRelationship:
-    """One character's side of a tie, created on first touch (#3957)."""
-    if (target is None) == (target_companion is None):
-        msg = "Provide exactly one of target or target_companion."
-        raise ValueError(msg)
-    if target is not None and source.pk == target.pk:
-        msg = "You cannot record a relationship with yourself."
-        raise ValidationError(msg)
-    if target_companion is not None:
+    """The side the face ``source`` holds toward ``target``, created on first touch (#3957).
+
+    Both ends are faces (#5403): a second face of either character gets its own row. A side
+    toward a companion is one per character, whichever face first made it.
+    """
+    exactly_one = "Provide exactly one of target or target_companion."
+    defaults = {"source_face_name": source.name}
+    if target is None:
+        if target_companion is None:
+            raise ValueError(exactly_one)
         side, _ = CharacterRelationship.objects.get_or_create(
-            source=source, target_companion=target_companion
+            source_id=source.character_sheet_id,
+            target_companion=target_companion,
+            defaults={"source_persona": source, **defaults},
         )
         return side
-    side, _ = CharacterRelationship.objects.get_or_create(source=source, target=target)
+    if target_companion is not None:
+        raise ValueError(exactly_one)
+    if source.character_sheet_id == target.character_sheet_id:
+        msg = "You cannot record a relationship with yourself."
+        raise ValidationError(msg)
+    side, _ = CharacterRelationship.objects.get_or_create(
+        source_persona=source,
+        target_persona=target,
+        defaults={
+            "source_id": source.character_sheet_id,
+            "target_id": target.character_sheet_id,
+            "target_face_name": target.name,
+            **defaults,
+        },
+    )
     return side
+
+
+def release_face(persona: Persona) -> None:
+    """Take ``persona`` off every tie that names it, keeping the name it had (#5403).
+
+    Called before a face is removed. The rows and what the players wrote on them stay, and
+    still name the removed face, never the character behind it.
+    """
+    for side in CharacterRelationship.objects.filter(source_persona=persona):
+        side.source_persona = None
+        side.source_face_name = persona.name
+        side.save(update_fields=["source_persona", "source_face_name"])
+    for side in CharacterRelationship.objects.filter(target_persona=persona):
+        side.target_persona = None
+        side.target_face_name = persona.name
+        side.save(update_fields=["target_persona", "target_face_name"])
 
 
 def set_summary(*, side: CharacterRelationship, summary: str) -> CharacterRelationship:
@@ -245,35 +279,21 @@ def advance_awareness(*, label: RelationshipLabel, to: str) -> RelationshipLabel
     return label
 
 
-def known_label_q(
-    source_id: int | OuterRef,
-    target_ref: int | OuterRef | F | None = None,
-    type_ref=None,
-    *,
-    awareness=KNOWN_AWARENESS,
-) -> Q:
-    """Labels the OTHER side may see, declared under a still-open tenure.
+def known_label_q(type_ref=None, *, awareness=KNOWN_AWARENESS) -> Q:
+    """Labels the OTHER side may see, declared under a still-open tenure, on an active side.
 
-    ``awareness`` narrows which awareness stages count as "known" — the default is
+    ``awareness`` narrows which awareness stages count as "known": the default is
     Clandestine-or-Public (what the OTHER side of a tie may see); a caller reading what a
     THIRD PARTY may see passes ``awareness=(LabelAwareness.PUBLIC,)`` instead (#3957 review).
-
-    ``target_ref=None`` (the default) leaves the target UNCONSTRAINED — any target counts —
-    for a caller asking "does this source hold ANY known hostile label," not one aimed at a
-    specific other sheet. The mirror "any source, target fixed" case has no native shortcut
-    here: a caller passes an explicit ``F("relationship__source_id")`` self-comparison for
-    ``source_id`` instead, since only the target slot gets this None treatment.
+    The caller adds which sides it is asking about.
     """
     q = Q(
-        relationship__source_id=source_id,
         relationship__is_active=True,
         ended_at__isnull=True,
         awareness__in=awareness,
         declared_by_tenure__isnull=False,
         declared_by_tenure__end_date__isnull=True,
     )
-    if target_ref is not None:
-        q &= Q(relationship__target_id=target_ref)
     if type_ref is not None:
         q &= Q(type_id=type_ref)
     return q
@@ -287,43 +307,102 @@ def is_mutual(
 ) -> bool:
     """Both sides hold counterpart labels at Clandestine or Public (#3957).
 
+    The two sides are the ones between the same two faces (#5403): a discovery never makes
+    a tie mutual, since that would tell one side they had been seen through.
+
     ``public_only=True`` narrows both sides' required awareness to Public alone — the
     predicate a THIRD_PARTY audience reads: a stranger may only learn what both sides chose
     to make public, not what one side merely let the other side know (#3957 review).
     """
-    if side.target_id is None:
+    if side.source_persona_id is None or side.target_persona_id is None:
         return False
     awareness = (LabelAwareness.PUBLIC,) if public_only else KNOWN_AWARENESS
     mine = RelationshipLabel.objects.filter(
-        known_label_q(side.source_id, side.target_id, type.pk, awareness=awareness)
+        known_label_q(type.pk, awareness=awareness), relationship_id=side.pk
     ).exists()
     theirs = RelationshipLabel.objects.filter(
-        known_label_q(
-            side.target_id, side.source_id, type.counterpart_or_self.pk, awareness=awareness
-        )
+        known_label_q(type.counterpart_or_self.pk, awareness=awareness),
+        relationship__source_persona_id=side.target_persona_id,
+        relationship__target_persona_id=side.source_persona_id,
     ).exists()
     return mine and theirs
 
 
-def mutual_hostile(a_sheet: CharacterSheet, b_sheet: CharacterSheet) -> bool:
-    """The one predicate consent's RIVALS mode and the journals' Retort gate read."""
-    hostile = Q(type__valence=TypeValence.HOSTILE)
-    return (
-        RelationshipLabel.objects.filter(known_label_q(a_sheet.pk, b_sheet.pk) & hostile).exists()
-        and RelationshipLabel.objects.filter(
-            known_label_q(b_sheet.pk, a_sheet.pk) & hostile
+def mutual_hostile(
+    a_sheet: CharacterSheet,
+    b_sheet: CharacterSheet,
+    *,
+    a_face: Persona | None = None,
+    b_face: Persona | None = None,
+) -> bool:
+    """The one predicate consent's RIVALS mode and the journals' Retort gate read.
+
+    Each side counts for the faces the two show (``a_face``/``b_face``, else the faces worn
+    now), or for a face its holder has discovered is the same person (#5403).
+    """
+    from world.relationships.faces import presented_face, sides_that_count
+
+    a_face = a_face or presented_face(a_sheet)
+    b_face = b_face or presented_face(b_sheet)
+    hostile = known_label_q() & Q(type__valence=TypeValence.HOSTILE)
+    return all(
+        RelationshipLabel.objects.filter(
+            hostile,
+            relationship__in=sides_that_count(
+                holder, other, holder_face=holder_face, other_face=other_face
+            ),
         ).exists()
+        for holder, other, holder_face, other_face in (
+            (a_sheet, b_sheet, a_face, b_face),
+            (b_sheet, a_sheet, b_face, a_face),
+        )
     )
 
 
-def mutual_hostile_expression(viewer_sheet_id: int, other_ref: str = "author_id"):
-    """``mutual_hostile`` as an annotatable expression against ``OuterRef(other_ref)``."""
-    hostile = Q(type__valence=TypeValence.HOSTILE)
+def mutual_hostile_expression(viewer_sheet: CharacterSheet, other_ref: str = "author_id"):
+    """``mutual_hostile`` between two characters' own faces, annotatable on ``other_ref``.
+
+    ``other_ref`` names the other character's sheet id on the outer row. As in
+    ``mutual_hostile``, a side counts toward a character's own face when it names that face,
+    or a face its holder has discovered is the same person.
+    """
+    from world.scenes.constants import PersonaType
+    from world.scenes.models import PersonaDiscovery
+
+    own = viewer_sheet.primary_persona
+    # The faces the viewer has linked to some character's own face.
+    seen_through = set()
+    for row in viewer_sheet.cached_persona_discoveries:
+        if row.persona.persona_type == PersonaType.PRIMARY:
+            seen_through.add(row.linked_to_id)
+        if row.linked_to.persona_type == PersonaType.PRIMARY:
+            seen_through.add(row.persona_id)
+    hostile = known_label_q() & Q(type__valence=TypeValence.HOSTILE)
     mine = RelationshipLabel.objects.filter(
-        known_label_q(viewer_sheet_id, OuterRef(other_ref)) & hostile
+        hostile,
+        Q(relationship__target_persona__persona_type=PersonaType.PRIMARY)
+        | Q(relationship__target_persona_id__in=seen_through),
+        relationship__source_persona_id=own.pk,
+        relationship__target_id=OuterRef(other_ref),
+    )
+    their_discoveries = PersonaDiscovery.objects.filter(
+        discovered_by_id=OuterRef(OuterRef(other_ref))
     )
     theirs = RelationshipLabel.objects.filter(
-        known_label_q(OuterRef(other_ref), viewer_sheet_id) & hostile
+        hostile,
+        Q(relationship__target_persona_id=own.pk)
+        | Q(
+            relationship__target_persona_id__in=their_discoveries.filter(persona_id=own.pk).values(
+                "linked_to_id"
+            )
+        )
+        | Q(
+            relationship__target_persona_id__in=their_discoveries.filter(
+                linked_to_id=own.pk
+            ).values("persona_id")
+        ),
+        relationship__source_id=OuterRef(other_ref),
+        relationship__source_persona__persona_type=PersonaType.PRIMARY,
     )
     return ExpressionWrapper(Q(Exists(mine)) & Q(Exists(theirs)), output_field=BooleanField())
 
@@ -411,8 +490,9 @@ def _award_depth(  # noqa: PLR0913 - the batch-vs-single-award split needs all s
     """
     field = "invested_depth" if source == DepthSource.ALLOCATION else "scene_depth"
     with transaction.atomic():
-        CharacterRelationship.objects.filter(pk=side.pk).update_with_reason(
-            reason="issue #3957: intentional atomic write", **{field: F(field) + amount}
+        # The side is in hand, so nothing is read to find who lists it (#5403).
+        CharacterRelationship.objects.filter(pk=side.pk).update_held_with_reason(
+            [side], reason="issue #3957: intentional atomic write", **{field: F(field) + amount}
         )
         RelationshipDepthTransaction.objects.create(
             relationship=side,
@@ -485,27 +565,19 @@ def credit_scene_depth(scene: Scene) -> int:
 
     Both characters must have TAKEN PART in the scene: the read is over every
     ``Interaction`` the scene carries, and a say or a mechanical action writes one as
-    surely as a pose does. Returns the number of sides credited. Every such pair opens a
-    row on each side (spec) -- the already-credited set is fetched once up front so the
-    per-pair loop costs no extra query per side.
+    surely as a pose does. The tie is between the faces they took part under (#5403).
+    Returns the number of sides credited. Every such pair opens a row on each side (spec)
+    -- the already-credited set is fetched once up front so the per-pair loop costs no extra
+    query per side.
     """
     from world.game_clock.week_services import get_current_game_week
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Persona
 
-    sheet_ids = sorted(
-        {
-            sid
-            for sid in Interaction.objects.filter(scene=scene).values_list(
-                "persona__character_sheet_id", flat=True
-            )
-            if sid is not None
-        }
-    )
+    face_ids = set(Interaction.objects.filter(scene=scene).values_list("persona_id", flat=True))
+    faces = sorted(Persona.objects.filter(pk__in=face_ids), key=lambda face: face.pk)
+    sheet_ids = {face.character_sheet_id for face in faces}
     if len(sheet_ids) < 2:  # noqa: PLR2004
         return 0
-    from world.character_sheets.models import CharacterSheet
-
-    sheets = {s.pk: s for s in CharacterSheet.objects.filter(pk__in=sheet_ids)}
     cfg = get_growth_config()
     week = get_current_game_week()
     already_credited = set(
@@ -514,10 +586,12 @@ def credit_scene_depth(scene: Scene) -> int:
         ).values_list("relationship_id", flat=True)
     )
     credited = 0
-    for i, a_id in enumerate(sheet_ids):
-        for b_id in sheet_ids[i + 1 :]:
-            for src, tgt in ((a_id, b_id), (b_id, a_id)):
-                side = get_or_create_side(source=sheets[src], target=sheets[tgt])
+    for i, first in enumerate(faces):
+        for second in faces[i + 1 :]:
+            if first.character_sheet_id == second.character_sheet_id:
+                continue
+            for src, tgt in ((first, second), (second, first)):
+                side = get_or_create_side(source=src, target=tgt)
                 if not side.is_active or side.pk in already_credited:
                     continue
                 _award_depth(
@@ -539,14 +613,17 @@ def credit_scene_depth(scene: Scene) -> int:
 def advance_tier(
     *, side: CharacterRelationship, journal_entry: JournalEntry
 ) -> RelationshipCapstone:
-    """Claim the next tier with a capstone entry and XP (#3957). Cost = xp_per_tier x new tier."""
+    """Claim the next tier with a capstone entry and XP (#3957). Cost = xp_per_tier x new tier.
+
+    The entry must be about the face the side names (#5403).
+    """
     nxt = side.next_tier()
     if nxt is None or side.pair_depth() < nxt.depth_threshold:
         raise TierNotReachedError
     if (
         journal_entry.author_id != side.source_id
-        or side.target_id is None
-        or journal_entry.about_id != side.target_id
+        or side.target_persona is None
+        or journal_entry.about_persona_id != side.target_persona_id
         or journal_entry.parent_id is not None
     ):
         raise CapstoneEntryInvalidError
@@ -603,14 +680,14 @@ def companion_target_error(source: CharacterSheet, companion: Companion) -> str:
 
 def apply_relationship_bump(
     *,
-    source: CharacterSheet,
-    target: CharacterSheet,
+    source: Persona,
+    target: Persona,
     interaction: Interaction,
     valence: int,
     source_emoji: ReactionEmoji | None = None,
 ) -> RelationshipBump:
     """Ambient +/-1 on source's Affection or Conflict toward target (#1699, #3957)."""
-    if source.pk == target.pk:
+    if source.character_sheet_id == target.character_sheet_id:
         msg = "You cannot record a relationship with yourself."
         raise ValidationError(msg)
     try:
@@ -649,8 +726,8 @@ def relationship_gain_for(sheet: CharacterSheet, amount: int) -> int:
 
 def apply_affection_shift(  # noqa: PLR0913 - two provenance modes share one write-shape
     *,
-    source: CharacterSheet,
-    target: CharacterSheet,
+    source: Persona,
+    target: Persona,
     scene: Scene,
     effect: ConsequenceEffect | None,
     amount: int,
@@ -660,12 +737,12 @@ def apply_affection_shift(  # noqa: PLR0913 - two provenance modes share one wri
     if (effect is None) == (boon is None):
         msg = "An affection shift carries exactly one provenance: effect or boon."
         raise ValueError(msg)
-    if amount == 0 or source.pk == target.pk:
+    if amount == 0 or source.character_sheet_id == target.character_sheet_id:
         return None
     # #4394: the relationship-gain lever scales a gain of affection for the sheet whose
     # regard moves (``source``); a Guarded character's regard rises more slowly. Conflict
     # (a negative amount) is not a gain and is never scaled.
-    amount = relationship_gain_for(source, amount)
+    amount = relationship_gain_for(source.character_sheet, amount)
     if amount == 0:
         return None
     try:
@@ -683,22 +760,21 @@ def apply_affection_shift(  # noqa: PLR0913 - two provenance modes share one wri
 def mirror_npc_regard_event(event: NpcRegardEvent) -> CharacterRelationship | None:
     """Mirror one NpcRegardEvent onto the PC's gauges toward the NPC (#2039, #3957)."""
     regard = event.regard
-    target_persona = regard.target_persona
-    if target_persona is None:
+    pc_face = regard.target_persona
+    if pc_face is None:
         return None
-    pc_sheet = target_persona.character_sheet
-    npc_sheet = regard.holder_persona.character_sheet
-    if pc_sheet.pk == npc_sheet.pk or event.amount == 0:
+    npc_face = regard.holder_persona
+    if pc_face.character_sheet_id == npc_face.character_sheet_id or event.amount == 0:
         return None
-    side = get_or_create_side(source=pc_sheet, target=npc_sheet)
+    side = get_or_create_side(source=pc_face, target=npc_face)
     move_gauges(side=side, amount=event.amount)
     return side
 
 
 def register_grievance(
     *,
-    source: CharacterSheet,
-    target: CharacterSheet,
+    source: Persona,
+    target: Persona,
     option: GrievanceOption | None = None,
     custom_points: int | None = None,
 ) -> CharacterRelationship:
@@ -716,14 +792,19 @@ def register_grievance(
 
 
 def relationship_gated_contributions(
-    *, perceiver: CharacterSheet, perceived: CharacterSheet
+    *,
+    perceiver: CharacterSheet,
+    perceived: CharacterSheet,
+    perceiver_face: Persona | None = None,
+    perceived_face: Persona | None = None,
 ) -> list[ModifierContribution]:
     """Modifier contributions the perceiver's regard for the perceived injects into a check (#1696).
 
     Allure (and any future relationship-gated modifier) is a **directed, conditional** modifier: it
     boosts the *perceived's* social checks against the *perceiver* only when the perceiver holds a
     gating relationship-condition toward them. For the directed
-    ``CharacterRelationship(source=perceiver, target=perceived)``, each active
+    side between the faces the two show (``perceiver_face``/``perceived_face``, else the faces
+    worn now; ``faces.sides_that_count``, #5403), each active
     ``RelationshipCondition.gates_modifiers`` target folds in the **perceived's**
     ``get_modifier_total`` of that target -- **once per gating condition**. So two allure-gating
     conditions (``Attracted To`` + ``Very Attracted``) count the perceived's allure twice -- the
@@ -738,24 +819,29 @@ def relationship_gated_contributions(
     from world.checks.constants import ModifierSourceKind
     from world.checks.types import ModifierContribution
     from world.mechanics.services import get_modifier_total
+    from world.relationships.faces import sides_that_count
 
-    relationship = (
-        CharacterRelationship.objects.filter(source=perceiver, target=perceived, is_active=True)
+    relationships = (
+        sides_that_count(
+            perceiver, perceived, holder_face=perceiver_face, other_face=perceived_face
+        )
+        .filter(is_active=True)
         .prefetch_related(
             "conditions__gates_modifiers",  # noqa: PREFETCH_STRING
             "temporary_conditions__condition__gates_modifiers",  # noqa: PREFETCH_STRING
         )
-        .first()
     )
-    if relationship is None:
-        return []
     now = timezone.now()
-    active_conditions = list(relationship.conditions.all())
-    active_conditions += [
-        temp.condition for temp in relationship.temporary_conditions.all() if temp.expires_at > now
-    ]
+    # By condition, so a condition held toward two faces now known as one counts once.
+    active_conditions: dict[int, RelationshipCondition] = {}
+    for relationship in relationships:
+        for condition in relationship.conditions.all():
+            active_conditions[condition.pk] = condition
+        for temp in relationship.temporary_conditions.all():
+            if temp.expires_at > now:
+                active_conditions[temp.condition_id] = temp.condition
     contributions: list[ModifierContribution] = []
-    for condition in active_conditions:
+    for condition in active_conditions.values():
         for target in condition.gates_modifiers.all():
             value = get_modifier_total(perceived, target)
             if value:
@@ -771,8 +857,8 @@ def relationship_gated_contributions(
 
 def add_relationship_condition(
     *,
-    source: CharacterSheet,
-    target: CharacterSheet,
+    source: Persona,
+    target: Persona,
     condition: RelationshipCondition,
     duration: timedelta | None = None,
 ) -> None:
@@ -877,10 +963,15 @@ def _combat_bonus_by_tier() -> dict[int, int]:
 def bond_combat_bonus(
     sheet: CharacterSheet, encounter: CombatEncounter
 ) -> list[ModifierContribution]:
-    """One contribution per bonded ACTIVE co-combatant, valued by this side's tier (#2021)."""
+    """One contribution per bonded ACTIVE co-combatant, valued by this side's tier (#2021).
+
+    Only a bond with the face the co-combatant shows counts (#5403): one that fired for a
+    mask nobody has seen through would say who is under it.
+    """
     from world.checks.constants import ModifierSourceKind
     from world.checks.types import ModifierContribution
     from world.combat.constants import ParticipantStatus
+    from world.relationships.faces import counting_side, presented_face
 
     config = get_bond_combat_config()
     bonus_by_tier = _combat_bonus_by_tier()
@@ -892,9 +983,10 @@ def bond_combat_bonus(
     )
     for participant in participants:
         ally_sheet = participant.character_sheet
-        bond = CharacterRelationship.objects.filter(
-            source=sheet, target=ally_sheet, is_active=True
-        ).first()
+        ally_face = presented_face(ally_sheet)
+        if ally_face is None:
+            continue
+        bond = counting_side(sheet, ally_sheet, other_face=ally_face)
         if bond is None or bond.tier < config.min_tier:
             continue
         bonus = bonus_by_tier.get(bond.tier, 0)
@@ -905,7 +997,7 @@ def bond_combat_bonus(
         contributions.append(
             ModifierContribution(
                 source_kind=ModifierSourceKind.RELATIONSHIP,
-                source_label=f"Bond: {ally_sheet}",
+                source_label=f"Bond: {ally_face.name}",
                 value=bonus,
             )
         )
@@ -913,14 +1005,14 @@ def bond_combat_bonus(
 
 
 def bond_bonus(actor: ObjectDB, protected: ObjectDB) -> int:
+    from world.relationships.faces import counting_side
+
     actor_sheet = actor.character_sheet
     protected_sheet = protected.character_sheet
     if actor_sheet is None or protected_sheet is None:
         return 0
     config = get_bond_combat_config()
-    bond = CharacterRelationship.objects.filter(
-        source=actor_sheet, target=protected_sheet, is_active=True
-    ).first()
+    bond = counting_side(actor_sheet, protected_sheet)
     if bond is None or bond.tier < config.min_tier:
         return 0
     return _tier_bonus(bond.tier)
@@ -936,6 +1028,7 @@ def bond_depths(
     helped: CharacterSheet | int,
     *,
     fuels_escalation_only: bool = False,
+    helped_face: Persona | None = None,
 ) -> dict[int, int]:
     """Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).
 
@@ -943,14 +1036,33 @@ def bond_depths(
     scenes together plus the weekly AP she invested (``CharacterRelationship.depth``). Fight
     escalation, treatment, Rally and its steadying, and the kindling read of a thread's
     anchor all read it; a Sineater's resistance reads her practice (lifetime helped) instead.
-    One query. A helper with no active side toward ``helped`` is absent. Sheets or their
-    pks may be passed.
+    A helper with no active side that counts is absent. Sheets or their pks may be passed.
+
+    A side counts between the face the helper wears and the face ``helped`` shows
+    (``helped_face``, else the one worn now), or a face the helper has discovered is the
+    same person (#5403). One query for the sides.
 
     ``fuels_escalation_only`` keeps only sides carrying a live label whose type fuels
     escalation spikes, the escalation curve's own qualifying rule.
     """
+    from world.character_sheets.models import CharacterSheet
+    from world.relationships.faces import presented_face
+    from world.scenes.services import faces_known_as
+
+    def as_sheet(value: CharacterSheet | int) -> CharacterSheet:
+        return CharacterSheet.objects.get(pk=value) if isinstance(value, int) else value
+
+    helped = as_sheet(helped)
+    helped_face = helped_face or presented_face(helped)
+    if helped_face is None:
+        return {}
+    counted: dict[int, set[int]] = {}
+    for helper in map(as_sheet, helpers):
+        face = presented_face(helper)
+        if face is not None:
+            counted[face.pk] = faces_known_as(helper, helped_face)
     sides = CharacterRelationship.objects.filter(
-        source__in=list(helpers), target=helped, is_active=True
+        source_persona_id__in=counted, target_id=helped.pk, is_active=True
     )
     if fuels_escalation_only:
         sides = sides.filter(
@@ -958,17 +1070,23 @@ def bond_depths(
         )
     depth_by_sheet: dict[int, int] = {}
     rows = sides.annotate(_depth=F("scene_depth") + F("invested_depth")).values_list(
-        "source_id", "_depth"
+        "source_id", "source_persona_id", "target_persona_id", "_depth"
     )
-    for source_id, depth in rows:
-        depth_by_sheet[source_id] = max(depth, depth_by_sheet.get(source_id, 0))
+    for source_id, source_face_id, target_face_id, depth in rows:
+        if target_face_id in counted[source_face_id]:
+            depth_by_sheet[source_id] = max(depth, depth_by_sheet.get(source_id, 0))
     return depth_by_sheet
 
 
-def bond_depth(helper: CharacterSheet | int, helped: CharacterSheet | int) -> int:
+def bond_depth(
+    helper: CharacterSheet | int,
+    helped: CharacterSheet | int,
+    *,
+    helped_face: Persona | None = None,
+) -> int:
     """``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354)."""
     helper_id = helper if isinstance(helper, int) else helper.pk
-    return bond_depths([helper], helped).get(helper_id, 0)
+    return bond_depths([helper], helped, helped_face=helped_face).get(helper_id, 0)
 
 
 def tier_reached_at_depth(depth: int) -> int:

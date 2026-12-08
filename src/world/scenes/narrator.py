@@ -28,7 +28,9 @@ def get_or_create_narrator_persona() -> Persona:
     (the same invariant-preserving path factories use), then returns its
     persona.
     """
-    existing = Persona.objects.filter(name=NARRATOR_PERSONA_NAME).first()
+    existing = Persona.objects.filter(
+        name=NARRATOR_PERSONA_NAME  # noqa: PERSON_LOOKUP - system row
+    ).first()
     if existing is not None:
         # Heal rows that predate the is_system flag (#643).
         if not existing.is_system:

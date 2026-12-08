@@ -228,13 +228,17 @@ class ManageTrainingAction(Action):
 
     def _resolve_mentor(self, mentor_persona_id: Any) -> Any:
         """Resolve a mentor kwarg to a Persona, None, or no mentor."""
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
 
         if mentor_persona_id is None:
             return None
         if isinstance(mentor_persona_id, Persona):
             return mentor_persona_id
-        return Persona.objects.get(pk=mentor_persona_id)
+        mentor = known_persona(mentor_persona_id)
+        if mentor is None:
+            raise Persona.DoesNotExist
+        return mentor
 
 
 _KWARG_ANSWER = "answer"

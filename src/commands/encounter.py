@@ -172,13 +172,13 @@ class CmdEncounter(ArxNamespaceCommand):
         up exactly (case aside); the action decides whether this story may stand them.
         """
         from actions.definitions.gm_combat import AddOpponentAction  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named  # noqa: PLC0415
 
         tokens = rest.split(maxsplit=_ADDNAMED_TOKENS - 1)
         if len(tokens) < _ADDNAMED_TOKENS:
             raise CommandError(_ADDNAMED_USAGE)
         tier, pool, name = tokens
-        personas = list(Persona.objects.filter(name__iexact=name.strip())[:2])
+        personas = faces_named(name)
         if not personas:
             msg = f"No named NPC called '{name}'."
             raise CommandError(msg)

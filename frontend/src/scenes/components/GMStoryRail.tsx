@@ -267,7 +267,7 @@ export function GMStoryRail({ scene }: GMStoryRailProps) {
             {scenario.gm.ballots.length > 0 && (
               <ul data-testid="gm-story-rail-scenario-ballots" className="text-muted-foreground">
                 {scenario.gm.ballots.map((ballot) => (
-                  <li key={ballot.character_id}>
+                  <li key={ballot.participant_id}>
                     {ballot.character_name}:{' '}
                     {ballot.picked_option_id !== null ? 'picked' : 'no pick'},{' '}
                     {ballot.voted_option_id !== null ? 'voted' : 'no vote'}

@@ -18,7 +18,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from actions.base import Action
 from actions.registry import get_action
+from actions.target_resolution import persona_not_worn_refusal
 from actions.types import TargetType
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
@@ -312,6 +314,21 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             )
         if cardinality == TargetType.SELF and target_ids:
             raise DRFValidationError({"target_persona_ids": "This action targets the caster only."})
+
+    @staticmethod
+    def _refuse_face_not_worn(initiator_persona: Persona, target_ids: list[int | None]) -> None:
+        """Raise the one 400 when a target names a face not worn now (#5403).
+
+        These endpoints never reach ``Action.run()``, so they ask the seam its availability
+        check asks. It runs before anything reads the character behind a target.
+        """
+        actor = initiator_persona.character_sheet.character
+        for target_id in target_ids:
+            refusal = persona_not_worn_refusal(
+                actor, {"target_persona_id": target_id}, Action.persona_target_kwargs
+            )
+            if refusal is not None:
+                raise DRFValidationError({"detail": refusal})
 
     @staticmethod
     def _worn_ritual_partner(action_key: str, target_persona: Persona | None) -> Persona | None:
@@ -608,6 +625,8 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             scene = _running_scenes(initiator_persona).get(pk=scene_id)
         except Scene.DoesNotExist:
             return _scene_not_found()
+
+        self._refuse_face_not_worn(initiator_persona, target_ids)
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -981,12 +1000,14 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         except Scene.DoesNotExist:
             return _scene_not_found()
 
+        # Resolve the FILTERED_GROUP picker list, if provided.
+        raw_target_ids: list[int] | None = vd.get("target_persona_ids") or None
+        self._refuse_face_not_worn(initiator_persona, [target_persona_id, *(raw_target_ids or [])])
+
         target_persona: Persona | None = None
         if target_persona_id is not None:
             target_persona = get_object_or_404(Persona, pk=target_persona_id)
 
-        # Resolve the FILTERED_GROUP picker list, if provided.
-        raw_target_ids: list[int] | None = vd.get("target_persona_ids") or None
         supplied_personas, all_found = self._resolve_supplied_personas(raw_target_ids)
         if not all_found:
             return Response(
@@ -1280,6 +1301,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
 
         target = get_object_or_404(Persona, pk=target_id)
         initiator = get_object_or_404(Persona, pk=initiator_id)
+        self._refuse_face_not_worn(initiator, [target_id])
         values = boon_sum_values(target.character_sheet)
         sum_tiers = [
             {"tier": tier, "label": BoonSumTier(tier).label, "coppers": coppers}

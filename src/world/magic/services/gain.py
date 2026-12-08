@@ -308,56 +308,53 @@ def resonance_grant_history_for_sheet(
 
 def pose_number_in_scene(endorser_sheet: CharacterSheet, interaction: Interaction) -> int | None:
     """The number ``poses <char>`` and ``endorse pose`` give ``interaction`` for ``endorser_sheet``
-    (its position among its author's poses in the scene), or None when it has no scene or the
-    endorser cannot see it."""
+    (its position among the poses its face made in the scene), or None when it has no scene or
+    the endorser cannot see it."""
     scene = interaction.scene
     if scene is None or interaction.persona is None:
         return None
-    author = interaction.persona.character_sheet
-    if author is None:
-        return None
-    for number, row in get_endorseable_poses_in_scene(endorser_sheet, author, scene):
+    for number, row in get_endorseable_poses_in_scene(endorser_sheet, interaction.persona, scene):
         if row.pk == interaction.pk:
             return number
     return None
 
 
 def waiting_picks_from(
-    witness_sheet: CharacterSheet, poser_sheet: CharacterSheet, scene: Scene
+    witness_face: Persona, poser_sheet: CharacterSheet, scene: Scene
 ) -> list[tuple[int, PoseEndorsement]]:
-    """The picks ``witness_sheet`` has waiting on ``poser_sheet``'s poses in ``scene``, as
+    """The picks made as ``witness_face`` that wait on ``poser_sheet``'s poses in ``scene``, as
     ``(pose number, pick)`` pairs in pose order (#5327).
 
     The pose number is the one ``poses`` gives the witness and the proposal line quotes, so
-    ``endorse accept <witness> #N`` names a pick by who proposed it and on which pose.
+    ``endorse accept <witness> #N`` names a pick by who proposed it and on which pose. A pick
+    the witness made under another face is not theirs to answer by this name (#5403).
     """
-    numbered = {
-        interaction.pk: number
-        for number, interaction in get_endorseable_poses_in_scene(witness_sheet, poser_sheet, scene)
-    }
     rows = PoseEndorsement.objects.filter(
-        endorser_sheet=witness_sheet,
+        endorser_persona=witness_face,
         endorsee_sheet=poser_sheet,
-        interaction_id__in=numbered,
+        interaction__scene=scene,
         awaiting_acceptance=True,
         settled_at__isnull=True,
-    ).select_related("resonance", "interaction__persona")
-    return sorted(((numbered[row.interaction_id], row) for row in rows), key=lambda pair: pair[0])
+    ).select_related("resonance", "interaction__persona", "endorser_sheet")
+    numbered = ((pose_number_in_scene(row.endorser_sheet, row.interaction), row) for row in rows)
+    return sorted(
+        ((number, row) for number, row in numbered if number is not None),
+        key=lambda pair: (pair[0], pair[1].pk),
+    )
 
 
 def _tell_poser_of_proposal(endorsement: PoseEndorsement) -> None:
     """Tell the poser, once the pick commits, which resonance a witness proposed on her pose
-    and how to answer it (#5327). The line names the witness as she knows them, and the pose by
-    its number, the way ``endorse accept`` and ``endorse decline`` name it."""
-    from world.magic.services.kindling import shown_names  # noqa: PLC0415
-
+    and how to answer it (#5327). The line names the face the pick was made as (#5403), and the
+    pose by its number, the way ``endorse accept`` and ``endorse decline`` name it."""
     poser = endorsement.endorsee_sheet
     witness = endorsement.endorser_sheet
     resonance_name = endorsement.resonance.name
     interaction = endorsement.interaction
 
     def _send() -> None:
-        name = shown_names(poser, [witness.pk]).get(witness.pk, "Someone")
+        face = endorsement.endorser_persona
+        name = "Someone" if face is None else face.name
         number = pose_number_in_scene(witness, interaction)
         if number is None:
             line = f"{name} proposed {resonance_name} on your pose. Answer it on the web."
@@ -651,27 +648,28 @@ def _endorser_was_present(
         if endorser_account is None:
             return False
         return SceneParticipation.objects.filter(scene=scene, account=endorser_account).exists()
-    # Organic grid RP — check receivers. Need endorser's primary Persona.
-    try:
-        receiver_persona = endorser_sheet.primary_persona
-    except Persona.DoesNotExist:
-        return False
+    # Organic grid RP: the receiver row names the face worn at the time (#5403), so any
+    # face of the endorser's counts.
     return InteractionReceiver.objects.filter(
-        interaction=interaction, persona=receiver_persona
+        interaction=interaction, persona__character_sheet=endorser_sheet
     ).exists()
 
 
 def get_endorseable_poses_in_scene(
     endorser_sheet: CharacterSheet,
-    endorsee_sheet: CharacterSheet,
+    face: Persona,
     scene: Scene,
 ) -> list[tuple[int, Interaction]]:
-    """Return (1-based absolute position, Interaction) pairs visible to the endorser.
+    """Return (1-based absolute position, Interaction) pairs ``face`` made, visible to the endorser.
+
+    One face's poses only (#5403): a name lists and acts on what that face did, and the
+    numbers count that face's poses alone, so a gap never shows that the same character posed
+    under another face.
 
     Only POSE and WHISPER interactions are returned — SAY and EMIT interactions
     are not endorseable as poses.
 
-    Position numbering is stable across all of the endorsee's POSE and WHISPER
+    Position numbering is stable across all of the face's POSE and WHISPER
     interactions in the scene (including invisible ones), so a pose's number never
     shifts when private poses exist earlier in the timeline.
 
@@ -680,6 +678,15 @@ def get_endorseable_poses_in_scene(
     - VERY_PRIVATE: only visible if the endorser has SceneParticipation.
     - All other: visible (endorser is in the scene).
     """
+    return visible_poses_of_faces(endorser_sheet, {face.pk}, scene)
+
+
+def visible_poses_of_faces(
+    endorser_sheet: CharacterSheet,
+    face_ids: set[int],
+    scene: Scene,
+) -> list[tuple[int, Interaction]]:
+    """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
     endorser_account = player_of_sheet(endorser_sheet)
 
     is_participant = (
@@ -690,7 +697,7 @@ def get_endorseable_poses_in_scene(
     all_interactions = list(
         Interaction.objects.filter(
             scene=scene,
-            persona__character_sheet=endorsee_sheet,
+            persona_id__in=face_ids,
             mode__in=[InteractionMode.POSE, InteractionMode.WHISPER],
         )
         .select_related("persona")
@@ -848,14 +855,33 @@ def _keep_granted_amount(row: Any, ledger: list[ResonanceGrant]) -> None:
         row.save(update_fields=["granted_amount"])
 
 
+def _entry_pose(
+    scene: Scene, endorsee_sheet: CharacterSheet, face: Persona | None
+) -> Interaction | None:
+    """The first entry pose in ``scene``, of ``face`` alone when one was named (#5403)."""
+    entries = Interaction.objects.filter(
+        scene=scene,
+        persona__character_sheet=endorsee_sheet,
+        pose_kind=PoseKind.ENTRY,
+    )
+    if face is not None:
+        entries = entries.filter(persona=face)
+    return entries.order_by("timestamp").first()
+
+
 @transaction.atomic
 def create_scene_entry_endorsement(
     endorser_sheet: CharacterSheet,
     endorsee_sheet: CharacterSheet,
     scene: Scene,
     resonance: Resonance,
+    *,
+    face: Persona | None = None,
 ) -> SceneEntryEndorsement:
-    """Validate, persist, and fire scene-entry grant in one transaction (Spec C §2.3, §7)."""
+    """Validate, persist, and fire scene-entry grant in one transaction (Spec C §2.3, §7).
+
+    ``face`` is the face the endorser named: only an entry that face made counts (#5403).
+    """
     from world.magic.constants import GainSource  # noqa: PLC0415
     from world.magic.services.resonance import grant_resonance  # noqa: PLC0415
 
@@ -895,15 +921,7 @@ def create_scene_entry_endorsement(
 
     # Find the endorsee's entry pose in this scene.
     # Interaction.persona FK → Persona; Persona.character_sheet FK → CharacterSheet
-    entry_interaction = (
-        Interaction.objects.filter(
-            scene=scene,
-            persona__character_sheet=endorsee_sheet,
-            pose_kind=PoseKind.ENTRY,
-        )
-        .order_by("timestamp")
-        .first()
-    )
+    entry_interaction = _entry_pose(scene, endorsee_sheet, face)
     if entry_interaction is None:
         msg = "Endorsee has no entry pose in this scene"
         raise EndorsementValidationError(msg)
@@ -1096,7 +1114,8 @@ def create_style_presentation_endorsement(
     # lowest (UNDERSTATED) tier.
     grant_amount = max(1, int(cfg.style_presentation_grant * multiplier))
     try:
-        _persona_snapshot = endorsee_sheet.primary_persona
+        # The face presenting the style, never the character behind it (#5403).
+        _persona_snapshot = active_persona_for_sheet(endorsee_sheet)
     except Persona.DoesNotExist:
         _persona_snapshot = None
     endorsement = StylePresentationEndorsement.objects.create(
@@ -1510,7 +1529,7 @@ def create_dramatic_moment_tag(  # noqa: PLR0913 - cohesive params describing on
         if paid is not None and resonance is not None and not by_system:
             _tell_tagged_player(character_sheet, moment_type, paid, tagged_by, scene)
 
-    _fire_moment_renown(character_sheet, moment_type, scene, archetypes)
+    _fire_moment_renown(character_sheet, moment_type, scene, archetypes, interaction)
 
     if interaction is not None:
         notify_interaction_changed(interaction)
@@ -1522,12 +1541,19 @@ def _fire_moment_renown(
     moment_type: DramaticMomentType,
     scene: Scene | None,
     archetypes: Sequence[PhilosophicalArchetype],
+    interaction: Interaction | None,
 ) -> None:
-    """Fire the moment's renown award for the character's primary persona, if she has one."""
-    try:
-        persona = character_sheet.primary_persona
-    except Persona.DoesNotExist:
-        return
+    """Fire the moment's renown award for the face that did it (#5403).
+
+    The tagged pose's author when it is theirs, else the face worn now.
+    """
+    if interaction is not None and interaction.persona.character_sheet_id == character_sheet.pk:
+        persona = interaction.persona
+    else:
+        try:
+            persona = active_persona_for_sheet(character_sheet)
+        except Persona.DoesNotExist:
+            return
 
     from world.societies.renown import fire_renown_award  # noqa: PLC0415
 

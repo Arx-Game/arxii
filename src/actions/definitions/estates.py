@@ -46,12 +46,12 @@ class WillReadingAction(Action):
         from world.estates.constants import SettlementDoor, SettlementStatus  # noqa: PLC0415
         from world.estates.models import EstateSettlement, Will, WillExecutor  # noqa: PLC0415
         from world.estates.services import execute_settlement  # noqa: PLC0415
+        from world.scenes.known_faces import person_named_anywhere  # noqa: PLC0415
 
         target_name = kwargs.get("target_name")
         if not target_name:
             return ActionResult(success=False, message="Whose will is being read?")
-        found = actor.search(target_name, global_search=True, quiet=True)
-        target = found[0] if found else None
+        target, _face = person_named_anywhere(actor, target_name, quiet=True)
         if target is None:
             return ActionResult(success=False, message=f"No character '{target_name}' found.")
         try:
@@ -85,5 +85,11 @@ class WillReadingAction(Action):
         if actor.location is not None:
             # PLACEHOLDER framing copy — Apostate rewrite pending (#1985).
             testament = will.testament_text or "The will is read; its terms are carried out."
-            actor.location.msg_contents(f"{actor.key} reads the will of {target.key}:\n{testament}")
+            # The reader is named by the face each listener sees (#5403); the testament is
+            # player text, so its braces are not read as markers.
+            escaped = testament.replace("{", "{{").replace("}", "}}")
+            actor.location.msg_contents(
+                "{reader} reads the will of {deceased}:\n" + escaped,
+                mapping={"reader": actor, "deceased": target.key},
+            )
         return ActionResult(success=True, message="The will is read; the estate is settled.")

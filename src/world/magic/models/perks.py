@@ -24,7 +24,7 @@ from django.db.models import F, Q
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.contributors.models import CreditedContent
@@ -291,10 +291,10 @@ class ThreadPerk(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMe
         default=0,
         help_text="Flat modifier added to the technique's intensity on a cast.",
     )
-    narrative_snippet = models.TextField(
-        blank=True,
-        help_text="Short clause a cast line shows to the room.",
-    )
+    # What a viewer reads on a holder who has written nothing (#5403).
+    look_text = models.TextField(blank=True, default="", db_default="")
+    # Was ``narrative_snippet``; renamed, so the data stayed (#5403).
+    sight_text = models.TextField(blank=True)
     creation_point_cost = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
@@ -516,7 +516,7 @@ class ThreadPerkHoldingQuerySet(ArxSharedMemoryQuerySet):
         return self.filter(refunded_at__isnull=True)
 
 
-class ThreadPerkHolding(SharedMemoryModel):
+class ThreadPerkHolding(PopsParentRowsMixin, SharedMemoryModel):
     """One perk a thread holds (#4458): a purchase, the owner's own text and a refund date.
 
     ``points_spent`` is what the thread paid on the day it bought the perk, while the perk is
@@ -530,6 +530,9 @@ class ThreadPerkHolding(SharedMemoryModel):
     perk's condition is the one stored consequence, and ``sync_thread_perks`` is its only
     writer.
     """
+
+    # The thread's ``cached_perk_holdings`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("thread", "cached_perk_holdings")]
 
     thread = models.ForeignKey(
         THREAD_MODEL,
@@ -552,6 +555,10 @@ class ThreadPerkHolding(SharedMemoryModel):
         blank=True,
         help_text="The description the player wrote. Blank shows the perk's own description.",
     )
+    # The player's own lines for the eye and for magical sight (#5403). Blank shows the
+    # staff text. Never cleared by a refund.
+    custom_look_text = models.TextField(blank=True, default="", db_default="")
+    custom_sight_text = models.TextField(blank=True, default="", db_default="")
     points_spent = models.PositiveIntegerField(
         default=0,
         help_text="Perk points the thread paid when it bought this perk. 0 for a creation pick.",
@@ -577,6 +584,41 @@ class ThreadPerkHolding(SharedMemoryModel):
     def __str__(self) -> str:
         state = "refunded" if self.refunded_at is not None else "held"
         return f"{self.custom_name or self.perk.name} ({state})"
+
+
+class ThreadPerkShown(PopsParentRowsMixin, SharedMemoryModel):
+    """One held perk its player switched on for one persona (#5403).
+
+    A perk shows on a persona only where this row exists. A refund keeps the row, and
+    readers ignore it because they go through ``ThreadPerkHolding.objects.held()``.
+    """
+
+    # The persona's ``cached_shown_perks`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("persona", "cached_shown_perks")]
+
+    holding = models.ForeignKey(
+        "arxii.ThreadPerkHolding",
+        on_delete=models.CASCADE,
+        related_name="shown_on",
+    )
+    persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.CASCADE,
+        related_name="shown_perks",
+    )
+
+    class Meta:
+        ordering = ["holding", "persona"]
+        verbose_name = "shown perk"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["holding", "persona"],
+                name="thread_perk_shown_once_per_persona",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"holding {self.holding_id} on persona {self.persona_id}"
 
 
 class ThreadPerkDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
@@ -642,4 +684,5 @@ __all__ = [
     "ThreadPerkHolding",
     "ThreadPerkHoldingQuerySet",
     "ThreadPerkLimit",
+    "ThreadPerkShown",
 ]

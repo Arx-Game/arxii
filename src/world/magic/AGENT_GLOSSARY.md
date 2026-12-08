@@ -236,7 +236,7 @@ The payload row (`TechniqueMoraleEffect`, one at most per technique, draft copy 
 A Technique with no applied condition, removal, treatment, damage profile or morale row, so nothing about its effect (including its targeting relationship) is derivable from authored data (86 of 272 when #2898 shipped). Surfaced to players as "effects not yet catalogued" rather than a blank, and to staff via `TechniqueAdmin`'s authoring-gap filter. Distinct from an **ambiguous** technique, whose payload rows carry more than one `target_kind` so the single derived relationship is a guess: the self-teleport-that-Flanks-an-enemy shape found in #2764. Both are reported, never guessed around. (#2898.)
 
 **Technique Function**:
-The fine-grained "what job does this technique do" vocabulary — a code-defined `TechniqueFunction` `TextChoices` (damage buff, barrier, cleanse, weaken, fear, ...) distinct from the coarser SWORD/SHIELD/CROWN `archetype_alignment`. One shared vocabulary consumed by two independent systems: `covenants`' per-vow technique specialty (#2443) and situational perks (#2536). `TechniqueFunctionTag` (NK `(technique, function)`) is the content-authored join recording which labels a given Technique carries — a lore-repo authoring decision, while the vocabulary itself stays a code enum so both consumers validate against stable values. (#2443, ADR-0149 amendment.)
+The fine-grained "what job does this technique do" vocabulary — a code-defined `TechniqueFunction` `TextChoices` (damage buff, barrier, cleanse, weaken, fear, ...) distinct from the coarser SWORD/SHIELD/CROWN `archetype_alignment`. One shared vocabulary consumed by two independent systems: `covenants`' per-vow technique specialty (#2443) and situational perks (#2536). `TechniqueFunctionTag` (NK `(technique, function)`) is the content-authored join recording which labels a given Technique carries — a lore-repo authoring decision, while the vocabulary itself stays a code enum so both consumers validate against stable values. One value is also read off the technique: a technique that applies a magical sight counts as `PERCEPTION` with no tag, so readers ask `services/technique_functions.py` and not the tags (#5403). (#2443, ADR-0149 amendment.)
 _Avoid_: conflating with `archetype_alignment`/the SWORD-SHIELD-CROWN blend axis (Layer 1) — Technique Function is the finer-grained Layer 2/4 vocabulary, not a replacement for it.
 
 **Consequence-Pool Catalog**:
@@ -312,7 +312,7 @@ The adverse consequence resolved when a cast is worked in an environment whose A
 The directed pairing between a caster's Affinity and the place's Affinity that conditions a cast — an ALIGNED pairing amplifies (and may grant a boon), an OPPOSED pairing backfires or defiles. Since #3771 a pairing may instead name a **Place condition** that tests casts, and a charged place that kindles the caster's own affinity gives no aligned power or boon. Modeled as nine `AffinityInteraction` rows plus a tuning singleton.
 
 **Thread perk** (#4458, ADR-4458):
-A staff-authored perk (`ThreadPerk`) that a Thread buys with its perk points. One catalog holds every kind: a vow's focus pick, what a technique thread adds to a cast, and what a crossing used to offer. A perk says which threads are offered it (a thread kind, a target, a resonance or affinity, a minimum thread level, resonance points needed, a required Motif facet, an earlier perk it upgrades) and what it does (a condition on the holder, a cast payload, vow rows that point at it). The player gives a held perk her own name and description; staff's name and description stay beside hers. _Avoid_: signature, signature bonus, flourish (for a perk; "Entry Flourish" is a different thing), crossing option, vow pick (say "focus pick" for a thread perk made for a vow), talent, feat.
+A staff-authored perk (`ThreadPerk`) that a Thread buys with its perk points. One catalog holds every kind: a vow's focus pick, what a technique thread adds to a cast, and what a crossing used to offer. A perk says which threads are offered it (a thread kind, a target, a resonance or affinity, a minimum thread level, resonance points needed, a required Motif facet, an earlier perk it upgrades) and what it does (a condition on the holder, a cast payload, vow rows that point at it). The player gives a held perk her own name, description, look text and sight text; staff's texts stay beside hers. A held perk shows on a persona only where it is switched on there (`ThreadPerkShown`): the look text to anyone who looks, the sight text to a magical sight that reads perks (#5403). _Avoid_: signature, signature bonus, flourish (for a perk; "Entry Flourish" is a different thing), crossing option, vow pick (say "focus pick" for a thread perk made for a vow), talent, feat.
 
 **Perk points** (#4458):
 The points a Thread has earned at its level to spend on thread perks, one baseline per thread level (`ModifierLane.THREAD_PERK_POINTS`). Spent points are the sum of what its held perks cost when she bought them; free points are what is left. A thread's points in one resonance are its earned points times that resonance's share of its amounts. _Avoid_: perk budget, pick budget, perk slots.
@@ -453,7 +453,7 @@ without attribution. Orthogonal to `cast_concealment`, which is a property of th
 _Avoid_: visible spell, flashy technique, is_magical.
 
 **Mage Scar**:
-The player-facing name for a magical alteration imprinted on a character by magical exposure — a queued, tiered cosmetic-to-profound change carrying social, weakness, and resonance effects. Backend class and table names retain the `MagicalAlteration` naming.
+The player-facing name for a magical alteration imprinted on a character by magical exposure — a queued, tiered cosmetic-to-profound change carrying social, weakness, and resonance effects. Backend class and table names retain the `MagicalAlteration` naming. A scar sits on a spot of the body or marks no body, and a magical sight that reads scar detail reads its sight text; a character's own spot and sight text are a `CharacterScarLook` (#5403).
 _Avoid_: Magical Scar, Magical Alteration (as the player-facing name).
 
 **Cosmetic Mage Scar**:
@@ -560,7 +560,8 @@ empowers a relationship-thread pull by the owner's own bond strength
 (`CharacterRelationship.pair_depth()`) to the thread's threaded person
 (`Thread.target_relationship.target`), when the live target IS
 that person or holds a hostile (`conflict > affection`) relationship toward them
-(they're "threatening" them). Deliberately **no** `Regard Polarity` gate — unlike
+(they're "threatening" them). The tie is with a face, so it triggers only while that face (or
+one the owner has discovered is the same person) is the one shown (#5403). Deliberately **no** `Regard Polarity` gate — unlike
 Court's NPC-preference sign-matching, this rewards any PC-to-PC relationship
 investment unconditionally (rival or lover alike). Magnitude is a staff-tunable
 saturating curve (`RelationshipBondPullTuning`), not a fixed ratio, since
@@ -570,14 +571,14 @@ _Avoid_: regard bonus, court modulation (different mechanic, different narrative
 purpose — see Court Regard Modulation above).
 
 **Relationship Trigger Check**:
-`_relationship_pull_would_trigger(x_sheet, y_sheet)`
+`_relationship_pull_would_trigger(x_sheet, side)`
 (`world/magic/services/pull_modulation_relationship.py`) — shared between
 `relationship_bond_modulation` and the picker's
 `_relationship_pull_would_have_effect`, so the trigger rule can't diverge between
 the two call sites (mirrors `_regard_polarity_matches`'s role for Court
-modulation). True when `x_sheet == y_sheet` (direct) or `x_sheet` holds an active,
-mutually-consented, net-negative `CharacterRelationship` toward `y_sheet`
-(indirect — "threatening"). (#1849.)
+modulation). True when `x_sheet` is the side's target and the side holds for the face it
+shows (direct), or `x_sheet` holds an active, net-negative side toward the face the owner's
+tie is about (indirect, "threatening"). (#1849, #5403.)
 
 **Bounded Percent Lane** (#2643, ADR-0158):
 A percent-buff/debuff mechanic whose SUMMED contribution is clamped to a flat cap

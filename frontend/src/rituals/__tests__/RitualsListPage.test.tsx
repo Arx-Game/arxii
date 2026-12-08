@@ -60,40 +60,19 @@ vi.mock('../components/RitualSceneActionDetailPanel', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Mock Redux auth — provide a character for characterSheetId
+// Mock the character this tab acts as
 // ---------------------------------------------------------------------------
 
-const defaultAuthState = {
-  auth: {
-    account: {
-      id: 1,
-      username: 'testuser',
-      available_characters: [
-        {
-          id: 99,
-          name: 'Test Character',
-          character_type: 'PC',
-          roster_status: 'active',
-          personas: [],
-          last_location: null,
-          portrait_url: null,
-          currently_puppeted_in_session: true,
-        },
-      ],
-      pending_applications: [],
-    },
-  },
-};
+let activeCharacterId: number | null = 99;
 
-let currentAuthState = defaultAuthState;
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: () => activeCharacterId,
+}));
 
-vi.mock('react-redux', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-redux')>();
-  return {
-    ...actual,
-    useSelector: vi.fn((selector: (state: unknown) => unknown) => selector(currentAuthState)),
-  };
-});
+vi.mock('@/roster/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/roster/queries')>()),
+  useMyRosterEntriesQuery: () => ({ isLoading: false }),
+}));
 
 // ---------------------------------------------------------------------------
 // Sample ritual data
@@ -169,7 +148,7 @@ describe('RitualsListPage', () => {
     vi.clearAllMocks();
     mockDialogProps.ritual = undefined;
     mockDialogProps.characterSheetId = undefined;
-    currentAuthState = defaultAuthState;
+    activeCharacterId = 99;
   });
 
   // 1. Renders all rituals from useRituals()
@@ -250,7 +229,7 @@ describe('RitualsListPage', () => {
   });
 
   // 5. Dialog receives the correct characterSheetId from auth context
-  it('passes characterSheetId from the puppeted character to the dialog', async () => {
+  it('passes characterSheetId from the active character to the dialog', async () => {
     mockUseRituals.mockReturnValue({
       isLoading: false,
       data: { results: [knownRitual] },
@@ -273,28 +252,8 @@ describe('RitualsListPage', () => {
   });
 
   // 6. No character: renders no-character empty state
-  it('renders a no-character message when no character is puppeted', () => {
-    currentAuthState = {
-      auth: {
-        account: {
-          id: 1,
-          username: 'testuser',
-          available_characters: [
-            {
-              id: 99,
-              name: 'Test Character',
-              character_type: 'PC',
-              roster_status: 'active',
-              personas: [],
-              last_location: null,
-              portrait_url: null,
-              currently_puppeted_in_session: false,
-            },
-          ],
-          pending_applications: [],
-        },
-      },
-    } as typeof defaultAuthState;
+  it('renders a no-character message when the tab acts as no character', () => {
+    activeCharacterId = null;
 
     mockUseRituals.mockReturnValue({
       isLoading: false,

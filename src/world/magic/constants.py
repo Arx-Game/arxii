@@ -101,6 +101,15 @@ class AlterationTier(models.IntegerChoices):
     REMADE = 5, "Remade"
 
 
+#: A Mage Scar of this tier or higher shows through clothing over its spot (#5403). So does
+#: any scar with ``is_visible_at_rest`` set.
+SCAR_SHOWS_THROUGH_CLOTHING_TIER = AlterationTier.MARKED_PROFOUNDLY
+
+#: The success level a magical sight reads at when no cast applied it, such as a worn or
+#: lasting one (#5403).
+SIGHT_UNCAST_SUCCESS_LEVEL = 1
+
+
 class PendingAlterationStatus(models.TextChoices):
     """Lifecycle status of a PendingAlteration."""
 

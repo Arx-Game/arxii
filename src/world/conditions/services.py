@@ -80,6 +80,7 @@ from world.conditions.models import (
     ConditionDamageInteraction,
     ConditionDamageOverTime,
     ConditionInstance,
+    ConditionInstanceDetection,
     ConditionModifierEffect,
     ConditionResistanceModifier,
     ConditionResonanceEffect,
@@ -97,6 +98,7 @@ from world.conditions.types import (
     BreakFreeResult,
     BulkConditionApplication,
     CapabilityStatus,
+    CastApplied,
     CheckModifierResult,
     ChronicTickSummary,
     ConditionCapabilityContribution,
@@ -112,6 +114,7 @@ from world.conditions.types import (
     SeverityDecayResult,
     TreatmentContext,
     TreatmentOutcome,
+    sight_grants,
 )
 from world.game_clock.services import get_ic_now
 from world.mechanics.constants import (
@@ -129,6 +132,7 @@ if TYPE_CHECKING:
     from actions.round_context import RoundContext
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
+    from world.conditions.handlers import ConditionHandler
     from world.covenants.models import CovenantRole
     from world.covenants.perks.context import SituationContext
     from world.items.models import ItemInstance
@@ -316,7 +320,7 @@ def get_active_conditions(
     )
 
     if not include_suppressed:
-        # Keep in sync with ConditionHandler._canonical_active_qs in handlers.py
+        # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
         qs = qs.filter(_not_suppressed_q())
 
     if category:
@@ -454,13 +458,63 @@ def passes_concealment_check(
         True if no active concealment exists or the observer has detected every
         active concealment instance on the target.
     """
-    concealments = active_concealments(target)
-    if not concealments.exists():
+    handler = _conditions_handler(target)
+    if handler is None:
+        concealments = active_concealments(target)
+        if not concealments.exists():
+            return True
+        actor_sheet = actor.character_sheet
+        if actor_sheet is None:
+            return False
+        return not concealments.exclude(detected_by=actor_sheet).exists()
+    # The target's own rows, filtered in Python, so a repeat read costs nothing (#5403).
+    concealing = _concealing_rows(handler)
+    if not concealing:
         return True
     actor_sheet = actor.character_sheet
     if actor_sheet is None:
         return False
-    return not concealments.exclude(detected_by=actor_sheet).exists()
+    return len(_detected_by(actor_sheet, concealing)) == len(concealing)
+
+
+def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -> set[int]:
+    """The pks among ``rows`` that ``actor_sheet`` has pierced.
+
+    Each row's ``cached_detections`` holds who pierced it, popped by every write to
+    ``detected_by`` (#5403). Rows not read since their last change are filled together in
+    one query, so a repeat look reads nothing.
+    """
+    cold = [row for row in rows if "cached_detections" not in row.__dict__]  # noqa: STRING_LITERAL - the cached property's own name
+    if cold:
+        found: dict[int, list[ConditionInstanceDetection]] = {row.pk: [] for row in cold}
+        for detection in ConditionInstanceDetection.objects.filter(conditioninstance__in=cold):
+            found[detection.conditioninstance_id].append(detection)
+        for row in cold:
+            row.cached_detections = found[row.pk]
+    return {
+        row.pk
+        for row in rows
+        if any(d.charactersheet_id == actor_sheet.pk for d in row.cached_detections)
+    }
+
+
+def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noqa: OBJECTDB_PARAM
+    """The target's condition handler, or None for a bare ObjectDB with no typeclass."""
+    from typeclasses.mixins import ObjectParent  # noqa: PLC0415
+
+    return target.conditions if isinstance(target, ObjectParent) else None
+
+
+def _concealing_rows(handler: "ConditionHandler") -> list[ConditionInstance]:
+    """The handler's active perception-concealing rows: the ``_concealing`` filter in Python."""
+    return [
+        row
+        for row in handler._rows  # noqa: SLF001 - the rows, unfiltered by suppression
+        if row.pk
+        and row.condition.category.conceals_from_perception
+        and not row.is_suppressed
+        and row.resolved_at is None
+    ]
 
 
 def register_detection(
@@ -535,18 +589,50 @@ def active_concealments(target: "ObjectDB") -> QuerySet[ConditionInstance]:  # n
     return _concealing(target.condition_instances.all())
 
 
-def concealed_from(actor_sheet: "CharacterSheet", target_ids: Iterable[int]) -> frozenset[int]:
-    """The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.
+def concealed_from(
+    actor_sheet: "CharacterSheet | None", target_ids: Iterable[int]
+) -> frozenset[int]:
+    """The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, free on a repeat.
 
     The batched form of ``passes_concealment_check``: a target is unseen while it carries an
     active concealing condition (the ``active_concealments`` filter) that the observer has
-    not detected (#1225).
+    not detected (#1225). An observer with no sheet has detected nothing.
     """
-    return frozenset(
-        _concealing(ConditionInstance.objects.filter(target_id__in=list(target_ids)))
-        .exclude(detected_by=actor_sheet)
-        .values_list("target_id", flat=True)
-    )
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from world.conditions.handlers import fill_condition_rows  # noqa: PLC0415
+
+    ids = list(target_ids)
+    # A target in memory answers from its own rows, read for all of them in one query the
+    # first time, so a repeat read is free (#5403).
+    handlers = {}
+    unread: list[int] = []
+    for target_id in ids:
+        target = ObjectDB.get_cached_instance(target_id)
+        handler = _conditions_handler(target) if target is not None else None
+        if handler is None:
+            unread.append(target_id)
+        else:
+            handlers[target_id] = handler
+    fill_condition_rows(list(handlers.values()))
+    concealing_by_target = {
+        target_id: rows
+        for target_id, handler in handlers.items()
+        if (rows := _concealing_rows(handler))
+    }
+    every_row = [row for rows in concealing_by_target.values() for row in rows]
+    pierced = _detected_by(actor_sheet, every_row) if actor_sheet and every_row else set()
+    unseen = {
+        target_id
+        for target_id, rows in concealing_by_target.items()
+        if any(row.pk not in pierced for row in rows)
+    }
+    if unread:
+        concealing = _concealing(ConditionInstance.objects.filter(target_id__in=unread))
+        if actor_sheet is not None:
+            concealing = concealing.exclude(detected_by=actor_sheet)
+        unseen.update(concealing.values_list("target_id", flat=True))
+    return frozenset(unseen)
 
 
 def _resolve_source_vow_anchor(
@@ -599,6 +685,10 @@ class _ApplyConditionParams:
     source_vow: "CovenantRole | None" = None
     soulfray_consented: bool = False
     source_item: "ItemInstance | None" = None
+    cast_success_level: int | None = None
+    # #5403: this cast already applied this condition to this target, so this is a later row
+    # of the same cast.
+    rides_cast: bool = False
 
 
 @dataclass
@@ -994,6 +1084,7 @@ def _create_instance_from_context(
         source_vow=params.source_vow,
         source_item=params.source_item,
         soulfray_consented=params.soulfray_consented,
+        cast_success_level=params.cast_success_level,
     )
 
     return ApplyConditionResult(
@@ -1031,7 +1122,11 @@ def _apply_single(
     existing = ctx.get_existing_instance(target.pk, template.pk)
 
     if existing:
-        if template.is_stackable and existing.stacks < template.max_stacks:
+        if (
+            template.is_stackable
+            and existing.stacks < template.max_stacks
+            and not _is_sight_recast(template, params)
+        ):
             return _handle_stacking(existing, template, params, interaction_results)
         return _handle_refresh(existing, template, params, interaction_results)
 
@@ -1053,25 +1148,59 @@ def _apply_single(
     return apply_result
 
 
-def _return_to_round_accounting(instance: ConditionInstance, template: ConditionTemplate) -> bool:
-    """Undo a post-combat conversion when a condition is applied again (#4120).
-
-    A converted row (ROUNDS template with ``expires_at`` and ``last_settled_tick_at``
-    set, see ``settle_round_effects``) has no live round count, so a re-application
-    treats it like a fresh ROUNDS application: the wall-clock fields are cleared and
-    the caller sets ``rounds_remaining``. ``lapse_warned_at`` is cleared so a
-    reinforced hold can warn again. Returns True when the row was converted.
-    """
-    if not (
+def _is_converted(instance: ConditionInstance, template: ConditionTemplate) -> bool:
+    """Whether a round-counted row now runs out in real time (#4120)."""
+    return (
         template.default_duration_type == DurationType.ROUNDS
         and instance.expires_at is not None
         and instance.last_settled_tick_at is not None
-    ):
+    )
+
+
+def _return_to_round_accounting(instance: ConditionInstance, template: ConditionTemplate) -> bool:
+    """Undo a real-time conversion when a condition is applied again (#4120).
+
+    A converted row (ROUNDS template with ``expires_at`` and ``last_settled_tick_at``
+    set) has no live round count. A fight ending converts it (``settle_round_effects``),
+    and so does casting a sight outside a fight (``_start_sight_clock``, #5403). A
+    re-application treats it like a fresh ROUNDS application: the wall-clock fields are
+    cleared and the caller sets ``rounds_remaining``. ``lapse_warned_at`` is cleared so a
+    reinforced hold can warn again. A sight keeps its clock unless a later cast replaces
+    it: callers ask ``_keeps_sight_clock`` first. Returns True when the row was converted.
+    """
+    if not _is_converted(instance, template):
         return False
     instance.expires_at = None
     instance.last_settled_tick_at = None
     instance.lapse_warned_at = None
     return True
+
+
+def _is_sight_recast(template: ConditionTemplate, params: _ApplyConditionParams) -> bool:
+    """A later cast of a sight that is already up, which replaces it (#5403).
+
+    A perk or vow row riding the cast that applied the sight is not a later cast.
+    """
+    return (
+        params.cast_success_level is not None
+        and not params.rides_cast
+        and bool(sight_grants(template))
+    )
+
+
+def _keeps_sight_clock(
+    instance: ConditionInstance, template: ConditionTemplate, params: _ApplyConditionParams
+) -> bool:
+    """A sight running on a real-time clock keeps it unless a later cast replaces it (#5403).
+
+    Clearing the clock for any other re-application would leave the sight with a round
+    count that nothing outside a fight counts down.
+    """
+    return (
+        _is_converted(instance, template)
+        and bool(sight_grants(template))
+        and not _is_sight_recast(template, params)
+    )
 
 
 def _handle_stacking(
@@ -1082,6 +1211,8 @@ def _handle_stacking(
 ) -> ApplyConditionResult:
     """Handle stacking for an existing condition instance."""
     existing.stacks += params.stack_count
+    if params.cast_success_level is not None:
+        existing.cast_success_level = params.cast_success_level
 
     if template.stack_behavior in (
         StackBehavior.INTENSITY,
@@ -1092,7 +1223,7 @@ def _handle_stacking(
     if template.stack_behavior in (
         StackBehavior.DURATION,
         StackBehavior.BOTH,
-    ):
+    ) and not _keeps_sight_clock(existing, template, params):
         rounds = _rounds_for_application(template, params)
         if _return_to_round_accounting(existing, template):
             existing.rounds_remaining = rounds
@@ -1117,8 +1248,13 @@ def _handle_refresh(
     params: _ApplyConditionParams,
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
-    """Handle refresh for a non-stackable existing condition."""
-    if params.severity < existing.severity:
+    """Handle refresh for a non-stackable existing condition.
+
+    A weaker application changes nothing, except a later cast of a sight (#5403), which
+    replaces the sight that is up however weak it is.
+    """
+    replaces_sight = _is_sight_recast(template, params)
+    if params.severity < existing.severity and not replaces_sight:
         return ApplyConditionResult(
             success=True,
             instance=existing,
@@ -1127,9 +1263,19 @@ def _handle_refresh(
             applied_conditions=interaction_results.applied,
         )
 
+    keeps_clock = _keeps_sight_clock(existing, template, params)
     existing.severity = params.severity
+    if params.cast_success_level is not None:
+        existing.cast_success_level = params.cast_success_level
+    if replaces_sight:
+        # Nothing stacked or sized carries over; _stamp_modifier_sizing writes the new cast's.
+        existing.stacks = 1
+        existing.modifier_level = None
+        existing.modifier_size = None
+        existing.modifier_vow_level = None
+        existing.modifier_vow_tenths = None
     rounds = _rounds_for_application(template, params)
-    if template.default_duration_type == DurationType.ROUNDS:
+    if template.default_duration_type == DurationType.ROUNDS and not keeps_clock:
         _return_to_round_accounting(existing, template)
         existing.rounds_remaining = rounds
     elif template.default_duration_type == DurationType.INGAME_TIME:
@@ -1320,6 +1466,7 @@ def _bulk_apply_one(  # noqa: PLR0913
     source_description: str,
     source_vow: "CovenantRole | None",
     soulfray_consented: bool,
+    cast_applied: CastApplied,
 ) -> ApplyConditionResult:
     """Apply one BulkConditionApplication within a bulk_apply_conditions batch.
 
@@ -1377,6 +1524,8 @@ def _bulk_apply_one(  # noqa: PLR0913
         source_description=source_description,
         source_vow=source_vow,
         soulfray_consented=soulfray_consented,
+        cast_success_level=app.cast_success_level,
+        rides_cast=(app.target.pk, app.template.pk) in cast_applied,
     )
     result = _apply_single(app.target, app.template, params, ctx)
 
@@ -1388,6 +1537,7 @@ def _bulk_apply_one(  # noqa: PLR0913
     _invalidate_condition_handler(app.target)
 
     if result.success and result.instance is not None:
+        cast_applied.add((app.target.pk, app.template.pk))
         _notify_stories_condition_applied(app.target, result.instance)
         _fire_condition_discovery(app.target, app.template, source_character)
         _install_reactive_side_effects(app.target, app.template, result.instance)
@@ -1395,6 +1545,10 @@ def _bulk_apply_one(  # noqa: PLR0913
         _register_unseen_observer_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
         _stamp_modifier_sizing(result.instance, app)
+        if app.cast_success_level is not None:
+            _start_sight_clock(result.instance)
+            _end_earlier_cast_sights(app.target, app.template, cast_applied)
+            ctx.forget_spent_instances(app.target.pk)
         if app.template.breaks_held_breath and take_breath(app.target):
             ctx.forget_spent_instances(app.target.pk)
 
@@ -1545,14 +1699,37 @@ def deal_condition_harm(*, payload: object, damage_type: str) -> None:
     apply_resolved_damage(target, severity, resolved, lethal=False)
 
 
+def _end_earlier_cast_sights(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    template: ConditionTemplate,
+    cast_applied: CastApplied,
+) -> None:
+    """A sight a cast puts up ends the sights earlier casts put up on ``target`` (#5403).
+
+    A sight this same cast applied stays, and so does one no cast applied (a worn or
+    lasting one). A cast that applies no sight ends none, and costs no query here.
+    """
+    if not sight_grants(template):
+        return
+    cast_instances = ConditionInstance.objects.filter(
+        target_id=target.pk, cast_success_level__isnull=False, resolved_at__isnull=True
+    ).select_related("condition")
+    for instance in cast_instances:
+        if (target.pk, instance.condition_id) in cast_applied:
+            continue
+        if sight_grants(instance.condition):
+            _teardown_removed_condition_instance(target, instance)
+
+
 @transaction.atomic
-def bulk_apply_conditions(
+def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
     applications: list[BulkConditionApplication],
     *,
     source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     source_technique: "Technique | None" = None,
     source_description: str = "",
     soulfray_consented: bool = False,
+    cast_applied: CastApplied | None = None,
 ) -> list[ApplyConditionResult]:
     """Apply multiple conditions in a single transaction with batched queries.
 
@@ -1566,6 +1743,9 @@ def bulk_apply_conditions(
     sets resist_check_type (#1738) - mirrors the same caveat already accepted
     for _attempt_removal's bulk removal loop.
     Each application still respects prevention, interaction, and stacking rules.
+
+    ``cast_applied`` is one cast's record of what it has applied (#5403). A cast that
+    calls this more than once passes the same set each time; None is a batch on its own.
     """
     if not applications:
         return []
@@ -1578,6 +1758,8 @@ def bulk_apply_conditions(
     # (see the docstring above), so the vow anchor is shared across the whole batch
     # exactly like source_character/source_technique/source_description already are.
     source_vow = _resolve_source_vow_anchor(source_character)
+    if cast_applied is None:
+        cast_applied = set()
 
     return [
         _bulk_apply_one(
@@ -1588,6 +1770,7 @@ def bulk_apply_conditions(
             source_description,
             source_vow,
             soulfray_consented,
+            cast_applied,
         )
         for app in applications
     ]
@@ -1618,9 +1801,10 @@ def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionAppli
 def _stamp_modifier_sizing(instance: "ConditionInstance", app: BulkConditionApplication) -> None:
     """Set ``app``'s modifier level and size on ``instance`` (#4594).
 
-    A re-application keeps the higher level, the way intensity stacking keeps the
-    higher severity; the size is the applying technique's own, so the latest wins.
-    The vow step (#4747) keeps the stronger of the old and the new, compared by level
+    A later cast of a sight starts from nothing (``_handle_refresh`` clears the sizing
+    first, #5403). Otherwise a re-application keeps the higher level, the way intensity
+    stacking keeps the higher severity; the size is the applying technique's own, so the
+    latest wins. The vow step (#4747) keeps the stronger of the old and the new, compared by level
     and then share, so a re-cast by a caster with no step never strips one already
     there. No-op for an unsized application.
     """
@@ -2081,6 +2265,43 @@ def acute_peril_hand_off_condition_ids() -> list[int]:
     return [pk for pk in (bleed_out_condition_id(), plummeting_condition_id()) if pk is not None]
 
 
+def _settle_into_wall_clock(
+    instance: ConditionInstance, *, config: SettleConfig, now: datetime
+) -> None:
+    """Turn one round-counted instance into a real-time expiry (#4120).
+
+    A sight lasts ``config.sight_seconds`` however many rounds it had left (#5403): its
+    count only covers the turn it lasts in a fight.
+    """
+    if sight_grants(instance.condition):
+        seconds = config.sight_seconds
+    else:
+        seconds = instance.rounds_remaining * config.settled_seconds_per_round
+    instance.expires_at = now + timedelta(seconds=seconds)
+    instance.last_settled_tick_at = now
+    instance.rounds_remaining = None
+    instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+
+
+def _start_sight_clock(instance: ConditionInstance) -> None:
+    """Start the real-time clock on a sight cast outside a fight (#5403, ADR-4120).
+
+    ``settled_effects_tick`` removes it when the time is up. Only a combat encounter
+    keeps the round count: a battle's rounds count no condition down, and a scene round
+    can end with rounds left, which would leave the sight up for good.
+    """
+    if instance.rounds_remaining is None or not sight_grants(instance.condition):
+        return
+    sheet = _sheet_or_none(instance.target)
+    if sheet is None:
+        return
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+
+    if resolve_combat_round_context(sheet) is not None:
+        return
+    _settle_into_wall_clock(instance, config=get_settle_config(), now=timezone.now())
+
+
 @transaction.atomic
 def settle_round_effects(
     targets: Iterable["ObjectDB"],  # noqa: OBJECTDB_PARAM - mirrors expire_end_of_combat_conditions
@@ -2093,6 +2314,7 @@ def settle_round_effects(
     and its round counter is cleared. Idempotent: a converted row has no round
     count, so a second run skips it. Acute-peril conditions (Bleeding Out, Plummeting)
     are skipped: combat hands them to a scene round that keeps counting them in rounds.
+    A sight lasts ``SettleConfig.sight_seconds`` however many rounds it had left (#5403).
 
     Args:
         targets: ObjectDB instances to settle. ``None`` entries are ignored.
@@ -2110,18 +2332,17 @@ def settle_round_effects(
             condition__default_duration_type=DurationType.ROUNDS,
             rounds_remaining__isnull=False,
             resolved_at__isnull=True,
-        ).exclude(condition_id__in=acute_peril_hand_off_condition_ids())
+        )
+        .exclude(condition_id__in=acute_peril_hand_off_condition_ids())
+        .select_related("condition")
     )
     if not instances:
         return []
 
-    seconds_per_round = get_settle_config().settled_seconds_per_round
+    config = get_settle_config()
     now = timezone.now()
     for instance in instances:
-        instance.expires_at = now + timedelta(seconds=instance.rounds_remaining * seconds_per_round)
-        instance.last_settled_tick_at = now
-        instance.rounds_remaining = None
-        instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+        _settle_into_wall_clock(instance, config=config, now=now)
     return instances
 
 
@@ -2824,7 +3045,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     """Active condition instances on many sheets, in one query and with no teardown (#4090).
 
     The pure-read sibling of ``get_active_conditions``: the canonical active predicate
-    (``ConditionHandler._canonical_active_qs``) plus skipping an in-game-time instance whose
+    (``world.conditions.handlers.is_active_at``) plus skipping an in-game-time instance whose
     ``expires_at`` has passed. It never tears an expired instance down, because readers
     (a serializer, a listener's comprehension) must not write. CharacterSheet shares
     ObjectDB's pk, so each instance's ``target_id`` is its sheet pk. ``condition`` and
@@ -2834,7 +3055,7 @@ def active_condition_instances_by_sheet(sheet_ids: Iterable[int]) -> list[Condit
     if not ids:
         return []
     now = timezone.now()
-    # Keep in sync with ConditionHandler._canonical_active_qs in handlers.py
+    # Keep in sync with world.conditions.handlers.is_active_at in handlers.py
     return list(
         ConditionInstance.objects.filter(
             Q(is_suppressed=False) | Q(suppressed_until__isnull=False, suppressed_until__lt=now),
@@ -2858,7 +3079,7 @@ def condition_modifier_totals_by_sheet(
     Two queries regardless of how many sheets: the active instances, then the matching
     template- and stage-level effects. CharacterSheet shares ObjectDB's pk, so a
     ConditionInstance's ``target_id`` is the sheet pk. Uses the canonical active predicate
-    (``ConditionHandler._canonical_active_qs``) and also skips an in-game-time instance
+    (``world.conditions.handlers.is_active_at``) and also skips an in-game-time instance
     whose ``expires_at`` has passed; unlike ``get_active_conditions`` it never tears an
     instance down, because readers (a serializer) must not write.
     """
@@ -5673,11 +5894,12 @@ def _remove_expired_settled_effects(
 
 
 def settled_effects_tick() -> SettledTickSummary:
-    """Scheduler entry point. Run out and tick round-based effects settled after combat (#4120).
+    """Scheduler entry point. Run out and tick effects settled into real time (#4120).
 
-    Works on converted rows only (see ``settle_round_effects``): a ROUNDS-template
-    instance with ``expires_at`` and ``last_settled_tick_at`` set. Nothing else
-    removes an expired converted row, so this does:
+    Works on converted rows only, a ROUNDS-template instance with ``expires_at`` and
+    ``last_settled_tick_at`` set: those ``settle_round_effects`` converted when a fight
+    ended, and the sights ``_start_sight_clock`` converted when they were cast outside a
+    fight (#5403). Nothing else removes an expired converted row, so this does:
 
     1. Rows past ``expires_at`` are removed through ``remove_condition`` so the full
        teardown fires. Allegiance rows are left to ``lapsed_allegiance_sweep``.
@@ -5687,7 +5909,8 @@ def settled_effects_tick() -> SettledTickSummary:
        the knockout floor, so a settled poison can never wound, down or kill.
        One tick per run; later runs catch up.
 
-    Targets owned by an active round are skipped: the round tick advances them.
+    A target in an active round takes no damage tick here: the round tick does that.
+    Expired rows are removed whether or not the bearer is in a round.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
@@ -5802,22 +6025,20 @@ def _thread_anchors_to_character(thread: "Thread", target_sheet: "CharacterSheet
 
     Anchor access path (Correction #3 from Phase 6 plan; #3957):
     - RELATIONSHIP_TRACK anchor: thread.target_relationship IS the weaver's own
-      CharacterRelationship side, with .source and .target FKs to CharacterSheet.
-      The thread owner (helper) holds a relationship *toward* the target, so we
-      check target_relationship.target directly.
+      CharacterRelationship side. The thread owner (helper) holds a relationship *toward*
+      the target.
     - RELATIONSHIP_CAPSTONE anchor: thread.target_capstone is a RelationshipCapstone,
-      whose .relationship FK similarly has .target pointing at the other party.
+      whose .relationship FK is such a side.
+    The side must reach the face the target shows (``side_holds_for``, #5403).
     Returns False if neither anchor kind is set.
     """
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
+
     side = thread.target_relationship
-    if side is not None:
-        # CharacterRelationship → target CharacterSheet
-        return int(side.target_id) == int(target_sheet.pk)
-    capstone = thread.target_capstone
-    if capstone is not None:
-        # RelationshipCapstone → CharacterRelationship → target CharacterSheet
-        return int(capstone.relationship.target_id) == int(target_sheet.pk)
-    return False
+    if side is None:
+        capstone = thread.target_capstone
+        side = capstone.relationship if capstone is not None else None
+    return side is not None and side_holds_for(side, target_sheet)
 
 
 def _scene_participant(scene: "Scene", character_sheet: "CharacterSheet") -> bool:
@@ -5899,6 +6120,8 @@ def get_treatment_candidates(
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
+    *,
+    patient_here: bool = True,
 ) -> list[dict[str, Any]]:
     """Return valid treatment offers for helper to attempt on target.
 
@@ -5915,13 +6138,20 @@ def get_treatment_candidates(
     condition, or None. A patient with no open wound is offered such a treatment against
     each matching condition, as before, with ``wound`` None. Any other treatment is offered
     against the target's open conditions and pending alterations, with ``wound`` None.
+
+    ``patient_here=False`` asks about the patient as somebody elsewhere: nothing the figure
+    in the room is doing counts (#5403).
     """
     from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
     from world.magic.models import PendingAlteration  # noqa: PLC0415
     from world.vitals.wounds import open_wounds  # noqa: PLC0415
 
     context = _build_treatment_context(
-        helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
+        helper_sheet,
+        target_sheet,
+        scene,
+        find_bond_thread(helper_sheet, target_sheet),
+        patient_here=patient_here,
     )
     effects: list[ConditionInstance | PendingAlteration] = [
         *ConditionInstance.objects.filter(
@@ -6036,13 +6266,14 @@ def find_bond_thread(
     return _find_bond_thread(threads, target_sheet)
 
 
-def _build_treatment_context(
+def _build_treatment_context(  # noqa: PLR0913 - four rows and two keyword switches
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
     bond_thread: "Thread | None",
     *,
     skip_engagement_gate: bool = False,
+    patient_here: bool = True,
 ) -> TreatmentContext:
     """Load, once, everything the treatment gates need that does not depend on the pair.
 
@@ -6064,12 +6295,14 @@ def _build_treatment_context(
         and _thread_anchors_to_character(bond_thread, target_sheet)
     )
     both_in_active_scene = (
-        scene.is_active
+        patient_here
+        and scene.is_active
         and _scene_participant(scene, helper_sheet)
         and _scene_participant(scene, target_sheet)
     )
+    engaged = [helper.pk, target.pk] if patient_here else [helper.pk]
     engagement_blocks = not skip_engagement_gate and (
-        CharacterEngagement.objects.filter(character_id__in=[helper.pk, target.pk]).exists()
+        CharacterEngagement.objects.filter(character_id__in=engaged).exists()
     )
     return TreatmentContext(
         helper_sheet=helper_sheet,
@@ -6097,6 +6330,8 @@ def _build_treatment_context(
             TreatmentAttempt.objects.filter(
                 helper=helper_sheet, target=target_sheet, scene=scene
             ).values_list("treatment_id", flat=True)
+            if patient_here
+            else ()
         ),
     )
 

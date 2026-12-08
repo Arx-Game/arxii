@@ -8,12 +8,16 @@ Class and table names retain the "MagicalAlteration" prefix for DB
 stability; the player-facing label is "Mage Scar".
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
+from world.items.constants import BodyRegion
 from world.magic.constants import AlterationKind, AlterationTier, PendingAlterationStatus
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.techniques import Technique
@@ -91,6 +95,17 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
         default=False,
         help_text="Shows through normal clothing? Required True at tier 4+.",
     )
+    marks_body = models.BooleanField(default=True, db_default=True, verbose_name="Marks the body")
+    # Blank on a scar that marks the body means "not placed yet": it shows whatever is
+    # worn (#5403).
+    body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Spot on the body",
+    )
     authored_by = models.ForeignKey(
         "accounts.AccountDB",
         on_delete=models.SET_NULL,
@@ -162,6 +177,11 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
                     & Q(stage_threshold__isnull=False)
                 )
                 | ~Q(kind=AlterationKind.CORRUPTION_TWIST),
+            ),
+            models.CheckConstraint(
+                name="alteration_template_unmarked_has_no_spot",
+                condition=Q(marks_body=True) | Q(body_region=""),
+                violation_error_message="A scar that marks no body has no spot.",
             ),
         ]
 
@@ -275,6 +295,60 @@ class PendingAlteration(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"Pending Tier {self.tier} mage scar for {self.character} ({self.status})"
+
+
+class CharacterScarLook(PopsParentRowsMixin, SharedMemoryModel):
+    """One character's own spot and sight text for one Mage Scar (#5403).
+
+    One row per character and scar. The row is not part of the condition: removing the scar's
+    condition leaves it, and it applies again if the scar returns, so the game never deletes
+    what the player wrote. A blank value uses the scar's own. Read through
+    ``worn_scar_spot`` and ``worn_scar_sight_text``.
+    """
+
+    # The sheet's ``cached_scar_looks`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character", "cached_scar_looks")]
+
+    character = models.ForeignKey(
+        "arxii.CharacterSheet",
+        on_delete=models.CASCADE,
+        related_name="scar_looks",
+    )
+    scar = models.ForeignKey(
+        MagicalAlterationTemplate,
+        on_delete=models.PROTECT,
+        related_name="character_looks",
+        verbose_name="Mage Scar",
+    )
+    body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Spot on the body",
+        help_text="Blank uses the spot of the Mage Scar itself.",
+    )
+    sight_text = models.TextField(
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Blank uses the sight text of the Mage Scar itself.",
+    )
+
+    class Meta:
+        ordering = ["character_id", "scar_id"]
+        verbose_name = "mage scar spot and sight text"
+        verbose_name_plural = "mage scar spots and sight texts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["character", "scar"],
+                name="character_scar_look_one_per_character_and_scar",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.scar.condition_template.name} on {self.character}"
 
 
 class MagicalAlterationEvent(SharedMemoryModel):

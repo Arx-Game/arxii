@@ -283,14 +283,14 @@ class ServiceCraftAction(_MarketAction):
             run_service_craft,
         )
         from world.items.models import ItemInstance  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
         dedicate_to = None
         if kwargs.get("dedicate_to_id"):
-            dedicate_to = Persona.objects.filter(pk=kwargs["dedicate_to_id"]).first()
+            dedicate_to = known_persona(kwargs["dedicate_to_id"])
             if dedicate_to is None:
                 return ActionResult(success=False, message="No such character to make it for.")
         offer = CraftingServiceOffer.objects.filter(pk=kwargs.get("offer_id")).first()

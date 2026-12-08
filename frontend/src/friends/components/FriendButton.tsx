@@ -2,16 +2,19 @@ import { useState } from 'react';
 
 import { useAddFriendMutation } from '../queries';
 
-/** "Friend this character" — shown on another character's sheet (#1727). Adds an OOC friendship
- * from your active character (default) or all your characters. `viewerEntryId` is your active
- * RosterEntry; `targetEntryId` is the viewed character's RosterEntry. */
+/** "Friend this character" — shown on another character's sheet or card (#1727). Adds an OOC
+ * friendship from your active character (default) or all your characters. `viewerEntryId` is your
+ * active RosterEntry. The friend is named by the face shown: `targetPersonaId` on a card, or
+ * `targetEntryId` on a character's own sheet (#5403). */
 export function FriendButton({
   viewerEntryId,
   targetEntryId,
+  targetPersonaId,
   targetName,
 }: {
   viewerEntryId: number | null;
-  targetEntryId: number;
+  targetEntryId?: number;
+  targetPersonaId?: number;
   targetName: string;
 }) {
   const add = useAddFriendMutation();
@@ -31,7 +34,14 @@ export function FriendButton({
         type="button"
         disabled={add.isPending}
         className="rounded border px-3 py-1 text-sm hover:bg-accent disabled:opacity-50"
-        onClick={() => add.mutate({ viewer: viewerEntryId, friend: targetEntryId, allCharacters })}
+        onClick={() =>
+          add.mutate({
+            viewer: viewerEntryId,
+            friend: targetEntryId,
+            friendPersona: targetPersonaId,
+            allCharacters,
+          })
+        }
       >
         + Friend {targetName}
       </button>

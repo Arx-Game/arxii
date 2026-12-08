@@ -39,7 +39,24 @@ them is the kind of thing a friend would know and a stranger would have to ask a
 (`_viewer_access_level`: staff/owner = SELF, on the owner's `PlayerAllowList` = FRIENDS, else
 PUBLIC) and shows each section when access meets its tier (`SHEET_VISIBILITY_RANK`). The FRIENDS
 allow-list lookup runs only when a section is actually FRIENDS-gated, so the all-default case adds
-no query. Bio/story tiers (entangled with the presented-identity gating) and the player-facing
+no query.
+**A roster page is a persona's page (#5403, ADR-5403-F).** For a viewer who is not the owner or
+staff the payload is the page of one persona, resolved by
+`world.roster.services.roster_page.roster_page_persona` (today always the primary one; pages for
+other personas are expected later). The face, kit disguise or alternate self worn now supplies
+nothing, the tiers above apply as usual, and having seen through a mask changes nothing. The
+owner and staff read the worn face beside the real character.
+
+What only the body as it is now could say is never on that page, masked or not, because others
+see it by looking in the room and a page that carried it would match the figure there to the
+page: `worn` is empty; modifiers from equipment, crafted pieces, conditions and markings are left
+out of the bonuses, buffed stats and skill values; markings are not listed; a form trait with a
+spot on the body is left out, with its striking feature and the height it adds
+(`forms.services.appearance.page_reading`, which also reads the true form only, with no kit,
+shapeshift or temporary change); a covenant reads as not engaged; and the persona's picture
+ignores condition and alternate-self overrides (`lasting_face_url`).
+
+Bio/story tiers (entangled with the presented-identity gating) and the player-facing
 tier-setting UI are follow-ups.
 
 ## The Reference Sheet (#3898)
@@ -105,13 +122,15 @@ contribution. A **look** is a picture with a saved 4:5 crop (#4151). `_build_loo
 returns every look the character may show (the current tenure's and the character's
 art, through `gallery_for`; hidden art and NSFW pictures never), each at its cropped URL
 (`look_url`) with the `MoodOption` it shows, the worn one first, in two queries;
-`profile_picture` is the worn look's crop via the query-free `portrait_url`. For a viewer of a mask or a worn alternate self (`shows_real_face` false: not the owner or staff, and the identity not revealed or a self worn) `profile_picture` is that face's own picture or the placeholder, `looks` is empty, and `viewer_is_friend` and `current_residence` are withheld, so the sheet never hands a masked character's real portrait, gallery looks, friend flag or home to a stranger (#4889). The strip
+`profile_picture` is the worn look's crop via the query-free `portrait_url`. A page that does not reveal the identity (a page for a persona other than the primary one; none exists today) sends that persona's own picture or the placeholder, no `looks`, and no `viewer_is_friend` or `current_residence` (#4889). The primary persona's page sends the real ones whatever is worn (ADR-5403-F). The strip
 labels each look by its mood and numbers a repeat ("Furious 2"); the owner clicking one
 calls `POST /api/roster/entries/{pk}/set_profile_picture/`, and the owner's **Add** tile
 opens the Add a look flow (pick or upload a picture, crop it). There is no instruction
 line on the plate. `viewer_is_friend` (owner, staff, or the owner's allow list, and only where the real face shows) decides
 whether the Gallery veils NSFW pictures. `plate_ink` (`PlateInk`: ember / verdigris / rose / night) is OOC chrome, ungated,
-and picked in settings rather than on the sheet.
+and picked in settings rather than on the sheet. `theming.aura`, the raw aura shares, goes to
+the owner and staff only (null for anyone else): another character's aura is read only with a
+sight (#5403).
 
 **The Gallery (#4151)** is a public section laid out after its approved demo: looks as a
 4:5 grid on the left, every other picture one at a time in a tall frame with thumbnails
@@ -125,14 +144,11 @@ edges from the opposite edge staying centred). It reads and writes
 named galleries.
 
 **`worn` and `mentors`** are the payload's other two contributions. `_build_worn` lists
-what the character has on, and what separates viewers is the #2985 layer walk rather than
-a visibility tier: `compute_worn_visibility` is the same predicate the look command and
-the show/conceal verbs use, so a shift under a coat is hidden here for the same reason it
-is hidden there. A covered piece is dropped for everyone but the owner and staff, who get
-it with `is_hidden` set so the sheet can say it is there and unseen. This lives on the
-sheet rather than on `EquippedItemViewSet` because that endpoint answers only for a
-character its caller plays, which emptied the Wearing block for every visitor — and worn
-things are the most visible things a character has. `_build_mentors` returns the active
+what the character has on, for the owner and staff only (#5403): everyone else sees clothing
+by looking in the room. `compute_worn_visibility`, the same predicate the look command and
+the show/conceal verbs use, sets `is_hidden` on a covered piece so the sheet can say it is
+there and unseen. This lives on the sheet rather than on `EquippedItemViewSet` because that
+endpoint answers only for a character its caller plays. `_build_mentors` returns the active
 `MentorBond` rows (#1165) in both directions, each saying what the OTHER party is; it is
 owner and staff only, matching the covenant roles it sits beside, because a Mentor's Vow
 is sworn inside a covenant.
@@ -574,6 +590,16 @@ Appearance traits are NOT here: the legacy `Characteristic`/`CharacteristicValue
 `CharacterSheetValue` models were retired (#1119) in favour of the forms app
 (`FormTrait`/`FormTraitOption`/`SpeciesFormTrait`/`CharacterForm`) — see
 `docs/systems/forms.md`.
+
+**What the web sheet shows of a body (#5403).** The identity and appearance sections come from
+the one appearance resolver (`forms.services.appearance`, see `forms.md`). The owner and staff
+read the real character, through clothing. Everyone else reads the roster page's persona
+(ADR-5403-F, above): its species, gender, age, pronouns, form traits, height band and written
+description, none of them from a mask or kit worn now. `appearance.unknown_lines` names the
+details lines that read `???` on look (species, gender, age, height, and eyes, hair and skin
+where the shown species has them), and the web sheet shows that text on those rows. Telnet's own
+sheet reads the real body. Staff may remove any persona that has no history
+(`group_writer.remove_persona`); its details box, hidden-part rows and look words go with it.
 
 ## Character Data
 

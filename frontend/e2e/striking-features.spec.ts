@@ -20,7 +20,8 @@ import { test, expect, type Locator, type Page, type TestInfo } from '@playwrigh
  * feature, a quality and a description; the first row costs nothing and each one after
  * costs 1 CG point; the price is said only in the hover on the button; a second row on a
  * feature shows the first row's description greyed; on the sheet a feature reads its value
- * with the description after it in brackets.
+ * with the description after it in brackets. Another player's page lists no marking,
+ * covered or bare (ADR-5403-F; "No, only in room", 2026-12-08).
  */
 
 const ACCOUNT = 'e2e_striking_account';
@@ -481,7 +482,7 @@ test.describe('striking features', () => {
     await expect(block).not.toContainText(EYE_WORDS);
     await shot(page, info, '07-sheet-physical-owner-1440.png');
 
-    // Another character's player reads the same page, without what a mask covers.
+    // Another character's player reads the same page with no marking on it, covered or bare.
     const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const stranger = await other.newPage();
     await logIn(stranger, VIEWER);
@@ -504,10 +505,7 @@ test.describe('striking features', () => {
         ])
       );
     seen('another character: the Striking features block', theirLines);
-    expect(theirLines).toEqual([
-      ['Eye color', 'Alluring, Menacing'],
-      ['Rope scar (left arm)', 'Menacing'],
-    ]);
+    expect(theirLines).toEqual([['Eye color', 'Alluring, Menacing']]);
     await shot(stranger, info, '08-sheet-physical-stranger-1440.png');
     await other.close();
 

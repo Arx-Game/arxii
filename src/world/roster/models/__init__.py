@@ -35,6 +35,7 @@ from world.roster.models.families import (
     Soul,
     SoulIncarnation,
     Union,
+    UnionFace,
     UnionKind,
 )
 from world.roster.models.invites import GameInvite, InviteStatus
@@ -84,6 +85,7 @@ __all__ = [
     "TenureDisplaySettings",
     "TenureMedia",
     "Union",
+    "UnionFace",
     "UnionKind",
     "ValidationErrorCodes",
     "ValidationMessages",

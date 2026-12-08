@@ -728,7 +728,7 @@ export async function castGroupVote(
 
 export async function inviteToMission(
   instanceId: number,
-  body: { invitee_character_id: number },
+  body: { invitee_persona_id: number },
   entryId?: number | null
 ): Promise<MissionInviteResult> {
   const res = await apiFetch(`${BASE_URL}/journal/${instanceId}/invite/${entryIdQuery(entryId)}`, {
@@ -758,11 +758,12 @@ export async function respondToMissionInvite(
   return res.json();
 }
 
-/** Search co-located characters for the invite picker (#2049). */
+/** Search co-located characters for the invite picker (#2049): each row's id is a persona. */
 export async function searchRoomCharacters(query: string): Promise<EntitySearchResult[]> {
   const res = await apiFetch(`/api/characters/room/?search=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error('Failed to search room characters');
-  return res.json();
+  const rows: { persona_id: number; name: string }[] = await res.json();
+  return rows.map((row) => ({ id: row.persona_id, name: row.name }));
 }
 
 // ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ import type {
 import { availableActionsKeys, useAvailableActionsQuery } from '@/scenes/actionQueries';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { isMoveAction } from '@/combat/roundActionHelpers';
-import { isSetOffBackend } from '@/combat/setOff';
+import { isSetOffBackend, volatileTargetKwarg } from '@/combat/setOff';
 import { useAppSelector } from '@/store/hooks';
 import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
 import { magicKeys } from '@/magic/queries';
@@ -507,7 +507,9 @@ export function useGuardMutation(encounterId: number, characterId: number) {
           ally_participant_id: allyParticipantId,
           technique_id: techniqueId,
           redirect_opponent_target_id: redirectOpponentTargetId ?? null,
-          redirect_object_target_id: redirectObjectTargetId ?? null,
+          ...(redirectObjectTargetId != null
+            ? volatileTargetKwarg('redirect_object_target', redirectObjectTargetId)
+            : { redirect_object_target_id: null }),
           ...(confirmSoulfrayRisk ? { confirm_soulfray_risk: true } : {}),
         },
       })

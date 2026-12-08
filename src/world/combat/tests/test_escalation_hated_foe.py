@@ -43,6 +43,7 @@ class HatedFoeSpikeTests(TestCase):
         relationship = CharacterRelationshipFactory(
             source=self.pc.character_sheet,
             target=self.foe_sheet,
+            target_persona=self.foe_persona,
             is_active=True,
         )
         RelationshipLabelFactory(relationship=relationship, type=rel_type)
@@ -134,7 +135,10 @@ class HatedFoeSpikeTests(TestCase):
         )
         self._hate()
         CharacterRelationshipFactory(
-            source=pc.character_sheet, target=self.foe_sheet, is_active=True
+            source=pc.character_sheet,
+            target=self.foe_sheet,
+            target_persona=self.foe_persona,
+            is_active=True,
         )
 
         opponent = CombatOpponentFactory(encounter=plain_encounter, persona=self.foe_persona)
@@ -156,7 +160,10 @@ class HatedFoeSpikeTests(TestCase):
         CombatOpponentFactory(encounter=self.encounter, persona=self.foe_persona)
         latecomer_sheet = CharacterSheetFactory()
         relationship = CharacterRelationshipFactory(
-            source=latecomer_sheet, target=self.foe_sheet, is_active=True
+            source=latecomer_sheet,
+            target=self.foe_sheet,
+            target_persona=self.foe_persona,
+            is_active=True,
         )
         rel_type = RelationshipTypeFactory(
             valence=TypeValence.HOSTILE, fuels_escalation_spikes=True

@@ -91,7 +91,11 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.combat.types import StrikeWeapon, WeaponContribution
     from world.conditions.models import DamageType
-    from world.conditions.types import AppliedConditionResult, RemovedConditionResult
+    from world.conditions.types import (
+        AppliedConditionResult,
+        CastApplied,
+        RemovedConditionResult,
+    )
     from world.covenants.perks.context import SituationContext
     from world.covenants.style_fit import StyleFit
     from world.covenants.types import FiredVowEffect
@@ -1462,6 +1466,9 @@ class CombatTechniqueResolver:
         condition_bonus = TechniqueConditionBonus.for_cast(
             self.participant.character_sheet, technique, cast_resonance=self.cast_resonance
         )
+        # #5403: one record for the whole cast, so a perk or vow row never counts as a
+        # later cast of a sight the technique's own row just applied.
+        cast_applied: CastApplied = set()
         applied = apply_technique_conditions(
             technique=technique,
             success_level=check_result.success_level,
@@ -1471,6 +1478,7 @@ class CombatTechniqueResolver:
             position_params=position_params or None,
             soulfray_consented=self.action.confirm_soulfray_risk,
             target_bonus=condition_bonus.for_target,
+            cast_applied=cast_applied,
         )
         # Thread perks (#4458): apply every active perk's cast conditions through the SAME
         # shared seam, over the same resolved targets. No-op when the thread holds no
@@ -1488,6 +1496,7 @@ class CombatTechniqueResolver:
                 targets_by_kind=targets_by_kind,
                 source_character=caster_od,
                 soulfray_consented=self.action.confirm_soulfray_risk,
+                cast_applied=cast_applied,
             )
         )
         # Technique treatment (#2668): perform bounded-mend treatments on resolved
@@ -1527,6 +1536,7 @@ class CombatTechniqueResolver:
                 source_character=caster_od,
                 scene=self.participant.encounter.scene,
                 soulfray_consented=self.action.confirm_soulfray_risk,
+                cast_applied=cast_applied,
                 cast_roll=cast_roll,
             )
             applied.extend(vow_applied)

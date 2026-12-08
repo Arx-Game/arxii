@@ -108,6 +108,7 @@ from world.missions.serializers import (
     TaleRequestSerializer,
 )
 from world.predicates.catalog import leaf_catalog
+from world.scenes.name_search import worn_persona_of_sheet
 from world.traits.models import CheckOutcome, ResultChartOutcome
 
 
@@ -1105,13 +1106,22 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body = MissionInviteRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         instance, character = self._instance_for(request, pk)
-        holder_persona = character.sheet_data.primary_persona
+        # The faces the two show each other (#5403, #981), never either primary.
+        holder_persona = worn_persona_of_sheet(character.sheet_data)
 
-        invitee_sheet = _resolve_character_sheet(body.validated_data["invitee_character_id"])
-        if invitee_sheet is None:
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
+
+        # The invitation is kept under the face named, whatever the invitee shows now; a
+        # number names their roster page, which is the primary face (#5403).
+        persona_id = body.validated_data.get("invitee_persona_id")
+        if persona_id is not None:
+            invitee_persona = contact_face(persona_id)
+        else:
+            sheet = _resolve_character_sheet(body.validated_data.get("invitee_character_id"))
+            invitee_persona = None if sheet is None else sheet.primary_persona
+        if holder_persona is None or invitee_persona is None:
             msg = "No such character."
             raise NotFound(msg)
-        invitee_persona = invitee_sheet.primary_persona
 
         try:
             invite = invite_to_mission(instance, holder_persona, invitee_persona)
@@ -1155,10 +1165,9 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body.is_valid(raise_exception=True)
 
         character = _acting_character(request)
-        persona = character.sheet_data.primary_persona
-
         invite = MissionInvite.objects.filter(
-            pk=body.validated_data["invite_id"], target_persona=persona
+            pk=body.validated_data["invite_id"],
+            target_persona__character_sheet=character.sheet_data,
         ).first()
         if invite is None:
             msg = "No such invitation for your persona."

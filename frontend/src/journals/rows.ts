@@ -28,9 +28,9 @@ export function entryRowClass({
   );
 }
 
-/** One character the current rows are about, with how many of them are. */
+/** One face the current rows are about, with how many of them are. */
 export interface AboutSubject {
-  /** CharacterSheet id. */
+  /** Persona id. */
   id: number;
   name: string;
   count: number;
@@ -40,13 +40,13 @@ export interface AboutSubject {
 export function subjectsOf(rows: JournalEntrySummary[]): AboutSubject[] {
   const found = new Map<number, AboutSubject>();
   for (const row of rows) {
-    if (row.about === null || !row.about_name) continue;
-    const seen = found.get(row.about);
+    if (row.about_persona === null || !row.about_name) continue;
+    const seen = found.get(row.about_persona);
     if (seen) {
       seen.count += 1;
       continue;
     }
-    found.set(row.about, { id: row.about, name: row.about_name, count: 1 });
+    found.set(row.about_persona, { id: row.about_persona, name: row.about_name, count: 1 });
   }
   return [...found.values()].sort((a, b) => b.count - a.count);
 }

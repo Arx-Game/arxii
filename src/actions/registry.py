@@ -55,7 +55,7 @@ from actions.definitions.almanach import (
     AlmanachVacateHolderAction,
     AlmanachWithdrawClaimAction,
 )
-from actions.definitions.alterations import ResolveAlterationAction
+from actions.definitions.alterations import ResolveAlterationAction, SetScarLookAction
 from actions.definitions.anima_ritual import AttuneAnimaRitualAction, EndorseAnimaRitualAction
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
@@ -193,6 +193,7 @@ from actions.definitions.crafting import (
 from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
 from actions.definitions.deeds import SaveDeedStoryAction, SpreadTaleAction
+from actions.definitions.details_box import EditDetailsBoxAction
 from actions.definitions.distinctions import (
     GMAwardDistinctionAction,
     ReviewSheetUpdateRequestAction,
@@ -485,7 +486,12 @@ from actions.definitions.outfits import (
     UndressAction,
 )
 from actions.definitions.pacts import RenouncePactAction
-from actions.definitions.perception import InventoryAction, LookAction, LookAtItemAction
+from actions.definitions.perception import (
+    GlanceAction,
+    InventoryAction,
+    LookAction,
+    LookAtItemAction,
+)
 from actions.definitions.personas import SetActivePersonaAction
 from actions.definitions.places import JoinPlaceAction, LeavePlaceAction
 from actions.definitions.portals import DissolvePortalAnchorAction, InstallPortalAnchorAction
@@ -677,6 +683,7 @@ from actions.definitions.thread_perks import (
     BuyThreadPerkAction,
     RefundThreadPerkAction,
     RenameThreadPerkAction,
+    ShowThreadPerkAction,
 )
 from actions.definitions.threads import WeaveThreadAction
 from actions.definitions.trade import (
@@ -783,6 +790,7 @@ if TYPE_CHECKING:
 # All base action instances. Each is a singleton — actions are stateless.
 _ALL_ACTIONS: list[Action] = [
     LookAction(),
+    GlanceAction(),
     LookAtItemAction(),
     InventoryAction(),
     SearchAction(),
@@ -829,6 +837,7 @@ _ALL_ACTIONS: list[Action] = [
     StoryContributeAction(),
     LaunchPropagandaCampaignAction(),
     SetActivePersonaAction(),
+    EditDetailsBoxAction(),
     SneakAction(),
     UnsneakAction(),
     # #1866 — Places join/leave telnet coverage.
@@ -930,10 +939,11 @@ _ALL_ACTIONS: list[Action] = [
     SenseMoodAction(),
     ImbueAction(),
     WeaveThreadAction(),
-    # #4458 - buy, refund and rename a thread perk.
+    # #4458 - buy, refund and rename a thread perk; #5403 - show it on a persona.
     BuyThreadPerkAction(),
     RefundThreadPerkAction(),
     RenameThreadPerkAction(),
+    ShowThreadPerkAction(),
     StartRoundAction(),
     JoinRoundAction(),
     LeaveRoundAction(),
@@ -1031,6 +1041,7 @@ _ALL_ACTIONS: list[Action] = [
     GMListRunnableBeatsAction(),
     AdvanceClockAction(),
     ResolveAlterationAction(),
+    SetScarLookAction(),
     RestAction(),
     ToggleFavoriteAction(),
     ToggleReactionAction(),

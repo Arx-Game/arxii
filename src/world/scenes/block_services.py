@@ -176,7 +176,7 @@ def sheet_blocked_for_viewer(*, viewer_account: Any, sheet: CharacterSheet) -> b
     )
 
     # Account-level block by this sheet's current player (read from the prefetched tenure).
-    roster_entry = sheet.roster_entry
+    roster_entry = sheet.roster_entry_or_none
     current = roster_entry.current_tenure if roster_entry is not None else None
     if current is not None:
         conditions |= Q(

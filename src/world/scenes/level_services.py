@@ -35,35 +35,27 @@ def scene_for_character(character: ObjectDB) -> Scene | None:  # noqa: OBJECTDB_
     of the room. A battle's scene has no room, so only the second lookup finds it. A body
     with no sheet can be in neither fight and goes straight to the room.
     """
-    from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
-    from world.battles.models import BattleParticipant  # noqa: PLC0415
-    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     sheet = character.character_sheet
     if sheet is not None:
-        fighter = (
-            CombatParticipant.objects.filter(
-                character_sheet_id=sheet.pk,
-                status=ParticipantStatus.ACTIVE,
-                encounter__completed_at__isnull=True,
-            )
-            .select_related("encounter__scene")
-            .order_by("-pk")
-            .first()
+        # The sheet's cached ACTIVE enlistments, filtered by the fight's own state, so a
+        # repeat read costs nothing (#5403).
+        fighter = max(
+            (
+                row
+                for row in sheet.cached_combat_participations
+                if row.encounter.completed_at is None
+            ),
+            key=lambda row: row.pk,
+            default=None,
         )
         if fighter is not None:
             return fighter.encounter.scene
-        soldier = (
-            BattleParticipant.objects.filter(
-                character_sheet_id=sheet.pk,
-                status=BattleParticipantStatus.ACTIVE,
-                battle__concluded_at__isnull=True,
-            )
-            .select_related("battle__scene")
-            .order_by("-pk")
-            .first()
+        soldier = max(
+            (row for row in sheet.cached_battle_participations if row.battle.concluded_at is None),
+            key=lambda row: row.pk,
+            default=None,
         )
         if soldier is not None:
             return soldier.battle.scene

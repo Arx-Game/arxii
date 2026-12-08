@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
@@ -20,8 +20,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.scenes.models import Persona
-    from world.societies.models import Organization, OrganizationMembershipOffer
-
+from world.scenes.name_search import face_reaches
 from world.societies.exceptions import (
     AlreadyOrganizationMemberError,
     CannotDemoteError,
@@ -48,7 +47,7 @@ from world.societies.membership_services import (
     leave_organization,
     promote_member,
 )
-from world.societies.models import OrganizationMembership, OrganizationMembershipOffer
+from world.societies.models import Organization, OrganizationMembership, OrganizationMembershipOffer
 
 _TARGET_FILTERS = TargetFilters(in_same_scene=True, exclude_self=True)
 
@@ -80,6 +79,7 @@ def _actor_persona(actor: ObjectDB) -> Persona | None:
 def _resolve_target_value(value: Any) -> Persona | None:
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
@@ -98,10 +98,7 @@ def _resolve_target_value(value: Any) -> Persona | None:
             return active_persona_for_sheet(sheet)
         except ObjectDoesNotExist:
             return None
-    try:
-        return Persona.objects.filter(pk=int(value)).select_related("character_sheet").first()
-    except (TypeError, ValueError):
-        return None
+    return known_persona(value)
 
 
 def _resolve_target_persona(kwargs: dict[str, Any]) -> Persona | None:
@@ -140,7 +137,8 @@ def _same_room(actor: ObjectDB, target_persona: Persona) -> bool:
     if actor_room is None or target_room is None:
         return False
 
-    return actor_room.pk == target_room.pk
+    # A face not worn now is as far off as anybody in another room (#5403).
+    return actor_room.pk == target_room.pk and face_reaches(actor, target_persona)
 
 
 def _tell_invitee(
@@ -160,6 +158,8 @@ def _tell_invitee(
 
 @dataclass
 class OrgInviteAction(Action):
+    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_invite"
     name: str = "Invite to Organization"
     icon: str = "user-plus"
@@ -390,6 +390,8 @@ def _run_membership_management(  # noqa: PLR0913
 
 @dataclass
 class OrgPromoteAction(Action):
+    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_promote"
     name: str = "Promote Member"
     icon: str = "arrow-up"
@@ -422,6 +424,8 @@ class OrgPromoteAction(Action):
 
 @dataclass
 class OrgDemoteAction(Action):
+    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_demote"
     name: str = "Demote Member"
     icon: str = "arrow-down"
@@ -454,6 +458,8 @@ class OrgDemoteAction(Action):
 
 @dataclass
 class OrgExpelAction(Action):
+    # ``_same_room`` answers a face not worn now, in the words of its own refusal.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
     key: str = "org_expel"
     name: str = "Expel Member"
     icon: str = "user-minus"

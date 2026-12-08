@@ -65,7 +65,11 @@ def nullify_accusation(secret: Secret) -> AccusationNullification:
 
 
 def _mint_authorship_secret(secret: Secret, reaches: list) -> Secret | None:
-    """The falseness made discoverable — a secret about the framer, granted to no one."""
+    """The falseness made discoverable — a secret about the framer, granted to no one.
+
+    It is about the face the framer accused with (#5403), so finding it names that face and
+    never the character behind a mask.
+    """
     from world.clues.services import create_accusation_counter_clue  # noqa: PLC0415
     from world.progression.services.skill_development import (  # noqa: PLC0415
         get_character_path_level,
@@ -78,6 +82,7 @@ def _mint_authorship_secret(secret: Secret, reaches: list) -> Secret | None:
     framer_sheet = secret.author_persona.character_sheet
     authorship = author_secret(
         subject_sheet=framer_sheet,
+        subject_persona=secret.author_persona,
         provenance=SecretProvenance.ACTION_ANCHORED,
         level=SecretLevel.WHISPERS,
         content=_AUTHORSHIP_CONTENT.format(framer=secret.author_persona),

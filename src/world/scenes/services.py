@@ -181,11 +181,17 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
     covered face via ``set_active_persona(sheet, covered_face)``). Validates the
     persona is one of *this* character's own faces — a foreign persona raises
     ``ActivePersonaError`` and never silently crosses identities.
+
+    The room is sent its list again, built for each viewer, so the others read the new
+    face without reloading. It is sent after the change commits (#5403).
     """
+    from world.scenes.place_services import broadcast_room_state_after_commit  # noqa: PLC0415
+
     if persona.character_sheet_id != sheet.pk:
         raise ActivePersonaError
     sheet.active_persona = persona
     sheet.save(update_fields=["active_persona"])
+    broadcast_room_state_after_commit(persona)
 
 
 class PersonaCreationError(ValueError):
@@ -456,6 +462,34 @@ def persona_discovery_between(
     return PersonaDiscovery.objects.filter(
         persona=lower, linked_to=higher, discovered_by=discovered_by
     ).first()
+
+
+def same_face_for(viewer_sheet: CharacterSheet | None, persona: Persona, other: Persona) -> bool:
+    """Whether ``viewer_sheet`` may treat ``persona`` and ``other`` as one face (#5403).
+
+    True when they are the same persona, or the viewer holds a ``PersonaDiscovery`` linking
+    them. Two faces of one character are otherwise different people to everyone else, so a
+    refusal, a success or a message never differs because they share a character. The one rule
+    the worn-face gate (``persona_answers_for``), leverage and the frame job's culprit check share.
+    """
+    return other.pk in faces_known_as(viewer_sheet, persona)
+
+
+def faces_known_as(viewer_sheet: CharacterSheet | None, persona: Persona) -> set[int]:
+    """``persona``'s id and the id of every face the viewer has linked to it (#5403).
+
+    ``same_face_for`` as a set, for a query that filters by face. Read from the viewer's
+    cached discoveries, so asking again costs nothing.
+    """
+    known = {persona.pk}
+    if viewer_sheet is None:
+        return known
+    for row in viewer_sheet.cached_persona_discoveries:
+        if row.persona_id == persona.pk:
+            known.add(row.linked_to_id)
+        elif row.linked_to_id == persona.pk:
+            known.add(row.persona_id)
+    return known
 
 
 def record_persona_discovery(

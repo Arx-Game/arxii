@@ -819,9 +819,12 @@ gate on which perks open at which thread depth.
 - **Combat damage seam (#1728):** `perk_damage_profiles(character, technique)` returns the
   active perks' `ThreadPerkDamageProfile` rows; `CombatTechniqueResolver._apply_damage`
   (`world/combat/services.py`) appends them to the technique's own profiles before resolving.
-- **Narration:** `resolve_perk_snippet(character, technique)` is the cosmetic clause of the
-  costliest active perk with a snippet, shared by the non-combat cast pose
-  (`render_cast_outcome_narration`, `narration.py`) and the combat OUTCOME narration.
+- **What a sight reads of a cast (#5403):** the cast line carries no perk text.
+  `tell_perk_sights_of_cast` (called by the non-combat cast and by the combat action line)
+  privately tells each onlooker whose magical sight reads perks the staff name and sight text
+  of the perks on the technique's thread that are switched on for the persona shown. A viewer
+  who cannot attribute the cast, or who blocked or IC-muted that persona, is told nothing, and
+  the sight is not used up.
   `costliest_active_perk` names that perk beside the technique on the spellbook and the sheet
   (`technique_signature_payload`, `services/technique_forms.py`; the payload keys keep the
   word signature).
@@ -974,8 +977,9 @@ admin all converge on the same service layer.
   VITAL_BONUS(DEATH_SAVE). Tier 2: RESISTANCE (all damage types). Tier 3:
   VITAL_BONUS(KNOCKOUT_RESIST). `apply_target_modulation` now handles
   `RELATIONSHIP_CAPSTONE` in addition to `RELATIONSHIP_TRACK` —
-  `relationship_bond_modulation` generalized via `_thread_relationship_target`
-  to resolve the threaded person from either FK.
+  `relationship_bond_modulation` generalized via `_thread_relationship_side`
+  to resolve the tie from either FK. A relationship thread applies only toward the face its
+  tie names (`world.relationships.faces.side_holds_for`, #5403, ADR-5403-D).
 - `RelationshipBondPullTuning` - Singleton (pk=1, `get_relationship_bond_pull_tuning()`)
   tuning surface for `relationship_bond_modulation` (`world/magic/services/
   pull_modulation_relationship.py`, #1849, ADR-0092), the RELATIONSHIP_TRACK sibling of
@@ -1509,8 +1513,9 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   pick with `change_pose_endorsement` until settlement), and otherwise answers "Which resonance? This pose
   did not reach for one." The endorse action, `endorse pose <char> [#N] [confirm]` and
   `PoseEndorsementSerializer` accept a missing resonance for a reached pose only.
-- `create_scene_entry_endorsement(endorser_sheet, endorsee_sheet, scene, resonance)` -
-  Immediate-grant sibling with participation + alt checks.
+- `create_scene_entry_endorsement(endorser_sheet, endorsee_sheet, scene, resonance, *, face=None)` -
+  Immediate-grant sibling with participation + alt checks. With `face` (telnet passes the face
+  named, #5403) only an entry pose that face made counts.
 - `settle_weekly_pot(endorser_sheet)` - Settles all unsettled, accepted (not `awaiting_acceptance`)
   PoseEndorsement rows for one endorser. Distributes `ceil(weekly_pot_per_character / N)` resonance per endorsement.
   Idempotent.
@@ -1547,8 +1552,8 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
 
 **Telnet surfaces (`commands/endorse.py`, `commands/fashion.py` — #1340):**
 - `CmdPoses` (`poses <char>`) — lists endorseable poses in the current scene via
-  `get_endorseable_poses_in_scene()`; respects WHISPER receiver and VERY_PRIVATE
-  participation gates.
+  `get_endorseable_poses_in_scene()`, of the face the name names only (#5403); respects WHISPER
+  receiver and VERY_PRIVATE participation gates.
 - `CmdEndorse` (`endorse pose/entry/style <char> resonance=<name>`) — two-phase pose
   endorsement (preview → confirm) + one-shot entry/style; converges on the same
   `PoseEndorseAction` / `SceneEntryEndorseAction` / `StylePresentationEndorseAction`
@@ -1563,9 +1568,12 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   Previously blanket-blocked.
 
 **New service:**
-- `get_endorseable_poses_in_scene(endorser_sheet, endorsee_sheet, scene) → list[tuple[int, Interaction]]` —
-  returns (stable-1-based-position, Interaction) pairs visible to the endorser.
-  Batches whisper-receiver check to avoid per-row queries.
+- `get_endorseable_poses_in_scene(endorser_sheet, face, scene) → list[tuple[int, Interaction]]` —
+  returns (stable-1-based-position, Interaction) pairs of one persona's poses visible to the
+  endorser, numbered per face (#5403). Batches whisper-receiver check to avoid per-row queries.
+  `visible_poses_of_faces(endorser_sheet, face_ids, scene)` is the same read over several faces
+  (a relationship tie's backfill). `waiting_picks_from(witness_face, poser_sheet, scene)` returns
+  the picks one witness face has waiting.
 
 **Related changes:**
 - `CharacterSheet.current_residence` FK to RoomProfile (narrative declaration; mechanical
@@ -1808,7 +1816,9 @@ either is absent.
   resonance, #5347), unlock gate (Sinner must have a RELATIONSHIP_TRACK
   ThreadWeavingUnlock), idempotency check, the Sinner's Thread (RELATIONSHIP_CAPSTONE), the Sineater's
   thread, and the `SoulTetherActive` ConditionInstance and trigger rows on the Sinner. Returns the
-  Sinner's-side capstone.
+  Sinner's-side capstone. Refused first, with the general formation message, unless each knows
+  who the other's worn face is; the bond's sides are between primary personas and hold whatever
+  either wears (#5403).
 - `dissolve_soul_tether(relationship, initiator_sheet)` - Tears the bond: retires tether Threads, removes
   the ConditionInstance and triggers when it was the Sinner's last tether, emits `SOUL_TETHER_DISSOLVED`.
 - `ensure_sineater_thread`, `default_sineater_resonance`, `sineater_thread_resonance`,
@@ -1912,8 +1922,8 @@ reached. On success, atomically:
 1. Creates a `DramaticMomentTag` row (with `interaction_timestamp` denormalized when a
    pose is provided).
 2. Calls `grant_resonance(..., source=GainSource.DRAMATIC_MOMENT, dramatic_moment=tag)`.
-3. Calls `fire_renown_award` for the character's primary persona (skipped silently if no
-   primary persona).
+3. Calls `fire_renown_award` for the face that did it: the tagged pose's author when it is
+   the character's, else the face worn now (#5403; skipped silently if no persona).
 
 Raises `EndorsementValidationError` (unclaimed resonance) or `DramaticMomentCapExceeded`
 (per-scene cap hit) — both carry `user_message` for safe 400 responses.
@@ -2275,7 +2285,7 @@ event:
   `legend_entry` OneToOneField → `societies.LegendEntry` with
   related_name `audere_majora_crossing`). The receipt is the single source of truth
   and points to the deed it minted; `legend_entry` is null when the threshold has
-  `risk == NONE` or when the crossing sheet has no primary persona. Survives
+  `risk == NONE` or when the crossing sheet has no persona. Survives
   character death.
 - Services: `check_audere_majora_eligibility` (8 gates),
   `eligible_paths_for_threshold` (current path's child paths at the target stage),
@@ -2286,7 +2296,7 @@ event:
   → Majora condition → **`_mint_crossing_deed`**), `end_audere_majora` (encounter
   cleanup calls it alongside `end_audere`).
 - `_mint_crossing_deed(crossing)` — called by `cross_threshold` after writing the
-  receipt. Resolves the sheet's primary persona, calls `fire_renown_award`
+  receipt. Resolves the face worn at the crossing (#5403), calls `fire_renown_award`
   (full renown event — fame/prestige/legend/society-reputation), records every
   persona present in the scene as `WITNESSED` via `grant_deed_knowledge` +
   `scene_witness_personas` (#916), and links the minted `LegendEntry` back onto
@@ -2843,7 +2853,8 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
     a fatigue line names a character by the name its reader knows (`shown_names`), and a tag line names the
     moment type, the resonance and the tagger's role ("Staff", "The scene's GM", "Someone"). A pose's chip
     shows the target through each READER's eyes (`pose_marks._act_text`: the actor reads `label`, everyone
-    else `act_phrase` plus the name they know, the live frame the phrase alone); never put the actor's
+    else `act_phrase` plus the face the act was aimed at, `target_persona` (#5403), under the name they
+    know for it, the live frame the phrase alone); never put the actor's
     `label` on a payload another player reads.
   - **A witness is never shown what is in someone's aura.** The Endorse menu on a pose that named no
     resonance lists every resonance, the same for every pose, and the pick waits for the poser. Entrance

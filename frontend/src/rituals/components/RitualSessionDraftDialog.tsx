@@ -26,6 +26,8 @@ import { extractErrorMessage } from '@/lib/errors';
 import { RitualForm } from './RitualForm';
 import { useDraftRitualSession } from '@/rituals/queries';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
+import { useAppSelector } from '@/store/hooks';
+import type { RoomStateObject } from '@/hooks/types';
 import type { RitualWithSchema, RitualInputSchema } from '../types';
 import type { RitualSessionDraft } from '../api';
 
@@ -55,6 +57,30 @@ interface PersonaOption {
   name: string;
 }
 
+/** No room yet, or nobody in it: one stable empty list, so the selector does not re-render. */
+const NO_ROOM_CHARACTERS: RoomStateObject[] = [];
+
+/** Fewest typed letters that look anybody up, in the room or in the search. */
+const MIN_QUERY_LENGTH = 2;
+
+/**
+ * The figures in the room whose shown name holds the query. A temporary mask is in no search
+ * result, so the person standing here is found by the room's own list (#5403).
+ */
+function usePresentMatches(query: string): PersonaOption[] {
+  const characters = useAppSelector((state) => {
+    const active = state.game.active;
+    return (active && state.game.sessions[active]?.room?.characters) || NO_ROOM_CHARACTERS;
+  });
+  const typed = query.trim().toLowerCase();
+  if (typed.length < MIN_QUERY_LENGTH) return [];
+  return characters.flatMap((c) =>
+    c.persona_id != null && c.name.toLowerCase().includes(typed)
+      ? [{ id: c.persona_id, name: c.name }]
+      : []
+  );
+}
+
 /** Drop personas already chosen so the search dropdown only offers new picks. */
 function filterUnselected(results: PersonaOption[], selected: PersonaOption[]): PersonaOption[] {
   const selectedIds = new Set(selected.map((p) => p.id));
@@ -73,8 +99,15 @@ function InviteePicker({ selected, onAdd, onRemove, disabled }: InviteePickerPro
 
   // Debounced, race-safe persona search (2026-07 audit — shared hook), minus
   // anyone already selected.
-  const { results: rawResults, isFetching: searching } = usePersonaSearch(query);
-  const results = filterUnselected(rawResults, selected);
+  const { results: searched, isFetching: searching } = usePersonaSearch(query, {
+    minLength: MIN_QUERY_LENGTH,
+  });
+  const present = usePresentMatches(query);
+  const presentIds = new Set(present.map((p) => p.id));
+  const results = filterUnselected(
+    [...present, ...searched.filter((p) => !presentIds.has(p.id))],
+    selected
+  );
 
   function handleSelect(persona: PersonaOption) {
     onAdd(persona);
@@ -230,7 +263,7 @@ export function RitualSessionDraftDialog({
       {
         ritual_id: ritual.id,
         proposed_terms: proposedTerms,
-        invitee_ids: invitees.map((p) => p.id),
+        invitee_persona_ids: invitees.map((p) => p.id),
         session_kwargs: Object.keys(session_kwargs).length > 0 ? session_kwargs : undefined,
         session_references: sessionReferences,
       },

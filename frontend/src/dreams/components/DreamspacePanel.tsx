@@ -72,7 +72,7 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
     return (
       <div
         data-testid="dreamspace-panel-loading"
-        className="flex h-full flex-col gap-3 bg-gradient-to-b from-indigo-950/10 to-transparent p-4"
+        className="flex h-full flex-col gap-3 bg-gradient-to-b from-indigo-100 to-transparent p-4 dark:from-indigo-950/10"
       >
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-4 w-full" />
@@ -99,56 +99,68 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
   return (
     <div
       data-testid="dreamspace-panel"
-      className="flex h-full flex-col gap-4 bg-gradient-to-b from-indigo-950/20 via-indigo-950/10 to-transparent p-4 text-indigo-100"
+      className="flex h-full flex-col gap-4 bg-gradient-to-b from-indigo-100 via-indigo-50 to-transparent p-4 text-indigo-950 dark:from-indigo-950/20 dark:via-indigo-950/10 dark:text-indigo-100"
     >
-      <div className="flex items-center gap-2 text-indigo-300">
+      <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
         <Moon className="h-4 w-4" />
         <span className="text-xs font-medium uppercase tracking-wide">Dreaming</span>
       </div>
 
       {dreamRoom ? (
         <div className="space-y-1">
-          <h3 className="text-base font-semibold text-indigo-50">{dreamRoom.key}</h3>
-          <p className="text-sm italic text-indigo-200/80">{dreamRoom.description}</p>
+          <h3 className="text-base font-semibold text-indigo-950 dark:text-indigo-50">
+            {dreamRoom.key}
+          </h3>
+          <p className="text-sm italic text-indigo-900 dark:text-indigo-200/80">
+            {dreamRoom.description}
+          </p>
         </div>
       ) : (
-        <p className="text-sm italic text-indigo-200/80">The dream has no shape here yet.</p>
+        <p className="text-sm italic text-indigo-900 dark:text-indigo-200/80">
+          The dream has no shape here yet.
+        </p>
       )}
 
       {dreamwalkHost && (
-        <p className="text-xs text-indigo-300/80">
+        <p className="text-xs text-indigo-800 dark:text-indigo-300/80">
           You have dreamwalked into {dreamwalkHost.name}'s dream.
         </p>
       )}
 
       <section aria-label="Co-dreamers" className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-indigo-300">
+        <p className="text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
           Sharing this dream
         </p>
         {coDreamers.length === 0 ? (
-          <p className="text-sm text-indigo-200/60">You are alone in this dream.</p>
+          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">
+            You are alone in this dream.
+          </p>
         ) : (
-          <ul className="space-y-0.5 text-sm text-indigo-100">
+          <ul className="space-y-0.5 text-sm text-indigo-950 dark:text-indigo-100">
             {coDreamers.map((dreamer) => (
-              <li key={dreamer.id}>{dreamer.name}</li>
+              <li key={dreamer.persona_id ?? dreamer.name}>{dreamer.name}</li>
             ))}
           </ul>
         )}
       </section>
 
       <section aria-label="Dreamwalk" className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wide text-indigo-300">Dreamwalk</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+          Dreamwalk
+        </p>
         {dreamwalkCandidates.length === 0 ? (
-          <p className="text-sm text-indigo-200/60">No one within reach to dreamwalk to.</p>
+          <p className="text-sm text-indigo-800 dark:text-indigo-200/60">
+            No one within reach to dreamwalk to.
+          </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {dreamwalkCandidates.map((candidate) => (
               <Button
-                key={candidate.id}
+                key={candidate.persona_id ?? candidate.name}
                 size="sm"
                 variant="outline"
-                className="border-indigo-700/50 text-indigo-100 hover:bg-indigo-900/40"
-                onClick={() => dispatch('dreamwalk', { target: candidate.id })}
+                className="border-indigo-400 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-700/50 dark:text-indigo-100 dark:hover:bg-indigo-900/40"
+                onClick={() => dispatch('dreamwalk', { target_persona_id: candidate.persona_id })}
               >
                 <Wind className="mr-1 h-3 w-3" />
                 {candidate.name}
@@ -160,47 +172,53 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
 
       <section
         aria-label="Dream controls"
-        className="mt-auto space-y-2 border-t border-indigo-800/40 pt-3"
+        className="mt-auto space-y-2 border-t border-indigo-300 pt-3 dark:border-indigo-800/40"
       >
         <div className="flex flex-col gap-1">
           <Button
             size="sm"
             variant="outline"
-            className="justify-start border-indigo-700/50 text-indigo-100 hover:bg-indigo-900/40"
+            className="justify-start border-indigo-400 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-700/50 dark:text-indigo-100 dark:hover:bg-indigo-900/40"
             disabled={wakeBlocked}
             onClick={() => dispatch('wake')}
           >
             Wake
           </Button>
-          {wakeBlocked && <p className="text-xs text-red-300">{WAKE_BLOCKED_REASON}</p>}
+          {wakeBlocked && (
+            <p className="text-xs text-red-700 dark:text-red-300">{WAKE_BLOCKED_REASON}</p>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
           <Button
             size="sm"
             variant="outline"
-            className="justify-start border-indigo-700/50 text-indigo-100 hover:bg-indigo-900/40"
+            className="justify-start border-indigo-400 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-700/50 dark:text-indigo-100 dark:hover:bg-indigo-900/40"
             disabled={!canDescend}
             onClick={() => dispatch('descend')}
           >
             <ArrowDown className="mr-1 h-3 w-3" />
             {canDescend && descentName ? `Descend to ${descentName}` : 'Descend'}
           </Button>
-          {!canDescend && <p className="text-xs text-indigo-300/70">{NO_DESCENT_REASON}</p>}
+          {!canDescend && (
+            <p className="text-xs text-indigo-800 dark:text-indigo-300/70">{NO_DESCENT_REASON}</p>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
           <Button
             size="sm"
             variant="outline"
-            className="justify-start border-indigo-700/50 text-indigo-100 hover:bg-indigo-900/40"
+            className="justify-start border-indigo-400 text-indigo-950 hover:bg-indigo-100 dark:border-indigo-700/50 dark:text-indigo-100 dark:hover:bg-indigo-900/40"
             disabled={!canAscend}
             onClick={() => dispatch('ascend')}
           >
             <ArrowUp className="mr-1 h-3 w-3" />
             Ascend
           </Button>
-          {!canAscend && <p className="text-xs text-indigo-300/70">{NO_ASCENT_REASON}</p>}
+          {!canAscend && (
+            <p className="text-xs text-indigo-800 dark:text-indigo-300/70">{NO_ASCENT_REASON}</p>
+          )}
         </div>
       </section>
     </div>

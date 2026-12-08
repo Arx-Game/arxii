@@ -80,7 +80,7 @@ from world.covenants.models import (
     WeaknessPoolEntry,
 )
 from world.distinctions.models import Distinction, DistinctionCrashoutCondition
-from world.forms.models import AlternateSelf
+from world.forms.models import AlternateSelf, HiddenFeature
 from world.items.models import ItemTemplateProperty, ItemWornCondition
 from world.magic.audere import AudereThreshold
 from world.magic.audere_majora import (
@@ -965,6 +965,11 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(SceneActionRequest, "target_condition_template", _PLAY_STATE),
     ExcludedField(Trigger, "source_stage", "a live trigger installed for a condition instance"),
     ExcludedField(RoomWardDetails, "reaction_condition", "a ward a player installed"),
+    ExcludedField(
+        HiddenFeature,
+        "corruption_condition",
+        "a player's details box row; it hides how the condition looks, never its presence",
+    ),
     ExcludedField(DefenseProgressionDetails, "reaction_condition", "a player's ward project"),
     ExcludedField(ConditionCapabilityEffect, "condition", _OWN_EFFECT),
     ExcludedField(ConditionCapabilityEffect, "stage", _OWN_EFFECT),

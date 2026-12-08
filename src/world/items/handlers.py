@@ -58,7 +58,9 @@ class CharacterEquipmentHandler:
 
     One DB load on first access; subsequent reads serve from the cached list.
     Mutators (equip/unequip/attach_facet) invalidate explicitly via
-    ``handler.invalidate()``.
+    ``handler.invalidate()``. An ``EquippedItem`` save or delete, an admin one included,
+    drops the whole handler from the character (``EquippedItem.parent_cached_rows``, #5403),
+    and a row a queryset delete removed is dropped on the next read.
     """
 
     def __init__(self, character: ObjectDB) -> None:
@@ -136,6 +138,11 @@ class CharacterEquipmentHandler:
                 )
             )
             self._cached = list(qs)
+        # A queryset or cascade delete calls no ``delete()``, but it nulls the pk of each
+        # identity-mapped row it removes: drop those, as ``PrunedCachedProperty`` does (#5403).
+        if not all(row.pk for row in self._cached):
+            self._cached = [row for row in self._cached if row.pk]
+            self._visibility = None
         return self._cached
 
     def __iter__(self) -> Iterator[EquippedItem]:
@@ -263,6 +270,7 @@ class CharacterCarriedItemsHandler:
                 ItemInstance,
                 ItemLineage,
                 Keepsake,
+                disguise_kit_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
 
@@ -292,6 +300,8 @@ class CharacterCarriedItemsHandler:
                         queryset=ItemLineage.objects.select_related("source_item"),
                         to_attr="cached_lineage",
                     ),
+                    # Whether the item row offers Use for a disguise kit (#5403).
+                    disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                     Prefetch(
@@ -316,6 +326,11 @@ class CharacterCarriedItemsHandler:
                 )
             )
             self._cached = list(qs)
+        # A queryset or cascade delete calls no ``delete()``, but it nulls the pk of each
+        # identity-mapped row it removes: drop those, as ``PrunedCachedProperty`` does (#5403).
+        if not all(row.pk for row in self._cached):
+            self._cached = [row for row in self._cached if row.pk]
+            self._visibility = None
         return self._cached
 
     def __iter__(self) -> Iterator[ItemInstance]:
@@ -355,7 +370,11 @@ class CharacterSheetOutfitsHandler:
     @property
     def _outfits(self) -> list[Outfit]:
         if self._cached is None:
-            from world.items.models import Outfit, OutfitSlot  # noqa: PLC0415
+            from world.items.models import (  # noqa: PLC0415
+                Outfit,
+                OutfitSlot,
+                disguise_kit_prefetch,
+            )
 
             qs = (
                 Outfit.objects.filter(character_sheet=self._sheet)
@@ -373,6 +392,7 @@ class CharacterSheetOutfitsHandler:
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             # What each piece carries (#5125), read by the item row.
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),
@@ -382,6 +402,11 @@ class CharacterSheetOutfitsHandler:
                 .order_by("name")
             )
             self._cached = list(qs)
+        # A queryset or cascade delete calls no ``delete()``, but it nulls the pk of each
+        # identity-mapped row it removes: drop those, as ``PrunedCachedProperty`` does (#5403).
+        if not all(row.pk for row in self._cached):
+            self._cached = [row for row in self._cached if row.pk]
+            self._visibility = None
         return self._cached
 
     def __iter__(self) -> Iterator[Outfit]:
@@ -432,6 +457,11 @@ class CharacterMantleClearanceHandler:
                 .order_by("mantle_id", "level")
             )
             self._cached = list(qs)
+        # A queryset or cascade delete calls no ``delete()``, but it nulls the pk of each
+        # identity-mapped row it removes: drop those, as ``PrunedCachedProperty`` does (#5403).
+        if not all(row.pk for row in self._cached):
+            self._cached = [row for row in self._cached if row.pk]
+            self._visibility = None
         return self._cached
 
     def __iter__(self) -> Iterator[MantleLevelClearance]:

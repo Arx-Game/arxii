@@ -132,12 +132,15 @@ def _pending_invites_for(character: ObjectDB) -> tuple[JournalInvite, ...]:
             target_persona__character_sheet=character.sheet_data,
             response=MissionInvite.Response.PENDING,
         )
-        .select_related("instance__template")
+        .select_related("instance__template", "target_persona")
         .order_by("invited_at")
     )
     return tuple(
         JournalInvite(
-            invite_id=row.pk, instance_id=row.instance_id, template_name=row.instance.template.name
+            invite_id=row.pk,
+            instance_id=row.instance_id,
+            template_name=row.instance.template.name,
+            invited_as=row.target_persona.name,
         )
         for row in rows
     )

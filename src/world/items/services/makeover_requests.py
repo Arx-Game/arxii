@@ -31,7 +31,6 @@ from world.items.exceptions import (
 )
 from world.items.makeover_models import MakeoverConsentRequest
 from world.scenes.action_constants import ActionRequestStatus
-from world.scenes.constants import PersonaType
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
@@ -158,11 +157,8 @@ def _remember(
 ) -> None:
     """Write the one-motion shortcut: ALWAYS whitelists the stylist, NEVER blacklists.
 
-    The consent lists are keyed by the stylist's real tenure and the Privacy page shows
-    that tenure under the real character's name. A stylist asking under a mask was seen
-    only as the mask, so writing the row would hand the target the identity behind it;
-    for a non-PRIMARY stylist persona the shortcut writes nothing. It stays silent on
-    purpose: any signal here would itself say "that face is a mask".
+    The row names the face the stylist asked under (#5403): the whitelist admits that face
+    alone, and the blacklist also refuses the player behind it.
     """
     from world.consent.models import SocialConsentCategory  # noqa: PLC0415
     from world.consent.services import (  # noqa: PLC0415
@@ -171,18 +167,17 @@ def _remember(
     )
     from world.items.services.usage import _active_tenure_for_sheet  # noqa: PLC0415
 
-    if request.stylist_persona.persona_type != PersonaType.PRIMARY:
-        return
     category = SocialConsentCategory.objects.filter(key=MAKEOVER_CONSENT_CATEGORY_KEY).first()
     owner_tenure = _active_tenure_for_sheet(target.character_sheet)
     stylist_sheet = stylist.character_sheet
     stylist_tenure = _active_tenure_for_sheet(stylist_sheet) if stylist_sheet else None
     if category is None or owner_tenure is None or stylist_tenure is None:
         return
+    face = request.stylist_persona
     if remember == MakeoverRemember.ALWAYS:
-        add_social_consent_whitelist(owner_tenure, stylist_tenure, category)
+        add_social_consent_whitelist(owner_tenure, stylist_tenure, category, face=face)
     else:
-        add_social_consent_blacklist(owner_tenure, stylist_tenure, category)
+        add_social_consent_blacklist(owner_tenure, stylist_tenure, category, face=face)
 
 
 def respond_to_makeover_request(

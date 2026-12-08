@@ -188,7 +188,6 @@ class SheetHeldPerksTests(TestCase):
                     name=f"<perk {perk_name} {sheet.pk} {index}>",
                     description=f"<perk {perk_name} description>",
                     flat_intensity_delta=2,
-                    narrative_snippet=f"<perk {perk_name} snippet>",
                 )
                 ThreadPerkHoldingFactory(thread=thread, perk=perk)
         return sheet
@@ -220,7 +219,6 @@ class SheetHeldPerksTests(TestCase):
             name="<perk base>",
             description="<perk base description>",
             flat_intensity_delta=2,
-            narrative_snippet="<perk base snippet>",
         )
         upgrade = ThreadPerkFactory(name="<perk upgrade>", requires=base)
         ThreadPerkHoldingFactory(
@@ -245,7 +243,6 @@ class SheetHeldPerksTests(TestCase):
         self.assertEqual(first["custom_name"], "<own base name>")
         self.assertEqual(first["custom_description"], "<own base description>")
         self.assertEqual(first["intensity_delta"], 2)
-        self.assertEqual(first["narrative_snippet"], "<perk base snippet>")
         # An upgrade she has not named shows the text she wrote for the perk it requires.
         self.assertEqual(second["custom_name"], "<own base name>")
 

@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from actions.base import Action
-from actions.constants import ActionCategory, TargetKind
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
+from actions.target_resolution import character_in_front_of
 from actions.types import TargetFilters, TargetType
 
 if TYPE_CHECKING:
@@ -83,6 +84,16 @@ class _SocialTemplateAction(Action):
         from actions.prerequisites import SocialConsentPrerequisite  # noqa: PLC0415
 
         return [SocialConsentPrerequisite(action=self)]
+
+    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """Refuse a persona id that reaches nobody here (#5403).
+
+        An unused number, somebody elsewhere and a face not worn now read the same.
+        """
+        persona_id = kwargs.get("target_persona_id")
+        if persona_id is None or character_in_front_of(actor, persona_id) is not None:
+            return None
+        return CANNOT_SEE_THEM_MESSAGE
 
     def execute(
         self,
@@ -473,7 +484,8 @@ class EntranceAction(_SocialTemplateAction):
         from world.combat.constants import OpponentStatus, ParticipantStatus  # noqa: PLC0415
         from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
         from world.magic.models import Technique  # noqa: PLC0415
-        from world.scenes.models import Persona, Scene  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.models import Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         scene = Scene.objects.filter(location_id=actor.db_location_id, is_active=True).first()
@@ -506,9 +518,8 @@ class EntranceAction(_SocialTemplateAction):
 
         target: Persona | None = None
         if target_persona_id is not None:
-            try:
-                target = Persona.objects.get(pk=target_persona_id)
-            except Persona.DoesNotExist:
+            target = known_persona(target_persona_id)
+            if target is None:
                 return _ActionResult(success=False, message="Target persona not found.")
 
         battle_context = self._resolve_battle_context(actor_sheet, scene)

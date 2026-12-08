@@ -53,7 +53,8 @@ class KnownSecretSerializer(serializers.Serializer):
     anchored_to = serializers.SerializerMethodField()
 
     def get_subject(self, obj: SecretKnowledge) -> str:
-        return obj.secret.subject_sheet.character.db_key
+        # The face the secret is about, never the character behind a mask (#5403).
+        return obj.secret.subject_name
 
     def get_anchored_to(self, obj: SecretKnowledge) -> list[dict[str, str]]:
         return secret_anchors(obj.secret)

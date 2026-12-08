@@ -38,10 +38,10 @@ function WhitelistManagerInner({ tenureId, categoryId }: Props) {
               key={entry.id}
               className="flex items-center gap-1 rounded-full bg-secondary px-3 py-1 text-sm"
             >
-              {entry.allowed_tenure_name ?? entry.allowed_tenure}
+              {entry.allowed_tenure_name}
               <button
                 type="button"
-                aria-label={`Remove ${tenureLabel(entry.allowed_tenure_name, entry.allowed_tenure)} from allowlist`}
+                aria-label={`Remove ${entry.allowed_tenure_name} from allowlist`}
                 className="ml-1 text-muted-foreground hover:text-foreground"
                 onClick={() =>
                   removeWhitelist.mutate({
@@ -94,11 +94,6 @@ function WhitelistManagerInner({ tenureId, categoryId }: Props) {
       </div>
     </div>
   );
-}
-
-/** A tenure's display name, falling back to its id when unnamed. */
-function tenureLabel(name: string | null | undefined, id: string | number): string {
-  return name ?? `tenure ${id}`;
 }
 
 export function WhitelistManager(props: Props) {

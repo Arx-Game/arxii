@@ -75,8 +75,10 @@ export interface JournalEntrySummary {
   revealed_at: string | null;
   /** True once this entry has surfaced through an estate settlement. */
   is_posthumous: boolean;
-  /** CharacterSheet id of the relationship-journal subject, if any (#3941). */
+  /** CharacterSheet id of the subject, sent only to a reader who knows who the face is. */
   about: number | null;
+  /** Persona id of the face the entry is about, if any (#5403). */
+  about_persona: number | null;
   about_name: string | null;
   /**
    * The author's PRIMARY persona id (#3941) — the face the entry is signed with, and the
@@ -124,6 +126,7 @@ export interface JournalEntryDetail {
   revealed_at: string | null;
   is_posthumous: boolean;
   about: number | null;
+  about_persona: number | null;
   about_name: string | null;
   author_persona_id: number | null;
   ic_timestamp: string | null;
@@ -171,8 +174,10 @@ export type JournalEntryListFilters = {
   deceased?: number;
   /** Author name — Search's "writer" filter (#3941). */
   writer?: string;
-  /** CharacterSheet id — entries about this character (#3941). */
+  /** CharacterSheet id — entries about this character, by faces the reader knows. */
   about?: number;
+  /** Persona id — entries about this face (#5403). */
+  about_persona?: number;
   /** A `JournalKind` value, or `"introductions"` for the three CG Introduction kinds (#3941). */
   kind?: string;
   /** 1 to restrict to entries revealed posthumously (#3941). */
@@ -203,8 +208,8 @@ export interface CreateJournalEntryRequest extends ReflectionFields, ReachFields
   tags: string[];
   /** Omit to leave the backend default (INHERIT) — only send when the author overrides it. */
   posthumous_override?: PosthumousOverride;
-  /** CharacterSheet id this entry is about, or null for none (#3941). */
-  about?: number | null;
+  /** Persona id of the face this entry is about, or null for none (#5403). */
+  about_persona?: number | null;
 }
 
 export interface RespondToJournalRequest {
@@ -217,8 +222,8 @@ export interface EditJournalEntryRequest {
   title?: string;
   body?: string;
   posthumous_override?: PosthumousOverride;
-  /** CharacterSheet id this entry is about, or null to clear it (#3941). */
-  about?: number | null;
+  /** Persona id of the face this entry is about, or null to clear it (#5403). */
+  about_persona?: number | null;
 }
 
 function jsonHeaders(): HeadersInit {

@@ -1,6 +1,6 @@
 # A masked actor is never remembered by a consent list
 
-**Status:** Accepted (2026-10-10) · **Issue:** #4189 · **Related:** [ADR-4187](adr-4187-ask-is-a-consent-mode-only-for-categories-that-act-on-you.md)
+**Status:** Superseded by [ADR-5403-E](adr-5403-e-a-friend-or-consent-row-names-a-player-and-a-face.md) (2026-12-07) · **Issue:** #4189 · **Related:** [ADR-4187](adr-4187-ask-is-a-consent-mode-only-for-categories-that-act-on-you.md)
 
 Two one-motion shortcuts write a consent list row from a request addressed by persona: the
 makeover ask's "Always let" / "Never from" (#4187) and the scene consent prompt's "Deny & block"

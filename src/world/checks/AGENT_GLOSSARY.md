@@ -112,9 +112,10 @@ effort, not a raw trait value)
 **Perception Check** (#2997):
 The single canonical roll for "does this character notice something is off" —
 `resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL,
-specialization=None)`
+specialization=None, scene=None, ease=0, silent=False)`
 (`perception_services.py`), resolving the seeded stat-only "Perception" `CheckType`
-(PERCEPTION primary stat) through `perform_check`. Every perception-gated mechanic
+(PERCEPTION primary stat) through `perform_check_with_modifiers`; `silent` records no Legend,
+awards no development points, announces no vow perk and spends no once-only bonus (#5403). Every perception-gated mechanic
 (dreamside noticing, an illusion tell, a disguise tell) calls this one seam rather
 than minting its own roll or a flat probability. **ADR-0033 boundary:** a passed
 check may reveal that something is amiss, never identity — identification stays

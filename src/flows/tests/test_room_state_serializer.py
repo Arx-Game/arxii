@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData
@@ -21,7 +21,11 @@ from world.conditions.factories import (
 from world.conditions.services import register_detection
 from world.roster.factories import MediaFactory, RosterEntryFactory
 from world.scenes.factories import PersonaFactory, PlaceFactory, PlacePresenceFactory
-from world.scenes.services import active_persona_for_sheet, create_mask
+from world.scenes.services import (
+    active_persona_for_sheet,
+    create_mask,
+    record_persona_discovery,
+)
 
 
 class RoomStateSerializerCharacterSplitTests(TestCase):
@@ -140,6 +144,28 @@ class RoomStateSerializerCharacterSplitTests(TestCase):
         state = SceneDataManager().initialize_state_for_object(self.other_char_state.obj)
         data = ObjectStateSerializer(state, context={"looker": self.caller_state}).data
         assert data["persona_id"] == mask.pk
+
+    @tag("regression")
+    def test_character_row_carries_the_page_id_only_for_a_face_with_a_page(self) -> None:
+        """Regression for #5403."""
+        sheet = self.other_char_state.obj.sheet_data
+        entry = RosterEntryFactory(character_sheet=sheet)
+        context = {"looker": self.caller_state}
+
+        data = ObjectStateSerializer(self.other_char_state, context=context).data
+        assert data["roster_entry_id"] == entry.pk
+        assert (
+            ObjectStateSerializer(self.item_state, context=context).data["roster_entry_id"] is None
+        )
+
+        mask = create_mask(sheet, name="stag mask")
+        state = SceneDataManager().initialize_state_for_object(self.other_char_state.obj)
+        assert ObjectStateSerializer(state, context=context).data["roster_entry_id"] is None
+
+        # A mask has no roster page, so seeing through it adds no link either.
+        viewer = CharacterSheetFactory(character=self.caller_state.obj)
+        record_persona_discovery(mask, sheet.primary_persona, viewer)
+        assert ObjectStateSerializer(state, context=context).data["roster_entry_id"] is None
 
     def test_item_row_has_null_persona_id(self) -> None:
         data = ObjectStateSerializer(self.item_state, context={"looker": self.caller_state}).data

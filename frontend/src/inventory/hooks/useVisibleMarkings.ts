@@ -2,8 +2,8 @@
  * Visible-markings react-query hook (#2985).
  *
  * Cache key shape:
- *   ["visible-markings", characterId, observerId]
- *     — the body markings (tattoos, scars, brands) on ``characterId``
+ *   ["visible-markings", seen, observerId]
+ *     — the body markings (tattoos, scars, brands) on ``seen``
  *     visible to ``observerId``, computed server-side with the same
  *     coverage/reveal/disguise rules as the look command — see
  *     ``visible_markings_for`` in ``world.forms.services.markings``.
@@ -13,22 +13,22 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { listVisibleMarkings } from '../api';
+import { listVisibleMarkings, type SeenCharacter } from '../api';
 
 export const visibleMarkingKeys = {
   all: ['visible-markings'] as const,
-  list: (characterId: number, observerId: number) =>
-    ['visible-markings', characterId, observerId] as const,
+  list: (seen: SeenCharacter | null, observerId: number) =>
+    ['visible-markings', seen, observerId] as const,
 };
 
 export function useVisibleMarkings(
-  characterId: number | undefined,
+  seen: SeenCharacter | undefined,
   observerId: number | undefined
 ) {
   return useQuery({
-    queryKey: visibleMarkingKeys.list(characterId ?? -1, observerId ?? -1),
-    queryFn: () => listVisibleMarkings(characterId as number, observerId as number),
-    enabled: characterId != null && observerId != null,
+    queryKey: visibleMarkingKeys.list(seen ?? null, observerId ?? -1),
+    queryFn: () => listVisibleMarkings(seen as SeenCharacter, observerId as number),
+    enabled: seen != null && observerId != null,
     throwOnError: true,
   });
 }

@@ -22,7 +22,7 @@ import { useState } from 'react';
 
 import { Entries, Entry, Eyebrow, QuietDoor } from '@/character_sheets/components/sheet/primitives';
 import { useAdvanceAwareness, useEndLabel, useSetTieAllocation } from '@/relationships/queries';
-import { hasTieTarget, tieTargetRef, type Tie, type TieLabel } from '../api';
+import { tieTargetRef, type Tie, type TieLabel } from '../api';
 import { labelTagClass, labelText } from './labelText';
 import { RelationshipShift } from './RelationshipShift';
 import { TypePicker } from './TypePicker';
@@ -48,13 +48,10 @@ function awarenessLine(label: TieLabel): string {
 
 export interface LabelsAndApProps {
   tie: Tie;
-  /** The other side's persona pk — what every tie write names its target by. */
-  targetPersonaId: number | null;
 }
 
-export function LabelsAndAp({ tie, targetPersonaId }: LabelsAndApProps) {
-  const target = tieTargetRef(tie, targetPersonaId);
-  const canWrite = hasTieTarget(target);
+export function LabelsAndAp({ tie }: LabelsAndApProps) {
+  const target = tieTargetRef(tie);
   const setAllocation = useSetTieAllocation();
   const endLabel = useEndLabel();
   const advanceAwareness = useAdvanceAwareness();
@@ -119,7 +116,7 @@ export function LabelsAndAp({ tie, targetPersonaId }: LabelsAndApProps) {
             {tie.ap_pool.remaining} / {tie.ap_pool.total}
           </span>
         )}
-        <QuietDoor onClick={keepAp} disabled={!canWrite || setAllocation.isPending}>
+        <QuietDoor onClick={keepAp} disabled={setAllocation.isPending}>
           Keep
         </QuietDoor>
       </div>

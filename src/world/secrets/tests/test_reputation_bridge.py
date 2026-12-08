@@ -175,7 +175,7 @@ class AccusationExposureTests(TestCase):
         target = CharacterSheetFactory()
         secret = mint_accusation(
             accuser_persona=accuser.primary_persona,
-            subject_sheet=target,
+            subject_persona=target.primary_persona,
             content="They betrayed the Crown.",
             level=SecretLevel.CAREFULLY_KEPT,
         )

@@ -118,7 +118,7 @@ answers "is this even fake." _Avoid_: recognize check, unmask roll.
 **Disguise sight** (#4396, #5337):
 A character's eye for one `DisguiseKind`: her total on the `disguise_sight` lever target
 named for the kind eases the Identification check against a disguise of that kind
-(`_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
+(`disguise_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
 A bonus on the check, never a reveal (ADR-5337): a strong enough disguise still beats her.
 The disguise's kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false name.
 _Avoid_: true sight, auto-identify.
@@ -139,3 +139,32 @@ mistakenly and confidently names a random active `Functionary` NPC
 the mask — never a real PC (the spec's oracle rule against false-fingering another
 player). Degrades to a plain failure when no Functionary exists to blame. _Avoid_:
 false positive, misidentification.
+
+## What others see (#5403)
+
+**Details box** (#5403, ADR-5403-A):
+What a persona that is not the primary persona claims about a character: species, gender,
+pronouns, age, height band and trait lines, plus how it hides some body features (`DetailsBox`).
+A line the player never filled reads `???`. The primary persona claims nothing and reads the
+sheet. A kit disguise has no box of its own: it shows the box of the persona it is worn as. `look` and `glance` head these lines "Physical characteristics".
+_Avoid_: disguise sheet, fake sheet, claim card.
+
+**Kit disguise** (#5403):
+A disguise put on by using a disguise kit. Each character has one `DISGUISE` form per kit
+(`CharacterForm.kit_instance`, the only record of which kit an overlay came from), and the form names the persona the kit is worn as
+(`CharacterForm.persona`): using the kit switches to that persona, and what it shows is that
+persona's details box. The kit brings only its concealment level and kind. Shown to players as
+"Disguise: (persona name)". _Avoid_: kit persona, kit box.
+
+**Oddities** (#5403):
+The part of a look or glance that lists what the naked eye reads of a character's Mage Scars and
+corruption marks, one line each. A scar that is hidden, covered or marks no body is not listed.
+Not the same as markings (tattoos and birthmarks), which have their own lines. _Avoid_:
+conditions list, visible scars list.
+
+**Corruption look** (#5403):
+A corruption condition's `observer_description` on the Status line. It is part of how the
+character looks, so a persona that says how it hides it, or the strongest kit concealment,
+hides it by the rule that hides a Mage Scar, and a look that turns up its key (`corruption:<pk>`) shows it. What the corruption sets off
+around the character is a triggered effect and is never hidden. _Avoid_: corruption mark (that
+is a Mage Scar from the Abyss), corruption status.

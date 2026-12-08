@@ -135,7 +135,7 @@ class MintAccusationServiceTests(TestCase):
     def test_mints_an_accusation_about_the_target(self) -> None:
         secret = mint_accusation(
             accuser_persona=self.accuser_persona,
-            subject_sheet=self.target,
+            subject_persona=self.target.primary_persona,
             content="They took bribes from the enemy.",
             level=SecretLevel.WHISPERS,
         )
@@ -149,7 +149,7 @@ class MintAccusationServiceTests(TestCase):
         with self.assertRaises(SecretError):
             mint_accusation(
                 accuser_persona=self.accuser_persona,
-                subject_sheet=self.accuser,
+                subject_persona=self.accuser_persona,
                 content="framing myself?",
             )
 
@@ -158,7 +158,7 @@ class MintAccusationServiceTests(TestCase):
         with self.assertRaises(SecretError):
             mint_accusation(
                 accuser_persona=self.accuser_persona,
-                subject_sheet=self.target,
+                subject_persona=self.target.primary_persona,
                 content="the gravest of crimes, no evidence",
                 level=SecretLevel.DANGEROUS,
             )
@@ -169,7 +169,7 @@ class MintAccusationServiceTests(TestCase):
         author_entry = RosterEntryFactory()
         secret = mint_accusation(
             accuser_persona=author_entry.character_sheet.primary_persona,
-            subject_sheet=self.target,
+            subject_persona=self.target.primary_persona,
             content="They cheat at cards.",
             level=SecretLevel.UNCOMMON_KNOWLEDGE,
         )

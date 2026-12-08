@@ -483,6 +483,9 @@ class OffersForTests(TestCase):
         DistinctionOfferFactory(distinction=first, chapter=OfferChapter.APPEARANCE)
         DistinctionOfferFactory(distinction=second, chapter=OfferChapter.APPEARANCE)
         DistinctionOfferFactory(distinction=third, chapter=OfferChapter.APPEARANCE)
+        # The first call also reads the game clock row, which the process keeps after
+        # that (#5403); warm it so both counts measure only what grows with the offers.
+        offers_for(draft, OfferChapter.APPEARANCE)
 
         with CaptureQueriesContext(connection) as three_offers:
             offers_for(draft, OfferChapter.APPEARANCE)

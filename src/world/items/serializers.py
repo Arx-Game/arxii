@@ -22,6 +22,7 @@ from world.items.models import (
     TemplateSlot,
 )
 from world.magic.models.endorsement import PresentationEndorsement
+from world.scenes.persona_display import sheet_id_for_request
 
 
 class QualityTierSerializer(serializers.ModelSerializer):
@@ -97,6 +98,7 @@ class UseItemResultSerializer(serializers.Serializer):
     destroyed = serializers.BooleanField()
     soft_deleted = serializers.BooleanField()
     applied_effect_count = serializers.IntegerField()
+    wears_kit_disguise = serializers.BooleanField()
     check_line = serializers.SerializerMethodField()
 
     @extend_schema_field(CheckLineSerializer(allow_null=True))
@@ -600,7 +602,7 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
         return media.cloudinary_url if media else None
 
     def get_is_usable(self, obj: ItemInstance) -> bool:
-        """True iff use_item would proceed: the template has an on-use pool.
+        """True iff the row offers Use: an on-use pool or a disguise kit.
         Delegates to the canonical ``ItemTemplate.is_usable`` predicate."""
         return obj.template.is_usable
 
@@ -816,8 +818,13 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
     The ``presenter`` is resolved from the requesting account in the view, never supplied
     by the client.
 
-    Read: all fields are present; read-only fields cannot be supplied.
+    Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+    is the face that presented; ``presenter`` (its character) is null unless the viewer may
+    link that face to it (#5403).
     """
+
+    presenter = serializers.SerializerMethodField()
+    presenter_name = serializers.SerializerMethodField()
 
     class Meta:
         model = FashionPresentation
@@ -825,6 +832,7 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
             "id",
             "event",
             "presenter",
+            "presenter_name",
             "outfit",
             "perceiving_society",
             "base_score",
@@ -832,12 +840,22 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = [
-            "presenter",
             "perceiving_society",
             "base_score",
             "acclaim",
             "created_at",
         ]
+
+    def get_presenter_name(self, obj: FashionPresentation) -> str:
+        """The presenting face's name; empty once that face has been removed."""
+        face = obj.presenter_persona
+        return face.name if face is not None else ""
+
+    def get_presenter(self, obj: FashionPresentation) -> int | None:
+        """The presenting character, when the viewer may link the face to it."""
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.presenter_id, face=obj.presenter_persona
+        )
 
 
 class FashionJudgementSerializer(serializers.Serializer):
@@ -883,3 +901,16 @@ class PresentationEndorsementSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance: PresentationEndorsement) -> dict:
+        """Each character only for a viewer who may link the face (#5403)."""
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        data["endorsee_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        )
+        # No face is recorded for a judge, so only the judge and staff learn who it was.
+        data["endorser_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorser_sheet_id, face=None
+        )
+        return data

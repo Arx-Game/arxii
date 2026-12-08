@@ -14,7 +14,7 @@ import { useState } from 'react';
 
 import { Eyebrow, QuietDoor } from '@/character_sheets/components/sheet/primitives';
 import { useSetTieSummary } from '@/relationships/queries';
-import { hasTieTarget, tieTargetRef, type Tie } from '../api';
+import { tieTargetRef, type Tie } from '../api';
 import { DepthReadout } from './DepthReadout';
 import { labelTagClass, labelText, mutualSuffix } from './labelText';
 
@@ -29,13 +29,11 @@ export interface TiePlateProps {
    * offered on the audience enum wrote the staff character's own summary (#3957 review).
    */
   isOwnSide: boolean;
-  targetPersonaId: number | null;
 }
 
-export function TiePlate({ tie, ownerName, isOwnSide, targetPersonaId }: TiePlateProps) {
+export function TiePlate({ tie, ownerName, isOwnSide }: TiePlateProps) {
   const isParty = tie.audience !== 'third_party';
-  const target = tieTargetRef(tie, targetPersonaId);
-  const canWrite = hasTieTarget(target);
+  const target = tieTargetRef(tie);
   const setSummary = useSetTieSummary();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(tie.summary);
@@ -112,7 +110,7 @@ export function TiePlate({ tie, ownerName, isOwnSide, targetPersonaId }: TiePlat
               </p>
             )}
             <div className="refsheet-doors">
-              <QuietDoor onClick={save} disabled={!canWrite || setSummary.isPending}>
+              <QuietDoor onClick={save} disabled={setSummary.isPending}>
                 Save
               </QuietDoor>
               <QuietDoor onClick={() => setEditing(false)}>Keep as is</QuietDoor>

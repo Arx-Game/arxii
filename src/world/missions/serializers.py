@@ -34,6 +34,7 @@ from world.missions.models import (
     MissionOptionRouteReward,
     MissionTemplate,
 )
+from world.missions.services.renown_emission import run_face
 from world.standoffs.serializers import (
     PlacementFieldsMixin,
     pop_placement_rows,
@@ -320,7 +321,8 @@ class MissionTemplateDetailSerializer(MissionTemplateSerializer):
             contract_holder = None
             for participant in instance.cached_participants:
                 if participant.is_contract_holder:
-                    contract_holder = participant.character.character.db_key
+                    face = run_face(instance, participant.character, participant)
+                    contract_holder = face.name if face is not None else None
                     break
             rows.append(
                 {
@@ -954,6 +956,7 @@ class PendingMissionInviteSerializer(serializers.Serializer):
     invite_id = serializers.IntegerField()
     instance_id = serializers.IntegerField()
     template_name = serializers.CharField()
+    invited_as = serializers.CharField()
 
 
 class JournalEntrySerializer(serializers.Serializer):
@@ -1144,7 +1147,7 @@ class MissionReportResultSerializer(serializers.Serializer):
 class GroupBallotStateSerializer(serializers.Serializer):
     """Read-only mirror of :class:`world.missions.types.GroupBallotState` (#1036)."""
 
-    character_id = serializers.IntegerField()
+    participant_id = serializers.IntegerField()
     character_name = serializers.CharField()
     picked_option_id = serializers.IntegerField(allow_null=True)
     voted_option_id = serializers.IntegerField(allow_null=True)
@@ -1209,12 +1212,14 @@ class SupportDeclareRequestSerializer(serializers.Serializer):
 class MissionInviteRequestSerializer(serializers.Serializer):
     """POST body for the #887 invite endpoint.
 
-    ``invitee_character_id`` is the ObjectDB pk of the character to invite
-    (web clients speak character ids). The view resolves it to that
-    character's primary ``Persona``.
+    The invitee is named by ``invitee_persona_id``, the face in the room, or by
+    ``invitee_character_id``, which does not reach a character showing a face other than
+    their primary one unless the inviter knows who that is (#5403). The face wins when
+    both are sent.
     """
 
-    invitee_character_id = serializers.IntegerField(min_value=1)
+    invitee_character_id = serializers.IntegerField(min_value=1, required=False)
+    invitee_persona_id = serializers.IntegerField(min_value=1, required=False)
 
 
 class MissionInviteRespondSerializer(serializers.Serializer):

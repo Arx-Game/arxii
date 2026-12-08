@@ -1,6 +1,6 @@
 """Ceremony action journeys via action.run() (#2289)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from evennia.utils import create as evennia_create
 
@@ -15,6 +15,7 @@ from world.ceremonies.constants import CeremonyStatus, CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
 from world.ceremonies.models import Ceremony
 from world.character_sheets.factories import CharacterSheetFactory
+from world.scenes.services import create_mask
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.factories import WorshippedBeingFactory
@@ -91,6 +92,26 @@ class CeremonyActionJourneyTests(TestCase):
         # Window closed again once the rite concludes.
         closed = EmitAction().run(actor=self.ghost, text="...")
         self.assertFalse(closed.success)
+
+    @tag("regression")
+    def test_a_funeral_by_real_name_finds_one_who_died_masked(self) -> None:
+        """Regression for #5403."""
+        create_mask(self.dead_sheet, name="Heron Mask")
+
+        by_mask = OpenCeremonyAction().run(
+            actor=self.officiant,
+            type_key=CeremonyTypeKey.FUNERAL,
+            honoree_names=["Heron Mask"],
+        )
+        self.assertFalse(by_mask.success)
+        self.assertEqual(
+            by_mask.message, "Heron Mask still lives; the rite of passing is not theirs."
+        )
+
+        by_name = self._open_funeral()
+        self.assertTrue(by_name.success, by_name.message)
+        honoree = Ceremony.objects.get().honorees.get()
+        self.assertEqual(honoree.honoree_persona, self.dead_sheet.primary_persona)
 
     def test_only_officiant_may_direct(self) -> None:
         self._open_funeral()

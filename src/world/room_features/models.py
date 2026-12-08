@@ -458,7 +458,7 @@ class PreparedGround(SharedMemoryModel):
 
     Design intent: "the fight was won yesterday" — a character who scouted, warded,
     or otherwise readied a room before combat ever breaks out there gets to have
-    fought smart, not just hard. Recorded off an out-of-combat PERCEPTION-tagged
+    fought smart, not just hard. Recorded off an out-of-combat perception
     technique cast (see ``world.covenants.perks.services.
     record_ground_preparation_from_cast``) by a character whose engaged covenant
     role carries ``CovenantRole.prepares_ground=True``.

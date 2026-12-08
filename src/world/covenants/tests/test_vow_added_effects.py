@@ -17,7 +17,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -41,8 +41,11 @@ from world.covenants.added_effects import (
     _scaled_firings,
     apply_vow_effect_payloads,
     record_vow_effect_firings,
+    techniques_by_function,
+    techniques_ridden_by,
     vow_added_effects_for_cast,
     vow_added_effects_on_technique,
+    vow_added_effects_on_techniques,
     vow_damage_profiles,
     vow_effect_bonuses,
 )
@@ -68,6 +71,7 @@ from world.magic.factories import (
     CharacterAnimaFactory,
     GiftFactory,
     ResonanceFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
 )
@@ -680,6 +684,36 @@ class VowEffectBonusesTests(TestCase):
     def test_a_secondary_vow_scales_by_potency_and_floors(self) -> None:
         bonuses = vow_effect_bonuses(self._effect(), 50, potency_tenths=5)
         self.assertEqual((bonuses.severity, bonuses.duration, bonuses.damage), (4, 1, 6))
+
+
+class SightIsAPerceptionCastTests(VowAddedEffectsTestBase):
+    """A technique that puts up a sight is a perception cast with no tag from staff."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.magesight = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=self.magesight,
+            condition=ConditionTemplateFactory(sight_reads_aura=True),
+            target_kind=ConditionTargetKind.SELF,
+        )
+
+    @tag("regression")
+    def test_a_perception_row_rides_a_sight_cast(self) -> None:
+        """Regression for #5403. Casting a sight counts as a perception cast."""
+        row = VowAddedEffectFactory(covenant_role=self.role, function=TechniqueFunction.PERCEPTION)
+
+        fired = self._cast(self.ysmay, technique=self.magesight)
+        self.assertEqual([f.effect for f in fired], [row])
+        self.assertEqual(vow_added_effects_on_technique(self.ysmay, self.magesight), [row])
+        self.assertEqual(
+            vow_added_effects_on_techniques(self.ysmay, [self.magesight])[self.magesight.pk], [row]
+        )
+        self.assertEqual(list(techniques_ridden_by(row)), [self.magesight])
+        self.assertEqual(
+            techniques_by_function([TechniqueFunction.PERCEPTION])[TechniqueFunction.PERCEPTION],
+            [self.magesight],
+        )
 
 
 class StaticViewTests(VowAddedEffectsTestBase):

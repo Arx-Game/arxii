@@ -354,7 +354,7 @@ class AreaOutcomeNarrationTest(SimpleTestCase):
     def test_tail_and_suffix_clauses_come_once_at_the_end(self) -> None:
         outcome = _area_outcome((HOUND_ID, 6), (WYRM_ID, 11))
         outcome.damage_results[1] = _opp_dmg(damage_dealt=11, defeated=True, opponent_id=WYRM_ID)
-        text = self._render(outcome, signature_snippet="a hiss of steel")
+        text = self._render(outcome, price_snippet="a hiss of steel")
         assert text == (
             "Vesper’s Sweep strikes Hound for 6 damage and Wyrm for 11 damage, "
             "defeating Wyrm — a hiss of steel."

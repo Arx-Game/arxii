@@ -31,6 +31,7 @@ from world.scenes.models import (
     ReactionEmoji,
     Scene,
 )
+from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.thread_services import thread_anchor_ids, thread_roots
 from world.scenes.types import (
@@ -461,7 +462,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
         # discovered anonymous faces reveal "<mask> (<real>)"; undiscovered anonymous faces
         # render a composed sdesc. Resolved once for the whole page (see _persona_display_map).
         name, _is_discovered, _reveal_allowed = self._persona_display_map().get(
-            obj.persona_id, (obj.persona.name, False, not obj.persona.is_fake_name)
+            obj.persona_id,
+            (obj.persona.name, False, identity_revealed_to_viewer(obj.persona, viewer_sheet=None)),
         )
         return PersonaPayload(
             id=obj.persona_id,
@@ -480,7 +482,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
         via ``PersonaDiscovery``, or a barefaced persona) — never a per-row query.
         """
         _name, _is_discovered, reveal_allowed = self._persona_display_map().get(
-            obj.persona_id, (obj.persona.name, False, not obj.persona.is_fake_name)
+            obj.persona_id,
+            (obj.persona.name, False, identity_revealed_to_viewer(obj.persona, viewer_sheet=None)),
         )
         if not reveal_allowed:
             return None
@@ -994,7 +997,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
                 continue
             seen_persona_ids.add(persona.pk)
             _name, _is_discovered, reveal_allowed = display_map.get(
-                persona.pk, (persona.name, False, not persona.is_fake_name)
+                persona.pk,
+                (persona.name, False, identity_revealed_to_viewer(persona, viewer_sheet=None)),
             )
             if reveal_allowed:
                 revealed.add(persona.character_sheet_id)

@@ -510,7 +510,7 @@ def use_item(  # noqa: PLR0913
         template, user, target, descriptor, chosen_option, blend=blend
     )
 
-    _apply_disguise_kit_effects(template, user, locked)
+    kit_state = _apply_disguise_kit_effects(template, user, locked)
 
     return UseItemResult(
         applied_effects=applied,
@@ -520,6 +520,13 @@ def use_item(  # noqa: PLR0913
         check_result=check_result,
         check_line=check_line,
         appearance_changes=appearance_changes,
+        # The web opens the editor of the persona the kit is worn as; a kit on the primary
+        # face has none.
+        wears_kit_disguise=(
+            kit_state is not None
+            and kit_state.active_fake_overlay is not None
+            and kit_state.active_fake_overlay.persona_id is not None
+        ),
     )
 
 
@@ -706,39 +713,68 @@ def _apply_appearance_effects(  # noqa: PLR0913
 def _apply_disguise_kit_effects(
     template: ItemTemplate, user: ObjectDB, kit_instance: ItemInstance
 ) -> CharacterFormState | None:
-    """Apply disguise-kit effects declared on the item template (#2249).
+    """Put on the disguise a kit's ``DisguiseKitEffect`` rows declare (#2249, #5403).
 
-    For each ``DisguiseKitEffect`` row on the template, finds or creates the
-    matching DISGUISE ``CharacterForm`` for the user, then calls
-    ``apply_disguise`` with the kit instance so its ``QualityTier`` is stamped
-    onto ``CharacterFormState.applied_kit_instance`` for the kit-quality bonus
-    in ``identification_difficulty``.
+    Each character has one DISGUISE ``CharacterForm`` per kit (``kit_instance``), so a kit
+    handed on starts blank for its new holder and the old holder keeps what she wrote. A kit
+    is worn as one persona (``CharacterForm.persona``), whose details box holds what the
+    disguise shows. Using a kit linked to a persona switches the character to that persona.
+    A kit not yet linked is linked to the persona worn, unless that is the primary one, which
+    has no box: the kit then lies over the primary face with nothing written.
 
-    Returns the updated ``CharacterFormState``, or ``None`` when the template
-    has no disguise-kit effects or the character has no sheet.
+    The form carries the kit instance (``CharacterForm.kit_instance``), so the kit's
+    ``QualityTier`` feeds the kit-quality bonus in ``identification_difficulty`` once the form
+    is applied as the overlay.
+
+    Returns the updated ``CharacterFormState``, or ``None`` when the template has no
+    disguise-kit effects or the character has no sheet.
     """
     effects = list(template.disguise_kit_effects.all())
     if not effects:
         return None
     from world.forms.models import CharacterForm, CharacterFormState, FormType  # noqa: PLC0415
     from world.forms.services import apply_disguise  # noqa: PLC0415
+    from world.forms.services.looks import forget_disguise_rolls  # noqa: PLC0415
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.scenes.place_services import (  # noqa: PLC0415
+        broadcast_room_state_after_commit,
+        single_room_list,
+    )
+    from world.scenes.services import active_persona_for_sheet, set_active_persona  # noqa: PLC0415
 
     sheet = user.character_sheet
     if sheet is None:
         return None
 
-    # Build or reuse a DISGUISE form for this character.
     disguise_form, _ = CharacterForm.objects.get_or_create(
         character=user.sheet_data,
-        form_type=FormType.DISGUISE,
-        is_player_created=True,
+        kit_instance=kit_instance,
+        defaults={"form_type": FormType.DISGUISE, "is_player_created": True},
     )
-    for effect in effects:
-        apply_disguise(
-            user,
-            disguise_form,
-            kind=effect.disguise_kind,
-            concealment_level=effect.concealment_level,
-            kit_instance=kit_instance,
-        )
+    # Read before applying: using the kit already worn puts nothing new on (#5403).
+    already_worn = CharacterFormState.objects.filter(
+        character_id=user.pk,
+        active_fake_overlay=disguise_form,
+    ).exists()
+    with single_room_list(user.sheet_data):
+        worn = active_persona_for_sheet(user.sheet_data)
+        if disguise_form.persona is None:
+            if worn.persona_type != PersonaType.PRIMARY:
+                disguise_form.persona = worn
+                disguise_form.save(update_fields=["persona"])
+        elif disguise_form.persona.pk != worn.pk:
+            set_active_persona(user.sheet_data, disguise_form.persona)
+        for effect in effects:
+            apply_disguise(
+                user,
+                disguise_form,
+                kind=effect.disguise_kind,
+                concealment_level=effect.concealment_level,
+            )
+        # The others in the room read the disguise without reloading: one list, after a
+        # switch of persona as well.
+        broadcast_room_state_after_commit(active_persona_for_sheet(user.sheet_data))
+    # Putting a kit on gives each viewer one new roll (#5403, call 75).
+    if not already_worn:
+        forget_disguise_rolls(disguise_form)
     return CharacterFormState.objects.get(character_id=user.pk)

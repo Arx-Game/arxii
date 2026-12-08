@@ -6,6 +6,8 @@ for full design rationale.
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db import models
 from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.utils.functional import cached_property
@@ -65,14 +67,50 @@ class RitualSessionParticipant(SharedMemoryModel):
     )
     participant_kwargs = models.JSONField(default=dict, blank=True)
     responded_at = models.DateTimeField(null=True, blank=True)
+    persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was invited, or that drafted the session (#5403).",
+    )
+    face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
+    )
 
     class Meta:
         constraints = [
+            # An invitation is for a face (#5403): two faces of one character are two rows.
+            UniqueConstraint(
+                fields=["session", "persona"],
+                name="ritual_session_participant_unique_face_per_session",
+            ),
+            # The character takes part once, whichever invitation they answer.
             UniqueConstraint(
                 fields=["session", "character_sheet"],
-                name="ritual_session_participant_unique_per_session",
+                condition=Q(state=ParticipantState.ACCEPTED),
+                name="ritual_session_participant_one_join_per_character",
             ),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A row given no face takes part as the face the character wears (#5403)."""
+        if not self.face_name:
+            if self.persona_id is None:
+                from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+                self.persona = active_persona_for_sheet(self.character_sheet)
+            self.face_name = self.persona.name
+        super().save(*args, **kwargs)
+
+    def name_shown(self) -> str:
+        """The name this participant is listed under: the face on the row (#5403)."""
+        return self.face_name if self.persona is None else self.persona.name
 
 
 class RitualSessionReference(SharedMemoryModel):

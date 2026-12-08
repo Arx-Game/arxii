@@ -191,3 +191,15 @@ A card with only Roll and Believe is resist-only. _Avoid_: consent prompt (the a
 When a Story NPC uses a contested social template on a PC, the PC rolls the template's `resist_check_type`
 against a difficulty from the NPC's own rating in the action; the NPC never rolls. The PC's outcome is mirrored
 only to pick consequences. _Avoid_: NPC roll, reverse roll, opposed roll (that is the combat defender term).
+
+**Someone I can see** (#5403, ADR-5403-C):
+A person named or clicked by someone in front of them (`name_search`). The answer is the face worn here.
+_Avoid_: target resolution, name resolution (neither says which face answers).
+
+**A face I know** (#5403, ADR-5403-C):
+One persona named by name or id (`known_faces`), answered as exactly that persona, worn or not. A **listed face** (primary or established) is the only kind a list, a picker or a letter reaches. A **contact face** can be invited, hired or given access by its whole name: a listed face, or any face while it is worn.
+_Avoid_: addressable persona (missives only, and the same set as listed faces), the current face of a name.
+
+**Real Person Service** (#5403, ADR-5403-C):
+Who is behind a face (`real_person`): which character, in character, or which player, out of character only.
+_Avoid_: unmasking (that is what a viewer learns, `PersonaDiscovery`), GM tool lookup flag.

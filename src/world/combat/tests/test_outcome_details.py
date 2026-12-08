@@ -6,7 +6,7 @@ models (combo, conditions via correlation, target status) — no audit tables.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -131,6 +131,30 @@ class DerivedOutcomeRowsTest(TestCase):
         labels = " | ".join(row.label for row in detail.effects)
         assert "status" in kinds, f"expected a 'status' row in: {labels}"
         assert "Pyromancer" in labels
+
+    @tag("regression")
+    def test_a_fallen_masked_ally_is_named_by_the_mask(self) -> None:
+        """Regression for #5403. The status row names the face the ally wears."""
+        from world.combat.factories import CombatParticipantFactory
+        from world.combat.views_outcome_details import _build_outcome_detail
+        from world.scenes.services import create_mask
+        from world.vitals.constants import CharacterLifeState
+        from world.vitals.factories import CharacterVitalsFactory
+
+        ally = CombatParticipantFactory(encounter=self.encounter)
+        create_mask(ally.character_sheet, name="Stag")
+        CharacterVitalsFactory(
+            character_sheet=ally.character_sheet, life_state=CharacterLifeState.DEAD
+        )
+        self.action.focused_ally_target = ally
+        self.action.focused_opponent_target = None
+        self.action.save()
+        self.account.is_staff = True
+        self.account.save()
+
+        detail = _build_outcome_detail(self.interaction.pk, self.account)
+
+        self.assertIn("Stag dead", [row.label for row in detail.effects])
 
     def test_non_participant_sees_empty_effects(self) -> None:
         from world.combat.views_outcome_details import _build_outcome_detail

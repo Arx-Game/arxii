@@ -211,8 +211,8 @@ function renderMenu(
 /**
  * Opens the scene_actions delivery submenu for a single "Intimidate" action
  * (#903). Radix submenu interaction is keyboard-driven in jsdom (hover
- * grace-area math needs real pointer coordinates): ArrowDown three times
- * reaches the SubTrigger (past Look, View sheet), ArrowRight opens it with
+ * grace-area math needs real pointer coordinates): ArrowDown four times
+ * reaches the SubTrigger (past Look, Glance, View sheet), ArrowRight opens it with
  * "Default" focused. `sceneActionOverrides` lets a caller mutate the single
  * scene_action fixture (e.g. `prerequisite_met: false`).
  */
@@ -228,7 +228,7 @@ async function openIntimidateSubmenu(sceneActionOverrides: Record<string, unknow
   const queryClient = renderMenu({ personaId: 10 });
   fireEvent.contextMenu(screen.getByText('Cassia Vell'));
   await screen.findByRole('menu');
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
   await screen.findByText(/^Default/);
   return { user, queryClient };
 }
@@ -259,7 +259,7 @@ describe('PersonaMenu', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels.slice(0, 2)).toEqual(['Look', 'View sheet']);
+    expect(labels.slice(0, 3)).toEqual(['Look', 'Glance', 'View sheet']);
     expect(within(menu).getByRole('menuitem', { name: /Identify/ })).toHaveAttribute(
       'aria-disabled',
       'true'
@@ -362,6 +362,122 @@ describe('PersonaMenu', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("You can't see them from here.");
     });
+  });
+
+  // Regression for #5403.
+  it('asks before a sight that would cost Soulfray, then casts it with the consent', async () => {
+    const user = userEvent.setup();
+    const look = {
+      box: [],
+      oddities: [],
+      description: '',
+      description_written: false,
+      health: 'unhurt',
+      status: '',
+      allegiance: '',
+      wearing: '',
+      markings: '',
+      extras: [],
+      aura: '',
+      scars: [],
+      perks: [],
+    };
+    const sights = [{ technique_id: 5, name: '<sight>', chips: ['<sight>'] }];
+    const warning = {
+      stage_name: '<stage>',
+      stage_description: '<stage description>',
+      has_death_risk: false,
+    };
+    const mutateAsync = vi.fn(
+      ({ ref, kwargs }: { ref: { registry_key: string }; kwargs: Record<string, unknown> }) => {
+        const reply = { backend: ref.registry_key, deferred: false, success: true };
+        if (ref.registry_key === 'look') {
+          return Promise.resolve({
+            ...reply,
+            message: '',
+            data: { character_look: look, sights },
+          });
+        }
+        if (!kwargs.confirm_soulfray_risk) {
+          return Promise.resolve({
+            ...reply,
+            success: false,
+            message: '<telnet instruction>',
+            data: { soulfray_warning: warning },
+          });
+        }
+        return Promise.resolve({
+          ...reply,
+          message: '<cast line>',
+          data: { sight_applied: true },
+        });
+      }
+    );
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    mockMenu({ items: [item('look')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
+    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+
+    expect(await screen.findByText('<stage description>')).toBeInTheDocument();
+    expect(screen.queryByText('<telnet instruction>')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Proceed' }));
+
+    expect(mutateAsync).toHaveBeenCalledWith({
+      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
+      kwargs: { technique_id: 5, confirm_soulfray_risk: true },
+    });
+    expect(await screen.findByText('<cast line>')).toBeInTheDocument();
+    expect(screen.queryByText('<stage description>')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5403: a cast that put no sight up showed the sight and spent the look.
+  it('shows only the cast line when the cast put no sight up', async () => {
+    const user = userEvent.setup();
+    const look = {
+      box: [],
+      oddities: [],
+      description: '',
+      description_written: false,
+      health: 'unhurt',
+      status: '',
+      allegiance: '',
+      wearing: '',
+      markings: '',
+      extras: [],
+      aura: '',
+      scars: [],
+      perks: [],
+    };
+    const sights = [{ technique_id: 5, name: '<sight>', chips: ['<sight chip>'] }];
+    const mutateAsync = vi.fn(({ ref }: { ref: { registry_key: string } }) => {
+      const reply = { backend: ref.registry_key, deferred: false, success: true };
+      return Promise.resolve(
+        ref.registry_key === 'look'
+          ? { ...reply, message: '', data: { character_look: look, sights } }
+          : { ...reply, message: '<cast line>', data: { sight_applied: false } }
+      );
+    });
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    mockMenu({ items: [item('look')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
+    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+
+    expect(await screen.findByText('<cast line>')).toBeInTheDocument();
+    expect(screen.queryByText('<sight chip>')).not.toBeInTheDocument();
+    const looks = mutateAsync.mock.calls.filter(([call]) => call.ref.registry_key === 'look');
+    expect(looks).toHaveLength(1);
   });
 
   it('View sheet calls openCharacterCard from context', async () => {
@@ -625,7 +741,7 @@ describe('PersonaMenu', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Lookhow others see you', 'View sheet']);
+    expect(labels).toEqual(['Lookhow others see you', 'Glance', 'View sheet']);
   });
 
   it('does not show the "how others see you" hint or the "(you)" header suffix on a non-self menu', async () => {
@@ -676,7 +792,7 @@ describe('PersonaMenu', () => {
     renderMenu({ personaId: 10 });
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     await screen.findByRole('menu');
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
     await user.click(await screen.findByText(/^Default/));
 
     await waitFor(() => {
@@ -891,7 +1007,7 @@ describe('PersonaMenu', () => {
     renderMenu({ personaId: 10 }, null, queryClient);
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     await screen.findByRole('menu');
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
     await screen.findByText(/^Default/);
 
     const chooseListeners = await screen.findByText('Subtly (choose listeners…)');

@@ -30,17 +30,34 @@ export function setOffDetail(positionName: string | null, caughtNames: string[])
     : `no enemy at ${positionName}`;
 }
 
-/** The volatile object with this id in the encounter, if the payload lists one. */
-export function volatileObjectById(
-  encounter: Pick<EncounterDetail, 'volatile_objects'> | null | undefined,
-  objectId: number
-): VolatileObject | undefined {
-  return (encounter?.volatile_objects ?? []).find((o) => o.id === objectId);
+/**
+ * The one number the combat screen keeps for a volatile target: the object's id, or, for a
+ * character the server sends only the face of, that face's id made negative (#5403).
+ */
+export function volatileKey(objectId?: number | null, personaId?: number | null): number | null {
+  if (objectId != null) return objectId;
+  return personaId != null ? -personaId : null;
 }
 
-/** The object a challenge or world-interaction action is aimed at, by whichever field carries it. */
-function actionObjectId(action: PlayerAction): number | null {
-  return action.target_object_id ?? action.ref.target_object_id ?? null;
+/** The dispatch kwarg naming the target `key` stands for; `name` is the kwarg's stem. */
+export function volatileTargetKwarg(name: string, key: number): Record<string, number> {
+  return key < 0 ? { [`${name}_persona_id`]: -key } : { [`${name}_id`]: key };
+}
+
+/** The volatile object with this key in the encounter, if the payload lists one. */
+export function volatileObjectByKey(
+  encounter: Pick<EncounterDetail, 'volatile_objects'> | null | undefined,
+  key: number
+): VolatileObject | undefined {
+  return (encounter?.volatile_objects ?? []).find((o) => volatileKey(o.id, o.persona_id) === key);
+}
+
+/** The key of what a challenge or world-interaction action is aimed at. */
+function actionTargetKey(action: PlayerAction): number | null {
+  return volatileKey(
+    action.target_object_id ?? action.ref.target_object_id,
+    action.target_persona_id ?? action.ref.target_persona_id
+  );
 }
 
 /** An action that sets off a volatile object, with the object it names. */
@@ -51,10 +68,10 @@ export interface SetOffAction {
 
 /** Orders volatile objects by name, then id, so rows keep their place between renders. */
 export function compareVolatileNames(
-  a: { name: string; id: number },
-  b: { name: string; id: number }
+  a: { name: string; id: number | null },
+  b: { name: string; id: number | null }
 ): number {
-  return a.name.localeCompare(b.name) || a.id - b.id;
+  return a.name.localeCompare(b.name) || (a.id ?? 0) - (b.id ?? 0);
 }
 
 /**
@@ -70,9 +87,9 @@ export function setOffActions(
   const found: SetOffAction[] = [];
   for (const action of actions) {
     if (action.ref.backend !== 'world_interaction' && action.ref.backend !== 'challenge') continue;
-    const objectId = actionObjectId(action);
-    if (objectId === null) continue;
-    const object = volatileObjectById(encounter, objectId);
+    const key = actionTargetKey(action);
+    if (key === null) continue;
+    const object = volatileObjectByKey(encounter, key);
     if (object !== undefined) found.push({ action, object });
   }
   return found.sort((a, b) => compareVolatileNames(a.object, b.object));

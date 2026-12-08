@@ -24,6 +24,7 @@ from django.utils.html import format_html, format_html_join
 from world.admin_utils import OneRowPerFormSet
 from world.checks.constants import ModifierLane
 from world.conditions.inspection import condition_channel_label, inspect_condition_template
+from world.conditions.line_filler import persona_line_problem
 from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.models import VowSituationalPerk, VowSituationalPerkSituation
 from world.magic.constants import TargetKind
@@ -79,7 +80,6 @@ FIELD_LABELS: dict[str, str] = {
     "soul_tether_role": "Soul Tether role",
     "condition_template": "Condition",
     "flat_intensity_delta": "Intensity change",
-    "narrative_snippet": "Cast line",
 }
 
 #: Help lines the demo draws, written for the person filling in the form.
@@ -132,12 +132,14 @@ FIELD_HELP: dict[str, str] = {
     "flat_intensity_delta": (
         "Only a perk on a technique thread uses this. The game adds it to the technique's casts."
     ),
-    "narrative_snippet": "A clause the room reads when the technique is cast.",
     "creation_point_cost": "Leave blank and character creation does not offer the perk.",
     "discovery_achievement": "The first character who ever holds this perk receives this.",
 }
 
-WHAT_IT_IS = ("What it is", {"fields": ("name", "description", "description_guidance")})
+WHAT_IT_IS = (
+    "What it is",
+    {"fields": ("name", "description", "description_guidance", "look_text", "sight_text")},
+)
 WHICH_THREADS = (
     "Which threads it fits",
     {
@@ -176,7 +178,6 @@ WHAT_IT_DOES = (
             "condition_template",
             "condition_effects",
             "flat_intensity_delta",
-            "narrative_snippet",
         )
     },
 )
@@ -207,7 +208,12 @@ VOW_PERK_FIELDSETS = (
 )
 
 #: Fields the form draws as a large text box, wide enough to write a line in.
-_TEXT_BOXES = ("description", "description_guidance", "narrative_snippet")
+_TEXT_BOXES = (
+    "description",
+    "description_guidance",
+    "look_text",
+    "sight_text",
+)
 
 #: Every perk column staff can edit. Each admin page draws the ones its fieldsets name.
 PERK_FORM_FIELDS = (
@@ -219,6 +225,8 @@ PERK_FORM_FIELDS = (
     "name",
     "description",
     "description_guidance",
+    "look_text",
+    "sight_text",
     "target_kind",
     "target_trait",
     "target_technique",
@@ -240,10 +248,17 @@ PERK_FORM_FIELDS = (
     "requires",
     "condition_template",
     "flat_intensity_delta",
-    "narrative_snippet",
     "creation_point_cost",
     "codex_entry",
 )
+
+
+def check_persona_line(value: str) -> str:
+    """``value``, refused on the form when something in braces cannot be filled (#5403)."""
+    problem = persona_line_problem(value)
+    if problem:
+        raise forms.ValidationError(problem)
+    return value
 
 
 class ThreadPerkAdminForm(forms.ModelForm):
@@ -268,6 +283,12 @@ class ThreadPerkAdminForm(forms.ModelForm):
         for name, text in FIELD_HELP.items():
             if name in self.fields:
                 self.fields[name].help_text = text
+
+    def clean_look_text(self) -> str:
+        return check_persona_line(self.cleaned_data["look_text"])
+
+    def clean_sight_text(self) -> str:
+        return check_persona_line(self.cleaned_data["sight_text"])
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean()

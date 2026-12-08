@@ -410,6 +410,8 @@ export interface CharacterSheetFormTrait {
  * shows its own description (#4033) or nothing, so it never leaks identifying prose.
  * A described trait's `value` is its value with the description after it in brackets
  * (#5283). `striking_features` is empty for a viewer who is shown a mask or a disguise.
+ * `unknown_lines` are the details lines the face leaves unfilled, the ones look reads as
+ * unknown (#5403); each carries the text to show.
  */
 export interface CharacterSheetAppearance {
   height_inches: number | null;
@@ -418,6 +420,15 @@ export interface CharacterSheetAppearance {
   description: string;
   form_traits: CharacterSheetFormTrait[];
   striking_features: CharacterSheetStrikingFeature[];
+  unknown_lines: CharacterSheetUnknownLine[];
+}
+
+/** Mirrors `world.character_sheets.types.UnknownLineEntry` (#5403). */
+export interface CharacterSheetUnknownLine {
+  /** `species`, `gender`, `age`, `height` or `trait:<id>`. */
+  key: string;
+  label: string;
+  value: string;
 }
 
 /**
@@ -673,7 +684,7 @@ export interface CharacterSheetPayload {
   looks: CharacterSheetLook[];
   /** #3898 — OOC chrome: the ground colour the plate is printed in. */
   plate_ink: PlateInk;
-  /** #3898 — what the character has on, as the layer walk says anyone would see it. */
+  /** #3898 — what the character has on. Empty for anyone but the owner and staff (#5403). */
   worn: CharacterSheetWorn[];
   /** #4898 — claws, a bite or horns a gift gave them. Empty for anyone but the owner and staff. */
   natural_weapons: CharacterSheetNaturalWeapon[];

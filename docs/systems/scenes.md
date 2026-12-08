@@ -193,6 +193,41 @@ that plays nobody reads as a stranger, never as an account-wide aggregate. The f
 account's sheets) stays for the OOC reads: language comprehension, a private pose's content
 to its own writer, a dramatic-moment tag on one's own sheet.
 
+**The short description's noun is the gender the face presents (#5403).** `compose_sdesc`
+reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no
+gender reads "a person wearing ...", whatever the character's own gender is.
+
+### Watching a transformation (#5403, ADR-5403-D)
+
+When an alternate self is assumed or reverted and the face changes
+(`world.forms.services.assume_alternate_self`, `_revert`, and the Audere swap, which counts as
+one change), each conscious character in the room who can perceive the character before and
+after (`can_act`, `conditions.services.can_perceive`) gets a `PersonaDiscovery` linking the
+face before to the face after, through `record_persona_discovery`. A watcher who already had a
+face linked to the one before is linked to the new face too. Ties, Rally and every other
+reader of `faces_known_as` then count toward the new face for that watcher. Someone who
+arrives later learns nothing. A mask or a disguise kit writes no discovery. A link between two
+faces that are not the character's own tells the watcher they are one figure, not who: only
+links that reach the PRIMARY face clear a viewer (`identity_revealed_to_viewer`).
+
+### Looking at a character, and what a cast tells a sight (#5403)
+
+`look` and `glance` (`actions/definitions/perception.py`) answer a persona id only for the
+persona the target wears now, unless the viewer is that character, is staff, or holds a
+`PersonaDiscovery` linking the two. Every target the viewer cannot see gets one refusal that
+never names it. What each shows is in
+[appearance_and_identity.md](appearance_and_identity.md) §"The single render composition".
+
+A cast line carries no perk text. After the cast commits, `perk_casts.tell_perk_sights_of_cast`
+sends a private line to each onlooker who can attribute the cast and whose magical sight reads
+perks. An overt cast reaches the room, and a concealed cast only the audience that can
+attribute it. A viewer who blocked or IC-muted the persona, or whom it blocked, is not told
+(`mute_services.account_ids_hiding_ic_rows`).
+
+The look window's Report link names the face by id: `PlayerReportCreate` takes
+`reported_persona` as an alternative to `reported_persona_name`, since the name a viewer reads
+may be a description that no name lookup resolves.
+
 ### Companion pose attribution (#3294)
 
 `Interaction.attributed_companion` — nullable FK -> `companions.Companion`
@@ -878,6 +913,10 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 **Filters:** `is_active`, `is_public`, `location`, `participant`, `status` (active/completed/upcoming), `gm`, `player`
 
 ### Personas (`/api/personas/`)
+A list that is not narrowed to one `scene` is the type-ahead behind the web's person pickers: it
+holds primary and established faces, the account's own faces, and every face for staff
+(`known_faces.browsable_by`, #5403). A temporary mask is not in it, worn or not. `?scene=` shows
+who spoke in that scene, masks included.
 - `GET /api/personas/` - List personas (`PersonaSerializer` carries `believed_deceased`,
   read-only, #4396: the world believes this face dead)
 - `POST /api/personas/` - Create persona in a scene (participant/staff only)
@@ -2068,8 +2107,8 @@ not an oversight to unify:
 - **Live recompute at read time (ADR-0214).** Language comprehension
   (`world/species/language_services.py`'s `render_speech`/`garble_text`), persona
   display resolution (`world/scenes/persona_display.py`'s `resolve_display_for_viewer`),
-  disguise/fake-overlay form presentation (`world/forms/services/__init__.py`'s
-  `_form_to_present`, backing `CharacterFormState.active_fake_overlay`,
+  disguise/fake-overlay form presentation (`world/forms/services/appearance.py`'s
+  `resolve_appearance` and `presented_form`, backing `CharacterFormState.active_fake_overlay`,
   `DisguiseKind`/`ConcealmentLevel`), and body-marking visibility
   (`world/forms/services/markings.py`'s `visible_markings_for`, layered on the same
   presented-form resolution) all recompute on every render (telnet delivery, WS push,
@@ -2107,7 +2146,7 @@ the draft; it does not suppress room-heard IC delivery or expose the moderation 
 
 Orthogonal to the three axes above: **when a mechanic needs to ask "does this
 character notice something is off," there is exactly one check to roll.**
-`resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None)`
+`resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None, scene=None, ease=0, silent=False)`
 (`world/checks/perception_services.py`) resolves the seeded, stat-only "Perception"
 `CheckType` through `perform_check` — one AD&D-style roll, not a bespoke mechanism per
 consumer. A caller names the level of the thing noticed (else the scene's) and a difficulty

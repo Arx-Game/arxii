@@ -115,8 +115,8 @@ class ComboBossVariations(BossFightScenarioCase):
         real = check_services._apply_outcome_guarantees
         rolls: list[tuple[int, int, int]] = []
 
-        def spy(character, outcome, chart, situation_ctx, check_type):
-            result = real(character, outcome, chart, situation_ctx, check_type)
+        def spy(character, outcome, chart, situation_ctx, check_type, **flags):
+            result = real(character, outcome, chart, situation_ctx, check_type, **flags)
             if outcome is not None and result is not None:
                 rolls.append((character.pk, outcome.success_level, result.success_level))
             return result

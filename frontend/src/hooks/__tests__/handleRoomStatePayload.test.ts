@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleRoomStatePayload } from '../handleRoomStatePayload';
 import { setSessionRoom, setSessionScene } from '@/store/gameSlice';
-import type { RoomStatePayload, RoomStateObject, SceneSummary } from '../types';
+import type { PlacedRoomObject, RoomStatePayload, SceneSummary } from '../types';
 import type { AppDispatch } from '@/store/store';
 
 vi.mock('@/store/gameSlice', () => ({
@@ -29,7 +29,7 @@ describe('handleRoomStatePayload', () => {
     dbref: string,
     name: string,
     thumbnail_url: string | null = null
-  ): RoomStateObject => ({
+  ): PlacedRoomObject => ({
     dbref,
     name,
     thumbnail_url,
@@ -515,7 +515,7 @@ describe('handleRoomStatePayload', () => {
     });
 
     it('passes objects array through correctly', () => {
-      const objects: RoomStateObject[] = [
+      const objects: PlacedRoomObject[] = [
         createRoomStateObject('#200', 'Sword', '/images/sword.png'),
         createRoomStateObject('#201', 'Shield', null),
         createRoomStateObject('#202', 'Potion', '/images/potion.png'),
@@ -539,7 +539,7 @@ describe('handleRoomStatePayload', () => {
     });
 
     it('passes exits array through correctly', () => {
-      const exits: RoomStateObject[] = [
+      const exits: PlacedRoomObject[] = [
         createRoomStateObject('#300', 'North', null),
         createRoomStateObject('#301', 'South', null),
         createRoomStateObject('#302', 'Secret Door', '/images/door.png'),
@@ -614,10 +614,10 @@ describe('handleRoomStatePayload', () => {
     });
 
     it('handles payload with many objects and exits', () => {
-      const objects: RoomStateObject[] = Array.from({ length: 50 }, (_, i) =>
+      const objects: PlacedRoomObject[] = Array.from({ length: 50 }, (_, i) =>
         createRoomStateObject(`#${200 + i}`, `Object ${i}`)
       );
-      const exits: RoomStateObject[] = Array.from({ length: 10 }, (_, i) =>
+      const exits: PlacedRoomObject[] = Array.from({ length: 10 }, (_, i) =>
         createRoomStateObject(`#${300 + i}`, `Exit ${i}`)
       );
       const payload: RoomStatePayload = {
@@ -649,19 +649,19 @@ describe('handleRoomStatePayload', () => {
   describe('complete integration', () => {
     it('handles complete payload with all fields populated', () => {
       const character = 'Sir Lancelot';
-      const room: RoomStateObject = {
+      const room: PlacedRoomObject = {
         dbref: '#777',
         name: 'Castle Throne Room',
         thumbnail_url: '/images/throne.jpg',
       };
-      const objects: RoomStateObject[] = [
+      const objects: PlacedRoomObject[] = [
         {
           dbref: '#888',
           name: 'Golden Throne',
           thumbnail_url: '/images/throne_item.jpg',
         },
       ];
-      const exits: RoomStateObject[] = [
+      const exits: PlacedRoomObject[] = [
         {
           dbref: '#999',
           name: 'Exit to Courtyard',

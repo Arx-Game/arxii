@@ -36,12 +36,12 @@ class SheetTiesSectionTests(APITestCase):
         cls.lover = RelationshipTypeFactory(name="Lover", valence=TypeValence.WARM)
         cls.rival = RelationshipTypeFactory(name="Rival", valence=TypeValence.HOSTILE)
         # Alice -> Bob, Clandestine: visible to Alice (owner) and Bob (other side).
-        cls.ab = get_or_create_side(source=cls.a, target=cls.b)
+        cls.ab = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
         cls.ab.scene_depth = 30
         cls.ab.save()
         declare_label(side=cls.ab, type=cls.lover, awareness=LabelAwareness.CLANDESTINE)
         # Alice -> Carol, Public: visible to Alice (owner) and any stranger.
-        cls.ac = get_or_create_side(source=cls.a, target=cls.c)
+        cls.ac = get_or_create_side(source=cls.a.primary_persona, target=cls.c.primary_persona)
         cls.ac.scene_depth = 12
         cls.ac.save()
         declare_label(side=cls.ac, type=cls.rival, awareness=LabelAwareness.PUBLIC)
@@ -158,7 +158,7 @@ class SheetTiesSectionTests(APITestCase):
 
         for i in range(5):
             target = CharacterSheetFactory()
-            side = get_or_create_side(source=self.a, target=target)
+            side = get_or_create_side(source=self.a.primary_persona, target=target.primary_persona)
             side.scene_depth = 10 * i
             side.save()
             declare_label(side=side, type=self.lover, awareness=LabelAwareness.PUBLIC)

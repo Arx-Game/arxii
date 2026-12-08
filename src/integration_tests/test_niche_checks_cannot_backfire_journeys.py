@@ -109,7 +109,7 @@ class AMaskReaderCannotBotchAtHisNiche(_NicheCase):
 
     def test_his_botch_is_only_a_miss(self) -> None:
         with force_check_outcome(self.botch):
-            told = self.telnet(self.hobb, "identify Ysmay")
+            told = self.telnet(self.hobb, "identify Stag Mask")
 
         self.assertIn(CANT_PLACE, told)
         self.assertNotIn("Old Marta", told)
@@ -118,7 +118,7 @@ class AMaskReaderCannotBotchAtHisNiche(_NicheCase):
     def test_outside_her_niche_a_botch_still_names_the_wrong_person(self) -> None:
         # Maud cannot botch at Search; Identification is a different check type.
         with force_check_outcome(self.botch):
-            told = self.telnet(self.maud, "identify Ysmay")
+            told = self.telnet(self.maud, "identify Stag Mask")
 
         self.assertIn(FAKE_ID, told)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)

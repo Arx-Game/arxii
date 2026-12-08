@@ -214,7 +214,7 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     name, a deed by its title, a being, an organization or a person by name, a place as
     written. Raises ``KeepsakeRefused`` when it names nothing the character can keep for."""
     from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import faces_named, rows_with_face_named  # noqa: PLC0415
     from world.societies.models import LegendEntry, Organization  # noqa: PLC0415
     from world.worship.models import WorshippedBeing  # noqa: PLC0415
 
@@ -225,8 +225,10 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     if kind == KeepsakeSubject.TIE:
         ties = CharacterRelationship.objects.filter(
             source=sheet, target__isnull=False, is_active=True
-        ).select_related("target")
-        row = next((t for t in ties if t.target.primary_persona.name.lower() == text.lower()), None)
+        ).select_related("target_persona")
+        # A tie is named by the face it is about, never the character behind it (#5403).
+        named = rows_with_face_named(ties, text, face=lambda tie: tie.target_persona)
+        row = next(iter(named), None)
     elif kind == KeepsakeSubject.DEED:
         row = LegendEntry.objects.filter(
             persona__character_sheet=sheet, is_active=True, title__iexact=text
@@ -236,7 +238,11 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     elif kind == KeepsakeSubject.ORGANIZATION:
         row = Organization.objects.filter(name__iexact=text).first()
     elif kind == KeepsakeSubject.PERSON:
-        row = Persona.objects.exclude(character_sheet=sheet).filter(name__iexact=text).first()
+        # A record about a face: exactly the one named, worn or not (#5403).
+        row = next(
+            (persona for persona in faces_named(text) if persona.character_sheet_id != sheet.pk),
+            None,
+        )
     if row is None:
         msg = f"You have no '{text}' to keep it for."
         raise KeepsakeRefused(msg)
@@ -254,7 +260,7 @@ def subject_choices(sheet: CharacterSheet) -> dict[str, list[tuple[int, str]]]:
 
     ties = CharacterRelationship.objects.filter(
         source=sheet, target__isnull=False, is_active=True
-    ).select_related("target")
+    ).select_related("target_persona")
     deeds = LegendEntry.objects.filter(persona__character_sheet=sheet, is_active=True)
     being_ids = set(
         DevotionStanding.objects.filter(character_sheet=sheet, being__is_active=True).values_list(
@@ -275,7 +281,7 @@ def subject_choices(sheet: CharacterSheet) -> dict[str, list[tuple[int, str]]]:
         .order_by("organization__name")
     )
     return {
-        KeepsakeSubject.TIE: [(t.pk, t.target.primary_persona.name) for t in ties],
+        KeepsakeSubject.TIE: [(t.pk, t.target_name) for t in ties],
         KeepsakeSubject.DEED: [(d.pk, d.title) for d in deeds],
         KeepsakeSubject.BEING: [(b.pk, b.name) for b in beings],
         KeepsakeSubject.ORGANIZATION: [

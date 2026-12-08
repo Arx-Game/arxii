@@ -1082,16 +1082,14 @@ def resolve_combat_round_context(character: CharacterSheet) -> CombatRoundContex
         A ``CombatRoundContext`` wrapping the active participant, or ``None``
         if the character has no active combat participation.
     """
-    participant = (
-        CombatParticipant.objects.filter(
-            character_sheet=character,
-            status=ParticipantStatus.ACTIVE,
-            encounter__status__in=_ACTIVE_ENCOUNTER_STATUSES,
-        )
-        .select_related("encounter")
-        .order_by("-encounter__created_at")
-        .first()
-    )
+    # The sheet's cached ACTIVE enlistments, filtered by the encounter's own state, so a
+    # repeat read costs nothing (#5403).
+    running = [
+        row
+        for row in character.cached_combat_participations
+        if row.encounter.status in _ACTIVE_ENCOUNTER_STATUSES
+    ]
+    participant = max(running, key=lambda row: row.encounter.created_at, default=None)
     if participant is None:
         return None
     return CombatRoundContext(participant)

@@ -7,13 +7,18 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from world.conditions.line_filler import persona_line_problem
+from world.items.constants import BodyRegion
 from world.magic.constants import (
     ALTERATION_TIER_CAPS,
     MIN_ALTERATION_DESCRIPTION_LENGTH,
+    AlterationKind,
     AlterationTier,
     PendingAlterationStatus,
 )
+from world.magic.exceptions import ScarLookRefused
 from world.magic.models import (
+    CharacterScarLook,
     MagicalAlterationEvent,
     MagicalAlterationTemplate,
     PendingAlteration,
@@ -25,12 +30,22 @@ from world.magic.types import (
     PendingAlterationTierReduction,
 )
 
+#: The longest sight text a player writes for a Mage Scar. The column is unbounded text.
+SCAR_SIGHT_TEXT_MAX_LENGTH = 2000
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django.db.models import QuerySet
     from evennia.accounts.models import AccountDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.conditions.models import ConditionCategory, DamageType
+    from world.conditions.models import (
+        ConditionCategory,
+        ConditionInstance,
+        ConditionTemplate,
+        DamageType,
+    )
     from world.magic.models import (
         Affinity,
         Resonance as ResonanceModel,
@@ -253,6 +268,124 @@ def _scratch_description_errors(payload: dict) -> list[str]:
     return errors
 
 
+def scar_look_problems(body_region: str, sight_text: str, *, marks_body: bool = True) -> list[str]:
+    """Why a Mage Scar cannot keep this spot and sight text. An empty list means it can."""
+    problems: list[str] = []
+    if body_region and body_region not in BodyRegion.values:
+        problems.append(f"Spot '{body_region}' was not found.")
+    elif body_region and not marks_body:
+        problems.append("This Mage Scar does not mark the body.")
+    if len(sight_text) > SCAR_SIGHT_TEXT_MAX_LENGTH:
+        problems.append(f"Sight text holds at most {SCAR_SIGHT_TEXT_MAX_LENGTH} characters.")
+    problem = persona_line_problem(sight_text)
+    if problem:
+        problems.append(problem)
+    return problems
+
+
+def editable_scars(sheet_ids: Iterable[int]) -> QuerySet[ConditionInstance]:
+    """Every Mage Scar these characters bear, whose spot and sight text their players may set.
+
+    A scar from the library or one shared with other characters counts too: what a player
+    writes is kept in that character's own ``CharacterScarLook``, never on the shared
+    template.
+    """
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
+
+    return ConditionInstance.objects.filter(
+        target_id__in=sheet_ids,
+        resolved_at__isnull=True,
+        condition__magical_alteration__kind=AlterationKind.MAGE_SCAR,
+    ).select_related("condition__magical_alteration", "target__sheet_data")
+
+
+def mage_scars_by_condition(
+    condition_ids: Iterable[int],
+) -> dict[int, MagicalAlterationTemplate]:
+    """The Mage Scar of each of these condition templates that is one, by condition template
+    id. Read from the authored catalog kept whole in the identity map (#5403)."""
+    wanted = set(condition_ids)
+    if not wanted:
+        return {}
+    return {
+        template.condition_template_id: template
+        for template in MagicalAlterationTemplate.objects.cached_all()
+        if template.condition_template_id in wanted
+    }
+
+
+def scar_looks_of(sheet: CharacterSheet) -> dict[int, CharacterScarLook]:
+    """This character's own scar spots and texts, by scar template id, from the sheet's
+    cached rows (#5403)."""
+    return {row.scar_id: row for row in sheet.cached_scar_looks}
+
+
+def scar_looks_for(sheet_ids: Iterable[int]) -> dict[tuple[int, int], CharacterScarLook]:
+    """These characters' own scar spots and texts, by (sheet id, scar template id)."""
+    rows = CharacterScarLook.objects.filter(character_id__in=list(sheet_ids))
+    return {(row.character_id, row.scar_id): row for row in rows}
+
+
+def worn_scar_spot(look: CharacterScarLook | None, template: MagicalAlterationTemplate) -> str:
+    """Where a scar sits on a character: their own spot, else the scar's."""
+    return (look.body_region if look else "") or template.body_region
+
+
+def worn_scar_sight_text(look: CharacterScarLook | None, condition: ConditionTemplate) -> str:
+    """What a magical sight reads of a scar: the character's own text, else the scar's.
+
+    ``condition`` is the scar template's condition.
+    """
+    return (look.sight_text if look else "") or condition.sight_text
+
+
+def _keep_scar_look(
+    sheet_id: int,
+    template: MagicalAlterationTemplate,
+    *,
+    body_region: str | None,
+    sight_text: str | None,
+) -> None:
+    """Write one character's own spot and sight text for a scar. None keeps a value."""
+    sent = {
+        field: value
+        for field, value in (("body_region", body_region), ("sight_text", sight_text))
+        if value is not None
+    }
+    look = CharacterScarLook.objects.filter(character_id=sheet_id, scar=template).first()
+    if look is None:
+        if any(sent.values()):
+            CharacterScarLook.objects.create(character_id=sheet_id, scar=template, **sent)
+        return
+    for field, value in sent.items():
+        setattr(look, field, value)
+    if sent:
+        look.save(update_fields=list(sent))
+
+
+@transaction.atomic
+def set_scar_look(
+    scar: ConditionInstance,
+    *,
+    body_region: str | None = None,
+    sight_text: str | None = None,
+) -> None:
+    """Set where a Mage Scar sits and what a magical sight reads of it. None keeps a value.
+
+    ``scar`` is one of ``editable_scars``. A blank value goes back to the scar's own.
+
+    Raises:
+        ScarLookRefused: the spot or the text cannot be kept.
+    """
+    template = scar.condition.magical_alteration
+    problems = scar_look_problems(
+        body_region or "", sight_text or "", marks_body=template.marks_body
+    )
+    if problems:
+        raise ScarLookRefused(problems[0])
+    _keep_scar_look(scar.target_id, template, body_region=body_region, sight_text=sight_text)
+
+
 def _validate_scratch_alteration_resolution(
     *,
     pending_tier: int,
@@ -282,6 +415,9 @@ def _validate_scratch_alteration_resolution(
         _scratch_magnitude_cap_errors(pending_tier=pending_tier, payload=payload, caps=caps)
     )
     errors.extend(_scratch_description_errors(payload))
+    errors.extend(
+        scar_look_problems(payload.get("body_region") or "", payload.get("sight_text") or "")
+    )
 
     if caps.get("visibility_required") and not payload.get("is_visible_at_rest"):
         errors.append(f"is_visible_at_rest must be True at tier {pending_tier}.")
@@ -395,11 +531,16 @@ def resolve_pending_alteration(  # noqa: PLR0913
     parent_template: MagicalAlterationTemplate | None = None,
     is_library_entry: bool = False,
     library_template: MagicalAlterationTemplate | None = None,
+    body_region: str = "",
+    sight_text: str = "",
 ) -> AlterationResolutionResult:
     """Resolve a PendingAlteration by creating or selecting a template.
 
     If library_template is provided, use it directly (use-as-is path).
     Otherwise create a new ConditionTemplate + MagicalAlterationTemplate.
+    ``body_region`` and ``sight_text`` are kept as the character's own
+    (``CharacterScarLook``), or on the template when it is a new library entry (its values
+    are the defaults). A scar taken from the library takes neither here.
     In both cases: apply the condition, create the event, mark resolved.
     """
     # Lock the pending row to prevent concurrent double-resolution.
@@ -423,6 +564,7 @@ def resolve_pending_alteration(  # noqa: PLR0913
             category=_get_or_create_alteration_category(),
             player_description=player_description,
             observer_description=observer_description,
+            sight_text=sight_text if is_library_entry else "",
             default_duration_type=DurationType.PERMANENT,
         )
 
@@ -455,6 +597,7 @@ def resolve_pending_alteration(  # noqa: PLR0913
             authored_by=resolved_by,
             parent_template=parent_template,
             is_library_entry=is_library_entry,
+            body_region=body_region if is_library_entry else "",
         )
 
     # Apply the condition to the character (CharacterSheet.character is the ObjectDB)
@@ -463,6 +606,14 @@ def resolve_pending_alteration(  # noqa: PLR0913
 
     if not result.success or result.instance is None:
         raise AlterationResolutionError
+
+    if library_template is None and not is_library_entry:
+        _keep_scar_look(
+            pending.character_id,
+            alteration_template,
+            body_region=body_region,
+            sight_text=sight_text,
+        )
 
     # Create the audit event
     event = MagicalAlterationEvent.objects.create(

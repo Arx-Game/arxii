@@ -226,6 +226,17 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   names the side); a touch screen adds a 44px grip at mid-height
   (`index.css`, `pointer: coarse`). The sidebar's was a 44px strip down the
   whole edge and sat over the battle map's zoom buttons (#4641).
+- **`DetailsBoxDialog.tsx`** (#5403): what one persona shows, or (`persona={null}`) the
+  persona the worn kit disguise is worn as, titled "Disguise: (persona name)": physical
+  characteristics, how parts and scars are hidden, and the perks that show (`magic/components/PerksThatShow`,
+  controlled). The primary persona has perks only. One Save; requests are in
+  `detailsBoxQueries.ts` (`/api/forms/details-box/...`, `X-Character-ID`).
+  `PersonaSwitcher` opens it for the worn face. The kit editor has one instance,
+  `KitEditorHost` in `components/Layout.tsx`, opened through `kitEditor.ts`: by
+  `PersonaSwitcher`'s "Disguise: (persona name)" item while `.../kit/worn/` names the
+  persona a worn kit is worn as,
+  and by a use that puts one on (`wears_kit_disguise`, from `useUseItem` and from
+  `target-menu/TargetMenu.tsx`).
 - **`PlaySidebar.tsx`**: The single contextual sidebar — Here / History / Channels mode
   tabs sharing one scroll container (Conversations mode left for the rail, #4129).
   Channels (#3299) is an **opt-in** (`PlayPreferences.channelsInSidebar`, the Display
@@ -280,7 +291,8 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   with one session there is nothing to choose and no prompt. `useLogout` already
   closes every socket. `FormSwitcher`, beside the name, is drawn only once the
   character has an alternate self to shift into (#4321); `PersonaSwitcher`
-  collapses to the worn name for a single face. The room named under a
+  collapses to the worn name for a single face with no kit disguise on; the name
+  opens its perks (`DetailsBoxDialog`) only when it holds one. The room named under a
   character (`RoomCaption`) comes from `useCharacterPresence`, so it follows a
   walk as soon as this tab's socket gets `room_state`; the roster payload's
   `room_name` covers only a character this tab holds no room for. Every non-active
@@ -565,8 +577,21 @@ list, the Who panel):
   availability from a scene cache or a hardcoded item list.
 - **`LookDialog.tsx`**: the Look result, in a draggable dialog built directly on
   `@radix-ui/react-dialog` (not `components/ui/dialog.tsx`, whose `DialogContent` always renders
-  the dimming overlay). Closes on Esc, the close button, or an outside click; carries a View sheet
-  button.
+  the dimming overlay). Closes on Esc, the close button, or an outside click. A look at a character
+  (#5403) renders its parts with `CharacterLookView` from the data `readCharacterLook` reads
+  (`lookData.ts`, which also reads the "Look with" sight choices and a Soulfray warning). "Look
+  with <sight>" dispatches `cast_technique` as `scene_adaptive`, so inside a fight it declares into
+  the round; the cast's message and status chips show above the look, and a Soulfray warning asks
+  for consent in the window. The cast's `data.sight_applied` says whether it put a sight up: only
+  then do the chips show and the look run again. Otherwise the message shows alone and the
+  one-time look roll is kept. A look's footer carries the "Look with" buttons, View sheet and a
+  Report link that opens the report page in a new tab with the persona filled in (left out on a
+  look at oneself). A glance (the persona menu's Glance item, added on the client beside Look
+  with Look's availability) has no footer.
+  Every line under Oddities and every marking arrives with a `revealed` flag, and a revealed one
+  is drawn bold in the accent colour; the client never reads brackets out of the text. The look
+  window and the details editors share one small heading and one notice,
+  `SectionHeading` and `Notice` (`components/DetailsBoxText.tsx`).
 - **`useDraggable.ts`**: the pointer-drag hook `LookDialog` uses to move by its title bar. Local to
   this one dialog; no drag library exists in the frontend and one dialog does not justify adding
   one.

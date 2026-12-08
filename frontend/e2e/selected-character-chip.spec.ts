@@ -34,7 +34,7 @@ const CHARACTER = {
   room_name: null as string | null,
 };
 
-const NYX = { dbref: '#50', name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
+const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** Repo-relative `docs/reviews/3859/`, from `frontend/` where Playwright runs. */
 const SHOTS = path.join('..', 'docs', 'reviews', '3859');

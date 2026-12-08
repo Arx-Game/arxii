@@ -221,6 +221,8 @@ the level of the actor's scene (#5405).
   stop; **plant** queues a red herring (ACCUSATION-provenance secret via
   `mint_accusation` — contestable through `AccusationRebuttal`) that the
   next harvest delivers; the original handler collects it as if real.
+  The lie is about the persona the line named (`subject_persona`, #5403); the
+  web, which sends a sheet number, names that character's primary persona.
 - **detect** (Perception roll, consentless): reveals listener agents in the
   room (names only — who they report to is its own investigation).
 - **clear** (room owner/tenant standing, consentless): retires the room's

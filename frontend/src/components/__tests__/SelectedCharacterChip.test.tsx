@@ -53,6 +53,11 @@ vi.mock('@/game/personaQueries', () => ({
   }),
 }));
 
+vi.mock('@/game/detailsBoxQueries', () => ({
+  useKitWorn: () => ({ data: null, refetch: vi.fn() }),
+}));
+vi.mock('@/magic/queries', () => ({ useHeldPerks: () => ({ data: [] }) }));
+
 vi.mock('@/roster/queries', () => ({
   useSelectCharacterMutation: () => ({ mutate: selectMutate, isPending: false }),
   useDisconnectEverywhereMutation: () => ({ mutate: everywhereMock, isPending: false }),

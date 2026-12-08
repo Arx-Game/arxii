@@ -21,7 +21,8 @@ export interface ActionContext {
    * Selected target's PK. In combat this is the dispatch PK — a CombatOpponent
    * PK when targetKind is 'opponent', a CombatParticipant PK when 'ally' —
    * threaded to the dispatch as focused_opponent_target_id / focused_ally_target_id.
-   * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154).
+   * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154),
+   * or a face's id made negative, sent as volatile_object_target_persona_id (#5403).
    */
   targetId?: number;
   /**
@@ -75,9 +76,11 @@ export interface TargetOption {
   detail?: string;
   /**
    * The combatant's in-world ObjectDB pk, used for the applicable-pulls API
-   * (target_object_id). Present for opponents; null/undefined otherwise.
+   * (target_object_id). Present for opponents that are not characters.
    */
   objectId?: number | null;
+  /** The face an opponent shows, when it is a character: sent instead of an object id. */
+  personaId?: number | null;
   /**
    * The combatant's current position PK — used by the reach pre-filter (#532)
    * to disable targets outside the selected technique's reach. Absent/null means

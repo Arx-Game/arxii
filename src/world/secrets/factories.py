@@ -54,7 +54,10 @@ class LeverageFactory(factory_django.DjangoModelFactory):
 
     holder_sheet = factory.SubFactory(CharacterSheetFactory)
     subject_sheet = factory.SubFactory(CharacterSheetFactory)
-    founded_on = factory.SubFactory(SecretFactory)
+    # Leverage over a character is founded on a secret about that character.
+    founded_on = factory.SubFactory(
+        SecretFactory, subject_sheet=factory.SelfAttribute("..subject_sheet")
+    )
 
 
 class SecretVictimFactory(factory_django.DjangoModelFactory):

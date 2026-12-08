@@ -21,6 +21,7 @@ vi.mock('@/magic/api', async (importOriginal) => ({
   buyThreadPerk: vi.fn(),
   renameThreadPerk: vi.fn(),
   refundThreadPerk: vi.fn(),
+  previewThreadPerk: vi.fn(),
 }));
 
 import * as api from '@/magic/api';
@@ -33,6 +34,13 @@ const owned = (overrides: Partial<OwnedThreadPerk> = {}): OwnedThreadPerk => ({
   description_guidance: '',
   custom_name: '',
   custom_description: '',
+  staff_look_text: '',
+  staff_sight_text: '',
+  custom_look_text: '',
+  custom_sight_text: '',
+  inherited_look_text: '',
+  inherited_sight_text: '',
+  shown_persona_ids: [],
   display_name: 'Small Stamina Perk',
   display_description: 'What the perk usually looks like.',
   resonance: null,
@@ -63,6 +71,12 @@ const available = (overrides: Partial<AvailableThreadPerk> = {}): AvailableThrea
   requires_held: true,
   refunded_custom_name: '',
   refunded_custom_description: '',
+  refunded_custom_look_text: '',
+  refunded_custom_sight_text: '',
+  staff_look_text: '',
+  staff_sight_text: '',
+  inherited_look_text: '',
+  inherited_sight_text: '',
   ...overrides,
 });
 
@@ -340,6 +354,35 @@ describe('ThreadPerkBuyDialog', () => {
     expect(await screen.findByTestId('thread-perk-refusal')).toHaveTextContent(
       'The Motif needs the Wolf facet for this perk.'
     );
+  });
+
+  // Regression for #5403.
+  it.each([
+    ['Look text', 'custom_look_text'],
+    ['Sight text', 'custom_sight_text'],
+  ])('clears the refusal under %s once the text changes (#5403)', async (label, field) => {
+    const message = 'Braces take a slot or one verb.';
+    vi.mocked(api.buyThreadPerk).mockRejectedValueOnce(
+      new ApiError(`${field}: ${message}`, { status: 400, fieldErrors: { [field]: [message] } })
+    );
+    renderDialog({ kind: 'buy', perk: available() });
+    await userEvent.type(screen.getByLabelText(label), 'A first line.');
+    await userEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(label), ' A second.');
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+  });
+
+  // Regression for #5403.
+  it('heads the preview "as the Stag", lowercasing a leading "The" (#5403)', async () => {
+    vi.mocked(api.previewThreadPerk).mockResolvedValue({
+      persona_name: 'The Stag',
+      look_line: 'The Stag gleams.',
+      sight_line: 'The Stag carries a slow white current.',
+    });
+    renderDialog({ kind: 'buy', perk: available({ staff_look_text: '{name} gleams.' }) });
+    expect(await screen.findByText('Look text as the Stag')).toBeInTheDocument();
+    expect(screen.getByText('Sight text as the Stag')).toBeInTheDocument();
   });
 
   it('edits a held perk: her own text starts in the fields and Save renames it', async () => {

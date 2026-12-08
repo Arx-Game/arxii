@@ -16,8 +16,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useDamageTypes } from '@/conditions/queries';
+import type { BodyRegion } from '@/inventory/types';
 import { MIN_ALTERATION_DESCRIPTION_LENGTH } from '../../types';
 import type { AlterationScratchPayload, AlterationTierCaps } from '../../types';
+import { BodySpotSelect } from './BodySpotSelect';
 
 export interface AlterationAuthorFormProps {
   caps: AlterationTierCaps;
@@ -91,6 +93,8 @@ export function AlterationAuthorForm({
   const [resonanceBonus, setResonanceBonus] = useState(0);
   const [socialReactivity, setSocialReactivity] = useState(0);
   const [visibleAtRest, setVisibleAtRest] = useState(caps.visibility_required);
+  const [spot, setSpot] = useState<BodyRegion | ''>('');
+  const [sightText, setSightText] = useState('');
 
   const { data: damageTypes = [] } = useDamageTypes();
 
@@ -118,6 +122,8 @@ export function AlterationAuthorForm({
       resonance_bonus_magnitude: resonanceBonus,
       social_reactivity_magnitude: socialReactivity,
       is_visible_at_rest: effectiveVisibleAtRest,
+      ...(spot ? { body_region: spot } : {}),
+      ...(sightText.trim() ? { sight_text: sightText } : {}),
     });
   }
 
@@ -259,6 +265,28 @@ export function AlterationAuthorForm({
             An alteration this profound cannot be hidden.
           </p>
         )}
+      </div>
+
+      <BodySpotSelect id="alteration-spot" value={spot} onChange={setSpot} />
+      {fieldErrors.body_region?.map((err) => (
+        <p key={err} role="alert" className="text-xs text-destructive">
+          {err}
+        </p>
+      ))}
+
+      <div className="space-y-1">
+        <Label htmlFor="alteration-sight-text">Sight text</Label>
+        <Textarea
+          id="alteration-sight-text"
+          value={sightText}
+          onChange={(e) => setSightText(e.target.value)}
+          rows={2}
+        />
+        {fieldErrors.sight_text?.map((err) => (
+          <p key={err} role="alert" className="text-xs text-destructive">
+            {err}
+          </p>
+        ))}
       </div>
 
       <div className="flex justify-end pt-2">

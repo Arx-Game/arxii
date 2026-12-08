@@ -188,11 +188,11 @@ class CmdMission(ArxCommand):
                 response=MissionInvite.Response.PENDING,
             )
             .select_related("instance__template")
-            .values_list("pk", "instance__template__name")
+            .values_list("pk", "instance__template__name", "target_persona__name")
         )
         lines.extend(
-            f"  [invite #{pk}] {name} — 'mission accept {pk}' / 'mission decline {pk}'"
-            for pk, name in pending
+            f"  [invite #{pk}] {name} ({face}) — 'mission accept {pk}' / 'mission decline {pk}'"
+            for pk, name, face in pending
         )
 
     def _append_pending_summonses(self, lines: list[str]) -> None:
@@ -348,22 +348,27 @@ class CmdMission(ArxCommand):
         # The command's own line: the loud search had said "Could not find" untyped and
         # the command then said nothing (#3657 tranche 15).
         target = self.search_or_raise(name)
+        from world.scenes.name_search import face_called, worn_persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         # Invites are face-to-face: the holder acts as the face they currently
-        # present, and the invitee is the face the holder can see in the room —
-        # never either side's primary directly (alt-leak, #981).
+        # present (#981), and the invitee is the face the name typed names (#5403).
         target_sheet = target.character_sheet
         if target_sheet is None:
-            msg = f"{target.key} is not a character."
+            msg = f"{target.get_display_name(self.caller)} is not a character."
             raise CommandError(msg)
         holder_persona = active_persona_for_sheet(self.caller.sheet_data)
-        invitee_persona = active_persona_for_sheet(target_sheet)
+        invitee_persona = face_called(self.caller, target, name)
         try:
             invite = invite_to_mission(instance, holder_persona, invitee_persona)
         except InviteError as exc:
             raise CommandError(exc.user_message) from exc
-        self.msg(f"You invite {target.key} to join mission #{instance.pk} (invite #{invite.pk}).")
+        invitee_name = (
+            target.get_display_name(self.caller)
+            if invitee_persona == worn_persona(target)
+            else invitee_persona.name
+        )
+        self.msg(f"You invite {invitee_name} to join mission #{instance.pk} (invite #{invite.pk}).")
 
     def _handle_respond(self, rest: str, *, accept: bool) -> None:
         """``mission accept|decline <invite-id>`` — respond to an invitation."""

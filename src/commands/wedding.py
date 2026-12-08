@@ -75,7 +75,7 @@ class CmdWedding(ArxCommand):
             return
         lines = ["Pending wedding consent offers:"]
         for offer in offers:
-            honoree = offer.ceremony_honoree.honoree_sheet.character.db_key
+            honoree = offer.ceremony_honoree.shown_name
             location = offer.ceremony_honoree.ceremony.location.objectdb.db_key
             lines.append(f"  [{offer.pk}] {honoree}, wedding at {location}")
         self.msg("\n".join(lines))

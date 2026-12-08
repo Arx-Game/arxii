@@ -22,11 +22,15 @@ from django.utils import timezone
 from world.narrative.constants import ConditionConnector, ConditionType, NarrativeCategory
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
 
+#: Where a species condition reads from: the species the face presents, never the real one
+#: (#5403). The room's bystanders receive the line.
+SPECIES_FILTER_PATH = "character.item_data.shown_species.name"
+
 
 def _compile_condition_leaf(condition: AmbientEmoteCondition) -> dict:
     if condition.condition_type == ConditionType.SPECIES:
         return {
-            "path": "character.item_data.species.name",
+            "path": SPECIES_FILTER_PATH,
             "op": "==",
             "value": condition.species.name,
         }

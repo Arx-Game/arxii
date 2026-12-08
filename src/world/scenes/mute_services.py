@@ -66,6 +66,15 @@ def ic_muter_account_ids(*, persona: Persona) -> set[int]:
     )
 
 
+def account_ids_hiding_ic_rows(persona: Persona) -> set[int]:
+    """The accounts whose feed hides ``persona``'s in-character rows: those that blocked it (or
+    were blocked by it) and those that IC-muted it. For a live push that no feed filter
+    reaches: the wheel, and a private line carrying this persona's player's words."""
+    from world.scenes.block_services import account_ids_hiding_persona  # noqa: PLC0415
+
+    return account_ids_hiding_persona(persona) | ic_muter_account_ids(persona=persona)
+
+
 def ooc_muter_account_ids(*, persona: Persona) -> set[int]:
     """Account ids that have OOC-muted this very face, ``persona`` (#4337).
 

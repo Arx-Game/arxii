@@ -413,6 +413,7 @@ class InviteToEventAction(Action):
             invite_society,
         )
         from world.events.types import EventError  # noqa: PLC0415
+        from world.scenes.known_faces import contact_faces, known_persona  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.models import Organization, Society  # noqa: PLC0415
 
@@ -438,12 +439,14 @@ class InviteToEventAction(Action):
                 success=False,
                 message="An invitation target is required (persona=, org=, or society=).",
             )
-        target = get_object_or_404(target_model, pk=target_id)
+        # An invitation is contact: a temporary face taken off is not found (#5403).
+        targets = contact_faces() if target_model is Persona else target_model
+        target = get_object_or_404(targets, pk=target_id)
 
         invited_by_id = kwargs.get("invited_by_persona_id")
         invited_by = None
         if invited_by_id is not None:
-            invited_by = Persona.objects.filter(pk=invited_by_id).first()
+            invited_by = known_persona(invited_by_id)
 
         invite_fn = {
             InvitationTargetType.PERSONA: invite_persona,

@@ -1,7 +1,7 @@
 /**
  * The natural weapons block on Physical (#4898): claws, a bite or horns a gift gave the
  * character, struck on Unarmed and never removable. Owner and staff only; the payload is
- * empty for anyone else, who sees the same weapon under Wearing.
+ * empty for anyone else, who sees the same weapon by looking at the character in the room.
  *
  * One entry per weapon, after the approved demo's "Natural weapons, a clawed character"
  * card: the name, an Unarmed tag, which gift it is from, then one line of what it does.

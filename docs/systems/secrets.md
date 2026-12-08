@@ -35,6 +35,7 @@ A hidden fact, anchored to a subject.
 | Field | Purpose |
 |---|---|
 | `subject_sheet` | FK `CharacterSheet` — who the secret is about, **and its sole owner** |
+| `subject_persona` | FK `Persona`, null, RESTRICT (#5403) — the face the secret is about when it was aimed at one (an accusation, a smear, a frame, the authorship fact a nullification mints, the truth a contained scandalous deed hides, the residue a task leaves on its handler). Null means the subject's PRIMARY face. Every reader asks `Secret.subject_face` / `subject_name` (or `about_face_q` in a query), never `subject_sheet.character`, so a secret about a mask never names the person under it |
 | `level` | 1–4 (`SecretLevel`) — narrative weight + default share-scope. **Names are PLACEHOLDER** (spec §10 fork; values are load-bearing, labels are provisional) |
 | `category` | FK `SecretCategory`, null — what it's about. **Null = Unknown** (first-class) |
 | `consequences` | Text, blank = Unknown |
@@ -98,9 +99,20 @@ one. See "Rumors of likes, struggles and goals" below.
   such secret with a `SecretGossip` row seeded at the start room's own area (and climbed from
   there like any rumor, #4085), so the built gossip tier carries "rumors about the character"
   and no rumor model exists beside it.
-- `mint_accusation(*, accuser_persona, subject_sheet, content, level=1, ...)` (#1825) — the
+- `mint_accusation(*, accuser_persona, subject_persona, content, level=1, ...)` (#1825) — the
   frame-job author path; thin over `author_secret` with `ACCUSATION` provenance. The first mint
   where subject ≠ actor; rejects self-framing, clamps to `ACCUSATION_MAX_LEVEL` (PLACEHOLDER).
+  The accusation is about the face named (#5403): Bob's accusation of Alice's Grey Fox mask lists
+  as "Grey Fox" on every surface (known-secrets list, Alice's own sheet, the tidings feed), its
+  heat lands on the Grey Fox persona, and Alice's own tab (`?subject=<her sheet>`, which lists
+  her PRIMARY face's secrets through `about_face_q`) never shows it. Accuse, smear, frame job and
+  coerce may therefore name a face not worn now (`persona_target_kwargs` is empty on all four).
+- `has_leverage(*, holder_sheet, subject_persona)` (#1680, #5403) — leverage is over the face
+  its founding secret is about (`subject_face`). Leverage from a secret about Alice reaches her
+  own face; it reaches her mask only once the holder's `PersonaDiscovery` links the two
+  (`world.scenes.services.same_face_for`, the rule `persona_answers_for` also uses). Read by
+  `LeverageHeldPrerequisite` and `coerce_into_asset`. Blackmail's ammo check asks the same: the
+  secret must be about the face the target wears now (or one discovered to be it).
 - `accusation_permitted(*, framer_sheet, target_sheet) -> bool` (#1825) — the target-side consent
   gate (mirrors `steal_permitted`): NPC always frameable; a played target must have opened their
   All Antagonism group (`ANTAGONISM_CATEGORY_KEY`, #5412; it read Hostile before, which now carries
@@ -134,7 +146,7 @@ An omniscient staff surface, kept separate from the knowledge-scoped player read
   `author_persona=None` (an OOC GM voice, not a played persona), regardless of payload.
   `subject_aware` is the one authoring-specific kwarg exposed on this surface (default `True`).
 - `PATCH /api/secrets/authored/<id>/`: edit `level`, `category`, `content`, `consequences`, and
-  `subject_aware`. `subject_sheet` is immutable after mint (popped from the payload before
+  `subject_aware`. `subject_sheet` (and `subject_persona`, which this surface never writes) is immutable after mint (popped from the payload before
   assignment); `provenance` and the timestamps stay read-only. Re-validates via `full_clean()`
   on save, so the anchor-scales-with-level invariant still holds on edit: a raised
   `ValidationError` surfaces as a 400, not a silent write.

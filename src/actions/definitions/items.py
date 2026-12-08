@@ -30,6 +30,7 @@ from actions.definitions.use_item_helpers import (
     _UseTarget,
     candidate_options,
     candidate_targets,
+    object_use_wire,
     scalar_values,
     source_values,
     target_label,
@@ -915,7 +916,11 @@ class UseItemAction(Action):
         after: tuple[int, int, int] | None,
         page_size: int,
     ) -> tuple[tuple[dict[str, Any], ...], tuple[int, int, int] | None]:
-        """Read a bounded target/option product page in lexicographic ID order."""
+        """Read a bounded target/option product page in lexicographic ID order.
+
+        The cursor is signed but readable, so for a target that is an object in the room it
+        carries the target's place in that order and never its number (#5403).
+        """
         if MENU_TARGET_KEY not in kwargs:
             return (), None
         item = use_source(actor, kwargs)
@@ -925,6 +930,8 @@ class UseItemAction(Action):
         if kind is not None and kind not in SUPPORTED_KINDS:
             return (), None
         option_ids = _use_candidate_option_ids(item, kwargs)
+        room_ids = _use_room_object_ids(actor, kwargs, kind)
+        after = _use_position_by_id(room_ids, after)
 
         option_window = _use_option_window(option_ids, after, page_size)
         if option_window is None:
@@ -954,7 +961,7 @@ class UseItemAction(Action):
             )
             if row is not None:
                 rows.append(row)
-        return tuple(rows), last_pair if has_more else None
+        return tuple(rows), _use_position_by_place(room_ids, last_pair) if has_more else None
 
     def _checked_use_candidate(
         self,
@@ -972,7 +979,10 @@ class UseItemAction(Action):
         elif kind == TargetKind.ITEM:
             wire = {"kind": "items", "target_id": target_id}
         else:
-            wire = {"kind": "objects", "target_id": target_id}
+            candidate = ObjectDB.objects.filter(pk=target_id).first()
+            if candidate is None:
+                return None
+            wire = object_use_wire(candidate)
         values = dict(kwargs)
         if wire is not None:
             values[USE_TARGET_KEY] = dict(wire)
@@ -1147,6 +1157,7 @@ class UseItemAction(Action):
                 "destroyed": result.destroyed,
                 "applied_effect_count": len(result.applied_effects),
                 "appearance_changes": len(result.appearance_changes),
+                "wears_kit_disguise": result.wears_kit_disguise,
             },
         )
 
@@ -1257,6 +1268,7 @@ class GrantItemAction(Action):
         from world.items.services.narrative_grants import (  # noqa: PLC0415
             grant_touchstone_item_to_character,
         )
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
         target_name = (kwargs.get("target_name") or "").strip()
         template_name = (kwargs.get("template_name") or "").strip()
@@ -1269,7 +1281,7 @@ class GrantItemAction(Action):
         # Quiet: the loud search had told the actor "Could not find" as a bare
         # untyped line the web cannot place, and the action then answered nothing
         # (#3657 tranche 10). The refusal is this action's own, typed line.
-        matches = actor.search(target_name, global_search=True, quiet=True)
+        matches = find_for_gm_tool(actor, target_name, global_search=True, quiet=True)
         if not matches:
             return ActionResult(success=False, message=f"Could not find '{target_name}'.")
         if len(matches) > 1:
@@ -1324,6 +1336,41 @@ def _use_candidate_option_ids(item: ItemInstance, kwargs: dict[str, Any]) -> Any
     return option_ids
 
 
+def _use_room_scope(actor: ObjectDB, kind: str) -> Any:
+    """The ids of the room's objects a use may be aimed at, in id order."""
+    scope = Q(db_location=actor.location)
+    if kind == TargetKind.ROOM:
+        scope |= Q(pk=actor.location.pk)
+    return ObjectDB.objects.filter(scope).order_by("pk").values_list("pk", flat=True)
+
+
+def _use_room_object_ids(
+    actor: ObjectDB, kwargs: dict[str, Any], kind: str | None
+) -> list[int] | None:
+    """The room ids a page walks, or None when it walks items or one fixed target."""
+    if USE_TARGET_KEY in kwargs or kind is None or kind == TargetKind.ITEM:
+        return None
+    return [] if actor.location is None else list(_use_room_scope(actor, kind))
+
+
+def _use_position_by_id(
+    room_ids: list[int] | None, after: tuple[int, int, int] | None
+) -> tuple[int, int, int] | None:
+    """A cursor position read back: the target's place in the room becomes its id."""
+    if not room_ids or after is None or after[0] <= 0:
+        return after
+    return (room_ids[min(after[0], len(room_ids)) - 1], after[1], after[2])
+
+
+def _use_position_by_place(
+    room_ids: list[int] | None, position: tuple[int, int, int]
+) -> tuple[int, int, int]:
+    """A cursor position to send: the target's id becomes its place in the room."""
+    if not room_ids or position[0] not in room_ids:
+        return position
+    return (room_ids.index(position[0]) + 1, position[1], position[2])
+
+
 def _use_candidate_target_ids(
     actor: ObjectDB,
     kwargs: dict[str, Any],
@@ -1349,10 +1396,7 @@ def _use_candidate_target_ids(
             .values_list("pk", flat=True)
         )
     elif actor.location is not None:
-        scope = Q(db_location=actor.location)
-        if kind == TargetKind.ROOM:
-            scope |= Q(pk=actor.location.pk)
-        target_ids = ObjectDB.objects.filter(scope).order_by("pk").values_list("pk", flat=True)
+        target_ids = _use_room_scope(actor, kind)
     else:
         return iter(())
 
@@ -1411,7 +1455,7 @@ def _apply_use_target_redirect(
             context.kwargs["use_target"] = (
                 {"kind": "items", "target_id": redirected_item.pk}
                 if is_item and redirected_item is not None
-                else {"kind": "objects", "target_id": redirected.pk}
+                else object_use_wire(redirected)
             )
         else:
             context.kwargs["use_target"] = None

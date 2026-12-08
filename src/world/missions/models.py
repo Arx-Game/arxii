@@ -16,6 +16,7 @@ models.
 """
 
 from datetime import timedelta
+from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -25,6 +26,7 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
@@ -1852,6 +1854,21 @@ class MissionParticipant(SharedMemoryModel):
         related_name="+",
     )
     is_contract_holder = models.BooleanField(default=False)
+    persona = models.ForeignKey(
+        _PERSONA_MODEL_PATH,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was invited, for somebody who joined by invitation (#5403).",
+    )
+    face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
+    )
 
     class Meta:
         constraints = [
@@ -2393,7 +2410,7 @@ class MissionSupportDeclaration(SharedMemoryModel):
         return f"support by {self.participant} @ {self.snapshot}"
 
 
-class MissionGiver(SharedMemoryModel):
+class MissionGiver(PopsParentRowsMixin, SharedMemoryModel):
     """An abstracted offer point publishing a curated set of mission templates.
 
     A giver is the player-facing "front door" (a guild-hall guildmaster, a
@@ -2416,6 +2433,9 @@ class MissionGiver(SharedMemoryModel):
     """
 
     name = models.CharField(max_length=200, unique=True)
+    # The target's ``cached_mission_givers`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("target", "cached_mission_givers")]
+
     giver_kind = models.CharField(
         max_length=20,
         choices=GiverKind.choices,

@@ -72,7 +72,7 @@ class CmdSeance(ArxCommand):
             return
         lines = ["Pending seance offers:"]
         for offer in offers:
-            honoree = offer.ceremony_honoree.honoree_sheet.character.db_key
+            honoree = offer.ceremony_honoree.shown_name
             location = offer.ceremony_honoree.ceremony.location.objectdb.db_key
             lines.append(f"  [{offer.pk}] {honoree}, called at {location}")
         self.msg("\n".join(lines))

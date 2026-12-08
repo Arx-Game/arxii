@@ -56,6 +56,7 @@ from django.db import transaction
 from world.character_sheets.models import CharacterSheet
 from world.items.services.trophies import link_trophy
 from world.roster.models import RosterEntry
+from world.scenes.name_search import worn_persona_of_sheet
 from world.stories.constants import (
     BeatKind,
     BeatOutcome,
@@ -731,6 +732,7 @@ def record_aggregate_contribution(
         contrib = AggregateBeatContribution.objects.create(
             beat=beat,
             character_sheet=character_sheet,
+            persona=worn_persona_of_sheet(character_sheet),
             roster_entry=roster_entry,
             era=era,
             points=points,
@@ -1423,7 +1425,7 @@ def _resolve_participants_for_pool(
 ) -> list[Persona]:
     """Resolve the participant list for pool firing per spec §3.5.
 
-    CHARACTER scope: primary persona + optional extras from explicit_participants.
+    CHARACTER scope: the face worn + optional extras from explicit_participants.
     GROUP scope: use explicit_participants if provided; auto-derive from
         AggregateBeatContribution rows for AGGREGATE_THRESHOLD beats; empty list
         otherwise (will raise LegendAwardParticipantMissingError if pool needs it).
@@ -1441,10 +1443,11 @@ def _character_scope_participants(
     progress: AnyStoryProgress | None,
     explicit_participants: list[Persona] | None,
 ) -> list[Persona]:
-    """Resolve CHARACTER-scope pool participants: primary persona plus optional extras."""
+    """Resolve CHARACTER-scope pool participants: the face worn (#5403) plus optional extras."""
     if progress is None:
         return list(explicit_participants) if explicit_participants else []
-    participants: list[Persona] = [progress.character_sheet.primary_persona]
+    face = worn_persona_of_sheet(progress.character_sheet)
+    participants: list[Persona] = [] if face is None else [face]
     if explicit_participants:
         participants.extend(explicit_participants)
     return participants
@@ -1462,7 +1465,7 @@ def _group_scope_participants(
     """
     if explicit_participants is not None:
         return list(explicit_participants)
-    # Auto-derive for AGGREGATE_THRESHOLD: all contributors → primary personas.
+    # Auto-derive for AGGREGATE_THRESHOLD: every face that contributed.
     if completion.beat.predicate_type == BeatPredicateType.AGGREGATE_THRESHOLD:
         return _derive_aggregate_participants(completion.beat)
     # GM_MARKED without explicit list → empty (pool guard checks later).
@@ -1475,8 +1478,8 @@ def _expiry_participants(progress: AnyStoryProgress, scope: str) -> list[Persona
     GROUP scope has no completing character to derive from, so the table's
     members whose membership is still open stand in (#3558 Decision 7).
     GLOBAL scope credits nobody. CHARACTER scope returns [] deliberately:
-    _character_scope_participants already prepends progress.character_sheet
-    .primary_persona itself, so returning it here too would double it in the
+    _character_scope_participants already prepends the face
+    progress.character_sheet wears, so returning it here too would double it in the
     resolved participant list (stake writers/reward lines iterate participants
     and would double-apply, e.g. subject_standing_delta).
     """
@@ -1493,24 +1496,27 @@ def _expiry_participants(progress: AnyStoryProgress, scope: str) -> list[Persona
 
 
 def _derive_aggregate_participants(beat: Beat) -> list[Persona]:
-    """Map every distinct contributing character sheet to its PRIMARY persona.
+    """The face each contributing character first contributed under (#5403).
 
-    Sheets without a primary persona are skipped. Used for GROUP-scope
+    One face per character, so wearing several never pays twice. A row with no face recorded
+    falls back to the primary persona; a sheet with neither is skipped. Used for GROUP-scope
     AGGREGATE_THRESHOLD pools where participants are not explicitly supplied.
     """
     from world.scenes.constants import PersonaType  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
-    sheet_ids = list(
-        AggregateBeatContribution.objects.filter(beat=beat)
-        .values_list("character_sheet_id", flat=True)
-        .distinct()
-    )
+    shown: dict[int, Persona | None] = {}
+    rows = AggregateBeatContribution.objects.filter(beat=beat).select_related("persona")
+    for row in rows.order_by("pk"):
+        shown[row.character_sheet_id] = shown.get(row.character_sheet_id) or row.persona
     derived: list[Persona] = []
-    for sid in sheet_ids:
-        persona = Persona.objects.filter(
-            character_sheet_id=sid, persona_type=PersonaType.PRIMARY
-        ).first()
+    for sheet_id, face in shown.items():
+        persona = (
+            face
+            or Persona.objects.filter(
+                character_sheet_id=sheet_id, persona_type=PersonaType.PRIMARY
+            ).first()
+        )
         if persona is not None:
             derived.append(persona)
     return derived

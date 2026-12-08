@@ -2,8 +2,8 @@
  * Visible-worn-items react-query hook.
  *
  * Cache key shape:
- *   ["visible-worn", characterId, observerId]
- *     — slim list of currently-visible worn items on ``characterId`` as
+ *   ["visible-worn", seen, observerId]
+ *     — slim list of currently-visible worn items on ``seen`` as
  *     seen by ``observerId`` (one of the requester's own characters).
  *
  * Used by ``CharacterFocusView`` when the player drills into a character
@@ -18,22 +18,22 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { listVisibleWornItems } from '../api';
+import { listVisibleWornItems, type SeenCharacter } from '../api';
 
 export const visibleWornKeys = {
   all: ['visible-worn'] as const,
-  list: (characterId: number, observerId: number) =>
-    ['visible-worn', characterId, observerId] as const,
+  list: (seen: SeenCharacter | null, observerId: number) =>
+    ['visible-worn', seen, observerId] as const,
 };
 
 export function useVisibleWornItems(
-  characterId: number | undefined,
+  seen: SeenCharacter | undefined,
   observerId: number | undefined
 ) {
   return useQuery({
-    queryKey: visibleWornKeys.list(characterId ?? -1, observerId ?? -1),
-    queryFn: () => listVisibleWornItems(characterId as number, observerId as number),
-    enabled: characterId != null && observerId != null,
+    queryKey: visibleWornKeys.list(seen ?? null, observerId ?? -1),
+    queryFn: () => listVisibleWornItems(seen as SeenCharacter, observerId as number),
+    enabled: seen != null && observerId != null,
     throwOnError: true,
   });
 }

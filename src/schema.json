@@ -11720,12 +11720,18 @@ paths:
       description: |-
         Get conditions visible to observers.
 
-        Used when viewing another character's visible conditions.
-        Only returns conditions with is_visible_to_others=True. A player observing
-        their own character is not shown one the character does not know of.
+        Used when viewing another character's visible conditions. Only returns conditions
+        with is_visible_to_others=True. Answers the character's own player, staff, and the
+        viewer's character (``X-Character-ID``) who can perceive the character in the same
+        room; anyone else reads "Target not found.". A Mage Scar is listed only where the
+        viewer's eye reads it (#5403), as its filled line, and only the character's player
+        and staff are told its name. A player observing their own character is not shown
+        a condition the character does not know of.
 
         Query params:
             target_id: ID of the character being observed (via filterset)
+            target_persona_id: the face being observed. A character showing a face other than
+                their primary one is reached by it, not by their own number (#5403).
       tags:
       - conditions
       security:
@@ -17190,6 +17196,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterForm'
           description: ''
+  /api/forms/details-box/kit/:
+    get:
+      operationId: forms_details_box_kit_retrieve
+      description: The persona the acting character's worn kit is worn as; 404 when
+        there is none.
+      tags:
+      - forms
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailsEditor'
+          description: ''
+    post:
+      operationId: forms_details_box_kit_create
+      description: The persona the acting character's worn kit is worn as; 404 when
+        there is none.
+      tags:
+      - forms
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailsEditRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailsEditor'
+          description: ''
+  /api/forms/details-box/kit/worn/:
+    get:
+      operationId: forms_details_box_kit_worn_retrieve
+      description: Which persona the way back into the kit disguise editor opens,
+        if any.
+      tags:
+      - forms
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KitWorn'
+          description: ''
+  /api/forms/details-box/persona/{persona_id}/:
+    get:
+      operationId: forms_details_box_persona_retrieve
+      description: One of the acting character's non-primary personas.
+      parameters:
+      - in: path
+        name: persona_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - forms
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailsEditor'
+          description: ''
+    post:
+      operationId: forms_details_box_persona_create
+      description: One of the acting character's non-primary personas.
+      parameters:
+      - in: path
+        name: persona_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - forms
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailsEditRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailsEditor'
+          description: ''
   /api/forms/height-bands/:
     get:
       operationId: forms_height_bands_list
@@ -21975,7 +22079,7 @@ paths:
   /api/items/visible-markings/:
     get:
       operationId: items_visible_markings_retrieve
-      description: Return the visible-markings list for ``?character=<pk>``.
+      description: Return the visible-markings list for ``?persona=<id>`` or ``?character=<pk>``.
       tags:
       - items
       security:
@@ -21986,7 +22090,7 @@ paths:
   /api/items/visible-worn/:
     get:
       operationId: items_visible_worn_retrieve
-      description: Return the slim visible-worn list for ``?character=<pk>``.
+      description: Return the slim visible-worn list for ``?persona=<id>`` or ``?character=<pk>``.
       tags:
       - items
       security:
@@ -24304,6 +24408,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedKindledResonanceList'
+          description: ''
+  /api/magic/mage-scars/:
+    get:
+      operationId: magic_mage_scars_list
+      description: |-
+        The resolved Mage Scars whose spot and sight text the player may change (#5403).
+
+        list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
+        look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMageScarList'
+          description: ''
+  /api/magic/mage-scars/{id}/look/:
+    post:
+      operationId: magic_mage_scars_look_create
+      description: |-
+        The resolved Mage Scars whose spot and sight text the player may change (#5403).
+
+        list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
+        look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MageScarLookRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MageScar'
           description: ''
   /api/magic/manifest-choices/:
     get:
@@ -26841,12 +27007,14 @@ paths:
     get:
       operationId: magic_thread_perks_list
       description: |-
-        A thread's perk screen and the three things a player does on it (#4458).
+        A thread's perk screen and what a player does on it (#4458, #5403).
 
         ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
         character's own thread). ``held`` reads every held perk across one character's live threads
         (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-        thread perk actions, and a refusal is a 400 carrying the error's own line.
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
 
         Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
         the whole sheet at once in a constant number of queries. The acting character is the
@@ -26872,12 +27040,14 @@ paths:
     post:
       operationId: magic_thread_perks_refund_create
       description: |-
-        A thread's perk screen and the three things a player does on it (#4458).
+        A thread's perk screen and what a player does on it (#4458, #5403).
 
         ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
         character's own thread). ``held`` reads every held perk across one character's live threads
         (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-        thread perk actions, and a refusal is a 400 carrying the error's own line.
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
 
         Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
         the whole sheet at once in a constant number of queries. The acting character is the
@@ -26905,12 +27075,14 @@ paths:
     post:
       operationId: magic_thread_perks_rename_create
       description: |-
-        A thread's perk screen and the three things a player does on it (#4458).
+        A thread's perk screen and what a player does on it (#4458, #5403).
 
         ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
         character's own thread). ``held`` reads every held perk across one character's live threads
         (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-        thread perk actions, and a refusal is a 400 carrying the error's own line.
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
 
         Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
         the whole sheet at once in a constant number of queries. The acting character is the
@@ -26939,16 +27111,59 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
-  /api/magic/thread-perks/buy/:
+  /api/magic/thread-perks/{id}/show/:
     post:
-      operationId: magic_thread_perks_buy_create
+      operationId: magic_thread_perks_show_create
       description: |-
-        A thread's perk screen and the three things a player does on it (#4458).
+        A thread's perk screen and what a player does on it (#4458, #5403).
 
         ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
         character's own thread). ``held`` reads every held perk across one character's live threads
         (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-        thread perk actions, and a refusal is a 400 carrying the error's own line.
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this thread.
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkShowRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/buy/:
+    post:
+      operationId: magic_thread_perks_buy_create
+      description: |-
+        A thread's perk screen and what a player does on it (#4458, #5403).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
 
         Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
         the whole sheet at once in a constant number of queries. The acting character is the
@@ -26975,12 +27190,14 @@ paths:
     get:
       operationId: magic_thread_perks_held_list
       description: |-
-        A thread's perk screen and the three things a player does on it (#4458).
+        A thread's perk screen and what a player does on it (#4458, #5403).
 
         ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
         character's own thread). ``held`` reads every held perk across one character's live threads
         (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-        thread perk actions, and a refusal is a 400 carrying the error's own line.
+        thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+        held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+        look on the persona worn now.
 
         Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
         the whole sheet at once in a constant number of queries. The acting character is the
@@ -27003,6 +27220,27 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/HeldThreadPerks'
+          description: ''
+  /api/magic/thread-perks/preview/:
+    post:
+      operationId: magic_thread_perks_preview_create
+      description: How typed texts would read on the persona worn now. Writes nothing.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkPreviewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerkPreview'
           description: ''
   /api/magic/thread-pull-preview/:
     post:
@@ -28385,7 +28623,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MissionInviteRequestRequest'
-        required: true
       security:
       - cookieAuth: []
       responses:
@@ -35914,6 +36151,10 @@ paths:
       operationId: relationships_relationships_list
       description: The caller's own outbound sides, always shaped as their OWNER view.
       parameters:
+      - in: query
+        name: is_soul_tether
+        schema:
+          type: boolean
       - name: page
         required: false
         in: query
@@ -35927,11 +36168,15 @@ paths:
         schema:
           type: integer
       - in: query
-        name: target
+        name: source
         schema:
           type: integer
       - in: query
         name: target_companion
+        schema:
+          type: integer
+      - in: query
+        name: target_persona
         schema:
           type: integer
       tags:
@@ -35986,11 +36231,19 @@ paths:
         description: A unique integer value identifying this character relationship.
         required: true
       - in: query
-        name: target
+        name: is_soul_tether
+        schema:
+          type: boolean
+      - in: query
+        name: source
         schema:
           type: integer
       - in: query
         name: target_companion
+        schema:
+          type: integer
+      - in: query
+        name: target_persona
         schema:
           type: integer
       tags:
@@ -38378,7 +38631,7 @@ paths:
       - in: query
         name: gm
         schema:
-          type: string
+          type: integer
       - in: query
         name: is_active
         schema:
@@ -38406,7 +38659,7 @@ paths:
       - in: query
         name: player
         schema:
-          type: string
+          type: integer
       - in: query
         name: privacy_mode
         schema:
@@ -38580,7 +38833,7 @@ paths:
       - in: query
         name: gm
         schema:
-          type: string
+          type: integer
       - in: path
         name: id
         schema:
@@ -38602,7 +38855,7 @@ paths:
       - in: query
         name: player
         schema:
-          type: string
+          type: integer
       - in: query
         name: privacy_mode
         schema:
@@ -39156,7 +39409,7 @@ paths:
       - in: query
         name: subject
         schema:
-          type: number
+          type: integer
       tags:
       - secrets
       security:
@@ -47935,6 +48188,9 @@ components:
         target_object_id:
           type: integer
           nullable: true
+        target_persona_id:
+          type: integer
+          nullable: true
       required:
       - backend
     ActionTemplateMinimal:
@@ -48027,10 +48283,14 @@ components:
       - tier
     AdvanceWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         journal_entry_id:
           type: integer
@@ -48204,10 +48464,14 @@ components:
       - source_note
     AllocationWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         ap_amount:
           type: integer
@@ -48851,6 +49115,15 @@ components:
         parent_template_id:
           type: integer
           nullable: true
+        body_region:
+          default: ''
+          oneOf:
+          - $ref: '#/components/schemas/BodyRegionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sight_text:
+          type: string
+          default: ''
+          maxLength: 2000
     AlterationResolutionResponse:
       type: object
       description: Wire shape returned by the resolve action.
@@ -49742,8 +50015,9 @@ components:
       description: |-
         One perk a thread is offered: its cost, what stands in the way and any kept text.
 
-        ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
-        last time this thread held the perk, so buying it again can bring the text back.
+        The ``refunded_custom_*`` fields are what the player wrote the last time this thread held
+        the perk, so buying it again can bring the text back. ``inherited_look_text`` and
+        ``inherited_sight_text`` are what she wrote for the held perk this one upgrades.
         ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
         or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
         lines.
@@ -49807,6 +50081,24 @@ components:
         refunded_custom_description:
           type: string
           readOnly: true
+        refunded_custom_look_text:
+          type: string
+          readOnly: true
+        refunded_custom_sight_text:
+          type: string
+          readOnly: true
+        staff_look_text:
+          type: string
+          readOnly: true
+        staff_sight_text:
+          type: string
+          readOnly: true
+        inherited_look_text:
+          type: string
+          readOnly: true
+        inherited_sight_text:
+          type: string
+          readOnly: true
       required:
       - affinity
       - blocked_reason
@@ -49814,17 +50106,23 @@ components:
       - cost
       - description_guidance
       - effects
+      - inherited_look_text
+      - inherited_sight_text
       - perk_id
       - points_short
       - refunded_custom_description
+      - refunded_custom_look_text
       - refunded_custom_name
+      - refunded_custom_sight_text
       - requires_held
       - requires_name
       - resonance
       - resonance_points_have
       - resonance_points_needed
       - staff_description
+      - staff_look_text
       - staff_name
+      - staff_sight_text
     AwarenessEnum:
       enum:
       - private
@@ -54475,6 +54773,10 @@ components:
           description: |-
             Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
 
+            Only one sworn under the face that has the roster page: a vow another face swore
+            would tie that face to this page (#5403). Which vow is engaged is what the body is
+            doing now, so only for the owner and staff does it decide which one is shown.
+
             One indexed query per character; bounded by roster pagination in list context.
           readOnly: true
       required:
@@ -54787,7 +55089,7 @@ components:
           readOnly: true
         character_sheet:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
           readOnly: true
         covenant:
           type: integer
@@ -54816,11 +55118,6 @@ components:
         engaged:
           type: boolean
           readOnly: true
-          description: True when the character is currently 'fulfilling' this role
-            for this covenant. At most one engaged active row per (character_sheet,
-            covenant.covenant_type) — service-enforced + clean()-enforced. Drives
-            role bonuses (modifier pipeline) and COVENANT_ROLE Thread pull eligibility.
-            See spec 2026-05-09 §3.6.
         joined_at:
           type: string
           format: date-time
@@ -54846,13 +55143,7 @@ components:
           readOnly: true
         display_name:
           type: string
-          description: |-
-            The member as the covenant knows them, or a placeholder if they blocked the viewer.
-
-            The name is the face the vow was sworn under (``sworn_as``, #4208), never the
-            character behind it: a covenant mate addresses an alt as the alt. When the viewer
-            is blocked by this member's player, returns "a member has blocked you" (#2086),
-            never the member's name or identity.
+          description: The member as the covenant knows them (``member_display_name``).
           readOnly: true
       required:
       - anchor_role
@@ -57342,7 +57633,7 @@ components:
           type: string
           nullable: true
           description: |-
-            The name others know the source character by: her persona, never her key (#5347).
+            The face the source wore when it was laid, never her key (#5347, #5403).
 
             A disguised healer stays disguised on the nudge card, as in the telnet offer line.
           readOnly: true
@@ -59260,10 +59551,14 @@ components:
         * `deny` - Deny
     DeclareWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         type_id:
           type: integer
@@ -59295,12 +59590,18 @@ components:
         object_id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         object_name:
           type: string
           readOnly: true
       required:
       - object_id
       - object_name
+      - persona_id
     DecorationTemplate:
       type: object
       description: An INTERIOR_DESIGN ProjectTemplate row from the admin-authored
@@ -59559,6 +59860,210 @@ components:
       - id
       - influence
       - name
+    DetailsChoice:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    DetailsEditRequest:
+      type: object
+      description: |-
+        A save. A claim, an option, a description or a "how hidden" left out is kept; null
+        or blank clears it.
+
+        Ownership, targets and lengths are checked by the write service, which the action calls.
+      properties:
+        species_id:
+          type: integer
+          nullable: true
+        gender_id:
+          type: integer
+          nullable: true
+        pronouns_id:
+          type: integer
+          nullable: true
+        age:
+          type: integer
+          nullable: true
+        height_band_id:
+          type: integer
+          nullable: true
+        traits:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsTraitEditRequest'
+        hidden:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsHiddenEditRequest'
+    DetailsEditor:
+      type: object
+      description: What one persona's editor holds and offers.
+      properties:
+        persona_id:
+          type: integer
+        persona_name:
+          type: string
+        kit_instance_id:
+          type: integer
+          nullable: true
+        species_id:
+          type: integer
+          nullable: true
+        gender_id:
+          type: integer
+          nullable: true
+        pronouns_id:
+          type: integer
+          nullable: true
+        age:
+          type: integer
+          nullable: true
+        height_band_id:
+          type: integer
+          nullable: true
+        species:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsChoice'
+        genders:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsChoice'
+        pronouns:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsChoice'
+        height_bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsChoice'
+        traits:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsTraitRow'
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsFeatureRow'
+        scars:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsScarRow'
+      required:
+      - age
+      - features
+      - gender_id
+      - genders
+      - height_band_id
+      - height_bands
+      - kit_instance_id
+      - persona_id
+      - persona_name
+      - pronouns
+      - pronouns_id
+      - scars
+      - species
+      - species_id
+      - traits
+    DetailsFeatureRow:
+      type: object
+      properties:
+        trait_id:
+          type: integer
+        label:
+          type: string
+        how:
+          type: string
+        species_ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - how
+      - label
+      - species_ids
+      - trait_id
+    DetailsHiddenEditRequest:
+      type: object
+      properties:
+        trait_id:
+          type: integer
+          nullable: true
+        marking_id:
+          type: integer
+          nullable: true
+        scar_template_id:
+          type: integer
+          nullable: true
+        corruption_condition_id:
+          type: integer
+          nullable: true
+        how:
+          type: string
+          nullable: true
+    DetailsScarRow:
+      type: object
+      properties:
+        marking_id:
+          type: integer
+          nullable: true
+        scar_template_id:
+          type: integer
+          nullable: true
+        corruption_condition_id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+        how:
+          type: string
+      required:
+      - corruption_condition_id
+      - how
+      - label
+      - marking_id
+      - scar_template_id
+    DetailsTraitEditRequest:
+      type: object
+      properties:
+        trait_id:
+          type: integer
+        option_id:
+          type: integer
+          nullable: true
+        text:
+          type: string
+          nullable: true
+      required:
+      - trait_id
+    DetailsTraitRow:
+      type: object
+      properties:
+        trait_id:
+          type: integer
+        label:
+          type: string
+        option_id:
+          type: integer
+          nullable: true
+        text:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailsChoice'
+      required:
+      - label
+      - option_id
+      - options
+      - text
+      - trait_id
     DifficultyChoiceEnum:
       enum:
       - trivial
@@ -59651,12 +60156,10 @@ components:
           items:
             type: string
           description: |-
-            Return display names of the tenures who discovered this achievement.
+            The names of the faces that discovered this achievement (#5403).
 
-            Primary (``discovered_by_tenure``) plus shared co-discoverers
-            (``shared_with_tenures``), resolved through each tenure's roster entry to
-            the character's display name (#3055 -- there is no longer a
-            ``CharacterAchievement.discovery`` FK to walk).
+            A row made before the faces were recorded names the characters of the primary
+            (``discovered_by_tenure``) and shared (``shared_with_tenures``) tenures.
           readOnly: true
         shared:
           type: boolean
@@ -60893,15 +61396,17 @@ components:
         * `pool` - Pool
     DreamCharacterRef:
       type: object
-      description: A character referenced from the dream payload.
+      description: A character referenced from the dream payload, by the face shown
+        (#5403).
       properties:
-        id:
+        persona_id:
           type: integer
+          nullable: true
         name:
           type: string
       required:
-      - id
       - name
+      - persona_id
     DreamRoom:
       type: object
       description: The dreamspace room the character currently perceives.
@@ -61055,8 +61560,8 @@ components:
         challenger:
           allOf:
           - $ref: '#/components/schemas/_DuelParticipantIdentity'
-          readOnly: true
           nullable: true
+          readOnly: true
         challenged:
           allOf:
           - $ref: '#/components/schemas/_DuelParticipantIdentity'
@@ -61065,7 +61570,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/DuelChallengeStatusEnum'
           readOnly: true
-          default: pending
         is_lethal:
           type: boolean
           readOnly: true
@@ -61129,28 +61633,16 @@ components:
         * `expired` - Expired
     DuelWinner:
       type: object
-      description: |-
-        Lightweight identity for a duel winner (CharacterSheet id + character name).
-
-        Exposes only what the UI needs to label the victor — the CharacterSheet PK
-        and the character's display name (ObjectDB.db_key). Read-only; no FK queries
-        beyond the select_related on the encounter queryset.
-
-        Note: CharacterSheet's primary key is the ``character`` OneToOneField to
-        ObjectDB, so there is no ``.id`` attribute — we read ``.pk`` explicitly via
-        ``source="pk"``.
+      description: 'Lightweight identity for a duel winner: the face worn, and the
+        sheet if linkable.'
       properties:
         id:
           type: integer
+          nullable: true
           readOnly: true
         name:
           type: string
-          description: |-
-            Return the character's display name (db_key).
-
-            ``obj`` is a CharacterSheet instance. ``character`` is a OneToOneField
-            to ObjectDB (select_related by the encounter queryset); db_key is a
-            plain column — no query.
+          description: The name of the face ``obj`` (a CharacterSheet) wears.
           readOnly: true
       required:
       - id
@@ -63450,7 +63942,9 @@ components:
         The ``presenter`` is resolved from the requesting account in the view, never supplied
         by the client.
 
-        Read: all fields are present; read-only fields cannot be supplied.
+        Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+        is the face that presented; ``presenter`` (its character) is null unless the viewer may
+        link that face to it (#5403).
       properties:
         id:
           type: integer
@@ -63459,7 +63953,13 @@ components:
           type: integer
         presenter:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
+          description: The presenting character, when the viewer may link the face
+            to it.
+          readOnly: true
+        presenter_name:
+          type: string
+          description: The presenting face's name; empty once that face has been removed.
           readOnly: true
         outfit:
           type: integer
@@ -63489,6 +63989,7 @@ components:
       - id
       - perceiving_society
       - presenter
+      - presenter_name
     FashionPresentationRequest:
       type: object
       description: |-
@@ -63501,7 +64002,9 @@ components:
         The ``presenter`` is resolved from the requesting account in the view, never supplied
         by the client.
 
-        Read: all fields are present; read-only fields cannot be supplied.
+        Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+        is the face that presented; ``presenter`` (its character) is null unless the viewer may
+        link that face to it (#5403).
       properties:
         event:
           type: integer
@@ -64076,8 +64579,8 @@ components:
         * `position` - Household position
     Friendship:
       type: object
-      description: A friend row — the friended character's name + which of your characters
-        friended.
+      description: 'A friend row: the friended face''s name, and which of your characters
+        friended it.'
       properties:
         id:
           type: integer
@@ -64092,6 +64595,11 @@ components:
           readOnly: true
           description: The friended character's tenure (a specific player's run of
             that character).
+        friend_persona:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The face that was friended.
         friend_name:
           type: string
           readOnly: true
@@ -64102,42 +64610,47 @@ components:
       required:
       - created_at
       - friend_name
+      - friend_persona
       - friend_tenure
       - friender_tenure
       - id
     FriendshipCreate:
       type: object
       description: |-
-        Add a friend by character (web-friendly): the friending character + the target character.
+        Add a friend: the friending character, and either a face or a roster character.
 
-        ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+        ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+        ``friend_persona`` is a face the player was shown (#5403).
       properties:
         viewer:
           type: integer
         friend:
           type: integer
+        friend_persona:
+          type: integer
         all_characters:
           type: boolean
           default: false
       required:
-      - friend
       - viewer
     FriendshipCreateRequest:
       type: object
       description: |-
-        Add a friend by character (web-friendly): the friending character + the target character.
+        Add a friend: the friending character, and either a face or a roster character.
 
-        ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+        ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+        ``friend_persona`` is a face the player was shown (#5403).
       properties:
         viewer:
           type: integer
         friend:
           type: integer
+        friend_persona:
+          type: integer
         all_characters:
           type: boolean
           default: false
       required:
-      - friend
       - viewer
     FrontRolls:
       type: object
@@ -65449,9 +65962,13 @@ components:
           readOnly: true
         character_sheet:
           type: integer
+          nullable: true
+          description: |-
+            The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
+
+            Null for another member who may not link the persona to its character (#5403). The
+            table's GM, who runs the story, gets it.
           readOnly: true
-          description: The persona's CharacterSheet pk (#2631 — lets the sheet page
-            find the viewer's memberships for the update-request form).
         joined_at:
           type: string
           format: date-time
@@ -66462,7 +66979,7 @@ components:
       description: Read-only mirror of :class:`world.missions.types.GroupBallotState`
         (#1036).
       properties:
-        character_id:
+        participant_id:
           type: integer
         character_name:
           type: string
@@ -66473,8 +66990,8 @@ components:
           type: integer
           nullable: true
       required:
-      - character_id
       - character_name
+      - participant_id
       - picked_option_id
       - voted_option_id
     GroupBeatResult:
@@ -69770,7 +70287,7 @@ components:
         is_usable:
           type: boolean
           description: |-
-            True iff use_item would proceed: the template has an on-use pool.
+            True iff the row offers Use: an on-use pool or a disguise kit.
             Delegates to the canonical ``ItemTemplate.is_usable`` predicate.
           readOnly: true
         contained_in:
@@ -70615,6 +71132,21 @@ components:
       - sheet_id
       - short_name
       - tier
+    KitWorn:
+      type: object
+      description: |-
+        The persona the acting character's worn kit disguise is worn as, if any.
+
+        ``persona_id`` is null when no kit is worn, or a kit lies over the primary face.
+      properties:
+        persona_id:
+          type: integer
+          nullable: true
+        persona_name:
+          type: string
+      required:
+      - persona_id
+      - persona_name
     KnownSecret:
       type: object
       description: One known secret, from the viewer's side, with locked layers shown
@@ -71285,6 +71817,57 @@ components:
         * `COMA` - Coma
         * `RETIRED` - Retired
         * `DEAD` - Dead
+    MageScar:
+      type: object
+      description: |-
+        A Mage Scar its bearer may place on the body and write a sight text for.
+
+        A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
+        are what this character shows: their own value, else the scar template's. The caller
+        passes ``character_names`` (``primary_persona_names_for``) and ``scar_looks``
+        (``scar_looks_for``) in the context.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        character_id:
+          type: integer
+          readOnly: true
+        character_name:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        marks_body:
+          type: boolean
+          readOnly: true
+        body_region:
+          type: string
+          readOnly: true
+        sight_text:
+          type: string
+          readOnly: true
+      required:
+      - body_region
+      - character_id
+      - character_name
+      - id
+      - marks_body
+      - name
+      - sight_text
+    MageScarLookRequest:
+      type: object
+      description: The body of a change to a scar's spot and sight text. A field left
+        out is kept.
+      properties:
+        body_region:
+          oneOf:
+          - $ref: '#/components/schemas/BodyRegionEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sight_text:
+          type: string
+          maxLength: 2000
     MakeoverConsentRequest:
       type: object
       description: One pending ask as the target's card shows it.
@@ -72011,10 +72594,12 @@ components:
       enum:
       - items
       - objects
+      - personas
       type: string
       description: |-
         * `items` - items
         * `objects` - objects
+        * `personas` - personas
     MethodEnum:
       enum:
       - machine
@@ -72384,15 +72969,17 @@ components:
       description: |-
         POST body for the #887 invite endpoint.
 
-        ``invitee_character_id`` is the ObjectDB pk of the character to invite
-        (web clients speak character ids). The view resolves it to that
-        character's primary ``Persona``.
+        The invitee is named by ``invitee_persona_id``, the face in the room, or by
+        ``invitee_character_id``, which does not reach a character showing a face other than
+        their primary one unless the inviter knows who that is (#5403). The face wins when
+        both are sent.
       properties:
         invitee_character_id:
           type: integer
           minimum: 1
-      required:
-      - invitee_character_id
+        invitee_persona_id:
+          type: integer
+          minimum: 1
     MissionInviteRespondRequest:
       type: object
       description: |-
@@ -76104,8 +76691,12 @@ components:
           readOnly: true
         objectdb_id:
           type: integer
-          readOnly: true
           nullable: true
+          readOnly: true
+        persona_id:
+          type: integer
+          nullable: true
+          readOnly: true
         name:
           type: string
           maxLength: 200
@@ -76266,6 +76857,7 @@ components:
       - morale_state
       - name
       - objectdb_id
+      - persona_id
       - phase_count
       - probing_threshold
       - soak_value
@@ -76856,6 +77448,10 @@ components:
 
         ``counterparty_sheet`` is SET_NULL on delete, so the display field falls back
         to None rather than raising - a deleted sheet still leaves a legible audit row.
+
+        The recipient is named by the face that holds their membership of this house,
+        never by their character (#5403): ``context["member_faces"]`` maps sheet id to
+        that name.
       properties:
         id:
           type: integer
@@ -77991,6 +78587,8 @@ components:
 
         ``display_name`` and ``display_description`` are her own text, else the text she wrote for
         the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+        ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+        one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
       properties:
         holding_id:
           type: integer
@@ -78012,6 +78610,29 @@ components:
           readOnly: true
         custom_description:
           type: string
+          readOnly: true
+        staff_look_text:
+          type: string
+          readOnly: true
+        staff_sight_text:
+          type: string
+          readOnly: true
+        custom_look_text:
+          type: string
+          readOnly: true
+        custom_sight_text:
+          type: string
+          readOnly: true
+        inherited_look_text:
+          type: string
+          readOnly: true
+        inherited_sight_text:
+          type: string
+          readOnly: true
+        shown_persona_ids:
+          type: array
+          items:
+            type: integer
           readOnly: true
         display_name:
           type: string
@@ -78050,19 +78671,26 @@ components:
       - active
       - affinity
       - custom_description
+      - custom_look_text
       - custom_name
+      - custom_sight_text
       - description_guidance
       - display_description
       - display_name
       - effects
       - holding_id
       - inactive_reason
+      - inherited_look_text
+      - inherited_sight_text
       - perk_id
       - points_spent
       - requires_name
       - resonance
+      - shown_persona_ids
       - staff_description
+      - staff_look_text
       - staff_name
+      - staff_sight_text
     OwnerModeEnum:
       enum:
       - PERSONAL
@@ -80788,6 +81416,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LivePrompt'
+    PaginatedMageScarList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MageScar'
     PaginatedManifestChoiceList:
       type: object
       required:
@@ -86571,8 +87222,8 @@ components:
           description: The character this sheet belongs to
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
     PatchedQuirkUpdateRequest:
       type: object
       description: |-
@@ -86697,7 +87348,9 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
@@ -86741,7 +87394,9 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
@@ -88679,9 +89334,12 @@ components:
           type: integer
         template_name:
           type: string
+        invited_as:
+          type: string
       required:
       - instance_id
       - invite_id
+      - invited_as
       - template_name
     PendingReactionWindow:
       type: object
@@ -88864,6 +89522,24 @@ components:
       - earned
       - free
       - spent
+    PerkPreview:
+      type: object
+      description: How a perk's texts read on the persona its owner is wearing; blank
+        when nothing does.
+      properties:
+        persona_name:
+          type: string
+          readOnly: true
+        look_line:
+          type: string
+          readOnly: true
+        sight_line:
+          type: string
+          readOnly: true
+      required:
+      - look_line
+      - persona_name
+      - sight_line
     PerkTag:
       type: object
       description: 'A resonance or an affinity shown as a chip: its id and its name.'
@@ -89771,6 +90447,10 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        target_persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         is_ultimate:
           type: boolean
           readOnly: true
@@ -89812,6 +90492,7 @@ components:
       - ref
       - soulfray_warning
       - target_object_id
+      - target_persona_id
       - target_spec
       - volatile_object_options
     PlayerBoundary:
@@ -90105,12 +90786,14 @@ components:
     PlayerReportCreate:
       type: object
       description: |-
-        Frontend supplies reporter persona + reported persona name (#1279).
+        Frontend supplies reporter persona + who is reported (#1279).
 
         The reporter_persona is a PK (the player's own face). The reported persona is
-        resolved by name — players don't know persona PKs. The reported_account is
-        derived from the reported persona's current active tenure. If the reported
-        persona has no current player, the submission is rejected.
+        named, since a player does not know persona PKs, or given by PK where the page
+        was opened from that face's look window (#5403): the name a viewer reads there
+        may be a description no name lookup resolves. The reported_account is derived
+        from the reported persona's current active tenure. If the reported persona has
+        no current player, the submission is rejected.
       properties:
         reporter_persona:
           type: integer
@@ -90149,20 +90832,25 @@ components:
     PlayerReportCreateRequest:
       type: object
       description: |-
-        Frontend supplies reporter persona + reported persona name (#1279).
+        Frontend supplies reporter persona + who is reported (#1279).
 
         The reporter_persona is a PK (the player's own face). The reported persona is
-        resolved by name — players don't know persona PKs. The reported_account is
-        derived from the reported persona's current active tenure. If the reported
-        persona has no current player, the submission is rejected.
+        named, since a player does not know persona PKs, or given by PK where the page
+        was opened from that face's look window (#5403): the name a viewer reads there
+        may be a description no name lookup resolves. The reported_account is derived
+        from the reported persona's current active tenure. If the reported persona has
+        no current player, the submission is rejected.
       properties:
         reporter_persona:
           type: integer
           description: The persona the reporter was wearing when submitting.
+        reported_persona:
+          type: integer
+          writeOnly: true
+          description: The persona being reported, when the look window named it.
         reported_persona_name:
           type: string
           writeOnly: true
-          minLength: 1
           description: The name of the character/persona being reported.
         category:
           allOf:
@@ -90195,7 +90883,6 @@ components:
           description: A specific flagged interaction, if applicable.
       required:
       - behavior_description
-      - reported_persona_name
       - reporter_persona
     PlayerReportDetail:
       type: object
@@ -91162,8 +91849,8 @@ components:
           readOnly: true
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
         prepared_by_role:
           type: string
           readOnly: true
@@ -91187,8 +91874,8 @@ components:
           description: The character this sheet belongs to
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
       required:
       - character_sheet
     PrivacyEnum:
@@ -94240,6 +94927,7 @@ components:
           readOnly: true
         initiator_id:
           type: integer
+          nullable: true
           readOnly: true
         initiator_name:
           type: string
@@ -94309,6 +94997,10 @@ components:
           type: array
           items:
             type: integer
+        invitee_persona_ids:
+          type: array
+          items:
+            type: integer
         session_references:
           type: array
           items:
@@ -94346,7 +95038,7 @@ components:
           readOnly: true
         initiator_name:
           type: string
-          description: Return the presented persona name of the initiator sheet (#981).
+          description: The face the initiator drafted the session as (#5403).
           readOnly: true
         proposed_terms:
           type: string
@@ -94384,10 +95076,12 @@ components:
       properties:
         character_sheet_id:
           type: integer
+          nullable: true
+          readOnly: true
         character_name:
           type: string
-          description: Return the presented persona name for the participant's sheet
-            (#981).
+          description: 'The face on the row: the one invited, whatever is worn since
+            (#5403).'
           readOnly: true
         state:
           type: string
@@ -94730,6 +95424,11 @@ components:
           readOnly: true
         description:
           type: string
+          description: |-
+            The character's lasting description.
+
+            A roster page is the primary persona's page, so nothing worn changes it, a temporary
+            overlay included (#5403, ADR-5403-F).
           readOnly: true
         creation_provenance:
           allOf:
@@ -97097,10 +97796,12 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
         blocked_tenure_name:
           type: string
           readOnly: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
@@ -97110,7 +97811,6 @@ components:
           readOnly: true
       required:
       - added_at
-      - blocked_tenure
       - blocked_tenure_name
       - category
       - id
@@ -97124,12 +97824,13 @@ components:
           description: Tenure that owns the preference (does NOT want these actions).
         blocked_tenure:
           type: integer
-          description: Tenure barred from targeting owner_tenure in this category.
+          nullable: true
+        blocked_persona:
+          type: integer
         category:
           type: integer
           description: Blacklist is scoped per category.
       required:
-      - blocked_tenure
       - category
       - owner_tenure
     SocialConsentCategory:
@@ -97299,10 +98000,12 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
         allowed_tenure_name:
           type: string
           readOnly: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
@@ -97312,7 +98015,6 @@ components:
           readOnly: true
       required:
       - added_at
-      - allowed_tenure
       - allowed_tenure_name
       - category
       - id
@@ -97326,12 +98028,13 @@ components:
           description: Tenure that owns the preference (receives social actions).
         allowed_tenure:
           type: integer
-          description: Tenure permitted to target owner_tenure with social actions.
+          nullable: true
+        allowed_persona:
+          type: integer
         category:
           type: integer
           description: Allowlist is scoped per category.
       required:
-      - allowed_tenure
       - category
       - owner_tenure
     SocietySearch:
@@ -101425,10 +102128,14 @@ components:
       - state
     SummaryWriteRequest:
       type: object
+      description: 'Who a tie write is about: a face, a companion, or one of the caller''s
+        own ties.'
       properties:
         target_persona_id:
           type: integer
         target_companion_id:
+          type: integer
+        relationship_id:
           type: integer
         summary:
           type: string
@@ -103482,6 +104189,12 @@ components:
           type: string
           default: ''
           maxLength: 2000
+        custom_look_text:
+          type: string
+          maxLength: 2000
+        custom_sight_text:
+          type: string
+          maxLength: 2000
         thread:
           type: integer
           minimum: 1
@@ -103520,10 +104233,35 @@ components:
       - owned
       - points
       - refund_ap_cost
+    ThreadPerkPreviewRequest:
+      type: object
+      description: 'The body of a preview: the thread, the perk and the two texts
+        as typed so far.'
+      properties:
+        thread:
+          type: integer
+          minimum: 1
+        perk:
+          type: integer
+          minimum: 1
+        custom_look_text:
+          type: string
+          default: ''
+          maxLength: 2000
+        custom_sight_text:
+          type: string
+          default: ''
+          maxLength: 2000
+      required:
+      - perk
+      - thread
     ThreadPerkRenameRequest:
       type: object
-      description: 'The body of a rename: the player''s own name and description for
-        a held perk.'
+      description: |-
+        The body of a rename: the player's own words for a held perk.
+
+        The look and sight texts carry no default: a text left out keeps what is saved, and a
+        blank one clears it.
       properties:
         custom_name:
           type: string
@@ -103533,6 +104271,25 @@ components:
           type: string
           default: ''
           maxLength: 2000
+        custom_look_text:
+          type: string
+          maxLength: 2000
+        custom_sight_text:
+          type: string
+          maxLength: 2000
+    ThreadPerkShowRequest:
+      type: object
+      description: 'The body of a switch: one of the character''s personas, and on
+        or off.'
+      properties:
+        persona:
+          type: integer
+          minimum: 1
+        shown:
+          type: boolean
+      required:
+      - persona
+      - shown
     ThreadPullPreviewRequestRequest:
       type: object
       description: |-
@@ -103887,7 +104644,11 @@ components:
           type: integer
         source:
           type: integer
+          nullable: true
         target:
+          type: integer
+          nullable: true
+        target_persona:
           type: integer
           nullable: true
         target_companion:
@@ -103952,6 +104713,7 @@ components:
       - target
       - target_companion
       - target_name
+      - target_persona
       - thread
     TieApPool:
       type: object
@@ -104152,12 +104914,12 @@ components:
         item_name:
           type: string
           readOnly: true
-        offered_by_sheet:
-          type: integer
-          description: Must equal session.initiator_sheet or session.counterparty_sheet.
+        offered_by_me:
+          type: boolean
           readOnly: true
         offered_by_name:
           type: string
+          description: The face that side trades as (#5403).
           readOnly: true
         staked_at:
           type: string
@@ -104167,8 +104929,8 @@ components:
       - id
       - item_instance
       - item_name
+      - offered_by_me
       - offered_by_name
-      - offered_by_sheet
       - staked_at
     TradeSession:
       type: object
@@ -104176,19 +104938,16 @@ components:
         id:
           type: integer
           readOnly: true
-        initiator_sheet:
-          type: integer
-          description: The character who proposed the trade.
+        viewer_is_initiator:
+          type: boolean
           readOnly: true
         initiator_name:
           type: string
-          readOnly: true
-        counterparty_sheet:
-          type: integer
-          description: The character invited to the trade.
+          description: The face the proposer trades as (#5403).
           readOnly: true
         counterparty_name:
           type: string
+          description: The face the invited party trades as (#5403).
           readOnly: true
         status:
           allOf:
@@ -104227,16 +104986,15 @@ components:
       - counterparty_confirmed
       - counterparty_coppers
       - counterparty_name
-      - counterparty_sheet
       - created_at
       - id
       - initiator_confirmed
       - initiator_coppers
       - initiator_name
-      - initiator_sheet
       - item_stakes
       - resolved_at
       - status
+      - viewer_is_initiator
     TradeSessionStatusEnum:
       enum:
       - proposed
@@ -105860,6 +106618,8 @@ components:
           type: boolean
         applied_effect_count:
           type: integer
+        wears_kit_disguise:
+          type: boolean
         check_line:
           allOf:
           - $ref: '#/components/schemas/CheckLine'
@@ -105871,6 +106631,7 @@ components:
       - check_line
       - destroyed
       - soft_deleted
+      - wears_kit_disguise
     UserCategoryMute:
       type: object
       description: Full UserCategoryMute representation.
@@ -106242,6 +107003,11 @@ components:
         id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         name:
           type: string
           readOnly: true
@@ -106266,6 +107032,7 @@ components:
       - description
       - id
       - name
+      - persona_id
       - position_id
       - position_name
     VolatileObjectOption:
@@ -106273,11 +107040,17 @@ components:
       description: |-
         One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
 
-        The picker sends ``object_id`` back as ``volatile_object_target_id``.
+        The picker sends ``object_id`` back as ``volatile_object_target_id``, or, when it is
+        null, ``persona_id`` as ``volatile_object_target_persona_id`` (#5403).
       properties:
         object_id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         object_name:
           type: string
           readOnly: true
@@ -106290,6 +107063,7 @@ components:
       required:
       - object_id
       - object_name
+      - persona_id
       - position_id
       - position_name
     Voyage:
@@ -107751,17 +108525,16 @@ components:
     _DuelParticipantIdentity:
       type: object
       description: |-
-        Compact identity for one side of a DuelChallenge (CharacterSheet id + name).
+        Compact identity for one side of a DuelChallenge (CharacterSheet id + face name).
 
-        Note: CharacterSheet's primary key is the ``character`` OneToOneField, so
-        there is no ``.id`` attribute — ``source="pk"`` reads ``.pk`` explicitly.
+        ``id`` is null unless the viewer may link the face to its character (#5403).
       properties:
         id:
           type: integer
           readOnly: true
+          nullable: true
         name:
           type: string
-          description: Return the character's display name from CharacterSheet.character.db_key.
           readOnly: true
       required:
       - id

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,11 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
-import { createPlayerReport } from '@/submissions/playerReportApi';
+import {
+  createPlayerReport,
+  REPORT_NAME_PARAM,
+  REPORT_PERSONA_PARAM,
+} from '@/submissions/playerReportApi';
 
 const CATEGORIES = [
   { value: 'harassment', label: 'Harassment' },
@@ -41,7 +45,12 @@ export function PlayerReportPage() {
     [characters]
   );
 
-  const [reportedPersonaName, setReportedPersonaName] = useState('');
+  // A link from a look window fills in the face (#5403).
+  const [searchParams] = useSearchParams();
+  const linkedName = searchParams.get(REPORT_NAME_PARAM) ?? '';
+  const linkedPersona = Number(searchParams.get(REPORT_PERSONA_PARAM)) || null;
+
+  const [reportedPersonaName, setReportedPersonaName] = useState(linkedName);
   const [category, setCategory] = useState<string>('harassment');
   const [description, setDescription] = useState('');
   const [askedToStop, setAskedToStop] = useState(false);
@@ -59,9 +68,14 @@ export function PlayerReportPage() {
     e.preventDefault();
     if (!reporterPersonaId || !description.trim() || !reportedPersonaName.trim()) return;
     setError('');
+    // The linked name may be a description no name search finds, so while it is unchanged
+    // the face goes by id.
+    const byId = linkedPersona !== null && reportedPersonaName === linkedName;
     mutation.mutate({
       reporter_persona: reporterPersonaId,
-      reported_persona_name: reportedPersonaName.trim(),
+      ...(byId
+        ? { reported_persona: linkedPersona }
+        : { reported_persona_name: reportedPersonaName.trim() }),
       category,
       behavior_description: description.trim(),
       asked_to_stop: askedToStop,

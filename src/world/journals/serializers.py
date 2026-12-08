@@ -9,11 +9,13 @@ from world.journals.constants import PosthumousOverride, ResponseType
 from world.journals.models import JournalEntry, JournalTag
 from world.journals.services import can_retort
 from world.magic.serializers_reflection import ReachFieldsMixin, ReflectionFieldsMixin
+from world.scenes.persona_display import identity_revealed_to_viewer
 
 # Serializer field names, extracted to satisfy the string-literal lint
 # (tools/lint_string_literal.py) at their "<name> in attrs" membership checks below.
 _POSTHUMOUS_OVERRIDE_FIELD = "posthumous_override"
 _ABOUT_FIELD = "about"
+_ABOUT_PERSONA_FIELD = "about_persona"
 _DISPOSITION_FIELD = "disposition"
 _RETORT_CONSENT_FIELD = "retort_consent"
 
@@ -46,6 +48,21 @@ class _ViewerFieldsMixin(serializers.Serializer):
     author_persona_id = serializers.SerializerMethodField()
     can_retort = serializers.SerializerMethodField()
     is_own = serializers.SerializerMethodField()
+    about = serializers.SerializerMethodField()
+
+    def get_about(self, obj: JournalEntry) -> int | None:
+        """The character an entry is about, only for a reader who knows who wears the face.
+
+        Everyone else gets the face's id and name alone (#5403).
+        """
+        face = obj.about_persona
+        if face is None or not identity_revealed_to_viewer(
+            face,
+            viewer_sheet=self.context.get("viewer_sheet"),
+            is_staff=self.context.get("is_staff", False),
+        ):
+            return None
+        return obj.about_id
 
     def get_author_persona_id(self, obj: JournalEntry) -> int | None:
         """The author's primary persona, for the reader's Mute/Block links (#3941)."""
@@ -88,9 +105,10 @@ class JournalEntryListSerializer(_ViewerFieldsMixin, serializers.ModelSerializer
     is_posthumous = serializers.SerializerMethodField()
     # The relationship journal's subject (#3941) — a tag needs the subject's consent,
     # an entry ABOUT someone doesn't, so this is a distinct field, not a tag alias.
-    about_name = serializers.CharField(
-        source="about.character.db_key", read_only=True, default=None
+    about_persona = serializers.IntegerField(
+        source="about_persona_id", read_only=True, allow_null=True
     )
+    about_name = serializers.CharField(source="about_shown_name", read_only=True, allow_null=True)
     ic_timestamp = serializers.DateTimeField(read_only=True)
     ic_timestamp_display = IcDateDisplayField(source="ic_timestamp", allow_null=True)
 
@@ -117,6 +135,7 @@ class JournalEntryListSerializer(_ViewerFieldsMixin, serializers.ModelSerializer
             "revealed_at",
             "is_posthumous",
             "about",
+            "about_persona",
             "about_name",
             "can_retort",
             "is_own",
@@ -139,9 +158,10 @@ class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializ
     tags = serializers.SerializerMethodField()
     responses = serializers.SerializerMethodField()
     is_posthumous = serializers.SerializerMethodField()
-    about_name = serializers.CharField(
-        source="about.character.db_key", read_only=True, default=None
+    about_persona = serializers.IntegerField(
+        source="about_persona_id", read_only=True, allow_null=True
     )
+    about_name = serializers.CharField(source="about_shown_name", read_only=True, allow_null=True)
     ic_timestamp = serializers.DateTimeField(read_only=True)
     ic_timestamp_display = IcDateDisplayField(source="ic_timestamp", allow_null=True)
 
@@ -168,6 +188,7 @@ class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializ
             "revealed_at",
             "is_posthumous",
             "about",
+            "about_persona",
             "about_name",
             "can_retort",
             "is_own",
@@ -181,7 +202,7 @@ class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializ
     def get_responses(self, obj: JournalEntry) -> list[dict]:
         """Return lightweight list of responses."""
         responses = sorted(obj.cached_responses, key=lambda r: r.created_at, reverse=True)
-        return JournalEntryListSerializer(responses, many=True).data
+        return JournalEntryListSerializer(responses, many=True, context=self.context).data
 
     def get_is_posthumous(self, obj: JournalEntry) -> bool:
         """True once this entry has surfaced through an estate settlement."""
@@ -207,7 +228,9 @@ class JournalEntryCreateSerializer(ReflectionFieldsMixin, ReachFieldsMixin):
         required=False,
     )
     # The relationship journal's subject (#3941); null means "not about anyone in particular."
+    # ``about_persona`` names the face (#5403); ``about`` names a character's primary face.
     about = serializers.IntegerField(required=False, allow_null=True)
+    about_persona = serializers.IntegerField(required=False, allow_null=True)
 
     def validate(self, attrs: dict) -> dict:
         """A journal entry marks an act (#5327): a resonance with no act has nothing to mark."""
@@ -236,10 +259,15 @@ class JournalEntryEditSerializer(serializers.Serializer):
     )
     # The relationship journal's subject (#3941) — settable on its own; null clears it.
     about = serializers.IntegerField(required=False, allow_null=True)
+    about_persona = serializers.IntegerField(required=False, allow_null=True)
 
     def validate(self, attrs: dict) -> dict:
         has_content = attrs.get("title") or attrs.get("body")
-        has_override = _POSTHUMOUS_OVERRIDE_FIELD in attrs or _ABOUT_FIELD in attrs
+        has_override = (
+            _POSTHUMOUS_OVERRIDE_FIELD in attrs
+            or _ABOUT_FIELD in attrs
+            or _ABOUT_PERSONA_FIELD in attrs
+        )
         if not has_content and not has_override:
             msg = "At least one of title, body, posthumous_override, or about is required."
             raise serializers.ValidationError(msg)

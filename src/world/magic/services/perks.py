@@ -11,7 +11,7 @@ perk's condition and the one place that reconciles it with that derived state.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from math import prod
 from typing import TYPE_CHECKING
@@ -24,6 +24,7 @@ from django.utils.functional import cached_property
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_values import level_baseline, load_baselines
+from world.conditions.line_filler import fill_persona_line, persona_line_problem
 from world.covenants.constants import (
     FOCUS_PICK_FREQUENCY_LIMIT_KINDS,
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
@@ -35,11 +36,13 @@ from world.magic.exceptions import (
     PerkDoesNotFit,
     PerkHeldOnAnotherThread,
     PerkLevelTooLow,
+    PerkLineRefused,
     PerkNeedsFacet,
     PerkNeedsPrimaryVow,
     PerkNeedsRequiredPerk,
     PerkNeedsResonance,
     PerkNotHeld,
+    PerkPersonaNotOwn,
     PerkPointsShort,
     PerkRefundBlockedByUpgrade,
     PerkRefundInScene,
@@ -54,6 +57,7 @@ from world.magic.models.perks import (
     ThreadPerkHolding,
     ThreadPerkHoldingQuerySet,
     ThreadPerkLimit,
+    ThreadPerkShown,
 )
 from world.magic.models.threads import Thread, ThreadResonance
 from world.magic.perk_text import counted
@@ -62,6 +66,10 @@ from world.magic.types.perks import (
     HeldPerkState,
     OpenPerk,
     PerkPoints,
+    PerkPreview,
+    PerkSightLine,
+    RefundedPerkText,
+    ShownPerkText,
     ThreadHeldPerks,
     ThreadPerkListing,
 )
@@ -70,11 +78,13 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from world.character_sheets.models import CharacterSheet
+    from world.character_sheets.types import PronounsData
     from world.checks.modifier_values import BaselineTable
     from world.conditions.models import ConditionInstance
     from world.covenants.models import CharacterCovenantRole
     from world.magic.models import Affinity, Resonance
     from world.relationships.models import CharacterRelationship
+    from world.scenes.models import Persona
 
 #: The perk column that a sub-role the member has resolved to also satisfies.
 COVENANT_ROLE_COLUMN = "target_covenant_role"
@@ -85,11 +95,14 @@ MIN_PERK_COST = 1
 #: The longest name a player gives a held perk: the holding's own column length (a test pins it).
 CUSTOM_NAME_MAX_LENGTH = 80
 #: The longest description a player writes for a held perk. The column is unbounded text.
+#: The look text and the sight text keep to the same length.
 CUSTOM_DESCRIPTION_MAX_LENGTH = 2000
 
 #: The two text fields a player fills in, as the refusal for a long one names them.
 NAME_FIELD = "name"
 DESCRIPTION_FIELD = "description"
+LOOK_FIELD = "look text"
+SIGHT_FIELD = "sight text"
 
 #: The line an imbuing result adds when the thread's new level opens a perk.
 NEW_PERKS_OPEN_LINE = "New perks are open on this thread."
@@ -610,6 +623,23 @@ def active_perk_levels_by_sheet(sheet_ids: Iterable[int]) -> dict[int, dict[int,
         .held()
         .select_related("thread__resonance", "perk")
     )
+    active: dict[int, dict[int, int]] = {}
+    for rows, perk_ids in _active_by_thread_batched(holdings):
+        thread = rows[0].thread
+        for perk_id in perk_ids:
+            active.setdefault(thread.owner_id, {})[perk_id] = thread.level
+    return active
+
+
+def _active_by_thread_batched(
+    holdings: Sequence[ThreadPerkHolding],
+    rows_by_thread: Mapping[int, list[_ResonanceRow]] | None = None,
+) -> list[tuple[list[ThreadPerkHolding], set[int]]]:
+    """Each thread's held rows beside its active perk ids, in a constant number of queries.
+
+    ``holdings`` are held rows of any number of threads, each with its thread and perk loaded.
+    ``rows_by_thread`` is each thread's resonance rows from a caller that has them cached.
+    """
     held_by_thread: dict[int, list[ThreadPerkHolding]] = {}
     for row in holdings:
         held_by_thread.setdefault(row.thread_id, []).append(row)
@@ -618,19 +648,17 @@ def active_perk_levels_by_sheet(sheet_ids: Iterable[int]) -> dict[int, dict[int,
         for rows in held_by_thread.values()
         if any(row.perk.required_resonance_points for row in rows)
     ]
-    resonance_rows: dict[int, list[_ResonanceRow]] = {}
-    if needy:
+    resonance_rows: dict[int, list[_ResonanceRow]] = dict(rows_by_thread or {})
+    if needy and rows_by_thread is None:
         for thread_id, resonance_id, affinity_id, amount in ThreadResonance.objects.filter(
             thread_id__in=needy
         ).values_list("thread_id", "resonance_id", "resonance__affinity_id", "amount"):
             resonance_rows.setdefault(thread_id, []).append((resonance_id, affinity_id, amount))
     table = load_baselines(ModifierLane.THREAD_PERK_POINTS) if needy else None
-    active: dict[int, dict[int, int]] = {}
-    for thread_id, rows in held_by_thread.items():
-        thread = rows[0].thread
-        for perk_id in _active_perk_ids(thread, rows, resonance_rows.get(thread_id, []), table):
-            active.setdefault(thread.owner_id, {})[perk_id] = thread.level
-    return active
+    return [
+        (rows, _active_perk_ids(rows[0].thread, rows, resonance_rows.get(thread_id, []), table))
+        for thread_id, rows in held_by_thread.items()
+    ]
 
 
 def active_perk_ids_by_sheet(sheet_ids: Iterable[int]) -> dict[int, set[int]]:
@@ -695,16 +723,28 @@ def display_text(holding: ThreadPerkHolding) -> tuple[str, str]:
     return display_texts([holding])[holding.pk]
 
 
-def check_custom_text(custom_name: str, custom_description: str) -> None:
-    """Refuse a name or description longer than a held perk can keep.
+def check_custom_text(
+    custom_name: str,
+    custom_description: str,
+    custom_look_text: str = "",
+    custom_sight_text: str = "",
+) -> None:
+    """Refuse text a held perk cannot keep.
 
     Raises:
         PerkTextTooLong: naming the field that is too long.
+        PerkLineRefused: a look or sight text with something in braces that cannot be filled.
     """
     if len(custom_name) > CUSTOM_NAME_MAX_LENGTH:
         raise PerkTextTooLong(NAME_FIELD, CUSTOM_NAME_MAX_LENGTH)
     if len(custom_description) > CUSTOM_DESCRIPTION_MAX_LENGTH:
         raise PerkTextTooLong(DESCRIPTION_FIELD, CUSTOM_DESCRIPTION_MAX_LENGTH)
+    for field_name, line in ((LOOK_FIELD, custom_look_text), (SIGHT_FIELD, custom_sight_text)):
+        if len(line) > CUSTOM_DESCRIPTION_MAX_LENGTH:
+            raise PerkTextTooLong(field_name, CUSTOM_DESCRIPTION_MAX_LENGTH)
+        problem = persona_line_problem(line)
+        if problem:
+            raise PerkLineRefused(problem)
 
 
 # ---------------------------------------------------------------------------
@@ -795,17 +835,20 @@ def grant_creation_perk(thread: Thread, perk: ThreadPerk) -> ThreadPerkHolding:
     conditions and tells the first-holder beat. Use ``buy_thread_perk`` for every other buy.
     """
     with transaction.atomic():
-        holding = _write_holding(thread, perk, 0, "", "")
+        holding = _write_holding(thread, perk, 0, None, None)
         sync_thread_perks(thread.owner)
     _fire_discovery_if_authored(thread, perk)
     return holding
 
 
-def buy_thread_perk(
+def buy_thread_perk(  # noqa: PLR0913 - the holding's own columns
     thread: Thread,
     perk: ThreadPerk,
-    custom_name: str = "",
-    custom_description: str = "",
+    custom_name: str | None = None,
+    custom_description: str | None = None,
+    *,
+    custom_look_text: str | None = None,
+    custom_sight_text: str | None = None,
 ) -> ThreadPerkHolding:
     """Buy ``perk`` for ``thread`` with its free perk points.
 
@@ -813,8 +856,8 @@ def buy_thread_perk(
     that does not fit; a Motif without the perk's facet; a thread below the perk's level; too
     few resonance points; too few free points; the same perk on another thread; a vow that is
     not a primary vow; a required perk the thread does not hold; and a requirement row she does
-    not meet. A refunded row for the same perk is reused: it keeps its name and description
-    unless new text is sent.
+    not meet. A refunded row for the same perk is reused: each of its texts is kept when the
+    text is None, and replaced when one is sent, a blank one included.
     A perk with a discovery achievement or codex entry then fires the first-holder beat.
 
     Raises:
@@ -840,32 +883,61 @@ def buy_thread_perk(
         met, failed = check_requirements_for_thread_perk(thread.owner.character, perk)
         if not met:
             raise PerkRequirementsUnmet(failed)
-        holding = _write_holding(thread, perk, cost, custom_name, custom_description)
+        holding = _write_holding(
+            thread,
+            perk,
+            cost,
+            custom_name,
+            custom_description,
+            custom_look_text=custom_look_text,
+            custom_sight_text=custom_sight_text,
+        )
         sync_thread_perks(thread.owner)
     _fire_discovery_if_authored(thread, perk)
     return holding
 
 
-def _write_holding(
-    thread: Thread, perk: ThreadPerk, cost: int, custom_name: str, custom_description: str
+def _write_holding(  # noqa: PLR0913 - the holding's own columns
+    thread: Thread,
+    perk: ThreadPerk,
+    cost: int,
+    custom_name: str | None,
+    custom_description: str | None,
+    *,
+    custom_look_text: str | None = None,
+    custom_sight_text: str | None = None,
 ) -> ThreadPerkHolding:
     existing = ThreadPerkHolding.objects.filter(thread=thread, perk=perk).first()
     if existing is None:
         return ThreadPerkHolding.objects.create(
             thread=thread,
             perk=perk,
-            custom_name=custom_name,
-            custom_description=custom_description,
+            custom_name=custom_name or "",
+            custom_description=custom_description or "",
+            custom_look_text=custom_look_text or "",
+            custom_sight_text=custom_sight_text or "",
             points_spent=cost,
         )
     existing.refunded_at = None
     existing.points_spent = cost
-    if custom_name:
+    # None keeps what she wrote before; a blank she sent clears it.
+    if custom_name is not None:
         existing.custom_name = custom_name
-    if custom_description:
+    if custom_description is not None:
         existing.custom_description = custom_description
+    if custom_look_text is not None:
+        existing.custom_look_text = custom_look_text
+    if custom_sight_text is not None:
+        existing.custom_sight_text = custom_sight_text
     existing.save(
-        update_fields=["refunded_at", "points_spent", "custom_name", "custom_description"]
+        update_fields=[
+            "refunded_at",
+            "points_spent",
+            "custom_name",
+            "custom_description",
+            "custom_look_text",
+            "custom_sight_text",
+        ]
     )
     return existing
 
@@ -944,15 +1016,215 @@ def refund_thread_perk(holding: ThreadPerkHolding) -> int:
 
 
 def rename_thread_perk(
-    holding: ThreadPerkHolding, custom_name: str, custom_description: str
+    holding: ThreadPerkHolding,
+    custom_name: str,
+    custom_description: str,
+    *,
+    custom_look_text: str | None = None,
+    custom_sight_text: str | None = None,
 ) -> ThreadPerkHolding:
-    """Set the name and description she gave a held perk, at no cost. Blank shows staff's."""
+    """Set the words she gave a held perk, at no cost. Blank shows staff's.
+
+    A look or sight text of None keeps the one she wrote.
+    """
     if holding.refunded_at is not None:
         raise PerkNotHeld
     holding.custom_name = custom_name
     holding.custom_description = custom_description
-    holding.save(update_fields=["custom_name", "custom_description"])
+    if custom_look_text is not None:
+        holding.custom_look_text = custom_look_text
+    if custom_sight_text is not None:
+        holding.custom_sight_text = custom_sight_text
+    holding.save(
+        update_fields=[
+            "custom_name",
+            "custom_description",
+            "custom_look_text",
+            "custom_sight_text",
+        ]
+    )
     return holding
+
+
+# ---------------------------------------------------------------------------
+# How a held perk looks on a persona (#5403)
+
+
+def set_perk_shown(holding: ThreadPerkHolding, persona: Persona | None, shown: bool) -> None:
+    """Switch a held perk on or off for one of its owner's personas.
+
+    Raises:
+        PerkNotHeld: the holding is refunded.
+        PerkPersonaNotOwn: the persona is not the holding owner's.
+    """
+    if holding.refunded_at is not None:
+        raise PerkNotHeld
+    if persona is None or persona.character_sheet_id != holding.thread.owner_id:
+        raise PerkPersonaNotOwn
+    if shown:
+        ThreadPerkShown.objects.get_or_create(holding=holding, persona=persona)
+        return
+    for row in ThreadPerkShown.objects.filter(holding=holding, persona=persona):
+        row.delete()
+
+
+def persona_pronouns(persona: Persona) -> PronounsData:
+    """The pronouns the persona goes by now, for filling a line told about it."""
+    from world.forms.services.appearance import shown_claims  # noqa: PLC0415
+
+    return shown_claims(persona.character_sheet, persona=persona).pronouns.for_lines()
+
+
+def _first_filled(texts: Iterable[str], name: str, pronouns: PronounsData | None) -> str:
+    """The first of ``texts`` that fills for this persona, or ''."""
+    for text in texts:
+        line = fill_persona_line(text, name, pronouns)
+        if line is not None:
+            return line
+    return ""
+
+
+def _upgraded_chain(
+    row: ThreadPerkHolding, by_thread_perk: dict[tuple[int, int], ThreadPerkHolding]
+) -> list[ThreadPerkHolding]:
+    """The held rows ``row`` upgrades on its thread: the perk it requires, then further down."""
+    chain: list[ThreadPerkHolding] = []
+    seen = {row.perk_id}
+    perk_id = row.perk.requires_id
+    while perk_id is not None and perk_id not in seen:
+        below = by_thread_perk.get((row.thread_id, perk_id))
+        if below is None:
+            break
+        chain.append(below)
+        seen.add(perk_id)
+        perk_id = below.perk.requires_id
+    return chain
+
+
+def shown_perk_text(
+    persona: Persona,
+    name: str,
+    *,
+    thread_id: int | None = None,
+    pronouns: PronounsData | None = None,
+) -> ShownPerkText:
+    """What the perks switched on for ``persona`` add to a look and to a magical sight.
+
+    Only held and active perks switched on for this persona count. Each line is the player's,
+    else the one the player wrote for the perk it upgrades, else staff's; a text that cannot be
+    filled is passed over. A shown upgrade replaces the lines of the perk it upgrades: its eye
+    line when it has one, and its whole sight entry. A sight entry carries the staff name only,
+    never the player's name or description.
+
+    ``name`` is the persona's presented name. ``thread_id`` keeps only the perks held on that
+    thread. A persona with nothing switched on costs one query. ``pronouns`` are those the
+    persona goes by, from a caller that has read its face; without them they are read only
+    when a line will be filled.
+    """
+    # Every read here is a cached list, so a look that asks again costs nothing (#5403).
+    shown = {row.holding_id for row in persona.cached_shown_perks}
+    if not shown:
+        return ShownPerkText()
+    handler = persona.character_sheet.character.threads
+    threads = [thread for thread in handler.all() if thread_id is None or thread.pk == thread_id]
+    holdings = [
+        row for thread in threads for row in thread.cached_perk_holdings if row.refunded_at is None
+    ]
+    rows_by_thread = {
+        thread.pk: [
+            (resonance.pk, resonance.affinity_id, amount)
+            for resonance, amount in handler.rows_of(thread)
+        ]
+        for thread in threads
+    }
+    active = {
+        (rows[0].thread_id, perk_id)
+        for rows, perk_ids in _active_by_thread_batched(holdings, rows_by_thread)
+        for perk_id in perk_ids
+    }
+    by_thread_perk = {(row.thread_id, row.perk_id): row for row in holdings}
+    rows = [row for row in holdings if row.pk in shown and (row.thread_id, row.perk_id) in active]
+    if not rows:
+        return ShownPerkText()
+    pronouns = pronouns or persona_pronouns(persona)
+    look: dict[int, str] = {}
+    sight: dict[int, str] = {}
+    replaced_look: set[int] = set()
+    replaced_sight: set[int] = set()
+    for row in rows:
+        chain = _upgraded_chain(row, by_thread_perk)
+        required = chain[0] if chain else None
+        look[row.pk] = _first_filled(
+            (
+                row.custom_look_text,
+                required.custom_look_text if required else "",
+                row.perk.look_text,
+            ),
+            name,
+            pronouns,
+        )
+        sight[row.pk] = _first_filled(
+            (
+                row.custom_sight_text,
+                required.custom_sight_text if required else "",
+                row.perk.sight_text,
+            ),
+            name,
+            pronouns,
+        )
+        replaced_sight.update(below.pk for below in chain)
+        if look[row.pk]:
+            replaced_look.update(below.pk for below in chain)
+    return ShownPerkText(
+        look_lines=[look[row.pk] for row in rows if look[row.pk] and row.pk not in replaced_look],
+        sight_lines=[
+            PerkSightLine(staff_name=row.perk.name, line=sight[row.pk])
+            for row in rows
+            if row.pk not in replaced_sight
+        ],
+    )
+
+
+def preview_perk_lines(
+    thread: Thread, perk: ThreadPerk, custom_look_text: str, custom_sight_text: str
+) -> PerkPreview:
+    """How these texts would read on the persona the thread's owner is wearing now.
+
+    A blank text previews what stands in for it. A text that cannot be saved previews nothing.
+
+    Raises:
+        PerkDoesNotFit: the perk is not offered to this thread.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if not perk_is_offered(thread, perk):
+        raise PerkDoesNotFit
+    persona = active_persona_for_sheet(thread.owner)
+    pronouns = persona_pronouns(persona)
+    required = (
+        ThreadPerkHolding.objects.filter(thread=thread, perk_id=perk.requires_id).held().first()
+        if perk.requires_id is not None
+        else None
+    )
+
+    def preview(typed: str, inherited: str, staff: str) -> str:
+        if persona_line_problem(typed):
+            return ""
+        return _first_filled((typed, inherited, staff), persona.name, pronouns)
+
+    return PerkPreview(
+        persona_name=persona.name,
+        look_line=preview(
+            custom_look_text.strip(),
+            required.custom_look_text if required else "",
+            perk.look_text,
+        ),
+        sight_line=preview(
+            custom_sight_text.strip(),
+            required.custom_sight_text if required else "",
+            perk.sight_text,
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1183,20 +1455,25 @@ def _inactive_reason(
     return "This perk is inactive."
 
 
-def _held_states(
+def _held_states(  # noqa: PLR0913 - reads the caller may already have made
     thread: Thread,
     held: Sequence[ThreadPerkHolding],
     effects: dict[int, list[str]],
     rows: Sequence[_ResonanceRow] | None = None,
     table: BaselineTable | None = None,
+    shown: dict[int, list[int]] | None = None,
 ) -> list[HeldPerkState]:
     """Each held row of one thread with whether it works, why not, and the words to show.
 
     ``held`` carries its perk, the perk's required perk, resonance and affinity already loaded;
     no query runs per row. ``effects`` is ``perk_effect_lines`` for every perk the caller lists,
     read once. ``rows`` and ``table`` are the thread's resonance rows and the baseline table
-    when the caller read them for many threads at once.
+    when the caller read them for many threads at once, as is ``shown``
+    (``_shown_persona_ids``).
     """
+    if shown is None:
+        shown = _shown_persona_ids(held)
+    by_perk = {holding.perk_id: holding for holding in held}
     active = _active_perk_ids(thread, held, rows, table)
     texts = display_texts(held)
     standing: _Standing | None = None
@@ -1209,6 +1486,7 @@ def _held_states(
         perk = holding.perk
         is_active = holding.perk_id in active
         name, description = texts[holding.pk]
+        required = by_perk.get(perk.requires_id) if perk.requires_id is not None else None
         states.append(
             HeldPerkState(
                 holding=holding,
@@ -1218,9 +1496,23 @@ def _held_states(
                 display_description=description,
                 requires_name=perk.requires.name if perk.requires is not None else "",
                 effects=effects.get(perk.pk, []),
+                inherited_look_text=required.custom_look_text if required else "",
+                inherited_sight_text=required.custom_sight_text if required else "",
+                shown_persona_ids=shown.get(holding.pk, []),
             )
         )
     return states
+
+
+def _shown_persona_ids(holdings: Sequence[ThreadPerkHolding]) -> dict[int, list[int]]:
+    """The personas each held row is switched on for, ``{holding id: [persona id]}``."""
+    shown: dict[int, list[int]] = {}
+    rows = ThreadPerkShown.objects.filter(holding_id__in=[holding.pk for holding in holdings])
+    for holding_id, persona_id in rows.order_by("holding_id", "persona_id").values_list(
+        "holding_id", "persona_id"
+    ):
+        shown.setdefault(holding_id, []).append(persona_id)
+    return shown
 
 
 def _display_queryset() -> ThreadPerkHoldingQuerySet:
@@ -1240,9 +1532,17 @@ def thread_perk_listing(thread: Thread) -> ThreadPerkListing:
     """
     held = list(_display_queryset().filter(thread=thread))
     kept_text = {
-        row.perk_id: (row.custom_name, row.custom_description)
+        row.perk_id: RefundedPerkText(
+            name=row.custom_name,
+            description=row.custom_description,
+            look_text=row.custom_look_text,
+            sight_text=row.custom_sight_text,
+        )
         for row in ThreadPerkHolding.objects.filter(thread=thread).exclude(refunded_at__isnull=True)
-        if row.custom_name or row.custom_description
+        if row.custom_name
+        or row.custom_description
+        or row.custom_look_text
+        or row.custom_sight_text
     }
     available = perks_open_to(thread)
     effects = perk_effect_lines(
@@ -1261,9 +1561,9 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
     """Every held perk on the character's live threads, grouped by thread, in constant queries.
 
     One query each for the threads, the open relationship labels their names read, the held rows,
-    the threads' resonance rows and the points baselines, plus one fixed set of reads for the
-    held perks' effect lines, however many threads there are. A thread holding nothing is left
-    out.
+    the personas they are switched on for, the threads' resonance rows and the points baselines,
+    plus one fixed set of reads for the held perks' effect lines, however many threads there
+    are. A thread holding nothing is left out.
     """
     from world.magic.crossing.handlers import (  # noqa: PLC0415
         THREAD_LABEL_RELATED,
@@ -1297,6 +1597,7 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
     table = load_baselines(ModifierLane.THREAD_PERK_POINTS) if needy else None
     labels = open_labels_by_relationship_id(threads)
     effects = perk_effect_lines({row.perk_id for rows in held_by_thread.values() for row in rows})
+    shown = _shown_persona_ids([row for rows in held_by_thread.values() for row in rows])
     return [
         ThreadHeldPerks(
             thread=thread,
@@ -1307,6 +1608,7 @@ def held_perks_for_sheet(sheet: CharacterSheet) -> list[ThreadHeldPerks]:
                 effects,
                 resonance_rows.get(thread.pk, []) if thread.pk in needy else None,
                 table,
+                shown,
             ),
         )
         for thread in threads

@@ -1,6 +1,6 @@
 """Tests for Spec C gain service functions."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 
 class TagRoomResonanceTests(TestCase):
@@ -286,6 +286,26 @@ class CreatePoseEndorsementTests(TestCase):
 
         with self.assertRaises(EndorsementValidationError):
             create_pose_endorsement(endorser, interaction, resonance)
+
+    @tag("regression")
+    def test_a_pose_heard_while_masked_was_still_heard(self) -> None:
+        """Regression for #5403. The receiver row names the mask, and it is still them."""
+        from world.magic.services.gain import create_pose_endorsement
+        from world.scenes.constants import InteractionMode, PersonaType
+        from world.scenes.interaction_services import can_view_interaction
+        from world.scenes.models import InteractionReceiver
+
+        endorser, _, _, interaction, resonance = self._build_scenario()
+        mask = self.PersonaFactory(character_sheet=endorser, persona_type=PersonaType.TEMPORARY)
+        interaction.scene = None
+        interaction.save(update_fields=["scene"])
+        InteractionReceiver.objects.create(
+            interaction=interaction, persona=mask, timestamp=interaction.timestamp
+        )
+
+        self.assertIsNotNone(create_pose_endorsement(endorser, interaction, resonance).pk)
+        interaction.mode = InteractionMode.WHISPER
+        self.assertTrue(can_view_interaction(interaction, endorser.primary_persona))
 
     def test_blocks_duplicate(self) -> None:
         from world.magic.exceptions import EndorsementValidationError

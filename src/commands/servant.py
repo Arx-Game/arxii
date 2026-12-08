@@ -103,9 +103,10 @@ class CmdServant(ArxCommand):
         )
 
         persona = active_persona_for_sheet(self.caller.sheet_data)
-        asset = NPCAsset.objects.filter(
-            promoter_persona=persona,
-            asset_persona__name__iexact=npc_name,
+        from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
+
+        asset = filter_by_face_name(
+            NPCAsset.objects.filter(promoter_persona=persona), "asset_persona", npc_name
         ).first()
         if asset is not None:
             action = get_action("assign_servant")

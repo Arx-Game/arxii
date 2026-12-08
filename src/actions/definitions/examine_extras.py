@@ -40,6 +40,27 @@ class ExamineExtras:
     sections: list[str] = field(default_factory=list)
 
 
+def emit_examine_pre(observer: ObjectDB, target: ObjectDB) -> ExamineExtras:
+    """Emit EXAMINE_PRE: whether a reaction cancelled it, and the sections reactions added.
+
+    Alone for a glance, which honours the cancel and shows none of the sections (#5403).
+    """
+    from flows.constants import EventName  # noqa: PLC0415
+    from flows.emit import emit_event  # noqa: PLC0415
+    from flows.events.payloads import ExaminePrePayload  # noqa: PLC0415
+
+    pre = ExaminePrePayload(observer=observer, target=target)
+    stack = emit_event(EventName.EXAMINE_PRE, pre, location=_examine_location(target))
+    if stack.was_cancelled():
+        return ExamineExtras(cancelled=True, sections=[])
+    return ExamineExtras(cancelled=False, sections=list(pre.sections))
+
+
+def _examine_location(target: ObjectDB) -> ObjectDB:
+    """Where an examine's events fire: a room is its own location."""
+    return target.location if target.location is not None else target
+
+
 def gather_examine_extras(observer: ObjectDB, target: ObjectDB) -> ExamineExtras:
     """Gather every examine-time display extra for ``observer`` looking at ``target``.
 
@@ -53,22 +74,15 @@ def gather_examine_extras(observer: ObjectDB, target: ObjectDB) -> ExamineExtras
     """
     from flows.constants import EventName  # noqa: PLC0415
     from flows.emit import emit_event  # noqa: PLC0415
-    from flows.events.payloads import ExaminedPayload, ExaminePrePayload  # noqa: PLC0415
+    from flows.events.payloads import ExaminedPayload  # noqa: PLC0415
 
-    # For rooms, target is its own location; for characters/objects, use the
-    # containing room.
-    location = target.location if target.location is not None else target
-    pre = ExaminePrePayload(observer=observer, target=target)
-    stack = emit_event(
-        EventName.EXAMINE_PRE,
-        pre,
-        location=location,
-    )
-    if stack.was_cancelled():
-        return ExamineExtras(cancelled=True, sections=[])
+    pre = emit_examine_pre(observer, target)
+    if pre.cancelled:
+        return pre
 
     # Carry the decorated sections forward.
-    sections: list[str] = list(pre.sections)
+    location = _examine_location(target)
+    sections = pre.sections
 
     ranking = _maybe_render_ranking_display(target, observer)
     if ranking is not None:
@@ -350,14 +364,9 @@ def _maybe_render_board_postings(obj, looker) -> str | None:
     postings by number (for ``mission take <n>``).
     """
     from world.missions.constants import GiverKind  # noqa: PLC0415
-    from world.missions.models import MissionGiver  # noqa: PLC0415
     from world.missions.services.boards import postings_for_giver  # noqa: PLC0415
 
-    giver = (
-        MissionGiver.objects.filter(target=obj, giver_kind=GiverKind.BOARD, is_active=True)
-        .prefetch_related("templates")  # noqa: PREFETCH_STRING
-        .first()
-    )
+    giver = obj.active_mission_giver(GiverKind.BOARD)
     if giver is None:
         return None
     postings = postings_for_giver(giver, looker)

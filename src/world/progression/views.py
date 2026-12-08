@@ -267,7 +267,7 @@ class NominationViewSet(
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
 
         Nomination.flush_instance_cache()
-        row = Nomination.objects.select_related("nominee__character").get(
+        row = Nomination.objects.select_related("nominee_persona").get(
             pk=result.data["nomination_id"]
         )
         return Response(NominationSerializer(row).data, status=status.HTTP_201_CREATED)

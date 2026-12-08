@@ -31,32 +31,12 @@ vi.mock('../queries', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Shared auth state — defined before vi.mock factories run
+// The character this tab acts as
 // ---------------------------------------------------------------------------
 
-const defaultAuthState = {
-  auth: {
-    account: {
-      id: 1,
-      username: 'testuser',
-      available_characters: [
-        {
-          id: 55,
-          name: 'Sineater Character',
-          currently_puppeted_in_session: true,
-        },
-      ],
-    },
-  },
-};
-
-vi.mock('react-redux', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-redux')>();
-  return {
-    ...actual,
-    useSelector: vi.fn((selector: (state: unknown) => unknown) => selector(defaultAuthState)),
-  };
-});
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: () => 55,
+}));
 
 import * as magicQueries from '../queries';
 import type { useRespondToStageAdvance } from '../queries';

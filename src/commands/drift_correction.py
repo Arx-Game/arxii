@@ -128,21 +128,14 @@ class CmdAura(ArxCommand):
     def _describe_aura(self, sheet: CharacterSheet) -> str:
         """The aura in words, the unsettled line, the waiting reflections and the open chance."""
         from world.magic.services.drift import (  # noqa: PLC0415
+            aura_in_words,
             drift_for,
-            share_in_words,
             unsettled_line,
         )
 
         lines = []
-        aura = sheet.aura_or_none
-        shares = sorted(
-            (share for share in (aura.cached_shares if aura else []) if share.percent > 0),
-            key=lambda share: (-share.percent, share.affinity_id),
-        )
-        if shares:
-            held = ", ".join(
-                f"{share.affinity.name} ({share_in_words(share.percent)})" for share in shares
-            )
+        held = aura_in_words(sheet.aura_or_none)
+        if held:
             lines.append(f"Your aura: {held}.")
         else:
             lines.append("Your aura has not taken shape yet.")

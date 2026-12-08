@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.scenes.action_models import SceneActionRequest
-    from world.scenes.models import Scene
+    from world.scenes.models import Persona, Scene
 
 _SOCIAL_CATEGORY = "social"
 
@@ -99,10 +99,16 @@ def _affection_base_index(affection: int) -> int:
     return max(0, min(len(_TIER_ORDER) - 1, shifted))
 
 
-def _affection_toward(perceiver: CharacterSheet, perceived: CharacterSheet) -> int:
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+def _affection_toward(perceiver: CharacterSheet, perceived_face: Persona) -> int:
+    """What the target feels toward the face the actor shows (#5403)."""
+    from world.relationships.faces import counting_side  # noqa: PLC0415
 
-    relationship = CharacterRelationship.objects.filter(source=perceiver, target=perceived).first()
+    relationship = counting_side(
+        perceiver,
+        perceived_face.character_sheet,
+        other_face=perceived_face,
+        active_only=False,
+    )
     if relationship is None:
         return 0
     return relationship.affection - relationship.conflict
@@ -166,8 +172,7 @@ def resolved_difficulty_word(
     affection = 0
     exploitable_easing = 0
     if target_sheet is not None:
-        actor_sheet = action_request.initiator_persona.character_sheet
-        affection = _affection_toward(target_sheet, actor_sheet)
+        affection = _affection_toward(target_sheet, action_request.initiator_persona)
         exploitable_easing = _exploitable_easing(target_sheet)
 
     base_index = _affection_base_index(affection)

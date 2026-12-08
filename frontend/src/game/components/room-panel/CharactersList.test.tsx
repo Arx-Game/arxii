@@ -119,7 +119,7 @@ describe('CharactersList persona menu (#4030)', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Look', 'View sheet']);
+    expect(labels).toEqual(['Look', 'Glance', 'View sheet']);
   });
 
   it('left-click on a character row with a persona_id still calls onCharacterClick', () => {

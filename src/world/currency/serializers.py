@@ -48,6 +48,10 @@ class OrgMaterialLedgerEntrySerializer(serializers.ModelSerializer):
 
     ``counterparty_sheet`` is SET_NULL on delete, so the display field falls back
     to None rather than raising - a deleted sheet still leaves a legible audit row.
+
+    The recipient is named by the face that holds their membership of this house,
+    never by their character (#5403): ``context["member_faces"]`` maps sheet id to
+    that name.
     """
 
     material_category_name = serializers.SerializerMethodField()
@@ -71,4 +75,4 @@ class OrgMaterialLedgerEntrySerializer(serializers.ModelSerializer):
     def get_counterparty_name(self, obj: OrgMaterialLedgerEntry) -> str | None:
         if obj.counterparty_sheet_id is None:
             return None
-        return obj.counterparty_sheet.character.key
+        return self.context["member_faces"].get(obj.counterparty_sheet_id)

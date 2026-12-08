@@ -7,9 +7,9 @@ awareness and history, never points. Terms: `AGENT_GLOSSARY.md` next to this fil
 
 ## Core Concepts
 
-- **Side** (`CharacterRelationship`) — one character's row toward another sheet (`target`) or
-  their own bonded `Companion` (`target_companion`); exactly one is set. Owns that
-  character's labels, added depth, claimed tier, gauges and summary.
+- **Side** (`CharacterRelationship`): the row one face holds toward another face, or a
+  character holds toward their own bonded `Companion` (`target_companion`). Owns the labels,
+  added depth, claimed tier, gauges and summary.
 - **Label** (`RelationshipLabel`) — this side naming one `RelationshipType`, at one awareness,
   with `since`, `replaced`, `ended_at` and an optional `note`. Never deleted; at most one open
   label per type per side.
@@ -26,6 +26,35 @@ awareness and history, never points. Terms: `AGENT_GLOSSARY.md` next to this fil
   `move_gauges` (positive adds Affection, negative adds Conflict). Owner-and-staff-only.
 - **Mutual** — derived: both sides hold counterpart labels (`RelationshipType.counterpart`,
   null = itself) at Clandestine or Public, under still-open tenures, both sides active.
+
+## Faces (#5403, ADR-5403-D)
+
+Both ends of a tie are faces: `source_persona` is the face the holder wore when the side was
+made and `target_persona` the face the other person showed. `source` and `target` stay as the
+characters behind them, for what is about the person (AP, XP, consent's tenure test).
+
+- A second face of either character gets its own side. Rows are never merged.
+- Never show a side's character to a viewer who does not know the face. `source_name` and
+  `target_name` give the face's name; `reads.py` and the serializers send a sheet id only
+  when `faces.face_is_known` says so.
+- Never filter sides by `(source, target)` for a mechanic. Ask `faces.py`:
+  `counting_side` / `sides_that_count` (a side counts while the holder wears the face that
+  holds it and the other person shows the face it names, or one the holder has discovered is
+  the same person), `side_holds_for` (one anchored side, such as a thread's),
+  `own_side_toward` (a choice the holder makes about a tie of their own, from any face they
+  wear), `knows_who_wears`. A bonus that fired for an unknown face would say who is under it.
+- A shared scene, a pose bumped and an affection shift make the tie toward the face that was
+  there. Staff and backfilled rows use the primary persona.
+- A Soul Tether binds the people: its sides are between primary personas and hold whatever
+  either wears. A tether forms only when each knows who the other's worn face is.
+- Removing a face calls `release_face`: the sides stay, with `source_face_name` /
+  `target_face_name` in place of the persona. Nothing falls back to the character.
+- A journal's `about` names a character. So a tier advance is refused toward a face whose
+  character the holder does not know, and a tie's stream shows journals only when both faces
+  are known.
+- Identification (`forms.services.identification`) counts only ties to the wearer's true face
+  or a face the viewer has linked to it. Training's mentor multiplier reads the student's
+  tie, from any face, toward the face the mentor was named by.
 
 ## Models
 
@@ -48,16 +77,19 @@ Catalogue and tuning (staff-authored / singleton):
 Per-tie rows:
 
 - **`CharacterRelationship`** — the side. `source`, `target` XOR `target_companion`,
+  `source_persona`, `target_persona`, `source_face_name`, `target_face_name`,
   `is_active`, `scene_depth`, `invested_depth`, `tier`, `affection`, `conflict`, `summary`,
   the soul-tether fields (`is_soul_tether`, `soul_tether_role`, `magical_flavor`), the
   `conditions` M2M. Properties: `depth`, `reverse` (the other side's row, always None toward
   a companion — a plain `@property`, deliberately NOT cached: nothing would invalidate a
   per-instance cache on an idmapper-shared model, so it would outlive the identity-map flush
   the depth and gauge writers do on the other side; page reads batch the reverse rows
-  themselves in `reads.build_tie_page`), `pair_depth()`, `open_labels()`, `next_tier()`,
+  themselves in `reads.build_tie_page`), `pair_depth()`, `source_name`, `open_labels()`, `next_tier()`,
   `target_name` (read
   this, never `target.character`, anywhere a row may be about a companion). Constraints: the
-  two partial uniques, `relationship_target_xor_companion`, `relationship_source_not_target`.
+  two partial uniques (`unique_relationship_face_pair`, `unique_relationship_companion_pair`),
+  `relationship_target_xor_companion`, `relationship_source_not_target`,
+  `relationship_companion_has_no_face`.
 - **`RelationshipLabel`** — `relationship`, `type`, `awareness`, `declared_by_tenure`,
   `since` / `clandestine_at` / `public_at` / `ended_at`, `replaced` self-FK, `note`.
   `UniqueConstraint(relationship, type)` partial on `ended_at IS NULL`. `is_former` property.
@@ -161,7 +193,10 @@ ADR-0308).
 
 Writes:
 
-- `get_or_create_side(*, source, target=None, target_companion=None)` — exactly one target.
+- `get_or_create_side(*, source, target=None, target_companion=None)`: `source` and `target`
+  are `Persona`s; exactly one target. `register_grievance`, `apply_relationship_bump`,
+  `apply_affection_shift` and `add_relationship_condition` take personas the same way.
+- `release_face(persona)`: take a face about to be removed off its ties, keeping its name.
 - `declare_label(*, side, type, awareness=PRIVATE, tenure=None, staff_seeded=False)` →
   `LabelAlreadyDeclaredError` on a second open label of the same type.
 - `bind_staff_seeded_labels(tenure) -> int` (#4229) — stamps the picked-up character's waiting
@@ -182,12 +217,15 @@ Writes:
 
 Predicates and reads used by other apps:
 
-- `is_mutual(side, type, *, public_only=False)`, `mutual_hostile(a_sheet, b_sheet)`,
-  `mutual_hostile_expression(viewer_sheet_id, other_ref="author_id")` (the annotatable form),
-  `known_label_q(source_id, target_ref=None, type_ref=None, *, awareness=KNOWN_AWARENESS)` —
-  the one SQL spelling of "a label the other side may see, under a still-open tenure".
-- `bond_depths(helpers, helped, *, fuels_escalation_only=False)` and `bond_depth(helper,
-  helped)` (#5354, ADR-5347-F) — **the one bond measure every kind of help reads**: the
+- `is_mutual(side, type, *, public_only=False)`, `mutual_hostile(a_sheet, b_sheet, *,
+  a_face=None, b_face=None)`,
+  `mutual_hostile_expression(viewer_sheet, other_ref="author_id")` (the annotatable form,
+  between the two characters' own faces),
+  `known_label_q(type_ref=None, *, awareness=KNOWN_AWARENESS)` —
+  the one SQL spelling of "a label the other side may see, under a still-open tenure, on an
+  active side".
+- `bond_depths(helpers, helped, *, fuels_escalation_only=False, helped_face=None)` and
+  `bond_depth(helper, helped)` (#5354, ADR-5347-F) — **the one bond measure every kind of help reads**: the
   helper's active side's added depth toward the one she helps. Fight escalation (through
   `qualifying_bond_depths`), treatment (`TreatmentTemplate.bonus_per_bond_depth`), Rally and
   its steadying, and the kindling anchor read all call it; `tier_reached_at_depth(depth)`
@@ -196,7 +234,7 @@ Predicates and reads used by other apps:
 - `bond_combat_bonus(sheet, encounter)`, `bond_bonus(actor, protected)`,
   `soul_tether_active(a_sheet, b_sheet)`, `relationship_gated_contributions`,
   `get_growth_config()`, `get_bond_combat_config()`, `companion_target_error`.
-- `helpers.get_relationship_tier(character_a, character_b)` — the lower claimed tier of a
+- `helpers.get_relationship_tier(character_a, character_b, *, face_b=None)` — the lower claimed tier of a
   **mutual TEACHING-family** tie, else 0. Training's mentor multiplier (`(tier + 1)`) is its
   only consumer, and the mutual-Teaching narrowing is the point: it rewards a real
   mentorship. Anything wanting plain bond strength reads `bond_depth` (#5354).

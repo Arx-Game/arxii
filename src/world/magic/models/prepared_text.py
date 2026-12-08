@@ -110,7 +110,7 @@ class CharacterSurgeText(SharedMemoryModel):
     surge_text = models.TextField(
         blank=True,
         default="",
-        help_text="Room line when this character surges. {name} = primary-persona name.",
+        help_text="Room line when this character surges. {name} = the name of the persona worn.",
     )
     prepared_by = models.ForeignKey(
         "accounts.AccountDB",

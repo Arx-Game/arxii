@@ -7,7 +7,8 @@
 - **Officiant** — the persona who opened the ceremony and may direct it; anyone can
   officiate, skill shapes the outcome.
 - **Honoree** — a character the rite recognizes (`CeremonyHonoree`); at a funeral,
-  the deceased.
+  the deceased. The rite names the face it was opened for; what happens to the honoree happens
+  to the character (#5403).
 - **Offering** — an item given up (soft-destroyed, its design kept) to the rite; its
   **meaning points** (never its price) feed the being's worship pool and the officiant's
   devotion, within the weekly limit shared with shrine sacrifices. A `CeremonyOffering` row also records a

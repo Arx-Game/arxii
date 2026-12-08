@@ -13,7 +13,7 @@ of a meter. Session dp rates come from ``LanguageTrainingConfig``
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
@@ -115,6 +115,7 @@ class TrainLanguageAction(Action):
             ``TrainTechniqueAction``'s teacher resolution).
     """
 
+    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"teacher_id"})
     key: str = "train_language"
     name: str = "Train Language"
     icon: str = "book"

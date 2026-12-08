@@ -12,6 +12,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.models import Gender
+from world.forms.models import DetailsBox
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import PersonaDiscoveryFactory, PersonaFactory
 
@@ -39,6 +40,8 @@ class LookPersonaDisplayTests(TestCase):
         if fake_active:
             mask = PersonaFactory(character_sheet=sheet, is_fake_name=True, name="stag mask")
             sheet.active_persona = mask
+            # The noun is the gender the mask presents (#5403).
+            DetailsBox.objects.create(persona=mask, shown_gender=sheet.gender)
         sheet.save()
         return character, sheet
 

@@ -832,8 +832,9 @@ export function ActionDeclarationCard({
   // Id-space note (#1001a): in combat (`targets` provided) actionContext.targetId
   // is the dispatch PK (CombatOpponent / CombatParticipant), which is NOT the
   // applicable-pulls id-space. The pulls API wants the opponent's ObjectDB pk
-  // (target_object_id) — carried on the selected TargetOption.objectId — and a
-  // persona id for allies, which the combat list does not carry (left null; no
+  // (target_object_id), carried on the selected TargetOption.objectId, or its face
+  // (TargetOption.personaId) for a character. Allies need a persona id too,
+  // which the combat list does not carry (left null; no
   // regression — combat ally pulls were never scoped). In scenes (no `targets`)
   // the legacy mapping stands: targetId is the object/persona id directly.
   const pullsContext = useMemo<ApplicablePullsRequest | null>(() => {
@@ -848,7 +849,9 @@ export function ActionDeclarationCard({
     if (isCombatTargeting) {
       targetObjectId =
         actionContext.targetKind === 'opponent' ? (selectedTarget?.objectId ?? null) : null;
-      // Combat allies carry no persona id; opponent scoping uses target_object_id.
+      // An opponent that is a character is scoped by its face; allies carry none.
+      targetPersonaId =
+        actionContext.targetKind === 'opponent' ? (selectedTarget?.personaId ?? null) : null;
     } else {
       targetObjectId =
         actionContext.targetKind === 'opponent' ? (actionContext.targetId ?? null) : null;

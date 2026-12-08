@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from evennia.objects.objects import DefaultObject
+
 from flows.events.payloads import DamagePreApplyPayload
 from world.combat import services as _svc
 from world.combat.models import CombatRoundAction
+from world.conditions.reactive_narration import presented_names
 from world.magic.models.soulfray import SoulfrayConfig
 from world.magic.services.anima import deduct_anima
 from world.mechanics.types import ChallengeResolutionResult
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -18,6 +22,13 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.magic.models import Technique
     from world.magic.models.anima import CharacterAnima
+
+
+def _shown(obj: object) -> str:
+    """The name a line calls ``obj``: a character's worn face, else its own (#5403)."""
+    if isinstance(obj, DefaultObject):
+        return presented_names([obj])[obj.pk]
+    return str(obj)
 
 
 def _narrate_reaction_declined(
@@ -30,13 +41,14 @@ def _narrate_reaction_declined(
     has no per-round cap since #4676 (each reaction makes the next roll harder instead).
     No room line: ADR-0161 chose a silent no-op so the table never learns a guardian's
     state, and this keeps that while the guardian stops guessing. ``protected`` is
-    whatever the fire seam holds and is only ever stringified.
+    whatever the fire seam holds and is only ever named.
     """
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
 
     narrate_privately(
         interposer,
-        f"Enough hands have already answered that blow; your guard over {protected} stays down.",
+        "Enough hands have already answered that blow; your guard over "
+        f"{_shown(protected)} stays down.",
     )
 
 
@@ -70,13 +82,13 @@ def _settle_technique_interpose_cost(  # noqa: PLR0913 - debit + accrue needs al
     )
     if deficit > 0:
         ally_name = (
-            str(action.focused_ally_target.character_sheet.character)
+            worn_name(action.focused_ally_target.character_sheet)
             if action.focused_ally_target_id
-            else str(protected)
+            else _shown(protected)
         )
         _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
             encounter,
-            f"{interposer} tears at their own soul to hold the line over {ally_name}!",
+            f"{_shown(interposer)} tears at their own soul to hold the line over {ally_name}!",
         )
 
 
@@ -99,11 +111,13 @@ def _narrate_technique_interpose_fizzle(
     display_name = technique_display_name(interposer, technique)
     narrate_privately(
         interposer,
-        f"Your {display_name} gutters for want of anima; {protected} takes the blow unguarded.",
+        f"Your {display_name} gutters for want of anima; "
+        f"{_shown(protected)} takes the blow unguarded.",
     )
     _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
         action.participant.encounter,
-        f"{interposer} reaches to shield {protected}, and the working fails to catch.",
+        f"{_shown(interposer)} reaches to shield {_shown(protected)}, and the working "
+        "fails to catch.",
     )
 
 

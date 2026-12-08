@@ -17,8 +17,7 @@
 
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import type { RootState } from '@/store/store';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -137,11 +136,8 @@ interface DetailInnerProps {
 
 function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
   const navigate = useNavigate();
-  const account = useSelector((state: RootState) => state.auth.account);
-
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const characterSheetId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const characterSheetId = useActiveCharacterId();
 
   const [respondOpen, setRespondOpen] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
@@ -162,9 +158,11 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
 
   // Determine the current user's role in this session
   const isInitiator = session.initiator_id === characterSheetId;
-  const myParticipant = characterSheetId
-    ? session.participants.find((p) => p.character_sheet_id === characterSheetId)
-    : null;
+  // Somebody invited under two faces holds two rows: the one they joined on counts (#5403).
+  const myRows = characterSheetId
+    ? session.participants.filter((p) => p.character_sheet_id === characterSheetId)
+    : [];
+  const myParticipant = myRows.find((p) => p.state === 'ACCEPTED') ?? myRows[0];
   const canRespond =
     !isInitiator && myParticipant?.state === 'INVITED' && characterSheetId !== null;
 
@@ -228,7 +226,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
         <h2 className="mb-2 text-lg font-semibold">Participants</h2>
         <div className="space-y-2" data-testid="participants-list">
           {session.participants.map((p) => (
-            <ParticipantRow key={p.character_sheet_id} participant={p} />
+            <ParticipantRow key={`${p.character_sheet_id}-${p.character_name}`} participant={p} />
           ))}
         </div>
         {/* Threshold status */}

@@ -1,9 +1,11 @@
+from typing import Any, ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils.functional import cached_property
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.events.constants import (
     EventStatus,
     GrandeurCategory,
@@ -105,15 +107,15 @@ class Event(SharedMemoryModel):
         super().clean()
         self._validate_privacy_against_room()
 
-    # These cached_property methods serve as fallbacks when instances are accessed
-    # outside the ViewSet (admin, shell, service functions). The ViewSet uses
-    # Prefetch(to_attr="hosts_cached") which writes directly to __dict__,
-    # taking precedence over the cached_property descriptor.
-    @cached_property
+    # These row lists serve as fallbacks when instances are accessed outside the
+    # ViewSet (admin, shell, service functions); the ViewSet fills them with
+    # Prefetch(to_attr=...). Each child row pops its list when it is written or
+    # deleted (PopsParentRowsMixin), or a long-lived event would never show it.
+    @PrunedCachedProperty
     def hosts_cached(self) -> list["EventHost"]:
         return list(self.hosts.select_related("persona"))
 
-    @cached_property
+    @PrunedCachedProperty
     def invitations_cached(self) -> list["EventInvitation"]:
         return list(
             self.invitations.select_related(
@@ -121,13 +123,15 @@ class Event(SharedMemoryModel):
             )
         )
 
-    @cached_property
+    @PrunedCachedProperty
     def grandeur_contributions_cached(self) -> list["EventGrandeurContribution"]:
         return list(self.grandeur_contributions.select_related("contributed_by"))
 
 
-class EventHost(SharedMemoryModel):
+class EventHost(PopsParentRowsMixin, SharedMemoryModel):
     """A host persona for an event. Multiple hosts supported."""
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("event", "hosts_cached")]
 
     event = models.ForeignKey(
         Event,
@@ -160,8 +164,10 @@ class EventHost(SharedMemoryModel):
         return f"{persona_name} hosting {self.event.name}"
 
 
-class EventInvitation(DiscriminatorMixin, SharedMemoryModel):
+class EventInvitation(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """An invitation to an event — can target a persona, organization, or society."""
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("event", "invitations_cached")]
 
     DISCRIMINATOR_FIELD = "target_type"
     DISCRIMINATOR_MAP = {
@@ -326,7 +332,7 @@ class EventCatering(SharedMemoryModel):
         return f"{self.item_instance} at {self.event} ({self.role})"
 
 
-class EventGrandeurContribution(SharedMemoryModel):
+class EventGrandeurContribution(PopsParentRowsMixin, SharedMemoryModel):
     """One spend against a once-in-a-lifetime event's grandeur budget (#2357).
 
     Catering-shaped sibling to ``EventCatering``: VENUE/ENTERTAINMENT/FAVORS/DECOR
@@ -336,6 +342,10 @@ class EventGrandeurContribution(SharedMemoryModel):
     row for query convenience. Multiple hosts/contributors can each add rows,
     mirroring catering's multi-contributor shape.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("event", "grandeur_contributions_cached")
+    ]
 
     event = models.ForeignKey(
         Event,

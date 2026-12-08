@@ -16,12 +16,28 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ObjectDoesNotExist
-
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
 _SUBTYPES = ("pose", "entry", "style", "accept", "decline", "withdraw")  # noqa: STRING_LITERAL
+
+
+def face_named_here(command: ArxCommand, char_name: str) -> Any:
+    """The face ``char_name`` names among those here, or the command's own error (#5403).
+
+    A pose belongs to the face that made it, so every verb here acts on this face's poses
+    only. A face not worn now is answered as a name nobody here has.
+    """
+    from world.scenes.name_search import face_called  # noqa: PLC0415
+
+    target = command.search_or_raise(
+        char_name,
+        not_found_msg=f"No character named '{char_name}' here.",
+    )
+    if target.character_sheet is None:
+        msg = f"'{char_name}' has no character sheet."
+        raise CommandError(msg)
+    return face_called(command.caller, target, char_name)
 
 
 class CmdPoses(ArxCommand):
@@ -48,20 +64,14 @@ class CmdPoses(ArxCommand):
     def _list_poses(self) -> None:
         from world.magic.services.gain import get_endorseable_poses_in_scene  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.name_search import worn_persona_of_sheet  # noqa: PLC0415
 
         char_name = (self.args or "").strip()
         if not char_name:
             msg = "Whose poses? (poses <character name>)"
             raise CommandError(msg)
 
-        target = self.search_or_raise(
-            char_name,
-            not_found_msg=f"No character named '{char_name}' here.",
-        )
-        endorsee_sheet = target.character_sheet
-        if endorsee_sheet is None:
-            msg = f"'{char_name}' has no character sheet."
-            raise CommandError(msg)
+        face = face_named_here(self, char_name)
 
         endorser_sheet = self.caller.character_sheet
         if endorser_sheet is None:
@@ -73,16 +83,19 @@ class CmdPoses(ArxCommand):
             msg = "There is no active scene here."
             raise CommandError(msg)
 
-        poses = get_endorseable_poses_in_scene(endorser_sheet, endorsee_sheet, scene)
+        poses = get_endorseable_poses_in_scene(endorser_sheet, face, scene)
 
         if not poses:
             self.msg(f"No endorseable poses from {char_name} visible to you in this scene.")
             return
 
-        try:
-            persona_name = endorsee_sheet.primary_persona.name
-        except ObjectDoesNotExist:
-            persona_name = char_name
+        # The face worn is described as the room sees it; any other by its own name.
+        sheet = face.character_sheet
+        persona_name = (
+            sheet.character.get_display_name(self.caller)
+            if worn_persona_of_sheet(sheet) == face
+            else face.name
+        )
 
         _PREVIEW_LEN = 80
         lines = [f"Endorseable poses from {persona_name} in this scene:"]
@@ -198,17 +211,6 @@ class CmdEndorse(ArxCommand):
             raise CommandError(msg)
         return resonance
 
-    def _resolve_endorsee(self, char_name: str) -> Any:
-        target = self.search_or_raise(
-            char_name,
-            not_found_msg=f"No character named '{char_name}' here.",
-        )
-        sheet = target.character_sheet
-        if sheet is None:
-            msg = f"'{char_name}' has no character sheet."
-            raise CommandError(msg)
-        return sheet
-
     def _active_scene(self) -> Any:
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
@@ -256,14 +258,14 @@ class CmdEndorse(ArxCommand):
             msg = "Endorse whose pose? (endorse pose <char> [#N] resonance=<name>)"
             raise CommandError(msg)
 
-        endorsee_sheet = self._resolve_endorsee(char_name)
+        face = face_named_here(self, char_name)
         endorser_sheet = self.caller.character_sheet
         if endorser_sheet is None:
             msg = "You have no character sheet."
             raise CommandError(msg)
 
         scene = self._active_scene()
-        poses = get_endorseable_poses_in_scene(endorser_sheet, endorsee_sheet, scene)
+        poses = get_endorseable_poses_in_scene(endorser_sheet, face, scene)
         pose_map = dict(poses)
 
         if not poses:
@@ -293,6 +295,7 @@ class CmdEndorse(ArxCommand):
         waiting picks are never confused; with no number, a lone pick from <char> is the one."""
         from actions.definitions.endorsements import AnswerPoseProposalAction  # noqa: PLC0415
         from world.magic.services.gain import waiting_picks_from  # noqa: PLC0415
+        from world.scenes.name_search import worn_persona_of_sheet  # noqa: PLC0415
 
         number = None
         rest = []
@@ -306,14 +309,17 @@ class CmdEndorse(ArxCommand):
         if not char_name:
             msg = f"Whose proposal? (endorse {verb} <char> [#N])"
             raise CommandError(msg)
-        witness_sheet = self._resolve_endorsee(char_name)
+        witness_face = face_named_here(self, char_name)
         poser_sheet = self.caller.character_sheet
         if poser_sheet is None:
             msg = "You have no character sheet."
             raise CommandError(msg)
-        waiting = waiting_picks_from(witness_sheet, poser_sheet, self._active_scene())
+        waiting = waiting_picks_from(witness_face, poser_sheet, self._active_scene())
         if number is not None:
             waiting = [pair for pair in waiting if pair[0] == number]
+        # Pose numbers count per face (#5403), so the face the caller wears answers first.
+        worn = worn_persona_of_sheet(poser_sheet)
+        waiting = [p for p in waiting if p[1].interaction.persona == worn] or waiting
         if not waiting:
             msg = f"{char_name} has no proposal waiting on that pose of yours."
             raise CommandError(msg)
@@ -346,14 +352,12 @@ class CmdEndorse(ArxCommand):
         if not char_name:
             msg = "Withdraw your endorsement of whose pose? (endorse withdraw <char> [#N])"
             raise CommandError(msg)
-        endorsee_sheet = self._resolve_endorsee(char_name)
+        face = face_named_here(self, char_name)
         endorser_sheet = self.caller.character_sheet
         if endorser_sheet is None:
             msg = "You have no character sheet."
             raise CommandError(msg)
-        poses = dict(
-            get_endorseable_poses_in_scene(endorser_sheet, endorsee_sheet, self._active_scene())
-        )
+        poses = dict(get_endorseable_poses_in_scene(endorser_sheet, face, self._active_scene()))
         mine = {
             row.interaction_id: row
             for row in PoseEndorsement.objects.filter(
@@ -387,11 +391,12 @@ class CmdEndorse(ArxCommand):
         if not char_name:
             msg = "Endorse whose scene entry? (endorse entry <char> resonance=<name>)"
             raise CommandError(msg)
-        endorsee_sheet = self._resolve_endorsee(char_name)
+        face = face_named_here(self, char_name)
         scene = self._active_scene()
         result = SceneEntryEndorseAction().run(
             actor=self.caller,
-            endorsee_sheet=endorsee_sheet,
+            endorsee_sheet=face.character_sheet,
+            endorsee_persona=face,
             scene=scene,
             resonance=resonance,
         )
@@ -406,11 +411,11 @@ class CmdEndorse(ArxCommand):
         if not char_name:
             msg = "Endorse whose style? (endorse style <char> resonance=<name>)"
             raise CommandError(msg)
-        endorsee_sheet = self._resolve_endorsee(char_name)
+        face = face_named_here(self, char_name)
         scene = self._active_scene()
         result = StylePresentationEndorseAction().run(
             actor=self.caller,
-            endorsee_sheet=endorsee_sheet,
+            endorsee_sheet=face.character_sheet,
             scene=scene,
             resonance=resonance,
         )

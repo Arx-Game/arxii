@@ -18,6 +18,7 @@ from world.combat.services.npc.npc_attack import resolve_npc_attack
 from world.combat.services.npc.npc_movement import broadcast_cannot_reach, refit_targets
 from world.combat.services.sent_flying.sent_flying import _trigger_sent_flying
 from world.combat.types import ActionOutcome
+from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -186,12 +187,9 @@ def _record_critical_npc_harm(
             get_regard_event_config,
             record_npc_regard_event,
         )
-        from world.scenes.models import Persona  # noqa: PLC0415
 
-        try:
-            pc_persona = target_participant.character_sheet.primary_persona
-        except Persona.DoesNotExist:
-            pc_persona = None
+        # The face the NPC met (#5403), never the character behind a mask.
+        pc_persona = worn_persona_of_sheet(target_participant.character_sheet)
         if pc_persona is not None:
             cfg = get_regard_event_config()
             record_npc_regard_event(

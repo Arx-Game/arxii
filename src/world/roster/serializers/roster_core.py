@@ -87,11 +87,15 @@ class RosterEntrySerializer(serializers.ModelSerializer):
         except AttributeError:
             return ""
 
-    def get_description(self, obj):
-        """Character's current description."""
+    def get_description(self, obj: RosterEntry) -> str:
+        """The character's lasting description.
+
+        A roster page is the primary persona's page, so nothing worn changes it, a temporary
+        overlay included (#5403, ADR-5403-F).
+        """
         try:
             item_data = obj.character_sheet.character.item_data
-            return item_data.get_display_description() or ""
+            return item_data.permanent_description or item_data.additional_desc
         except AttributeError:
             return ""
 

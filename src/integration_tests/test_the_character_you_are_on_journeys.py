@@ -1,7 +1,7 @@
 """Journeys for the reveal rule's viewer (#4413): what a mask shows is decided for the one
 character doing the looking. A player with two characters, where only Maud unmasked Ysmay,
-meets a stranger while on Hobb, in ``look``, in the
-scene feed and on the sheet, and the reveal again on Maud. Staff see through everything."""
+meets a stranger while on Hobb, in ``look`` and in
+the scene feed, and the reveal again on Maud. Staff see through everything."""
 
 from __future__ import annotations
 
@@ -54,8 +54,8 @@ class TheCharacterYouAreOn(JourneyCase):
         player_data = PlayerData.objects.get(account=self.account_of(character))
         set_selected_entry(player_data, character.sheet_data.roster_entry)
 
-    def _meets(self, viewer) -> tuple[str, str, str]:
-        """How ``viewer`` meets Ysmay's face: in ``look``, in the scene feed, on her sheet."""
+    def _meets(self, viewer) -> tuple[str, str]:
+        """How ``viewer`` meets Ysmay's face: in ``look`` and in the scene feed."""
         self._take_up(viewer)
         told = strip_ansi(self.telnet(viewer, "look"))
         look = REVEALED if REVEALED in told else STRANGER if STRANGER in told else told
@@ -67,9 +67,7 @@ class TheCharacterYouAreOn(JourneyCase):
         feed_name = next(
             row["persona"]["name"] for row in rows if row["persona"]["id"] == self.mask.pk
         )
-        sheet = client.get(f"/api/character-sheets/{self.ysmay.pk}/")
-        self.assertEqual(sheet.status_code, 200, sheet.content)
-        return look, feed_name, sheet.data["identity"]["name"]
+        return look, feed_name
 
     def test_a_discovery_is_the_discoverers_not_the_accounts(self) -> None:
         PersonaDiscoveryFactory(
@@ -77,19 +75,19 @@ class TheCharacterYouAreOn(JourneyCase):
             linked_to=self.ysmay.sheet_data.primary_persona,
             discovered_by=self.maud.sheet_data,
         )
-        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER, STRANGER))
-        self.assertEqual(self._meets(self.maud), (REVEALED, REVEALED, REVEALED))
+        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER))
+        self.assertEqual(self._meets(self.maud), (REVEALED, REVEALED))
         # And back on Hobb the player is reminded Hobb does not know.
-        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER, STRANGER))
+        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER))
 
     def test_keen_eyes_alone_unmask_no_one(self) -> None:
         # Sight is a bonus on the identification check, never a reveal (#5337): Maud's keen
         # eyes leave the mask a stranger's until she rolls.
         grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", 10)
-        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER, STRANGER))
-        self.assertEqual(self._meets(self.maud), (STRANGER, STRANGER, STRANGER))
+        self.assertEqual(self._meets(self.hobb), (STRANGER, STRANGER))
+        self.assertEqual(self._meets(self.maud), (STRANGER, STRANGER))
 
     def test_staff_see_through_on_whichever_character(self) -> None:
         self.player.is_staff = True
         self.player.save(update_fields=["is_staff"])
-        self.assertEqual(self._meets(self.hobb), (REVEALED, REVEALED, REVEALED))
+        self.assertEqual(self._meets(self.hobb), (REVEALED, REVEALED))

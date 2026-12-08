@@ -77,15 +77,19 @@ class AffectionTierLadderTests(TestCase):
 
     def _social_request(self, tier_modifier: int = 0):
         template = SimpleNamespace(category="social", difficulty_tier_modifier=tier_modifier)
-        persona = SimpleNamespace(character_sheet=self.actor_sheet)
-        return SimpleNamespace(action_template=template, initiator_persona=persona)
+        return SimpleNamespace(
+            action_template=template, initiator_persona=self.actor_sheet.primary_persona
+        )
 
     def _give_affection(self, amount: int) -> None:
         """Give the target's side `amount` net affection toward the actor (conflict if negative)."""
         from world.relationships.models import CharacterRelationship
 
         relationship, _ = CharacterRelationship.objects.get_or_create(
-            source=self.target_sheet, target=self.actor_sheet
+            source=self.target_sheet,
+            target=self.actor_sheet,
+            source_persona=self.target_sheet.primary_persona,
+            target_persona=self.actor_sheet.primary_persona,
         )
         if amount >= 0:
             relationship.affection = amount
@@ -145,8 +149,9 @@ class NonSocialExploitableEasingTests(TestCase):
 
     def _non_social_request(self):
         template = SimpleNamespace(category="items", difficulty_tier_modifier=0)
-        persona = SimpleNamespace(character_sheet=self.actor_sheet)
-        return SimpleNamespace(action_template=template, initiator_persona=persona)
+        return SimpleNamespace(
+            action_template=template, initiator_persona=self.actor_sheet.primary_persona
+        )
 
     def test_non_social_no_target_uses_absolute_choice(self) -> None:
         """Non-social with no target → the chosen word (no easing)."""
@@ -207,7 +212,10 @@ class NonSocialExploitableEasingTests(TestCase):
         # Give the target high affection for the actor — should NOT ease a
         # non-social check (affection base is social-only).
         relationship, _ = CharacterRelationship.objects.get_or_create(
-            source=self.target_sheet, target=self.actor_sheet
+            source=self.target_sheet,
+            target=self.actor_sheet,
+            source_persona=self.target_sheet.primary_persona,
+            target_persona=self.actor_sheet.primary_persona,
         )
         relationship.affection = 2000
         relationship.save()

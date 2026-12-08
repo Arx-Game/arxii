@@ -56,9 +56,9 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
-from commands.utils.gm_resolution import resolve_character_sheet_in_room
 
 if TYPE_CHECKING:
+    from actions.base import Action
     from world.gm.models import GMPrompt
 
 _USAGE_DASHBOARD = "Usage: gm dashboard"
@@ -231,13 +231,24 @@ class CmdGMDashboard(ArxCommand):
         result = ClaimGroupStoryRequestAction().run(actor=self.caller, request_id=int(rest))
         self.msg(result.message)
 
-    def _resolve_target(self, name: str) -> Any:
-        """Resolve a co-located character by name; raises CommandError if absent."""
+    def _resolve_target(self, name: str, action: Action) -> Any:
+        """Resolve a co-located character by name; raises CommandError if absent.
+
+        Only a caller who passes ``action``'s own gate finds a masked character by real
+        name; anyone else gets what a name nobody has gets (#5403).
+        """
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
+
         room = self.caller.location
         if room is None:
             msg = "You are not in a room."
             raise CommandError(msg)
-        sheet = resolve_character_sheet_in_room(self.caller, name, room=room)
+        sheet = sheet_in_room_for_gm_tool(
+            self.caller,
+            name,
+            room=room,
+            gate_passed=action.check_availability(self.caller).available,
+        )
         return sheet.character
 
     def _handle_check(self, rest: str) -> None:
@@ -273,7 +284,7 @@ class CmdGMDashboard(ArxCommand):
             raise CommandError(_USAGE_CHECK)
         ((check_type_ref, difficulty),) = kwargs.items()
 
-        target = self._resolve_target(char_name)
+        target = self._resolve_target(char_name, InvokeCatalogCheckAction())
         run_kwargs: dict[str, Any] = {
             "target": target,
             "check_type_ref": check_type_ref,
@@ -309,7 +320,7 @@ class CmdGMDashboard(ArxCommand):
         )
         reason = kwargs.pop("reason", "")
 
-        target = self._resolve_target(char_name)
+        target = self._resolve_target(char_name, GMAwardAction())
         run_kwargs: dict[str, Any] = {"target": target, "description": reason}
         if _KEY_XP in kwargs:
             run_kwargs["award_type"] = "xp"
@@ -358,7 +369,7 @@ class CmdGMDashboard(ArxCommand):
         if not condition_ref:
             raise CommandError(_USAGE_CONDITION)
 
-        target = self._resolve_target(char_name)
+        target = self._resolve_target(char_name, GMApplyConditionAction())
         run_kwargs: dict[str, Any] = {
             "target": target,
             "condition_ref": condition_ref,
@@ -393,7 +404,7 @@ class CmdGMDashboard(ArxCommand):
         if not condition_ref or not reason:
             raise CommandError(_USAGE_CONDITION)
 
-        target = self._resolve_target(char_name)
+        target = self._resolve_target(char_name, GMRemoveConditionAction())
         result = GMRemoveConditionAction().run(
             actor=self.caller, target=target, condition=condition_ref, reason=reason
         )
@@ -418,7 +429,7 @@ class CmdGMDashboard(ArxCommand):
         if not reason:
             raise CommandError(_USAGE_DRAMATIC)
 
-        target = self._resolve_target(char_name)
+        target = self._resolve_target(char_name, GMTriggerDramaticBeatAction())
         result = GMTriggerDramaticBeatAction().run(actor=self.caller, target=target, reason=reason)
         if result.message:
             self.msg(result.message)
@@ -479,15 +490,22 @@ class CmdGMDashboard(ArxCommand):
         every other subverb here uses.
         """
         from actions.definitions.gm_adjudication import SummonPlayerAction  # noqa: PLC0415
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
         name = rest.strip()
         if not name:
             raise CommandError(_USAGE_SUMMON)
-        target = self.caller.search(name, global_search=True)
+        action = SummonPlayerAction()
+        target = find_for_gm_tool(
+            self.caller,
+            name,
+            gate_passed=action.check_availability(self.caller).available,
+            global_search=True,
+        )
         if not target:
             return
 
-        result = SummonPlayerAction().run(actor=self.caller, target=target)
+        result = action.run(actor=self.caller, target=target)
         if result.message:
             self.msg(result.message)
 

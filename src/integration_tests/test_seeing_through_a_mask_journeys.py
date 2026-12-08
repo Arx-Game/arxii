@@ -45,17 +45,15 @@ class SeeingThroughAMask(JourneyCase):
         grant_lever(self.hobb.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", SIGHT)
         grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "magical", SIGHT)
 
-    def _difficulty_for(self, viewer) -> int:
-        """The difficulty ``viewer``'s ``identify Ysmay`` rolls against, the roll forced to miss."""
+    def _difficulty_for(self, viewer, mask: str) -> int:
+        """The difficulty ``viewer``'s ``identify <mask>`` rolls against, the roll forced to miss.
+
+        The mask is typed by its own name: a real name finds nobody while she is masked (#5403).
+        """
         with force_check_outcome(self.miss) as capture:
-            told = self.telnet(viewer, "identify Ysmay")
+            told = self.telnet(viewer, f"identify {mask}")
         self.assertIn("You can't place who's really underneath", told)
         return capture.target_difficulty
-
-    def _sheet_name_seen_by(self, viewer) -> str:
-        response = self.api(self.account_of(viewer)).get(f"/api/character-sheets/{self.ysmay.pk}/")
-        self.assertEqual(response.status_code, 200, response.content)
-        return response.data["identity"]["name"]
 
     def test_keen_eyes_ease_a_plain_mask_and_show_nothing_by_themselves(self) -> None:
         self.telnet(self.ysmay, "persona mask Stag Mask")
@@ -65,13 +63,12 @@ class SeeingThroughAMask(JourneyCase):
                 told = strip_ansi(self.telnet(viewer, "look"))
                 self.assertIn("wearing a Stag Mask", told)
                 self.assertNotIn("Ysmay", told)
-                self.assertEqual(self._sheet_name_seen_by(viewer), "a person wearing a Stag Mask")
 
-        plain = self._difficulty_for(self.wat)
+        plain = self._difficulty_for(self.wat, "Stag Mask")
         # A plain mask is not floored at 0, so the whole sight comes off.
-        self.assertEqual(self._difficulty_for(self.hobb), plain - SIGHT)
+        self.assertEqual(self._difficulty_for(self.hobb, "Stag Mask"), plain - SIGHT)
         # An eye for glamours is no help against a plain mask.
-        self.assertEqual(self._difficulty_for(self.maud), plain)
+        self.assertEqual(self._difficulty_for(self.maud, "Stag Mask"), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
 
     def test_a_glamour_is_eased_only_by_the_other_sight(self) -> None:
@@ -84,10 +81,10 @@ class SeeingThroughAMask(JourneyCase):
         self.assertIn("wearing a Glamour", told)
         self.assertNotIn("Ysmay", told)
 
-        plain = self._difficulty_for(self.wat)
+        plain = self._difficulty_for(self.wat, "Glamour")
         self.assertGreater(plain, SIGHT, "a glamour should be harder than the sight alone")
-        self.assertEqual(self._difficulty_for(self.maud), plain - SIGHT)
-        self.assertEqual(self._difficulty_for(self.hobb), plain)
+        self.assertEqual(self._difficulty_for(self.maud, "Glamour"), plain - SIGHT)
+        self.assertEqual(self._difficulty_for(self.hobb, "Glamour"), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
 
 

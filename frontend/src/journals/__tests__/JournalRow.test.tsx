@@ -49,6 +49,7 @@ function entry(over: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
     revealed_at: null,
     is_posthumous: false,
     about: null,
+    about_persona: null,
     about_name: null,
     author_persona_id: 99,
     ic_timestamp: '1012-09-22T10:00:00Z',

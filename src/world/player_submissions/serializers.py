@@ -168,24 +168,57 @@ class BugReportDetailSerializer(serializers.ModelSerializer):
         return asdict(issue_draft_for_bug(obj))
 
 
+def _persona_named(name: str) -> Persona:
+    """The persona a report names: by persona name first, then by character name."""
+    if not name:
+        raise serializers.ValidationError(
+            {"reported_persona_name": "Please name the player you are reporting."}
+        )
+    from world.scenes.known_faces import faces_named  # noqa: PLC0415
+    from world.scenes.real_person import sheets_by_real_name  # noqa: PLC0415
+
+    # Case-insensitive exact match: the face named, else the character of that real name.
+    reported = next(iter(faces_named(name)), None)
+    if reported is None:
+        sheet = sheets_by_real_name(name).first()
+        if sheet is not None:
+            reported = sheet.primary_persona
+    if reported is None:
+        raise serializers.ValidationError(
+            {"reported_persona_name": f"No persona or character named '{name}' found."}
+        )
+    return reported
+
+
 class PlayerReportCreateSerializer(serializers.ModelSerializer):
-    """Frontend supplies reporter persona + reported persona name (#1279).
+    """Frontend supplies reporter persona + who is reported (#1279).
 
     The reporter_persona is a PK (the player's own face). The reported persona is
-    resolved by name — players don't know persona PKs. The reported_account is
-    derived from the reported persona's current active tenure. If the reported
-    persona has no current player, the submission is rejected.
+    named, since a player does not know persona PKs, or given by PK where the page
+    was opened from that face's look window (#5403): the name a viewer reads there
+    may be a description no name lookup resolves. The reported_account is derived
+    from the reported persona's current active tenure. If the reported persona has
+    no current player, the submission is rejected.
     """
 
     reported_persona_name = serializers.CharField(
         write_only=True,
+        required=False,
+        allow_blank=True,
         help_text="The name of the character/persona being reported.",
+    )
+    reported_persona = serializers.PrimaryKeyRelatedField(
+        queryset=Persona.objects.all(),
+        write_only=True,
+        required=False,
+        help_text="The persona being reported, when the look window named it.",
     )
 
     class Meta:
         model = PlayerReport
         fields = [
             "reporter_persona",
+            "reported_persona",
             "reported_persona_name",
             "category",
             "behavior_description",
@@ -202,34 +235,7 @@ class PlayerReportCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs: dict) -> dict:
         reported_name = attrs.pop("reported_persona_name", "").strip()
         reporter = attrs.get("reporter_persona")
-        if not reported_name:
-            raise serializers.ValidationError(
-                {"reported_persona_name": "Please name the player you are reporting."}
-            )
-        # Resolve by persona name first, then by character name (the persona's
-        # character sheet's character db_key). Case-insensitive exact match.
-        reported = (
-            Persona.objects.select_related(
-                "character_sheet__character", "character_sheet__roster_entry"
-            )
-            .filter(name__iexact=reported_name)
-            .first()
-        )
-        if reported is None:
-            # Fall back to character name.
-            from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-            char = ObjectDB.objects.filter(db_key__iexact=reported_name).first()
-            if char is not None:
-                from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-                sheet = CharacterSheet.objects.filter(character=char).first()
-                if sheet is not None:
-                    reported = sheet.primary_persona
-        if reported is None:
-            raise serializers.ValidationError(
-                {"reported_persona_name": f"No persona or character named '{reported_name}' found."}
-            )
+        reported = attrs.get("reported_persona") or _persona_named(reported_name)
         if reporter is not None and reported == reporter:
             raise serializers.ValidationError(
                 {"reported_persona_name": _CANNOT_REPORT_SELF},

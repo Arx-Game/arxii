@@ -9,6 +9,7 @@ from rest_framework import serializers
 from flows.object_states.base_state import BaseState
 from flows.object_states.exit_state import ExitState
 from flows.types import RealmInfo, SerializedObjectState
+from world.roster.services.roster_page import roster_page_entry_id
 
 _CHARACTERS_KIND = "characters"
 _EXITS_KIND = "exits"
@@ -62,10 +63,11 @@ def exit_hidden_from_viewer(
 class ObjectStateSerializer(serializers.Serializer):
     """Serializer for BaseState instances."""
 
-    dbref = serializers.CharField()
+    dbref = serializers.CharField(required=False)
     name = serializers.CharField()
     thumbnail_url = serializers.URLField(allow_null=True)
     persona_id = serializers.IntegerField(allow_null=True)
+    roster_entry_id = serializers.IntegerField(allow_null=True)
     is_mission_board = serializers.BooleanField()
     place_id = serializers.IntegerField(allow_null=True)
     in_scene = serializers.BooleanField(allow_null=True)
@@ -82,13 +84,17 @@ class ObjectStateSerializer(serializers.Serializer):
 
         board_target_ids = (self.context or {}).get("board_target_ids") or frozenset()
 
-        return {
-            "dbref": instance.obj.dbref,
+        presented = instance.presented_persona()
+
+        row = {
             "name": instance.get_display_name(looker=looker),
             "thumbnail_url": self._resolve_thumbnail_for_viewer(instance, looker),
             # #4030 — the presented persona (a mask's own pk when masked), so a room-list
             # row can open the persona menu. Never the primary persona behind a mask.
-            "persona_id": self._presented_persona_id(instance),
+            "persona_id": presented.pk if presented is not None else None,
+            # #5403 — the id the sheet page route takes; neither the dbref nor a sheet pk.
+            # #5403 — the roster page of the face shown, never of whoever wears it.
+            "roster_entry_id": roster_page_entry_id(presented) if presented else None,
             # #3044 — lets the web room-objects panel offer a "View Board"
             # affordance without string-matching object names. A board is a
             # plain examinable Object with an active BOARD-kind MissionGiver
@@ -105,12 +111,11 @@ class ObjectStateSerializer(serializers.Serializer):
             # `participation.entered_sheet_ids`, one query per payload.
             "in_scene": self._in_scene(instance),
         }
-
-    @staticmethod
-    def _presented_persona_id(instance: BaseState) -> int | None:
-        """The face worn now, never the one this state was built with (#4889)."""
-        persona = instance.presented_persona()
-        return persona.pk if persona is not None else None
+        # #5403 — a character is named by the face worn, to every viewer: their own object id
+        # is their sheet's id, which would tie a mask to whoever wears it.
+        if presented is None:
+            row["dbref"] = instance.obj.dbref
+        return row
 
     def _in_scene(self, instance: BaseState) -> bool | None:
         entered = (self.context or {}).get("entered_sheet_ids")
@@ -401,6 +406,8 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                 exits.append(serialized)
             else:
                 objects.append(serialized)
+        # By the name shown: the contents' own order follows who is who, not what is worn.
+        characters.sort(key=lambda row: (row["name"].lower(), row.get("persona_id") or 0))
         return characters, objects, exits, place_by_character_id.get(caller.obj.pk)
 
     def _get_active_scene(self, room: BaseState):

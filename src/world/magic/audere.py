@@ -67,8 +67,8 @@ class AudereThreshold(SharedMemoryModel):
         default="",
         help_text=(
             "Broadcast to the room as a system EMIT when a character accepts the "
-            "surge (#3451). Supports a {name} placeholder for the character's "
-            "primary-persona name. Blank = accepting stays room-silent."
+            "surge (#3451). Supports a {name} placeholder for the name of the "
+            "persona worn. Blank = accepting stays room-silent."
         ),
     )
     reveal_framing_text = models.TextField(
@@ -595,11 +595,12 @@ def _announce_surge(character: ObjectDB, threshold: AudereThreshold) -> None:
     from world.magic.services.prepared_text import resolve_surge_text
     from world.scenes.interaction_services import broadcast_scene_emit
     from world.scenes.models import Persona, Scene
+    from world.scenes.services import active_persona_for_sheet
 
     sheet = character.character_sheet
     surge = resolve_surge_text(sheet, threshold)
     try:
-        name = character.sheet_data.primary_persona.name
+        name = active_persona_for_sheet(character.sheet_data).name
     except (AttributeError, Persona.DoesNotExist):
         return  # broadcast_scene_emit would no-op on the same condition
     text = surge.text.replace("{name}", name)

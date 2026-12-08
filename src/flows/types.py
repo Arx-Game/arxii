@@ -18,7 +18,8 @@ class RoomStateSendResult:
 
 
 class SerializedObjectState(TypedDict):
-    dbref: str
+    # Left out for a character: they are named by ``persona_id`` (#5403).
+    dbref: NotRequired[str]
     name: str
     thumbnail_url: str | None
     # Populated by `ObjectStateSerializer.to_representation`; the older,
@@ -30,6 +31,9 @@ class SerializedObjectState(TypedDict):
     # #4030 — the presented persona (a mask's own pk when masked), so a room-list
     # row can open the persona menu. None for non-characters.
     persona_id: NotRequired[int | None]
+    # #5403 — the roster entry the sheet page route takes: the page of the face shown.
+    # None for a face with no roster page (a mask, a disguise, an alter ego).
+    roster_entry_id: NotRequired[int | None]
 
 
 class SceneInfo(TypedDict):

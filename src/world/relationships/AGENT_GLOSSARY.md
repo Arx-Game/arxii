@@ -11,14 +11,22 @@ surface (the sheet section is "Ties", the page is the tie page).
 _Avoid_: bond (reserved for the combat/magic reading of a tie), connection, link, pairing.
 
 **Side** (`CharacterRelationship`):
-One character's directed row toward another character (`target`) or toward their own bonded
-companion (`target_companion`) — exactly one is set. It owns that character's labels, its own
+The directed row one face holds toward another face (`source_persona`, `target_persona`;
+the characters behind them are `source` and `target`), or a character holds toward their own
+bonded companion (`target_companion`). A second face has sides of its own (#5403,
+ADR-5403-D). It owns its labels, its own
 added depth (`scene_depth` + `invested_depth`), its claimed `tier`, its two gauges and its
 `summary`. `is_active=False` freezes a side: it takes no new credit of either kind and cannot
 count toward mutual, but it keeps the depth it earned and still counts toward the pair's
 depth. A frozen side leaves the sheet cast (`_build_ties` filters `is_active=True`) while the
 tie API's own `list` still returns it.
 _Avoid_: relationship (ambiguous between the side and the tie), direction, half.
+
+**Counting side** (`faces.counting_side`, #5403):
+The side a mechanic may use toward a person as they appear now: held by the face its holder
+wears, about the face the other person shows or one the holder has discovered is the same
+person. A side that does not count is not lost; it waits for the faces it names.
+_Avoid_: active side (that is `is_active`, a frozen or unfrozen row), matching tie.
 
 **Label** (`RelationshipLabel`):
 One side naming one `RelationshipType` — "Lover", "Rival", "Mentor" — at one awareness, with

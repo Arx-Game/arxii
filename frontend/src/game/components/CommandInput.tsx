@@ -12,7 +12,7 @@ import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
 import { readComposerLine, uniqueNames } from '@/game/composerLine';
 import type { ComposerLine } from '@/game/composerLine';
-import { dbrefToId } from '@/lib/dbref';
+import { roomRowKwarg } from '@/lib/dbref';
 import { RichTextInput } from '@/components/RichTextInput';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { COMMANDS_MODE, ModeSelector } from '@/scenes/components/ModeSelector';
@@ -1085,25 +1085,26 @@ export function CommandInput({
 
         case 'whisper': {
           // The wire's generic ObjectDB resolution (`_resolve_registry_kwargs`,
-          // `server/conf/inputfuncs.py`) only resolves `<field>_id` int kwargs —
-          // it cannot resolve a target by name. `resolvedSpeechMode.targets`
-          // only ever carries persona display names (see `ComposerMode.targets`
-          // doc comment), so the name is resolved against `roomCharacters`
-          // (which carries a `dbref`, unlike `sceneDetail.participants`) to a
-          // `target_id`. When it can't be resolved (target not in this room's
+          // `server/conf/inputfuncs.py`) only resolves int kwargs — it cannot
+          // resolve a target by name. `resolvedSpeechMode.targets` only ever
+          // carries persona display names (see `ComposerMode.targets` doc
+          // comment), so the name is resolved against `roomCharacters` to the
+          // face shown there. When it can't be resolved (target not in this room's
           // character list — e.g. a scene participant who has since left),
           // fall through to the legacy `send()` path below rather than crash or
           // silently drop the whisper.
           const whisperTargetName = resolvedSpeechMode.targets[0];
           const whisperTargetChar = roomCharacters.find((c) => c.name === whisperTargetName);
-          const whisperTargetId = whisperTargetChar ? dbrefToId(whisperTargetChar.dbref) : 0;
-          if (whisperTargetId > 0) {
+          const whisperTarget = whisperTargetChar
+            ? roomRowKwarg(whisperTargetChar, 'target')
+            : null;
+          if (whisperTarget) {
             const clientRequestId = beginSend(liveSpeechMode);
             pendingSpeechRef.current = { clientRequestId, text: trimmed };
             holdAttachedAction(clientRequestId);
             executeAction(character, 'whisper', {
               text: spoken,
-              target_id: whisperTargetId,
+              ...whisperTarget,
               client_request_id: clientRequestId,
             });
             submittingRef.current = false;

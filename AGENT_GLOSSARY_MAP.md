@@ -36,7 +36,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   (_Avoid_: motive, reaction, regard rule, spark, ask, hook, aura, sway, persona opponent,
   aggro, re-aggro, timer)
 - [battles](src/world/battles/AGENT_GLOSSARY.md)
-- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
+- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and Sight and Grant (a magical sight, #5403), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
   (ADR-4091): Settle, Settle pool, Hold strength; and (ADR-4120) Settled round / Settle round
   effects
 - [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098), Mend fraction (#4600), Wound, Minor wound, Major wound and Healable share (#5436)
@@ -115,7 +115,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [areas/positioning](src/world/areas/positioning/AGENT_GLOSSARY.md) - also holds wall integrity and the walker rule (#4606), and traversal, hop and strike reach (#4607), and roofed position, screened position and grounding (#4608), and held ground, pass and player traversal (#4663), and place area, square and map terrain (#4670), and feature type, feature, reach and stunt (#4675)
 - [buildings](src/world/buildings/AGENT_GLOSSARY.md)
 - [locations](src/world/locations/AGENT_GLOSSARY.md)
-- [forms](src/world/forms/AGENT_GLOSSARY.md) - also holds Audere alternate self (#4731); and feature, striking feature and quality (#5283, replacing distinctive, feature quality tier and feature points)
+- [forms](src/world/forms/AGENT_GLOSSARY.md) - also holds Audere alternate self (#4731); and feature, striking feature and quality (#5283, replacing distinctive, feature quality tier and feature points); and Details box, Kit disguise and Oddities (#5403)
 - [ships](src/world/ships/AGENT_GLOSSARY.md)
 - [assets](src/world/assets/AGENT_GLOSSARY.md)
 - [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660), and Presence rule (#5381)

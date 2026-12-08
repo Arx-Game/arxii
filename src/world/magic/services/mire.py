@@ -151,7 +151,11 @@ def take_on_corruption(
     if amount <= 0:
         msg = f"amount must be > 0, got {amount}"
         raise ValueError(msg)
-    relationship = CharacterRelationship.objects.get(source=sineater_sheet, target=sinner_sheet)
+    # The Mire is between the two people themselves: their own faces (#5403).
+    relationship = CharacterRelationship.objects.get(
+        source_persona=sineater_sheet.primary_persona,
+        target_persona=sinner_sheet.primary_persona,
+    )
     _, shed = corruption_that_can_move(
         sineater_sheet=sineater_sheet,
         sinner_sheet=sinner_sheet,

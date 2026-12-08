@@ -128,7 +128,7 @@ compatible with any caller that predates the idempotency contract).
 
 A companion has no `CharacterSheet`, so the owner's bond toward it is a
 `CharacterRelationship` whose `target_companion` points at the `Companion` row
-(`target` is null on such rows). Only the bonded owner may hold one and it is active
+(`target` is null on such rows, and so is `target_persona`). Only the bonded owner may hold one and it is active
 from creation; writes toward a released companion are refused, and the rows survive
 release (the `Companion` row is never hard-deleted). All four relationship verbs accept
 the companion target on web (`target_companion_id`) and telnet (the companion's name).

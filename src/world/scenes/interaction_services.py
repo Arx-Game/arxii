@@ -168,8 +168,9 @@ def broadcast_scene_emit(
 
     The shared system-announcement seam for character-anchored magic beats (the
     Audere Majora manifestation, the Audere surge line, #3451). No-ops silently
-    when: no scene is resolved, or the character has no primary persona (a plain
-    ObjectDB, or a sheet with no PRIMARY row).
+    when: no scene is resolved, or the character has no persona (a plain
+    ObjectDB, or a sheet with no PRIMARY row). The row is attributed to the face
+    worn now, so a masked character stays masked (#5403).
 
     Pass ``scene`` explicitly to announce into a specific scene regardless of
     where ``character`` currently stands (#4101 fix round 1) — a GM prompt's
@@ -222,9 +223,11 @@ def broadcast_scene_emit(
     if scene is None:
         return
 
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     try:
         # sheet_data is CharacterSheet's OneToOne reverse accessor.
-        persona = character.sheet_data.primary_persona
+        persona = active_persona_for_sheet(character.sheet_data)
     except (AttributeError, Persona.DoesNotExist):
         return
 
@@ -879,9 +882,11 @@ def scene_entry_endorsements_for(scene: Scene | int) -> dict[int, list[SceneEntr
         .select_related(
             "endorser_sheet",
             "endorser_sheet__active_alternate_self__alternate_self",  # #4889: persona_face_url
+            "endorser_sheet__form_state__active_fake_overlay",
             # #5290: the face the endorser wore; persona_face_url reads its sheet's
             # presented face and worn alternate self.
             "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+            "endorser_persona__character_sheet__form_state__active_fake_overlay",
             "resonance",
         )
         .prefetch_related(
@@ -1580,9 +1585,11 @@ def can_view_interaction(
     5. Public -> everyone
     """
     is_writer = interaction.persona_id == persona.pk
+    # A receiver row names the face worn when it was heard (#5403), so any face of the
+    # same character counts.
     is_receiver = InteractionReceiver.objects.filter(
         interaction=interaction,
-        persona=persona,
+        persona__character_sheet_id=persona.character_sheet_id,
     ).exists()
     heard_it = is_receiver or is_writer
 
@@ -1732,7 +1739,7 @@ def mark_very_private(
     """
     is_receiver = InteractionReceiver.objects.filter(
         interaction=interaction,
-        persona=persona,
+        persona__character_sheet_id=persona.character_sheet_id,
     ).exists()
     is_writer = interaction.persona_id == persona.pk
 
@@ -1787,8 +1794,13 @@ def resolve_audience(character: ObjectDB) -> list[Persona]:
     )
 
 
-def resolve_characters_by_name(names: Iterable[str], location: ObjectDB) -> list[ObjectDB]:
+def resolve_characters_by_name(
+    names: Iterable[str], location: ObjectDB, *, viewer: ObjectDB
+) -> list[ObjectDB]:
     """Resolve bare character names against a room's contents (case-insensitive exact match).
+
+    A name is matched as ``viewer`` knows it (``matches_typed_name``, #5403): the face worn
+    now, and a real name only where the viewer may know who is under that face.
 
     Shared target-resolution semantics for directed communication: the telnet/WS
     ``@Name``-prefix parser (``commands.parsing.parse_targets_from_text``) and the
@@ -1796,18 +1808,21 @@ def resolve_characters_by_name(names: Iterable[str], location: ObjectDB) -> list
     directed pose behaves identically regardless of which surface sent it.
     Unresolvable names are silently skipped (not an error).
     """
+    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
+
     targets: list[ObjectDB] = []
     for name in names:
-        lower_name = name.lower()
         for obj in location.contents:
-            if obj.db_key.lower() == lower_name:
+            if matches_typed_name(viewer, obj, name):
                 targets.append(obj)
                 break
     return targets
 
 
 def personas_for_characters(characters: Iterable[ObjectDB]) -> list[Persona] | None:
-    """Resolve each character to its primary persona, for communication targeting.
+    """Resolve each character to the face it wears now, for communication targeting.
+
+    Never the face underneath: a target row is read back by name (#981, #5403).
 
     Shared by the WS/telnet communication actions
     (``actions.definitions.communication._characters_to_active_personas``) and the
@@ -1815,15 +1830,14 @@ def personas_for_characters(characters: Iterable[ObjectDB]) -> list[Persona] | N
     way. Returns ``None`` (not an empty list) when nothing resolves, matching
     ``create_interaction``/``record_interaction``'s "no explicit targets" contract.
     """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     personas: list[Persona] = []
     for character in characters:
         try:
-            sheet = character.sheet_data
-            primary = sheet.primary_persona
+            personas.append(active_persona_for_sheet(character.sheet_data))
         except (AttributeError, ObjectDoesNotExist):
             continue
-        if primary is not None:
-            personas.append(primary)
     return personas or None
 
 
@@ -2181,9 +2195,12 @@ def record_whisper_interaction(  # noqa: PLR0913 - on_before_push is the #3783 l
     ``idempotent_record_interaction`` can write its `PoseSubmission` ledger row before any
     content reaches a client. See ``record_interaction``'s docstring for the full rationale.
     """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     try:
-        persona = character.sheet_data.primary_persona
-        target_persona = target.sheet_data.primary_persona
+        # The faces each wears now: a whisper's rows are read back by name (#981, #5403).
+        persona = active_persona_for_sheet(character.sheet_data)
+        target_persona = active_persona_for_sheet(target.sheet_data)
     except ObjectDoesNotExist:
         return None
 
@@ -2335,14 +2352,7 @@ def record_mutter_interaction(
     fragment is already garbled by the mutter mechanic itself, so it stays
     untagged.
     """
-    receiver_personas: list[Persona] = []
-    for receiver in receivers:
-        try:
-            persona = receiver.sheet_data.primary_persona
-        except ObjectDoesNotExist:
-            continue
-        if persona is not None:
-            receiver_personas.append(persona)
+    receiver_personas = personas_for_characters(receivers) or []
 
     full = record_interaction(
         character=character,

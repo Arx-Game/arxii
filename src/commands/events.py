@@ -75,11 +75,11 @@ _KEY_AMOUNT = "amount"
 _KEY_ORG = "org"
 
 # Multi-word value keys — their value runs until the next ``key=`` token.
-# ``name`` / ``desc`` are free text; ``room`` (room names often have spaces) and
-# ``when`` (``YYYY-MM-DD HH:MM`` contains a space) extend to the next ``key=``
-# rather than taking a single token. Invite target keys (persona=/org=/society=)
-# stay single-token so the "exactly one target" check stays unambiguous.
-_MULTIWORD_KEYS = frozenset({_KEY_NAME, _KEY_DESC, _KEY_ROOM, _KEY_WHEN})
+# ``name`` / ``desc`` are free text; ``room`` (room names often have spaces),
+# ``when`` (``YYYY-MM-DD HH:MM`` contains a space) and the invite names
+# (persona=/org=/society=/by=, #5403) extend to the next ``key=`` rather than taking
+# a single token. A second target is still its own ``key=``, so the "exactly one
+# target" check holds.
 
 # Parse-error labels (shared so the wording stays identical across call sites).
 _LABEL_EVENT_ID = "event id"
@@ -91,6 +91,10 @@ _INVITE_TARGET_TOKENS: dict[str, str] = {
     "organization": "organization",
     "society": "society",
 }
+
+_MULTIWORD_KEYS = frozenset(
+    {_KEY_NAME, _KEY_DESC, _KEY_ROOM, _KEY_WHEN, _KEY_BY, *_INVITE_TARGET_TOKENS}
+)
 
 
 def _parse_kwargs(rest: str) -> dict[str, str]:
@@ -483,6 +487,18 @@ class CmdEvent(ArxCommand):
         value = kwargs[token]
         target_type = _INVITE_TARGET_TOKENS[token]
         model = {"persona": Persona, "organization": Organization, "society": Society}[target_type]
+        if model is Persona:
+            from world.scenes.known_faces import contact_face, contact_faces_named  # noqa: PLC0415
+
+            persona = (
+                contact_face(value)
+                if value.isdigit()
+                else next(iter(contact_faces_named(value)), None)
+            )
+            if persona is None:
+                msg = f"No {token} '{value}' found."
+                raise CommandError(msg)
+            return target_type, persona.pk
         target_id = self._resolve_target_id(model, value, label=token)
         return target_type, target_id
 
@@ -499,9 +515,13 @@ class CmdEvent(ArxCommand):
 
     def _resolve_persona_id(self, value: str, *, label: str) -> int:
         """Resolve a persona by name (iexact) or pk to its id (for ``by=``)."""
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named, known_persona  # noqa: PLC0415
 
-        return self._resolve_target_id(Persona, value, label=label)
+        persona = known_persona(value) if value.isdigit() else next(iter(faces_named(value)), None)
+        if persona is None:
+            msg = f"No {label} '{value}' found."
+            raise CommandError(msg)
+        return persona.pk
 
     # -- parsing helpers -----------------------------------------------------
 
@@ -552,10 +572,16 @@ class CmdEvent(ArxCommand):
         hosts = list(event.hosts.select_related("persona"))
         if hosts:
             lines.append("|wHosts:|n " + ", ".join(self._host_label(h) for h in hosts))
-        invitations = list(
+        from world.events.services import invitations_shown_to  # noqa: PLC0415
+
+        account = self._account()
+        invitations = invitations_shown_to(
             event.invitations.select_related(
                 "target_persona", "target_organization", "target_society"
-            )
+            ),
+            hosts,
+            sheet_ids=account.played_character_sheet_ids,
+            is_staff=account.is_staff,
         )
         if invitations:
             lines.append("|wInvitations:|n")

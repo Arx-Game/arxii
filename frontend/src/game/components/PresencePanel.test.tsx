@@ -215,7 +215,7 @@ describe('PresencePanel — Who row persona menu (#4030)', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Look', 'View sheet']);
+    expect(labels).toEqual(['Look', 'Glance', 'View sheet']);
   });
 
   it('left-click on a Who name also opens the menu (leftClick)', async () => {

@@ -21,16 +21,15 @@ export interface TradeItemStake {
   id: number;
   item_instance: number;
   item_name: string;
-  offered_by_sheet: number;
+  offered_by_me: boolean;
   offered_by_name: string;
   staked_at: string;
 }
 
 export interface TradeSession {
   id: number;
-  initiator_sheet: number;
+  viewer_is_initiator: boolean;
   initiator_name: string;
-  counterparty_sheet: number;
   counterparty_name: string;
   status: TradeStatus;
   initiator_confirmed: boolean;

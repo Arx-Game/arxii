@@ -50,6 +50,23 @@ class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
         related_name="journal_entries_about",
         help_text="The character this entry is about, if any (#3941).",
     )
+    # The face the writer named (#5403, ADR-5403-E). ``about`` stays the character behind
+    # it; a reader is told that only when they know who wears this face.
+    about_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="journal_entries_naming",
+        help_text="The face this entry is about.",
+    )
+    about_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, still shown if the face is removed.",
+    )
 
     # Response linking
     parent = models.ForeignKey(
@@ -138,6 +155,25 @@ class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
                 name="response_fields_consistent",
             ),
         ]
+
+    def save(self, *args, **kwargs) -> None:
+        """A new entry about a character with no face given is about their primary one.
+
+        An entry already written is given none (#5403): it was written at some other time,
+        and either face guessed now could join the two.
+        """
+        if self._state.adding and self.about_id is not None and not self.about_face_name:
+            if self.about_persona_id is None:
+                self.about_persona = self.about.primary_persona
+            self.about_face_name = self.about_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def about_shown_name(self) -> str | None:
+        """The name of the face this entry is about, or None for an entry about nobody."""
+        if self.about_persona is not None:
+            return self.about_persona.name
+        return self.about_face_name or None
 
     @cached_property
     def cached_tags(self) -> list:

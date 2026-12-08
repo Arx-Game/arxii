@@ -387,7 +387,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `constants.TechniqueFunction`, a 15-value code-defined vocabulary shared by
     Layer 2 per-vow specialties (`covenants.CovenantRoleTechniqueSpecialty`),
     Layer 4 situational perks (#2536), and the #2645 Insight rider (PERCEPTION
-    gates `covenants.insight.maybe_produce_insight`)),
+    gates `covenants.insight.maybe_produce_insight`); every reader asks
+    `services/technique_functions.py` (`functions_of`, `carries_function_q`,
+    `function_tags_by_technique`), where a technique that puts up a magical sight
+    counts as PERCEPTION with no tag (#5403)),
     `AbstractCapabilityGrant` / `AbstractDamageProfile` / `AbstractAppliedCondition`
     (abstract payload bases shared by `Technique*` and `TechniqueDraft*` rows),
     `TechniqueDraft` (one-per-CharacterSheet in-progress design workbench —
@@ -426,25 +429,29 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     plus seven nullable target FKs, `target_relationship_type` / `former_relationship_type`,
     `soul_tether_role`, `trait_type`, `resonance` / `affinity`, `min_thread_level`,
     `required_resonance_points`, `required_facet`, `value`, `requires`, `condition_template`,
-    `flat_intensity_delta`, `narrative_snippet`, `creation_point_cost`), `ThreadPerkLimit`,
+    `flat_intensity_delta`, `look_text`, `sight_text`, `creation_point_cost`), `ThreadPerkLimit`,
     `ThreadPerkConfig` (`refund_ap_cost`), `ThreadPerkHolding` (`held()` leaves refunded rows
-    out; `points_spent`, `custom_name`, `custom_description`), `ThreadPerkDamageProfile` /
+    out; `points_spent`, `custom_name`, `custom_description`, `custom_look_text`,
+    `custom_sight_text`), `ThreadPerkShown`, `ThreadPerkDamageProfile` /
     `ThreadPerkAppliedCondition` (the cast payload). It replaces the vow pick budget and the
     Rite of Re-swearing, the signature bonus (`SignatureMotifBonus`, `Thread.signature_bonus`)
     and the crossing option offer (`CrossingOption`, `CrossingChoice`, `PendingCrossingOffer`);
     `VowFocusPick` is a proxy over the perks made for a vow. Points:
     `ModifierLane.THREAD_PERK_POINTS` read by `level_baseline` (the one lane with a row at
     level 0). Service module `services/perks.py`: `perks_open_to`, `buy_thread_perk`,
-    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `sync_thread_perks`
-    (the only writer of perk conditions), `perk_points`, `resonance_points`,
+    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `set_perk_shown`,
+    `shown_perk_text`, `preview_perk_lines` (how a perk looks on a persona, #5403),
+    `sync_thread_perks` (the only writer of perk conditions), `perk_points`, `resonance_points`,
     `active_perk_holdings`, `thread_perk_listing`, `held_perks_for_sheet`. Cast wiring
     (`services/perk_casts.py`): `perk_intensity_delta`, `apply_perk_conditions` (shared
-    `apply_technique_conditions` seam), `perk_damage_profiles`, `resolve_perk_snippet`.
+    `apply_technique_conditions` seam), `perk_damage_profiles`, `tell_perk_sights_of_cast`
+    (the private line a perk-reading sight gets on a cast, #5403).
     Effect lines: `services/perk_effects.py` `perk_effect_lines`. Requirements: a fifth unlock
     target `thread_perk`, `check_requirements_for_thread_perk`. Actions: `buy_thread_perk` /
-    `refund_thread_perk` / `rename_thread_perk` (`actions/definitions/thread_perks.py`).
+    `refund_thread_perk` / `rename_thread_perk` / `show_thread_perk`
+    (`actions/definitions/thread_perks.py`).
     Web: `ThreadPerkViewSet` (`/api/magic/thread-perks/`: list by thread, `held/`, `buy/`,
-    `<id>/refund/`, `<id>/rename/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
+    `<id>/refund/`, `<id>/rename/`, `<id>/show/`, `preview/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
     on the sheet. Telnet: `threads perks <thread>`, `threads perk buy|refund|rename`. Admin:
     `ThreadPerkAdmin`, `ThreadPerkConfigAdmin` (shared form in `perk_admin_shared.py`).
     Required content: `thread-perk-points`, `thread-perks-that-do-nothing`. Crossing beats
@@ -498,6 +505,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
     `PendingAlteration.is_cosmetic` (#4501) marks a reward scar with no drawbacks that never
     gates advancement (`has_pending_alterations` skips it); see `docs/systems/magic.md`.
+    `marks_body` / `body_region` say where a scar sits, and `CharacterScarLook` keeps a
+    character's own spot and sight text (#5403; `set_scar_look`, `/api/magic/mage-scars/`).
+  - **What a viewer reads of magic (#5403, ADR-5403-B):** `services/sight_reading.py`
+    (`scar_oddity_lines`, `read_with_sight`, `reads_perks`, `known_sight_techniques`).
   - **Spec A Thread + Currency (NEW):** `Thread` (discriminator + typed FKs:
     `target_trait` / `target_technique` / `target_facet` / `target_relationship`
     / `target_capstone` / `target_covenant_role` / `target_gift` / `target_mantle`
@@ -1669,6 +1680,9 @@ day) is **authored as rows, never modeled per space.** There is deliberately no
 ### Conditions
 Persistent states that modify capabilities, checks, and resistances with stage progression and interactions.
 
+- **A source is named by face (#5403):** `ConditionInstance.source_persona` records the face
+  worn by someone else laying a condition; `control_loss.condition_source_name` and the
+  allegiance, won-over and reactive lines read it (an older row reads the face worn now).
 - **Intoxication (#2852, ADR-0184):** `intoxication_content.ensure_intoxication_content`
   (Intoxicated staged Tipsy/Drunk/Sodden/Blackout, IC-clock expiry; Hungover with a
   willpower `ConditionModifierEffect` — the #2845 moon impairment predicate's food) +
@@ -1787,8 +1801,14 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   field, never `alters_behavior` and never the condition's name (`alters_behavior` is the
   PC-consent gate, a separate axis); see combat's Allegiance entries and ADR-4091, amending
   ADR-0058/ADR-0059.
+- **Magical sight (#5403, ADR-5403-B) [BUILT & WIRED]:** a condition whose template grants
+  readings (`sight_reads_aura` / `sight_reads_scars` / `sight_reads_perks` /
+  `sight_reads_true_nature`, plus `sight_text`); `ConditionInstance.cast_success_level`;
+  `conditions/sight.py` (`active_sight`, `active_sights`, `consume_sight`);
+  `SettleConfig.sight_seconds`. `conditions/line_filler.py` (`persona_line_problem`,
+  `fill_persona_line`) fills the lines told about a persona. See `docs/systems/conditions.md`.
 - **Settled round effects (#4120, ADR-4120) [BUILT & WIRED]:** `SettleConfig` singleton
-  (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`);
+  (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`, `sight_seconds`);
   `ConditionInstance.last_settled_tick_at` / `lapse_warned_at`; `settle_round_effects(targets)`
   (called by combat's `cleanup_completed_encounter` after `expire_end_of_combat_conditions`)
   converts ROUNDS rows to a real-time `expires_at`; cron `conditions.settled_effects`
@@ -1926,13 +1946,20 @@ shapeshift lifecycle.
   `CharacterKnownStyle` (#2632 — learned by having it done: NPC stylist or a knowing PC
   stylist teaches on application), `FormCombatProfile`, `FormCombatProfileEffect`,
   `AlternateSelf`, `ActiveAlternateSelf`, `FormMarking` (#2985 — tattoo/scar/brand/
-  birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state)
+  birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
+  `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
+  (#5403: what a persona or kit claims and hides, and the stored rolls against it)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
   `MarkingKind` / `MarkingSource` (#2985, `constants.py`)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
-  `get_presented_appearance(character)` (normalized = joined blend components when present),
+  `get_presented_appearance(character)` (a thin name over the one appearance resolver),
+  `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
+  / `real_traits` / `FaceRead` (one reading of a face per render)
+  (`services/appearance.py`, #5403, ADR-5403-A), `look_reveal` / `glance_reveal`
+  / `sight_reveal` (`services/looks.py`, one roll per face per scene or day), `edit_details` /
+  `read_details_editor` (`services/details_editor.py`, `/api/forms/details-box/`),
   `change_appearance(..., blend=)` (#2632 — blend ADDS the color: composite value +
   component rows; a full application clears components),
   `knows_style(sheet, option)` / `learn_style(sheet, option)` (#2632),
@@ -1966,13 +1993,25 @@ true-form/natural baseline compose into what a viewer sees — plus the per-pers
 descriptor overlay, cosmetic editing, and shapeshift slots.
 
 - **Spans:** forms (body), scenes (Persona), character_sheets (anchor), npc_services
-  (Functionary botch picker), actions (`IdentifyAction`, `build_persona_menu`)
+  (Functionary botch picker), actions (`IdentifyAction`, `LookAction`, `GlanceAction`,
+  `build_persona_menu`), flows (`object_states/character_look.py`, the parts of a look)
 - **Key ideas:** four-question model; `(Persona × FormTrait)` descriptor; single
   render composition (viewer-gated); real-vs-fake truth ledger; cosmetic vs disguise;
   PC-to-PC identification loop (familiarity-staged intellect+Investigation check vs.
   the illusion-piercing contest, kept distinct)
+- **What a character looks like (#5403, ADR-5403-A, BUILT & WIRED):** a persona claims and one
+  resolver shows (`forms.services.appearance`). `look` shows the details box, Oddities, Health,
+  markings, worn items, the player's description and what a magical sight reads; `glance`
+  (`glance` action, `CmdGlance`) shows the box and health and never rolls. One look roll per
+  viewer per face per scene or day (`forms.services.looks`). Web: `LookDialog`,
+  `DetailsBoxDialog`, `PerksThatShow`, `MageScarLookCard`.
+- **A roster page is a persona's page (#5403, ADR-5403-F, BUILT & WIRED):**
+  `world.roster.services.roster_page` (`roster_page_persona`, `roster_page_entry_id`) and
+  `forms.services.appearance.page_reading`. For anyone but the owner and staff the character
+  page never changes with what is worn or what lies on the body; today only the primary
+  persona has one.
 - **A face's own description and portrait (#4033, #4889, BUILT):** `Persona.description`
-  (`mask_description`, read by `look` and the sheet for a viewer who has not seen through the
+  (`mask_description`, read by `look` for a viewer who has not seen through the
   face), `world.scenes.face_services` (`set_persona_description`, `set_face_portrait`,
   `sync_persona_portrait`, `pickable_portrait_media`), `FacePlaceholderConfig` +
   `placeholder_portrait_url` / `persona_face_url` (`world.conditions.thumbnail_services`),
@@ -1985,12 +2024,12 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   web dispatch; depends on #1044. **Look now gated the same way as the sheet (#4030,
   supersedes the "not wired" note that used to sit against the render-composition row):**
   `identity_revealed_to_viewer` (`world.scenes.persona_display`) is the one reveal rule
-  the character sheet's `_build_appearance` and `LookAction`/`CharacterState.get_display_desc`
-  both call, so a masked persona's real description no longer leaks through `look` for a
-  viewer who hasn't seen through the mask (self, staff, and a discoverer still see it, exactly
-  as the sheet already did). **Sight (#4396, #5337):** sight through a kind of mask
+  `LookAction`/`CharacterState.get_display_desc` follows (`look`
+  through `written_description_revealed_to_viewer`, which adds that a kit disguise over the
+  primary face withholds the description, #5403), so a masked persona's real description no longer leaks through `look` for a
+  viewer who hasn't seen through the mask (self, staff, and a discoverer still see it). **Sight (#4396, #5337):** sight through a kind of mask
   (`disguise_sight` lever target per `DisguiseKind`) never reveals here: it eases the
-  identification check (`forms.services.identification._sight_ease`, `IdentificationOdds
+  identification check (`forms.services.identification.disguise_sight_ease`, `IdentificationOdds
   .sight_ease`); see `mechanics.md` "Levers". **The viewer is the one character
   being played (#4413, ADR-4413-A):** the resolvers take `viewer_sheet`, the looker's or
   actor's `character_sheet` on telnet and `relationships.reads.resolve_viewer_sheet(request)`
@@ -2692,7 +2731,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
 - **Regional flavor (#2079):** `HouseCharterQuestion`/`HouseCharterOption` (required catalog-only choices per template, ADR-0101), `HouseFeature` (slug-anchored cultural facts), `HouseClaimFacet` picks → `OrganizationFacet`/`OrganizationFeature` facets at materialization; `Organization.words/colors/sigil_description` stylings (all org types); `Domain.description` lands writeup. **The aspect catalog is lore-repo content (#2868)** — both aspect models carry `NaturalKeyMixin` and sit in `CONTENT_MODELS`; `HouseCharterOption.codex_entry` binds an option to its lore write-up (Inferna's House Quiddities), surfaced to CG as `codex_entry_id`
 - **House Stature (#3091, ADR-0209/0210):** perceived-vs-true deterrence for landed orgs. Models: `StatureBand` (authored percentile tiers; `threat_multiplier` scales ambient predation; headline templates), `HouseStature` (components renown/military/economic/allied, `crisis_penalty`, true/perceived totals, band + trend, `prestige_rank`, stored realm rank), `StatureShift` (why-it-moved ledger → tidings), `PrestigeRankBand` (rank-relative benefits → prosperity drift), `OrgPrestigeRank` (unlanded orgs). Services in `stature_services.py`: `recompute_stature` (renown channels: members, head's COURT covenant, kin via `Kinsperson.gifted_rating`, union partners — marriage both-ways full, consorts half/senior-only/landed-title-gated/capped, paramours zero), `converge_perceived`, `apply_death_shock` (vitals seam), `apply_pact_shift`, `crisis_stature_shift` (covert threats hit perceived only after surfacing), `apply_whisper`, `assign_bands`/`assign_realm_ranks`/`recompute_org_prestige_ranks`, `apply_prestige_prosperity_drift` (zero-open-threats gate; ~3x income ceiling via prosperity clamp), `weekly_stature_tick` (rollover processor before crisis generation), `gifted_power_rating` (first live `MOST_POWERFUL_GIFTED` rater), `award_marriage_tier_prestige`. Six-step `TitleTier` (empire/kingdom/duchy/march/county/barony). Surfaces: org API `house.stature` panel, `domain stature` telnet, `FeedItemKind.STATURE` tidings, spy `_stature_lines` + `whisper_stature_delta` payout. Seeds: cluster `stature` (bands, rank bands, consort/paramour `UnionKind` rows — Luxen's non-recognition = no row)
 - **Predator ecology (#3093, ADR-0211):** named NPC antagonists in `world/predators/` (thin dedicated models, never Organizations): `PredatorKind` (authored vocabulary), `PredatorBand` (strength/loot/prey/home region + `MenaceStage` ladder: rumors → lawlessness → robbery → raids → terror, ~10 weekly crons rumor→raid, advancing only while unanswered), `MenaceEvent` (tidings source), `AfflictionSign` (the dread week before an outbreak). Services: `weekly_menace_tick` (spawn/stalk/pressure/escalate; prey = weakest-perceived landed org honoring consort regional peace), `strike_band`/`sabotage_band` (counterplay: burn, knockdown, dormancy, disband; wired into `resolve_crisis` for attributed raids), `weekly_affliction_tick` (SIGNS → deterrence-blind outbreak → capped one-hop spread; `DomainCrisisType.ignores_stature`/`affliction_spreads`, `DomainCrisis.aggressor_band`/`spread_count`, `CrisisOrigin.PREDATOR`/`AFFLICTION`). Espionage: `TaskTargetKind.PREDATOR` + `scout_predator`/`sabotage_predator` payouts. `FeedItemKind.MENACE` tidings. Grand displays: `apply_grand_display` (event PROVISION quality → bounded upward perceived-stature bluff, seamed at `complete_event`). **Defenses resist predation (#696 gap 5):** LAWLESSNESS's unrest tick and ROBBERY's skim percentage are each reduced by `houses.services.effective_defenses(domain) // PLACEHOLDER_DEFENSE_STEP`, floored at 0; `_ensure_raid_crisis` targets the prey's lowest-`effective_defenses` domain, not its lowest-prosperity one. Seeds: cluster `predators`. Details: [predators.md](predators.md)
-- **Org pacts & marriage-in-play (#2999, ADR-0212):** `PactKind` lever catalog + `OrgPact` (propose/ratify by leadership; income tithe mints `OrgObligation`; BETRAYAL is a stamped world event with a permanent prestige cost, auto-flagged when offensive spy tasks hit a pact partner), `Betrothal`/`BetrothalTerm` (25% stature preview; breaking costs standing), `solemnize_wedding` via the WEDDING `CeremonyTypeKey` (union + marriage pact + tier prestige in one rite — first in-play `record_union` caller; **a betrothal is optional since #4232/ADR-4232**: a consented wedding with none records the marriage alone through `kinship.record_marriage`; #2358 adds officiant-driven dual consent at ceremony start and `initiate_divorce` — unilateral, `Union.ended_at` + `PactDissolutionReason.DIVORCE`, both spouses' prestige hit, initiator steeper). Stature's allied slot reads ratified OrgPacts at their authored share. **Match dossier**: `dossier_services.build_dossier` + `GET .../organizations/{id}/dossier/` + `/orgs/:id/dossier` — any authenticated player; covert crises enriched only via the viewer org's `CrisisIntel`. Telnet `CmdPact`. Seeds: cluster `pacts`. Union membership reads the m2m through table (idmapper corrupts `prefetch_related` grouping — `_union_membership`)
+- **Org pacts & marriage-in-play (#2999, ADR-0212):** `PactKind` lever catalog + `OrgPact` (propose/ratify by leadership; income tithe mints `OrgObligation`; BETRAYAL is a stamped world event with a permanent prestige cost, auto-flagged when offensive spy tasks hit a pact partner), `Betrothal`/`BetrothalTerm` (25% stature preview; breaking costs standing), `solemnize_wedding` via the WEDDING `CeremonyTypeKey` (union + marriage pact + tier prestige in one rite — first in-play `record_union` caller; **a betrothal is optional since #4232/ADR-4232**: a consented wedding with none records the marriage alone through `kinship.record_marriage`; #2358 adds officiant-driven dual consent at ceremony start and `initiate_divorce` — unilateral, `Union.ended_at` + `PactDissolutionReason.DIVORCE`, both spouses' prestige hit, initiator steeper). Stature's allied slot reads ratified OrgPacts at their authored share. **Match dossier**: `dossier_services.build_dossier` + `GET .../organizations/{id}/dossier/` + `/orgs/:id/dossier` — any authenticated player; covert crises enriched only via the viewer org's `CrisisIntel`. Telnet `CmdPact`. Seeds: cluster `pacts`. Union membership reads the m2m through table (idmapper corrupts `prefetch_related` grouping — `_union_membership`). A wedding under a face (#5403) keeps `Union.made_under_faces` + `UnionFace` rows and is read only by the couple, staff and whoever knows every face (`union_faces_known`)
 - **Almanach de Catenys (#3983, ADR-0309–0313, ADR-0316):** staff feudal-ladder builder + house record.
   `world.societies.houses.almanach`: `plant_rung`/`batch_unclaimed`/`name_rung` (Title+Area+Domain
   seat chains down to a barony seat; new `AreaLevel` rungs BARONY(46)/COUNTY(53)/DUCHY(56)/
@@ -3105,7 +3144,9 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   (roster-scoped held record with partial-knowledge layers — fact / `knows_category` /
   `knows_consequences`, monotonic; tracks *others* learning a secret),
   `Leverage` (#1680 — standing coercive hold `holder_sheet → subject_sheet`, `founded_on` a
-  `Secret`; minted by a successful Blackmail)
+  `Secret`; minted by a successful Blackmail; over the face its secret is about, #5403).
+  `Secret.subject_persona` (#5403) is the face a secret is about (null = the PRIMARY face);
+  `Secret.subject_face` / `subject_name` and `about_face_q` are the one way to read it
 - **Blackmail → leverage loop (#1680):** the `Blackmail` social action (register-gated by a
   `blackmail` `SocialConsentCategory` at `FRIENDS_WHITELIST` default, resolved by the defender's
   plausibility band, ammo = a `SecretKnowledge` you hold about the target) mints `Leverage`.
@@ -3504,7 +3545,7 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
 - **Nominations (#3738, ADR-0286):** `Nomination` (`models/nominations.py`) replaced `WeeklyVote`/`WeeklyVoteBudget`:
   an OOC act by the account off a pose or public journal from the current week the nominator could
   see; one per account per nominee per week however many pieces cited; no budget; invisible to the
-  nominee. `services/nominations.py` (`nominate`, `withdraw_nomination`, `nominations_by_account`,
+  nominee. A row names the face that was read (#5403). `services/nominations.py` (`nominate`, `withdraw_nomination`, `nominations_by_account`,
   `has_nominated`), `services/nomination_processing.py` (`stepped_xp`, `process_weekly_nominations`,
   `weekly_nomination_processing_task` on the weekly rollover: four paths, one stepped curve),
   `NominationViewSet` at `/api/progression/nominations/`. Frontend `NominateButton` + `NominationsPanel`.
@@ -3838,7 +3879,8 @@ restages until both confirm, atomic swap. Barter falls out for free; auction
 is deferred to its own follow-up (not two-party-confirm shaped).
 
 - **Models:** `TradeSession` (`CharacterSheet`-keyed, `PROPOSED`/`ACTIVE`/
-  `COMPLETED`/`CANCELLED`, plain coin columns per side), `TradeItemStake`
+  `COMPLETED`/`CANCELLED`, the face each side trades as (#5403), plain coin columns per side),
+  `TradeItemStake`
 - **Services:** `world.items.trade.services` — propose_trade/accept_trade/
   stake_item/unstake_item/set_coin_offer/confirm/cancel_trade/execute_trade
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
@@ -5030,14 +5072,15 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   helpers `block_services.account_block_active`/`blocked_player_ids_for` and
   `mute_services.account_muted`/`muted_player_ids_for`; `Friendship` is the positive
   connection primitive (`friend_services.py`) feeding the `FRIENDS_WHITELIST` consent mode
-  (`RIVALS` reads `relationships.services.mutual_hostile` instead since #3957). See `world/scenes/CLAUDE.md`'s Block/Mute entries and ADR-0204 for the full seam table.
+  (`RIVALS` reads `relationships.services.mutual_hostile` instead since #3957). A friend or
+  consent list row names a tenure and the face that was shown (#5403, ADR-5403-E). See `world/scenes/CLAUDE.md`'s Block/Mute entries and ADR-0204 for the full seam table.
 - **Perception & altered reality (#2997):** three axes for "who perceives what is
   real" — room-broadcast membership exclusion (Axis 1, `register_broadcast_exclusion`/
   `resolve_broadcast_exclusions` in `flows/service_functions/perception_registry.py`),
   per-viewer content shape/tiering on a recorded event (Axis 2, ADR-0170 snapshot vs
   ADR-0214 live recompute — deliberately not unified), and downstream read-time
   feed filtering (Axis 3, mute/block/`visible_to`). Orthogonal canonical check seam:
-  `resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None)`
+  `resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None, scene=None, ease=0, silent=False)`
   (`world/checks/perception_services.py`) — the one AD&D-style roll every
   perceive-the-real mechanic resolves through; ADR-0033 boundary: reveals wrongness,
   never identity. See [scenes.md](scenes.md) §"Perception & altered reality" for the
@@ -5541,6 +5584,9 @@ gains a discoverable content item for the first time.
   ADR-0202), `apply_achievement_rewards(sheet, achievement)`,
   `get_stat(sheet, stat_def) -> int`, `increment_stat(sheet, stat_def, n) -> int`,
   `increment_stat_for_group(sheets, stat_def, n=1) -> None` (#3075, batch stat-check seam below)
+- **Discoverers are named by face (#5403):** `grant_achievement` records the face each
+  discoverer wore in `Discovery.discoverer_faces`, and `discoverer_names` reads those names
+  (an older row with none falls back to the tenures' character names).
 - **Display rule (#3063):** `DiscoverySerializer.shared` (`world/achievements/serializers.py`)
   is `True` iff `shared_with_tenures` is non-empty — the primary `discovered_by_tenure` FK is
   pure bookkeeping in the group case (it has to point somewhere) and must never be read as a
@@ -6174,10 +6220,14 @@ invitation/guest-list primitive (see the #2989 spec's Decision 4).
   target through the room's first exit (deterministic, ordered by `db_key`)
   and writes/reactivates an `ExpulsionBar`. No check, no roll, no
   prerequisite bypass on the target, regardless of character power — a
-  consent/disruption valve, not a combat surface. `lift_expulsion_bar(room,
-  name)` clears an active bar by the barred character's name.
+  consent/disruption valve, not a combat surface. `lift_expulsion_bar(actor,
+  room, name)` clears an active bar by the name of the face it was made against
+  (`scenes.known_faces.matches_face_name`), worn now or not, and the reply names
+  that face (#5403). The real name reaches it only for a viewer who may know who
+  is behind that face. A bar with no stored face is matched by the face worn now.
 - **Model:** `ExpulsionBar` (`world.npc_services.models`) — `room` FK
-  (RoomProfile), `barred_sheet` FK (CharacterSheet), `imposed_by` persona FK,
+  (RoomProfile), `barred_sheet` FK (CharacterSheet), `barred_persona` FK
+  (Persona, nullable, SET_NULL: the face shown out), `imposed_by` persona FK,
   `imposed_at`/`lifted_at` (null while active). Partial-unique per
   `(room, barred_sheet)` while `lifted_at IS NULL`, mirroring
   `NPCAssignment`'s active-row pattern.
@@ -6249,7 +6299,9 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
   Board), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
   and `MissionSupportDeclaration.pattern` / `.support_option` are `PROTECT` since #4464, so a
-  used pattern or support gem is never deleted), `MissionInvite`/
+  used pattern or support gem is never deleted), `MissionInvite` (one per face; the participant
+  who accepts keeps that face in `MissionParticipant.persona`/`face_name` and `run_face` names
+  them by it, #5403)/
   `MissionGroupBallot` (co-op), `MissionOption.encounter_risk_level` (`RiskLevel`, ENCOUNTER
   options only, #3565), `MissionOptionOpponentLine` (the `BeatOpponentLine` shape keyed on
   an ENCOUNTER option instead of a beat, #3565).
@@ -7337,8 +7389,8 @@ registering a service strategy + per-kind details model.
   is a OneToOne to `character_sheets.CharacterSheet` — one active prepared ground per
   character; re-preparing elsewhere MOVES the row rather than stacking a second one.
   Recorded/refreshed by `world.covenants.perks.services.record_ground_preparation_from_cast`
-  — a rider on an out-of-combat standalone cast of a PERCEPTION-tagged (`magic.
-  TechniqueFunction.PERCEPTION`) technique by a character holding an active engaged
+  — a rider on an out-of-combat standalone cast of a perception (`magic.
+  TechniqueFunction.PERCEPTION`, from `functions_of`) technique by a character holding an active engaged
   `CharacterCovenantRole` whose `covenant_role.prepares_ground` flag is set (data-authored;
   not every role prepares ground), called from `world.scenes.cast_services.
   _resolve_and_pose_cast` after the cast resolves — not a new player verb, an existing one's
@@ -8509,12 +8561,12 @@ holder is never notified a claim exists.
     at 0 charges
   - `is_lore_critical` — True if the item must never be auto-purged: `lore_value != 0`,
     OR has facets, OR has GIVEN/STOLEN/TRANSFERRED provenance
-- **Usable vs consumable:** `ItemTemplate.is_usable` (= `on_use_pool_id is not None`) is the
+- **Usable vs consumable:** `ItemTemplate.is_usable` (an `on_use_pool` or a disguise kit effect) is the
   canonical predicate; `use_item`, `ItemUsablePrerequisite`, and the serializer all delegate to it.
   *Consumable* is the subset where `template.is_consumable` is True; consumables spend a charge
   per use and are destroyed at 0 charges. Non-consumable usable items are reusable.
 - **Serializer field `is_usable`:** `ItemInstanceReadSerializer` exposes `is_usable` (bool,
-  `SerializerMethodField`) — `True` iff `template.on_use_pool_id is not None`. Clients gate the
+  `SerializerMethodField`) — equal to `template.is_usable`. Clients gate the
   Use button on this field.
 - **Serializer fields (#1909):** `ItemInstanceReadSerializer` additionally exposes
   `game_object_id`, `access_policy`, `is_currency_instrument` (has a
@@ -8722,8 +8774,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     once-only stamp — a per-encounter row needs no reset machinery. Rider service:
     `world.covenants.insight.maybe_produce_insight(caster_sheet, technique,
     resolution_participant) -> bool` — fires when the caster's engaged
-    `grants_insight` role's technique cast carries the PERCEPTION
-    `magic.TechniqueFunctionTag` and the participant hasn't used their Insight this
+    `grants_insight` role's technique cast counts as PERCEPTION
+    (`magic` `functions_of`) and the participant hasn't used their Insight this
     encounter; draws a weighted-random active entry, resolves targets (ALLY → the
     cast's declared `CombatRoundAction.focused_ally_target`, falling back to the
     caster; TEAM → every ACTIVE `CombatParticipant` in the encounter; SELF → the
@@ -10650,13 +10702,19 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `registry_key: "combat_interpose"`, `actions/definitions/combat_maneuvers.py`), the
   same seam bespoke-verb-less maneuvers already use. **Redirect picker data (#2210):**
   `EncounterDetailSerializer.volatile_objects` — objects in the encounter room carrying
-  a detonatable `ObjectProperty` (`{id, name, position_id, position_name, description,
-  caught_names}` — since #4154 `description` is the property's short description and
+  a detonatable `ObjectProperty` (`{id, persona_id, name, position_id, position_name,
+  description, caught_names}` — since #4154 `description` is the property's short description and
   `caught_names` the presented names of the active enemies at its spot, read by
   `caught_by_detonation_at` in one extra query), one query with `select_related` across
   the Position OneToOne link and the property. `EncounterDetailSerializer.declared_set_off`
-  (#4154) is `{object_id, object_name}` for the viewer's own `RoundChallengeDeclaration`
-  this round, or null; `RoundActionSerializer` carries `volatile_object_target`.
+  (#4154) is `{object_id, persona_id, object_name}` for the viewer's own
+  `RoundChallengeDeclaration` this round, or null; `RoundActionSerializer` carries
+  `volatile_object_target` and `volatile_object_target_persona_id`. **A character who can be
+  set off (#5403)** is named by the face worn in every one of these and in the room lines: the
+  object id is null for a viewer it would tell who is under the face
+  (`target_resolution.web_ids_of`), and the web sends `volatile_object_target_persona_id` or
+  `redirect_object_target_persona_id` back. A number sent anyway is refused like somebody who
+  is not there.
 - **Web (#4154):** `YourTurn` lists "Set off" rows (`frontend/src/actions/SetOffRow.tsx`,
   `frontend/src/combat/setOff.ts`) for each volatile object, both as an action
   (`PlayerAction.target_object_id` names the object a challenge or world-interaction action is
@@ -10773,6 +10831,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   constructor to call. `world.combat.duels.SIGNIFICANT_NPC_TIERS` (promoted from a
   `create_lethal_duel`-local constant, #3068) is the one significant-NPC-tier source of
   truth both the service layer and `ProposeLethalDuelSerializer` validate against.
+  **A challenge is between faces (#5403):** `challenger_persona` and `challenged_persona`
+  hold the faces worn when it was sent; the web inbox and `duel` name those faces, and the
+  inbox sends a duellist's sheet id only to a viewer who may link the face.
   **Non-negotiable consent invariant:** a GM's proposal never creates a `CombatEncounter`
   by itself — only the targeted PC's own `accept` (the same `AcceptChallengeAction`/`duel
   accept` a PvP challenge uses) does; `decline` leaves no encounter. GM initiation surfaces:
@@ -11316,7 +11377,8 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   presented ONLY, one-OPEN-per-location constraint, nullable scene/event/title FKs
   — `title` is CORONATION-only, nullable `worship_rite` FK — RITE-only, the TRUE being's tier
   3 rite (#3777), `quality_level`),
-  `CeremonyHonoree`, `CeremonyOffering` (item destroyed; snapshot), `CeremonySpeech`,
+  `CeremonyHonoree` (with the face honored, #5403), `CeremonyOffering` (item destroyed; snapshot),
+  `CeremonySpeech`,
   `CeremonyConfig` singleton (`get_ceremony_config`, PLACEHOLDER magnitudes),
   `WorshipConversionOffer` (#2361, one per PC-officiated Conversion honoree —
   PENDING/ACCEPTED/DECLINED + `is_sincere`, mirrors `SeanceManifestationOffer`).
@@ -11690,6 +11752,14 @@ combat, poison, spells, exhaustion, and any damage source.
 Ties between characters (#3957, ADR-0308): two directed sides, labels with awareness and
 history, one pooled depth, a tier claimed per side by capstone journal entry and XP.
 
+- **A tie is between faces (#5403, ADR-5403-D):** `source_persona` is the face the holder
+  wore and `target_persona` the face the other person showed; the sheets are kept beside
+  them. A second face starts from nothing. A mechanic counts a side only for the faces it
+  names, until the holder has discovered that two of the other's faces are one person:
+  every one of them asks `world/relationships/faces.py` (`counting_side`, `sides_that_count`,
+  `side_holds_for`, `own_side_toward`, `knows_who_wears`, `face_is_known`). Soul Tether sides
+  hold whatever either wears. A removed face keeps its ties under its stored name
+  (`release_face`).
 - **Models:** `RelationshipType` (the catalogue: `family`, `valence` WARM/HOSTILE/NEUTRAL,
   `counterpart` self-FK null = symmetric, `fuels_escalation_spikes`; `CreditedContent` +
   `NaturalKeyMixin`), `RelationshipTier` (ONE ladder for every tie: `tier_number`,
@@ -11719,8 +11789,9 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   and the summary line and **no number**, and a side with no open Public label is absent from
   lists and **404s** on retrieve (never 403); STAFF sees everything. Companion sides are
   owner/staff-only. ADR-0117 amended, not repealed.
-- **Services (`services.py`):** `get_or_create_side(*, source, target=None,
-  target_companion=None)`, `declare_label(*, side, type, awareness=PRIVATE, tenure=None,
+- **Services (`services.py`; `source` and `target` are `Persona`s here and in
+  `register_grievance`, the bump, the shift and the condition):** `get_or_create_side(*,
+  source, target=None, target_companion=None)`, `declare_label(*, side, type, awareness=PRIVATE, tenure=None,
   staff_seeded=False)`, `bind_staff_seeded_labels(tenure)` (#4229, run at application
   approval: a waiting staff label binds to the tenure that picks the character up,
   ADR-4229), `staff_set_tier(*, side, tier_number)` (staff fiat, no XP or capstone),
@@ -11740,12 +11811,14 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   journal_entry)` (cost `xp_per_tier × new tier`), `move_gauges(*, side, amount)`,
   `register_grievance`, `apply_relationship_bump`, `apply_affection_shift`,
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
-  `mutual_hostile(a, b)` + `mutual_hostile_expression(...)`, `known_label_q(...)`,
+  `mutual_hostile(a_sheet, b_sheet, *, a_face=None, b_face=None)` +
+  `mutual_hostile_expression(viewer_sheet, other_ref)`, `known_label_q(...)`,
   `bond_combat_bonus` / `bond_bonus`, `companion_target_error`;
-  `bond_depths(helpers, helped, *, fuels_escalation_only=False)` / `bond_depth(helper, helped)`
+  `bond_depths(helpers, helped, *, fuels_escalation_only=False, helped_face=None)` /
+  `bond_depth(helper, helped)`
   = the one bond measure every kind of help reads (#5354, ADR-5347-F: escalation, treatment,
   Rally and its steadying, the kindling anchor read), `tier_reached_at_depth(depth)`;
-  `helpers.get_relationship_tier(a, b)` = the lower claimed tier of a mutual TEACHING-family
+  `helpers.get_relationship_tier(a, b, *, face_b=None)` = the lower claimed tier of a mutual TEACHING-family
   tie, read only by training's mentor multiplier (kindled resonances read the tier the tie's
   depth reaches, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124, #5354)
 - **Reads (`reads.py`):** `build_tie_page(sides, *, viewer_sheet, is_staff,
@@ -11817,7 +11890,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `social_actions`/`social_relationships`.
 - **Conditions & modifier gating (#1696/#1697):** `RelationshipCondition.gates_modifiers`
   (M2M to `ModifierTarget`) — "Attracted To" gates the Allure modifier, "Fears" gates
-  intimidation. `relationship_gated_contributions(*, perceiver, perceived)` folds the
+  intimidation. `relationship_gated_contributions(*, perceiver, perceived, perceiver_face=None,
+  perceived_face=None)` folds the
   perceived's modifier total in once per gating condition; permanent conditions live on the
   `conditions` M2M, temporary ones on `TemporaryRelationshipCondition` with an `expires_at`,
   pruned hourly by the `relationships.temp_condition_cleanup` game_clock task.
@@ -11861,6 +11935,8 @@ Self-contained game actions that own prerequisites, execution, and events.
   `reachable_available_actions` drops object actions beyond one step from the object; a
   combat WORLD_INTERACTION or CHALLENGE dispatch outside DECLARING is refused
   (`ROUND_DECLARATION_CLOSED`).
+  A web client is sent `target_persona_id` in place of `target_object_id` for a character
+  under another face (`named_by_face`), and dispatch resolves it back (#5403).
   `PlayerAction` gains `target_object_id` and `volatile_object_options`. See
   `docs/architecture/action-template-pipeline.md`.
 - **Pattern:** `action.run(actor, **kwargs)` → applies enhancements → emits `EventName.ACTION_INTENT` (cancellable, skipped when `actor is None`) → **enforces prerequisites (hard gate)** → charges AP/fatigue → executes → runs post-effects → emits `EventName.ACTION_RESULT` → returns `ActionResult` (#3418, ADR-0243)
@@ -11891,7 +11967,7 @@ Database-driven game logic engine for complex branching sequences, plus the reac
   - `register_pending_prompt`, `resolve_pending_prompt`, `timeout_pending_prompt` (`flows/execution/prompts.py`) — Twisted Deferred-backed player prompts (no DB rows)
   - `classify_source(obj) -> DamageSource` (`world/combat/damage_source.py`) — discriminated union for damage attribution
 - **New Flow Action Steps:** `CANCEL_EVENT`, `MODIFY_PAYLOAD`, `PROMPT_PLAYER`, `EMIT_FLOW_EVENT` (routes through `emit_event()`), `EMIT_FLOW_EVENT_FOR_EACH` (in `FlowActionChoices`). `DEAL_DAMAGE` / `REMOVE_CONDITION` steps are deferred — emit a flow event that calls the relevant service function instead.
-- **Typeclass Hooks:** `Character.at_attacked`, `Character/Room/Object.at_pre_move`/`at_post_move` — wired in `typeclasses/` to call `emit_event`. The `trigger_handler` cached property is installed via `ObjectParent` mixin. EXAMINE_PRE/EXAMINED are the one exception — they emit from the action layer (`actions.definitions.examine_extras.gather_examine_extras`, the `LookAction` seam), not a typeclass hook; see ADR-0213.
+- **Typeclass Hooks:** `Character.at_attacked`, `Character/Room/Object.at_pre_move`/`at_post_move` — wired in `typeclasses/` to call `emit_event`. The `trigger_handler` cached property is installed via `ObjectParent` mixin. EXAMINE_PRE/EXAMINED are the one exception — they emit from the action layer (`actions.definitions.examine_extras.gather_examine_extras`, the `LookAction` seam; `GlanceAction` emits EXAMINE_PRE alone through `emit_examine_pre`, so a trigger that cancels examination stops a glance too, #5403), not a typeclass hook; see ADR-0213.
 - **Object States:** `BaseState`, `CharacterState`, `RoomState`, `ExitState` — ephemeral wrappers with permission methods (`can_move`, `can_traverse`) and appearance rendering
 - **Service Functions:** `send_message(recipient, text, caller=None, target=None, mapping=None, echo_of=None)`, `message_location(caller, text, target=None, mapping=None, location_state=None, echo_of=None)`, `send_room_state`, `move_object`, `check_exit_traversal`, `traverse_exit`, `get_formatted_description`, `show_inventory` — accept `BaseState` directly (no `FlowExecution` dependency). `echo_of` is an `InteractionMode` set by a caller that also records the line as an Interaction (#3933, ADR-0306): the frame then carries `{"type": <mode>, "interaction_echo": True}` so telnet prints the text and the web client drops the duplicate note. A place-scoped pose or emit passes `None`, because its Interaction is receiver-scoped to the Place while the room line is not.
 - **Where events are emitted:** `world/combat/services/` (damage/attack/incap/death), `world/conditions/services.py` (apply/stage-change/remove), `world/magic/services.py` (technique pre-cast/cast/affected), and the typeclass move/examine hooks
@@ -12286,7 +12362,9 @@ Player-to-staff contact surfaces plus the unified staff triage inbox.
   counters on feedback resolution), `set_ignored`, `kudos_total_for` /
   `sender_context` (kudos + standing columns for triage).
 - **Endpoints:** `/api/player-submissions/` — `feedback/`, `bug-reports/`,
-  `player-reports/`, `system-errors/`, `petitions/` (create/list/retrieve scoped
+  `player-reports/` (creating one names the reported face by `reported_persona_name` or by
+  `reported_persona`, the id a look window's Report link carries, #5403), `system-errors/`,
+  `petitions/` (create/list/retrieve scoped
   self-or-staff; staff `resolve` action validates REVIEWED/DISMISSED; staff
   `ignore-sender` action flips the silent perma-ignore bit; `sender_context`
   serializes staff-only so the ignore bit never leaks to the sender).
@@ -12442,7 +12520,7 @@ These are the existing patterns for querying character capabilities across all s
 | What's char's anima pool? | magic | `character.anima.current`, `.maximum` |
 | Is char in an organization? | societies | `OrganizationMembership.objects.filter(guise=guise, organization=org)` |
 | What's char's reputation tier? | societies | `SocietyReputation.objects.get(guise=guise, society=society).get_tier()` |
-| What relationship to target? | relationships | `CharacterRelationship.objects.filter(source=sheet_a, target=sheet_b)` |
+| What tie counts toward this person? | relationships | `world.relationships.faces.counting_side(sheet_a, sheet_b)` |
 | Does relationship have condition? | relationships | `.filter(conditions__name="Trusts").exists()` |
 | What modifier from distinctions? | mechanics | `get_modifier_total(sheet, modifier_target)` |
 | Full modifier breakdown? | mechanics | `get_modifier_breakdown(sheet, modifier_target)` |

@@ -4872,7 +4872,7 @@ def _striking_spec_traits(species: object) -> dict[str, object]:
             trait=trait,
             defaults={"is_available_in_cg": True, "is_required": False},
         )
-        link.allowed_options.set([rows[f"{trait_name}:{name}"] for name in allowed])
+        link.set_allowed_options([rows[f"{trait_name}:{name}"] for name in allowed])
     return rows
 
 
@@ -5628,6 +5628,7 @@ def _abyss_kindled(resonances: dict[str, Resonance]) -> Scene:
         tie = ThreadFactory(owner=linnet, resonance=resonances["Devotion"], as_track_thread=True)
         side = tie.target_relationship
         side.target = brann
+        side.target_persona = brann.primary_persona
         side.tier = 2
         side.save()
         covenant = CovenantFactory()

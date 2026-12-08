@@ -145,9 +145,8 @@ class DeclineSineatingAction(Action):
             decline_sineating(sinner, sheet)
         except SoulTetherError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(
-            success=True, message=f"You decline {sinner.primary_persona.name}'s plea."
-        )
+        sinner_name = sinner.character.get_display_name(actor)
+        return ActionResult(success=True, message=f"You decline {sinner_name}'s plea.")
 
 
 def run_pose_sineating(actor: ObjectDB, pending: PendingSineating) -> tuple[str, bool]:

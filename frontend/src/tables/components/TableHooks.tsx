@@ -43,7 +43,8 @@ export function TableHooks({ table }: TableHooksProps) {
 }
 
 function MemberHooks({ tableId, membership }: { tableId: number; membership: GMTableMembership }) {
-  const sheetId = membership.character_sheet;
+  // The tab is the GM's and staff's, who always get the sheet id.
+  const sheetId = membership.character_sheet!;
   const { data: hooks, isLoading } = usePlayerHooks(tableId, sheetId);
   const add = useAddPlayerHook(tableId, sheetId);
   const [newHook, setNewHook] = useState('');

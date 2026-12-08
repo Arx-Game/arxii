@@ -42,6 +42,9 @@ import type {
   PullPreviewRequest,
   RenameThreadPerkRequest,
   RescueRequest,
+  MageScarLookPayload,
+  PreviewThreadPerkRequest,
+  ShowThreadPerkRequest,
   SineatingDeclineRequest,
   SetGlimpseProseRequest,
   SetGlimpseTagsRequest,
@@ -159,6 +162,9 @@ export const magicKeys = {
   threadPerks: (threadId: number) => [...magicKeys.threadPerksAll(), threadId] as const,
   heldPerks: (characterSheetId: number) =>
     [...magicKeys.all, 'held-perks', characterSheetId] as const,
+  perkPreview: (request: PreviewThreadPerkRequest | null) =>
+    [...magicKeys.threadPerksAll(), 'preview', request] as const,
+  mageScars: () => [...magicKeys.all, 'mage-scars'] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -181,12 +187,9 @@ export function useSoulTetherDetail(relationshipId: number) {
 /**
  * Enumerate the calling character's soul-tether bonds.
  *
- * Issues two queries — source and target — and merges results so that bonds
- * where the caller is on either side of the relationship are included.
- *
- * Returns an array of TetherBond objects with the bonded character's sheet id,
- * name, and soul_tether_role. When myCharacterSheetId is null the hook is
- * disabled and returns an empty array.
+ * Returns an array of TetherBond objects: the side's id and the name of the face
+ * it is with. When myCharacterSheetId is null the hook is disabled and returns
+ * an empty array.
  */
 export function useMyTetherBonds(myCharacterSheetId: number | null) {
   return useQuery({
@@ -785,6 +788,26 @@ export function useResolveAlteration() {
       // Prefix-invalidates alterationLibrary(id) queries too — intended: a
       // resolved pending's library snapshot is dead weight.
       qc.invalidateQueries({ queryKey: magicKeys.pendingAlterations() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: magicKeys.mageScars() }).catch(() => {});
+    },
+  });
+}
+
+/** The resolved scars whose spot and sight text the player may change. */
+export function useMageScars() {
+  return useQuery({
+    queryKey: magicKeys.mageScars(),
+    queryFn: () => api.getMageScars(),
+  });
+}
+
+export function useSetMageScarLook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scarId, ...body }: MageScarLookPayload & { scarId: number }) =>
+      api.setMageScarLook(scarId, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: magicKeys.mageScars() }).catch(() => {});
     },
   });
 }
@@ -1351,6 +1374,30 @@ function readPerksAgain(qc: QueryClient, threadId: number, characterSheetId: num
   qc.invalidateQueries({ queryKey: magicKeys.thread(threadId) }).catch(() => {});
   qc.invalidateQueries({ queryKey: magicKeys.heldPerks(characterSheetId) }).catch(() => {});
   qc.invalidateQueries({ queryKey: ['character-sheets', characterSheetId] }).catch(() => {});
+}
+
+/** How typed perk texts read on the persona worn now. Null reads nothing. */
+export function usePerkPreview(characterSheetId: number, request: PreviewThreadPerkRequest | null) {
+  return useQuery({
+    queryKey: magicKeys.perkPreview(request),
+    queryFn: () => api.previewThreadPerk(characterSheetId, request as PreviewThreadPerkRequest),
+    enabled: request !== null,
+    // The last lines stay up while the next ones are read.
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Switch a held perk on or off for a persona, then re-read the perk screens. */
+export function useShowThreadPerk(characterSheetId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ holdingId, ...body }: ShowThreadPerkRequest & { holdingId: number }) =>
+      api.showThreadPerk(characterSheetId, holdingId, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: magicKeys.heldPerks(characterSheetId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: magicKeys.threadPerksAll() }).catch(() => {});
+    },
+  });
 }
 
 /** Buy a perk on a thread, then re-read the perk screens. */

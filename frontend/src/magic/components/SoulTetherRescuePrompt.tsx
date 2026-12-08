@@ -13,10 +13,9 @@
  * Pattern: polled banner, cloned from ConsentPrompt.tsx.
  */
 
-import { useSelector } from 'react-redux';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { RootState } from '@/store/store';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { usePendingStageAdvanceOffers, useRespondToStageAdvance } from '@/magic/queries';
 import type { PendingStageAdvanceOffer } from '@/magic/types';
 
@@ -78,11 +77,8 @@ function OfferRow({ offer, sineaterSheetId, isPending, onConfirm, onDecline }: O
 // ---------------------------------------------------------------------------
 
 export function SoulTetherRescuePrompt() {
-  const account = useSelector((state: RootState) => state.auth.account);
-
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const sineaterSheetId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const sineaterSheetId = useActiveCharacterId();
 
   // Poll every 5 seconds via the hook.
   const { data } = usePendingStageAdvanceOffers();

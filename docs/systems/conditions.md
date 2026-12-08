@@ -56,7 +56,7 @@ from world.conditions.types import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionTemplate` | Condition definition (e.g., Burning, Frozen) | `name`, `category`, `description`, `player_description`, `observer_description`, duration settings, stacking settings, progression flag, removal settings (`cure_check_type`/`cure_difficulty_level`), apply-time resist-check (`resist_check_type`/`resist_difficulty_level`, #1738), combat settings (`affects_turn_order`, `draws_aggro`, and the #4584 reactive fields `forces_attack_on_source`, `source_guards_bearer`, `prevents_knockout`, and #4759's `spares_source`: an NPC carrying it spares the condition's source and that source's wards, read by NPC targeting since #4811), reactive-effect settings (`reactive_anima_cost`, and the strike-back trio `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition`, #4584), the five authored reactive lines (`retaliation_narration`, `guard_narration`, `provoke_narration`, `grace_narration`, `spent_narration`, #4587, see "Narration of reactive moments"), display settings, allegiance settings (`sets_allegiance`, `allegiance_break_check_type`, `settle_consequence_pool`, #4091, see below) |
+| `ConditionTemplate` | Condition definition (e.g., Burning, Frozen) | `name`, `category`, `description`, `player_description`, `observer_description`, duration settings, stacking settings, progression flag, removal settings (`cure_check_type`/`cure_difficulty_level`), apply-time resist-check (`resist_check_type`/`resist_difficulty_level`, #1738), combat settings (`affects_turn_order`, `draws_aggro`, and the #4584 reactive fields `forces_attack_on_source`, `source_guards_bearer`, `prevents_knockout`, and #4759's `spares_source`: an NPC carrying it spares the condition's source and that source's wards, read by NPC targeting since #4811), magical sight (`sight_reads_aura`, `sight_reads_scars`, `sight_reads_perks`, `sight_reads_true_nature`, #5403, see "Magical sight"), `sight_text` (what such a sight reads of this condition on its bearer), reactive-effect settings (`reactive_anima_cost`, and the strike-back trio `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition`, #4584), the five authored reactive lines (`retaliation_narration`, `guard_narration`, `provoke_narration`, `grace_narration`, `spent_narration`, #4587, see "Narration of reactive moments"), display settings, allegiance settings (`sets_allegiance`, `allegiance_break_check_type`, `settle_consequence_pool`, #4091, see below) |
 | `ConditionStage` | Stage in a progressive condition | `condition`, `stage_order`, `name`, `rounds_to_next`, `resist_check_type`, `resist_difficulty_level`, `severity_multiplier`, `settle_consequence_pool` (#4091, overrides the template's pool at this stage), `intensity_per_round` (#4739, intensity this stage adds to the bearer's combat engagement each round; default 0. `clean()` refuses a positive value when a `SurgeDegreeBand` with an outcome below success level 1 carries the template - emotional conditions come only from a success or a choice; the Required content row `emotional-condition-on-failure-band` lists stored violations, and `world.combat.surge_bands.validate_surge_bands` refuses the band side in the admin; combat feeds it at each round opening through `world.combat.condition_surges.apply_condition_intensity_surges`, one `CONDITION_FED` surge per player character for the plain sum over active, unsuppressed, unresolved instances, ADR-4737 amendment) |
 
 **Charm / Calm content (#1590).** The `Charm` `ConditionCategory` (`alters_behavior=True`) and
@@ -147,8 +147,43 @@ That is a **settled round**. Then:
   at lapse" clause of 21 only for a PC charmer.
 - **`SettleConfig` (singleton pk=1, `get_settle_config()`, admin, REQUIRED dashboard row
   `settle-config`).** `settled_seconds_per_round` (default 300, paced in minutes because player
-  turns take minutes) and `lapse_warning_seconds` (default 300, the warning lead window before
-  expiry). Both are untuned defaults until staff author them.
+  turns take minutes), `lapse_warning_seconds` (default 300, the warning lead window before
+  expiry) and `sight_seconds` (default 300, how long a magical sight lasts outside a fight,
+  #5403). All are untuned defaults until staff author them.
+
+**Magical sight (#5403, ADR-5403-B) [BUILT & WIRED].** A sight is a condition whose template
+grants at least one reading: the aura (`sight_reads_aura`), Mage Scar detail
+(`sight_reads_scars`), thread perks (`sight_reads_perks`) or true nature
+(`sight_reads_true_nature`). `types.SightGrant` fixes the set and `types.sight_grants(template)`
+reads it. Staff set the grants and the template's `sight_text` in the condition page's Sight
+section. A cast stamps `ConditionInstance.cast_success_level`.
+
+| Function (`conditions/sight.py`) | Purpose |
+|----------|---------|
+| `active_sight(sheet) -> ActiveSight`, `active_sights(sheet_ids)` | The sights up now, with the best success level per grant. Pure reads; suppressed, resolved and expired instances are left out. |
+| `cast_sights(sight)` | The sights a cast applied. |
+| `consume_sight(sheet)` | Removes every cast sight. Only a look the player chose to take at a character calls it; a glance and the look on entering a room leave sights up. A worn or lasting sight (no cast) is not used up. A look at yourself, or by staff, shows what a sight reads and does not call it. |
+
+How long a cast sight lasts: outside a combat encounter it gets a real-time expiry of
+`SettleConfig.sight_seconds` at once (a scene round does not keep a round count), and
+`settled_effects_tick` removes it. Cast inside an encounter it keeps its round count until the
+fight ends, when `settle_round_effects` gives it `sight_seconds`. A later cast that puts a sight
+up replaces the earlier cast sights: a recast of the same condition takes the new success level,
+stacks and size, and cast sights of other conditions are removed. A worn or lasting sight (no
+cast) stays, sights that one cast puts up stay together, and a cast that applies no sight removes
+none.
+What a sight reads is composed in `world/magic/services/sight_reading.py` (see `magic.md`).
+A technique that applies a sight is a perception technique whether or not staff tag it with the
+`PERCEPTION` function (`magic/services/technique_functions.py`), so casting it counts as a
+perception cast for vows and covenant perks.
+
+**Lines told about a persona (#5403).** `conditions/line_filler.py` is the one parser for text
+typed with words in braces: `persona_line_problem(text)` at save time,
+`fill_persona_line(text, name, pronouns=None) -> str | None` at read time and `line_pieces`
+underneath. A persona line takes `{name}`, `{they}`, `{them}`, `{their}` (capitalised forms
+too) and verbs such as `{touches}`, which agree with the nearest subject slot before them. The
+text is parsed and never `str.format`-ed, and a filled line is never sent through
+`msg_contents` or a funcparser. `reactive_narration` shares the parser.
 
 ### Condition Effects (Abstract base: `ConditionOrStageEffect`)
 
@@ -207,7 +242,7 @@ item back on).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `rounds_held` (rounds counted at a round end for a condition with a resonance effect row), `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `awaiting_consent` (#5347: a behaviour-changing condition a cast landed on another player character, from the technique itself, the caster's signature or a vow perk, held, suppressed, until its bearer answers `nudge accept` or `nudge decline`; a decline removes only a held row; the cast never waits for it; `world/conditions/consent.py`, ADR-5347-C), `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
+| `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `cast_success_level` (#5403: how well the cast that applied it succeeded; empty when no cast applied it; stamped on apply and on a later cast through `bulk_apply_conditions(..., cast_applied=)`), `rounds_held` (rounds counted at a round end for a condition with a resonance effect row), `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `awaiting_consent` (#5347: a behaviour-changing condition a cast landed on another player character, from the technique itself, the caster's signature or a vow perk, held, suppressed, until its bearer answers `nudge accept` or `nudge decline`; a decline removes only a held row; the cast never waits for it; `world/conditions/consent.py`, ADR-5347-C), `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
 | `HazardResponseState` | Player-response tracking for an environmental-hazard condition (#2846, ADR-0179) | `condition_instance` (O2O, CASCADE — lifecycle rides the instance), `prompted_at`, `last_health_snapshot`, `damage_observations`, `responded_at`, `endured_until`. Service layer: `world.conditions.hazard_prompt` — `ensure_hazard_prompt` (prompt once: `hazard_prompt` websocket message + telnet text), `observe_hazard` (count sweep-observed health drops; fire the per-hazard `flee` callback after the configured unanswered count — never the first), `mark_endured`/`mark_responded`. Hazard-generic: sunlight supplies its refuge logic from `world.species.sun_refuge`; player answers are the `hazard_endure`/`hazard_retreat` actions. |
 
 ---
@@ -250,6 +285,14 @@ from world.conditions.services import (
     priced_percent_severity,       # Apply-time percent severity priced vs the landing target's level (#2643)
     scaled_condition_effect_value, # One ConditionModifierEffect's contribution on one active instance (#4090); a derived amount (#4878) on its bearer; `inputs` carries the soak of the opponent hit (#4892)
     active_condition_instances_by_sheet, # Pure-read get_active_conditions sibling, many sheets at once (#4090)
+    # obj.conditions.current() (#5403): the same pure read from the object's handler, which
+    # keeps every row and filters by suppression and expiry in Python on each read, so a
+    # repeat read costs nothing and time alone moves a row out. Every ConditionInstance write
+    # (save, delete, a queryset or cascade delete, a rolled-back delete, an admin import) pops
+    # the target's handler (parent_cached_rows); passes_concealment_check and concealed_from read it
+    # too, and read who detected each row from its cached_detections. detected_by's table is
+    # the explicit through model ConditionInstanceDetection (state-only migration 0156), so
+    # add/remove/set/clear, the admin inline and cascades all pop that list.
     condition_modifier_totals_by_sheet, # Batched get_condition_modifier_total across many sheets (#4090)
 
     # Round processing
@@ -823,7 +866,15 @@ instance.effective_severity # severity * stage.severity_multiplier
 ### Character Conditions (Requires X-Character-ID header)
 - `GET /api/conditions/character/` - Active conditions on character
 - `GET /api/conditions/character/summary/` - Conditions with aggregated effects (capabilities, checks, resistances, turn order, aggro)
-- `GET /api/conditions/character/observed/?target_id=X` - Conditions visible to observers
+- `GET /api/conditions/character/observed/?target_id=X` - Conditions visible to observers. It
+  answers the character's owner, staff, and a viewer in the same room who can perceive her
+  (#5403, the viewer is the `X-Character-ID` character); anyone else gets "Target not found."
+  A Mage Scar the viewer has not found behind clothing or a persona is left out, scar lines are
+  filled with the persona's words, and an onlooker does not get a scar's name, category, stage,
+  icon or colour. The rule is `magic.services.sight_reading.scars_the_eye_reads`, and the combat
+  encounter payload applies it too: a viewer who may not see a fighter's hidden conditions (not
+  the owner, GM or staff) reads that fighter's scars the same way, with the viewer's one
+  character in the fight as the eye.
 
 The character reads leave out a condition the bearer does not know of (see "Unaware conditions are
 hidden from their bearer").
@@ -864,6 +915,11 @@ dict carrying `treatment`, `target_effect`, `target_effect_type`
 `world.conditions.constants`), and `bond_thread`. The same scene/engagement/bond
 gates used by `perform_treatment` are applied during discovery, so the candidate
 list is authoritative.
+
+`patient_here=False` asks about the patient as somebody elsewhere (#5403): they are not in the
+scene, and neither their engagement nor what was tried on them in this scene counts. The web
+endpoint passes it when the face asked about is not one `face_reaches`, so a face not worn is
+answered as an absent person is and its scars are named by that face.
 
 The web discovery endpoint `GET /api/conditions/treatments/?target_persona_id=N`
 returns a `TreatmentCandidateResponse` envelope (`candidates` + `scene_id`).
@@ -1246,7 +1302,7 @@ make `FuryConfig` pk=1 when absent.
 
 All models registered with comprehensive admin interfaces:
 
-- `ConditionTemplateAdmin` - Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
+- `ConditionTemplateAdmin` - The Sight section holds the four grants and `sight_text`, and the form refuses braces that cannot be filled (#5403). Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
 - `ConditionStageAdmin` - Stage management with autocomplete
 - `ConditionInstanceAdmin` - Runtime debugging with state/timing/source fieldsets
 - Lookup table admins for categories, capabilities, check types, damage types
@@ -1266,10 +1322,11 @@ which checks in priority order:
 2. Active condition's template thumbnail
 3. Active alternate self's thumbnail, on the face the character presents now only (#4889: a
    hidden mask of the same character must not read the same picture)
-4. Persona's `thumbnail` FK (skipped for a PRIMARY face while an alternate self is worn: its
-   own picture is the real one)
+4. Persona's `thumbnail` FK (skipped for a PRIMARY face while an alternate self is worn or a
+   kit disguise lies over it: its own picture is the real one)
 5. `ObjectDisplayData.thumbnail` fallback, skipped for a face that hides the real one: a
-   non-PRIMARY persona, or any persona while an alternate self is worn
+   non-PRIMARY persona, any persona while an alternate self is worn, or a PRIMARY face under a
+   kit disguise (#5403)
 6. `fallback_media` (e.g. `CombatOpponent.portrait` for persona-less NPCs)
 7. `placeholder_portrait_url()` for a face that hides the real one and found no image above:
    staff's `FacePlaceholderConfig.placeholder`, else the built-in grey silhouette, the frontend's public
@@ -1280,7 +1337,9 @@ Rows that read a persona's portrait from its text copy (poses, combat and battle
 persona list) use `persona_face_url`, which ends in the same placeholder for a non-PRIMARY face.
 A PRIMARY face that is presented while an alternate self is worn (a player character's too, not
 only a story NPC's) shows that self's picture when the self is tied to no mask, else the
-placeholder. A self tied to a mask lends its picture to that mask only.
+placeholder. A self tied to a mask lends its picture to that mask only. A PRIMARY face under a
+kit disguise shows the placeholder too (#5403). A list that reads many faces joins
+`form_state__active_fake_overlay` beside the worn alternate self, so a row costs no query.
 
 Hidden conditions (`is_visible_to_others=False`) do not override the thumbnail
 for non-privileged viewers — the same visibility gate as condition serialization.

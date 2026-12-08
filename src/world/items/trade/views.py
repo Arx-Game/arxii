@@ -55,6 +55,12 @@ class TradeSessionViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = TradeSessionFilterSet
 
+    def get_serializer_context(self) -> dict[str, object]:
+        context = super().get_serializer_context()
+        sheet = _viewer_sheet(self.request)
+        context["viewer_sheet_id"] = None if sheet is None else sheet.pk
+        return context
+
     def get_queryset(self) -> QuerySet[TradeSession]:
         sheet = _viewer_sheet(self.request)
         if sheet is None:
@@ -63,9 +69,8 @@ class TradeSessionViewSet(viewsets.ReadOnlyModelViewSet):
             TradeSession.objects.filter(
                 Q(initiator_sheet=sheet) | Q(counterparty_sheet=sheet),
             )
-            .select_related("initiator_sheet__character", "counterparty_sheet__character")
+            .select_related("initiator_persona", "counterparty_persona")
             .prefetch_related(
                 "item_stakes__item_instance",  # noqa: PREFETCH_STRING — no to_attr (leak)
-                "item_stakes__offered_by_sheet__character",  # noqa: PREFETCH_STRING
             )
         )

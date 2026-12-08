@@ -31,6 +31,8 @@ from world.societies.houses.services import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from world.character_sheets.models import CharacterSheet
     from world.roster.models import Kinsperson, Union
     from world.scenes.models import Persona
@@ -269,6 +271,30 @@ def solemnize_wedding(betrothal: Betrothal):
     betrothal.wed_at = timezone.now()
     betrothal.save(update_fields=["wed_at"])
     return pact
+
+
+def vows_read_as_standing(
+    vows: Iterable[Betrothal], viewer_sheet: CharacterSheet | None
+) -> list[Betrothal]:
+    """The unbroken ``vows`` that still read as a promise to ``viewer_sheet``.
+
+    An unwed vow, and one wed under a face this reader may not read (#5403): a promise
+    that dropped off the list would say which two the masked wedding married.
+    """
+    from world.roster.services.kinship import union_faces_known  # noqa: PLC0415
+
+    hidden = [
+        set(pact.union.members.values_list("pk", flat=True))
+        for pact in MarriagePact.objects.filter(
+            dissolved_at__isnull=True, union__made_under_faces=True
+        ).select_related("union")
+        if not union_faces_known(pact.union, viewer_sheet)
+    ]
+    return [
+        vow
+        for vow in vows
+        if vow.wed_at is None or {vow.kinsperson_a_id, vow.kinsperson_b_id} in hidden
+    ]
 
 
 @transaction.atomic

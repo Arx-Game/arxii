@@ -10,11 +10,11 @@
  * The active character's id == CharacterSheet pk (OneToOne primary_key=True on ObjectDB).
  */
 
-import { useSelector } from 'react-redux';
-import type { RootState } from '@/store/store';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { useRituals } from '@/rituals/queries';
+import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { RitualCard } from '../components/RitualCard';
 import type { RitualWithSchema } from '../types';
 
@@ -60,17 +60,13 @@ function SectionHeader({ title }: { title: string }) {
 // ---------------------------------------------------------------------------
 
 function RitualsListInner() {
-  const account = useSelector((state: RootState) => state.auth.account);
-
   const { data, isLoading } = useRituals();
+  const { isLoading: isLoadingCharacters } = useMyRosterEntriesQuery();
 
-  // The currently puppeted character (has currently_puppeted_in_session: true).
-  // Its id == CharacterSheet pk (OneToOne primary_key=True on ObjectDB).
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const characterSheetId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const characterSheetId = useActiveCharacterId();
 
-  if (isLoading) return <LoadingSkeletons />;
+  if (isLoading || isLoadingCharacters) return <LoadingSkeletons />;
 
   // No character: tell the player they need one.
   if (!characterSheetId) {

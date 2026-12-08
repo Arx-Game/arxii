@@ -91,6 +91,8 @@ class CharacterRelationshipAdmin(admin.ModelAdmin):
     search_fields = [
         "source__character__db_key",
         "target__character__db_key",
+        "source_persona__name",
+        "target_persona__name",
         "target_companion__name",
     ]
     list_select_related = [
@@ -98,9 +100,10 @@ class CharacterRelationshipAdmin(admin.ModelAdmin):
         "source__character",
         "target",
         "target__character",
+        "target_persona",
         "target_companion",
     ]
-    raw_id_fields = ["source", "target", "target_companion"]
+    raw_id_fields = ["source", "source_persona", "target", "target_persona", "target_companion"]
     filter_horizontal = ["conditions"]
     # The Mire counters are written only by the settling rite (``services/mire_settling.py``).
     readonly_fields = [

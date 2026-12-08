@@ -50,7 +50,7 @@ class RelationshipBumpActionTests(TestCase):
         first = self._pose()
         second = self._pose()
         result = RelationshipBumpAction().run(
-            actor=self.actor, target_sheet=self.target_sheet, valence=1
+            actor=self.actor, target_persona=self.target_sheet.primary_persona, valence=1
         )
         self.assertTrue(result.success, result.message)
         bump = RelationshipBump.objects.get()
@@ -62,7 +62,7 @@ class RelationshipBumpActionTests(TestCase):
 
         # Second bump backfills to the older pose.
         result = RelationshipBumpAction().run(
-            actor=self.actor, target_sheet=self.target_sheet, valence=-1
+            actor=self.actor, target_persona=self.target_sheet.primary_persona, valence=-1
         )
         self.assertTrue(result.success, result.message)
         self.assertEqual(
@@ -76,9 +76,13 @@ class RelationshipBumpActionTests(TestCase):
     def test_budget_exhaustion_message(self) -> None:
         self._pose()
         action = RelationshipBumpAction()
-        first = action.run(actor=self.actor, target_sheet=self.target_sheet, valence=1)
+        first = action.run(
+            actor=self.actor, target_persona=self.target_sheet.primary_persona, valence=1
+        )
         self.assertTrue(first.success, first.message)
-        second = action.run(actor=self.actor, target_sheet=self.target_sheet, valence=1)
+        second = action.run(
+            actor=self.actor, target_persona=self.target_sheet.primary_persona, valence=1
+        )
         self.assertFalse(second.success)
         self.assertIn("already acknowledged", second.message)
 
@@ -86,7 +90,7 @@ class RelationshipBumpActionTests(TestCase):
         self.scene.is_active = False
         self.scene.save()
         result = RelationshipBumpAction().run(
-            actor=self.actor, target_sheet=self.target_sheet, valence=1
+            actor=self.actor, target_persona=self.target_sheet.primary_persona, valence=1
         )
         self.assertFalse(result.success)
 
@@ -94,7 +98,7 @@ class RelationshipBumpActionTests(TestCase):
         pose = self._pose()
         result = RelationshipBumpAction().run(
             actor=self.actor,
-            target_sheet=self.target_sheet,
+            target_persona=self.target_sheet.primary_persona,
             valence=1,
             interaction=pose,
         )
@@ -103,7 +107,7 @@ class RelationshipBumpActionTests(TestCase):
 
     def test_self_target_rejected(self) -> None:
         result = RelationshipBumpAction().run(
-            actor=self.actor, target_sheet=self.actor_sheet, valence=1
+            actor=self.actor, target_persona=self.actor_sheet.primary_persona, valence=1
         )
         self.assertFalse(result.success)
         self.assertEqual(CharacterRelationship.objects.count(), 0)

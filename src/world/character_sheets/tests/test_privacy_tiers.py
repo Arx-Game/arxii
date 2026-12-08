@@ -9,9 +9,10 @@ their allow list (FRIENDS) or to everyone (PUBLIC).
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
-from evennia_extensions.models import PlayerAllowList, PlayerData
+from evennia_extensions.models import PlayerData
 from world.character_sheets.types import SheetVisibility
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.scenes.tests.friend_helpers import befriend
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 
 
@@ -57,7 +58,7 @@ class PrivacyTierTests(APITestCase):
 
         friend = AccountFactory()
         friend_pd = self._player(friend)
-        PlayerAllowList.objects.create(owner=owner_pd, allowed_player=friend_pd)
+        befriend(owner_pd, friend_pd)
 
         stranger = AccountFactory()
         self._player(stranger)

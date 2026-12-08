@@ -1,4 +1,5 @@
-"""Thread perk actions: buy, refund and rename a perk on one of the actor's own threads (#4458).
+"""Thread perk actions: buy, refund and rename a perk on one of the actor's own threads (#4458),
+and switch a held perk on or off for one of the actor's personas (#5403).
 
 Telnet (``threads perk ...``), the web dispatcher and the REST ``ThreadPerkViewSet`` all converge
 on ``action.run()``. Each action names its thread or held perk by number (``thread_id``,
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import PerkDoesNotFit, PerkNotHeld, ThreadPerkError
@@ -29,24 +31,15 @@ if TYPE_CHECKING:
 #: The kwargs that carry the player's own text. A rename keeps the text of one left out.
 CUSTOM_NAME_KWARG = "custom_name"
 CUSTOM_DESCRIPTION_KWARG = "custom_description"
-
-
-def _number(value: Any) -> int | None:
-    """A kwarg as an id: an int, or digits typed on telnet; anything else is no id."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.isascii() and value.isdigit():
-        return int(value)
-    return None
+CUSTOM_LOOK_TEXT_KWARG = "custom_look_text"
+CUSTOM_SIGHT_TEXT_KWARG = "custom_sight_text"
 
 
 def own_thread(sheet: CharacterSheet, thread_id: Any) -> Thread | None:
     """The live thread ``thread_id`` when the sheet owns it, else None."""
     from world.magic.models import Thread  # noqa: PLC0415
 
-    number = _number(thread_id)
+    number = id_kwarg(thread_id)
     if number is None:
         return None
     return (
@@ -60,7 +53,7 @@ def own_holding(sheet: CharacterSheet, holding_id: Any) -> ThreadPerkHolding | N
     """The perk holding ``holding_id`` when one of the sheet's threads holds it, else None."""
     from world.magic.models.perks import ThreadPerkHolding  # noqa: PLC0415
 
-    number = _number(holding_id)
+    number = id_kwarg(holding_id)
     if number is None:
         return None
     return (
@@ -110,7 +103,7 @@ class OwnsHoldingPrerequisite(Prerequisite):
 
 @dataclass
 class ThreadPerkAction(Action):
-    """Shared shape of the three thread perk verbs."""
+    """Shared shape of the thread perk verbs."""
 
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
@@ -123,12 +116,20 @@ class ThreadPerkAction(Action):
             str(kwargs.get(CUSTOM_DESCRIPTION_KWARG) or "").strip(),
         )
 
+    @staticmethod
+    def _line(kwargs: dict[str, Any], name: str) -> str | None:
+        """One of the player's texts as sent, trimmed, or None when the kwarg is left out."""
+        value = kwargs.get(name)
+        return None if value is None else str(value).strip()
+
 
 @dataclass
 class BuyThreadPerkAction(ThreadPerkAction):
     """Buy a perk for one of the actor's threads with the thread's free perk points.
 
-    Kwargs: ``thread_id``, ``perk_id`` and optionally ``custom_name`` and ``custom_description``.
+    Kwargs: ``thread_id``, ``perk_id`` and optionally ``custom_name``, ``custom_description``,
+    ``custom_look_text`` and ``custom_sight_text``. On a perk bought again, a text left out is
+    kept and a blank one clears it.
     A perk the thread is not offered (above its level, for a resonance it lacks, behind an unmet
     requirement, or no perk at all) is refused as one that does not fit, so the refusal never
     says that a hidden perk exists.
@@ -157,14 +158,26 @@ class BuyThreadPerkAction(ThreadPerkAction):
         )
 
         thread = own_thread(actor.sheet_data, kwargs.get("thread_id"))
-        perk_id = _number(kwargs.get("perk_id"))
+        perk_id = id_kwarg(kwargs.get("perk_id"))
         perk = ThreadPerk.objects.filter(pk=perk_id).first() if perk_id is not None else None
-        custom_name, custom_description = self._text(kwargs)
+        custom_name = self._line(kwargs, CUSTOM_NAME_KWARG)
+        custom_description = self._line(kwargs, CUSTOM_DESCRIPTION_KWARG)
+        look_text = self._line(kwargs, CUSTOM_LOOK_TEXT_KWARG)
+        sight_text = self._line(kwargs, CUSTOM_SIGHT_TEXT_KWARG)
         try:
             if thread is None or perk is None or not perk_is_offered(thread, perk):
                 raise PerkDoesNotFit
-            check_custom_text(custom_name, custom_description)
-            holding = buy_thread_perk(thread, perk, custom_name, custom_description)
+            check_custom_text(
+                custom_name or "", custom_description or "", look_text or "", sight_text or ""
+            )
+            holding = buy_thread_perk(
+                thread,
+                perk,
+                custom_name,
+                custom_description,
+                custom_look_text=look_text,
+                custom_sight_text=sight_text,
+            )
         except ThreadPerkError as exc:
             return ActionResult(success=False, message=exc.user_message)
         name = display_text(holding)[0]
@@ -225,10 +238,11 @@ class RefundThreadPerkAction(ThreadPerkAction):
 
 @dataclass
 class RenameThreadPerkAction(ThreadPerkAction):
-    """Set the name and description she gave a held perk, at no cost.
+    """Set the words she gave a held perk, at no cost.
 
-    Kwargs: ``holding_id``, ``custom_name`` and ``custom_description``. A blank field shows
-    staff's own text again. A field that is not sent keeps the text she already wrote.
+    Kwargs: ``holding_id``, ``custom_name``, ``custom_description``, ``custom_look_text`` and
+    ``custom_sight_text``. A blank field shows staff's own text again. A field that is not
+    sent keeps the text she already wrote.
     """
 
     key: str = "rename_thread_perk"
@@ -253,6 +267,8 @@ class RenameThreadPerkAction(ThreadPerkAction):
 
         holding = own_holding(actor.sheet_data, kwargs.get("holding_id"))
         custom_name, custom_description = self._text(kwargs)
+        look_text = self._line(kwargs, CUSTOM_LOOK_TEXT_KWARG)
+        sight_text = self._line(kwargs, CUSTOM_SIGHT_TEXT_KWARG)
         try:
             if holding is None:
                 raise PerkNotHeld
@@ -260,8 +276,15 @@ class RenameThreadPerkAction(ThreadPerkAction):
                 custom_name = holding.custom_name
             if kwargs.get(CUSTOM_DESCRIPTION_KWARG) is None:
                 custom_description = holding.custom_description
-            check_custom_text(custom_name, custom_description)
-            holding = rename_thread_perk(holding, custom_name, custom_description)
+            # Only a text that is sent is checked: one she is not changing is already saved.
+            check_custom_text(custom_name, custom_description, look_text or "", sight_text or "")
+            holding = rename_thread_perk(
+                holding,
+                custom_name,
+                custom_description,
+                custom_look_text=look_text,
+                custom_sight_text=sight_text,
+            )
         except ThreadPerkError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
@@ -270,6 +293,53 @@ class RenameThreadPerkAction(ThreadPerkAction):
             data={
                 "holding_id": holding.pk,
                 "perk_id": holding.perk_id,
+                "thread_id": holding.thread_id,
+            },
+        )
+
+
+@dataclass
+class ShowThreadPerkAction(ThreadPerkAction):
+    """Switch a held perk on or off for one of the actor's personas (#5403).
+
+    Kwargs: ``holding_id``, ``persona_id`` and ``shown`` (a yes/no kwarg, yes when not sent).
+    A perk adds to how a persona looks only while it is switched on there.
+    """
+
+    key: str = "show_thread_perk"
+    name: str = "Show Thread Perk"
+    icon: str = "eye"
+    required_input_names: ClassVar[frozenset[str]] = frozenset({"holding_id", "persona_id"})
+
+    def get_prerequisites(self) -> list:
+        return [HasCharacterSheetPrerequisite(), OwnsHoldingPrerequisite()]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.magic.services.perks import display_text, set_perk_shown  # noqa: PLC0415
+        from world.scenes.models import Persona  # noqa: PLC0415
+
+        holding = own_holding(actor.sheet_data, kwargs.get("holding_id"))
+        persona_id = id_kwarg(kwargs.get("persona_id"))
+        persona = Persona.objects.filter(pk=persona_id).first() if persona_id is not None else None
+        shown = truthy_kwarg(kwargs.get("shown", True))
+        try:
+            if holding is None:
+                raise PerkNotHeld
+            set_perk_shown(holding, persona, shown)
+        except ThreadPerkError as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        return ActionResult(
+            success=True,
+            message=f"Saved {display_text(holding)[0]}.",
+            data={
+                "holding_id": holding.pk,
+                "persona_id": persona_id,
+                "shown": shown,
                 "thread_id": holding.thread_id,
             },
         )

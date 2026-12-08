@@ -12,6 +12,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.character_creation.services import submit_draft_for_review
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet
@@ -28,9 +29,9 @@ UNAWARE = "Ione is not her mother's daughter."
 class OwnSecretsOnTheSheetTest(FinalizationTestMixin, TestCase):
     def setUp(self) -> None:
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username="own_secrets_owner")
-        self.staff = AccountDB.objects.create(username="own_secrets_staff", is_staff=True)
-        self.stranger = AccountDB.objects.create(username="own_secrets_stranger")
+        self.account = AccountFactory(username="own_secrets_owner")
+        self.staff = AccountFactory(username="own_secrets_staff", is_staff=True)
+        self.stranger = AccountFactory(username="own_secrets_stranger")
         self._setup_finalization_base(self, prefix="Own", height_min=700, height_max=800)
         card = DistinctionFactory(name=CARD_NAME, cost_per_rank=0, secret_by_default=True)
         self.draft = self._create_base_draft(

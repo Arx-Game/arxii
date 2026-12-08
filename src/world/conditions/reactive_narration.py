@@ -24,10 +24,10 @@ Three rules this module owns:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from string import Formatter
 from typing import TYPE_CHECKING
 
 from world.conditions.constants import DurationType, ReactiveMoment
+from world.conditions.line_filler import UNCLOSED_BRACE_PROBLEM, line_pieces
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -49,8 +49,6 @@ ALLOWED_PLACEHOLDERS: dict[ReactiveMoment, frozenset[str]] = {
     ReactiveMoment.GRACE: frozenset({BEARER, SOURCE}),
     ReactiveMoment.SPENT: frozenset({BEARER, SOURCE}),
 }
-
-_FORMATTER = Formatter()
 
 
 def line_field(moment: ReactiveMoment) -> str:
@@ -116,11 +114,11 @@ def fill_reactive_line(text: str, names: Mapping[str, str]) -> str | None:
         return None
     parts: list[str] = []
     try:
-        for literal, field, spec, conversion in _FORMATTER.parse(line):
+        for literal, field, decorated in line_pieces(line):
             parts.append(literal)
             if field is None:
                 continue
-            if spec or conversion or not names.get(field, "").strip():
+            if decorated or not names.get(field, "").strip():
                 return None
             parts.append(names[field])
     except ValueError:
@@ -140,14 +138,14 @@ def reactive_line_problem(template: ConditionTemplate, moment: ReactiveMoment) -
         return ""
     allowed = ALLOWED_PLACEHOLDERS[moment]
     try:
-        for _literal, field, spec, conversion in _FORMATTER.parse(line):
+        for _literal, field, decorated in line_pieces(line):
             if field is None:
                 continue
-            if spec or conversion or field not in allowed:
+            if decorated or field not in allowed:
                 names = ", ".join("{" + name + "}" for name in sorted(allowed))
                 return f"Use only these placeholders here, written plainly: {names}."
     except ValueError:
-        return "A curly brace in this line is not closed. Write {{ or }} for a literal brace."
+        return UNCLOSED_BRACE_PROBLEM
     if not _has_effect(template, moment):
         return _MISSING_EFFECT[moment]
     return ""
@@ -225,7 +223,7 @@ def narrate_reactive_moment(  # noqa: PLR0913 - one moment's names and audience
     people = [bearer] if source is None or source.pk == bearer.pk else [bearer, source]
     opponent = _opponent_of(bearer)
     fight = encounter or _fight_of(bearer, opponent)
-    names = _moment_names(people, source, opponent, bearer_name=bearer_name, attacker=attacker)
+    names = _moment_names(people, instance, opponent, bearer_name=bearer_name, attacker=attacker)
 
     line = fill_reactive_line(authored_line(instance.condition, moment), names)
     if line is None:
@@ -239,7 +237,7 @@ def narrate_reactive_moment(  # noqa: PLR0913 - one moment's names and audience
 
 def _moment_names(
     people: list[ObjectDB],
-    source: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a source may be any object, an NPC included
+    instance: ConditionInstance,
     opponent: CombatOpponent | None,
     *,
     bearer_name: str,
@@ -247,17 +245,20 @@ def _moment_names(
 ) -> dict[str, str]:
     """The presented names a moment's line fills in: the bearer, the source and the foe.
 
-    ``people`` is the bearer, then the source when it is someone else; ``source`` is the
-    condition's source, who may be the bearer. With no source the line has no ``{source}``
-    name. A bearer or source who is a foe is named by its combat name, everyone else by the
-    face they present.
+    ``people`` is the bearer, then the source when it is someone else; the condition's
+    source may be the bearer. With no source the line has no ``{source}`` name. A bearer or
+    source who is a foe is named by its combat name, the source otherwise by the face
+    recorded when it laid the condition (#5403), everyone else by the face they present.
     """
     bearer = people[0]
+    source = instance.source_character
     presented = presented_names(people)
     names = {BEARER: bearer_name or (opponent.name if opponent else presented[bearer.pk])}
     if source is not None:
         source_opponent = _opponent_of(source)
-        names[SOURCE] = source_opponent.name if source_opponent else presented[source.pk]
+        face = instance.source_persona
+        known_as = face.name if face is not None else presented[source.pk]
+        names[SOURCE] = source_opponent.name if source_opponent else known_as
     if attacker:
         names[ATTACKER] = attacker
     return names

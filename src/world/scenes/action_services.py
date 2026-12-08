@@ -8,7 +8,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.utils import timezone
 
@@ -44,13 +43,14 @@ from world.scenes.action_models import (
 )
 from world.scenes.action_resolvers import get_resolver
 from world.scenes.boon_services import BOON_ACTION_KEYS
-from world.scenes.constants import InteractionMode, PersonaType
+from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import (
     create_interaction,
     deliver_outcome_interaction,
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
+from world.scenes.real_person import player_tenure_behind
 from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
 
 CustomActionResolver = Callable[["SceneActionRequest"], "EnhancedSceneActionResult | None"]
@@ -296,7 +296,6 @@ if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
     from world.quirks.types import CheckContext, OpenedCheckContext
-    from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
     from world.vitals.models import Wound
@@ -649,9 +648,11 @@ def social_actions_closed_to_sender(
     - a Story NPC sender is not refused by consent settings in a group that players cannot
       refuse from NPCs: the player character resists such an action and may not decline it
       (ADR-4418);
-    - otherwise the target's consent settings decide. When either character's identity is
-      hidden from the other, the sender is read as a stranger: the decision is made with no
-      actor, so the lists are ignored and a group open to everyone admits.
+    - otherwise the target's consent settings decide. The lists are read for the face the
+      sender wears (#5403): a whitelist or friendship admits that face alone, and a blacklist
+      refuses the player behind any face. When the TARGET's identity is hidden from the
+      sender, the sender is read as a stranger: the decision is made with no actor, so the
+      lists are ignored and a group open to everyone admits.
 
     Every test of the pair reads the faces the two characters are WEARING
     (``active_persona_for_sheet``), never the personas the caller passes. A client names the
@@ -662,9 +663,8 @@ def social_actions_closed_to_sender(
     personas is passed. ``target_persona`` still names the character whose settings are read.
 
     An identity is hidden by the one reveal rule, ``identity_revealed_to_viewer``: a mask the
-    other character has not seen through, and a named alter ego, whose tie to its owner stays
-    hidden. A whitelist that admitted an alter ego would tell the target that someone on the
-    list plays it (ADR-4189 already treats every face but the primary as masked).
+    sender has not seen through, and a named alter ego, whose tie to its owner stays hidden.
+    A list that admitted the sender against such a face would tell the sender who is under it.
 
     A character with no face at all (the primary persona is missing) closes every template.
     """
@@ -685,7 +685,7 @@ def social_actions_closed_to_sender(
             closed.add(template.pk)
             continue
         templates_by_group.setdefault(template.consent_category_id, []).append(template)
-    owner_tenure = _persona_current_tenure(target_persona)
+    owner_tenure = player_tenure_behind(target_persona)
     if owner_tenure is None:
         return closed
     worn = _worn_faces(initiator_persona, target_persona)
@@ -700,8 +700,8 @@ def social_actions_closed_to_sender(
     )
     actor_tenure = (
         None
-        if _identity_hidden_between(worn_initiator, worn_target)
-        else _persona_current_tenure(worn_initiator)
+        if _target_hidden_from(worn_initiator, worn_target)
+        else player_tenure_behind(worn_initiator)
     )
     sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
     for group_templates in templates_by_group.values():
@@ -712,7 +712,10 @@ def social_actions_closed_to_sender(
         if blocked or (
             not skips_consent
             and consent_blocks_targeting(
-                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+                owner_tenure=owner_tenure,
+                category=category,
+                actor_tenure=actor_tenure,
+                actor_persona=worn_initiator,
             )
         ):
             closed.update(template.pk for template in group_templates)
@@ -739,21 +742,17 @@ def _worn_faces(
         return None
 
 
-def _identity_hidden_between(worn_initiator: Persona, worn_target: Persona) -> bool:
-    """True when either character's identity is hidden from the other (#5412).
+def _target_hidden_from(worn_initiator: Persona, worn_target: Persona) -> bool:
+    """True when the sender may not know who is under the face the target wears (#5412).
 
-    Each argument is the face its character is wearing, and each is read as the other
-    character sees it through the one reveal rule, ``identity_revealed_to_viewer``. A primary
-    face is revealed. A mask (``Persona.is_fake_name``) is revealed only to a character who has
-    seen through it. A named alter ego is never revealed, because its tie to its owner stays
+    Read through the one reveal rule, ``identity_revealed_to_viewer``. A primary face is
+    revealed. A mask (``Persona.is_fake_name``) is revealed only to a character who has seen
+    through it. A named alter ego is never revealed, because its tie to its owner stays
     hidden. A character's own face is always revealed to itself.
     """
     from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
 
-    return not (
-        identity_revealed_to_viewer(worn_target, viewer_sheet=worn_initiator.character_sheet)
-        and identity_revealed_to_viewer(worn_initiator, viewer_sheet=worn_target.character_sheet)
-    )
+    return not identity_revealed_to_viewer(worn_target, viewer_sheet=worn_initiator.character_sheet)
 
 
 def _refuse_closed_social_targets(
@@ -1232,21 +1231,6 @@ def _npc_passive_resist_increment(persona: Persona) -> int:
     return compute_resist_increment(persona.character_sheet.character, EffortLevel.MEDIUM)
 
 
-def _persona_current_tenure(persona: Persona | None) -> RosterTenure | None:
-    """Resolve a persona to its character's active RosterTenure, or None.
-
-    Walks ``persona → character_sheet → roster_entry → current_tenure``; any broken
-    link (or a persona with no rostered character) yields ``None``.
-    """
-    if persona is None:
-        return None
-    try:
-        entry = persona.character_sheet.roster_entry
-    except (AttributeError, ObjectDoesNotExist):
-        return None
-    return entry.current_tenure if entry is not None else None
-
-
 def _blacklist_initiator_for_denier(
     action_request: SceneActionRequest, denier_persona: Persona | None
 ) -> None:
@@ -1255,27 +1239,21 @@ def _blacklist_initiator_for_denier(
     Invoked on the DENY-and-blacklist path (#1698) so a defender can, in one motion,
     both refuse the action AND bar that actor from the action's category in future. No-op
     when the action has no consent category, or when either tenure can't be resolved (the
-    blacklist is tenure-scoped). The blocked party is never told.
-
-    An initiator acting through a mask (any non-PRIMARY persona) is never remembered
-    (#4189): the list is keyed by the real tenure and the Privacy page shows it under the
-    real character's name, so the row would tell the denier who wore the mask. The deny
-    stands; the shortcut skips silently, since a signal would itself say "that face is a
-    mask". The makeover shortcut holds the same rule (#4187).
+    blacklist is tenure-scoped). The blocked party is never told. The row names the face the
+    initiator acted under, and refuses the player behind it too (#5403).
     """
-    if action_request.initiator_persona.persona_type != PersonaType.PRIMARY:
-        return
     template = action_request.action_template
     category = template.consent_category if template is not None else None
     if category is None:
         return
-    owner_tenure = _persona_current_tenure(denier_persona)
-    blocked_tenure = _persona_current_tenure(action_request.initiator_persona)
+    face = action_request.initiator_persona
+    owner_tenure = player_tenure_behind(denier_persona)
+    blocked_tenure = player_tenure_behind(face)
     if owner_tenure is None or blocked_tenure is None:
         return
     from world.consent.services import add_social_consent_blacklist  # noqa: PLC0415
 
-    add_social_consent_blacklist(owner_tenure, blocked_tenure, category)
+    add_social_consent_blacklist(owner_tenure, blocked_tenure, category, face=face)
 
 
 def _deny_action_request(action_request: SceneActionRequest, blacklist_actor: bool) -> None:
@@ -1701,6 +1679,8 @@ def _social_check_contributions(
     gated = relationship_gated_contributions(
         perceiver=target_persona.character_sheet,
         perceived=action_request.initiator_persona.character_sheet,
+        perceiver_face=target_persona,
+        perceived_face=action_request.initiator_persona,
     )
     if settles_allegiance:
         from world.npc_services.allegiance_outcomes import (  # noqa: PLC0415

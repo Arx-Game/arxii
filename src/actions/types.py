@@ -223,6 +223,9 @@ class ActionRef:
     # before any instance is minted.
     application_id: int | None = None
     target_object_id: int | None = None
+    # The face a web client names instead of ``target_object_id`` for a character whose
+    # number would say who is under it (#5403).
+    target_persona_id: int | None = None
 
     def _validate_combat(self) -> None:
         """Validate the COMBAT-backend invariants (technique vs clash, passive slots)."""
@@ -256,7 +259,8 @@ class ActionRef:
             msg = "SCENE_ADAPTIVE ActionRef requires registry_key"
             raise ValueError(msg)
         if self.backend == ActionBackend.WORLD_INTERACTION and (
-            self.application_id is None or self.target_object_id is None
+            self.application_id is None
+            or (self.target_object_id is None and self.target_persona_id is None)
         ):
             msg = "WORLD_INTERACTION ActionRef requires application_id and target_object_id"
             raise ValueError(msg)
@@ -375,6 +379,9 @@ class PlayerAction:
     # the combat screen can tell a "Set off" action from any other by the volatile object it
     # names, whichever backend carries it. None for any action with no object.
     target_object_id: int | None = None
+    # Set for a web client in place of ``target_object_id`` when that number would say who is
+    # under a face (``actions.target_resolution.named_by_face``, #5403).
+    target_persona_id: int | None = None
 
     # #4098: a readied Audere ultimate (only ever a COMBAT action)
     is_ultimate: bool = False

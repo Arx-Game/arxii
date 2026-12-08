@@ -141,7 +141,8 @@ function buildLockLinks(encounter: EncounterDetail): OccupantLink[] {
  * Ruling 50, #4888). A persona whose character the viewer can see is also
  * matched by that character, so a fighter's other faces are never bystanders;
  * the scene only positions the face a character presents now anyway. An
- * opponent is matched by `objectdb_id`. A persona with no position is skipped.
+ * opponent is matched by the face it shows (`persona_id`) or, when it is not a
+ * character, by `objectdb_id`. A persona with no position is skipped.
  */
 function combatantKeys(encounter: EncounterDetail): {
   personaIds: Set<number>;
@@ -155,6 +156,7 @@ function combatantKeys(encounter: EncounterDetail): {
   }
   for (const opponent of encounter.opponents ?? []) {
     if (opponent.objectdb_id != null) characterIds.add(opponent.objectdb_id);
+    if (opponent.persona_id != null) personaIds.add(opponent.persona_id);
   }
   return { personaIds, characterIds };
 }

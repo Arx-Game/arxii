@@ -369,7 +369,7 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
     else:
         send_message(
             obj_state,
-            f'{actor.key} says in {language.name}, "{rendered}"',
+            f'{actor.get_display_name(obj)} says in {language.name}, "{rendered}"',
             echo_of=InteractionMode.SAY,
         )
 
@@ -533,10 +533,10 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(actor.key, InteractionMode.MUTTER, text),
+            render_line(actor.get_display_name(receiver), InteractionMode.MUTTER, text),
             echo_of=InteractionMode.MUTTER,
         )
-    listeners = ", ".join(receiver.key for receiver in receivers)
+    listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
     send_message(
         sdm.initialize_state_for_object(actor),
         f'You mutter to {listeners}, "{text}"',
@@ -553,7 +553,7 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(actor.key, InteractionMode.MUTTER, fragment),
+            render_line(actor.get_display_name(obj), InteractionMode.MUTTER, fragment),
             echo_of=InteractionMode.MUTTER,
         )
 
@@ -865,7 +865,7 @@ def _pose_targets(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
     targets: list[ObjectDB] = list(kwargs.get("targets", []))
     target_names = kwargs.get("target_names")
     if target_names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(target_names, actor.location))
+        targets.extend(resolve_characters_by_name(target_names, actor.location, viewer=actor))
     return targets
 
 
@@ -1357,11 +1357,11 @@ class WhisperAction(Action):
             from world.scenes.interaction_services import (  # noqa: PLC0415
                 idempotent_record_interaction,
             )
+            from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-            # Whisper authorship is the primary persona, never the active/worn face
-            # (mirrors record_whisper_interaction's own resolution -- #981's
-            # active-persona substitution is not applied here, unlike say/pose).
-            persona = actor.sheet_data.primary_persona
+            # Authorship and target are the faces worn now, as record_whisper_interaction
+            # writes them (#981, #5403).
+            persona = active_persona_for_sheet(actor.sheet_data)
             # Target identity (#3760 review fix): a plain content-only comparison
             # silently misclassified "same text, different target" as a
             # legitimate replay -- nothing (re-)delivered to the new intended
@@ -1369,7 +1369,7 @@ class WhisperAction(Action):
             # InteractionTargetPersona), so it can't be a plain
             # getattr(stored, field) == value comparison; see
             # idempotent_record_interaction's _comparison_fields_match.
-            target_persona_pk = target.sheet_data.primary_persona.pk
+            target_persona_pk = active_persona_for_sheet(target.sheet_data).pk
             result = idempotent_record_interaction(
                 persona=persona,
                 client_request_id=client_request_id,

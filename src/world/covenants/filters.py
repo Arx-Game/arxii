@@ -3,6 +3,7 @@
 from django.db.models import QuerySet
 import django_filters
 
+from world.character_sheets.models import CharacterSheet
 from world.covenants.models import (
     CharacterCovenantRole,
     Covenant,
@@ -10,6 +11,7 @@ from world.covenants.models import (
     CovenantRite,
     CovenantRole,
 )
+from world.covenants.serializers import member_sheet_id
 
 
 class CovenantRoleFilter(django_filters.FilterSet):
@@ -28,6 +30,9 @@ class CovenantRoleFilter(django_filters.FilterSet):
 class CharacterCovenantRoleFilter(django_filters.FilterSet):
     """Filter character covenant role assignments."""
 
+    character_sheet = django_filters.ModelChoiceFilter(
+        queryset=CharacterSheet.objects.all(), method="filter_character_sheet"
+    )
     is_active = django_filters.BooleanFilter(
         field_name="left_at",
         lookup_expr="isnull",
@@ -36,7 +41,22 @@ class CharacterCovenantRoleFilter(django_filters.FilterSet):
 
     class Meta:
         model = CharacterCovenantRole
-        fields = ["character_sheet", "covenant_role", "is_active"]
+        fields = ["character_sheet", "covenant", "covenant_role", "is_active"]
+
+    def filter_character_sheet(
+        self,
+        queryset: QuerySet[CharacterCovenantRole],
+        name: str,
+        value: CharacterSheet,
+    ) -> QuerySet[CharacterCovenantRole]:
+        """A sheet number finds the vows this viewer may link to it (#5403).
+
+        The rows are the ones whose payload would carry that number: asking by number never
+        gathers a vow sworn under a face the viewer has not tied to the character.
+        """
+        rows = queryset.filter(character_sheet=value)
+        unlinked = [row.pk for row in rows if member_sheet_id(self.request, row) is None]
+        return rows.exclude(pk__in=unlinked)
 
 
 class CovenantFilter(django_filters.FilterSet):

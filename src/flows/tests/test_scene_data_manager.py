@@ -329,15 +329,15 @@ class TestSceneDataManager(TestCase):
         result = self.manager.get_state_by_pk(None)
         assert result is None
 
-    @patch("behaviors.models.BehaviorPackageInstance.objects.select_related")
-    def test_initialize_state_for_object(self, mock_select_related):
+    def test_initialize_state_for_object(self):
         """Test initializing state for an Evennia object."""
         mock_obj = Mock()
         mock_obj.pk = 1
         mock_obj.get_object_state.return_value = self.mock_state
 
+        # The object's own cached package list (#5403).
         mock_packages = [Mock(), Mock()]
-        mock_select_related.return_value.filter.return_value = mock_packages
+        mock_obj.cached_behavior_packages = mock_packages
 
         result = self.manager.initialize_state_for_object(mock_obj)
 

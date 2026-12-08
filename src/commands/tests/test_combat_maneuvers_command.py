@@ -372,7 +372,9 @@ def _slot(number: int, label: str) -> MagicMock:
 def _match(number: int, participant_pk: int, name: str, technique: str) -> ComboSlotMatch:
     participant = MagicMock()
     participant.pk = participant_pk
-    participant.character_sheet.character.db_key = name
+    # Nobody here wears another face, so a fighter is called by her own (#5403).
+    participant.character_sheet.active_persona = None
+    participant.character_sheet.primary_persona.name = name
     action = MagicMock()
     action.focused_action.name = technique
     return ComboSlotMatch(slot_number=number, participant=participant, action=action)

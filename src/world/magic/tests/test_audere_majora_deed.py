@@ -8,7 +8,7 @@ Four cases:
   4. End-to-end: resolve_audere_majora_offer accept mints deed via the real entry point.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.audere_majora import (
@@ -19,8 +19,9 @@ from world.magic.audere_majora import (
 from world.magic.factories import wire_audere_power_multipliers
 from world.magic.tests.majora_fixtures import build_crossing_world
 from world.scenes.constants import PersonaType
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import Persona
+from world.scenes.services import set_active_persona
 from world.societies.constants import DeedKnowledgeSource
 from world.societies.models import PersonaDeedKnowledge
 
@@ -205,6 +206,22 @@ class MintCrossingDeedNoSceneTests(TestCase):
         entry = receipt.legend_entry
         witness_count = PersonaDeedKnowledge.objects.filter(deed=entry).count()
         self.assertEqual(witness_count, 0)
+
+    @tag("regression")
+    def test_a_masked_crossing_is_the_masks_deed(self):
+        """Regression for #5403. The deed is recorded and titled under the worn face."""
+        mask = PersonaFactory(
+            character_sheet=self.sheet, persona_type=PersonaType.TEMPORARY, name="Stag"
+        )
+        set_active_persona(self.sheet, mask)
+
+        cross_threshold(self.sheet, self.threshold, self.puissant_path, declaration_text="I cross.")
+
+        entry = AudereMajoraCrossing.objects.get(character_sheet=self.sheet).legend_entry
+        self.assertEqual(entry.persona, mask)
+        real_name = self.sheet.primary_persona.name
+        self.assertNotIn(real_name, entry.title)
+        self.assertNotIn(real_name, entry.description)
 
 
 class ResolveOfferAcceptMintsDeedE2ETests(TestCase):

@@ -13,6 +13,7 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
+import { fetchAllPages } from '@/lib/pagination';
 import { dispatchCanvasAction, type DispatchResult } from '@/map-canvas/dispatch';
 import { getRituals } from '@/rituals/api';
 import type { components } from '@/generated/api';
@@ -55,6 +56,8 @@ import type {
   SettlingRitePerformRequest,
   SettlingRiteReading,
   SettlingRiteResult,
+  MageScar,
+  MageScarLookPayload,
   PaginatedPendingAlterationList,
   PaginatedPendingAudereOfferList,
   PaginatedPendingAudereMajoraOfferList,
@@ -67,6 +70,8 @@ import type {
   PathOptions,
   PatchThreadRequest,
   PendingStageAdvanceOffer,
+  PerkPreview,
+  PreviewThreadPerkRequest,
   PullPreviewRequest,
   PullPreviewResponse,
   ReadiedUltimate,
@@ -76,6 +81,7 @@ import type {
   SineatingDeclineRequest,
   SetGlimpseProseRequest,
   SetGlimpseTagsRequest,
+  ShowThreadPerkRequest,
   SoulTetherDetail,
   StageAdvanceBonusResult,
   StageAdvanceRespondRequest,
@@ -129,6 +135,7 @@ const ITEMS_STYLES_URL = '/api/items/styles';
 const CHARACTER_AURAS_URL = '/api/magic/character-auras';
 const TECHNIQUE_PROGRESS_URL = '/api/magic/technique-progress';
 const THREAD_PERKS_URL = '/api/magic/thread-perks';
+const MAGE_SCARS_URL = '/api/magic/mage-scars';
 
 // ---------------------------------------------------------------------------
 // Soul Tether reads
@@ -297,67 +304,24 @@ export async function getPendingStageAdvanceOffer(id: number): Promise<PendingSt
 // ---------------------------------------------------------------------------
 
 /**
- * Fetch tether bonds where myCharacterSheetId appears on either side.
+ * Fetch the tethers myCharacterSheetId holds.
  *
- * The relationships endpoint filters by a single source OR target, not both
- * at once, so we issue two requests and merge. Deduplication by `id` guards
- * against any edge cases.
- *
- * Returns an array of TetherBond — one entry per CharacterRelationship row
- * where is_soul_tether=true and the caller's sheet is source or target.
+ * A tether is written on both characters' sides, and the relationships endpoint
+ * lists only the caller's own sides, so asking by source finds every one. It
+ * answers nothing for a character the caller does not play.
  */
 export async function getMyTetherBonds(myCharacterSheetId: number): Promise<TetherBond[]> {
-  const base = `${RELATIONSHIPS_URL}/?is_soul_tether=true&page_size=100`;
+  const res = await apiFetch(
+    `${RELATIONSHIPS_URL}/?is_soul_tether=true&page_size=100&source=${myCharacterSheetId}`
+  );
+  if (!res.ok) throw new Error('Failed to load tether bonds (source query)');
 
-  const [asSourceRes, asTargetRes] = await Promise.all([
-    apiFetch(`${base}&source=${myCharacterSheetId}`),
-    apiFetch(`${base}&target=${myCharacterSheetId}`),
-  ]);
+  const data = (await res.json()) as { results: { id: number; target_name: string }[] };
 
-  if (!asSourceRes.ok) throw new Error('Failed to load tether bonds (source query)');
-  if (!asTargetRes.ok) throw new Error('Failed to load tether bonds (target query)');
-
-  type RelRow = {
-    id: number;
-    source: number;
-    source_name: string;
-    target: number;
-    target_name: string;
-    soul_tether_role: string;
-  };
-
-  type PaginatedResult = { results?: RelRow[] } | RelRow[];
-
-  const [sourceData, targetData] = (await Promise.all([
-    asSourceRes.json(),
-    asTargetRes.json(),
-  ])) as [PaginatedResult, PaginatedResult];
-
-  function extractRows(data: PaginatedResult): RelRow[] {
-    if (Array.isArray(data)) return data;
-    return data.results ?? [];
-  }
-
-  const allRows = [...extractRows(sourceData), ...extractRows(targetData)];
-
-  // Deduplicate by relationship id
-  const seen = new Set<number>();
-  const bonds: TetherBond[] = [];
-
-  for (const row of allRows) {
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-
-    const bondedOnTarget = row.source === myCharacterSheetId;
-    bonds.push({
-      relationship_id: row.id,
-      bonded_character_sheet_id: bondedOnTarget ? row.target : row.source,
-      bonded_character_name: bondedOnTarget ? row.target_name : row.source_name,
-      soul_tether_role: row.soul_tether_role,
-    });
-  }
-
-  return bonds;
+  return data.results.map((row) => ({
+    relationship_id: row.id,
+    bonded_character_name: row.target_name,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1552,4 +1516,51 @@ export async function renameThreadPerk(
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
   return res.json() as Promise<ThreadPerkResult>;
+}
+
+/** POST /api/magic/thread-perks/preview/. How typed texts read on the persona worn now. */
+export async function previewThreadPerk(
+  characterSheetId: number,
+  body: PreviewThreadPerkRequest
+): Promise<PerkPreview> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/preview/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to preview the perk');
+  return res.json() as Promise<PerkPreview>;
+}
+
+/** POST /api/magic/thread-perks/<holding_id>/show/. Switches a perk on or off for a persona. */
+export async function showThreadPerk(
+  characterSheetId: number,
+  holdingId: number,
+  body: ShowThreadPerkRequest
+): Promise<void> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/show/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
+}
+
+/** GET /api/magic/mage-scars/, every page. The Mage Scars of the account's characters. */
+export async function getMageScars(): Promise<MageScar[]> {
+  return fetchAllPages<MageScar>(`${MAGE_SCARS_URL}/`, 'Failed to load Mage Scars');
+}
+
+/** POST /api/magic/mage-scars/<id>/look/. */
+export async function setMageScarLook(
+  scarId: number,
+  body: MageScarLookPayload
+): Promise<MageScar> {
+  const res = await apiFetch(`${MAGE_SCARS_URL}/${scarId}/look/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to save the Mage Scar');
+  return res.json() as Promise<MageScar>;
 }

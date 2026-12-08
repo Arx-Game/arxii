@@ -1232,7 +1232,6 @@ describe('SpellbookTab technique forms (#2901)', () => {
           description: '<perk one description>',
           custom_name: '<own name>',
           custom_description: '<own description>',
-          narrative_snippet: 'the sparks answer her name',
           intensity_delta: 1,
         },
         {
@@ -1240,7 +1239,6 @@ describe('SpellbookTab technique forms (#2901)', () => {
           description: '',
           custom_name: '',
           custom_description: '',
-          narrative_snippet: '',
           intensity_delta: -2,
         },
       ]

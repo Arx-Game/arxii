@@ -49,6 +49,7 @@ from world.roster.services.activity import ReservedForCreatorError
 from world.roster.services.slots import SlotsFullError
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.models import Persona
+from world.scenes.persona_display import sheet_id_for_request
 from world.secrets.models import Secret
 from world.societies.constants import RenownRisk
 
@@ -433,12 +434,7 @@ class GMTableMembershipSerializer(serializers.ModelSerializer):
     """Serializer for persona memberships at GM tables."""
 
     persona_name = serializers.CharField(source="persona.name", read_only=True)
-    character_sheet = serializers.IntegerField(
-        source="persona.character_sheet_id",
-        read_only=True,
-        help_text="The persona's CharacterSheet pk (#2631 — lets the sheet page "
-        "find the viewer's memberships for the update-request form).",
-    )
+    character_sheet = serializers.SerializerMethodField()
     table_name = serializers.CharField(source="table.name", read_only=True)
 
     class Meta:
@@ -457,10 +453,21 @@ class GMTableMembershipSerializer(serializers.ModelSerializer):
             "id",
             "table_name",
             "persona_name",
-            "character_sheet",
             "joined_at",
             "left_at",
         ]
+
+    def get_character_sheet(self, obj: GMTableMembership) -> int | None:
+        """The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
+
+        Null for another member who may not link the persona to its character (#5403). The
+        table's GM, who runs the story, gets it.
+        """
+        request = self.context.get("request")
+        sheet_id = obj.persona.character_sheet_id
+        if request is not None and obj.table.gm.account_id == request.user.pk:
+            return sheet_id
+        return sheet_id_for_request(request, sheet_id=sheet_id, face=obj.persona)
 
 
 class GMRosterInviteSerializer(serializers.ModelSerializer):

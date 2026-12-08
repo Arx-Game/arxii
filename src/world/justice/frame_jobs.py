@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
-    from world.character_sheets.models import CharacterSheet
     from world.justice.models import CrimeKind
     from world.projects.models import Project
+    from world.scenes.models import Persona
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     character: ObjectDB,
     *,
     evidence: CrimeEvidence,
-    subject_sheet: CharacterSheet,
+    subject_persona: Persona,
     crime_kind: CrimeKind,
     content: str,
     duration: timedelta | None = None,
@@ -62,12 +62,16 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     alleged crime is one the evidence's deed is really tagged with; the patsy is
     neither the framer nor the deed's actual culprit; and the patsy's ``hostile``
     consent category admits the framer (re-checked again at completion).
+
+    The frame is aimed at a face, ``subject_persona`` (#5403). The culprit check compares
+    faces: the deed's own face is refused, and so is a face the framer has discovered is the
+    same person (``same_face_for``); another face of the culprit's character is a frame.
     """
     from datetime import timedelta as _timedelta  # noqa: PLC0415
 
     from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
     from world.projects.models import Project  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet, same_face_for  # noqa: PLC0415
     from world.secrets.services import accusation_permitted  # noqa: PLC0415
 
     if evidence.state != EvidenceState.GATHERED:
@@ -78,10 +82,11 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
         raise EvidenceError(_WRONG_CRIME)
 
     framer_sheet = character.sheet_data  # type: ignore[attr-defined] — typeclass extension
+    subject_sheet = subject_persona.character_sheet
     if subject_sheet.pk == framer_sheet.pk:
         raise EvidenceError(_NO_SELF_FRAME)
     culprit = evidence.deed.persona
-    if culprit is not None and culprit.character_sheet_id == subject_sheet.pk:
+    if culprit is not None and same_face_for(framer_sheet, culprit, subject_persona):
         raise EvidenceError(_NOT_A_FRAME)
     if not accusation_permitted(framer_sheet=framer_sheet, target_sheet=subject_sheet):
         raise EvidenceError(_CONSENT_BLOCKED)
@@ -102,6 +107,7 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
         project=project,
         evidence=evidence,
         subject_sheet=subject_sheet,
+        subject_persona=subject_persona,
         crime_kind=crime_kind,
         content=content,
     )
@@ -150,7 +156,8 @@ def resolve_frame_job(project: Project, outcome_tier: CheckOutcome | None) -> No
 
     secret = file_criminal_accusation(
         accuser_persona=project.owner_persona,
-        subject_sheet=details.subject_sheet,
+        # A frame started before #5403 named no face: it is about the patsy's own.
+        subject_persona=details.subject_persona or details.subject_sheet.primary_persona,
         content=details.content,
         crime_kind=details.crime_kind,
         level=SecretLevel.CAREFULLY_KEPT,

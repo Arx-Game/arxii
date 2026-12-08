@@ -433,7 +433,12 @@ def _source_label(instance: ConditionInstance, source_names: dict[int, str]) -> 
     source = instance.source_character
     if source is None:
         return ""
-    label = source_names.get(source.pk, source.key)
+    # The face recorded when the hold was laid (#5403), else the face worn now.
+    label = (
+        instance.source_persona.name
+        if instance.source_persona_id is not None
+        else source_names.get(source.pk, source.key)
+    )
     if instance.source_technique_id is not None:
         # What the SOURCE calls their own technique (their personalization hold),
         # never the catalog's raw name (#4091 fix round 2).

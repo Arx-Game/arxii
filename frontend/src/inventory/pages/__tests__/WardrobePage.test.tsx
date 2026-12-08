@@ -530,7 +530,7 @@ describe('WardrobePage', () => {
             name: 'A Room',
             description: '',
             thumbnail_url: null,
-            characters: [{ dbref: '#55', name: 'Bystander', thumbnail_url: null }],
+            characters: [{ persona_id: 55, name: 'Bystander', thumbnail_url: null }],
             objects: [],
             exits: [],
             is_owner: false,
@@ -550,7 +550,7 @@ describe('WardrobePage', () => {
 
       expect(executeActionMock).toHaveBeenCalledWith(ACTIVE_NAME, 'give', {
         target_id: 1011,
-        recipient_id: 55,
+        recipient_persona_id: 55,
       });
     });
 

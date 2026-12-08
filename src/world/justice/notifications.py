@@ -133,10 +133,9 @@ def notify_verdict_safely(case: JusticeCase, *, reason: str = VerdictNotifyReaso
 def notify_brig_visitation(case: JusticeCase) -> int:
     """Advertise a served BRIG_TERM sentence to the accused's active friends (#2378 Task 6).
 
-    Mirrors ``notify_friends_of_status``'s inbound-friend enumeration: RosterTenure rows
-    that have friended the accused's current tenure and are still active
-    (``end_date__isnull=True``), deduped by account pk. Sends an OOC line via
-    ``account.msg`` — never an IC push. Returns the count of accounts notified (0 when
+    Mirrors ``notify_friends_of_status``'s inbound-friend enumeration: the accounts whose
+    current characters friended the accused FACE (``friender_accounts``, #5403). Sends an
+    OOC line via ``account.msg`` — never an IC push. Returns the count of accounts notified (0 when
     the accused has no character/tenure to visit, e.g. a bodiless persona or a
     test/NPC sheet outside the roster flow — or when the accused's persona is a
     fake name, see the identity-bridge guard below).
@@ -149,7 +148,7 @@ def notify_brig_visitation(case: JusticeCase) -> int:
     if case.persona.is_fake_name:
         return 0
 
-    from world.roster.models import RosterTenure  # noqa: PLC0415
+    from world.scenes.friend_services import friender_accounts  # noqa: PLC0415
 
     sheet = case.persona.character_sheet
     entry = sheet.roster_entry_or_none if sheet is not None else None
@@ -161,16 +160,7 @@ def notify_brig_visitation(case: JusticeCase) -> int:
         f"PLACEHOLDER (OOC): {case.persona.name} is imprisoned in "
         f"{case.area.name} and can be visited."
     )
-    friender_tenures = (
-        RosterTenure.objects.filter(friendships_made__friend_tenure=tenure, end_date__isnull=True)
-        .select_related("player_data__account")
-        .distinct()
-    )
-    seen: set[int] = set()
-    for friender in friender_tenures:
-        account = friender.player_data.account
-        if account is None or account.pk in seen:
-            continue
-        seen.add(account.pk)
+    accounts = friender_accounts(tenure, case.persona)
+    for account in accounts:
         account.msg(message)
-    return len(seen)
+    return len(accounts)

@@ -26,7 +26,7 @@ the interaction feed stays query-bounded.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q
 import inflect
@@ -35,13 +35,12 @@ from world.scenes.constants import PersonaType
 from world.scenes.models import Persona, PersonaDiscovery
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator, Sequence
 
     from world.character_sheets.models import CharacterSheet
 
-# Apparent gender for the anonymous-face short description (#1109): from the character's real
-# gender; non-binary / unset render as "person". (A slice-3 disguise that conceals gender will
-# force "person" regardless — e.g. a feature-concealing robe.)
+# Apparent gender for the anonymous-face short description (#1109): from the gender the face
+# presents (#5403); non-binary and unfilled render as "person".
 _GENDER_NOUN = {"male": "man", "female": "woman"}
 _INFLECT = inflect.engine()
 
@@ -50,47 +49,66 @@ def compose_sdesc(persona: Persona) -> str:
     """An anonymous face's short description: ``"a man/woman/person wearing a <mask name>"``.
 
     The mask's article is the right one for its name ("an owl mask"), and one the player
-    typed is never doubled.
-
-    This is the *mask* case — the mask label is the player-authored persona name. Slice 3
-    (disguises) will let other concealment types supply their own phrasing and conceal traits
-    (e.g. ``"a person wearing a feature-concealing robe"``), continuing into the trait-driven
-    auto-description; for now an anonymous persona is rendered as a worn mask.
-
-    A full-concealment disguise overlay (#1272) forces ``"person"`` regardless of the
-    character's real gender — a feature-concealing robe hides gender.
+    typed is never doubled. The noun is the gender the face presents, never the
+    character's real one (#5403): a mask or kit that claims none reads "person", and so
+    does a full-concealment disguise (#1272).
     """
-    from world.forms.models import ConcealmentLevel  # noqa: PLC0415
+    return _compose_sdescs([persona])[persona.pk]
 
-    sheet = persona.character_sheet
-    character = sheet.character
-    noun = "person"
 
-    # Full concealment forces "person" regardless of gender (#1272).
-    form_state = character.form_state_or_none
-    is_full_concealment = (
-        form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
-    )
-    if not is_full_concealment:
-        gender_key = sheet.gender.key if sheet.gender_id is not None else None
-        noun = _GENDER_NOUN.get(gender_key, "person")
-    return f"a {noun} wearing {_with_indefinite_article(persona.name)}"
+def _compose_sdescs(personas: Sequence[Persona]) -> dict[int, str]:
+    """``compose_sdesc`` for a whole page of faces, by persona id."""
+    from world.forms.services.appearance import face_kinds  # noqa: PLC0415
+
+    kinds = face_kinds(personas)
+    sdescs = {}
+    for persona in personas:
+        gender = kinds[persona.pk].gender
+        noun = _GENDER_NOUN.get(gender.key, "person") if gender is not None else "person"
+        sdescs[persona.pk] = f"a {noun} wearing {_with_indefinite_article(persona.name)}"
+    return sdescs
 
 
 def mask_description(persona: Persona | None) -> str:
     """The prose a viewer who has not seen through ``persona`` reads in place of the real one.
 
     A mask's own description (#4033), written by its player. The PRIMARY face has none: its
-    prose is the character's real description, which a viewer reads only when the identity
-    is revealed to them. Empty for a mask whose player wrote nothing. This and
-    ``identity_revealed_to_viewer`` are the whole rule; ``look`` and the character sheet
-    read it and nothing else does.
+    prose is the character's real description, which a viewer reads only when
+    ``written_description_revealed_to_viewer`` says so. Empty for a mask whose player wrote
+    nothing.
     """
     if persona is None or persona.persona_type == PersonaType.PRIMARY:
         return ""
     return persona.description
+
+
+def kit_hides_written_description(sheet: CharacterSheet) -> bool:
+    """Whether a kit disguise over the character's own face withholds their description (#5403).
+
+    This is about the person standing in the room (``look`` and ``glance``). The roster page
+    and entry never change for a kit (ADR-5403-F). The caller exempts the character and
+    staff. No ``PersonaDiscovery`` lifts it: with no mask under the kit there is no identity
+    link to discover. The text is kept and reads again once the kit comes off.
+    """
+    state = sheet.form_state_or_none
+    if state is None or state.active_fake_overlay_id is None:
+        return False
+    # The persona is read only under a kit. A kit over a mask follows the mask's own rule.
+    return sheet.active_persona_id is None or sheet.active_persona_id == sheet.primary_persona.pk
+
+
+def written_description_revealed_to_viewer(
+    persona: Persona,
+    *,
+    viewer_sheet: CharacterSheet | None,
+    is_staff: bool = False,
+) -> bool:
+    """Whether this viewer reads the real written description of ``persona``'s character."""
+    if _is_own_face(persona, viewer_sheet) or is_staff:
+        return True
+    if kit_hides_written_description(persona.character_sheet):
+        return False
+    return identity_revealed_to_viewer(persona, viewer_sheet=viewer_sheet)
 
 
 def _with_indefinite_article(name: str) -> str:
@@ -150,28 +168,34 @@ def _resolve_single_display(
     persona: Persona,
     viewer_sheet: CharacterSheet | None,
     revealed: dict[int, Persona],
+    sdescs: dict[int, str],
     *,
     is_staff: bool = False,
 ) -> tuple[str, bool, bool]:
     """Return ``(display_name, is_discovered, reveal_allowed)`` for one persona.
 
     ``reveal_allowed`` is the identity-reveal predicate (#2378): True whenever the viewer may
-    know who is really behind this persona — their own face, a barefaced (non-anonymous)
-    persona, staff, or a discovered mask — and False only for the composed-sdesc fallback
-    (an undiscovered mask to a non-staff, non-owning viewer). Consumers that need to gate a
-    *different* piece of identity-linked data (e.g. the shared character-sheet id behind an
-    endorsement target) key off this flag rather than ``is_discovered``, since a barefaced
-    persona is revealed (``reveal_allowed=True``) without ever going through discovery
-    (``is_discovered=False``).
+    know who is really behind this persona, by ``identity_revealed_to_viewer`` (#5403): their
+    own face, a PRIMARY face, staff or a discovered mask. A named alter ego renders its own
+    name and is not revealed. Consumers that need to gate a *different* piece of
+    identity-linked data (e.g. the shared character-sheet id behind an endorsement target) key
+    off this flag rather than ``is_discovered``, since a PRIMARY face is revealed without
+    ever going through discovery.
     """
     if _is_own_face(persona, viewer_sheet) or not persona.is_fake_name:
-        return persona.name, False, True
+        revealed_here = identity_revealed_to_viewer(
+            persona, viewer_sheet=viewer_sheet, is_staff=is_staff
+        )
+        return persona.name, False, revealed_here
     if is_staff:
         name, is_discovered = _staff_reveal(persona)
         return name, is_discovered, True
     if persona.pk in revealed:
-        return f"{persona.name} ({revealed[persona.pk].name})", True, True
-    return compose_sdesc(persona), False, False
+        # A link to another mask names the pair, not the person: only a trail to the
+        # character's own face clears the viewer.
+        cleared = _knows_who_wears(persona, viewer_sheet)
+        return f"{persona.name} ({revealed[persona.pk].name})", True, cleared
+    return sdescs[persona.pk], False, False
 
 
 def build_persona_display_map(
@@ -197,8 +221,12 @@ def build_persona_display_map(
     ]
     # Staff don't need discovery rows — they see through every mask (#1279).
     revealed = {} if is_staff else _build_revealed_map(fake_ids, viewer_sheet)
+    unseen = [] if is_staff else [unique[pk] for pk in fake_ids if pk not in revealed]
+    sdescs = _compose_sdescs(unseen)
     return {
-        persona.pk: _resolve_single_display(persona, viewer_sheet, revealed, is_staff=is_staff)
+        persona.pk: _resolve_single_display(
+            persona, viewer_sheet, revealed, sdescs, is_staff=is_staff
+        )
         for persona in unique.values()
     }
 
@@ -222,21 +250,60 @@ def resolve_display_for_viewer(
         return persona.name, False
     if is_staff:
         return _staff_reveal(persona)
-    if viewer_sheet is not None:
-        discovery = (
-            PersonaDiscovery.objects.filter(
-                Q(persona_id=persona.pk) | Q(linked_to_id=persona.pk),
-                discovered_by=viewer_sheet,
-            )
-            .select_related("persona", "linked_to")
-            .first()
-        )
-        if discovery is not None:
-            linked = (
-                discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
-            )
-            return f"{persona.name} ({linked.name})", True
+    linked = _discovered_link(persona, viewer_sheet)
+    if linked is not None:
+        return f"{persona.name} ({linked.name})", True
     return compose_sdesc(persona), False
+
+
+def _discovered_link(persona: Persona, viewer_sheet: CharacterSheet | None) -> Persona | None:
+    """The face the viewer's own ``PersonaDiscovery`` links to ``persona``, or None."""
+    if viewer_sheet is None:
+        return None
+    # The viewer's own discoveries, cached on the sheet: asking again costs nothing (#5403).
+    discovery = next(
+        (
+            row
+            for row in viewer_sheet.cached_persona_discoveries
+            if persona.pk in (row.persona_id, row.linked_to_id)
+        ),
+        None,
+    )
+    if discovery is None:
+        return None
+    return discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
+
+
+def _faces_linked_to(face_id: int, viewer_sheet: CharacterSheet) -> Iterator[Persona]:
+    """The faces the viewer's own discoveries join to the face ``face_id``, one step away."""
+    for row in viewer_sheet.cached_persona_discoveries:
+        if face_id in (row.persona_id, row.linked_to_id):
+            yield row.linked_to if row.persona_id == face_id else row.persona
+
+
+def _knows_who_wears(persona: Persona, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether the viewer's discoveries lead from ``persona`` to its character's own face.
+
+    A link between two masks says they are one figure and not who that figure is, so the
+    trail is followed from face to face until it reaches the PRIMARY face (#5403). Read from
+    the viewer's cached discoveries, so asking again costs nothing.
+    """
+    if viewer_sheet is None:
+        return False
+    seen = {persona.pk}
+    unread = [persona.pk]
+    while unread:
+        for other in _faces_linked_to(unread.pop(), viewer_sheet):
+            if other.pk in seen:
+                continue
+            if (
+                other.persona_type == PersonaType.PRIMARY
+                and other.character_sheet_id == persona.character_sheet_id
+            ):
+                return True
+            seen.add(other.pk)
+            unread.append(other.pk)
+    return False
 
 
 def identity_revealed_to_viewer(
@@ -248,15 +315,38 @@ def identity_revealed_to_viewer(
     """Whether this viewer may see the real character behind ``persona`` (#1325, #4030).
 
     The one rule for identity-linked prose (the free-text description on the sheet and in
-    ``look``): the viewer's own face, staff, the PRIMARY public face and a discovered mask
-    reveal; a named alt (its link to the
-    primary stays hidden) and an undiscovered mask do not. The viewer is the one character
-    doing the looking (#4413). One discovery query, only for an anonymous face the viewer
-    doesn't own.
+    ``look``): the viewer's own face, staff, the PRIMARY public face and a mask the viewer
+    has traced to the character's own face reveal; a named alt (its link to the primary
+    stays hidden), an undiscovered mask and a mask linked only to another mask or alt do
+    not. The viewer is the one character doing the looking (#4413). One discovery query,
+    only for an anonymous face the viewer doesn't own.
     """
     if _is_own_face(persona, viewer_sheet) or is_staff:
         return True
     if not persona.is_fake_name:
         return persona.persona_type == PersonaType.PRIMARY
-    _name, is_discovered = resolve_display_for_viewer(persona, viewer_sheet=viewer_sheet)
-    return is_discovered
+    return _knows_who_wears(persona, viewer_sheet)
+
+
+def sheet_id_for_request(request: Any, *, sheet_id: int, face: Persona | None) -> int | None:
+    """``sheet_id`` when this request's viewer may link ``face`` to it, else None (#5403).
+
+    For a payload that carries a record's character beside the face it was made with. A
+    PRIMARY face is linked for everyone. The account that plays the character and staff get
+    the id for any face; anyone else only when ``identity_revealed_to_viewer`` allows. No
+    face (a removed mask) hides it from them.
+    """
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    if face is not None and identity_revealed_to_viewer(face, viewer_sheet=None):
+        return sheet_id
+    user = request.user if request is not None else None
+    if user is None or not user.is_authenticated:
+        return None
+    if user.is_staff or sheet_id in user.played_character_sheet_ids:
+        return sheet_id
+    if face is None or not identity_revealed_to_viewer(
+        face, viewer_sheet=resolve_viewer_sheet(request)
+    ):
+        return None
+    return sheet_id

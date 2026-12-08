@@ -871,7 +871,7 @@ class CGTechniquePersonalizationOptionsSerializer(serializers.Serializer):
             {
                 "id": b.pk,
                 "name": b.name,
-                "gloss": b.narrative_snippet,
+                "gloss": b.description,
                 "intensity_delta": b.flat_intensity_delta,
                 "control_delta": 0,
                 "power_bonus": 0,

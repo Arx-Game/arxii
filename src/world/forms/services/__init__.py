@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import logging
 import math
 from typing import TYPE_CHECKING, Any
@@ -25,10 +28,17 @@ from world.forms.models import (
     HeightBand,
     PersonaTraitDescriptor,
     SpeciesFormTrait,
-    TemporaryFormChange,
+)
+from world.forms.services.appearance import (
+    apparent_height_inches,
+    body_values,
+    get_height_band,
+    presented_traits,
+    real_traits,
+    walk_species_chain,
 )
 from world.forms.services.transformation import SCALE
-from world.forms.types import PresentedTrait, described_value
+from world.forms.types import PresentedTrait
 from world.magic.constants import AcquisitionOrigin
 from world.magic.models import CharacterTechnique
 from world.mechanics.models import CharacterModifier, ModifierSource
@@ -103,32 +113,11 @@ _NO_ACTIVE_ALT_SELF_MSG = "No active alternate self to revert"
 
 
 def get_apparent_form(character: Any) -> dict[FormTrait, FormTraitOption]:
-    """
-    Get the apparent form for a character, combining active form with temporaries.
-
-    Returns a dict mapping FormTrait to FormTraitOption for display.
-    """
-    # Get active form values
-    try:
-        form_state = character.form_state
-        active_form = form_state.active_form
-    except CharacterFormState.DoesNotExist:
+    """The body as it is now: the active form plus temporary changes, trait to option."""
+    sheet = character.character_sheet
+    if sheet is None:
         return {}
-
-    if not active_form:
-        return {}
-
-    # Build base values from active form
-    base_values: dict[FormTrait, FormTraitOption] = {
-        value.trait: value.option for value in active_form.values.select_related("trait", "option")
-    }
-
-    # Overlay active temporary changes (filter on active() first, then by character)
-    temp_changes = TemporaryFormChange.objects.active().filter(character_id=character.pk)
-    for change in temp_changes.select_related("trait", "option"):
-        base_values[change.trait] = change.option
-
-    return base_values
+    return {value.trait: value.option for value in body_values(sheet).values()}
 
 
 def switch_form(character: Any, target_form: CharacterForm) -> None:
@@ -256,6 +245,68 @@ def _create_assumption_grants(
     return source
 
 
+#: The character whose change of face is already being watched, so a change made in two
+#: steps (Audere leaves one self and takes another) counts as one change (#5403).
+_WATCHED_SHEET: ContextVar[int | None] = ContextVar("watched_sheet", default=None)
+
+
+def _watchers_of(sheet: CharacterSheet) -> list[Any]:
+    """The conscious characters in the room who can perceive this character now."""
+    from world.conditions.services import can_perceive  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    character = sheet.character
+    room = character.location
+    if room is None:
+        return []
+    return [
+        other
+        for other in room.contents
+        if other != character
+        and other.character_sheet is not None
+        and can_act(other.character_sheet)
+        and can_perceive(other, character)
+    ]
+
+
+@contextmanager
+def _watched_change(sheet: CharacterSheet) -> Iterator[None]:
+    """Whoever watches a transformation learns that the two faces are one person (#5403).
+
+    Wraps a change of alternate self. Each watcher who could perceive the character before
+    and after gets a ``PersonaDiscovery`` linking the face shown before to the face shown
+    after, so watching a mask become another face never gives away the name behind it. A
+    watcher who already knew who the face before was is linked to that face too. Someone who
+    arrives later learns nothing. A mask or a disguise kit does not do this.
+    """
+    from world.conditions.services import can_perceive  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import (  # noqa: PLC0415
+        active_persona_for_sheet,
+        faces_known_as,
+        record_persona_discovery,
+    )
+
+    if _WATCHED_SHEET.get() == sheet.pk:
+        yield
+        return
+    before = active_persona_for_sheet(sheet)
+    watchers = _watchers_of(sheet)
+    token = _WATCHED_SHEET.set(sheet.pk)
+    try:
+        yield
+    finally:
+        _WATCHED_SHEET.reset(token)
+    after = active_persona_for_sheet(sheet)
+    if after.pk == before.pk:
+        return
+    for watcher in watchers:
+        if can_perceive(watcher, sheet.character):
+            viewer = watcher.character_sheet
+            for face_id in faces_known_as(viewer, before):
+                record_persona_discovery(Persona.objects.get(pk=face_id), after, viewer)
+
+
 @transaction.atomic
 def assume_alternate_self(
     sheet: CharacterSheet, alt: AlternateSelf, instance_value: float = 1.0
@@ -327,7 +378,8 @@ def assume_alternate_self(
 
     # Persona facet.
     if alt.persona is not None:
-        set_active_persona(sheet, alt.persona)
+        with _watched_change(sheet):
+            set_active_persona(sheet, alt.persona)
 
     source = _create_assumption_grants(sheet, alt, instance_value=instance_value)
     # ``_create_assumption_grants`` may have written/updated ``CharacterTechnique``
@@ -490,10 +542,11 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     # within the character's own faces. (Previously this branch was skipped when
     # ``return_persona`` was NULL, so reverting an alt-self assumed from the
     # implicit-primary state left ``active_persona`` stuck on the alt persona.)
-    if active.return_persona is not None:
-        set_active_persona(sheet, active.return_persona)
-    else:
-        set_active_persona(sheet, sheet.primary_persona)
+    with _watched_change(sheet):
+        if active.return_persona is not None:
+            set_active_persona(sheet, active.return_persona)
+        else:
+            set_active_persona(sheet, sheet.primary_persona)
 
     # Delete the assumption source(s). Because CharacterTechnique.source is
     # SET_NULL, deleting the source alone would NULL out granted techniques and
@@ -548,19 +601,6 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     )
 
 
-def _walk_species_chain(species: Species) -> list[Species]:
-    """Return [species, parent, grandparent, ...] walking the parent chain.
-
-    Mirrors ``world.species.services._species_and_ancestors``; duplicated
-    locally to avoid a cross-app services import.
-    """
-    chain, node = [], species
-    while node is not None:
-        chain.append(node)
-        node = node.parent
-    return chain
-
-
 def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOption]]:
     """
     Get available form trait options for character creation.
@@ -582,7 +622,7 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
     result: dict[FormTrait, list[FormTraitOption]] = {}
 
     # Get traits available for this species (and ancestors) in CG
-    species_pks = [s.pk for s in _walk_species_chain(species)]
+    species_pks = [s.pk for s in walk_species_chain(species)]
     species_traits = (
         SpeciesFormTrait.objects.filter(species_id__in=species_pks, is_available_in_cg=True)
         .select_related("trait")
@@ -752,6 +792,21 @@ def _apply_option(
     return value, from_option
 
 
+def clear_trait_descriptor(persona: Persona, trait: FormTrait) -> None:
+    """Remove a face's free text for one trait.
+
+    A row that also has a shown option keeps the option and loses only the text (#5403).
+    """
+    row = PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).first()
+    if row is None:
+        return
+    if row.option_id is None:
+        row.delete()
+        return
+    row.text = ""
+    row.save(update_fields=["text"])
+
+
 def _apply_descriptor(
     persona: Persona, trait: FormTrait, descriptor: str | None
 ) -> tuple[str, str]:
@@ -766,7 +821,7 @@ def _apply_descriptor(
         return from_text, from_text
     cleaned = descriptor.strip()
     if not cleaned:
-        PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).delete()
+        clear_trait_descriptor(persona, trait)
         return from_text, ""
     PersonaTraitDescriptor.objects.update_or_create(
         persona=persona, trait=trait, defaults={"text": cleaned}
@@ -871,7 +926,6 @@ def apply_disguise(
     *,
     kind: DisguiseKind = DisguiseKind.MUNDANE,
     concealment_level: ConcealmentLevel = ConcealmentLevel.NONE,
-    kit_instance: Any = None,
 ) -> CharacterFormState:
     """Paint a fake overlay over the character's real form (#1110).
 
@@ -882,10 +936,9 @@ def apply_disguise(
     FULL = nothing. Single-slot: applying a new overlay replaces any current one. The disguise
     form must belong to ``character`` and be a DISGUISE.
 
-    ``kit_instance`` (optional, #2249) stamps the ``ItemInstance`` whose use applied this overlay
-    onto ``CharacterFormState.applied_kit_instance``, so ``identification_difficulty`` can read its
-    ``QualityTier.stat_multiplier`` for the kit-quality bonus term. None when the overlay is
-    narratively applied (no kit involved).
+    The kit behind the overlay is the disguise form's own ``kit_instance`` (#5403), which
+    ``identification_difficulty`` reads for the kit-quality bonus (#2249); a form with no kit
+    is a narrative disguise and earns no bonus.
     """
     if disguise_form.character_id != character.id:
         msg = "Cannot wear a disguise belonging to another character"
@@ -898,8 +951,7 @@ def apply_disguise(
     form_state, _ = CharacterFormState.objects.get_or_create(character=character.sheet_data)
     form_state.active_fake_overlay = disguise_form
     form_state.overlay_kind = kind
-    form_state.applied_kit_instance = kit_instance
-    form_state.save(update_fields=["active_fake_overlay", "overlay_kind", "applied_kit_instance"])
+    form_state.save(update_fields=["active_fake_overlay", "overlay_kind"])
     return form_state
 
 
@@ -913,125 +965,22 @@ def remove_disguise(character: Any) -> None:
         return
     form_state.active_fake_overlay = None
     form_state.overlay_kind = ""
-    form_state.applied_kit_instance = None
-    form_state.save(update_fields=["active_fake_overlay", "overlay_kind", "applied_kit_instance"])
-
-
-def _form_to_present(character: Any, *, pierced: bool) -> CharacterForm | None:
-    """The form a viewer actually sees (#1110).
-
-    An active fake overlay is shown until the viewer pierces it (or it's the owner/staff
-    ground-truth read, ``pierced=True``); otherwise the real form. Falls back to the true form
-    when no explicit real-form slot is set.
-    """
-    form_state = character.form_state_or_none
-    if form_state is not None and not pierced and form_state.active_fake_overlay_id is not None:
-        return form_state.active_fake_overlay
-    try:
-        return _true_form(character)
-    except CharacterForm.DoesNotExist:
-        return None
+    form_state.save(update_fields=["active_fake_overlay", "overlay_kind"])
 
 
 def get_presented_appearance(character: Any, *, pierced: bool = False) -> list[PresentedTrait]:
-    """Compose what a viewer sees: the presented form's normalized traits overlaid with the
-    active persona's descriptors. The single source for telnet and web (replacing the legacy
-    Characteristic read and the TRUE-form-only web read).
+    """The form traits a viewer reads, for telnet and web.
 
-    When the character wears a **fake overlay** (#1110) and the viewer hasn't ``pierced`` it, the
-    overlay's traits are presented over the preserved real form. The owner/staff ground-truth read
-    passes ``pierced=True`` to ignore overlays. The pierce *contest* (perception/dispel) lives in
-    the senior dev's domain; this read just takes its outcome.
-
-    The overlay's ``concealment_level`` (#1272) controls what an unpierced viewer sees:
-    - ``NONE``: full trait + descriptor (the existing behavior).
-    - ``DESCRIPTOR``: normalized value visible, player-authored descriptor hidden.
-    - ``FULL``: traits hidden entirely — an empty list is returned.
+    A thin name over the one resolver (``world.forms.services.appearance``). ``pierced`` is the
+    owner's and staff's read of the real body, with no mask, kit or cover.
     """
-    # Lazy imports avoid a forms<->scenes import cycle at module load.
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    form = _form_to_present(character, pierced=pierced)
-    if form is None:
-        return []
-
-    # Full concealment: an unpierced viewer sees nothing (#1272).
-    form_state = character.form_state_or_none
-    if (
-        not pierced
-        and form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
-    ):
-        return []
-
-    # Descriptor concealment: blank the descriptor so only the normalized value shows (#1272).
-    hide_descriptors = (
-        not pierced
-        and form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.DESCRIPTOR
-    )
-
-    descriptors: dict[int, str] = {}
     sheet = character.character_sheet
-    if sheet is not None and not hide_descriptors:
-        try:
-            persona = active_persona_for_sheet(sheet)
-        except Persona.DoesNotExist:
-            persona = None
-        if persona is not None:
-            descriptors = {
-                row.trait_id: row.text
-                for row in PersonaTraitDescriptor.objects.filter(persona=persona)
-            }
-
-    # Blend components (#2632): one query, keyed by value pk — deliberately NOT
-    # a prefetch onto the identity-mapped CharacterFormValue instances. A
-    # blended value renders its ACTUAL components ("Red-Green") as the
-    # normalized form, so descriptor concealment still tells the honest,
-    # witness-visible truth without the distinctive prose.
-    from world.forms.models import FormValueComponent  # noqa: PLC0415
-
-    components_by_value: dict[int, list[str]] = {}
-    for comp in (
-        FormValueComponent.objects.filter(value__form=form)
-        .select_related("option")
-        .order_by("value_id", "sort_order")
-    ):
-        components_by_value.setdefault(comp.value_id, []).append(comp.option.display_name)
-
-    presented: list[PresentedTrait] = []
-    for value in form.values.select_related("trait", "option").order_by("trait__sort_order"):
-        text = descriptors.get(value.trait_id, "")
-        component_names = components_by_value.get(value.pk)
-        normalized = "-".join(component_names) if component_names else value.option.display_name
-        presented.append(
-            PresentedTrait(
-                trait_name=value.trait.name,
-                trait_display=value.trait.display_name,
-                normalized=normalized,
-                descriptor=text,
-                display=described_value(normalized, text),
-            )
-        )
-    return presented
+    if sheet is None:
+        return []
+    return real_traits(sheet) if pierced else presented_traits(sheet)
 
 
 # --- Height/Build Service Functions ---
-
-
-def get_height_band(height_inches: int) -> HeightBand | None:
-    """
-    Get the HeightBand for a given height in inches.
-
-    Returns None if no band matches the height.
-    """
-    return HeightBand.objects.filter(
-        min_inches__lte=height_inches,
-        max_inches__gte=height_inches,
-    ).first()
 
 
 def calculate_weight(height_inches: int, build: Build) -> int:
@@ -1057,28 +1006,16 @@ def get_apparent_height(character: Any) -> tuple[int, HeightBand | None]:
     """
     Get the apparent height for a character including trait modifiers.
 
-    Returns (apparent_height_inches, height_band).
+    A trait that is hidden, covered or replaced by a kit disguise adds nothing (#5403).
+
+    Returns (apparent_height_inches, height_band), (0, None) when no height shows.
     """
-    # Get base height from character sheet
-    try:
-        base_height = character.sheet_data.true_height_inches
-    except AttributeError:
+    sheet = character.character_sheet
+    apparent_height = apparent_height_inches(sheet) if sheet is not None else None
+    if apparent_height is None:
         return (0, None)
 
-    if base_height is None:
-        return (0, None)
-
-    # Sum height modifiers from active form traits
-    modifier_total = 0
-    apparent_form = get_apparent_form(character)
-    for option in apparent_form.values():
-        if option.height_modifier_inches:
-            modifier_total += option.height_modifier_inches
-
-    apparent_height = base_height + modifier_total
-    band = get_height_band(apparent_height)
-
-    return (apparent_height, band)
+    return (apparent_height, get_height_band(apparent_height))
 
 
 def get_apparent_build(character: Any) -> Build | None:
@@ -1185,9 +1122,13 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
     refused because she is not in control, she is told why and the chosen self does not
     come out. Any other forms refusal (bad staff data: a form or persona she does not own)
     is logged, never raised. Returns True when she assumed the chosen self.
+
+    The room is sent one list, after the swap, never the face between the two selves
+    (#5403).
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
+    from world.scenes.place_services import single_room_list  # noqa: PLC0415
     from world.scenes.services import ActivePersonaError  # noqa: PLC0415
 
     active = (
@@ -1206,49 +1147,52 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
             sheet.character,
         )
         return False
-    if worn is not None:
+    with single_room_list(sheet), _watched_change(sheet):
+        if worn is not None:
+            try:
+                with transaction.atomic():
+                    revert_alternate_self(sheet)
+            except RevertBlockedError:
+                sheet.character.msg(
+                    f"You cannot leave {worn.shown_name} while not in control of yourself, "
+                    f"so {alt.shown_name} does not come out."
+                )
+                return False
+            except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
+                logger.warning(
+                    "Audere could not take %s out of alternate self %s for %s (#4731).",
+                    sheet.character,
+                    worn,
+                    alt,
+                    exc_info=True,
+                )
+                return False
         try:
             with transaction.atomic():
-                revert_alternate_self(sheet)
-        except RevertBlockedError:
-            sheet.character.msg(
-                f"You cannot leave {worn.shown_name} while not in control of yourself, "
-                f"so {alt.shown_name} does not come out."
-            )
-            return False
+                assumed = trigger_transformation(sheet, alt, cause=TransformationCause.AUDERE)
+                assumed.assumed_at_audere = True
+                assumed.save(update_fields=["assumed_at_audere"])
+                if alt.revert_kind == AlternateSelfRevertKind.TALKED_DOWN:
+                    applied = apply_condition(
+                        target=sheet.character, condition=alt.emergence_condition
+                    )
+                    if not applied.success:
+                        logger.warning(
+                            "Audere put %s in alternate self %s but its emergence condition "
+                            "%s did not apply (%s); she can revert at will (#4731).",
+                            sheet.character,
+                            alt,
+                            alt.emergence_condition,
+                            applied.message,
+                        )
         except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
             logger.warning(
-                "Audere could not take %s out of alternate self %s for %s (#4731).",
+                "Audere could not put %s in alternate self %s (#4731); the choice stands.",
                 sheet.character,
-                worn,
                 alt,
                 exc_info=True,
             )
             return False
-    try:
-        with transaction.atomic():
-            assumed = trigger_transformation(sheet, alt, cause=TransformationCause.AUDERE)
-            assumed.assumed_at_audere = True
-            assumed.save(update_fields=["assumed_at_audere"])
-            if alt.revert_kind == AlternateSelfRevertKind.TALKED_DOWN:
-                applied = apply_condition(target=sheet.character, condition=alt.emergence_condition)
-                if not applied.success:
-                    logger.warning(
-                        "Audere put %s in alternate self %s but its emergence condition "
-                        "%s did not apply (%s); she can revert at will (#4731).",
-                        sheet.character,
-                        alt,
-                        alt.emergence_condition,
-                        applied.message,
-                    )
-    except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
-        logger.warning(
-            "Audere could not put %s in alternate self %s (#4731); the choice stands.",
-            sheet.character,
-            alt,
-            exc_info=True,
-        )
-        return False
     sheet.character.msg(f"You assume {alt.shown_name}.")
     return True
 

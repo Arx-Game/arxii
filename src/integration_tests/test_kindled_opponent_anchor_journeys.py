@@ -57,6 +57,7 @@ def tie_a_thread_to(owner_sheet, resonance, other_sheet, *, tier: int):
     thread = ThreadFactory(owner=owner_sheet, resonance=resonance, level=0, as_track_thread=True)
     side = thread.target_relationship
     side.target = other_sheet
+    side.target_persona = other_sheet.primary_persona
     side.save()
     # The bond is read by its depth (#5354): the depth that reaches that tier.
     deepen_side_to_tier(side, tier)

@@ -15,6 +15,7 @@ from actions.definitions.identification import IdentifyAction
 from actions.registry import get_action
 from evennia_extensions.factories import RoomProfileFactory
 from world.checks.test_helpers import force_check_outcome
+from world.forms.models import LookResult
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
 from world.npc_services.models import Functionary
 from world.roster.factories import RosterEntryFactory
@@ -147,6 +148,8 @@ class OutcomeMessagingTests(IdentifyActionTestCase):
         botch_without_functionary = CheckOutcomeFactory(
             name="IdentifyAction Botch No Functionary", success_level=-2
         )
+        # Without this the second attempt would replay the first roll (#5403).
+        LookResult.objects.all().delete()
         with force_check_outcome(botch_without_functionary):
             botch_result = self.action.run(actor=self.viewer, target=self.target)
 
@@ -167,6 +170,7 @@ class GuessParsingTests(IdentifyActionTestCase):
                 guess=self.target_sheet.primary_persona.name,
             )
         # A correct guess eases target_difficulty below the unguessed baseline.
+        LookResult.objects.all().delete()  # a repeat would replay, not roll (#5403)
         with force_check_outcome(failure) as capture_unguessed:
             self.action.run(actor=self.viewer, target=self.target)
 
@@ -176,6 +180,7 @@ class GuessParsingTests(IdentifyActionTestCase):
         failure = CheckOutcomeFactory(name="IdentifyAction Blank Guess", success_level=-1)
         with force_check_outcome(failure) as capture_blank:
             self.action.run(actor=self.viewer, target=self.target, guess="   ")
+        LookResult.objects.all().delete()  # a repeat would replay, not roll (#5403)
         with force_check_outcome(failure) as capture_unguessed:
             self.action.run(actor=self.viewer, target=self.target)
 

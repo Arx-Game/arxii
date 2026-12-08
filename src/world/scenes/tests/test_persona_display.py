@@ -1,7 +1,7 @@
 """Per-viewer persona display resolution (#1109): sdesc, discovery reveal, self-ownership."""
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APITestCase
@@ -9,6 +9,9 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
 from world.character_sheets.models import Gender
+from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
+from world.forms.models import ConcealmentLevel, DetailsBox, FormType
+from world.forms.services.appearance import face_kinds
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
@@ -42,6 +45,11 @@ def _played_character(account, *, gender_key="male", selected=True):
     return roster_entry
 
 
+def _claim_gender(mask, key):
+    """The gender the mask presents (#5403); a mask that claims none reads "person"."""
+    DetailsBox.objects.update_or_create(persona=mask, defaults={"shown_gender": _gender(key)})
+
+
 class ComposeSdescTests(TestCase):
     def test_gender_noun_mapping(self) -> None:
         roster_entry = RosterEntryFactory()
@@ -50,14 +58,15 @@ class ComposeSdescTests(TestCase):
 
         sheet.gender = _gender("male")
         sheet.save(update_fields=["gender"])
+        assert compose_sdesc(mask) == "a person wearing a stag mask"
+
+        _claim_gender(mask, "male")
         assert compose_sdesc(mask) == "a man wearing a stag mask"
 
-        sheet.gender = _gender("female")
-        sheet.save(update_fields=["gender"])
+        _claim_gender(mask, "female")
         assert compose_sdesc(mask) == "a woman wearing a stag mask"
 
-        sheet.gender = _gender("nonbinary")
-        sheet.save(update_fields=["gender"])
+        _claim_gender(mask, "nonbinary")
         assert compose_sdesc(mask) == "a person wearing a stag mask"
 
 
@@ -78,6 +87,7 @@ class PersonaDisplayApiTests(APITestCase):
         mask = PersonaFactory(
             character_sheet=roster_entry.character_sheet, is_fake_name=True, name="stag mask"
         )
+        _claim_gender(mask, "male")
         pose = self._public_pose_by(mask)
 
         viewer = AccountFactory()
@@ -126,6 +136,7 @@ class PersonaDisplayApiTests(APITestCase):
         owner = AccountFactory()
         sheet = _played_character(owner).character_sheet
         mask = PersonaFactory(character_sheet=sheet, is_fake_name=True, name="stag mask")
+        _claim_gender(mask, "male")
         pose = self._public_pose_by(mask)
 
         player = AccountFactory()
@@ -150,6 +161,7 @@ class PersonaDisplayApiTests(APITestCase):
         mask = PersonaFactory(
             character_sheet=maud.character_sheet, is_fake_name=True, name="stag mask"
         )
+        _claim_gender(mask, "female")
         pose = self._public_pose_by(mask)
 
         self.client.force_authenticate(user=player)
@@ -174,7 +186,7 @@ class PersonaDisplayApiTests(APITestCase):
 
     def test_display_resolution_is_batched_not_n_plus_one(self) -> None:
         """The per-viewer resolution adds ONE discovery query for the whole page, and reads the
-        apparent gender from the (prefetched) select_related — never per anonymous persona."""
+        gender each mask presents in one query, never per anonymous persona."""
         viewer = AccountFactory()
         _played_character(viewer)
         for i in range(8):
@@ -197,7 +209,39 @@ class PersonaDisplayApiTests(APITestCase):
         # a per-row N+1 — see #2906.
         gender_table = Gender._meta.db_table.lower()
         gender_queries = [s for s in sql if gender_table in s]
-        # One discovery query for all 8 masks; gender comes via select_related — neither grows
-        # per anonymous persona (8 masks must not mean 8 of either).
+        # One discovery query and one details box query for all 8 masks; neither grows per
+        # anonymous persona (8 masks must not mean 8 of either).
         assert len(discovery_queries) <= 1, f"discovery not batched: {len(discovery_queries)}"
         assert len(gender_queries) <= 1, f"gender resolved per-row (N+1): {len(gender_queries)}"
+
+
+@tag("regression")
+class KitOnlyOnTheWornFaceTests(TestCase):
+    """Regression for #5403. A worn kit disguise laid over every face asked about.
+
+    Every earlier mask in a scene log changed its noun the moment a kit went on, which also
+    linked the masks to each other.
+    """
+
+    def test_a_kit_changes_only_the_face_worn_now(self) -> None:
+        sheet = RosterEntryFactory().character_sheet
+        earlier = PersonaFactory(character_sheet=sheet, is_fake_name=True, name="stag mask")
+        worn = PersonaFactory(character_sheet=sheet, is_fake_name=True, name="owl mask")
+        _claim_gender(earlier, "male")
+        _claim_gender(worn, "male")
+        sheet.active_persona = worn
+        sheet.save(update_fields=["active_persona"])
+        # The strongest concealment: the kit leaves the face it is on with no claims.
+        kit = CharacterFormFactory(
+            character=sheet,
+            form_type=FormType.DISGUISE,
+            persona=worn,
+            concealment_level=ConcealmentLevel.FULL,
+        )
+        CharacterFormStateFactory(character=sheet, active_fake_overlay=kit)
+        primary = sheet.primary_persona
+
+        assert compose_sdesc(earlier) == "a man wearing a stag mask"
+        assert face_kinds([earlier])[earlier.pk].gender == _gender("male")
+        assert face_kinds([worn])[worn.pk].gender is None
+        assert face_kinds([primary])[primary.pk].gender == sheet.gender

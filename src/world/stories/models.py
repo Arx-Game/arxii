@@ -1437,6 +1437,14 @@ class AggregateBeatContribution(SharedMemoryModel):
             "Which roster tenure was active when this contribution was made. For audit only."
         ),
     )
+    persona = models.ForeignKey(
+        "arxii.Persona",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="aggregate_contributions",
+        help_text="The face worn when the contribution was made; a reward is credited to it.",
+    )
     points = models.PositiveIntegerField(
         help_text="Contribution points toward the beat's required_points threshold.",
     )

@@ -57,6 +57,7 @@ from world.items.models import (
     Style,
     TemplateInteraction,
     TemplateSlot,
+    disguise_kit_prefetch,
 )
 from world.items.serializers import (
     CraftableTemplateSerializer,
@@ -728,6 +729,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "destroyed": result.destroyed,
                     "soft_deleted": result.soft_deleted,
                     "applied_effect_count": len(result.applied_effects),
+                    "wears_kit_disguise": result.wears_kit_disguise,
                     "check_line": (
                         rolled_check_line(result.check_result, actor.character_sheet)
                         if result.check_result is not None
@@ -875,7 +877,6 @@ class EquippedItemViewSet(viewsets.ViewSet):
                 "item_instance",
                 "item_instance__template",
                 "character",
-                "character__sheet_data",
             ).get(pk=row_pk)
         except EquippedItem.DoesNotExist as exc:
             raise NotFound from exc
@@ -1007,6 +1008,7 @@ class OutfitViewSet(viewsets.ViewSet):
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),
                         to_attr="cached_outfit_slots",
@@ -1162,6 +1164,7 @@ class OutfitSlotViewSet(viewsets.ViewSet):
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),
                         to_attr="cached_outfit_slots",
@@ -1383,7 +1386,7 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
     filterset_class = VisibleWornItemFilter
 
     def list(self, request: Request) -> Response:
-        """Return the slim visible-worn list for ``?character=<pk>``."""
+        """Return the slim visible-worn list for ``?persona=<id>`` or ``?character=<pk>``."""
         user = cast(AccountDB, request.user)
         observer = self._resolve_observer(request, user)
         if observer is None:
@@ -1400,17 +1403,31 @@ class VisibleWornItemViewSet(viewsets.ViewSet):
         identity inputs, not queryset filters, so the FilterSet pattern
         doesn't apply.
         """
+        from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
+        from actions.target_resolution import (  # noqa: PLC0415
+            character_for_web_ref,
+            resolve_persona_pk_to_character,
+        )
+
         # noqa: USE_FILTERSET
-        target = _fetch_objectdb(request.query_params.get("character"))  # noqa: USE_FILTERSET
-        if target is None:
-            return None
+        persona_id = request.query_params.get("persona")  # noqa: USE_FILTERSET
+        object_id = request.query_params.get("character")  # noqa: USE_FILTERSET
 
         if user.is_staff:
             # Staff bypass: no observer needed, layer hiding bypassed.
-            return _VisibleWornContext(target=target, observer=user)
+            target = (
+                _fetch_objectdb(object_id)
+                if persona_id is None
+                else resolve_persona_pk_to_character(id_kwarg(persona_id))
+            )
+            return None if target is None else _VisibleWornContext(target=target, observer=user)
 
         observer_obj = _fetch_owned_observer(request, user)
         if observer_obj is None:
+            return None
+        # A masked figure is named by the face worn, never by their own number (#5403).
+        target = character_for_web_ref(observer_obj, persona_id=persona_id, object_id=object_id)
+        if target is None:
             return None
 
         if observer_obj.pk == target.pk:
@@ -1443,7 +1460,7 @@ class VisibleMarkingViewSet(VisibleWornItemViewSet):
     filterset_class = VisibleMarkingFilter
 
     def list(self, request: Request) -> Response:
-        """Return the visible-markings list for ``?character=<pk>``."""
+        """Return the visible-markings list for ``?persona=<id>`` or ``?character=<pk>``."""
         from world.forms.services.markings import visible_markings_for  # noqa: PLC0415
 
         user = cast(AccountDB, request.user)
@@ -1588,6 +1605,7 @@ class FashionPresentationViewSet(
     queryset = FashionPresentation.objects.select_related(
         "event",
         "presenter",
+        "presenter_persona",
         "outfit",
         "perceiving_society",
     ).order_by("-created_at")
@@ -1654,7 +1672,7 @@ class FashionJudgementViewSet(
         serializer.is_valid(raise_exception=True)
         judge = _resolve_actor_sheet(request, body_key="judge_sheet_id")
         endorsement = serializer.save(judge=judge)
-        read = PresentationEndorsementSerializer(endorsement)
+        read = PresentationEndorsementSerializer(endorsement, context={"request": request})
         return Response(read.data, status=status.HTTP_201_CREATED)
 
 

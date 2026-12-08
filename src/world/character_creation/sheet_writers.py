@@ -190,6 +190,7 @@ def set_true_form_values(
 def set_trait_descriptors(persona: Persona, descriptors: Mapping[FormTrait, str]) -> None:
     """Write per-trait descriptors on a face (#2632); a blank text clears one."""
     from world.forms.models import PersonaTraitDescriptor  # noqa: PLC0415
+    from world.forms.services import clear_trait_descriptor  # noqa: PLC0415
 
     for trait, text in descriptors.items():
         if text.strip():
@@ -197,7 +198,7 @@ def set_trait_descriptors(persona: Persona, descriptors: Mapping[FormTrait, str]
                 persona=persona, trait=trait, defaults={"text": text.strip()}
             )
         else:
-            PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).delete()
+            clear_trait_descriptor(persona, trait)
 
 
 def set_beginnings(sheet: CharacterSheet, beginnings: Beginnings) -> ProfileBeginnings:

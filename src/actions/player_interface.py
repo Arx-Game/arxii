@@ -73,10 +73,21 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
-from actions.constants import ActionBackend, ActionCategory, TargetKind
+from actions.constants import (
+    CANNOT_SEE_THEM_MESSAGE,
+    ActionBackend,
+    ActionCategory,
+    TargetKind,
+)
 from actions.errors import ActionDispatchError
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
+from actions.target_resolution import (
+    character_in_front_of,
+    persona_not_worn_refusal,
+    web_action_kwargs,
+    web_object_ref_passes,
+)
 from actions.types import (
     ActionRef,
     ActionResult,
@@ -183,6 +194,27 @@ def dispatch_player_action(
     # and REST dispatch pass them through), so a forged ``account`` is dropped here and an
     # action that falls back to the actor's own account sees none (#3299).
     kwargs = {key: value for key, value in kwargs.items() if key not in SERVER_SUPPLIED_KWARGS}
+    if from_telnet:
+        return _route_player_action(character, ref, kwargs, from_telnet=True)
+    # A web client names characters by number; each one is checked before anything reads it.
+    ref, checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
+    if refusal is not None:
+        return DispatchResult(
+            backend=ref.backend,
+            deferred=False,
+            detail=ActionResult(success=False, message=refusal),
+        )
+    return _route_player_action(character, ref, checked, from_telnet=False)
+
+
+def _route_player_action(
+    character: ObjectDB,
+    ref: ActionRef,
+    kwargs: dict[str, Any],
+    *,
+    from_telnet: bool,
+) -> DispatchResult:
+    """Send an action whose references are settled to its backend."""
     sheet = _get_character_sheet(character)
 
     # Step 1: get the active round context (None if not in an active round).
@@ -213,10 +245,7 @@ def dispatch_player_action(
         player_action = _avail_to_player_action(avail)
 
     else:
-        # COMBAT: only surfaced during a DECLARING round; no round = invalid ref.
-        if ctx is None or not ctx.is_declaration_open:
-            raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
-
+        _require_declaring_round(ctx)
         player_action = _recover_combat_player_action(character, ref)
         avail = None  # COMBAT doesn't use AvailableAction
 
@@ -240,6 +269,63 @@ def dispatch_player_action(
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
+
+
+def _require_declaring_round(ctx: RoundContext | None) -> None:
+    """COMBAT: only surfaced during a DECLARING round; no round = invalid ref."""
+    if ctx is None or not ctx.is_declaration_open:
+        raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
+
+def _web_dispatch_kwargs(
+    character: ObjectDB, ref: ActionRef, kwargs: dict[str, Any]
+) -> tuple[ActionRef, dict[str, Any], str | None]:
+    """A web client's ``ref`` and ``kwargs`` with their references to characters checked.
+
+    Returns the ref and kwargs to dispatch and None, or the line refusing the request.
+    """
+    if ref.target_object_id is not None:
+        if not web_object_ref_passes(character, ref.target_object_id):
+            return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+    elif ref.target_persona_id is not None:
+        target = character_in_front_of(character, ref.target_persona_id)
+        if target is None:
+            return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+        ref = dataclasses.replace(ref, target_object_id=target.pk, target_persona_id=None)
+    kwargs = _fight_object_kwargs(character, kwargs)
+    if kwargs is None:
+        return ref, {}, CANNOT_SEE_THEM_MESSAGE
+    action_obj = get_action(ref.registry_key or "")
+    if action_obj is None:
+        return ref, kwargs, None
+    checked = web_action_kwargs(character, action_obj, kwargs)
+    if checked is None:
+        return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+    return ref, checked, action_obj.web_refusal(character, checked)
+
+
+# The objects a fight declaration names by number, which may be a character (#5403). They are
+# read by combat declarations as well as registry actions, so no one action lists them.
+_FIGHT_OBJECT_KWARGS = ("volatile_object_target", "redirect_object_target")
+
+
+def _fight_object_kwargs(character: ObjectDB, kwargs: dict[str, Any]) -> dict[str, Any] | None:
+    """``kwargs`` with a fight's object targets checked, or None to refuse.
+
+    ``<name>_persona_id`` becomes the number of the character in front of the actor, and a
+    number under ``<name>_id`` must be one ``web_object_ref_passes``.
+    """
+    resolved = dict(kwargs)
+    for name in _FIGHT_OBJECT_KWARGS:
+        persona_id = resolved.pop(f"{name}_persona_id", None)
+        if persona_id is not None:
+            target = character_in_front_of(character, persona_id)
+            if target is None:
+                return None
+            resolved[f"{name}_id"] = target.pk
+        elif not web_object_ref_passes(character, resolved.get(f"{name}_id")):
+            return None
+    return resolved
 
 
 def _telnet_challenge_confirmation(
@@ -315,12 +401,21 @@ def _scene_adaptive_target(kwargs: dict[str, Any]) -> Any:
     target_persona_id = kwargs.get("target_persona_id")
     if target_persona_id is None:
         return None
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
-    try:
-        return Persona.objects.get(pk=target_persona_id)
-    except Persona.DoesNotExist:
-        return None
+    return known_persona(target_persona_id)
+
+
+def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None) -> None:
+    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action."""
+    from commands.pending_actions import check_anti_spam  # noqa: PLC0415
+    from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
+
+    if sheet is None:
+        return
+    cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
+    if cooldown is not None:
+        raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
 
 
 def _dispatch_scene_adaptive(
@@ -340,18 +435,20 @@ def _dispatch_scene_adaptive(
        b. Otherwise check is_repeat_blocked; raise ROUND_REPEAT_BLOCKED if blocked.
     4. Run immediately, mark acted, feed the pose-order ledger.
     """
-    from commands.pending_actions import check_anti_spam, mark_acted  # noqa: PLC0415
-    from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
+    from commands.pending_actions import mark_acted  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
-    if sheet is not None:
-        cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
-        if cooldown is not None:
-            raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
+    _refuse_during_anti_spam_cooldown(sheet)
 
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
+    # A round declaration skips ``run()``, so the not-worn face is refused here as well (#5403).
+    not_worn = persona_not_worn_refusal(character, kwargs, action_obj.persona_target_kwargs)
+    if not_worn is not None:
+        refusal = ActionResult(success=False, message=not_worn)
+        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
 
     target_persona = _scene_adaptive_target(kwargs)
     run_kwargs = dict(kwargs)

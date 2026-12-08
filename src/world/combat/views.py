@@ -69,6 +69,7 @@ from world.combat.permissions import (
 from world.combat.serializers import (
     ACTIVE_CONDITIONS_CONTEXT_KEY,
     HARVEST_OFFERS_CONTEXT_KEY,
+    MAGE_SCARS_CONTEXT_KEY,
     AddOpponentSerializer,
     AddParticipantSerializer,
     ConsiderReadingSerializer,
@@ -115,6 +116,7 @@ from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
 from world.items.models import ItemInstance
 from world.magic.services.harvest import harvest_offers
+from world.magic.services.sight_reading import mage_scar_ids
 from world.mechanics.models import Property
 from world.scenes.constants import RoundStatus
 from world.scenes.models import Persona, Scene
@@ -207,7 +209,12 @@ class DuelChallengeViewSet(ReadOnlyModelViewSet):
         return (
             DuelChallenge.objects.filter(status=DuelChallengeStatus.PENDING)
             .filter(Q(challenger_sheet_id__in=played_ids) | Q(challenged_sheet_id__in=played_ids))
-            .select_related("challenger_sheet__character", "challenged_sheet__character")
+            .select_related(
+                "challenger_sheet__character",
+                "challenged_sheet__character",
+                "challenger_persona",
+                "challenged_persona",
+            )
             .order_by("-created_at")
         )
 
@@ -254,7 +261,7 @@ class DuelChallengeViewSet(ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        response_serializer = DuelChallengeSerializer(challenge)
+        response_serializer = self.get_serializer(challenge)
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -516,7 +523,7 @@ class CombatEncounterViewSet(ModelViewSet):
         # request's active conditions in context.
         encounter = self.get_object()
         context = self.get_serializer_context()
-        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = self._active_conditions_by_object_id(encounter)
+        self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
         return Response(self.get_serializer_class()(encounter, context=context).data)
 
@@ -1035,7 +1042,8 @@ class CombatEncounterViewSet(ModelViewSet):
         action_obj = self._current_round_action(participant, encounter)
         if not action_obj:
             return Response(None)
-        return Response(RoundActionSerializer(action_obj).data)
+        context = {"request": request}
+        return Response(RoundActionSerializer(action_obj, context=context).data)
 
     @extend_schema(responses={200: RoundComboSerializer(many=True)})
     @action(detail=True, methods=[HTTPMethod.GET], pagination_class=None, filter_backends=[])
@@ -1611,10 +1619,18 @@ class CombatEncounterViewSet(ModelViewSet):
         if request.user.is_authenticated and not request.user.is_staff and encounter.scene:
             is_gm = encounter.scene.is_gm(request.user)
         context["is_gm"] = bool(request.user.is_authenticated and request.user.is_staff) or is_gm
-        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = self._active_conditions_by_object_id(encounter)
+        self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
 
         return context
+
+    def _add_active_conditions(self, context: dict, encounter: CombatEncounter) -> None:
+        """Put every fighter's active conditions, and which of them are Mage Scars, in context."""
+        by_object_id = self._active_conditions_by_object_id(encounter)
+        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = by_object_id
+        context[MAGE_SCARS_CONTEXT_KEY] = mage_scar_ids(
+            row.condition_id for rows in by_object_id.values() for row in rows
+        )
 
     def _harvest_offers_by_opponent(
         self, request: Request, encounter: CombatEncounter

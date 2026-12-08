@@ -76,7 +76,7 @@ def apply_social_disposition_delta_for_level(
         return None
 
     adjust_npc_affection(pc_persona, target_persona, delta=delta)
-    target_name = target_persona.character_sheet.character.db_key
+    target_name = target_persona.name
     return f"{target_name}'s regard for you warms {disposition_shift_band(delta)}."
 
 

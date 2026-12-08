@@ -94,6 +94,17 @@ class FormTraitEntry(TypedDict):
     value: str
 
 
+class UnknownLineEntry(TypedDict):
+    """One details line the face leaves unfilled, which look reads as unknown (#5403).
+
+    ``key`` is ``species``, ``gender``, ``age``, ``height`` or ``trait:<id>``.
+    """
+
+    key: str
+    label: str
+    value: str
+
+
 class StrikingFeatureEntry(TypedDict):
     """One striking feature (#5283): the feature and its quality words.
 
@@ -124,6 +135,7 @@ class AppearanceSection(TypedDict):
     description: str
     form_traits: list[FormTraitEntry]
     striking_features: list[StrikingFeatureEntry]
+    unknown_lines: list[UnknownLineEntry]
 
 
 class SkillRef(TypedDict):

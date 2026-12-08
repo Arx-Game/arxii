@@ -255,5 +255,7 @@ settle/break math actually run, not where the vocabulary is defined.
   surface — distinct from guard detection (a rolled, resistible stealth
   check) and from the deferred doorman access-challenge. Entry enforcement
   is pre-traversal (`check_exit_traversal`, portal travel, and `home`), not
-  post-arrival. _Avoid_: kick, ban, eviction (this bars re-entry to one
+  post-arrival. The bar holds the character out under any face; it is lifted
+  by the name of the face that was shown out (`barred_persona`, #5403).
+  _Avoid_: kick, ban, eviction (this bars re-entry to one
   room, not an account- or building-wide action).

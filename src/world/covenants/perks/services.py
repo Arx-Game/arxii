@@ -113,6 +113,7 @@ from django.utils import timezone
 from world.covenants.perks.constants import PerkBeneficiary
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.evaluators import SITUATION_ALLY_FINDERS, SITUATION_EVALUATORS
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1020,7 +1021,7 @@ def _target_name(target: CharacterSheet | None, resolution: object | None) -> st
         if opponent is not None:
             return opponent.name
     if target is not None and target.character is not None:
-        return target.character.key
+        return worn_name(target)
     return None
 
 
@@ -1191,7 +1192,7 @@ def announce_fired_perks(
     from world.scenes.narrator import get_or_create_narrator_persona  # noqa: PLC0415
 
     subject_character = subject.character
-    subject_name = subject_character.key if subject_character is not None else str(subject)
+    subject_name = worn_name(subject) if subject_character is not None else str(subject)
 
     narrator = get_or_create_narrator_persona()
     # Scene link (Minor review fix, mirrors broadcast_action_outcome's
@@ -1202,7 +1203,9 @@ def announce_fired_perks(
 
     for firing in fired:
         holder_character = firing.holder.character
-        holder_name = holder_character.key if holder_character is not None else str(firing.holder)
+        holder_name = (
+            worn_name(firing.holder) if holder_character is not None else str(firing.holder)
+        )
         rendered = render_announce(firing, holder_name=holder_name, subject_name=subject_name)
         # perk.name is the "announced label" (its help_text's own words, e.g.
         # "Scout's Instinct") — spec §5's presentation example prefixes it
@@ -1241,16 +1244,15 @@ def record_ground_preparation_from_cast(
 
     The riding rule (#2646): "the vow never hands you a new verb." This is not a
     new player action — it is a side effect that answers to an EXISTING one (an
-    out-of-combat standalone cast of a PERCEPTION-tagged technique), called from
+    out-of-combat standalone cast of a perception technique), called from
     ``world.scenes.cast_services._resolve_and_pose_cast`` after the cast request
     resolves. Returns True iff a ``PreparedGround`` row was created or moved; a
     pure no-op (no writes) on any unmet condition below.
 
     ALL of the following must hold:
 
-    - ``technique`` carries a ``TechniqueFunctionTag`` with
-      ``function=TechniqueFunction.PERCEPTION`` (``world.magic.constants`` /
-      ``world.magic.models.techniques.TechniqueFunctionTag``).
+    - ``technique`` counts as ``TechniqueFunction.PERCEPTION``: staff tagged it, or it
+      puts up a magical sight (``world.magic.services.technique_functions``).
     - ``character_sheet`` holds an active engaged ``CharacterCovenantRole``
       (``engaged=True``, ``left_at__isnull=True``) whose
       ``covenant_role.prepares_ground`` is True — a data-authored flag, not
@@ -1268,7 +1270,7 @@ def record_ground_preparation_from_cast(
     timezone.now()})`` — the model's ``prepared_by`` OneToOne means a second call
     in a DIFFERENT room MOVES the character's one active prepared ground rather
     than stacking a second row (re-preparing elsewhere abandons the old spot).
-    Query budget: one tag-exists check, one role-exists check, the (cached)
+    Query budget: one function-exists check, one role-exists check, the (cached)
     round-context resolution, then the update_or_create itself — never more than
     a small fixed number of queries, no query in a loop.
     """
@@ -1276,8 +1278,11 @@ def record_ground_preparation_from_cast(
         return False
 
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.models import Technique as TechniqueModel  # noqa: PLC0415
+    from world.magic.services.technique_functions import carries_function_q  # noqa: PLC0415
 
-    if not technique.function_tags.filter(function=TechniqueFunction.PERCEPTION).exists():
+    perception = carries_function_q(TechniqueFunction.PERCEPTION)
+    if not TechniqueModel.objects.filter(perception, pk=technique.pk).exists():
         return False
 
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415

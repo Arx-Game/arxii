@@ -28,6 +28,7 @@ from world.checks.types import round_half_up
 from world.conditions.models import ConditionCheckModifier, ConditionModifierEffect
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 from world.magic.models.techniques import TechniqueAppliedCondition
+from world.magic.services.technique_functions import functions_of
 from world.traits.models import TraitType
 
 if TYPE_CHECKING:
@@ -139,7 +140,7 @@ def caster_vow_step(
     """
     if caster is None:
         return None
-    functions = {tag.function for tag in technique.cached_function_tags}
+    functions = functions_of(technique)
     if not functions:
         return None
     try:

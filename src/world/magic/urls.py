@@ -28,6 +28,7 @@ from world.magic.views import (
     EntryFlourishRespondView,
     FacetViewSet,
     GiftViewSet,
+    MageScarViewSet,
     MagicProgressionView,
     PendingAlterationViewSet,
     PendingAudereMajoraOfferViewSet,
@@ -102,6 +103,8 @@ router.register(
     PendingAlterationViewSet,
     basename="pending-alteration",
 )
+# #5403 - a resolved scar's spot on the body and its sight text
+router.register("mage-scars", MageScarViewSet, basename="mage-scar")
 
 # Resonance Pivot Spec A §4.5 — Thread / Ritual / Teaching offer surface
 router.register("threads", ThreadViewSet, basename="thread")

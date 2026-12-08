@@ -346,15 +346,15 @@ class CmdRitual(ArxCommand):
         from world.magic.services.anima_ritual_endorsement import (  # noqa: PLC0415
             pending_endorsements_for,
         )
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
         sheet = self.caller.character_sheet
         waiting = (
-            [
-                row
-                for row in pending_endorsements_for(sheet)
-                if row.performer_persona is not None
-                and row.performer_persona.name.lower() == performer_name.lower()
-            ]
+            rows_with_face_named(
+                pending_endorsements_for(sheet),
+                performer_name,
+                face=lambda row: row.performer_persona,
+            )
             if sheet is not None and performer_name
             else []
         )
@@ -419,7 +419,7 @@ class CmdRitual(ArxCommand):
             )
             .distinct()
             .select_related("ritual", "initiator__character")
-            .prefetch_related("participants__character_sheet__character")  # noqa: PREFETCH_STRING
+            .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING
         )
         sessions = list(qs)
         if not sessions:
@@ -427,13 +427,15 @@ class CmdRitual(ArxCommand):
             return
         lines = ["|wPending ritual sessions:|n"]
         for s in sessions:
+            # Each is named by the face on the row, whatever is worn since (#5403).
+            names = {p.character_sheet_id: p.name_shown() for p in s.participants.all()}
             participant_summary = ", ".join(
-                f"{p.character_sheet.character.db_key}:{p.state}" for p in s.participants.all()
+                f"{p.name_shown()}:{p.state}" for p in s.participants.all()
             )
-            lines.append(
-                f"  [#{s.pk}] {s.ritual.name}"
-                f" (by {s.initiator.character.db_key}): {participant_summary}"
+            leader = names.get(s.initiator_id) or s.initiator.character.get_display_name(
+                self.caller
             )
+            lines.append(f"  [#{s.pk}] {s.ritual.name} (by {leader}): {participant_summary}")
         self.caller.msg("\n".join(lines))
 
     def _handle_draft(self, rest: str) -> None:
@@ -452,6 +454,7 @@ class CmdRitual(ArxCommand):
         )
         from world.magic.models import Ritual  # noqa: PLC0415
         from world.magic.services.sessions import draft_session  # noqa: PLC0415
+        from world.scenes.name_search import face_called, worn_persona  # noqa: PLC0415
 
         name, invite_names, kwargs = _tokenize_draft_args(rest)
 
@@ -480,17 +483,17 @@ class CmdRitual(ArxCommand):
             )
             raise CommandError(msg)
 
-        invitees = []
+        invited = []
         for invite_name in invite_names:
             target = self.caller.search(invite_name)
             if target is None:
                 msg = f"Cannot find '{invite_name}'."
                 raise CommandError(msg)
-            invitee_sheet = target.character_sheet
-            if invitee_sheet is None:
+            if target.character_sheet is None:
                 msg = f"'{invite_name}' has no character sheet."
                 raise CommandError(msg)
-            invitees.append(invitee_sheet)
+            # The invitation is for the face the name typed names (#5403).
+            invited.append((target, face_called(self.caller, target, invite_name)))
 
         initiator_sheet = self.caller.sheet_data
         parse = get_adapter(ritual).parse_draft(kwargs=kwargs, caller=self.caller)
@@ -501,7 +504,8 @@ class CmdRitual(ArxCommand):
                 initiator=initiator_sheet,
                 proposed_terms="",
                 session_kwargs=parse.session_kwargs,
-                invitee_sheets=invitees,
+                invitee_sheets=[],
+                invitee_faces=[face for _target, face in invited],
                 session_references=parse.session_references,
                 initiator_participant_kwargs=parse.initiator_participant_kwargs,
                 initiator_references=parse.initiator_references,
@@ -510,7 +514,10 @@ class CmdRitual(ArxCommand):
         except RitualSessionError as exc:
             raise CommandError(exc.user_message) from exc
 
-        invite_list = ", ".join(inv.character.db_key for inv in invitees)
+        invite_list = ", ".join(
+            target.get_display_name(self.caller) if face == worn_persona(target) else face.name
+            for target, face in invited
+        )
         self.caller.msg(
             f"Ritual session #{session.pk} drafted: {ritual.name}. "
             f"Invited: {invite_list}. "
@@ -521,8 +528,10 @@ class CmdRitual(ArxCommand):
         """Accept a session invitation: ``join <id> [role=sinner|sineater]``."""
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
         from world.magic.exceptions import SessionNotInPendingError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
-        from world.magic.services.sessions import accept_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            accept_session,
+            invitation_to_answer,
+        )
 
         session_id = self._parse_session_id(
             rest, "Usage: ritual join <session_id> [role=sinner|sineater]"
@@ -531,15 +540,7 @@ class CmdRitual(ArxCommand):
         # multi-word names (e.g. ``role=Iron Warden``) are captured in full.
         kwargs = _tokenize_kv_with_trailing(rest.split()[1:])
 
-        sheet = self.caller.sheet_data
-        participant = (
-            RitualSessionParticipant.objects.filter(
-                session_id=session_id,
-                character_sheet=sheet,
-            )
-            .select_related("session__ritual")
-            .first()
-        )
+        participant = invitation_to_answer(session_id, [self.caller.sheet_data.pk])
         if participant is None:
             msg = f"You are not an invited participant of session #{session_id}."
             raise CommandError(msg)
@@ -588,18 +589,14 @@ class CmdRitual(ArxCommand):
     def _handle_decline(self, rest: str) -> None:
         """Decline a session invitation: ``decline <id>``."""
         from world.magic.exceptions import SessionNotInPendingError  # noqa: PLC0415
-        from world.magic.models.sessions import (  # noqa: PLC0415
-            RitualSession,
-            RitualSessionParticipant,
+        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            decline_session,
+            invitation_to_answer,
         )
-        from world.magic.services.sessions import decline_session  # noqa: PLC0415
 
         session_id = self._parse_session_id(rest, "Usage: ritual decline <session_id>")
-        sheet = self.caller.sheet_data
-        participant = RitualSessionParticipant.objects.filter(
-            session_id=session_id,
-            character_sheet=sheet,
-        ).first()
+        participant = invitation_to_answer(session_id, [self.caller.sheet_data.pk])
         if participant is None:
             msg = f"You are not an invited participant of session #{session_id}."
             raise CommandError(msg)
@@ -937,9 +934,9 @@ class CmdRitual(ArxCommand):
         refused with a disambiguation message rather than silently picking the
         first - a paid, irreversible rite is the wrong place to guess.
         """
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named  # noqa: PLC0415
 
-        matches = list(Persona.objects.filter(name__iexact=honoree_name))
+        matches = faces_named(honoree_name)
         if not matches:
             msg = f"No one named '{honoree_name}' is known to have any deeds."
             raise CommandError(msg)

@@ -67,9 +67,11 @@ callers show it as-is and never `str(exc)`.
 
 - Methods: `available_methods_for(sheet)` (universal ones, plus capability-gated ones whose
   effective capability value is above zero), `default_method_for`.
-- Addressing: `addressable_personas()` (the one queryset: `PRIMARY` or `ESTABLISHED`,
-  not system), `find_addressable_persona(name)` (case-insensitive exact name; one match
-  only), `addressable_persona(pk)`. Refusal wording never depends on who owns the persona.
+- Addressing: `addressable_personas()` (the one queryset, `scenes.known_faces.listed_faces()`:
+  `PRIMARY` or `ESTABLISHED`, never a system one), `find_addressable_persona(name)`
+  (case-insensitive exact name; one match only), `addressable_persona(pk)`. A temporary mask
+  cannot be written to, worn or not (#5403). Refusal wording never depends on who owns the
+  persona.
 - `send_missive(*, sender_persona, recipient_persona, body, method=None, coin_amount=0,
   items=(), in_reply_to=None)` (atomic, every argument keyword-only; `coin_amount` in
   coppers): de-duplicates `items` by pk (an item named twice rides once), checks the method can carry what rides along, locks the items

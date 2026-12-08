@@ -34,17 +34,13 @@ def _resolve_send_away_target(kwargs: dict) -> tuple[ObjectDB | None, CombatOppo
     """(NPC body, CombatOpponent or None) from ``combat_opponent_id`` or
     ``target_persona_id``."""
     from world.combat.models import CombatOpponent  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
     opponent_id = kwargs.get("combat_opponent_id")
     if opponent_id:
         opponent = CombatOpponent.objects.filter(pk=opponent_id).select_related("objectdb").first()
         return (opponent.objectdb if opponent else None), opponent
-    persona = (
-        Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-        .select_related("character_sheet__character")
-        .first()
-    )
+    persona = known_persona(kwargs.get("target_persona_id"))
     return (persona.character_sheet.character if persona else None), None
 
 
@@ -81,6 +77,7 @@ def _drop_named_npc(body: ObjectDB, condition: ConditionTemplate | None) -> None
 #: (#4091 task 12, #5439). The test is ``answers_for_itself``
 #: (``world/roster/services/activity.py``): a player character, or a story NPC a staff
 #: account plays. Never matched on a name.
+_NOT_HERE_MESSAGE = "They are not here."
 _NOT_AN_NPC_SEND_AWAY_MESSAGE = "They have a will of their own; you cannot send them away."
 
 
@@ -106,7 +103,7 @@ class HoldsAllegianceOverTargetPrerequisite(Prerequisite):
             or body.db_location_id is None
             or body.db_location_id != actor.db_location_id
         ):
-            return False, "They are not here."
+            return False, _NOT_HERE_MESSAGE
         sheet = body.character_sheet
         if sheet is not None and answers_for_itself(sheet):
             return False, _NOT_AN_NPC_SEND_AWAY_MESSAGE
@@ -125,6 +122,12 @@ class SendAwayAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _NOT_HERE_MESSAGE
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HoldsAllegianceOverTargetPrerequisite()]

@@ -1,7 +1,7 @@
 /**
  * EntitySearchField — debounced search-and-select field tests (#882).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
@@ -34,6 +34,20 @@ describe('EntitySearchField', () => {
 
     expect(onChange).toHaveBeenCalledWith(7);
     expect(screen.getByLabelText('Target')).toHaveValue('Notice Board Plaza');
+  });
+
+  // Regression for #5403.
+  it('keeps the list closed after a pick, so it covers nothing below', async () => {
+    const user = userEvent.setup();
+    const search = vi.fn().mockResolvedValue([ROOM]);
+    render(<EntitySearchField value={null} onChange={vi.fn()} search={search} label="Target" />);
+
+    await user.type(screen.getByLabelText('Target'), 'Notice');
+    await user.click(await screen.findByText(/Notice Board Plaza/));
+    // Longer than the debounce, which searched again for the picked name.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+    expect(screen.queryByRole('button', { name: /Notice Board Plaza/ })).not.toBeInTheDocument();
   });
 
   it('clears the selection when the user edits the input after selecting', async () => {

@@ -153,6 +153,7 @@ class CmdPact(ArxCommand):
 
     def _list(self) -> None:
         from world.societies.houses.models import Betrothal, OrgPact  # noqa: PLC0415
+        from world.societies.houses.pact_services import vows_read_as_standing  # noqa: PLC0415
 
         being_lines = self._being_pact_lines()
         if being_lines:
@@ -167,9 +168,10 @@ class CmdPact(ArxCommand):
                 f"  #{pact.pk} {pact.kind.name}: {pact.party_a.name} & "
                 f"{pact.party_b.name} ({state})"
             )
-        vows = Betrothal.objects.filter(broken_at__isnull=True, wed_at__isnull=True).select_related(
+        unbroken = Betrothal.objects.filter(broken_at__isnull=True).select_related(
             "kinsperson_a", "kinsperson_b"
-        )[:20]
+        )
+        vows = vows_read_as_standing(unbroken, self.caller.character_sheet)[:20]
         lines.extend(
             f"  vow #{vow.pk}: {vow.kinsperson_a.display_name} to {vow.kinsperson_b.display_name}"
             for vow in vows

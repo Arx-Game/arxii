@@ -151,6 +151,7 @@ class ActionRegistryTests(TestCase):
     def test_all_expected_actions_registered(self):
         expected_keys = {
             "look",
+            "glance",
             "look_at_item",
             "inventory",
             "search",
@@ -309,6 +310,7 @@ class ActionRegistryTests(TestCase):
             "buy_thread_perk",
             "refund_thread_perk",
             "rename_thread_perk",
+            "show_thread_perk",
             "endorse_pose",
             "answer_pose_proposal",
             "withdraw_pose_endorsement",
@@ -374,6 +376,7 @@ class ActionRegistryTests(TestCase):
             "remove_encounter_participant",
             "resolve_encounter_round",
             "set_active_persona",
+            "edit_details_box",
             "sneak",
             "unsneak",
             "join_place",
@@ -387,6 +390,7 @@ class ActionRegistryTests(TestCase):
             "add_social_consent_blacklist",
             "remove_social_consent_blacklist",
             "resolve_alteration",
+            "set_scar_look",
             "rest",
             "spread_tale",
             "save_deed_story",

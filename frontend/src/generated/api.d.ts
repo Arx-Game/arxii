@@ -7994,12 +7994,18 @@ export interface paths {
     /**
      * @description Get conditions visible to observers.
      *
-     *     Used when viewing another character's visible conditions.
-     *     Only returns conditions with is_visible_to_others=True. A player observing
-     *     their own character is not shown one the character does not know of.
+     *     Used when viewing another character's visible conditions. Only returns conditions
+     *     with is_visible_to_others=True. Answers the character's own player, staff, and the
+     *     viewer's character (``X-Character-ID``) who can perceive the character in the same
+     *     room; anyone else reads "Target not found.". A Mage Scar is listed only where the
+     *     viewer's eye reads it (#5403), as its filled line, and only the character's player
+     *     and staff are told its name. A player observing their own character is not shown
+     *     a condition the character does not know of.
      *
      *     Query params:
      *         target_id: ID of the character being observed (via filterset)
+     *         target_persona_id: the face being observed. A character showing a face other than
+     *             their primary one is reached by it, not by their own number (#5403).
      */
     get: operations['conditions_character_observed_retrieve'];
     put?: never;
@@ -10953,6 +10959,59 @@ export interface paths {
     get: operations['forms_character_forms_apparent_retrieve'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/forms/details-box/kit/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The persona the acting character's worn kit is worn as; 404 when there is none. */
+    get: operations['forms_details_box_kit_retrieve'];
+    put?: never;
+    /** @description The persona the acting character's worn kit is worn as; 404 when there is none. */
+    post: operations['forms_details_box_kit_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/forms/details-box/kit/worn/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Which persona the way back into the kit disguise editor opens, if any. */
+    get: operations['forms_details_box_kit_worn_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/forms/details-box/persona/{persona_id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description One of the acting character's non-primary personas. */
+    get: operations['forms_details_box_persona_retrieve'];
+    put?: never;
+    /** @description One of the acting character's non-primary personas. */
+    post: operations['forms_details_box_persona_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -14059,7 +14118,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return the visible-markings list for ``?character=<pk>``. */
+    /** @description Return the visible-markings list for ``?persona=<id>`` or ``?character=<pk>``. */
     get: operations['items_visible_markings_retrieve'];
     put?: never;
     post?: never;
@@ -14076,7 +14135,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return the slim visible-worn list for ``?character=<pk>``. */
+    /** @description Return the slim visible-worn list for ``?persona=<id>`` or ``?character=<pk>``. */
     get: operations['items_visible_worn_retrieve'];
     put?: never;
     post?: never;
@@ -15685,6 +15744,50 @@ export interface paths {
     get: operations['magic_kindled_resonances_list'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/mage-scars/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
+     *
+     *     list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
+     *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+     */
+    get: operations['magic_mage_scars_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/mage-scars/{id}/look/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
+     *
+     *     list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
+     *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+     */
+    post: operations['magic_mage_scars_look_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -17539,12 +17642,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17569,12 +17674,14 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17597,18 +17704,50 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
      *     ``X-Character-ID`` header's character, else the account's puppet.
      */
     post: operations['magic_thread_perks_rename_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/show/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_show_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -17625,12 +17764,14 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17651,12 +17792,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17665,6 +17808,23 @@ export interface paths {
     get: operations['magic_thread_perks_held_list'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/preview/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description How typed texts would read on the persona worn now. Writes nothing. */
+    post: operations['magic_thread_perks_preview_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -29517,6 +29677,7 @@ export interface components {
       feature_id?: number | null;
       application_id?: number | null;
       target_object_id?: number | null;
+      target_persona_id?: number | null;
     };
     /** @description Minimal read-only representation of an ActionTemplate model instance. */
     ActionTemplateMinimal: {
@@ -29561,9 +29722,11 @@ export interface components {
       probing_threshold?: number | null;
       position_id?: number | null;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     AdvanceWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       journal_entry_id: number;
     };
     /** @description Serializer for Affinity records (Celestial, Primal, Abyssal). */
@@ -29630,9 +29793,11 @@ export interface components {
       /** Format: date-time */
       readonly recorded_at: string;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     AllocationWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       ap_amount: number;
     };
     /**
@@ -29921,6 +30086,10 @@ export interface components {
       /** @default false */
       is_visible_at_rest: boolean;
       parent_template_id?: number | null;
+      /** @default  */
+      body_region: components['schemas']['BodyRegionEnum'] | components['schemas']['BlankEnum'];
+      /** @default  */
+      sight_text: string;
     };
     /** @description Wire shape returned by the resolve action. */
     AlterationResolutionResponse: {
@@ -30332,8 +30501,9 @@ export interface components {
     /**
      * @description One perk a thread is offered: its cost, what stands in the way and any kept text.
      *
-     *     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
-     *     last time this thread held the perk, so buying it again can bring the text back.
+     *     The ``refunded_custom_*`` fields are what the player wrote the last time this thread held
+     *     the perk, so buying it again can bring the text back. ``inherited_look_text`` and
+     *     ``inherited_sight_text`` are what she wrote for the held perk this one upgrades.
      *     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
      *     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
      *     lines.
@@ -30357,6 +30527,12 @@ export interface components {
       readonly requires_held: boolean;
       readonly refunded_custom_name: string;
       readonly refunded_custom_description: string;
+      readonly refunded_custom_look_text: string;
+      readonly refunded_custom_sight_text: string;
+      readonly staff_look_text: string;
+      readonly staff_sight_text: string;
+      readonly inherited_look_text: string;
+      readonly inherited_sight_text: string;
     };
     /**
      * @description * `private` - Private
@@ -32540,6 +32716,10 @@ export interface components {
       /**
        * @description Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
        *
+       *     Only one sworn under the face that has the roster page: a vow another face swore
+       *     would tie that face to this page (#5403). Which vow is engaged is what the body is
+       *     doing now, so only for the owner and staff does it decide which one is shown.
+       *
        *     One indexed query per character; bounded by roster pagination in list context.
        */
       readonly covenant: {
@@ -32687,8 +32867,7 @@ export interface components {
      */
     CharacterCovenantRole: {
       readonly id: number;
-      /** @description The character this sheet belongs to */
-      readonly character_sheet: number;
+      readonly character_sheet: number | null;
       readonly covenant: number;
       readonly covenant_role: components['schemas']['CovenantRole'];
       readonly anchor_role: components['schemas']['CovenantRole'];
@@ -32700,7 +32879,6 @@ export interface components {
        *     * `minor` - Minor Member
        */
       readonly standing: components['schemas']['StandingEnum'];
-      /** @description True when the character is currently 'fulfilling' this role for this covenant. At most one engaged active row per (character_sheet, covenant.covenant_type) — service-enforced + clean()-enforced. Drives role bonuses (modifier pipeline) and COVENANT_ROLE Thread pull eligibility. See spec 2026-05-09 §3.6. */
       readonly engaged: boolean;
       /** Format: date-time */
       readonly joined_at: string;
@@ -32710,14 +32888,7 @@ export interface components {
       readonly can_engage: boolean;
       readonly engage_blocked_reason: string | null;
       readonly viewer_capabilities: components['schemas']['ViewerCapabilities'];
-      /**
-       * @description The member as the covenant knows them, or a placeholder if they blocked the viewer.
-       *
-       *     The name is the face the vow was sworn under (``sworn_as``, #4208), never the
-       *     character behind it: a covenant mate addresses an alt as the alt. When the viewer
-       *     is blocked by this member's player, returns "a member has blocked you" (#2086),
-       *     never the member's name or identity.
-       */
+      /** @description The member as the covenant knows them (``member_display_name``). */
       readonly display_name: string;
     };
     /** @description Serializer for character drafts. */
@@ -33800,7 +33971,7 @@ export interface components {
       /** @description Held suppressed until the bearer accepts or declines a behaviour-changing condition from a vow perk, a technique or a signature (#5347) */
       readonly awaiting_consent: boolean;
       /**
-       * @description The name others know the source character by: her persona, never her key (#5347).
+       * @description The face the source wore when it was laid, never her key (#5347, #5403).
        *
        *     A disguised healer stays disguised on the nudge card, as in the telnet offer line.
        */
@@ -34669,9 +34840,11 @@ export interface components {
      * @enum {string}
      */
     DecisionEnum: 'accept' | 'deny';
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     DeclareWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       type_id: number;
       /** @default private */
       awareness: components['schemas']['AwarenessEnum'];
@@ -34687,7 +34860,8 @@ export interface components {
     DeclaredRiskEnum: 'none' | 'low' | 'moderate' | 'high' | 'extreme';
     /** @description The volatile object the viewer's own declared challenge is aimed at (#4154). */
     DeclaredSetOff: {
-      readonly object_id: number;
+      readonly object_id: number | null;
+      readonly persona_id: number | null;
       readonly object_name: string;
     };
     /** @description An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog. */
@@ -34820,6 +34994,75 @@ export interface components {
       name: string;
       influence: number | null;
     };
+    DetailsChoice: {
+      id: number;
+      name: string;
+    };
+    /**
+     * @description A save. A claim, an option, a description or a "how hidden" left out is kept; null
+     *     or blank clears it.
+     *
+     *     Ownership, targets and lengths are checked by the write service, which the action calls.
+     */
+    DetailsEditRequest: {
+      species_id?: number | null;
+      gender_id?: number | null;
+      pronouns_id?: number | null;
+      age?: number | null;
+      height_band_id?: number | null;
+      traits?: components['schemas']['DetailsTraitEditRequest'][];
+      hidden?: components['schemas']['DetailsHiddenEditRequest'][];
+    };
+    /** @description What one persona's editor holds and offers. */
+    DetailsEditor: {
+      persona_id: number;
+      persona_name: string;
+      kit_instance_id: number | null;
+      species_id: number | null;
+      gender_id: number | null;
+      pronouns_id: number | null;
+      age: number | null;
+      height_band_id: number | null;
+      species: components['schemas']['DetailsChoice'][];
+      genders: components['schemas']['DetailsChoice'][];
+      pronouns: components['schemas']['DetailsChoice'][];
+      height_bands: components['schemas']['DetailsChoice'][];
+      traits: components['schemas']['DetailsTraitRow'][];
+      features: components['schemas']['DetailsFeatureRow'][];
+      scars: components['schemas']['DetailsScarRow'][];
+    };
+    DetailsFeatureRow: {
+      trait_id: number;
+      label: string;
+      how: string;
+      species_ids: number[];
+    };
+    DetailsHiddenEditRequest: {
+      trait_id?: number | null;
+      marking_id?: number | null;
+      scar_template_id?: number | null;
+      corruption_condition_id?: number | null;
+      how?: string | null;
+    };
+    DetailsScarRow: {
+      marking_id: number | null;
+      scar_template_id: number | null;
+      corruption_condition_id: number | null;
+      label: string;
+      how: string;
+    };
+    DetailsTraitEditRequest: {
+      trait_id: number;
+      option_id?: number | null;
+      text?: string | null;
+    };
+    DetailsTraitRow: {
+      trait_id: number;
+      label: string;
+      option_id: number | null;
+      text: string;
+      options: components['schemas']['DetailsChoice'][];
+    };
     /**
      * @description * `trivial` - Trivial
      *     * `easy` - Easy
@@ -34871,12 +35114,10 @@ export interface components {
        */
       readonly discovered_at: string;
       /**
-       * @description Return display names of the tenures who discovered this achievement.
+       * @description The names of the faces that discovered this achievement (#5403).
        *
-       *     Primary (``discovered_by_tenure``) plus shared co-discoverers
-       *     (``shared_with_tenures``), resolved through each tenure's roster entry to
-       *     the character's display name (#3055 -- there is no longer a
-       *     ``CharacterAchievement.discovery`` FK to walk).
+       *     A row made before the faces were recorded names the characters of the primary
+       *     (``discovered_by_tenure``) and shared (``shared_with_tenures``) tenures.
        */
       readonly discoverer_names: string[];
       /**
@@ -35419,9 +35660,9 @@ export interface components {
      * @enum {string}
      */
     DrawModeEnum: 'menu' | 'pool';
-    /** @description A character referenced from the dream payload. */
+    /** @description A character referenced from the dream payload, by the face shown (#5403). */
     DreamCharacterRef: {
-      id: number;
+      persona_id: number | null;
       name: string;
     };
     /** @description The dreamspace room the character currently perceives. */
@@ -35489,7 +35730,6 @@ export interface components {
       readonly id: number;
       readonly challenger: components['schemas']['_DuelParticipantIdentity'] | null;
       readonly challenged: components['schemas']['_DuelParticipantIdentity'];
-      /** @default pending */
       readonly status: components['schemas']['DuelChallengeStatusEnum'];
       /** @description True iff this is a GM-initiated lethal duel proposal (#3068) — a climactic PC-vs-significant-NPC confrontation. Accepting routes through create_lethal_duel instead of create_pvp_duel. */
       readonly is_lethal: boolean;
@@ -35521,26 +35761,10 @@ export interface components {
      * @enum {string}
      */
     DuelChallengeStatusEnum: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
-    /**
-     * @description Lightweight identity for a duel winner (CharacterSheet id + character name).
-     *
-     *     Exposes only what the UI needs to label the victor — the CharacterSheet PK
-     *     and the character's display name (ObjectDB.db_key). Read-only; no FK queries
-     *     beyond the select_related on the encounter queryset.
-     *
-     *     Note: CharacterSheet's primary key is the ``character`` OneToOneField to
-     *     ObjectDB, so there is no ``.id`` attribute — we read ``.pk`` explicitly via
-     *     ``source="pk"``.
-     */
+    /** @description Lightweight identity for a duel winner: the face worn, and the sheet if linkable. */
     DuelWinner: {
-      readonly id: number;
-      /**
-       * @description Return the character's display name (db_key).
-       *
-       *     ``obj`` is a CharacterSheet instance. ``character`` is a OneToOneField
-       *     to ObjectDB (select_related by the encounter queryset); db_key is a
-       *     plain column — no query.
-       */
+      readonly id: number | null;
+      /** @description The name of the face ``obj`` (a CharacterSheet) wears. */
       readonly name: string;
     };
     /** @description Response for a successful site-convened Durance session open. */
@@ -36634,13 +36858,17 @@ export interface components {
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
      *     by the client.
      *
-     *     Read: all fields are present; read-only fields cannot be supplied.
+     *     Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+     *     is the face that presented; ``presenter`` (its character) is null unless the viewer may
+     *     link that face to it (#5403).
      */
     FashionPresentation: {
       readonly id: number;
       event: number;
-      /** @description The character this sheet belongs to */
-      readonly presenter: number;
+      /** @description The presenting character, when the viewer may link the face to it. */
+      readonly presenter: number | null;
+      /** @description The presenting face's name; empty once that face has been removed. */
+      readonly presenter_name: string;
       /** @description The outfit presented (record-keeping; the check reads equipped items). */
       outfit?: number | null;
       readonly perceiving_society: number;
@@ -36661,7 +36889,9 @@ export interface components {
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
      *     by the client.
      *
-     *     Read: all fields are present; read-only fields cannot be supplied.
+     *     Read: all fields are present; read-only fields cannot be supplied. ``presenter_name``
+     *     is the face that presented; ``presenter`` (its character) is null unless the viewer may
+     *     link that face to it (#5403).
      */
     FashionPresentationRequest: {
       event: number;
@@ -36953,36 +37183,42 @@ export interface components {
       | 'grandparent'
       | 'ward'
       | 'position';
-    /** @description A friend row — the friended character's name + which of your characters friended. */
+    /** @description A friend row: the friended face's name, and which of your characters friended it. */
     Friendship: {
       readonly id: number;
       /** @description The friender's tenure (this player's run of the character that friended). */
       readonly friender_tenure: number;
       /** @description The friended character's tenure (a specific player's run of that character). */
       readonly friend_tenure: number;
+      /** @description The face that was friended. */
+      readonly friend_persona: number | null;
       readonly friend_name: string;
       /** Format: date-time */
       readonly created_at: string;
     };
     /**
-     * @description Add a friend by character (web-friendly): the friending character + the target character.
+     * @description Add a friend: the friending character, and either a face or a roster character.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+     *     ``friend_persona`` is a face the player was shown (#5403).
      */
     FriendshipCreate: {
       viewer: number;
-      friend: number;
+      friend?: number;
+      friend_persona?: number;
       /** @default false */
       all_characters: boolean;
     };
     /**
-     * @description Add a friend by character (web-friendly): the friending character + the target character.
+     * @description Add a friend: the friending character, and either a face or a roster character.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; the view resolves each to its current tenure.
+     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
+     *     ``friend_persona`` is a face the player was shown (#5403).
      */
     FriendshipCreateRequest: {
       viewer: number;
-      friend: number;
+      friend?: number;
+      friend_persona?: number;
       /** @default false */
       all_characters: boolean;
     };
@@ -37540,8 +37776,13 @@ export interface components {
       readonly table_name: string;
       persona: number;
       readonly persona_name: string;
-      /** @description The persona's CharacterSheet pk (#2631 — lets the sheet page find the viewer's memberships for the update-request form). */
-      readonly character_sheet: number;
+      /**
+       * @description The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
+       *
+       *     Null for another member who may not link the persona to its character (#5403). The
+       *     table's GM, who runs the story, gets it.
+       */
+      readonly character_sheet: number | null;
       /** Format: date-time */
       readonly joined_at: string;
       /** Format: date-time */
@@ -38012,7 +38253,7 @@ export interface components {
     GroupB77Enum: 'perception' | 'conflict' | 'scene' | 'social';
     /** @description Read-only mirror of :class:`world.missions.types.GroupBallotState` (#1036). */
     GroupBallotState: {
-      character_id: number;
+      participant_id: number;
       character_name: string;
       picked_option_id: number | null;
       voted_option_id: number | null;
@@ -39564,7 +39805,7 @@ export interface components {
       /** @description Return the cloudinary URL for the item's display image, if any. */
       readonly display_image_url: string | null;
       /**
-       * @description True iff use_item would proceed: the template has an on-use pool.
+       * @description True iff the row offers Use: an on-use pool or a disguise kit.
        *     Delegates to the canonical ``ItemTemplate.is_usable`` predicate.
        */
       readonly is_usable: boolean;
@@ -39907,6 +40148,15 @@ export interface components {
       age: number | null;
       description: string;
     };
+    /**
+     * @description The persona the acting character's worn kit disguise is worn as, if any.
+     *
+     *     ``persona_id`` is null when no kit is worn, or a kit lies over the primary face.
+     */
+    KitWorn: {
+      persona_id: number | null;
+      persona_name: string;
+    };
     /** @description One known secret, from the viewer's side, with locked layers shown as "Unknown". */
     KnownSecret: {
       readonly id: number;
@@ -40246,6 +40496,28 @@ export interface components {
      * @enum {string}
      */
     MachineMatchLifecycleStateEnum: 'ALIVE' | 'CAPTURED' | 'UNKNOWN' | 'COMA' | 'RETIRED' | 'DEAD';
+    /**
+     * @description A Mage Scar its bearer may place on the body and write a sight text for.
+     *
+     *     A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
+     *     are what this character shows: their own value, else the scar template's. The caller
+     *     passes ``character_names`` (``primary_persona_names_for``) and ``scar_looks``
+     *     (``scar_looks_for``) in the context.
+     */
+    MageScar: {
+      readonly id: number;
+      readonly character_id: number;
+      readonly character_name: string;
+      readonly name: string;
+      readonly marks_body: boolean;
+      readonly body_region: string;
+      readonly sight_text: string;
+    };
+    /** @description The body of a change to a scar's spot and sight text. A field left out is kept. */
+    MageScarLookRequest: {
+      body_region?: components['schemas']['BodyRegionEnum'] | components['schemas']['BlankEnum'];
+      sight_text?: string;
+    };
     /** @description One pending ask as the target's card shows it. */
     MakeoverConsentRequest: {
       readonly id: number;
@@ -40550,9 +40822,10 @@ export interface components {
     /**
      * @description * `items` - items
      *     * `objects` - objects
+     *     * `personas` - personas
      * @enum {string}
      */
-    MenuUseTargetKindEnum: 'items' | 'objects';
+    MenuUseTargetKindEnum: 'items' | 'objects' | 'personas';
     /**
      * @description * `machine` - Machine
      * @enum {string}
@@ -40738,12 +41011,14 @@ export interface components {
     /**
      * @description POST body for the #887 invite endpoint.
      *
-     *     ``invitee_character_id`` is the ObjectDB pk of the character to invite
-     *     (web clients speak character ids). The view resolves it to that
-     *     character's primary ``Persona``.
+     *     The invitee is named by ``invitee_persona_id``, the face in the room, or by
+     *     ``invitee_character_id``, which does not reach a character showing a face other than
+     *     their primary one unless the inviter knows who that is (#5403). The face wins when
+     *     both are sent.
      */
     MissionInviteRequestRequest: {
-      invitee_character_id: number;
+      invitee_character_id?: number;
+      invitee_persona_id?: number;
     };
     /**
      * @description POST body for the #887 respond endpoint.
@@ -42712,6 +42987,7 @@ export interface components {
     Opponent: {
       readonly id: number;
       readonly objectdb_id: number | null;
+      readonly persona_id: number | null;
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];
@@ -43028,6 +43304,10 @@ export interface components {
      *
      *     ``counterparty_sheet`` is SET_NULL on delete, so the display field falls back
      *     to None rather than raising - a deleted sheet still leaves a legible audit row.
+     *
+     *     The recipient is named by the face that holds their membership of this house,
+     *     never by their character (#5403): ``context["member_faces"]`` maps sheet id to
+     *     that name.
      */
     OrgMaterialLedgerEntry: {
       readonly id: number;
@@ -43574,6 +43854,8 @@ export interface components {
      *
      *     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
      *     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+     *     ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+     *     one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
      */
     OwnedThreadPerk: {
       readonly holding_id: number;
@@ -43583,6 +43865,13 @@ export interface components {
       readonly description_guidance: string;
       readonly custom_name: string;
       readonly custom_description: string;
+      readonly staff_look_text: string;
+      readonly staff_sight_text: string;
+      readonly custom_look_text: string;
+      readonly custom_sight_text: string;
+      readonly inherited_look_text: string;
+      readonly inherited_sight_text: string;
+      readonly shown_persona_ids: number[];
       readonly display_name: string;
       readonly display_description: string;
       readonly resonance: components['schemas']['PerkTag'] | null;
@@ -45291,6 +45580,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['LivePrompt'][];
+    };
+    PaginatedMageScarList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['MageScar'][];
     };
     PaginatedManifestChoiceList: {
       /** @example 123 */
@@ -48864,7 +49168,7 @@ export interface components {
     PatchedPreparedSurgeTextRequest: {
       /** @description The character this sheet belongs to */
       character_sheet?: number;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
     };
     /**
@@ -48932,8 +49236,8 @@ export interface components {
     PatchedSocialConsentBlacklistRequest: {
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure?: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure?: number;
+      blocked_tenure?: number | null;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category?: number;
     };
@@ -48964,8 +49268,8 @@ export interface components {
     PatchedSocialConsentWhitelistRequest: {
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure?: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure?: number;
+      allowed_tenure?: number | null;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category?: number;
     };
@@ -50037,6 +50341,7 @@ export interface components {
       invite_id: number;
       instance_id: number;
       template_name: string;
+      invited_as: string;
     };
     /**
      * @description One open, not-yet-reacted-to window for the caller's active persona (#2987).
@@ -50117,6 +50422,12 @@ export interface components {
       readonly earned: number;
       readonly spent: number;
       readonly free: number;
+    };
+    /** @description How a perk's texts read on the persona its owner is wearing; blank when nothing does. */
+    PerkPreview: {
+      readonly persona_name: string;
+      readonly look_line: string;
+      readonly sight_line: string;
     };
     /** @description A resonance or an affinity shown as a chip: its id and its name. */
     PerkTag: {
@@ -50506,6 +50817,7 @@ export interface components {
       readonly cast_preview: components['schemas']['CastPreview'] | null;
       readonly volatile_object_options: components['schemas']['VolatileObjectOption'][];
       readonly target_object_id: number | null;
+      readonly target_persona_id: number | null;
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
@@ -50664,12 +50976,14 @@ export interface components {
       sender_tenure: number;
     };
     /**
-     * @description Frontend supplies reporter persona + reported persona name (#1279).
+     * @description Frontend supplies reporter persona + who is reported (#1279).
      *
      *     The reporter_persona is a PK (the player's own face). The reported persona is
-     *     resolved by name — players don't know persona PKs. The reported_account is
-     *     derived from the reported persona's current active tenure. If the reported
-     *     persona has no current player, the submission is rejected.
+     *     named, since a player does not know persona PKs, or given by PK where the page
+     *     was opened from that face's look window (#5403): the name a viewer reads there
+     *     may be a description no name lookup resolves. The reported_account is derived
+     *     from the reported persona's current active tenure. If the reported persona has
+     *     no current player, the submission is rejected.
      */
     PlayerReportCreate: {
       /** @description The persona the reporter was wearing when submitting. */
@@ -50695,18 +51009,22 @@ export interface components {
       interaction?: number | null;
     };
     /**
-     * @description Frontend supplies reporter persona + reported persona name (#1279).
+     * @description Frontend supplies reporter persona + who is reported (#1279).
      *
      *     The reporter_persona is a PK (the player's own face). The reported persona is
-     *     resolved by name — players don't know persona PKs. The reported_account is
-     *     derived from the reported persona's current active tenure. If the reported
-     *     persona has no current player, the submission is rejected.
+     *     named, since a player does not know persona PKs, or given by PK where the page
+     *     was opened from that face's look window (#5403): the name a viewer reads there
+     *     may be a description no name lookup resolves. The reported_account is derived
+     *     from the reported persona's current active tenure. If the reported persona has
+     *     no current player, the submission is rejected.
      */
     PlayerReportCreateRequest: {
       /** @description The persona the reporter was wearing when submitting. */
       reporter_persona: number;
+      /** @description The persona being reported, when the look window named it. */
+      reported_persona?: number;
       /** @description The name of the character/persona being reported. */
-      reported_persona_name: string;
+      reported_persona_name?: string;
       /**
        * @description Report category (#1279) — placeholder set, TBD.
        *
@@ -51161,7 +51479,7 @@ export interface components {
       /** @description The character this sheet belongs to */
       character_sheet: number;
       readonly character_name: string;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
       readonly prepared_by_role: string;
       /** Format: date-time */
@@ -51171,7 +51489,7 @@ export interface components {
     PreparedSurgeTextRequest: {
       /** @description The character this sheet belongs to */
       character_sheet: number;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
     };
     /**
@@ -52665,7 +52983,7 @@ export interface components {
       readonly id: number;
       readonly ritual_name: string;
       readonly participation_rule: string;
-      readonly initiator_id: number;
+      readonly initiator_id: number | null;
       readonly initiator_name: string;
       readonly proposed_terms: string;
       readonly session_kwargs: unknown;
@@ -52693,6 +53011,7 @@ export interface components {
         [key: string]: unknown;
       };
       invitee_ids?: number[];
+      invitee_persona_ids?: number[];
       session_references?: {
         [key: string]: unknown;
       }[];
@@ -52715,7 +53034,7 @@ export interface components {
       readonly id: number;
       readonly ritual_name: string;
       readonly participation_rule: string;
-      /** @description Return the presented persona name of the initiator sheet (#981). */
+      /** @description The face the initiator drafted the session as (#5403). */
       readonly initiator_name: string;
       readonly proposed_terms: string;
       /** Format: date-time */
@@ -52730,8 +53049,8 @@ export interface components {
     };
     /** @description Brief participant row used inside list/detail session serializers. */
     RitualSessionParticipantSummary: {
-      character_sheet_id: number;
-      /** @description Return the presented persona name for the participant's sheet (#981). */
+      readonly character_sheet_id: number | null;
+      /** @description The face on the row: the one invited, whatever is worn since (#5403). */
       readonly character_name: string;
       state: string;
       /** Format: date-time */
@@ -52881,6 +53200,12 @@ export interface components {
       readonly can_apply: string;
       readonly fullname: string;
       readonly quote: string;
+      /**
+       * @description The character's lasting description.
+       *
+       *     A roster page is the primary persona's page, so nothing worn changes it, a temporary
+       *     overlay included (#5403, ADR-5403-F).
+       */
       readonly description: string;
       /**
        * @description Who authored this character — a display-only quality/trust signal.
@@ -53979,9 +54304,9 @@ export interface components {
       readonly id: number;
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure: number;
+      blocked_tenure?: number | null;
       readonly blocked_tenure_name: string;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category: number;
       /** Format: date-time */
@@ -53991,8 +54316,8 @@ export interface components {
     SocialConsentBlacklistRequest: {
       /** @description Tenure that owns the preference (does NOT want these actions). */
       owner_tenure: number;
-      /** @description Tenure barred from targeting owner_tenure in this category. */
-      blocked_tenure: number;
+      blocked_tenure?: number | null;
+      blocked_persona?: number;
       /** @description Blacklist is scoped per category. */
       category: number;
     };
@@ -54084,9 +54409,9 @@ export interface components {
       readonly id: number;
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure: number;
+      allowed_tenure?: number | null;
       readonly allowed_tenure_name: string;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category: number;
       /** Format: date-time */
@@ -54096,8 +54421,8 @@ export interface components {
     SocialConsentWhitelistRequest: {
       /** @description Tenure that owns the preference (receives social actions). */
       owner_tenure: number;
-      /** @description Tenure permitted to target owner_tenure with social actions. */
-      allowed_tenure: number;
+      allowed_tenure?: number | null;
+      allowed_persona?: number;
       /** @description Allowlist is scoped per category. */
       category: number;
     };
@@ -55972,9 +56297,11 @@ export interface components {
       morale_state: string;
       emboldened: boolean;
     };
+    /** @description Who a tie write is about: a face, a companion, or one of the caller's own ties. */
     SummaryWriteRequest: {
       target_persona_id?: number;
       target_companion_id?: number;
+      relationship_id?: number;
       summary: string;
     };
     /** @description POST body for responding to a summons. */
@@ -56934,6 +57261,8 @@ export interface components {
       custom_name: string;
       /** @default  */
       custom_description: string;
+      custom_look_text?: string;
+      custom_sight_text?: string;
       thread: number;
       perk: number;
     };
@@ -56948,12 +57277,33 @@ export interface components {
       readonly owned: components['schemas']['OwnedThreadPerk'][];
       readonly available: components['schemas']['AvailableThreadPerk'][];
     };
-    /** @description The body of a rename: the player's own name and description for a held perk. */
+    /** @description The body of a preview: the thread, the perk and the two texts as typed so far. */
+    ThreadPerkPreviewRequest: {
+      thread: number;
+      perk: number;
+      /** @default  */
+      custom_look_text: string;
+      /** @default  */
+      custom_sight_text: string;
+    };
+    /**
+     * @description The body of a rename: the player's own words for a held perk.
+     *
+     *     The look and sight texts carry no default: a text left out keeps what is saved, and a
+     *     blank one clears it.
+     */
     ThreadPerkRenameRequest: {
       /** @default  */
       custom_name: string;
       /** @default  */
       custom_description: string;
+      custom_look_text?: string;
+      custom_sight_text?: string;
+    };
+    /** @description The body of a switch: one of the character's personas, and on or off. */
+    ThreadPerkShowRequest: {
+      persona: number;
+      shown: boolean;
     };
     /**
      * @description Request serializer for POST /api/magic/thread-pull-preview/.
@@ -57143,8 +57493,9 @@ export interface components {
     /** @description One side of a tie, shaped for the viewer's audience (built in the viewset). */
     Tie: {
       id: number;
-      source: number;
+      source: number | null;
       target: number | null;
+      target_persona: number | null;
       target_companion: number | null;
       target_name: string;
       other_sheet_id: number | null;
@@ -57270,19 +57621,18 @@ export interface components {
       readonly id: number;
       readonly item_instance: number;
       readonly item_name: string;
-      /** @description Must equal session.initiator_sheet or session.counterparty_sheet. */
-      readonly offered_by_sheet: number;
+      readonly offered_by_me: boolean;
+      /** @description The face that side trades as (#5403). */
       readonly offered_by_name: string;
       /** Format: date-time */
       readonly staked_at: string;
     };
     TradeSession: {
       readonly id: number;
-      /** @description The character who proposed the trade. */
-      readonly initiator_sheet: number;
+      readonly viewer_is_initiator: boolean;
+      /** @description The face the proposer trades as (#5403). */
       readonly initiator_name: string;
-      /** @description The character invited to the trade. */
-      readonly counterparty_sheet: number;
+      /** @description The face the invited party trades as (#5403). */
       readonly counterparty_name: string;
       readonly status: components['schemas']['TradeSessionStatusEnum'];
       readonly initiator_confirmed: boolean;
@@ -58232,6 +58582,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
+      wears_kit_disguise: boolean;
       readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Full UserCategoryMute representation. */
@@ -58389,7 +58740,8 @@ export interface components {
     };
     /** @description A detonatable object in the encounter room, for the redirect destination picker (#2210). */
     VolatileObject: {
-      readonly id: number;
+      readonly id: number | null;
+      readonly persona_id: number | null;
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
@@ -58399,10 +58751,12 @@ export interface components {
     /**
      * @description One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
      *
-     *     The picker sends ``object_id`` back as ``volatile_object_target_id``.
+     *     The picker sends ``object_id`` back as ``volatile_object_target_id``, or, when it is
+     *     null, ``persona_id`` as ``volatile_object_target_persona_id`` (#5403).
      */
     VolatileObjectOption: {
-      readonly object_id: number;
+      readonly object_id: number | null;
+      readonly persona_id: number | null;
       readonly object_name: string;
       readonly position_id: number;
       readonly position_name: string;
@@ -58944,14 +59298,12 @@ export interface components {
       created_at: string;
     };
     /**
-     * @description Compact identity for one side of a DuelChallenge (CharacterSheet id + name).
+     * @description Compact identity for one side of a DuelChallenge (CharacterSheet id + face name).
      *
-     *     Note: CharacterSheet's primary key is the ``character`` OneToOneField, so
-     *     there is no ``.id`` attribute — ``source="pk"`` reads ``.pk`` explicitly.
+     *     ``id`` is null unless the viewer may link the face to its character (#5403).
      */
     _DuelParticipantIdentity: {
-      readonly id: number;
-      /** @description Return the character's display name from CharacterSheet.character.db_key. */
+      readonly id: number | null;
       readonly name: string;
     };
     /** @description Persona's fame state for the renown tab header. */
@@ -73543,6 +73895,113 @@ export interface operations {
       };
     };
   };
+  forms_details_box_kit_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_kit_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DetailsEditRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_kit_worn_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KitWorn'];
+        };
+      };
+    };
+  };
+  forms_details_box_persona_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        persona_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_persona_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        persona_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DetailsEditRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
   forms_height_bands_list: {
     parameters: {
       query?: never;
@@ -79502,6 +79961,55 @@ export interface operations {
       };
     };
   };
+  magic_mage_scars_list: {
+    parameters: {
+      query?: {
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedMageScarList'];
+        };
+      };
+    };
+  };
+  magic_mage_scars_look_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['MageScarLookRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MageScar'];
+        };
+      };
+    };
+  };
   magic_manifest_choices_list: {
     parameters: {
       query?: {
@@ -81619,6 +82127,34 @@ export interface operations {
       };
     };
   };
+  magic_thread_perks_show_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkShowRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
   magic_thread_perks_buy_create: {
     parameters: {
       query?: never;
@@ -81661,6 +82197,29 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HeldThreadPerks'][];
+        };
+      };
+    };
+  };
+  magic_thread_perks_preview_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkPreviewRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PerkPreview'];
         };
       };
     };
@@ -82781,7 +83340,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['MissionInviteRequestRequest'];
       };
@@ -89241,12 +89800,14 @@ export interface operations {
   relationships_relationships_list: {
     parameters: {
       query?: {
+        is_soul_tether?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
-        target?: number;
+        source?: number;
         target_companion?: number;
+        target_persona?: number;
       };
       header?: never;
       path?: never;
@@ -89289,8 +89850,10 @@ export interface operations {
   relationships_relationships_stream_list: {
     parameters: {
       query?: {
-        target?: number;
+        is_soul_tether?: boolean;
+        source?: number;
         target_companion?: number;
+        target_persona?: number;
       };
       header?: never;
       path: {
@@ -91475,7 +92038,7 @@ export interface operations {
     parameters: {
       query?: {
         finished_after?: string;
-        gm?: string;
+        gm?: number;
         is_active?: boolean;
         location?: number;
         /** @description A page number within the paginated result set. */
@@ -91483,7 +92046,7 @@ export interface operations {
         /** @description Number of results to return per page. */
         page_size?: number;
         participant?: number;
-        player?: string;
+        player?: number;
         privacy_mode?: string;
         status?: string;
       };
@@ -91647,11 +92210,11 @@ export interface operations {
     parameters: {
       query?: {
         finished_after?: string;
-        gm?: string;
+        gm?: number;
         is_active?: boolean;
         location?: number;
         participant?: number;
-        player?: string;
+        player?: number;
         privacy_mode?: string;
         status?: string;
       };

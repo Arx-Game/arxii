@@ -2,6 +2,7 @@ from typing import Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema_field
 from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
@@ -275,7 +276,7 @@ def _routing_report_for(serializer: serializers.BaseSerializer, episode: Episode
 class StoryDetailSerializer(serializers.ModelSerializer):
     """Full serializer for story detail views"""
 
-    owners = serializers.StringRelatedField(many=True, read_only=True)
+    owners = serializers.SerializerMethodField()
     active_gms = GMProfileSerializer(many=True, read_only=True)
     character_sheet = serializers.PrimaryKeyRelatedField(read_only=True)
     tenure_id = serializers.SerializerMethodField()
@@ -317,6 +318,22 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "updated_at",
             "completed_at",
         ]
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_owners(self, obj: Story) -> list[str]:
+        """Owners' account names, for that player, the story's GMs and staff (#5403).
+
+        A story names its character, so an owner's name would say whose account plays them.
+        """
+        from world.stories.permissions import user_runs_story  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if request is None:
+            return []
+        owners = obj.owners.all()
+        if not user_runs_story(request.user, obj):
+            owners = [account for account in owners if account.pk == request.user.pk]
+        return [str(account) for account in owners]
 
     def get_tenure_id(self, obj: Story) -> int | None:
         """The current tenure of this CHARACTER-scope story's character (whoever is

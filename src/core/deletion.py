@@ -43,6 +43,8 @@ from django.db.models import SET_NULL, Model
 from django.db.models.deletion import Collector
 from evennia.utils.idmapper.models import SharedMemoryModel
 
+from evennia_extensions.cached_property import PopsParentRowsMixin
+
 
 def _null_links(objs: list[Any], attname: str, deleted: set[Any]) -> None:
     """Null ``attname`` on each object still pointing at a deleted row."""
@@ -111,7 +113,18 @@ class IdentityMapCollector(Collector):
     def delete(self) -> tuple[int, dict[str, int]]:
         # The base delete nulls each collected instance's pk, so read them first.
         deleted = {model: [obj.pk for obj in objs] for model, objs in self.data.items()}
+        # A queryset or cascade delete calls no row's ``delete()``, so the parent lists the
+        # rows sit in are popped here (``PopsParentRowsMixin``, #5403): a many-to-many
+        # ``remove()`` or ``clear()`` on an explicit through model ends in this delete.
+        listed = [
+            (obj, obj._current_parent_ids())  # noqa: SLF001 - the mixin's own pair
+            for objs in self.data.values()
+            for obj in objs
+            if isinstance(obj, PopsParentRowsMixin)
+        ]
         result = super().delete()
         for model, pks in deleted.items():
             clear_set_null_referrers(model, pks, using=self.using)
+        for obj, ids in listed:
+            obj._pop_parent_rows(ids)  # noqa: SLF001 - the mixin's own pair
         return result

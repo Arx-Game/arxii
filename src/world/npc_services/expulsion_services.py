@@ -35,11 +35,12 @@ from world.npc_services.models import AssignmentRole, ExpulsionBar, NPCAssignmen
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
 
 
-def _escort_name(room: ObjectDB, *, fallback: str) -> str:
-    """The active SERVANT's display name in ``room``, else ``fallback``.
+def _escort(room: ObjectDB, *, fallback: ObjectDB) -> ObjectDB | str:
+    """The active SERVANT's name in ``room``, else ``fallback`` (the owner themself).
 
     Narrates the escort as the household's servant when one is posted
     (pampering-precedent naming, mirrors ``guard_services``/``doorman_services``),
@@ -60,6 +61,17 @@ def _escort_name(room: ObjectDB, *, fallback: str) -> str:
         .first()
     )
     return servant.get_active_target_name() if servant else fallback
+
+
+def _worn_face(sheet: CharacterSheet) -> Persona | None:
+    """The face ``sheet`` wears now, or None for a sheet with no persona."""
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        return active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return None
 
 
 @transaction.atomic
@@ -90,13 +102,16 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     if destination is None:
         return False, "There's no way to show them out."
 
-    escort_name = _escort_name(room, fallback=actor.key)
-    target_name = target.key
+    escort = _escort(room, fallback=actor)
+    # Each listener reads the names of the faces they see (#5403).
+    target_name = target.get_display_name(actor)
 
     room.msg_contents(
-        f"{escort_name} escorts {target_name} out, firmly and without a word of argument.",
+        "{escort} escorts {target} out, firmly and without a word of argument.",
+        mapping={"escort": escort, "target": target},
         exclude=target,
     )
+    escort_name = escort if isinstance(escort, str) else escort.get_display_name(target)
     target.msg(f"{escort_name} shows you out of {room.key}, no argument brooked.")
 
     target.move_to(destination, quiet=True, move_type="expel")
@@ -105,16 +120,22 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
         room=profile,
         barred_sheet=barred_sheet,
         lifted_at=None,
-        defaults={"imposed_by": imposed_by, "imposed_at": timezone.now()},
+        defaults={
+            "barred_persona": _worn_face(barred_sheet),
+            "imposed_by": imposed_by,
+            "imposed_at": timezone.now(),
+        },
     )
 
     return True, f"{target_name} has been shown out and barred from returning."
 
 
-def lift_expulsion_bar(*, room: ObjectDB, name: str) -> tuple[bool, str]:
-    """Lift the active ``ExpulsionBar`` in ``room`` matching a character named ``name``.
+def lift_expulsion_bar(*, actor: ObjectDB, room: ObjectDB, name: str) -> tuple[bool, str]:
+    """Lift the active ``ExpulsionBar`` in ``room`` that ``name`` names (#5403).
 
-    Matches case-insensitively against the barred sheet's character key.
+    A bar is matched by the face it was made against (``matches_face_name``), whatever the
+    character wears now, and the reply names that face. A bar with no stored face is matched
+    as any typed name is (``matches_typed_name``).
     Returns ``(success, message)``.
     """
     from world.areas.services import get_room_profile  # noqa: PLC0415
@@ -123,18 +144,33 @@ def lift_expulsion_bar(*, room: ObjectDB, name: str) -> tuple[bool, str]:
     if profile is None:
         return False, "This room has no profile."
 
-    active_bars = ExpulsionBar.objects.filter(room=profile, lifted_at__isnull=True).select_related(
-        "barred_sheet"
-    )
+    active_bars = ExpulsionBar.objects.filter(room=profile, lifted_at__isnull=True)
+    # Read from the table: a deleted persona leaves its id on a cached bar (Persona is not
+    # on ``ArxSharedMemoryModel``, so SET_NULL does not reach the identity map).
+    face_ids = dict(active_bars.values_list("pk", "barred_persona_id"))
 
-    for bar in active_bars:
-        character = bar.barred_sheet.character
-        if character is not None and character.key.lower() == name.lower():
+    for bar in active_bars.select_related("barred_sheet"):
+        label = _barred_name(actor, bar, face_ids[bar.pk], name)
+        if label is not None:
             bar.lifted_at = timezone.now()
             bar.save(update_fields=["lifted_at"])
-            return True, f"The bar on {character.key} has been lifted."
+            return True, f"The bar on {label} has been lifted."
 
     return False, f"No active bar on '{name}' here."
+
+
+def _barred_name(actor: ObjectDB, bar: ExpulsionBar, face_id: int | None, typed: str) -> str | None:
+    """What to call the barred one in the reply, or None when ``typed`` does not name them."""
+    from world.scenes.known_faces import known_persona, matches_face_name  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
+
+    if face_id is not None:
+        face = known_persona(face_id)
+        return face.name if matches_face_name(actor, face, typed) else None
+    character = bar.barred_sheet.character
+    if character is not None and matches_typed_name(actor, character, typed):
+        return character.get_display_name(actor)
+    return None
 
 
 def active_bar_for(room: ObjectDB, sheet) -> ExpulsionBar | None:

@@ -8,10 +8,13 @@ Uses RosterTenure instead of ObjectDB because characters can change hands
 between players - consent belongs to the player's tenure, not the character.
 """
 
+from typing import ClassVar
+
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.consent.constants import ConsentMode
 from world.roster.models import RosterTenure
 
@@ -311,12 +314,30 @@ class SocialConsentCategoryRule(SharedMemoryModel):
         return f"{self.preference.tenure_id}:{self.category.key}={self.mode}"
 
 
-class SocialConsentWhitelist(SharedMemoryModel):
+def _listed_face_label(
+    face: object, stored_name: str, tenure: RosterTenure, public_label: str
+) -> str:
+    """What a consent list row shows (#5403): ``public_label`` for a character's own face,
+    else that face's name."""
+    if face is None:
+        return stored_name
+    if face.pk == tenure.roster_entry.character_sheet.primary_persona.pk:
+        return public_label
+    return face.name
+
+
+class SocialConsentWhitelist(PopsParentRowsMixin, SharedMemoryModel):
     """Explicit whitelist entry: allowed_tenure may target owner_tenure socially (#544, #1141).
 
     Scoped per category; admits the actor under ALLOWLIST and under the friends modes, and a
-    blacklist row on the same group still refuses them (#5412).
+    blacklist row on the same group still refuses them (#5412). The row names the face that
+    was shown (``allowed_persona``) and admits that face alone (#5403, ADR-5403-E).
     """
+
+    # The owner tenure's ``cached_consent_whitelist`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("owner_tenure", "cached_consent_whitelist")
+    ]
 
     owner_tenure = models.ForeignKey(
         RosterTenure,
@@ -330,6 +351,21 @@ class SocialConsentWhitelist(SharedMemoryModel):
         related_name="social_consent_whitelist_allowed",
         help_text="Tenure permitted to target owner_tenure with social actions.",
     )
+    allowed_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consent_whitelisted",
+        help_text="The face that is admitted.",
+    )
+    allowed_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="The admitted face's name, still shown if that face is removed.",
+    )
     category = models.ForeignKey(
         SocialConsentCategory,
         on_delete=models.CASCADE,
@@ -339,7 +375,13 @@ class SocialConsentWhitelist(SharedMemoryModel):
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ["owner_tenure", "allowed_tenure", "category"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner_tenure", "allowed_tenure", "allowed_persona", "category"],
+                condition=models.Q(allowed_persona__isnull=False),
+                name="unique_consent_whitelist_face",
+            ),
+        ]
         verbose_name = "Social Consent Whitelist Entry"
         verbose_name_plural = "Social Consent Whitelist Entries"
 
@@ -349,8 +391,19 @@ class SocialConsentWhitelist(SharedMemoryModel):
             f"{self.allowed_tenure_id} [{self.category_id}])"
         )
 
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.allowed_persona is not None and not self.allowed_face_name:
+            self.allowed_face_name = self.allowed_persona.name
+        super().save(*args, **kwargs)
 
-class SocialConsentBlacklist(SharedMemoryModel):
+    def shown_as(self, public_label: str) -> str:
+        """The listed face: ``public_label`` for a character's own face."""
+        return _listed_face_label(
+            self.allowed_persona, self.allowed_face_name, self.allowed_tenure, public_label
+        )
+
+
+class SocialConsentBlacklist(PopsParentRowsMixin, SharedMemoryModel):
     """Explicit antagonism blacklist: blocked_tenure may NOT target owner_tenure (#1698).
 
     Scoped per category (and the categories beneath it); a row refuses the person in every
@@ -358,7 +411,16 @@ class SocialConsentBlacklist(SharedMemoryModel):
     antagonized by this specific person" surface, deliberately weaker than a scenes.Block
     (which severs all interaction): a blacklist only excludes the person from *this
     category's* social targeting, and the blocked party is never told.
+
+    The row names the face that was shown (``blocked_persona``) and also refuses the player
+    behind it, under any character and any face, without ever showing the link (#5403,
+    ADR-5403-E).
     """
+
+    # The owner tenure's ``cached_consent_blacklist`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("owner_tenure", "cached_consent_blacklist")
+    ]
 
     owner_tenure = models.ForeignKey(
         RosterTenure,
@@ -372,6 +434,21 @@ class SocialConsentBlacklist(SharedMemoryModel):
         related_name="social_consent_blacklist_blocked",
         help_text="Tenure barred from targeting owner_tenure in this category.",
     )
+    blocked_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="consent_blacklisted",
+        help_text="The face that was refused.",
+    )
+    blocked_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="The refused face's name, still shown if that face is removed.",
+    )
     category = models.ForeignKey(
         SocialConsentCategory,
         on_delete=models.CASCADE,
@@ -381,7 +458,13 @@ class SocialConsentBlacklist(SharedMemoryModel):
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ["owner_tenure", "blocked_tenure", "category"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner_tenure", "blocked_tenure", "blocked_persona", "category"],
+                condition=models.Q(blocked_persona__isnull=False),
+                name="unique_consent_blacklist_face",
+            ),
+        ]
         verbose_name = "Social Consent Blacklist Entry"
         verbose_name_plural = "Social Consent Blacklist Entries"
 
@@ -389,4 +472,15 @@ class SocialConsentBlacklist(SharedMemoryModel):
         return (
             f"SocialConsentBlacklist({self.owner_tenure_id} ⊘ "
             f"{self.blocked_tenure_id} [{self.category_id}])"
+        )
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        if self.blocked_persona is not None and not self.blocked_face_name:
+            self.blocked_face_name = self.blocked_persona.name
+        super().save(*args, **kwargs)
+
+    def shown_as(self, public_label: str) -> str:
+        """The listed face: ``public_label`` for a character's own face."""
+        return _listed_face_label(
+            self.blocked_persona, self.blocked_face_name, self.blocked_tenure, public_label
         )

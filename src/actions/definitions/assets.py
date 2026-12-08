@@ -37,7 +37,7 @@ class IntroduceAssetAction(Action):
     ) -> ActionResult:
         from world.assets.models import NPCAsset  # noqa: PLC0415
         from world.assets.services import IntroductionError, introduce_asset  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import (  # noqa: PLC0415
             MissingPrimaryPersonaError,
             persona_for_character,
@@ -56,7 +56,7 @@ class IntroduceAssetAction(Action):
         if asset is None:
             return ActionResult(success=False, message="That asset was not found.")
 
-        ally_persona = Persona.objects.filter(pk=ally_persona_id).first()
+        ally_persona = known_persona(ally_persona_id)
         if ally_persona is None:
             return ActionResult(success=False, message="That person was not found.")
 
@@ -76,7 +76,10 @@ class IntroduceAssetAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"You introduce {asset.asset_persona.name} to {ally_persona.name}.",
+            message=(
+                f"You introduce {asset.asset_persona.name} to "
+                f"{ally_persona.character_sheet.character.get_display_name(actor)}."
+            ),
             data={"new_asset_pk": new_asset.pk},
         )
 

@@ -4,9 +4,9 @@ from rest_framework import serializers
 
 
 class DreamCharacterRefSerializer(serializers.Serializer):
-    """A character referenced from the dream payload."""
+    """A character referenced from the dream payload, by the face shown (#5403)."""
 
-    id = serializers.IntegerField()
+    persona_id = serializers.IntegerField(allow_null=True)
     name = serializers.CharField()
 
 

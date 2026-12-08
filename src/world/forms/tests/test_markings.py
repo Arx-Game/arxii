@@ -6,16 +6,26 @@ re-closes them → conceal tucks it away by hand. Markings hold no state; the
 worn layers do. Plus the disguise-overlay leak guard.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.forms.constants import MarkingKind, MarkingSource
 from world.forms.factories import CharacterFormFactory
-from world.forms.models import CharacterForm, CharacterFormState, FormMarking, FormType
+from world.forms.models import (
+    CharacterForm,
+    CharacterFormState,
+    DetailsBox,
+    FormMarking,
+    FormType,
+    HiddenFeature,
+)
+from world.forms.services.appearance import revealable_detail_keys
 from world.forms.services.markings import (
     grant_marking,
+    marking_detail_key,
     visible_markings_for,
 )
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -23,6 +33,7 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.scenes.services import create_mask
 
 
 def _wear(sheet, region, *, revealing=False, layer=EquipmentLayer.BASE):
@@ -143,6 +154,70 @@ class MarkingVisibilityTests(TestCase):
         assert self.marking in visible
 
 
+@tag("regression")
+class KitCoveredMarkingTests(TestCase):
+    """Regression for #5403.
+
+    A look that saw through a worn kit disguise never showed the true body's markings, even
+    on the best result, though a look through a persona does show what it hides.
+    """
+
+    def setUp(self):
+        self.sheet = CharacterSheetFactory()
+        self.character = self.sheet.character
+        self.observer = CharacterSheetFactory().character
+        self.tattoo = grant_marking(
+            self.sheet, body_region=BodyRegion.FACE, kind=MarkingKind.TATTOO, name="a true tattoo"
+        )
+        self.covered = grant_marking(
+            self.sheet, body_region=BodyRegion.TORSO, kind=MarkingKind.SCAR, name="a covered scar"
+        )
+        _wear(self.sheet, BodyRegion.TORSO)
+        kit = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
+        self.painted = FormMarking.objects.create(
+            form=kit,
+            body_region=BodyRegion.LEFT_LEG,
+            kind=MarkingKind.SCAR,
+            name="a painted scar",
+        )
+        state = self.character.form_state_or_none
+        state.active_fake_overlay = kit
+        state.save(update_fields=["active_fake_overlay"])
+
+    def _seen(self, reveal=NOTHING_REVEALED, observer=None):
+        return visible_markings_for(
+            self.character, observer=observer or self.observer, reveal=reveal
+        )
+
+    def test_a_look_can_find_what_the_kit_covers_and_clothing_does_not(self):
+        self.assertEqual(
+            revealable_detail_keys(self.sheet) & {self._key(self.tattoo), self._key(self.covered)},
+            {self._key(self.tattoo)},
+        )
+
+    def test_a_viewer_who_passed_nothing_reads_the_kit_alone(self):
+        self.assertEqual(self._seen(), [self.painted])
+
+    def test_the_best_result_reads_the_kit_and_what_it_covers(self):
+        reveal = AppearanceReveal(keys=revealable_detail_keys(self.sheet))
+        self.assertEqual(self._seen(reveal), [self.painted, self.tattoo])
+
+    def test_everything_reads_the_kit_and_the_whole_true_body(self):
+        seen = self._seen(AppearanceReveal(everything=True), observer=self.character)
+        self.assertEqual(seen, [self.painted, self.tattoo, self.covered])
+
+    def test_a_covered_marking_the_persona_says_it_hides_can_be_found(self):
+        box = DetailsBox.objects.create(persona=self.sheet.primary_persona)
+        HiddenFeature.objects.create(box=box, marking=self.covered, how="Under a wrap.")
+        self.assertIn(self._key(self.covered), revealable_detail_keys(self.sheet))
+        reveal = AppearanceReveal(keys=frozenset({self._key(self.covered)}))
+        self.assertEqual(self._seen(reveal), [self.painted, self.covered])
+
+    @staticmethod
+    def _key(marking):
+        return marking_detail_key(marking.pk)
+
+
 class ShowConcealMarkingTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -261,3 +336,23 @@ class DraftMarkingMaterializationTests(TestCase):
         assert marking.body_region == BodyRegion.BACK
         assert marking.source == MarkingSource.CHARGEN
         assert marking.name == "a sprawling back-piece"
+
+
+@tag("regression")
+class HiddenMarkingCanBeFoundTests(TestCase):
+    """Regression for #5403.
+
+    A mask says how it hides a marking. A look can only turn up what is listed as
+    revealable, so a marking left off that list could never be found.
+    """
+
+    def test_a_marking_the_mask_hides_is_revealable(self) -> None:
+        sheet = CharacterSheetFactory()
+        marking = grant_marking(
+            sheet, body_region=BodyRegion.NECK, kind=MarkingKind.TATTOO, name="<marking>"
+        )
+        mask = create_mask(sheet, name="<mask>")
+        box = DetailsBox.objects.create(persona=mask)
+        HiddenFeature.objects.create(box=box, marking=marking, how="<how>")
+
+        self.assertIn(marking_detail_key(marking.pk), revealable_detail_keys(sheet, persona=mask))

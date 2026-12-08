@@ -557,13 +557,18 @@ def invite_to_voyage(
     and the invitee is co-located (same room). Rejects if the invitee is
     already invited or already a participant.
     """
+    from world.scenes.name_search import face_reaches  # noqa: PLC0415
     from world.travel.models import VoyageInvite, VoyageParticipant  # noqa: PLC0415
 
     if voyage.status != VoyageStatus.DRAFT:
         raise VoyageError(user_message="You can only invite people before departing.")
     if voyage.leader_id != leader_persona.pk:
         raise NotVoyageLeaderError
-    if not _check_colocated(leader_persona, invitee_persona):
+    # A face not worn now is as far off as anybody in another room (#5403).
+    leader = leader_persona.character_sheet.character
+    if not (
+        _check_colocated(leader_persona, invitee_persona) and face_reaches(leader, invitee_persona)
+    ):
         raise VoyageError(user_message="They aren't here with you.")
     if VoyageInvite.objects.filter(voyage=voyage, target_persona=invitee_persona).exists():
         raise VoyageError(user_message="You've already invited them.")

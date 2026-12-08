@@ -155,7 +155,7 @@ class GetEndorseablePosesTests(TestCase):
 
     def test_regular_poses_visible_to_participant(self):
         result = get_endorseable_poses_in_scene(
-            self.endorser_sheet, self.endorsee_sheet, self.scene
+            self.endorser_sheet, self.endorsee_sheet.primary_persona, self.scene
         )
         # pose1 = #1, whisper hidden = #2 (absent), pose3 = #3
         positions = [n for n, _ in result]
@@ -167,7 +167,7 @@ class GetEndorseablePosesTests(TestCase):
     def test_stable_numbers_skip_invisible(self):
         """Pose3 is #3 even when pose2 (whisper) is invisible."""
         result = get_endorseable_poses_in_scene(
-            self.endorser_sheet, self.endorsee_sheet, self.scene
+            self.endorser_sheet, self.endorsee_sheet.primary_persona, self.scene
         )
         id_by_pos = {n: iact.pk for n, iact in result}
         self.assertEqual(id_by_pos.get(3), self.pose3.pk)
@@ -180,7 +180,7 @@ class GetEndorseablePosesTests(TestCase):
             account=self.endorser_account,
         )
         result = get_endorseable_poses_in_scene(
-            self.endorser_sheet, self.endorsee_sheet, self.scene
+            self.endorser_sheet, self.endorsee_sheet.primary_persona, self.scene
         )
         positions = [n for n, _ in result]
         self.assertIn(2, positions)

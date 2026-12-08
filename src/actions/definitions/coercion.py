@@ -10,7 +10,7 @@ register instead.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -37,6 +37,9 @@ class CoerceAssetAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+    # Leverage is over the face named (``has_leverage``), worn now or not, so success never
+    # says the face is the person the leverage was won over (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     def get_prerequisites(self) -> list[Prerequisite]:
         from actions.prerequisites import LeverageHeldPrerequisite  # noqa: PLC0415
@@ -51,7 +54,7 @@ class CoerceAssetAction(Action):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.assets.services import CoercionError, coerce_into_asset  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         role_context = kwargs.get("role_context")
@@ -60,11 +63,7 @@ class CoerceAssetAction(Action):
                 success=False,
                 message="Coerce them as what? (informant / contact / personal-favor)",
             )
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet__character")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
 
@@ -94,7 +93,7 @@ class CoerceAssetAction(Action):
         kind = asset.get_role_context_display().lower()
         return _ActionResult(
             success=True,
-            message=f"You now hold {target_persona} as a coerced {kind}.",
+            message=f"You now hold {target_persona.name} as a coerced {kind}.",
         )
 
 

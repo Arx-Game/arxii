@@ -1774,6 +1774,11 @@ class ExpulsionBar(SharedMemoryModel):
     physical escorting, but they never independently trigger or authorize an
     expulsion.
 
+    The bar holds the sheet out of the room, whatever face it wears. Showing someone out
+    acts against a face (#5403), so ``barred_persona`` keeps the face seen: the owner lifts
+    the bar by that face's name and the reply names it. A row with none (older rows, or the
+    face since deleted) is matched by the face worn now.
+
     ``lifted_at`` is null while the bar is active (partial-unique per
     (room, barred_sheet), mirroring ``NPCAssignment``'s active-row pattern).
     Entry enforcement covers every route in: ``flows.service_functions.movement
@@ -1796,6 +1801,14 @@ class ExpulsionBar(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="expulsion_bars",
         help_text="The character sheet barred from re-entry.",
+    )
+    barred_persona = models.ForeignKey(
+        _PERSONA_FK,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="expulsion_bars_against",
+        help_text="The face the character wore when shown out; the bar is lifted by its name.",
     )
     imposed_by = models.ForeignKey(
         _PERSONA_FK,

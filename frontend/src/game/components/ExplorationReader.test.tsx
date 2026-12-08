@@ -233,7 +233,7 @@ describe('ExplorationReader persona menu (#4030)', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Look', 'View sheet']);
+    expect(labels).toEqual(['Look', 'Glance', 'View sheet']);
   });
 
   it('left-click on the name that opens the line is the same persona menu (#4791)', async () => {
@@ -251,7 +251,7 @@ describe('ExplorationReader persona menu (#4030)', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Look', 'View sheet']);
+    expect(labels).toEqual(['Look', 'Glance', 'View sheet']);
   });
 
   it('right-click on the name is not the persona menu either: that button is the sorting menu (#4791)', () => {

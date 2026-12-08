@@ -76,7 +76,7 @@ class CmdConversion(ArxCommand):
             return
         lines = ["Pending conversion offers:"]
         for offer in offers:
-            honoree = offer.ceremony_honoree.honoree_sheet.character.db_key
+            honoree = offer.ceremony_honoree.shown_name
             location = offer.ceremony_honoree.ceremony.location.objectdb.db_key
             being = offer.ceremony_honoree.ceremony.presented_being.name
             lines.append(f"  [{offer.pk}] {honoree}, called to {being} at {location}")

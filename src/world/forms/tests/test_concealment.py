@@ -1,7 +1,7 @@
 """Per-disguise concealment levels (#1272).
 
 A disguise overlay's ``concealment_level`` controls what an unpierced viewer sees:
-- NONE: full trait + descriptor (the existing overlay behavior).
+- NONE: the overlay's values; the persona's words stay on a line the overlay leaves blank.
 - DESCRIPTOR: normalized value visible, player-authored descriptor hidden.
 - FULL: traits hidden entirely — nothing shows.
 """
@@ -53,13 +53,13 @@ class ConcealmentTelnetTests(TestCase):
         }
         return presented.get("hair_color")
 
-    def test_none_concealment_shows_descriptor(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.NONE)
-        trait = self._hair()
+    def test_none_concealment_shows_descriptor_on_a_line_the_kit_leaves_blank(self):
+        blank = CharacterFormFactory(
+            character=self.sheet, form_type=FormType.DISGUISE, is_player_created=True
+        )
+        apply_disguise(self.character, blank, concealment_level=ConcealmentLevel.NONE)
         # The value, then the description in brackets (#5283).
-        assert trait.display == "Blonde (Flowing Crimson)"
-        assert trait.descriptor == "Flowing Crimson"
-        assert trait.normalized == "Blonde"
+        assert self._hair().display == "Red (Flowing Crimson)"
 
     def test_descriptor_concealment_hides_descriptor_shows_value(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.DESCRIPTOR)
@@ -118,16 +118,13 @@ class ConcealmentWebTests(APITestCase):
         RosterTenureFactory(player_data=pd, roster_entry=RosterEntryFactory())
         return stranger
 
-    def test_web_descriptor_concealment_hides_descriptor(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.DESCRIPTOR)
-        appearance = self._appearance(self._stranger())
-        traits = {t["trait"]: t for t in appearance["form_traits"]}
-        assert traits["Hair Color"]["value"] == "Blonde"
-
-    def test_web_full_concealment_hides_traits(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
-        appearance = self._appearance(self._stranger())
-        assert appearance["form_traits"] == []
+    def test_a_strangers_web_page_reads_the_same_under_any_concealment(self):
+        """The web sheet is the primary persona's page, which no kit changes (#5403)."""
+        stranger = self._stranger()
+        for level in (ConcealmentLevel.DESCRIPTOR, ConcealmentLevel.FULL):
+            apply_disguise(self.character, self.disguise, concealment_level=level)
+            traits = {t["trait"]: t for t in self._appearance(stranger)["form_traits"]}
+            assert traits["Hair Color"]["value"] == "Red"
 
     def test_web_owner_sees_through_concealment(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
@@ -163,8 +160,14 @@ class ConcealmentSdescTests(TestCase):
         from world.scenes.factories import PersonaFactory
 
         self.persona = PersonaFactory(character_sheet=self.sheet, is_fake_name=True)
+        # A kit disguise lays over the persona being worn only (#5403).
+        self.sheet.active_persona = self.persona
+        self.sheet.save(update_fields=["active_persona"])
 
     def test_full_concealment_forces_person_in_sdesc(self):
+        from world.forms.models import DetailsBox
+
+        DetailsBox.objects.create(persona=self.persona, shown_gender=self.sheet.gender)
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
         from world.scenes.persona_display import compose_sdesc
 
@@ -172,8 +175,10 @@ class ConcealmentSdescTests(TestCase):
         assert sdesc == f"a person wearing a {self.persona.name}"
 
     def test_no_overlay_uses_gender_noun(self):
+        from world.forms.models import DetailsBox
         from world.scenes.persona_display import compose_sdesc
 
+        DetailsBox.objects.create(persona=self.persona, shown_gender=self.sheet.gender)
         sdesc = compose_sdesc(self.persona)
-        # Gender is female → "a woman wearing a ..."
+        # The mask presents female (#5403) → "a woman wearing a ..."
         assert sdesc == f"a woman wearing a {self.persona.name}"

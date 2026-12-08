@@ -10,7 +10,8 @@ pose-order, and soulfray-pending machinery is telnet-only today. The action:
 1. Resolves the active scene, initiator persona, technique, and optional target.
 2. Calls ``request_technique_cast``.
 3. When ``get_soulfray_warning`` is non-None and ``confirm_soulfray_risk=False``,
-   registers a ``PendingCast`` and returns a ``success=False`` result so the
+   registers a ``PendingCast`` and returns a ``success=False`` result, with the warning in
+   its data for the web, so the
    dispatcher does NOT record anti-spam or advance the pose-order quorum. The actor
    is prompted to ``accept soulfray`` or ``decline soulfray``.
 4. On a resolved cast returns ``success=True``.
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.magic.models import Resonance
+    from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
     from world.scenes.models import Persona
     from world.scenes.types import CastResult
@@ -88,6 +91,32 @@ def _resolved_message(cast: CastResult) -> str:
     return message
 
 
+def _soulfray_prompt(warning: SoulfrayWarning) -> ActionResult:
+    """The refusal a Soulfray warning makes: telnet's line, and the warning for the web.
+
+    The web shows it and sends the cast again with ``confirm_soulfray_risk`` (#5403).
+    """
+    from actions.serializers import SoulfrayWarningSerializer  # noqa: PLC0415
+
+    return ActionResult(
+        success=False,
+        message=(
+            f"{warning.summary_text} "
+            "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
+        ).lstrip(),
+        data={"soulfray_warning": dict(SoulfrayWarningSerializer(warning).data)},
+    )
+
+
+def _drop_waiting_cast(sheet_pk: int, technique_id: int) -> None:
+    """Forget the cast of ``technique_id`` waiting for ``accept soulfray``: it was confirmed."""
+    from commands.pending_actions import peek_pending, pop_pending  # noqa: PLC0415
+
+    pending = peek_pending(sheet_pk)
+    if pending is not None and pending.technique_id == technique_id:
+        pop_pending(sheet_pk)
+
+
 @dataclass
 class CastTechniqueAction(Action):
     """Standalone technique cast — resolves immediately or gates on soulfray consent.
@@ -141,11 +170,14 @@ class CastTechniqueAction(Action):
 
         Returns:
             ``success=False`` when the soulfray gate fires (pending consent).
-            ``success=True`` when the cast resolves (or waits on the risk-gated hostile path).
+            ``success=True`` when the cast resolves (or waits on the risk-gated hostile path),
+            whatever the roll; ``data["sight_applied"]`` says whether it put a sight up on
+            the caster (#5403).
         """
         from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
-        from world.scenes.models import Persona, Scene  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.models import Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         # deliberately includes battle-backed scenes: a standalone cast made while
@@ -165,22 +197,13 @@ class CastTechniqueAction(Action):
 
         target: Persona | None = None
         if target_persona_id is not None:
-            try:
-                target = Persona.objects.get(pk=target_persona_id)
-            except Persona.DoesNotExist:
+            target = known_persona(target_persona_id)
+            if target is None:
                 return ActionResult(success=False, message="Target persona not found.")
 
-        # #1619: Resolve the preferred resonance for multi-resonance variant
-        # selection. When the character holds multiple GIFT threads at different
-        # resonances, this lets the player choose which variant to manifest.
-        preferred_resonance = None
-        if preferred_resonance_id is not None:
-            from world.magic.models import Resonance  # noqa: PLC0415
-
-            try:
-                preferred_resonance = Resonance.objects.get(pk=preferred_resonance_id)
-            except Resonance.DoesNotExist:
-                return ActionResult(success=False, message="Resonance not found.")
+        preferred_resonance, resonance_refusal = self._named_resonance(preferred_resonance_id)
+        if resonance_refusal is not None:
+            return ActionResult(success=False, message=resonance_refusal)
 
         from world.magic.exceptions import MagicError  # noqa: PLC0415
 
@@ -232,17 +255,49 @@ class CastTechniqueAction(Action):
                     },
                 ),
             )
-            warning = cast.soulfray_warning
-            return ActionResult(
-                success=False,
-                message=(
-                    f"{warning.summary_text} "
-                    "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-                ).lstrip(),
-            )
+            return _soulfray_prompt(cast.soulfray_warning)
 
+        if confirm_soulfray_risk:
+            _drop_waiting_cast(actor.sheet_data.pk, technique_id)  # type: ignore[union-attr]
         message = _resolved_message(cast)
-        return ActionResult(success=True, message=message)
+        sight_applied = cast.result is not None and cast.result.sight_applied
+        return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
+
+    def web_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """Refuse a wound number sent at a face the caster has not seen through (#5403).
+
+        Accepting it, or refusing it differently, would say whose wound it is. The answer is
+        the one a number naming nobody's wound gets.
+        """
+        from actions.errors import ActionDispatchError  # noqa: PLC0415
+        from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
+        from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+        persona = known_persona(id_kwarg(kwargs.get("target_persona_id")))
+        if kwargs.get("focused_wound_id") is None or persona is None:
+            return None
+        if character_for_web_ref(actor, object_id=persona.character_sheet_id) is not None:
+            return None
+        return ActionDispatchError(ActionDispatchError.TARGET_INVALID).user_message
+
+    @staticmethod
+    def _named_resonance(
+        preferred_resonance_id: int | None,
+    ) -> tuple[Resonance | None, str | None]:
+        """The resonance a cast names, and the line refusing it (None when none).
+
+        #1619: when the character holds several GIFT threads at different resonances, this
+        lets the player choose which variant to manifest.
+        """
+        from world.magic.models import Resonance  # noqa: PLC0415
+
+        if preferred_resonance_id is None:
+            return None, None
+        resonance = Resonance.objects.filter(pk=preferred_resonance_id).first()
+        if resonance is None:
+            return None, "Resonance not found."
+        return resonance, None
 
     @staticmethod
     def _named_wound(
@@ -433,6 +488,7 @@ class CastTechniqueAction(Action):
         declaration the player then declines.
         """
         if kwargs.get("confirm_soulfray_risk"):
+            _drop_waiting_cast(ctx.participant.character_sheet.pk, technique_id)
             return None
 
         from world.magic.models import Technique  # noqa: PLC0415
@@ -472,13 +528,7 @@ class CastTechniqueAction(Action):
                 kwargs=pending_kwargs,
             ),
         )
-        return ActionResult(
-            success=False,
-            message=(
-                f"{warning.summary_text} "
-                "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-            ).lstrip(),
-        )
+        return _soulfray_prompt(warning)
 
     @staticmethod
     def _commit_combat_pull(

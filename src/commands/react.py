@@ -21,6 +21,7 @@ from typing import Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from commands.command import ArxCommand
+from commands.endorse import face_named_here
 from commands.exceptions import CommandError
 
 # Entrance is the only window kind whose choice is a resonance; the others
@@ -98,15 +99,9 @@ class CmdReact(ArxCommand):
         """Return the Nth visible pose by char_name, or raise CommandError."""
         from world.magic.services.gain import get_endorseable_poses_in_scene  # noqa: PLC0415
 
-        target = self.search_or_raise(
-            char_name, not_found_msg=f"No character named '{char_name}' here."
-        )
-        endorsee_sheet = target.character_sheet
-        if endorsee_sheet is None:
-            msg = f"'{char_name}' has no character sheet."
-            raise CommandError(msg)
+        face = face_named_here(self, char_name)
         actor_sheet = self._actor_sheet()
-        poses = get_endorseable_poses_in_scene(actor_sheet, endorsee_sheet, scene)
+        poses = get_endorseable_poses_in_scene(actor_sheet, face, scene)
         pose_map = dict(poses)
         if not poses:
             msg = f"No visible poses from {char_name} in this scene. Use 'poses {char_name}'."

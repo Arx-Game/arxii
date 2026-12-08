@@ -125,9 +125,11 @@ class CmdVault(DispatchCommand):
                 raise CommandError(msg)
             return {"holder_organization": org}
         persona_name = self._rest
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import contact_faces_named, faces_named  # noqa: PLC0415
 
-        persona = Persona.objects.filter(name__iexact=persona_name).first()
+        # Granting access is contact; taking it back names the face on the list, worn or not.
+        named = contact_faces_named if self._subverb == _SUBVERB_ADD else faces_named
+        persona = next(iter(named(persona_name)), None)
         if persona is None:
             msg = f"No persona named '{persona_name}' was found."
             raise CommandError(msg)

@@ -16,14 +16,20 @@ def get_involuntary_enhancements(
 ) -> list[ActionEnhancement]:
     """Return involuntary enhancements that apply to this actor for the given action.
 
-    Queries all involuntary ActionEnhancements matching the action key, then
+    Reads all involuntary ActionEnhancements matching the action key, then
     filters to those whose source confirms applicability via
     ``should_apply_enhancement(actor, enhancement)``.
     """
-    enhancements = ActionEnhancement.objects.filter(
-        base_action_key=action_key,
-        is_involuntary=True,
-    ).select_related("distinction", "condition", "technique")
+    # The whole authored table, loaded once and kept in the identity map: a row saved or
+    # deleted later is seen at once, so a repeat action reads nothing (#5403).
+    enhancements = sorted(
+        (
+            row
+            for row in ActionEnhancement.objects.cached_all("distinction", "condition", "technique")
+            if row.base_action_key == action_key and row.is_involuntary
+        ),
+        key=lambda row: row.pk,
+    )
 
     results = []
     for enh in enhancements:

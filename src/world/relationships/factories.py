@@ -14,6 +14,7 @@ from world.relationships.models import (
     RelationshipTier,
     RelationshipType,
 )
+from world.scenes.models import Persona
 
 _CHARACTER_SHEET_FACTORY = "world.character_sheets.factories.CharacterSheetFactory"
 
@@ -63,12 +64,31 @@ class GrievanceOptionFactory(DjangoModelFactory):
     is_active = True
 
 
+def _own_face(sheet):
+    """The sheet's primary persona, or None for no sheet or a sheet built without one."""
+    if sheet is None:
+        return None
+    try:
+        return sheet.primary_persona
+    except Persona.DoesNotExist:
+        return None
+
+
 class CharacterRelationshipFactory(DjangoModelFactory):
     class Meta:
         model = CharacterRelationship
 
     source = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
     target = factory.SubFactory(_CHARACTER_SHEET_FACTORY)
+    # A tie is between faces (#5403): both default to the character's own face.
+    source_persona = factory.LazyAttribute(lambda o: _own_face(o.source))
+    target_persona = factory.LazyAttribute(lambda o: _own_face(o.target))
+    source_face_name = factory.LazyAttribute(
+        lambda o: o.source_persona.name if o.source_persona else ""
+    )
+    target_face_name = factory.LazyAttribute(
+        lambda o: o.target_persona.name if o.target_persona else ""
+    )
 
 
 class RelationshipLabelFactory(DjangoModelFactory):

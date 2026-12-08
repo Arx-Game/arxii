@@ -54,8 +54,9 @@ def announce_arrival(character: ObjectDB, room: ObjectDB) -> None:
         return
 
     doorman_name = doorman.get_active_target_name()
-    arriving_name = character.key
+    # Each listener reads the name of the face they see (#5403).
     room.msg_contents(
-        f"{doorman_name} announces: '{arriving_name} has arrived.'",
+        "{doorman} announces: '{arriving} has arrived.'",
+        mapping={"doorman": doorman_name, "arriving": character},
         exclude=character,
     )

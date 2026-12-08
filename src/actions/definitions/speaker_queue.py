@@ -250,11 +250,10 @@ class SkipSpeakerAction(Action):
         target = actor.search(target_name, global_search=False)
         if target is None:
             return ActionResult(success=False, message=f"No one named '{target_name}' here.")
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.name_search import worn_persona  # noqa: PLC0415
 
-        target_persona = Persona.objects.filter(
-            character_sheet_id=target.pk,
-        ).first()
+        # The queue holds the face each speaker joined with, the one they wear (#5403).
+        target_persona = worn_persona(target)
         if target_persona is None:
             return ActionResult(success=False, message=f"{target_name} is not in line.")
         return _skip_result(actor, queue, target_name, skip_speaker(queue, target_persona))

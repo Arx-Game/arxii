@@ -134,8 +134,10 @@ class VisibleWornServiceQueryCountTests(_SharedSetupMixin, TestCase):
         (one DB roundtrip), the service runs zero queries for items, slots,
         or facets.
         """
-        # Warm the handler explicitly.
+        # Warm the handler explicitly, and the items' own condition rows, which the
+        # concealment check reads once (#5403): the first call reads them.
         list(self.character_a.equipped_items)
+        visible_worn_items_for(self.character_a)
 
         with self.assertNumQueries(0):
             result = visible_worn_items_for(self.character_a)
@@ -176,8 +178,9 @@ class VisibleWornServiceQueryCountTests(_SharedSetupMixin, TestCase):
         # item_instance + template + quality_tier) + 1 prefetch for facets
         # + 1 prefetch for item styles (#1150) + 1 prefetch for template
         # slots + 1 prefetch for crafted recipes (#1567) + 1 prefetch for
-        # accents (#2878) = 6.
-        with self.assertNumQueries(6):
+        # accents (#2878) = 6, + 1 for the condition rows of every worn item's game object,
+        # which the concealment check reads once for all of them (#5403) = 7.
+        with self.assertNumQueries(7):
             result = visible_worn_items_for(cold_character)
         self.assertEqual(len(result), 1)
 
@@ -186,13 +189,13 @@ class VisibleWornListEndpointQueryCountTests(_SharedSetupMixin, TestCase):
     """Lock in the query count for ``GET /api/items/visible-worn/?character=N``."""
 
     def test_same_room_observer_query_count(self) -> None:
-        """Same-room observer pays for session and current wearer concealment.
+        """Same-room observer pays for the session only.
 
-        After warm-up, the endpoint runs exactly two queries: the session lookup
-        and the active-concealment EXISTS check for the wearer. Target/observer
-        ObjectDB lookups hit the identity map, and equipment reads the warmed
-        handler. The concealment query is intentionally repeated per request;
-        warmed equipment must not authorize a newly concealed wearer.
+        After warm-up, the endpoint runs one query: the session lookup. Target/observer
+        ObjectDB lookups hit the identity map, equipment reads the warmed handler, and
+        the wearer's concealment reads the wearer's cached conditions (#5403). A newly
+        concealed wearer is still seen at once: a condition's save or delete drops the
+        wearer's cached rows.
         """
         self.client.force_authenticate(user=self.account_b)
         url = (
@@ -201,7 +204,7 @@ class VisibleWornListEndpointQueryCountTests(_SharedSetupMixin, TestCase):
         )
         self.client.get(url)
 
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(1):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 
@@ -211,8 +214,9 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
 
     The detail ViewSet fetches the item directly with select_related, then
     revalidates current public worn-item scope through the typed resolver.
-    Equipment layer reads use the warmed handler; persona, perception, item
-    liveness and equipment membership are checked on every request.
+    Persona, perception, item liveness and equipment membership are checked on every
+    request, from caches their writers clear (#5403): the warmed equipment handler and
+    the cached conditions of the wearer and the item.
     """
 
     def test_same_room_detail_query_count(self) -> None:
@@ -223,24 +227,24 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         1. Session lookup (DRF auth).
         2. ItemInstance fetch with select_related (template, quality_tier,
            game_object, image, template image, currency_instrument).
-        3. Current public Persona lookup for typed worn-item resolution.
-        4. Wearer active-concealment EXISTS check.
-        5. Live ItemInstance fetch constrained to the asserted holder.
-        6. EquippedItem membership EXISTS check.
-        7. Item active-concealment EXISTS check.
-        8. ``can_steal`` (#1909): active RosterTenure lookup for the coat's
+        3. ``can_steal`` (#1909): active RosterTenure lookup for the coat's
            owner sheet (``steal_permitted`` -> ``_active_tenure_for_sheet``).
-        9. ``can_steal``: active RosterTenure lookup for the viewer/taker
+        4. ``can_steal``: active RosterTenure lookup for the viewer/taker
            sheet (same helper, other side).
-        10. ``can_steal``: read-only ``SocialConsentCategory`` lookup for the
-            "theft" key. The missing category defaults to denial and short-circuits
-            consent without a preference or whitelist query.
+        5. ``can_steal``: read-only ``SocialConsentCategory`` lookup for the
+           "theft" key. The missing category defaults to denial and short-circuits
+           consent without a preference or whitelist query.
 
-        The observer ``ObjectDB.objects.get(pk=...)`` hits the
-        SharedMemoryModel identity map (warmed by prior GETs) and runs no
-        query. Layer visibility walks the warmed equipment handler, but
-        live scope checks deliberately repeat so stale equipment cannot
-        authorize a concealed wearer, moved item or destroyed item.
+        The worn-item scope (the item is held, equipped, not concealed, and its wearer
+        not concealed) reads the warmed equipment handler and cached conditions, and
+        costs nothing (#5403).
+
+        The observer ``ObjectDB.objects.get(pk=...)`` and the owner persona's
+        ``Persona.objects.get(pk=...)`` hit the
+        SharedMemoryModel identity map (warmed by prior GETs) and run no
+        query. Layer visibility walks the warmed equipment handler; a concealed
+        wearer, a moved item and a destroyed item are still refused, because each of
+        those writes clears the cache it would otherwise be read from.
         """
         # Coat was equipped at TORSO/OVER — plain cuts conceal by default (#2985) —
         # it's the visible item for same-room observers.
@@ -251,8 +255,8 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         # Warm-up call (loads session, equipment handlers for observable chars).
         self.client.get(url)
 
-        # Five live worn-scope checks plus five detail/steal-consent reads.
+        # Two detail reads plus three steal-consent reads; the worn scope is cached.
         # Missing theft category short-circuits consent; do not add a query.
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(5):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

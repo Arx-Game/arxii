@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from world.magic.services.kindled_math import scale_by_kindled_boost
 from world.magic.services.resonance_checks import FULL_WORTH_PERCENT
+from world.magic.services.technique_functions import functions_of
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -531,7 +532,7 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     engaged_pairs = character.covenant_roles.currently_engaged_roles_with_flags()
     if not engaged_pairs:
         return 0
-    functions = {tag.function for tag in ctx.technique.cached_function_tags}
+    functions = functions_of(ctx.technique)
     if not functions:
         return 0
 

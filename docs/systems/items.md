@@ -147,7 +147,8 @@ any equipped Unarmed weapon (see the Strike in `docs/systems/INDEX.md`), listed 
 hands; the room hears it named with no article ("Hobb strikes Bandit with Khati Claws.").
 The owner and staff read it on the character sheet's Physical section in its own Natural
 weapons block (the sheet payload's `natural_weapons`, see docs/systems/character_sheets.md),
-which takes it out of their Wearing list; everyone else sees it under Wearing. The Required
+which takes it out of their Wearing list; everyone else sees it only by looking at the
+character in the room (#5403). The Required
 content row `natural-weapon-templates` lists a natural weapon template
 that is not Unarmed, has no slots, has a slot off the skin layer, tracks durability, or is
 named by more than one gift (a holder of both would get a second pair that cannot be worn;
@@ -232,7 +233,7 @@ The web game wraps inventory-item cards/details, room objects, exits, places, an
 
 The client cache is partitioned by account, actor, target kind/ID, and owner/container assertions. Reads stay fresh for 30 seconds, and an open menu keeps its opening snapshot; accepted room snapshots and settled dispatch results mark only that actor's entries stale without immediate refetch. Closing and reopening performs the deliberate refresh. Throttled responses are not retried automatically; a `Retry-After` delay is shown where supplied.
 
-Only structured visible worn rows may carry a wearer assertion. Use the visible-worn response's `owner_persona_id` when present; otherwise a menu may use the server-provided room-state `persona_id`. Do not infer wearer identity from a displayed name or enumerate private carried inventory. Authored actions show their projected known consequence risk before the player confirms dispatch; unknown risk is stated as unknown, never as safe.
+Only structured visible worn rows may carry a wearer assertion. Use the visible-worn response's `owner_persona_id` when present; otherwise a menu may use the server-provided room-state `persona_id`. Do not infer wearer identity from a displayed name or enumerate private carried inventory. The worn-item scope rule lives in `resolve_worn_menu_items(actor, owner_persona_id, item_ids)` (`src/actions/target_resolution.py`); a single menu request and a look's whole worn list both go through it, and a list costs the same few queries as one item (#5403). Which worn items a viewer sees at all is `visible_worn_items_for` (`world/items/services/appearance.py`): it drops a destroyed item or one whose game object has left the wearer, and for anyone but the wearer and staff it applies layer hiding and leaves out an item whose game object carries a concealing condition the viewer has not detected. The telnet "Wearing:" line, the web look's worn rows and the visible-worn endpoint read that one list (#5403). Acting is a separate question: this menu also refuses a concealed item to its own wearer until she detects it (#4184). Authored actions show their projected known consequence risk before the player confirms dispatch; unknown risk is stated as unknown, never as safe.
 
 Give/Put in/Use choices come from the server's typed, viewer-scoped candidate responses and are revalidated before dispatch. Existing specialized item controls remain on their existing routes. LocMemCache throttling is process-local best effort; deployments requiring a worker-wide limit need a shared Django cache backend.
 
@@ -352,7 +353,7 @@ never reads a price, a fee or a material cost**, so a bought item with no histor
 | Signal | Points | Source |
 |---|---|---|
 | Carried | 1 at `sacrifice_min_carried_days`, +1 per `sacrifice_carried_days_per_point` after, at most `sacrifice_carried_max_points`; counts only with another signal | `held_since` |
-| Gift | 1 + the holder's claimed tier toward the giver | `holding_event` of type GIVEN |
+| Gift | 1 + the holder's claimed tier toward the face that gave it (#5403) | `holding_event` of type GIVEN |
 | Heirloom | 1 per INHERITED event, at most 3 | ownership history |
 | Own work | 1 | holder is `crafter_character_sheet` |
 | Made by a tie | `pair_tier` (holder, maker), at most `maker_tie_max_points`; the best maker, never the sum, never the holder | crafter, or the seller of a SERVICE `MarketSale` on the item |
@@ -495,9 +496,11 @@ ITEM_SOFT_DELETE_GRACE_DAYS=14
 ```
 
 ### Usable vs Consumable Items
-An item is **usable** iff its template has an `on_use_pool` FK set (`template.on_use_pool_id is not None`).
-`ItemTemplate.is_usable` is the canonical property for this predicate; `use_item`, `ItemUsablePrerequisite`,
-and `ItemInstanceReadSerializer.get_is_usable` all delegate to it.
+An item is **usable** iff its template has an `on_use_pool` FK set or a `DisguiseKitEffect` row (#5403).
+`ItemTemplate.is_usable` is the canonical property for this predicate; `ItemUsablePrerequisite`
+and `ItemInstanceReadSerializer.get_is_usable` delegate to it. The kit rows are
+`ItemTemplate.cached_disguise_kit_effects`, prefetched wherever item rows are listed and dropped by
+`DisguiseKitEffect.save`/`delete`.
 
 **Consumable** items are the *subset* of usable items where `template.is_consumable` is True:
 - Each use spends one charge (atomic `select_for_update`).
@@ -549,7 +552,8 @@ Telnet: `CmdUse` (`src/commands/evennia_overrides/items.py`), grammar:
 
 ### is_usable Serializer Field
 `ItemInstanceReadSerializer` exposes `is_usable` (a `SerializerMethodField`) equal to
-`template.is_usable` (true when the template has an `on_use_pool` **or** appearance effects).
+`template.is_usable` (true when the template has an `on_use_pool` **or** a disguise kit effect;
+appearance effects alone are not read by it).
 Clients gate the **Use** button on this field; they do not need to inspect the template directly.
 
 ---
@@ -596,7 +600,7 @@ After existing consequence/charge dispatch, `use_item` calls
   consumed/destroyed, the appearance change still applies.
 - Appearance effects are **always applied** regardless of check outcome.
 - A cosmetic item with no `on_use_pool` skips consequence dispatch but still applies
-  appearance effects (`is_usable` returns `True` for templates with appearance effects).
+  appearance effects (`ItemUsablePrerequisite` reads `appearance_effects` beside `is_usable`).
 - `NonCosmeticTraitError` is caught silently (defense-in-depth; `clean()` should prevent it).
 - `UseItemResult.appearance_changes` carries the changed pairs; `UseItemAction` surfaces
   the count in its result data.
@@ -627,9 +631,9 @@ and re-running the stylist's `UseItemAction` with it as `makeover_consent` (reac
 style knowledge and the technique preflight are all re-checked; the usual messages fire);
 declines by spending nothing and telling the stylist "declined"; `remember` writes the target's
 whitelist (`MakeoverRemember.ALWAYS`) or blacklist (`NEVER`) for the makeover category in the
-same motion, **except for a stylist asking under a mask** (a non-PRIMARY persona): the lists are
-keyed by the real tenure and the Privacy page names it by the real character, so the shortcut
-writes nothing, silently (any signal would itself say "that face is a mask"). The respond
+same motion. The row names the face the stylist asked under (#5403, ADR-5403-E), a mask included:
+the whitelist admits that face alone, and the blacklist also refuses the player behind it.
+The respond
 serializer rejects `always` with a decline and `never` with a grant. There is no timer: `expire_if_lapsed` marks a pending ask expired when the
 stylist is no longer in the target's room, run whenever asks are listed or answered, and a
 grant whose use fails (kit gone or spent, reach lost) expires the row and raises
@@ -678,13 +682,19 @@ After existing consequence/charge dispatch and appearance effects, `use_item`
 calls `_apply_disguise_kit_effects(template, user, kit_instance)` which:
 1. Queries `template.disguise_kit_effects`.
 2. Finds or creates a DISGUISE `CharacterForm` for the user.
-3. Calls `apply_disguise` for each effect, passing the `kit_instance` so its
-   `QualityTier` is stamped onto `CharacterFormState.applied_kit_instance`.
+3. Calls `apply_disguise` for each effect. The form carries the `kit_instance`
+   (`CharacterForm.kit_instance`, #5403), so the kit's `QualityTier` feeds the kit-quality
+   bonus whenever that form is the active overlay.
+
+`UseItemResult.wears_kit_disguise` (also on the use endpoint's response and the `use_item`
+action's `data`) says the use put a disguise on; the web opens the kit editor from it (#5403).
+`use_item` also sends the room its list then, after the use commits, so the others read the
+disguise without a reload.
 
 ### Kit-Quality Bonus in Identification
 
 `identification_difficulty` (`world/forms/services/identification.py`) reads
-`CharacterFormState.applied_kit_instance.quality_tier.stat_multiplier` and adds
+`CharacterFormState.active_fake_overlay.kit_instance.quality_tier.stat_multiplier` and adds
 an additive bonus to the baseline: `int(stat_multiplier * 10) - 10`. A
 stat_multiplier of 1.0 (Common) adds 0; 1.5 (Fine) adds 5; 2.0 (Masterwork)
 adds 10. PLACEHOLDER scale — revisit during playtest tuning.

@@ -115,7 +115,7 @@ class RosterTenureFilterSet(django_filters.FilterSet):
         self, queryset: QuerySet[RosterTenure], name: str, value: str
     ) -> QuerySet[RosterTenure]:
         return queryset.filter(
-            roster_entry__character_sheet__character__db_key__icontains=value,
+            roster_entry__character_sheet__character__db_key__icontains=value,  # noqa: PERSON_LOOKUP - roster browse
         )
 
 

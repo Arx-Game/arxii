@@ -102,12 +102,13 @@ class JournalInvite:
     accept/decline without a separate endpoint. Persona-scoped (not
     per-instance) — mirrors the telnet ``_append_pending_invites`` query
     (commands/missions.py). ``template_name`` is the invited-to mission's
-    template name for display.
+    template name for display, ``invited_as`` the name of the face invited (#5403).
     """
 
     invite_id: int
     instance_id: int
     template_name: str
+    invited_as: str
 
 
 @dataclass(frozen=True)
@@ -300,7 +301,7 @@ class ResolvedBeat:
 class GroupBallotState:
     """One participant's pick/vote in the group-vote window (#1036)."""
 
-    character_id: int
+    participant_id: int
     character_name: str
     picked_option_id: int | None
     voted_option_id: int | None
@@ -498,7 +499,7 @@ class SupportMove:
 class SupportDeclarationView:
     """One participant's declared support at a node, for journal/beat display."""
 
-    character_id: int
+    participant_id: int
     character_name: str
     label: str
     outcome_name: str | None

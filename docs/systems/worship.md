@@ -1199,7 +1199,10 @@ pool grant and the offerer's devotion bump (the god likes it more, so favor foll
 being/presented mapping: default = officiant's public declaration; explicit
 override naming their `secret_being` = twisted rite presenting the public
 front; any other override = open rite; validates honoree counts/liveness per
-type — FUNERAL/SEANCE need every honoree dead, CONVERSION needs exactly one
+type — FUNERAL/SEANCE need every honoree dead and named by their own face (any other
+face is answered as a living person, whoever wears it, #5403). Those two rites also find a
+character by their own face's name while no one is seen by it, since the dead may lie masked
+(`known_faces.listed_faces_named`, #5403), CONVERSION needs exactly one
 honoree, the convert), `record_offering` (soft-destroys items via
 `destroy_consumed_item_instance` inside `give_up_item`, so the design and any resonance
 history outlive the offering, #4461; snapshots `item.legend_value` before destruction
@@ -1292,7 +1295,10 @@ requires exactly one honoree who holds `title` (or staff/GM fiat — a
 non-holder without fiat is the contested-claim case, rejected rather than
 auto-resolved), and `finish_ceremony` mints the permanent `Coronation`
 record (`honoree_sheet`, `title`, unique together — one-off per title, not
-per person: a later coronation for a DIFFERENT title still works). Neither
+per person: a later coronation for a DIFFERENT title still works). `CeremonyHonoree` and
+`Coronation` also hold the face honored (`honoree_persona`, `honoree_face_name`): every card,
+list and deed names that face, the effects stay on the sheet, and a coronation of a face the
+officiant does not know to hold the title is refused (#5403). Neither
 type adds flat ceremony prestige beyond the shared honoree-renown pass every
 ceremony type gets — the event grandeur/prestige-influx pipeline (#2357) is
 what drives the real payoff, reading the same ceremony deed this pass

@@ -13,7 +13,7 @@ covers the websocket path, and CrimeEvidence is not an ObjectDB anyway).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -141,6 +141,9 @@ class StartFrameJobAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.MENTAL
     target_type: TargetType = TargetType.SINGLE
+    # The frame is pinned on the face named, worn now or not; the culprit check compares faces,
+    # so nothing it hands back ties that face to the character behind it (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # PLACEHOLDER cost magnitudes — a heavier lift than the light smear.
     ap_cost: int = 2
@@ -156,7 +159,7 @@ class StartFrameJobAction(Action):
         from world.justice.evidence import EvidenceError  # noqa: PLC0415
         from world.justice.frame_jobs import start_frame_job  # noqa: PLC0415
         from world.justice.models import CrimeKind  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         content = (kwargs.get("content") or "").strip()
         if not content:
@@ -164,11 +167,7 @@ class StartFrameJobAction(Action):
         evidence = _resolve_evidence(kwargs.get("evidence_id"))
         if evidence is None:
             return ActionResult(success=False, message=_NO_EVIDENCE_MSG)
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return ActionResult(success=False, message="No such target.")
         crime_kind = CrimeKind.objects.filter(
@@ -180,7 +179,7 @@ class StartFrameJobAction(Action):
             project = start_frame_job(
                 actor,
                 evidence=evidence,
-                subject_sheet=target_persona.character_sheet,
+                subject_persona=target_persona,
                 crime_kind=crime_kind,
                 content=content,
             )
@@ -190,7 +189,7 @@ class StartFrameJobAction(Action):
             success=True,
             message=(
                 f"PLACEHOLDER You spread the evidence across the workbench and set to work "
-                f"on {target_persona}'s ruin. Advance it with |wproject/check {project.pk}|n."
+                f"on {target_persona.name}'s ruin. Advance it with |wproject/check {project.pk}|n."
             ),
             data={"project_id": project.pk},
         )

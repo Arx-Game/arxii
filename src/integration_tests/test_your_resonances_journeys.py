@@ -148,6 +148,7 @@ class SeeingWhatTheSituationKindles(JourneyCase):
         thread = ThreadFactory(owner=self.sheet, resonance=self.fury, as_track_thread=True)
         side = thread.target_relationship
         side.target = overseer
+        side.target_persona = overseer.primary_persona
         side.save()
         # The bond is read by its depth (#5354): the depth that reaches tier 2.
         deepen_side_to_tier(side, 2)
@@ -213,6 +214,7 @@ class SeeingWhatThePeopleSheLovesKindle(JourneyCase):
         add_to_resonance_row(thread, self.grief, 5)
         side = thread.target_relationship
         side.target = self.brann.sheet_data
+        side.target_persona = self.brann.sheet_data.primary_persona
         side.save()
         # The bond is read by its depth (#5354): the depth that reaches tier 2.
         deepen_side_to_tier(side, 2)

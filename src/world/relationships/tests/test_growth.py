@@ -44,8 +44,10 @@ class AllocationTests(TestCase):
         cls.a = CharacterSheetFactory()
         cls.b = CharacterSheetFactory()
         cls.c = CharacterSheetFactory()
-        cls.side = get_or_create_side(source=cls.a, target=cls.b)
-        cls.other_side = get_or_create_side(source=cls.a, target=cls.c)
+        cls.side = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
+        cls.other_side = get_or_create_side(
+            source=cls.a.primary_persona, target=cls.c.primary_persona
+        )
         cls.budget = ActionPointConfig.get_weekly_regen()
 
     def test_set_and_replace(self):
@@ -139,8 +141,8 @@ class SceneCreditTests(TestCase):
     def test_both_posed_credits_both_sides_once_per_week(self):
         credited = credit_scene_depth(self.scene)
         self.assertEqual(credited, 2)
-        ab = get_or_create_side(source=self.a, target=self.b)
-        ba = get_or_create_side(source=self.b, target=self.a)
+        ab = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
+        ba = get_or_create_side(source=self.b.primary_persona, target=self.a.primary_persona)
         gain = get_growth_config().scene_base_gain
         self.assertEqual(ab.scene_depth, gain)
         self.assertEqual(ba.scene_depth, gain)
@@ -154,7 +156,7 @@ class SceneCreditTests(TestCase):
         self.assertFalse(CharacterRelationship.objects.filter(target=self.c).exists())
 
     def test_inactive_side_is_skipped(self):
-        ab = get_or_create_side(source=self.a, target=self.b)
+        ab = get_or_create_side(source=self.a.primary_persona, target=self.b.primary_persona)
         ab.is_active = False
         ab.save(update_fields=["is_active"])
 
@@ -163,7 +165,7 @@ class SceneCreditTests(TestCase):
         self.assertEqual(credited, 1)
         ab.refresh_from_db()
         self.assertEqual(ab.scene_depth, 0)
-        ba = get_or_create_side(source=self.b, target=self.a)
+        ba = get_or_create_side(source=self.b.primary_persona, target=self.a.primary_persona)
         self.assertEqual(ba.scene_depth, get_growth_config().scene_base_gain)
 
 
@@ -202,7 +204,7 @@ class AdvanceTierTests(TestCase):
     def setUpTestData(cls):
         cls.a = CharacterSheetFactory()
         cls.b = CharacterSheetFactory()
-        cls.side = get_or_create_side(source=cls.a, target=cls.b)
+        cls.side = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
         cls.side.invested_depth = 120
         cls.side.save(update_fields=["invested_depth"])
         RelationshipTierFactory(tier_number=1, depth_threshold=25)

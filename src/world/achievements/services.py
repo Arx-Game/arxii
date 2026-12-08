@@ -115,6 +115,7 @@ def grant_achievement(
     if not character_sheets:
         return AchievementGrantResult(character_achievements=[], created_discovery=None)
 
+    from world.relationships.faces import presented_face  # noqa: PLC0415
     from world.stories.services.reactivity import on_achievement_earned  # noqa: PLC0415
 
     with transaction.atomic():
@@ -142,6 +143,8 @@ def grant_achievement(
             co_tenures = [s.roster_entry_or_none.current_tenure for s in character_sheets[1:]]
             if co_tenures:
                 discovery.shared_with_tenures.add(*co_tenures)
+            faces = [presented_face(sheet) for sheet in character_sheets]
+            discovery.discoverer_faces.add(*[face for face in faces if face is not None])
 
         results: list[CharacterAchievement] = []
         newly_earned: list[CharacterSheet] = []

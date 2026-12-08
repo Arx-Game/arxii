@@ -41,12 +41,17 @@ from world.covenants.models import (
 )
 from world.covenants.perks.constants import SITUATION_CREATOR_FUNCTIONS, PerkBeneficiary
 from world.covenants.style_fit import style_lists_vow
+from world.magic.constants import TechniqueFunction
 from world.magic.models import (
     CharacterGift,
     CharacterTechnique,
     Technique,
     TechniqueFunctionTag,
     Tradition,
+)
+from world.magic.services.technique_functions import (
+    carries_function_q,
+    function_tags_by_technique,
 )
 from world.progression.services.spends import exclude_unmet_technique_requirements
 
@@ -144,27 +149,20 @@ def _role_ids_for_judgment(role: CovenantRole) -> list[int]:
 def _kit_supply(sheet: CharacterSheet) -> dict[str, list[str]]:
     """Map TechniqueFunction -> known technique names carrying it (#2640).
 
-    One query for the character's known techniques + a prefetch of each
-    technique's function tags (the ``Prefetch(to_attr=)`` idiom shared with
-    ``cg_catalog.get_technique_options`` / ``covenant_role_specialty_power_
-    term`` — no query-per-technique).
+    One query for the character's known techniques and one for all their functions
+    (``function_tags_by_technique``), so there is no query per technique.
     """
-    character_techniques = (
-        CharacterTechnique.objects.filter(character=sheet)
-        .select_related("technique")
-        .prefetch_related(
-            Prefetch(
-                "technique__function_tags",
-                queryset=TechniqueFunctionTag.objects.all(),
-                to_attr="cached_function_tags",
-            )
-        )
-    )
+    techniques = [
+        character_technique.technique
+        for character_technique in CharacterTechnique.objects.filter(
+            character=sheet
+        ).select_related("technique")
+    ]
+    functions = function_tags_by_technique(techniques)
     supply: dict[str, list[str]] = {}
-    for character_technique in character_techniques:
-        technique = character_technique.technique
-        for tag in technique.cached_function_tags:
-            supply.setdefault(tag.function, []).append(technique.name)
+    for technique in techniques:
+        for function in functions[technique.pk]:
+            supply.setdefault(function, []).append(technique.name)
     return supply
 
 
@@ -354,7 +352,7 @@ def _shopping_list(
     for function in sorted_functions:
         candidate_pool = list(
             Technique.objects.filter(
-                function_tags__function=function,
+                carries_function_q(function),
                 gift_id__in=owned_gift_ids,
                 is_ultimate=False,
             )
@@ -397,7 +395,7 @@ def judge_vow(sheet: CharacterSheet, role: CovenantRole) -> SphinxVerdict:
 
     Demand = the role's (+ parent's, for a sub-role) specialty functions
     UNION the creator-functions its SELF-beneficiary situational perks (+
-    rungs) require. Supply = the sheet's known-technique function tags.
+    rungs) require. Supply = the sheet's known-technique functions.
     Tier: all demands covered -> TAKES; >=1 covered -> DORMANT; 0 covered (or
     demands is empty) -> TAKES when empty / NOT_YET otherwise — see
     ``_tier_for``. Shopping list only populated for NOT_YET/DORMANT verdicts
@@ -435,11 +433,12 @@ def _style_line(sheet: CharacterSheet, role: CovenantRole) -> SphinxStyleLine | 
 
 
 def _tradition_function_pools(tradition_ids: list[int]) -> dict[int, set[str]]:
-    """Bulk: tradition id -> union of function tags over its grants' special techniques pool.
+    """Bulk: tradition id -> union of functions over its grants' special techniques pool.
 
-    One query total via the ``TraditionGiftGrant.special_techniques``
+    Two queries total via the ``TraditionGiftGrant.special_techniques``
     reverse relation (``Technique.granted_by_tradition_gifts``) — no
-    per-tradition query loop.
+    per-tradition query loop. One reads the function tags; one adds perception for a
+    technique that puts up a sight, which counts with or without a tag.
     """
     rows = TechniqueFunctionTag.objects.filter(
         technique__granted_by_tradition_gifts__tradition_id__in=tradition_ids
@@ -447,6 +446,12 @@ def _tradition_function_pools(tradition_ids: list[int]) -> dict[int, set[str]]:
     pools: dict[int, set[str]] = {}
     for tradition_id, function in rows:
         pools.setdefault(tradition_id, set()).add(function)
+    perceiving = Technique.objects.filter(
+        carries_function_q(TechniqueFunction.PERCEPTION),
+        granted_by_tradition_gifts__tradition_id__in=tradition_ids,
+    ).values_list("granted_by_tradition_gifts__tradition_id", flat=True)
+    for tradition_id in perceiving:
+        pools.setdefault(tradition_id, set()).add(TechniqueFunction.PERCEPTION)
     return pools
 
 

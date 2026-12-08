@@ -102,9 +102,12 @@ def remove_persona(persona: Persona) -> None:
     """Delete an identity that has no history; one that has been played stays.
 
     A persona with poses, deeds or anything else protected behind it cannot be deleted,
-    and staff are told so rather than having that history cascade away. If the
-    character is wearing it, they go back to their own face first.
+    and staff are told so rather than having that history cascade away. A persona's details
+    box, hidden-part rows and look words go with it; staff may remove any identity (#5403).
+    If the character is wearing it, they go back to their own face first.
     """
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.relationships.services import release_face  # noqa: PLC0415
     from world.scenes.services import set_active_persona  # noqa: PLC0415
 
     _editable_persona(persona)
@@ -113,10 +116,12 @@ def remove_persona(persona: Persona) -> None:
         with transaction.atomic():
             if sheet.active_persona_id == persona.pk:
                 set_active_persona(sheet, sheet.primary_persona)
+            release_face(persona)
             persona.delete()
     except (ProtectedError, RestrictedError) as exc:
-        # The rollback restored the sheet's row, not the identity-mapped instance.
+        # The rollback restored the rows, not the identity-mapped instances.
         sheet.flush_from_cache(force=True)
+        CharacterRelationship.flush_instance_cache(force=True)
         msg = "That identity has history behind it and can't be removed."
         raise SheetWriteError(msg) from exc
 
@@ -179,7 +184,10 @@ def seat_noble_title(sheet: CharacterSheet, title: Title) -> Title:
 
 
 def tie_side(sheet: CharacterSheet, other: CharacterSheet, direction: str) -> CharacterRelationship:
-    """The side staff are editing: this character's toward ``other``, or the reverse."""
+    """The side staff are editing: this character's toward ``other``, or the reverse.
+
+    Staff set a tie between the two characters' own faces (#5403).
+    """
     from world.relationships.services import get_or_create_side  # noqa: PLC0415
 
     if direction == StaffTieDirection.TOWARD:
@@ -187,7 +195,7 @@ def tie_side(sheet: CharacterSheet, other: CharacterSheet, direction: str) -> Ch
     else:
         source, target = other, sheet
     try:
-        return get_or_create_side(source=source, target=target)
+        return get_or_create_side(source=source.primary_persona, target=target.primary_persona)
     except ValidationError as exc:
         msg = "A character has no tie to themselves."
         raise SheetWriteError(msg) from exc

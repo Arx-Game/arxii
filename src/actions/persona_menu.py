@@ -19,6 +19,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from actions.constants import ActionCategory, PersonaMenuGroupKey
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.registry import get_action
+from actions.target_resolution import persona_answers_for
 from actions.types import (
     PersonaMenu,
     PersonaMenuCondition,
@@ -46,7 +47,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
     """Compose the menu ``actor`` sees for ``persona``."""
     target = persona.character_sheet.character
     viewer_persona = _viewer_persona(actor)
-    look = _look_item(actor, target)
+    look = _look_item(actor, target, persona)
     if target.pk == actor.pk:
         return PersonaMenu(
             persona=persona,
@@ -60,12 +61,13 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         )
 
     if not look.available:
-        # #4030 fix wave (controller ruling): an unseen target — concealed or simply
-        # not co-located, worded identically — must be indistinguishable from an
-        # absent one. Every other item's own prerequisite checks room equality, not
-        # perception, so composing them here would leak "this persona pk exists and
-        # is nearby" through Challenge/Identify/scene availability even when Look
-        # itself refuses. Return the same shape a genuinely-elsewhere target gets.
+        # #4030 fix wave (controller ruling): an unseen target — concealed, not
+        # co-located, or a face not being worn, worded identically — must be
+        # indistinguishable from an absent one. Every other item's own prerequisite
+        # checks room equality, not perception, so composing them here would leak
+        # "this persona pk exists and is nearby" through Challenge/Identify/scene
+        # availability even when Look itself refuses. Return the same shape a
+        # genuinely-elsewhere target gets.
         return PersonaMenu(
             persona=persona,
             is_self=False,
@@ -196,8 +198,12 @@ def _registry_item(
     )
 
 
-def _look_item(actor: ObjectDB, target: ObjectDB) -> PersonaMenuItem:
-    visible = look_target_visible(actor, target)
+def _look_item(actor: ObjectDB, target: ObjectDB, persona: Persona) -> PersonaMenuItem:
+    """Look, and the client's Glance beside it, which takes this item's availability.
+
+    A face that is not the one worn reads like a target that is not there (#5403).
+    """
+    visible = look_target_visible(actor, target) and persona_answers_for(actor, persona.pk)
     return PersonaMenuItem(
         key="look",
         label="Look",
@@ -321,10 +327,13 @@ def _targeted_scene_actions(
     group. A viewer with no face in play can send no social action, so none is listed.
     """
     from actions.player_interface import get_player_actions  # noqa: PLC0415
+    from actions.target_resolution import named_by_face  # noqa: PLC0415
     from world.scenes.action_services import social_actions_closed_to_sender  # noqa: PLC0415
     from world.scenes.boon_services import BOON_ACTION_KEYS  # noqa: PLC0415
 
-    actions = [a for a in get_player_actions(actor, with_cards=False) if a.target_spec is not None]
+    # Sent to a browser, so no character under another face goes out by number (#5403).
+    listed = named_by_face(actor, get_player_actions(actor, with_cards=False))
+    actions = [a for a in listed if a.target_spec is not None]
     social = [a for a in actions if _is_social_template_action(a)]
     if not social:
         return actions

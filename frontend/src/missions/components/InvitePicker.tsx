@@ -38,7 +38,7 @@ export function InvitePicker({ instanceId }: InvitePickerProps) {
         onClick={() => {
           if (target === null) return;
           invite.mutate(
-            { instanceId, invitee_character_id: target },
+            { instanceId, invitee_persona_id: target },
             {
               onSuccess: () => {
                 setTarget(null);

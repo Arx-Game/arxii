@@ -31,6 +31,7 @@ from world.missions.services.run import start_scenario_for_scene
 from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.name_search import worn_name
 from world.stories.factories import BeatFactory, ChapterFactory, EpisodeFactory, StoryFactory
 
 
@@ -133,8 +134,8 @@ class SceneScenarioViewTests(SceneScenarioViewTestBase):
         self.assertEqual(gm["node_key"], "entry")
         self.assertEqual(gm["conflict_mode"], ConflictMode.GROUP_VOTE)
         self.assertFalse(gm["is_paused"])
-        ballot_character_ids = [row["character_id"] for row in gm["ballots"]]
-        self.assertIn(self.sheet_a.pk, ballot_character_ids)
+        ballot_names = [row["character_name"] for row in gm["ballots"]]
+        self.assertIn(worn_name(self.sheet_a), ballot_names)
         self.assertEqual(gm["beat_outcome"], self.beat.outcome)
         self.assertEqual(gm["beat_outcome_key"], self.beat.outcome_key)
 

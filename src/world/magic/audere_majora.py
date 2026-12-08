@@ -630,7 +630,8 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
     the authored tier title and the generic composed fallback by
     ``_crossing_deed_title``.
 
-    No-ops when the crosser has no primary persona.
+    The deed belongs to the face worn at the crossing (#5403): its record, title and
+    description are that persona's. No-ops when the crosser has no persona.
 
     **A crossing is always a legendary reward** (Tehom, 2026-08-29): it is
     impossible to have an Audere Majora without great personal risk, and it is
@@ -651,6 +652,7 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
     test asserting the seeded default. That state is now unreachable.
     """
     from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.constants import DeedKnowledgeSource  # noqa: PLC0415
     from world.societies.knowledge_services import (  # noqa: PLC0415
         grant_deed_knowledge,
@@ -661,7 +663,7 @@ def _mint_crossing_deed(crossing: AudereMajoraCrossing, *, deed_title: str = "")
 
     sheet = crossing.character_sheet
     try:
-        persona = sheet.primary_persona
+        persona = active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return
 
@@ -734,12 +736,16 @@ def _primary_class_level(character: ObjectDB):
     return primary_class_level(character)
 
 
-def _post_declaration(character: ObjectDB, text: str):
-    """Create a POSE interaction for the crossing declaration.
+def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
+    """Create a POSE interaction for a declaration, posed by the face worn (#5403).
+
+    ``as_self`` poses it under the PRIMARY persona instead, for a rite that records the act
+    under the character's own name (an honor, a Durance testament): a mask posing text that
+    the record signs with the real name would tie the two together.
 
     Returns (scene, interaction) on success.
     Returns (None, None) when there is no active scene at the character's location.
-    Returns (scene, None) when the character has no primary persona.
+    Returns (scene, None) when the character has no persona.
     Returns (scene, None) when text is empty — callers must enforce non-empty text.
     """
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
@@ -754,8 +760,11 @@ def _post_declaration(character: ObjectDB, text: str):
     if scene is None:
         return None, None
 
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     try:
-        persona = character.sheet_data.primary_persona
+        sheet = character.sheet_data
+        persona = sheet.primary_persona if as_self else active_persona_for_sheet(sheet)
     except (AttributeError, Persona.DoesNotExist):
         return scene, None
 

@@ -29,11 +29,11 @@ class ReadTests(TestCase):
         cls.a = CharacterSheetFactory()
         cls.b = CharacterSheetFactory()
         cls.c = CharacterSheetFactory()
-        cls.ab = get_or_create_side(source=cls.a, target=cls.b)
+        cls.ab = get_or_create_side(source=cls.a.primary_persona, target=cls.b.primary_persona)
         cls.ab.scene_depth, cls.ab.invested_depth, cls.ab.tier = 48, 184, 2
         cls.ab.affection, cls.ab.conflict = 41, 28
         cls.ab.save()
-        cls.ba = get_or_create_side(source=cls.b, target=cls.a)
+        cls.ba = get_or_create_side(source=cls.b.primary_persona, target=cls.a.primary_persona)
         cls.ba.scene_depth, cls.ba.invested_depth = 48, 60
         cls.ba.save()
         lover = RelationshipTypeFactory(name="Lover")
@@ -169,8 +169,8 @@ class MutualEquivalenceTests(TestCase):
     def test_both_public_open_active_is_mutual_both_ways(self):
         a, b, tenure_a, tenure_b = self._pair()
         ally = RelationshipTypeFactory(name="Ally0")
-        side = get_or_create_side(source=a, target=b)
-        reverse = get_or_create_side(source=b, target=a)
+        side = get_or_create_side(source=a.primary_persona, target=b.primary_persona)
+        reverse = get_or_create_side(source=b.primary_persona, target=a.primary_persona)
         declare_label(side=side, type=ally, awareness=LabelAwareness.PUBLIC, tenure=tenure_a)
         declare_label(side=reverse, type=ally, awareness=LabelAwareness.PUBLIC, tenure=tenure_b)
         self._assert_agree(side, reverse, ally)
@@ -178,8 +178,8 @@ class MutualEquivalenceTests(TestCase):
     def test_one_clandestine_is_mutual_for_other_side_only(self):
         a, b, tenure_a, tenure_b = self._pair()
         ally = RelationshipTypeFactory(name="Ally1")
-        side = get_or_create_side(source=a, target=b)
-        reverse = get_or_create_side(source=b, target=a)
+        side = get_or_create_side(source=a.primary_persona, target=b.primary_persona)
+        reverse = get_or_create_side(source=b.primary_persona, target=a.primary_persona)
         declare_label(side=side, type=ally, awareness=LabelAwareness.PUBLIC, tenure=tenure_a)
         declare_label(
             side=reverse, type=ally, awareness=LabelAwareness.CLANDESTINE, tenure=tenure_b
@@ -189,8 +189,8 @@ class MutualEquivalenceTests(TestCase):
     def test_closed_tenure_is_never_mutual(self):
         a, b, tenure_a, tenure_b = self._pair()
         ally = RelationshipTypeFactory(name="Ally2")
-        side = get_or_create_side(source=a, target=b)
-        reverse = get_or_create_side(source=b, target=a)
+        side = get_or_create_side(source=a.primary_persona, target=b.primary_persona)
+        reverse = get_or_create_side(source=b.primary_persona, target=a.primary_persona)
         declare_label(side=side, type=ally, awareness=LabelAwareness.PUBLIC, tenure=tenure_a)
         tenure_b.end_date = tenure_b.start_date
         tenure_b.save(update_fields=["end_date"])
@@ -200,8 +200,8 @@ class MutualEquivalenceTests(TestCase):
     def test_frozen_reverse_side_is_never_mutual(self):
         a, b, tenure_a, tenure_b = self._pair()
         ally = RelationshipTypeFactory(name="Ally3")
-        side = get_or_create_side(source=a, target=b)
-        reverse = get_or_create_side(source=b, target=a)
+        side = get_or_create_side(source=a.primary_persona, target=b.primary_persona)
+        reverse = get_or_create_side(source=b.primary_persona, target=a.primary_persona)
         side.scene_depth = 25
         side.save(update_fields=["scene_depth"])
         reverse.scene_depth = 40
@@ -224,8 +224,8 @@ class MutualEquivalenceTests(TestCase):
     def test_hostile_counterpart_pair_agrees(self):
         a, b, tenure_a, tenure_b = self._pair()
         rival = RelationshipTypeFactory(name="Rival4", valence=TypeValence.HOSTILE)
-        side = get_or_create_side(source=a, target=b)
-        reverse = get_or_create_side(source=b, target=a)
+        side = get_or_create_side(source=a.primary_persona, target=b.primary_persona)
+        reverse = get_or_create_side(source=b.primary_persona, target=a.primary_persona)
         declare_label(side=side, type=rival, awareness=LabelAwareness.PUBLIC, tenure=tenure_a)
         declare_label(side=reverse, type=rival, awareness=LabelAwareness.PUBLIC, tenure=tenure_b)
         self._assert_agree(side, reverse, rival)

@@ -27,13 +27,16 @@ if TYPE_CHECKING:
     from world.magic.audere import AudereThreshold
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
-    from world.scenes.models import Interaction, Scene
+    from world.scenes.models import Interaction, Persona, Scene
+from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
+    ConditionInstance,
     ConditionTemplate,
     DamageType,
     TreatmentTemplate,
 )
+from world.items.constants import BodyRegion
 from world.items.models import ItemInstance
 from world.magic.constants import (
     ALTERATION_TIER_CAPS,
@@ -56,6 +59,7 @@ from world.magic.models import (
     CharacterCrossingText,
     CharacterGift,
     CharacterResonance,
+    CharacterScarLook,
     CharacterSurgeText,
     CharacterThreadWeavingUnlock,
     DriftConversionOffer,
@@ -87,12 +91,22 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.endorsement import EndorsementBase
 from world.magic.models.fall_redemption import ConversionType
-from world.magic.models.sessions import RitualSession
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
+from world.magic.services.alterations import (
+    SCAR_SIGHT_TEXT_MAX_LENGTH,
+    worn_scar_sight_text,
+    worn_scar_spot,
+)
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
+from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
+from world.scenes.known_faces import contact_face
+from world.scenes.name_search import worn_name, worn_persona_of_sheet
+from world.scenes.persona_display import sheet_id_for_request
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
@@ -174,6 +188,14 @@ def _resolve_account_sheet(
 # =============================================================================
 # Lookup Table Serializers (Read-Only)
 # =============================================================================
+
+
+def _check_persona_line(value: str) -> str:
+    """Refuse a perk or scar line that could not be filled, as a field error."""
+    problem = persona_line_problem(value)
+    if problem:
+        raise serializers.ValidationError(problem)
+    return value
 
 
 class AffinitySerializer(serializers.ModelSerializer):
@@ -1021,6 +1043,16 @@ class AlterationResolutionSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
     )
+    body_region = serializers.ChoiceField(
+        choices=BodyRegion.choices, required=False, allow_blank=True, default=""
+    )
+    sight_text = serializers.CharField(
+        max_length=SCAR_SIGHT_TEXT_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        default="",
+        validators=[_check_persona_line],
+    )
 
     def validate(self, attrs):
         """Run tier schema validation against the pending's constraints."""
@@ -1067,6 +1099,64 @@ class AlterationResolutionSerializer(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+
+class MageScarSerializer(serializers.ModelSerializer):
+    """A Mage Scar its bearer may place on the body and write a sight text for.
+
+    A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
+    are what this character shows: their own value, else the scar template's. The caller
+    passes ``character_names`` (``primary_persona_names_for``) and ``scar_looks``
+    (``scar_looks_for``) in the context.
+    """
+
+    character_id = serializers.IntegerField(source="target_id", read_only=True)
+    character_name = serializers.SerializerMethodField()
+    name = serializers.CharField(source="condition.name", read_only=True)
+    marks_body = serializers.BooleanField(
+        source="condition.magical_alteration.marks_body", read_only=True
+    )
+    body_region = serializers.SerializerMethodField()
+    sight_text = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConditionInstance
+        fields = [
+            "id",
+            "character_id",
+            "character_name",
+            "name",
+            "marks_body",
+            "body_region",
+            "sight_text",
+        ]
+
+    def get_character_name(self, obj: ConditionInstance) -> str:
+        return self.context["character_names"].get(obj.target_id, "")
+
+    def _own_look(self, obj: ConditionInstance) -> CharacterScarLook | None:
+        key = (obj.target_id, obj.condition.magical_alteration.pk)
+        return self.context["scar_looks"].get(key)
+
+    def get_body_region(self, obj: ConditionInstance) -> str:
+        return worn_scar_spot(self._own_look(obj), obj.condition.magical_alteration)
+
+    def get_sight_text(self, obj: ConditionInstance) -> str:
+        return worn_scar_sight_text(self._own_look(obj), obj.condition)
+
+
+class MageScarLookSerializer(serializers.Serializer):
+    """The body of a change to a scar's spot and sight text. A field left out is kept."""
+
+    body_region = serializers.ChoiceField(
+        choices=BodyRegion.choices, required=False, allow_blank=True
+    )
+    sight_text = serializers.CharField(
+        max_length=SCAR_SIGHT_TEXT_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        validators=[_check_persona_line],
+    )
 
 
 class AlterationResolutionResponseSerializer(serializers.Serializer):
@@ -1145,9 +1235,8 @@ class ThreadSerializer(serializers.ModelSerializer):
     # RELATIONSHIP_TRACK only (#2159, #3957): names the partner persona. target_id for
     # that kind is the RelationshipType CATALOG id — resolved against the caller's OWN
     # side (CharacterRelationship) toward that persona, which must hold an open label
-    # of that type. Same identifier convention as the relationship write serializers
-    # (CharacterRelationshipViewSet._resolve_target_sheet): a Persona pk resolved
-    # server-side to its CharacterSheet.
+    # of that type. Same identifier convention as the relationship write serializers:
+    # a Persona pk, and the side is the one about exactly that face (#5403).
     target_persona_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     character_sheet_id = serializers.IntegerField(write_only=True, required=True)
     name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -1265,44 +1354,41 @@ class ThreadSerializer(serializers.ModelSerializer):
         # object-level validate()). Required to scope the RELATIONSHIP_TRACK/
         # RELATIONSHIP_CAPSTONE lookup below to the requester's own rows (#2033).
         character_sheet = attrs.get("character_sheet_id")
-        partner_sheet = None
+        partner_face = None
         if target_kind == TargetKind.RELATIONSHIP_TRACK:
-            partner_sheet = self._resolve_partner_sheet(attrs.get("target_persona_id"))
+            partner_face = self._resolve_partner_face(attrs.get("target_persona_id"))
         attrs["_target"] = self._resolve_target(
-            target_kind, target_id, character_sheet, partner_sheet
+            target_kind, target_id, character_sheet, partner_face
         )
         return attrs
 
     @staticmethod
-    def _resolve_partner_sheet(target_persona_id: int | None) -> CharacterSheet:
-        """Resolve ``target_persona_id`` → the partner's CharacterSheet.
+    def _resolve_partner_face(target_persona_id: int | None) -> "Persona":
+        """Resolve ``target_persona_id`` to exactly that face (#5403).
 
-        Same identifier convention as the relationship write serializers
-        (``CharacterRelationshipViewSet._resolve_target_sheet``): the request names a
-        Persona pk, resolved server-side. Required for RELATIONSHIP_TRACK — a thread
-        anchors to the caller's own side of a tie toward one specific partner, and
-        ``target_id`` names a ``RelationshipType``, not a relationship row, so the
-        partner must be named directly (#2159, #3957).
+        Same identifier convention as the relationship write serializers: the request
+        names a Persona pk. Required for RELATIONSHIP_TRACK: a thread anchors to the
+        caller's own side of a tie with one face, and ``target_id`` names a
+        ``RelationshipType``, not a relationship row, so the face must be named directly
+        (#2159, #3957).
         """
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         if target_persona_id is None:
             msg = "target_persona_id is required to weave a RELATIONSHIP_TRACK thread."
             raise serializers.ValidationError(msg)
-        persona = (
-            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
-        )
+        persona = known_persona(target_persona_id)
         if persona is None:
             msg = "Target persona not found."
             raise serializers.ValidationError(msg)
-        return persona.character_sheet
+        return persona
 
     @staticmethod
     def _resolve_target(
         target_kind: str,
         target_id: int,
         character_sheet: CharacterSheet | None,
-        partner_sheet: CharacterSheet | None = None,
+        partner_face: "Persona | None" = None,
     ) -> object:
         """Look up the target model instance for a given (target_kind, target_id).
 
@@ -1330,7 +1416,7 @@ class ThreadSerializer(serializers.ModelSerializer):
 
         if target_kind == TargetKind.RELATIONSHIP_TRACK:
             return ThreadSerializer._resolve_relationship_track_target(
-                target_id, character_sheet, partner_sheet
+                target_id, character_sheet, partner_face
             )
 
         model_map: dict[str, type] = {
@@ -1359,27 +1445,23 @@ class ThreadSerializer(serializers.ModelSerializer):
     def _resolve_relationship_track_target(
         target_id: int,
         character_sheet: CharacterSheet | None,
-        partner_sheet: CharacterSheet | None,
+        partner_face: "Persona | None",
     ) -> object:
-        """Resolve the caller's OWN side (``CharacterRelationship``) toward ``partner_sheet``.
+        """Resolve the caller's OWN side (``CharacterRelationship``) toward ``partner_face``.
 
         ``target_id`` is a ``RelationshipType`` **catalog** id (#3957). Mirrors telnet's
         ``CmdWeaveThread._resolve_track_anchor``: the caller's own side must hold an open
         label of that type toward the named partner, else a friendly, alt-safe refusal.
         """
-        from world.relationships.models import (  # noqa: PLC0415
-            CharacterRelationship,
-            RelationshipType,
-        )
+        from world.relationships.faces import own_side_toward  # noqa: PLC0415
+        from world.relationships.models import RelationshipType  # noqa: PLC0415
 
-        if partner_sheet is None:
+        if partner_face is None:
             msg = "target_persona_id is required to weave a RELATIONSHIP_TRACK thread."
             raise serializers.ValidationError(msg)
 
         rel_type = RelationshipType.objects.filter(pk=target_id).first()
-        side = CharacterRelationship.objects.filter(
-            source=character_sheet, target=partner_sheet, is_active=True
-        ).first()
+        side = own_side_toward(character_sheet, partner_face)
         if (
             rel_type is None
             or side is None
@@ -2197,7 +2279,25 @@ class RitualPerformRequestSerializer(serializers.Serializer):
 # =============================================================================
 
 
-class PoseEndorsementSerializer(serializers.ModelSerializer):
+class _EndorsementFacesMixin:
+    """An endorsement row names each character only to a viewer who may link the face (#5403)."""
+
+    context: dict
+
+    def to_representation(self, instance: EndorsementBase) -> dict:
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        data["endorsee_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        )
+        # A row from before the endorser's face was recorded names them to nobody else.
+        data["endorser_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
+        )
+        return data
+
+
+class PoseEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for PoseEndorsement create + read (Spec C Task 23).
 
     Write: accepts ``interaction`` + ``resonance`` PKs from the request body. ``resonance`` is
@@ -2265,7 +2365,7 @@ class ChangePoseEndorsementSerializer(serializers.Serializer):
 # =============================================================================
 
 
-class SceneEntryEndorsementSerializer(serializers.ModelSerializer):
+class SceneEntryEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for SceneEntryEndorsement create + read (Spec C Task 24).
 
     Write: accepts ``endorsee_sheet`` + ``scene`` + ``resonance`` PKs from the
@@ -2319,7 +2419,7 @@ class SceneEntryEndorsementSerializer(serializers.ModelSerializer):
 # =============================================================================
 
 
-class StylePresentationEndorsementSerializer(serializers.ModelSerializer):
+class StylePresentationEndorsementSerializer(_EndorsementFacesMixin, serializers.ModelSerializer):
     """Serializer for StylePresentationEndorsement create + read (Phase C Task C3, #1152).
 
     Write: accepts ``endorsee_sheet`` + ``scene`` + ``resonance`` PKs from the
@@ -3528,22 +3628,46 @@ class AcceptTeachingOfferResponseSerializer(serializers.Serializer):
 # =============================================================================
 
 
+def _shown_sheet_id(request: object, sheet: CharacterSheet | None) -> int | None:
+    """``sheet``'s id when the viewer may link the face it wears to it (#5403)."""
+    if sheet is None:
+        return None
+    return sheet_id_for_request(request, sheet_id=sheet.pk, face=worn_persona_of_sheet(sheet))
+
+
+def _initiator_row(session: RitualSession) -> RitualSessionParticipant | None:
+    return next(
+        (p for p in session.participants_cached if p.character_sheet_id == session.initiator_id),
+        None,
+    )
+
+
+def _initiator_name(session: RitualSession) -> str:
+    """The initiator's face on the session; with no row of their own, the one worn."""
+    row = _initiator_row(session)
+    if row is not None:
+        return row.name_shown()
+    return "" if session.initiator is None else worn_name(session.initiator)
+
+
 class RitualSessionParticipantSummarySerializer(serializers.Serializer):
     """Brief participant row used inside list/detail session serializers."""
 
-    character_sheet_id = serializers.IntegerField(source="character_sheet.pk")
+    character_sheet_id = serializers.SerializerMethodField()
     character_name = serializers.SerializerMethodField()
     state = serializers.CharField()
     responded_at = serializers.DateTimeField(allow_null=True)
 
-    def get_character_name(self, obj: object) -> str:
-        """Return the presented persona name for the participant's sheet (#981)."""
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_character_sheet_id(self, obj: object) -> int | None:
+        """Null for a viewer who may not link the row's face to the character (#5403)."""
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.character_sheet_id, face=obj.persona
+        )
 
-        sheet = obj.character_sheet
-        if sheet is None:
-            return ""
-        return active_persona_for_sheet(sheet).name
+    def get_character_name(self, obj: object) -> str:
+        """The face on the row: the one invited, whatever is worn since (#5403)."""
+        return obj.name_shown()
 
 
 class RitualSessionListSerializer(serializers.ModelSerializer):
@@ -3575,13 +3699,8 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_initiator_name(self, obj: object) -> str:
-        """Return the presented persona name of the initiator sheet (#981)."""
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        initiator = obj.initiator
-        if initiator is None:
-            return ""
-        return active_persona_for_sheet(initiator).name
+        """The face the initiator drafted the session as (#5403)."""
+        return _initiator_name(obj)
 
     def get_participant_count(self, obj: object) -> dict[str, int]:
         """Return counts by state. Uses participants_cached if prefetched."""
@@ -3600,6 +3719,8 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
 
     def get_my_role(self, obj: object) -> dict[str, object]:
         """Return {role: 'initiator'|'participant', state: <ParticipantState|None>}."""
+        from world.magic.constants import ParticipantState  # noqa: PLC0415
+
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return {"role": "unknown", "state": None}
@@ -3612,11 +3733,12 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
             my_sheet_ids = set(RosterEntry.objects.for_account(user).character_ids())
         if initiator is not None and initiator.pk in my_sheet_ids:
             return {"role": "initiator", "state": None}
-        # Check participant rows. Use participants_cached when prefetched.
-        participants_iter = obj.participants_cached
-        for participant in participants_iter:
-            if participant.character_sheet_id in my_sheet_ids:
-                return {"role": "participant", "state": participant.state}
+        # Check participant rows. Use participants_cached when prefetched. Somebody invited
+        # under two faces has two rows: having joined outranks one still waiting (#5403).
+        mine = {p.state for p in obj.participants_cached if p.character_sheet_id in my_sheet_ids}
+        for state in (ParticipantState.ACCEPTED, ParticipantState.INVITED, *mine):
+            if state in mine:
+                return {"role": "participant", "state": state}
         return {"role": "unknown", "state": None}
 
 
@@ -3629,7 +3751,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
 
     ritual_name = serializers.CharField(source="ritual.name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
-    initiator_id = serializers.IntegerField(source="initiator.pk", read_only=True)
+    initiator_id = serializers.SerializerMethodField()
     initiator_name = serializers.SerializerMethodField()
     participants = RitualSessionParticipantSummarySerializer(
         source="participants_cached", many=True, read_only=True
@@ -3659,13 +3781,17 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_initiator_name(self, obj: object) -> str:
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_initiator_id(self, obj: object) -> int | None:
+        row = _initiator_row(obj)
+        if row is None:
+            return _shown_sheet_id(self.context.get("request"), obj.initiator)
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.initiator_id, face=row.persona
+        )
 
-        initiator = obj.initiator
-        if initiator is None:
-            return ""
-        return active_persona_for_sheet(initiator).name
+    def get_initiator_name(self, obj: object) -> str:
+        return _initiator_name(obj)
 
     def get_anima_pool_total(self, obj: object) -> int:
         from world.magic.services.ritual_pool import pool_total  # noqa: PLC0415
@@ -3781,6 +3907,9 @@ class RitualSessionDraftSerializer(serializers.Serializer):
     invitee_ids = serializers.ListField(
         child=serializers.IntegerField(), required=False, default=list
     )
+    invitee_persona_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, default=list
+    )
     session_references = serializers.ListField(
         child=serializers.DictField(), required=False, default=list
     )
@@ -3849,9 +3978,21 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         if expires_at <= timezone.now():
             raise serializers.ValidationError({"expires_at": _ERR_EXPIRES_AT_IN_PAST})
         # Remap field names to match draft_session keyword arguments.
+        invitees = attrs.pop("invitee_ids")
+        # An invitation is contact and reaches a person wherever they are: it is kept under
+        # the face named, whatever they show now (#5403). A number names their roster page,
+        # which is the primary face.
+        # Every face named is its own invitation, two faces of one character included.
+        faces = [sheet.primary_persona for sheet in invitees]
+        for persona_id in attrs.pop("invitee_persona_ids"):
+            face = contact_face(persona_id)
+            if face is None:
+                raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
+            faces.append(face)
+        attrs["invitee_faces"] = faces
         attrs["ritual"] = attrs.pop("ritual_id")
         attrs["initiator"] = initiator_sheet
-        attrs["invitee_sheets"] = attrs.pop("invitee_ids")
+        attrs["invitee_sheets"] = []
         return attrs
 
 
@@ -4942,6 +5083,8 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
 
     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+    ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+    one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
     """
 
     holding_id = serializers.IntegerField(source="holding.pk", read_only=True)
@@ -4953,6 +5096,13 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
     )
     custom_name = serializers.CharField(source="holding.custom_name", read_only=True)
     custom_description = serializers.CharField(source="holding.custom_description", read_only=True)
+    staff_look_text = serializers.CharField(source="holding.perk.look_text", read_only=True)
+    staff_sight_text = serializers.CharField(source="holding.perk.sight_text", read_only=True)
+    custom_look_text = serializers.CharField(source="holding.custom_look_text", read_only=True)
+    custom_sight_text = serializers.CharField(source="holding.custom_sight_text", read_only=True)
+    inherited_look_text = serializers.CharField(read_only=True)
+    inherited_sight_text = serializers.CharField(read_only=True)
+    shown_persona_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
     display_name = serializers.CharField(read_only=True)
     display_description = serializers.CharField(read_only=True)
     resonance = serializers.SerializerMethodField()
@@ -4975,8 +5125,9 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
 class AvailableThreadPerkSerializer(serializers.Serializer):
     """One perk a thread is offered: its cost, what stands in the way and any kept text.
 
-    ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
-    last time this thread held the perk, so buying it again can bring the text back.
+    The ``refunded_custom_*`` fields are what the player wrote the last time this thread held
+    the perk, so buying it again can bring the text back. ``inherited_look_text`` and
+    ``inherited_sight_text`` are what she wrote for the held perk this one upgrades.
     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
     lines.
@@ -4999,6 +5150,12 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
     requires_held = serializers.BooleanField(read_only=True)
     refunded_custom_name = serializers.SerializerMethodField()
     refunded_custom_description = serializers.SerializerMethodField()
+    refunded_custom_look_text = serializers.SerializerMethodField()
+    refunded_custom_sight_text = serializers.SerializerMethodField()
+    staff_look_text = serializers.CharField(source="perk.look_text", read_only=True)
+    staff_sight_text = serializers.CharField(source="perk.sight_text", read_only=True)
+    inherited_look_text = serializers.SerializerMethodField()
+    inherited_sight_text = serializers.SerializerMethodField()
 
     @extend_schema_field(PerkTagSerializer(allow_null=True))
     def get_resonance(self, row) -> dict[str, object] | None:
@@ -5014,11 +5171,34 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
             return ""
         return self.context["held_names"].get(row.requires.pk, row.requires.name)
 
+    def _refunded(self, row) -> RefundedPerkText:
+        return self.context["refunded_text"].get(row.perk.pk, RefundedPerkText())
+
     def get_refunded_custom_name(self, row) -> str:
-        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[0]
+        return self._refunded(row).name
 
     def get_refunded_custom_description(self, row) -> str:
-        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[1]
+        return self._refunded(row).description
+
+    def get_refunded_custom_look_text(self, row) -> str:
+        return self._refunded(row).look_text
+
+    def get_refunded_custom_sight_text(self, row) -> str:
+        return self._refunded(row).sight_text
+
+    def _required_holding(self, row):
+        """Her held row of the perk this one upgrades, or None."""
+        if row.requires is None:
+            return None
+        return self.context["held_rows"].get(row.requires.pk)
+
+    def get_inherited_look_text(self, row) -> str:
+        holding = self._required_holding(row)
+        return holding.custom_look_text if holding else ""
+
+    def get_inherited_sight_text(self, row) -> str:
+        holding = self._required_holding(row)
+        return holding.custom_sight_text if holding else ""
 
 
 class PerkPointsSerializer(serializers.Serializer):
@@ -5043,10 +5223,15 @@ class ThreadPerkListSerializer(serializers.Serializer):
     @extend_schema_field(AvailableThreadPerkSerializer(many=True))
     def get_available(self, listing) -> list[dict[str, object]]:
         held_names = {state.holding.perk_id: state.display_name for state in listing.owned}
+        held_rows = {state.holding.perk_id: state.holding for state in listing.owned}
         return AvailableThreadPerkSerializer(
             listing.available,
             many=True,
-            context={"refunded_text": listing.refunded_text, "held_names": held_names},
+            context={
+                "refunded_text": listing.refunded_text,
+                "held_names": held_names,
+                "held_rows": held_rows,
+            },
         ).data
 
 
@@ -5060,13 +5245,29 @@ class HeldThreadPerksSerializer(serializers.Serializer):
 
 
 class ThreadPerkRenameSerializer(serializers.Serializer):
-    """The body of a rename: the player's own name and description for a held perk."""
+    """The body of a rename: the player's own words for a held perk.
+
+    The look and sight texts carry no default: a text left out keeps what is saved, and a
+    blank one clears it.
+    """
 
     custom_name = serializers.CharField(
         max_length=CUSTOM_NAME_MAX_LENGTH, required=False, allow_blank=True, default=""
     )
     custom_description = serializers.CharField(
         max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_look_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        validators=[_check_persona_line],
+    )
+    custom_sight_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        validators=[_check_persona_line],
     )
 
 
@@ -5079,3 +5280,31 @@ class ThreadPerkBuySerializer(ThreadPerkRenameSerializer):
 
     thread = serializers.IntegerField(min_value=1)
     perk = serializers.IntegerField(min_value=1)
+
+
+class ThreadPerkPreviewSerializer(serializers.Serializer):
+    """The body of a preview: the thread, the perk and the two texts as typed so far."""
+
+    thread = serializers.IntegerField(min_value=1)
+    perk = serializers.IntegerField(min_value=1)
+    custom_look_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_sight_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+class PerkPreviewSerializer(serializers.Serializer):
+    """How a perk's texts read on the persona its owner is wearing; blank when nothing does."""
+
+    persona_name = serializers.CharField(read_only=True)
+    look_line = serializers.CharField(read_only=True)
+    sight_line = serializers.CharField(read_only=True)
+
+
+class ThreadPerkShowSerializer(serializers.Serializer):
+    """The body of a switch: one of the character's personas, and on or off."""
+
+    persona = serializers.IntegerField(min_value=1)
+    shown = serializers.BooleanField()

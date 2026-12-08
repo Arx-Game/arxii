@@ -73,12 +73,17 @@ export function PhysicalPanel({
   }));
 
   // Height: the band is what anyone can tell by looking; the exact inches are the
-  // owner's and staff's, and arrive null for everyone else (#1325).
-  const heightValue = buildHeight(appearance.height_band, appearance.height_inches);
+  // owner's and staff's, and arrive null for everyone else (#1325). A line look reads
+  // as unknown reads the same here (#5403).
+  const unknownHeight = appearance.unknown_lines.find((line) => line.key === 'height');
+  const heightValue =
+    buildHeight(appearance.height_band, appearance.height_inches) ?? unknownHeight?.value;
+  const unknownTraits = appearance.unknown_lines.filter((line) => line.key.startsWith('trait:'));
 
   const physiqueRows: GlanceRow[] = [
     { label: 'Height', value: heightValue },
     { label: 'Build', value: appearance.build?.name },
+    ...unknownTraits.map((line) => ({ label: line.label, value: line.value })),
     // Hair, eyes, skin and any other form trait, as the words themselves. No colour
     // swatch: `FormTraitOption` carries no colour value (only name/display_name), and
     // inventing a hex per option here would be a second, drifting vocabulary for
@@ -152,8 +157,7 @@ export function PhysicalPanel({
 
 /**
  * The height line: the band on its own for most viewers, the band plus the exact
- * measure for the owner and staff. No band at all means the character has no height
- * recorded, and the row drops.
+ * measure for the owner and staff. No band at all gives null.
  */
 function buildHeight(band: string | null, inches: number | null): string | null {
   if (!band) return null;

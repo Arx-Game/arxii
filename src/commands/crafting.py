@@ -205,7 +205,7 @@ class CmdCraft(ArxCommand):
         import re  # noqa: PLC0415
 
         from world.items.models import ItemInstance, ItemTemplate  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named  # noqa: PLC0415
 
         # Trailing options: ``for=<persona>`` makes the piece for one other character
         # (permanent) and ``from=<item id>`` works a held item into it (#4512).
@@ -215,7 +215,7 @@ class CmdCraft(ArxCommand):
         if made_for:
             rest = rest.replace(made_for.group(0), "").strip()
             persona_name = made_for.group(1).strip('"')
-            dedicate_to = Persona.objects.filter(name__iexact=persona_name).first()
+            dedicate_to = next(iter(faces_named(persona_name)), None)
             if dedicate_to is None:
                 msg = f"No one called '{persona_name}'."
                 raise CommandError(msg)

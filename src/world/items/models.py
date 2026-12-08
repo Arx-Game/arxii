@@ -26,7 +26,11 @@ from core.descriptors import ReverseOneToOneOrNone
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.checks.constants import (
     VOW_ONLY_SIZE_REFUSAL,
@@ -791,17 +795,23 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     @property
     def is_usable(self) -> bool:
-        """Whether this template can be used (has an on-use pool or appearance effects).
+        """Whether this template can be used (an on-use pool or a disguise kit).
 
         Canonical 'usable' predicate; consumables are the charge-spending subset.
-        A template with appearance effects but no pool is usable (cosmetic-only items).
-
-        Note: the appearance_effects check is deferred to use_item itself to avoid
-        N+1 queries in list serializers. This property returns True when the template
-        has an on_use_pool; callers that need cosmetic-only usability should check
-        appearance_effects separately.
+        A template with appearance effects but no pool is usable too (cosmetic-only
+        items), but this property does not read them: callers that need cosmetic-only
+        usability check appearance_effects separately.
         """
-        return self.on_use_pool_id is not None
+        return self.on_use_pool_id is not None or bool(self.cached_disguise_kit_effects)
+
+    @PrunedCachedProperty
+    def cached_disguise_kit_effects(self) -> list[DisguiseKitEffect]:
+        """The disguise this template puts on when used (#5403).
+
+        ``disguise_kit_prefetch`` fills it wherever item rows are listed.
+        ``DisguiseKitEffect.save`` and ``delete`` drop it.
+        """
+        return list(self.disguise_kit_effects.all())
 
     @cached_property
     def cached_slots(self) -> list[TemplateSlot]:
@@ -1613,14 +1623,40 @@ class DisguiseKitEffect(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.item_template.name}: {self.get_disguise_kind_display()}"
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)
+        pop_cached_rows(ItemTemplate, self.item_template_id, "cached_disguise_kit_effects")
 
-class EquippedItem(SharedMemoryModel):
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        template_id = self.item_template_id
+        deleted = super().delete(*args, **kwargs)
+        pop_cached_rows(ItemTemplate, template_id, "cached_disguise_kit_effects")
+        return deleted
+
+
+def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
+    """Loads ``ItemTemplate.cached_disguise_kit_effects`` with a list of rows.
+
+    ``template_path`` leads from the listed model to its item template.
+    """
+    return models.Prefetch(
+        f"{template_path}__disguise_kit_effects", to_attr="cached_disguise_kit_effects"
+    )
+
+
+class EquippedItem(PopsParentRowsMixin, SharedMemoryModel):
     """
     Tracks a currently equipped item on a character at a specific body region + layer.
 
     The unique constraint on (character, body_region, equipment_layer) ensures
     only one item per slot. Multi-region items create multiple EquippedItem rows.
     """
+
+    # The wearer's ``equipped_items`` handler, on the character object whose pk the sheet
+    # shares (#5403): an admin save or delete reaches it as the equip services do.
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("character", "equipped_items", ObjectDB)
+    ]
 
     character = models.ForeignKey(
         _CHARACTER_SHEET_FK,
@@ -1985,8 +2021,8 @@ class Keepsake(SharedMemoryModel):
         """What it stands for, for the GM and the admin: never the player's words."""
         kind = self.subject_kind
         if kind == KeepsakeSubject.TIE and self.subject_relationship is not None:
-            target = self.subject_relationship.target
-            return f"a tie with {target.primary_persona.name if target else 'a companion'}"
+            side = self.subject_relationship
+            return f"a tie with {side.target_name if side.target_id else 'a companion'}"
         if kind == KeepsakeSubject.DEED and self.subject_deed is not None:
             return f"the deed {self.subject_deed.title}"
         if kind == KeepsakeSubject.BEING and self.subject_being is not None:
@@ -2375,6 +2411,14 @@ class FashionPresentation(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="fashion_presentations",
     )
+    presenter_persona = models.ForeignKey(
+        _PERSONA_FK,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="fashion_presentations",
+        help_text="The face that presented (#5403): acclaim and a crowning are its own.",
+    )
     outfit = models.ForeignKey(
         OUTFIT_MODEL,
         on_delete=models.SET_NULL,
@@ -2401,6 +2445,18 @@ class FashionPresentation(SharedMemoryModel):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["presenter", "created_at"])]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A new row with no face given was presented as the face worn (#5403).
+
+        A row already written is given none: it was made at some other time, and the face
+        worn now could join a mask to its wearer.
+        """
+        if self._state.adding and self.presenter_persona_id is None:
+            from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+            self.presenter_persona = active_persona_for_sheet(self.presenter)
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"FashionPresentation({self.presenter_id}@{self.event_id})"

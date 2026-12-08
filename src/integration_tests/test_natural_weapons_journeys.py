@@ -599,7 +599,7 @@ class OfferingTheClaws(JourneyCase):
 
 
 class TheClawsOnTheSheet(JourneyCase):
-    """Hobb opens his own sheet and finds his claws; a stranger sees them only as worn."""
+    """Hobb opens his own sheet and finds his claws; a stranger's copy of it has none."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -655,10 +655,10 @@ class TheClawsOnTheSheet(JourneyCase):
         self.assertFalse(row["from_species"])
         self.assertEqual((row["facets"], row["facets_used"]), ([], 0))
 
-    def test_a_stranger_sees_them_worn_and_no_weapon_block(self) -> None:
+    def test_a_stranger_reads_no_weapon_block_and_nothing_worn(self) -> None:
         grant_gift_to_character(self.sheet, self.gift)
 
         data = self.sheet_as(self.stranger)
 
         self.assertEqual(data["natural_weapons"], [])
-        self.assertIn(CLAWS, [row["name"] for row in data["worn"]])
+        self.assertEqual(data["worn"], [])

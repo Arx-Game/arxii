@@ -46,6 +46,10 @@ Peril is an attack, so a causer's level sets it. The fatigue collapse passes no 
 `DreamwalkAction` (key `"dreamwalk"`) requires the character to be dreamside: Unconscious, or Sleeping while a condition opens the dream side for her (#5381). Gated by:
 - RELATIONSHIP_TRACK or RELATIONSHIP_CAPSTONE thread to the target
 - Soul Tether bond (`CharacterRelationship.is_soul_tether=True`)
+
+A thread reaches only the face its tie names (`world.relationships.faces.side_holds_for`), and
+the list of sleepers the walker can reach leaves out one showing a face whose character the
+walker does not know, unless the two are tethered (#5403).
 - Dreamers in the same room share a dreamspace automatically (no dreamwalk needed)
 
 `DreamwalkAction` anchors the walker via `start_dreamwalk(dreamer=sheet, host=target_sheet)` — a persisted `DreamwalkPresence` row (#3003; see ADR-0198), replacing the earlier process-local `actor.ndb.dreamwalk_destination` stash. That row does more than back the escape lever: for as long as it exists, every viewer-facing perception call (`look`, the web room-state push, the wake-danger gate) routes through `dreamspace_for()` and resolves to the host's dreamspace instead of the walker's own room, so the walker actually experiences the host's dream — shares the same co-dreamer list (`co_dreamers_for`), sees the same peril, and follows the host if the host's physical body moves while the walk is active.
@@ -92,7 +96,9 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
   `is_dreamside`, the current `dream_room` (id/key/description), `co_dreamers` (via
   `co_dreamers_for`), `dreamwalk_host` (the anchor, if any), `dreamwalk_candidates` (via
   `dreamwalk_candidates_for`), `can_descend`/`descent_name`, `can_ascend`, and
-  `wake_blocked` (via `is_dream_engaged`). Visibility: staff, or an account with an
+  `wake_blocked` (via `is_dream_engaged`). Each character is `{persona_id, name}` of the face
+  shown, never a sheet number, and the panel dispatches `dreamwalk` with `target_persona_id`
+  (#5403). Visibility: staff, or an account with an
   active tenure on the character — otherwise 404 (never 403, to avoid confirming the
   character exists).
 - FE: `frontend/src/dreams/` — `DreamspacePanel` takes over the play view's Room tab

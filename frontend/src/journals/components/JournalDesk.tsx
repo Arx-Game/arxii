@@ -61,7 +61,7 @@ export function JournalDesk({ onPosted, onDiscard }: JournalDeskProps) {
       body: value.body,
       is_public: value.isPublic,
       tags: value.tags,
-      about: value.about?.id ?? null,
+      about_persona: value.about?.id ?? null,
       ...reflectionFields(value.reflection),
       ...reachFields(value.reach),
     };

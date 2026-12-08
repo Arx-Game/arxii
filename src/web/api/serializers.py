@@ -49,6 +49,8 @@ class AvailableCharacterSerializer(serializers.Serializer):
     """
 
     id = serializers.SerializerMethodField()
+    # `id` is the character's; a browser tab remembers the roster entry (#3479).
+    roster_entry_id = serializers.IntegerField(source="pk", read_only=True)
     name = serializers.SerializerMethodField()
     portrait_url = serializers.SerializerMethodField()
     character_type = serializers.SerializerMethodField()

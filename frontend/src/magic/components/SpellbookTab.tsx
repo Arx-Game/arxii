@@ -22,6 +22,7 @@
  */
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { useCharacterSheetQuery, useStaffRowMutation } from '@/character_sheets/queries';
 import {
@@ -178,11 +179,6 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
             <p className="text-xs" data-testid="technique-perk-custom-description">
               <span className="font-medium">Custom description:</span> {perk.custom_description}
             </p>
-          )}
-          {perk.narrative_snippet && (
-            <span className="block text-xs italic text-muted-foreground">
-              {perk.narrative_snippet}
-            </span>
           )}
         </div>
       ))}
@@ -425,6 +421,15 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
 
       {drawsMain && isMyCharacter && magic && (
         <TechniqueProgressPanel characterSheetId={characterId} />
+      )}
+
+      {/* The one standing way to a scar's spot and sight text once none is pending (#5403). */}
+      {drawsMain && isMyCharacter && magic && (
+        <p>
+          <Link to="/magic/alterations" className="underline underline-offset-2">
+            Mage Scars
+          </Link>
+        </p>
       )}
 
       {drawsRail && magic?.aura && (

@@ -1502,7 +1502,15 @@ class CmdStory(ArxNamespaceCommand):
         """Resolve a ``CharacterSheet`` by character name via a global search
         (mirrors ``grant_item.py``'s ``CmdGrantItem._run``), quiet so we control
         the error message and never double-message the caller."""
-        matches = self.caller.search(name, global_search=True, quiet=True)
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
+
+        # A story owner may reach this too, but only GM trust finds a masked character by
+        # real name (staff always do).
+        account = self.caller.account
+        has_gm_trust = account is not None and account.gm_profile_or_none is not None
+        matches = find_for_gm_tool(
+            self.caller, name, gate_passed=has_gm_trust, global_search=True, quiet=True
+        )
         if not matches:
             msg = f"No character found named '{name}'."
             raise CommandError(msg)

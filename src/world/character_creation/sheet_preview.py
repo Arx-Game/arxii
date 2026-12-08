@@ -625,7 +625,7 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
 
 def _presented_name(plan: _Plan) -> str:
     """The plate's name as the owner reads it: the worn face's with the true one beside it
-    (``_resolve_presented_identity``), else the character's own."""
+    (``_resolve_page_identity``), else the character's own."""
     if plan.worn_face:
         return f"{plan.worn_face} ({plan.full_name})"
     return plan.full_name
@@ -782,7 +782,9 @@ def _appearance(plan: _Plan) -> AppearanceSection:
             for name, text in raw.items()
             if name in opened and isinstance(text, str) and text.strip()
         }
-    band = get_height_band(draft.height_inches) if draft.height_inches else None
+    # A chosen trait may add height, as the in-game sheet counts it (#5403).
+    added = sum(option.height_modifier_inches or 0 for option in selections.values())
+    band = get_height_band(draft.height_inches + added) if draft.height_inches else None
     return AppearanceSection(
         height_inches=draft.height_inches or None,
         height_band=band.display_name if band is not None else None,
@@ -797,7 +799,8 @@ def _appearance(plan: _Plan) -> AppearanceSection:
                 trait=trait.display_name,
                 value=described_value(option.display_name, descriptors.get(trait.name, "")),
             )
-            for trait, option in selections.items()
+            # The in-game sheet lists traits in their own order.
+            for trait, option in sorted(selections.items(), key=lambda pair: pair[0].sort_order)
         ],
         striking_features=[
             StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
@@ -817,6 +820,8 @@ def _appearance(plan: _Plan) -> AppearanceSection:
                 ]
             )
         ],
+        # A preview of an unfinished draft: no line is read as unknown.
+        unknown_lines=[],
     )
 
 
@@ -2141,7 +2146,6 @@ def _perk_payloads(perk: Any) -> list[TechniquePerkPayload]:
             description=perk.description,
             custom_name="",
             custom_description="",
-            narrative_snippet=perk.narrative_snippet,
             intensity_delta=perk.flat_intensity_delta,
         )
     ]

@@ -16,7 +16,11 @@ from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.table_cache import TableCachedModel
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.areas.positioning.constants import NPC_TRAVERSAL_CHOICES
@@ -362,6 +366,7 @@ def participant_payload_queryset() -> "QuerySet[CombatParticipant]":
             "character_sheet__character__display_data",
             "character_sheet__active_alternate_self",
             "character_sheet__active_alternate_self__alternate_self",
+            "character_sheet__form_state__active_fake_overlay",
             "character_sheet__character__object_position__position",
             "character_sheet__vitals",
             "character_sheet__fatigue",
@@ -1550,10 +1555,14 @@ class ComboSignature(SharedMemoryModel):
         return f"{self.signature_name} ({self.covenant} / {self.combo})"
 
 
-class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
+class CombatParticipant(PopsParentRowsMixin, EncounterPayloadRowMixin, SharedMemoryModel):
     """A PC in a combat encounter."""
 
     encounter_cache_name = "participants_cached"
+    # The sheet's ``cached_combat_participations`` list (#5403).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_combat_participations")
+    ]
 
     encounter = models.ForeignKey(
         CombatEncounter,
@@ -5046,6 +5055,22 @@ class DuelChallenge(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="duel_challenges_received",
         help_text="The PC who was challenged.",
+    )
+    challenger_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that issued the challenge (#5403): the inbox names this face.",
+    )
+    challenged_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was challenged (#5403): the challenger reads this face.",
     )
     room = models.ForeignKey(
         OBJECTS_OBJECTDB_MODEL,

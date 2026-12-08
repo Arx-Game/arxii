@@ -95,17 +95,25 @@ artist changes persona with an *identical* body; a curse changes the body and
   the accessibility guarantee.
 - **Anonymous personas** (`is_fake_name`, typically TEMPORARY — the mask) render as a
   composed **sdesc** ("a man in a stag mask") until discovered.
-- **The persona list never ties a mask to its character for a stranger** (#4888).
-  `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) sends
-  `character_sheet` and `roster_entry` for an `is_fake_name` face only to the account that
-  plays it, staff, and a viewer the batched `build_persona_display_map` `reveal_allowed`
-  predicate lets through (their `PersonaDiscovery`, or a sight that pierces that kind);
-  everyone else gets null. The persona rows carry no consent setting of the character
+- **No list ties a mask or a named alter ego to its character for a stranger** (#4888,
+  #5403). One function decides it, `identity_revealed_to_viewer`: a PRIMARY face is linked
+  for everyone; any other face only for its own character and staff, and a mask also for a
+  viewer whose `PersonaDiscovery` rows lead from that mask to the character's PRIMARY face
+  (since #5337 a sight reveals nothing here). A link between two masks, or between a mask and
+  a named alter ego, says they are one figure and not who that figure is, so on its own it
+  clears nobody; `look` still names the linked face in parentheses.
+  `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) also sends the
+  link to the account that plays the character, and sends null `character_sheet` and
+  `roster_entry` to everyone else. The scene list's `participants` send a null
+  `roster_entry` the same way, and the scene feed a null `endorsee_sheet_id` and null
+  dramatic moment tag sheet ids, so the entry and style endorsement buttons are absent on
+  such a face's pose. A named alter ego's `PersonaDiscovery` does not yet link it here:
+  `identity_revealed_to_viewer` reads discoveries for masks only. The persona rows carry no consent setting of the character
   (#5412). The scene's GM also gets the link, but only in the scene detail
   (`GET /api/scenes/<id>/`, which passes the scene in context and is what the GM panels
   read); on `/api/personas/?scene=` a GM is treated like any other viewer.
-  `/api/personas/?character_sheet=` / `?character=` return a character's masks only to its
-  player and staff. The scene's `persona_positions` place only the face a character presents
+  `/api/personas/?character_sheet=` / `?character=` return anything but the PRIMARY face
+  only to the character's player and staff. The scene's `persona_positions` place only the face a character presents
   now, so a mask never shares a square with the face behind it. Combat's roster applies the
   same rule to `character_sheet_id` (#4802), and the combat map matches bystanders by
   `persona_id`.
@@ -114,22 +122,29 @@ artist changes persona with an *identical* body; a curse changes the body and
   uploads a portrait for each of her masks, and a portrait for each alternate self
   (`world.scenes.face_services`). The reveal rule picks the prose: a viewer who has not seen
   through the face reads `mask_description(persona)` where the real description used to be
-  hidden, in `look` (`CharacterState.get_display_desc`) and on the sheet (`_build_appearance`),
+  hidden, in `look` (`CharacterState.get_display_desc`),
   and the worn items and markings stay appended; a viewer who has seen through it, the owner
   and staff read the real one. A mask with no description shows only its short line. The
   portrait is one picture everywhere: a pick is stored as a private copy under the opaque
   `faces/` Cloudinary folder (no player or character number in its URL, no gallery owner, no
   media id in any payload) and counts against the player's storage; `persona_face_url` (poses,
-  combat and battle rows, the persona list) and `resolve_thumbnail` (room state, the sheet's
-  persona entries; it skips a PRIMARY face's own picture while an alternate self is worn) both end in `placeholder_portrait_url()` for a face that hides the real one
+  combat and battle rows, the persona list) and `resolve_thumbnail` (room state, the owner's and
+  staff's persona entries on the sheet; it skips a PRIMARY face's own picture while an alternate self is worn) both end in `placeholder_portrait_url()` for a face that hides the real one
   and has no picture: staff's `FacePlaceholderConfig.placeholder`, else a built-in grey
   silhouette, never a letter and never the real face. A worn alternate self hides the real
   face the same way, and its picture reaches only the face presented now, and only a mask it is tied to (a true
-  face presented over a worn self tied to a mask shows the placeholder). The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
+  face presented over a worn self tied to a mask shows the placeholder). A kit disguise over the
+  true face hides its picture the same way, in every list (#5403). It also withholds the
+  written description from everyone but the character and staff in `look` and `glance`
+  (`kit_hides_written_description`); the text is kept and reads again once the kit comes off.
+  No discovery lifts this, since a kit with no mask under it hides no name. The room list reads the face worn now (`BaseState.presented_persona()`), not the one a
   room's persistent state was built with, so a mask switch reaches its persona id and portrait.
-  The sheet payload's
-  real-character fields (`profile_picture`, `looks`, `viewer_is_friend`, `current_residence`)
-  are withheld from a viewer of a mask or a worn alternate self (`shows_real_face`).
+
+- **A roster page is a persona's page and a mask changes nothing on it (#5403, ADR-5403-F).**
+  The character page, its sheet payload and the roster entry show the primary persona to
+  everyone but the owner and staff, whatever is worn, and leave off what only the body as it is
+  now could say (`docs/systems/character_sheets.md`). A masked person in a room opens the
+  mask's look card and has no link to a character page (`roster_page_entry_id`).
 - **Two kinds of secret**, both driving mystery loops:
   - **Hidden link** between two *public* faces (Bob *is* Robert) — the protected
     unit; discovered via `PersonaDiscovery` / investigation. Showing each public
@@ -148,6 +163,12 @@ artist changes persona with an *identical* body; a curse changes the body and
   (`PersonaViewSet.set_active`) and telnet (`CmdPersona` / `wear-face` alias,
   `commands/persona.py`) route through `dispatch_player_action` → `action.run()`;
   `world.scenes.services.set_active_persona` remains the sole mutator underneath.
+  It sends the room its list again, built for each viewer, so a switch, a new mask and an
+  alternate-self swap all reach the others without a reload (#5403). The list is sent
+  after the change commits (`broadcast_room_state_after_commit`), so a change that rolls
+  back sends nothing. A swap from one alternate self to another sends one list, of the
+  last face (`single_room_list`), never the face between the two. `edit_details` sends the
+  list too when the face edited is the one worn (the persona or the kit).
   Bare `persona`/`persona list` on telnet renders the caller's own personas and marks
   the active one; `persona <name>` or `wear-face <name>` triggers the switch.
   **Scope boundary:** the pose/sdesc read-path (`record_interaction` /
@@ -172,9 +193,11 @@ artist changes persona with an *identical* body; a curse changes the body and
   `CharacterFormValue` (`world/forms`). `TraitType` is `COLOR` / `STYLE`.
 - **Body markings (BUILT, #2985):** `FormMarking` rows on the form — tattoos, scars,
   brands, birthmarks, runes, each on a `BodyRegion`. Anchored on the FORM (not the
-  sheet) precisely so this document's composition holds: an unpierced fake overlay
-  presents the overlay form's markings (identifying marks are what a disguise exists
-  to hide); owner/staff ground truth reads the real form. Concealment rides #2846's
+  sheet) precisely so this document's composition holds: a worn fake overlay
+  presents the overlay form's markings and covers the true form's (identifying marks
+  are what a disguise exists to hide). A look that finds a covered marking reads it
+  beside the kit's, a best result reads every one, and clothing still covers what it
+  covers (#5403). Owner/staff ground truth reads the real form. Concealment rides #2846's
   skin-coverage predicate (`covered_regions`); Reveal/Cover manage a `revealed_at`
   state whose clearing path is dressing over the region. Write seam: `grant_marking`
   (CG `DraftMarking` materialization, GM grant, future combat/soulfray scar writers).
@@ -284,26 +307,37 @@ overwritten) live in [`forms.md`](forms.md).
 
 ## The single render composition
 
-There is **one** resolution, used by telnet **and** web (today they diverge — telnet
-reads legacy `Characteristic`, web reads the TRUE form; both ignore disguises). For a
-viewer **V**:
+There is **one** resolution, used by telnet **and** web (built in #5403, ADR-5403-A). A
+persona claims and one resolver shows: `world/forms/services/appearance.py`
+(`resolve_appearance`; the functions are listed in [`forms.md`](forms.md)). For a viewer **V**:
 
-1. Start from `current_real_form`'s normalized traits.
-2. If a `fake_overlay` exists **and V has not pierced it**, swap in the overlay's traits.
-3. Apply the **active persona's descriptors** where the trait is present.
-4. Resolve the **name**: public-named persona → the name; anonymous persona → composed
-   **sdesc**; if V holds a `PersonaDiscovery` for it → the real identity (per-viewer).
-   The in-game producer of `PersonaDiscovery` rows is the `PERSONA_LINK` clue kind
-   (#2120, `world/clues` — `grant_clue_target` → `_grant_persona_link_target`); piercing
-   is GM-authored evidence (a planted clue), never an automatic roll against a masked
-   character (ADR-0033). Staff/admin remain the out-of-band paths.
-5. V is **always told a presence is there** — never nothing; a concealed/invisible
-   presence surfaces an OOC marker ("an invisible presence is here") rather than silence.
+1. A worn kit disguise lays over the persona being worn and over no other persona, and the
+   persona lays over the body. A kit is worn as one persona and shows that persona's box; it
+   brings only its concealment level (`forms.md`, "Disguise kits worn as personas").
+2. The primary persona reads the character sheet and the body. Any other persona reads only its
+   own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never filled reads `???`.
+3. A physical feature shows on every persona unless the persona says how it hides it, or
+   clothing covers it. A shapeshift's or temporary change's value shows wherever the persona
+   claims nothing.
+4. **V reads a real value only where V's `AppearanceReveal` asks for it.** The reveal comes from
+   a stored look roll, a cast sight, or being the owner or staff
+   (`world/forms/services/looks.py`). A glance never rolls.
+5. The **name** is a separate rule: a public persona renders by name, an anonymous one by a
+   composed sdesc, and only a `PersonaDiscovery` row gives V the real identity (per viewer). The
+   producers are the `PERSONA_LINK` clue kind (#2120) and the `identify` roll (#1107). Seeing
+   through a detail with a look never names the character (ADR-0033).
+6. V is **always told a presence is there**: a concealed or invisible presence surfaces an OOC
+   marker ("an invisible presence is here") and never silence.
 
-**Truth query** (the owner, staff, and game mechanics) ignores overlays and reads
-`current_real_form` + `true_form` + all personas — **ground truth**. So there are
-exactly **two views**: the owner/staff ground-truth view, and everyone else's
-composed-and-gated view.
+**Look and glance (#5403).** `LookAction` and `GlanceAction`
+(`actions/definitions/perception.py`) read a character as parts: the details box, the
+Oddities, a Health line, the markings and visible worn items, and for a look the description
+the player wrote, the aura, Mage Scar readings and perk lines
+(`flows/object_states/character_look.py`). A persona id is answered only for the persona the
+target wears now, unless the viewer is that character, is staff, or has discovered the link.
+
+**Truth query** (the owner, staff, and game mechanics) reads the real body through
+`real_traits` / `real_claims`.
 
 ## Visibility, accessibility & attribution rules
 
@@ -353,7 +387,7 @@ path copies a descriptor from a sibling persona.
 |---|---|---|
 | `Persona` + `active_persona` resolution | **BUILT & WIRED** | `world/scenes/models.py`; `active_persona_for_sheet` (#1044); set-active wired via `SetActivePersonaAction` (web + telnet, #1347) |
 | `PersonaDiscovery` | **BUILT & WIRED — two producers** | `world/scenes`; GM-authored producer: `PERSONA_LINK` clue kind (`world/clues`, #2120); player-rolled producer: `attempt_identification` (`world/forms/services/identification.py`, #1107 slice 5) — same writer (`world.scenes.services.record_persona_discovery`), so pair-normalization isn't duplicated |
-| `CharacterForm` / `FormType` (TRUE/ALTERNATE/DISGUISE) / `CharacterFormState` / `switch_form` / `get_apparent_form` | **BUILT, partly wired** | `world/forms/models.py:202-302`, `services.py:18-64`; wired to a forms API endpoint, **not** to character-appearance rendering (`_build_appearance` reads the TRUE form) |
+| `CharacterForm` / `FormType` (TRUE/ALTERNATE/DISGUISE) / `CharacterFormState` / `switch_form` / `get_apparent_form` | **BUILT, partly wired** | `world/forms/models.py:202-302`, `services.py:18-64`; wired to a forms API endpoint; character appearance is read by the #5403 resolver (`forms/services/appearance.py`), which lays the active form over the true form |
 | `DurationType` + `TemporaryFormChange` | **BUILT** | `world/forms/models.py:215-318` — covers shapeshift/overlay durations |
 | Legacy `Characteristic` skin/eye/hair | **BUILT & WIRED (to retire)** | `character_sheets/factories.py:280-393`; read by telnet `item_data` — **duplicates** the FormTrait definitions |
 | Persona ↔ Form link | **ABSENT** | grep → 0; the two systems are disconnected |
@@ -362,7 +396,7 @@ path copies a descriptor from a sibling persona.
 | Natural baseline + change log | **BUILT (#1120)** | `CharacterFormValue.natural_option` + `AppearanceChangeLog` (`world/forms/models.py:300+`, #1120); `change_appearance` writes both |
 | Item-declared cosmetic scope | **BUILT & WIRED (#1126)** | `ItemTemplateAppearanceEffect` sidecar (`world/items/models.py`); `use_item` calls `change_appearance` per declared effect (`world/items/services/usage.py`); admin inline + seed data |
 | Two-slot active state (`current_real_form` + `active_fake_overlay`) | **BUILT (#1110)** | `forms.CharacterFormState.active_form` (real) + `active_fake_overlay` + `overlay_kind` (`DisguiseKind`); `apply_disguise`/`remove_disguise`; `get_presented_appearance(pierced=)` swaps the overlay in unless pierced (the pierce *contest* stays the senior dev's) |
-| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and shows the free-text `description` only when `reveal_identity`; `look` now applies the same rule (`identity_revealed_to_viewer`, shared by both call sites, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; form-trait *overlay* selection still reads the TRUE form (ignores `active_fake_overlay`), that part remains not wired |
+| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and sends the roster page persona's `description` to everyone else (ADR-5403-F); `look` applies the reveal rule (`identity_revealed_to_viewer`, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; the form traits, box claims, markings and Mage Scars all come from the one resolver since #5403, the worn kit disguise included |
 
 **Consolidation to ratify:** retire the legacy `Characteristic` path for skin/eye/hair
 so `FormTrait` is the single home (kills the telnet-vs-web duplication).
@@ -399,7 +433,8 @@ so `FormTrait` is the single home (kills the telnet-vs-web duplication).
    reveal metadata, stacking. **Substrate shipped (#1110):** `active_fake_overlay` + `overlay_kind`
    (`DisguiseKind` MUNDANE/MAGICAL) on `CharacterFormState`; `apply_disguise`/`remove_disguise`;
    `get_presented_appearance(character, *, pierced=False)` presents the overlay unless pierced, with
-   the owner/staff ground-truth read passing `pierced=True`. **Single-slot** for now (the ordered-stack
+   the owner/staff ground-truth read passing `pierced=True` (since #5403 a thin name over the
+   one resolver). **Single-slot** for now (the ordered-stack
    open decision is deferred). The **pierce contest** (perception-vs-disguise / dispel) is the senior
    dev's domain and writes into these slots — a separate issue.
 4. **Slice 4 — shapeshift (mostly senior dev).** Voluntary alternate forms first (Lily
@@ -435,8 +470,9 @@ difficulty may fall below 0; a magical one is floored there. Failing both, `Iden
 identify.
 
 **Familiarity staging.** Two eases apply against the baseline: an active
-`CharacterRelationship` the viewer holds toward the sheet under the mask ("I know this
-person," a large flat ease), and the `fame_tier` of the target's TRUE persona (a
+`CharacterRelationship` any of the viewer's faces holds toward the wearer's TRUE face, or a
+face the viewer has linked to it ("I know this person," a large flat ease; a tie with the mask
+itself eases nothing, #5403), and the `fame_tier` of the target's TRUE persona (a
 famous face is recognized regardless of which persona is currently worn). **Both
 eases stack additively.** This combine rule is a **PLACEHOLDER**, not a spec mandate —
 an implementer choice pending playtest tuning. It is called out because it cuts
@@ -450,7 +486,7 @@ alongside the module's other PLACEHOLDER magnitudes.
 `DisguiseKind` value (`mundane`, `magical`; `world/mechanics/constants.py`, content rows
 like the other levers). The viewer's total on the target named for the presented disguise's
 kind (the worn overlay's `overlay_kind`, or MUNDANE for a bare false name) is eased off the
-identification difficulty beside the familiarity eases (`_sight_ease` in
+identification difficulty beside the familiarity eases (`disguise_sight_ease` in
 `identification_difficulty`, reported as `IdentificationOdds.sight_ease`). Until #5337 a
 positive total revealed the face as `<mask> (<real>)` with no check at all; the owner ruled
 that wrong on 2026-11-29 ("what the distinction buys you is a bonus to that check", ADR-5337),
@@ -480,6 +516,17 @@ same `world.scenes.services.record_persona_discovery` writer the GM-authored
 in-game producer, not a parallel write path. The row is per-viewer: the viewer now
 sees through that mask everywhere, not just in this scene. A repeat `identify` against
 an already-linked pair short-circuits to `ALREADY_KNOWN` before rolling.
+
+**One roll per face per scene (#5403).** A viewer gets one `identify` roll against a face
+(the persona and any kit disguise on it) per scene, or per day with no scene, stored as a
+`LookResult`. A repeat tells the stored outcome and rolls nothing; a repeated botch reads as a
+plain failure, so it never names a new person. The look roll (`world/forms/services/looks.py`:
+`look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. A failed look
+shows nothing; a Partial Success or better follows the staff's `LookOutcomeAward` chances, and
+the target's notice roll needs a success. A target who blocked or IC-muted the looker's face is
+told nothing (`account_ids_hiding_ic_rows`, as for a sight's perk line). Putting on a kit
+disguise drops the rows for the shared disguise form, so each viewer rolls once more; using the
+kit already worn drops none.
 
 **Oracle rules.** Three structural guarantees keep this check from leaking more than
 the fiction allows: (1) **roller-only** — `IdentifyAction.execute` returns
@@ -514,10 +561,13 @@ reclassified `FAILURE`.
 
 **Crafted disguise kits (#2249).** Built and wired. A `DisguiseKitEffect`
 item-effect model declares the overlay's `DisguiseKind` + `ConcealmentLevel`;
-`use_item` dispatches to `apply_disguise`, stamping the kit `ItemInstance` onto
-`CharacterFormState.applied_kit_instance`. `identification_difficulty` reads
-the kit's `QualityTier.stat_multiplier` for an additive baseline bonus — a
-better-crafted kit is harder to see through. Narratively-applied disguises (no
+`use_item` dispatches to `apply_disguise` over the character's form for that kit
+(`CharacterForm.kit_instance`, the one record of the kit behind an overlay).
+`identification_difficulty` reads the overlay form's kit, so every way of putting the form on
+carries the bonus. It reads the kit's `QualityTier.stat_multiplier` for an additive baseline
+bonus, so a better-crafted kit is harder to see through. Since #5403 each kit is worn as one persona
+(`CharacterForm.persona`): using it switches to that persona, and what it shows is the
+persona's details box. Narratively-applied disguises (no
 kit instance) are unaffected (baseline unchanged). The Manipulation-folding
 "convince someone the kit disguise is genuinely you" check remains out of scope.
 

@@ -93,8 +93,11 @@ class TieSerializer(serializers.Serializer):
     """One side of a tie, shaped for the viewer's audience (built in the viewset)."""
 
     id = serializers.IntegerField()
-    source = serializers.IntegerField()
+    # The character ids are null where the viewer does not know who is behind that face
+    # (#5403); the faces themselves are what a tie is between.
+    source = serializers.IntegerField(allow_null=True)
     target = serializers.IntegerField(allow_null=True)
+    target_persona = serializers.IntegerField(allow_null=True)
     target_companion = serializers.IntegerField(allow_null=True)
     target_name = serializers.CharField()
     other_sheet_id = serializers.IntegerField(allow_null=True)
@@ -171,13 +174,19 @@ class RelationshipCapstoneSerializer(serializers.ModelSerializer):
 
 
 class RelationshipTargetWriteSerializer(serializers.Serializer):
+    """Who a tie write is about: a face, a companion, or one of the caller's own ties."""
+
     target_persona_id = serializers.IntegerField(required=False)
     target_companion_id = serializers.IntegerField(required=False)
+    relationship_id = serializers.IntegerField(required=False)
 
     def validate(self, attrs):
-        if (attrs.get("target_persona_id") is not None) == (
-            attrs.get("target_companion_id") is not None
-        ):
+        named = [
+            key
+            for key in ("target_persona_id", "target_companion_id", "relationship_id")
+            if attrs.get(key) is not None
+        ]
+        if len(named) != 1:
             msg = "Provide exactly one of target_persona_id or target_companion_id."
             raise serializers.ValidationError(msg)
         return attrs

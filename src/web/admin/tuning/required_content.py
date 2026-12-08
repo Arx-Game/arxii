@@ -534,10 +534,11 @@ def _probe_perks_that_do_nothing() -> ProbeResult:
     * its condition has a mechanic ``inspect_condition_template`` recognises (a modifier,
       capability, resistance, damage, check or resonance effect, a stage, a trigger and so
       on), which ``sync_thread_perks`` puts on the holder while the perk is active;
-    * it carries a cast payload (a non-zero intensity change, a cast line, a damage profile
-      or an applied condition), counted only for a perk that can sit on a technique thread
-      (a perk with no thread kind, or the technique kind), since a cast payload is read for
-      technique threads alone (``perk_casts._active_holdings``).
+    * it carries a cast payload (a non-zero intensity change, a sight text a magical sight
+      reads off the cast, a damage profile or an applied condition), counted only for a perk
+      that can sit on a technique thread (a perk with no thread kind, or the technique kind),
+      since a cast payload is read for technique threads alone
+      (``perk_casts._active_holdings``).
 
     A condition with no recognised mechanic does not count. The prefetches and the vow
     checks are a fixed number of queries however many perks there are.
@@ -570,7 +571,7 @@ def _probe_perks_that_do_nothing() -> ProbeResult:
     reaches_a_cast = Q(target_kind__isnull=True) | Q(target_kind=TargetKind.TECHNIQUE)
     has_cast_payload = (
         ~Q(flat_intensity_delta=0)
-        | ~Q(narrative_snippet="")
+        | ~Q(sight_text="")
         | Q(on_perk(ThreadPerkDamageProfile))
         | Q(on_perk(ThreadPerkAppliedCondition))
     )
@@ -3630,6 +3631,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         CATCH_THE_FALLER_NAME,
         CONJURED_BARRIER_CHALLENGE_NAME,
     )
+    from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.combat.constants import (  # noqa: PLC0415
         CONCENTRATION_CHECK_TYPE_NAME,
@@ -4175,10 +4177,43 @@ def _declarations() -> tuple[ContentDependency, ...]:
             probe=NamedRowsProbe(label="CheckType", names=(BIND_ATTEMPT_CHECK_NAME,)),
         ),
         ContentDependency(
+            key="perception-check-type",
+            label="Perception check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/forms/services/looks.py look_reveal()",
+            consequence=(
+                "A look never sees through anything: nobody gets a roll against what a "
+                "character hides."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckType",
+                filters=(("name", PERCEPTION_CHECK_TYPE_NAME), ("is_active", True)),
+                absent_detail="No active Perception check type exists.",
+            ),
+        ),
+        ContentDependency(
+            key="look-outcome-awards",
+            label="Look outcome awards",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/forms/services/looks.py chance_for_success_level()",
+            consequence=(
+                "A look that does not fail shows no hidden detail, because no partial success "
+                "or success has a chance above 0."
+            ),
+            probe=FilteredRowProbe(
+                label="LookOutcomeAward",
+                filters=(
+                    ("outcome_tier__success_level__gte", 0),
+                    ("detail_chance_percent__gt", 0),
+                ),
+                absent_detail="No partial success or success has a chance above 0.",
+            ),
+        ),
+        ContentDependency(
             key="identification-check-type",
             label="Identification check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/forms/services/identification.py:414 attempt_identification()",
+            consumer="world/forms/services/identification.py:501 attempt_identification()",
             consequence=(
                 "Attempting to recognize a masked or disguised character crashes "
                 "with CheckType.DoesNotExist instead of rolling the check."

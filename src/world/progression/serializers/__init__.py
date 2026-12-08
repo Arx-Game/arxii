@@ -143,7 +143,7 @@ class NominationSerializer(serializers.ModelSerializer):
     they know whom they have already nominated. A nominee never sees a row.
     """
 
-    nominee_name = serializers.CharField(source="nominee.character.db_key", read_only=True)
+    nominee_name = serializers.CharField(source="shown_name", read_only=True)
     target_name = serializers.SerializerMethodField()
 
     class Meta:

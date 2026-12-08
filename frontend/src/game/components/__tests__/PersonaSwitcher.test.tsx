@@ -28,6 +28,10 @@ vi.mock('../../faceQueries', () => ({
   usePortraitChoicesQuery: () => ({ data: [], isError: false }),
 }));
 vi.mock('@/roster/gallery', () => ({ useMediaUsageQuery: () => ({ data: undefined }) }));
+vi.mock('../../detailsBoxQueries', () => ({
+  useKitWorn: () => ({ data: null, refetch: vi.fn() }),
+}));
+vi.mock('@/magic/queries', () => ({ useHeldPerks: () => ({ data: [] }) }));
 
 function persona(
   id: number,

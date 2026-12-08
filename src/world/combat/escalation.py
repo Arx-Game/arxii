@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     )
     from world.combat.types import PerformCheckFn
     from world.companions.models import Companion
-    from world.scenes.models import Interaction
+    from world.scenes.models import Interaction, Persona
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -829,26 +829,32 @@ def _maybe_surge_hated_foe(
     *,
     encounter: CombatEncounter,
     participant: CombatParticipant,
-    subject_sheet: CharacterSheet,
+    foe_face: Persona,
     curve: EscalationCurve,
 ) -> None:
     """Shared qualification + write for one (PC, hated-NPC) pair (#2013).
+
+    ``foe_face`` is the face the opponent fights under. Hatred held for another face of the
+    same character does not surge here until the PC knows the two are one (#5403).
 
     Deliberately has NO spike_minimum_track_points floor (unlike the
     grief/peril legs) — decisions 4-6 gate hated-foe only on valence + the
     fuels_escalation_spikes flag.
     """
     from world.relationships.constants import TypeValence  # noqa: PLC0415
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.relationships.faces import sides_that_count  # noqa: PLC0415
 
-    qualifies = CharacterRelationship.objects.filter(
-        source=participant.character_sheet,
-        target=subject_sheet,
-        is_active=True,
-        labels__ended_at__isnull=True,
-        labels__type__fuels_escalation_spikes=True,
-        labels__type__valence=TypeValence.HOSTILE,
-    ).exists()
+    subject_sheet = foe_face.character_sheet
+    qualifies = (
+        sides_that_count(participant.character_sheet, subject_sheet, other_face=foe_face)
+        .filter(
+            is_active=True,
+            labels__ended_at__isnull=True,
+            labels__type__fuels_escalation_spikes=True,
+            labels__type__valence=TypeValence.HOSTILE,
+        )
+        .exists()
+    )
     if not qualifies:
         return
     apply_dramatic_surge(
@@ -877,14 +883,13 @@ def check_hated_foe_surges_for_new_opponent(opponent: CombatOpponent) -> None:
         return
     if opponent.allegiance != CombatAllegiance.ENEMY or opponent.persona_id is None:
         return
-    subject_sheet = opponent.persona.character_sheet
     participants = CombatParticipant.objects.filter(
         encounter=encounter,
         status=ParticipantStatus.ACTIVE,
     ).select_related("character_sheet__character")
     for participant in participants:
         _maybe_surge_hated_foe(
-            encounter=encounter, participant=participant, subject_sheet=subject_sheet, curve=curve
+            encounter=encounter, participant=participant, foe_face=opponent.persona, curve=curve
         )
 
 
@@ -911,7 +916,7 @@ def check_hated_foe_surges_for_new_participant(participant: CombatParticipant) -
         _maybe_surge_hated_foe(
             encounter=encounter,
             participant=participant,
-            subject_sheet=opponent.persona.character_sheet,
+            foe_face=opponent.persona,
             curve=curve,
         )
 

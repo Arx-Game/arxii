@@ -85,25 +85,30 @@ export function EntitySearchField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  // Debounced search as the user types.
+  // Debounced search as the user types. With a pick made the input holds its name, which is
+  // not searched for: the list would reopen over whatever sits below the field.
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (query.trim().length < 2) {
+    if (selectedId !== null || query.trim().length < 2) {
       setResults([]);
       return;
     }
+    let superseded = false;
     debounceRef.current = setTimeout(() => {
       setSearching(true);
       searchRef
         .current(query.trim())
-        .then(setResults)
+        .then((found) => {
+          if (!superseded) setResults(found);
+        })
         .catch(() => setResults([]))
         .finally(() => setSearching(false));
     }, 300);
     return () => {
+      superseded = true;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query]);
+  }, [query, selectedId]);
 
   function handleSelect(entity: EntitySearchResult) {
     setSelectedId(entity.id);

@@ -35,7 +35,7 @@ pre-existing ``challenge`` dispatch; telnet reaches it via ``CmdIdentify``
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -193,10 +193,14 @@ class IdentifyAction(Action):
 
     Thin wrapper over ``attempt_identification`` (``world.forms.services.identification``),
     which owns the full check pipeline: difficulty, the roll, and the ``PersonaDiscovery``
-    write. Result messaging is roller-only (never broadcast) — the oracle rule keeps FAILURE
-    and AUTO_FAIL indistinguishable, and a BOTCH never reveals a real PC's name (it fake-IDs a
-    random active ``Functionary`` instead).
+    write. A viewer rolls once against a face per scene, or per day with no scene; a repeat
+    tells the stored outcome (#5403). Result messaging is roller-only (never broadcast): the
+    oracle rule keeps FAILURE and AUTO_FAIL indistinguishable, and a BOTCH never reveals a
+    real PC's name (it fake-IDs a random active ``Functionary`` instead).
     """
+
+    # The web persona menu sends the face as an integer ``target`` (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
 
     key: str = "identify"
     name: str = "Identify"
@@ -209,6 +213,12 @@ class IdentifyAction(Action):
     )
     action_category: ActionCategory | None = ActionCategory.MENTAL
     costs_turn: bool = True
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _NOT_PRESENT_MESSAGE
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IdentifiableTargetPrerequisite()]

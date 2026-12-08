@@ -1,14 +1,19 @@
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { GripVertical } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Notice, SectionHeading } from '@/components/DetailsBoxText';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 import type { VisibleWornItem } from '@/inventory/api';
 import { cn } from '@/lib/utils';
+import type { SoulfrayWarningData } from '@/scenes/actionTypes';
+import { SoulfrayWarning } from '@/scenes/components/SoulfrayWarning';
 
+import { CharacterLookView } from './CharacterLookView';
+import type { CharacterLook, SightChoice } from './lookData';
 import { useDraggable } from './useDraggable';
 import { NO_DESCRIPTION } from '@/components/ui/dialog';
 
@@ -22,7 +27,47 @@ export interface LookDialogProps {
   text: string;
   isLoading: boolean;
   visibleWornItems?: VisibleWornItem[];
-  onViewSheet: () => void;
+  /** The character's parts (#5403); without them the dialog draws `text`. */
+  look?: CharacterLook | null;
+  /** The sights the viewer can cast and then look again with. */
+  sights?: SightChoice[];
+  onLookWith?: (sight: SightChoice) => void;
+  /** A sight just cast: the line it answered and the status chips, kept above its look. */
+  cast?: { message: string; chips: string[] } | null;
+  /** A sight cast waiting for the player to accept the Soulfray it would cost. */
+  soulfray?: {
+    warning: SoulfrayWarningData;
+    techniqueName: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  } | null;
+  /** Omitted for a glance, which has no footer. */
+  onViewSheet?: () => void;
+  /** The report page with this face filled in; omitted for a look at oneself. */
+  reportHref?: string;
+}
+
+/** The line a cast sight answered and the status chips it raised. */
+function CastNote({ message, chips }: { message: string; chips: string[] }) {
+  return (
+    <div className="mb-2 space-y-2">
+      {message && <Notice>{message}</Notice>}
+      <ul className="flex flex-wrap gap-2">
+        {chips.map((chip, index) => (
+          // The first chip names the sight, and is the filled one.
+          <li
+            key={chip}
+            className={cn(
+              'rounded-xl border px-2.5 py-0.5 text-xs font-semibold',
+              index === 0 && 'border-primary bg-primary text-primary-foreground'
+            )}
+          >
+            {chip}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -41,7 +86,13 @@ export function LookDialog({
   text,
   isLoading,
   visibleWornItems = [],
+  look = null,
+  sights = [],
+  onLookWith,
+  cast = null,
+  soulfray = null,
   onViewSheet,
+  reportHref,
 }: LookDialogProps) {
   const { offset, handleProps, reset } = useDraggable();
 
@@ -54,6 +105,51 @@ export function LookDialog({
     // while the dialog is closed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const worn =
+    visibleWornItems.length > 0 ? (
+      <section className="mt-3 border-t pt-3" aria-label="Visible worn items">
+        <SectionHeading className="mb-2">Wearing</SectionHeading>
+        <ul className="space-y-1">
+          {visibleWornItems.map((item) => (
+            <li key={`${item.id}-${item.body_region}-${item.equipment_layer}`}>
+              <TargetMenu
+                partition={partition}
+                actorId={actorId}
+                target={
+                  item.owner_persona_id === undefined
+                    ? { kind: 'items', target_id: item.id }
+                    : {
+                        kind: 'items',
+                        target_id: item.id,
+                        owner_persona_id: item.owner_persona_id,
+                      }
+                }
+              >
+                <button type="button" className="text-left hover:underline">
+                  {item.display_name}{' '}
+                  <span className="text-muted-foreground">({item.body_region})</span>
+                </button>
+              </TargetMenu>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : undefined;
+
+  let body: ReactNode;
+  if (isLoading) {
+    body = 'Looking…';
+  } else if (look) {
+    body = <CharacterLookView look={look} wearing={worn} />;
+  } else {
+    body = (
+      <>
+        <FormattedContent content={text} className="whitespace-pre-wrap" />
+        {worn}
+      </>
+    );
+  }
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
@@ -86,48 +182,41 @@ export function LookDialog({
             </Dialog.Close>
           </div>
           <div className="px-3 py-3 text-sm">
-            {isLoading ? (
-              'Looking…'
-            ) : (
-              <FormattedContent content={text} className="whitespace-pre-wrap" />
+            {soulfray && (
+              <div className="mb-3">
+                <SoulfrayWarning {...soulfray} />
+              </div>
             )}
-            {!isLoading && visibleWornItems.length > 0 ? (
-              <section className="mt-3 border-t pt-3" aria-label="Visible worn items">
-                <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Wearing
-                </h3>
-                <ul className="space-y-1">
-                  {visibleWornItems.map((item) => (
-                    <li key={`${item.id}-${item.body_region}-${item.equipment_layer}`}>
-                      <TargetMenu
-                        partition={partition}
-                        actorId={actorId}
-                        target={
-                          item.owner_persona_id === undefined
-                            ? { kind: 'items', target_id: item.id }
-                            : {
-                                kind: 'items',
-                                target_id: item.id,
-                                owner_persona_id: item.owner_persona_id,
-                              }
-                        }
-                      >
-                        <button type="button" className="text-left hover:underline">
-                          {item.display_name}{' '}
-                          <span className="text-muted-foreground">({item.body_region})</span>
-                        </button>
-                      </TargetMenu>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
+            {cast && <CastNote message={cast.message} chips={cast.chips} />}
+            {body}
           </div>
-          <div className="flex justify-end border-t px-3 py-2">
-            <Button variant="outline" size="sm" onClick={onViewSheet}>
-              View sheet
-            </Button>
-          </div>
+          {onViewSheet && (
+            <div className="flex flex-wrap justify-end gap-2 border-t px-3 py-2">
+              {onLookWith &&
+                !isLoading &&
+                sights.map((sight) => (
+                  <Button
+                    key={sight.technique_id}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onLookWith(sight)}
+                  >
+                    Look with {sight.name}
+                  </Button>
+                ))}
+              <Button variant="outline" size="sm" onClick={onViewSheet}>
+                View sheet
+              </Button>
+              {reportHref && (
+                <Button asChild variant="ghost" size="sm">
+                  {/* A new tab, so the scene stays where it is. */}
+                  <a href={reportHref} target="_blank" rel="noopener">
+                    Report
+                  </a>
+                </Button>
+              )}
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

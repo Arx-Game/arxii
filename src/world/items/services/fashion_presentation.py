@@ -40,6 +40,7 @@ from world.magic.services.gain import account_for_sheet
 from world.mechanics.services import fashion_outfit_bonus
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene
+from world.scenes.name_search import worn_persona_of_sheet
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
@@ -159,6 +160,7 @@ def present_outfit(
     return FashionPresentation.objects.create(
         event=event,
         presenter=presenter,
+        presenter_persona=worn_persona_of_sheet(presenter),
         outfit=outfit,
         perceiving_society=society,
         base_score=base,
@@ -198,7 +200,7 @@ def judge_presentation(
         msg = "You cannot judge a presentation by your own character."
         raise FashionPresentationError(msg)
 
-    persona = presenter.primary_persona
+    persona = presentation.presenter_persona or presenter.primary_persona
     try:
         with transaction.atomic():
             endorsement = PresentationEndorsement.objects.create(
@@ -244,7 +246,7 @@ def recompute_persona_prestige_from_fashion(persona: Persona) -> int:
         return persona.prestige_from_fashion
 
     total = 0
-    for presentation in FashionPresentation.objects.filter(presenter=sheet):
+    for presentation in FashionPresentation.objects.filter(presenter_persona=persona):
         total += presentation.acclaim
 
     if total == persona.prestige_from_fashion:

@@ -20,7 +20,7 @@ way (SILENT).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -217,6 +217,9 @@ class SenseMoodAction(Action):
     to the target in every outcome -- only the actor ever sees a message.
     """
 
+    # The web persona menu sends the face as an integer ``target`` (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
+
     key: str = "sense_mood"
     name: str = "Sense Mood"
     icon: str = "heart"
@@ -227,6 +230,13 @@ class SenseMoodAction(Action):
         default_factory=lambda: TargetFilters(in_same_scene=True, exclude_self=True)
     )
     action_category: ActionCategory | None = ActionCategory.MENTAL
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        can_read, why_not = HasEmpathySpecializationPrerequisite().is_met(actor)
+        return _NOT_PRESENT_MESSAGE if can_read else f"{why_not}; {_NOT_PRESENT_MESSAGE}"
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [
@@ -269,7 +279,7 @@ class SenseMoodAction(Action):
         if result.success_level <= 0:
             return ActionResult(success=False, message=_MISS_MESSAGE)
 
-        target_name = target_obj.key
+        target_name = target_obj.get_display_name(actor)
         mood = target_sheet.current_mood
         if mood is None:
             return ActionResult(success=True, message=_SETTLED_MESSAGE.format(name=target_name))

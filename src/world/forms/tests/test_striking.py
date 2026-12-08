@@ -219,6 +219,13 @@ class StrikingFeatureLineTests(TestCase):
         own = [line.feature for line in striking_features(sheet)]
         assert seen == ["Eye Color"]
         assert own == ["Burn scar (face)", "Eye Color"]
+        # A roster page reads no marking and no trait that has a spot on the body (#5403).
+        assert [line.feature for line in striking_features(sheet, lasting_only=True)] == [
+            "Eye Color"
+        ]
+        eyes.body_region = BodyRegion.FACE
+        eyes.save(update_fields=["body_region"])
+        assert striking_features(sheet, lasting_only=True) == []
 
     def test_a_character_with_none_reads_empty(self):
         assert striking_features(CharacterSheetFactory()) == []

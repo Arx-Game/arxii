@@ -8,8 +8,11 @@ Provides read-only endpoints for:
 - Condition summaries with aggregated effects
 """
 
+from typing import TYPE_CHECKING, Any
+
 from django.db.models import Prefetch, Q, QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from evennia.objects.models import ObjectDB
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -33,6 +36,8 @@ from world.conditions.models import (
 )
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
+    SCAR_LINES_CONTEXT_KEY,
+    UNNAMED_SCARS_CONTEXT_KEY,
     CapabilityTypeSerializer,
     ConditionCategorySerializer,
     ConditionInstanceObserverSerializer,
@@ -44,6 +49,7 @@ from world.conditions.serializers import (
     TreatmentTemplateSerializer,
 )
 from world.conditions.services import (
+    can_perceive,
     get_active_conditions,
     get_aggro_priority,
     get_treatment_candidates,
@@ -51,6 +57,10 @@ from world.conditions.services import (
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
+from world.magic.services.sight_reading import (
+    scar_eye_lines,
+    scars_the_eye_reads,
+)
 from world.vitals.serializers import WoundSummarySerializer
 
 _NO_CHARACTER_FOUND_DETAIL = "No character found."
@@ -58,6 +68,9 @@ _NO_CHARACTER_FOUND_DETAIL = "No character found."
 # =============================================================================
 # Lookup Table ViewSets
 # =============================================================================
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 
 class ConditionCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -416,20 +429,33 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             }
         )
 
+    def _observed_target(self, target_id: Any, persona_id: Any) -> ObjectDB | None:
+        """The character ``observed`` asks about, by their own number or else by a face."""
+        from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
+
+        if target_id:
+            return self._get_character_by_id(target_id)
+        face_of = resolve_persona_pk_to_character(int(persona_id))
+        return None if face_of is None else self._get_character_by_id(face_of.pk)
+
     @action(detail=False, methods=["get"])
     def observed(self, request: Request) -> Response:
         """
         Get conditions visible to observers.
 
-        Used when viewing another character's visible conditions.
-        Only returns conditions with is_visible_to_others=True. A player observing
-        their own character is not shown one the character does not know of.
+        Used when viewing another character's visible conditions. Only returns conditions
+        with is_visible_to_others=True. Answers the character's own player, staff, and the
+        viewer's character (``X-Character-ID``) who can perceive the character in the same
+        room; anyone else reads "Target not found.". A Mage Scar is listed only where the
+        viewer's eye reads it (#5403), as its filled line, and only the character's player
+        and staff are told its name. A player observing their own character is not shown
+        a condition the character does not know of.
 
         Query params:
             target_id: ID of the character being observed (via filterset)
+            target_persona_id: the face being observed. A character showing a face other than
+                their primary one is reached by it, not by their own number (#5403).
         """
-        from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
         filterset = ObservedConditionFilter(
             request.query_params, queryset=ConditionInstance.objects.all()
         )
@@ -437,15 +463,22 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             return Response(filterset.form.errors, status=status.HTTP_400_BAD_REQUEST)
 
         target_id = filterset.form.cleaned_data.get("target_id")
-        if not target_id:
+        persona_id = filterset.form.cleaned_data.get("target_persona_id")
+        if not target_id and not persona_id:
             return Response(
                 {"detail": "target_id query parameter required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            target = ObjectDB.objects.get(id=target_id)
-        except ObjectDB.DoesNotExist:
+        viewer = self._get_character(request)
+        target = self._observed_target(target_id, persona_id)
+        owned = target is not None and target.pk in {
+            character.pk for character in request.user.get_available_characters()
+        }
+        sees_all = owned or request.user.is_staff
+        if target is None or not (
+            sees_all or (_names(viewer, target_id, persona_id) and _in_view(viewer, target))
+        ):
             return Response(
                 {"detail": "Target not found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -461,10 +494,38 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 "condition__name",
             )
         )
-        if target.pk in {owned.pk for owned in request.user.get_available_characters()}:
+        if owned:
             conditions = conditions.filter(is_aware=True)
+        shown = list(conditions)
+        if not sees_all:
+            shown, _lines = scars_the_eye_reads(
+                shown, viewer_sheet=viewer.character_sheet, target=target
+            )
 
-        return Response(ConditionInstanceObserverSerializer(conditions, many=True).data)
+        sheet = target.character_sheet
+        context = {
+            SCAR_LINES_CONTEXT_KEY: scar_eye_lines(sheet) if sheet is not None else {},
+            UNNAMED_SCARS_CONTEXT_KEY: not sees_all,
+        }
+        return Response(ConditionInstanceObserverSerializer(shown, many=True, context=context).data)
+
+
+def _names(viewer: ObjectDB | None, target_id: object, persona_id: object) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether the number ``viewer`` sent reaches anybody for them (#5403)."""
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
+    if viewer is None:
+        return False
+    if target_id:
+        return character_for_web_ref(viewer, object_id=int(target_id)) is not None
+    return character_for_web_ref(viewer, persona_id=int(persona_id)) is not None
+
+
+def _in_view(viewer: ObjectDB | None, target: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether ``viewer`` stands in the target's room and can perceive them."""
+    if viewer is None or target.location is None:
+        return False
+    return can_perceive(viewer, target)
 
 
 # =============================================================================
@@ -516,6 +577,28 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 # =============================================================================
 
 
+def _bearer_of(
+    request: Request,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    face: "Persona",
+    *,
+    here: bool,
+) -> dict[str, object]:
+    """Who a scar in the offers names: its bearer as ``character`` may know them (#5403).
+
+    The figure here is named by the face it wears. A face not worn now is somebody
+    elsewhere, named by that face alone.
+    """
+    from actions.target_resolution import web_ids_of  # noqa: PLC0415
+    from world.scenes.persona_display import sheet_id_for_request  # noqa: PLC0415
+
+    if here:
+        bearer_id, _ = web_ids_of(character, face.character_sheet.character)
+        return {"character_id": bearer_id}
+    bearer_id = sheet_id_for_request(request, sheet_id=face.character_sheet_id, face=face)
+    return {"character_id": bearer_id, "character_name": face.name}
+
+
 class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
     """Read-only discovery endpoint: treatments a character may offer a target.
 
@@ -552,20 +635,19 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from world.scenes.models import Persona  # noqa: PLC0415
-
-        try:
-            target_persona = Persona.objects.get(pk=target_persona_id)
-        except (ValueError, Persona.DoesNotExist):
-            return Response(
-                {"detail": "Target persona not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
         character = self._get_character(request)
         if not character:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
+
+        target_persona = contact_face(target_persona_id)
+        if target_persona is None:
+            return Response(
+                {"detail": "Target persona not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
@@ -585,15 +667,20 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from world.scenes.name_search import face_reaches  # noqa: PLC0415
+
+        # A face not worn now is answered as somebody who is elsewhere is (#5403).
+        here = face_reaches(character, target_persona)
         candidates = get_treatment_candidates(
-            helper_sheet,
-            target_persona.character_sheet,
-            scene,
+            helper_sheet, target_persona.character_sheet, scene, patient_here=here
         )
 
         from world.magic.serializers import (  # noqa: PLC0415
             PendingAlterationSerializer,
         )
+
+        # A scar names its bearer: only a viewer cleared for the face reads their sheet (#5403).
+        bearer = _bearer_of(request, character, target_persona, here=here)
 
         serialized: list[dict[str, object]] = []
         for candidate in candidates:
@@ -606,9 +693,10 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                     candidate["target_effect"], many=False
                 ).data
             elif target_effect_type == TARGET_EFFECT_ALTERATION:
-                target_effect = PendingAlterationSerializer(
-                    candidate["target_effect"], many=False
-                ).data
+                target_effect = {
+                    **PendingAlterationSerializer(candidate["target_effect"], many=False).data,
+                    **bearer,
+                }
             else:  # pragma: no cover - defensive; service only emits the two
                 target_effect = None
 

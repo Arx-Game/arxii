@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.db.models import Count, Prefetch
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import EditOnlyAdmin, OneRowPerFormSet
 from world.forms.models import (
     ActiveAlternateSelf,
     AlternateSelf,
@@ -10,15 +10,20 @@ from world.forms.models import (
     CharacterForm,
     CharacterFormState,
     CharacterFormValue,
+    DetailsBox,
     FormCombatProfile,
     FormCombatProfileEffect,
     FormMarking,
     FormTrait,
     FormTraitOption,
     HeightBand,
+    HiddenFeature,
+    LookOutcomeAward,
+    PersonaTraitDescriptor,
     SpeciesFormTrait,
     TemporaryFormChange,
 )
+from world.forms.services import clear_trait_descriptor
 
 
 @admin.register(HeightBand)
@@ -86,7 +91,14 @@ class FormTraitOptionInline(SwatchFieldMixin, admin.TabularInline):
 
 @admin.register(FormTrait)
 class FormTraitAdmin(admin.ModelAdmin):
-    list_display = ["display_name", "name", "trait_type", "sort_order"]
+    list_display = [
+        "display_name",
+        "name",
+        "trait_type",
+        "body_region",
+        "oddity_line",
+        "sort_order",
+    ]
     list_editable = ["sort_order"]
     search_fields = ["name", "display_name"]
     inlines = [FormTraitOptionInline]
@@ -180,6 +192,11 @@ class SpeciesFormTraitAdmin(admin.ModelAdmin):
         ),
     ]
 
+    def save_related(self, request, form, formsets, change) -> None:
+        """Save the allowed options, then drop the row's cached list of them (#5403)."""
+        super().save_related(request, form, formsets, change)
+        form.instance.__dict__.pop("cached_allowed_options", None)
+
     def option_count(self, obj):
         """Show count of allowed options (or 'All' if unrestricted)."""
         count = obj.allowed_options.count()
@@ -202,7 +219,8 @@ class FormMarkingInline(admin.TabularInline):
 
 @admin.register(CharacterForm)
 class CharacterFormAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["character"]
+    # Staff may point a kit disguise at another of its character's personas (#5403).
+    autocomplete_fields = ["character", "kit_instance", "persona"]
     list_display = ["character", "name", "form_type", "is_player_created", "created_at"]
     list_filter = ["form_type", "is_player_created"]
     search_fields = ["character__db_key", "name"]
@@ -218,7 +236,7 @@ class FormMarkingAdmin(admin.ModelAdmin):
 
 @admin.register(CharacterFormState)
 class CharacterFormStateAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["applied_kit_instance", "character"]
+    autocomplete_fields = ["character"]
     list_display = ["character", "active_form"]
     search_fields = ["character__db_key"]
 
@@ -322,3 +340,62 @@ class TemporaryFormChangeAdmin(admin.ModelAdmin):
     ]
     list_filter = ["source_type", "duration_type"]
     search_fields = ["character__db_key"]
+
+
+class HiddenFeatureInline(admin.TabularInline):
+    """Staff correct how a box hides something; players add and remove the rows.
+
+    Staff may delete any row. A row whose target was deleted hides nothing and nothing
+    deletes it by itself (#5403).
+    """
+
+    model = HiddenFeature
+    extra = 0
+    fields = ["trait", "marking", "scar_template", "corruption_condition", "how"]
+    readonly_fields = ["trait", "marking", "scar_template", "corruption_condition"]
+
+    def has_add_permission(self, request, obj=None):  # noqa: ARG002
+        return False
+
+
+@admin.register(DetailsBox)
+class DetailsBoxAdmin(EditOnlyAdmin):
+    list_display = ["id", "persona"]
+    list_select_related = ["persona"]
+    search_fields = ["persona__name"]
+    readonly_fields = ["persona"]
+    raw_id_fields = ["persona"]
+    inlines = [HiddenFeatureInline]
+
+
+@admin.register(PersonaTraitDescriptor)
+class PersonaTraitDescriptorAdmin(admin.ModelAdmin):
+    """Staff correct a player's text.
+
+    Deleting a row removes the text. A row that also has a shown option keeps the option.
+    """
+
+    list_display = ["persona", "trait", "option", "text"]
+    list_select_related = ["persona", "trait", "option__trait"]
+    list_filter = ["trait"]
+    search_fields = ["persona__name", "text"]
+    readonly_fields = ["persona", "trait"]
+    raw_id_fields = ["persona"]
+    autocomplete_fields = ["option"]
+
+    def has_add_permission(self, request):  # noqa: ARG002
+        return False
+
+    def delete_model(self, request, obj):  # noqa: ARG002
+        clear_trait_descriptor(obj.persona, obj.trait)
+
+    def delete_queryset(self, request, queryset):  # noqa: ARG002
+        for row in queryset.select_related("persona", "trait"):
+            clear_trait_descriptor(row.persona, row.trait)
+
+
+@admin.register(LookOutcomeAward)
+class LookOutcomeAwardAdmin(admin.ModelAdmin):
+    list_display = ["outcome_tier", "detail_chance_percent"]
+    list_select_related = ["outcome_tier"]
+    ordering = ["outcome_tier__success_level"]

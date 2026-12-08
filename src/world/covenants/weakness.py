@@ -5,7 +5,7 @@ Sage vow character reads a boss during combat and actualizes one of its
 authored candidate weaknesses — a standing enemy-side condition that the
 party can exploit for the rest of the encounter.
 
-Rides an existing PERCEPTION-tagged technique cast per the riding rule
+Rides an existing perception technique cast per the riding rule
 (no new button for the trigger). The player chooses which weakness to
 actualize via the ``select`` command, which resolves the PendingSelection
 this rider creates.
@@ -18,6 +18,8 @@ sibling). Key differences: player chooses (not random draw), per-boss pool
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -37,7 +39,7 @@ def maybe_create_weakness_selection(
     Conditions (all must hold, else silently returns False — this is a
     rider, never a hard requirement of the cast it rides):
 
-    - ``technique`` carries the PERCEPTION ``TechniqueFunctionTag``.
+    - ``technique`` counts as ``TechniqueFunction.PERCEPTION`` (``functions_of``).
     - ``target_opponent`` is a BOSS-tier ``CombatOpponent`` with a
       ``creature_template`` that has at least one active
       ``WeaknessPoolEntry``.
@@ -54,10 +56,9 @@ def maybe_create_weakness_selection(
     """
     from world.combat.constants import OpponentTier  # noqa: PLC0415
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.services.technique_functions import functions_of  # noqa: PLC0415
 
-    if not any(
-        tag.function == TechniqueFunction.PERCEPTION for tag in technique.cached_function_tags
-    ):
+    if TechniqueFunction.PERCEPTION not in functions_of(technique):
         return False
 
     if target_opponent is None:
@@ -172,8 +173,7 @@ def _announce_reading(
 
 
 def _character_name(sheet: CharacterSheet) -> str:
-    character = sheet.character
-    return character.key if character is not None else str(sheet)
+    return worn_name(sheet) if sheet.character is not None else str(sheet)
 
 
 def resolve_weakness_selection(

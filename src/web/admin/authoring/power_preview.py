@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
+from django.db.models import CharField, Value
 from django.urls import reverse
 
 from web.admin.tuning import technique_analytics
@@ -32,9 +33,10 @@ from world.covenants.added_effects import (
 )
 from world.covenants.models import VowAddedEffect
 from world.magic.constants import TechniqueFunction
-from world.magic.models import Technique, TechniqueFunctionTag
+from world.magic.models import Technique
 from world.magic.services import de_valuation, technique_power_eval
 from world.magic.services.technique_effects import technique_payload_prefetches
+from world.magic.services.technique_functions import carries_function_q
 
 if TYPE_CHECKING:
     from world.covenants.models import CovenantRole, VowFocusPick
@@ -187,13 +189,21 @@ def _rank_function(riding: Sequence[VowAddedEffect], functions: set[str]) -> str
 def _peer_figures(
     wanted: set[tuple[int, str]], catalog: Mapping[int, float]
 ) -> dict[tuple[int, str], dict[int, float]]:
-    """Each ``(level, function)``'s catalog techniques and baseline DE: one query."""
+    """Each ``(level, function)``'s catalog techniques and baseline DE: one query.
+
+    A technique counts as a function by ``carries_function_q``, so one that puts up a sight
+    is a perception peer with or without a tag.
+    """
     peers: dict[tuple[int, str], dict[int, float]] = {key: {} for key in wanted}
-    rows = TechniqueFunctionTag.objects.filter(
-        function__in={function for _level, function in wanted},
-        technique__level__in={level for level, _function in wanted},
-    ).values_list("technique_id", "function", "technique__level")
-    for technique_id, function, level in rows:
+    levels = {level for level, _function in wanted}
+    first, *rest = [
+        Technique.objects.filter(carries_function_q(function), level__in=levels)
+        .order_by()
+        .annotate(ridden_as=Value(function, output_field=CharField()))
+        .values_list("pk", "ridden_as", "level")
+        for function in sorted({function for _level, function in wanted})
+    ]
+    for technique_id, function, level in first.union(*rest):
         key = (level, function)
         if key in peers and technique_id in catalog:
             peers[key][technique_id] = catalog[technique_id]

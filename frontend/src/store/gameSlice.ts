@@ -8,6 +8,7 @@ import type {
   InteractionWsPayload,
   NpcGiver,
   PrimumBlock,
+  PlacedRoomObject,
   RoomStateObject,
   SceneSummary,
 } from '@/hooks/types';
@@ -33,7 +34,7 @@ interface RoomData {
   thumbnail_url: string | null;
   characters: RoomStateObject[];
   objects: RoomStateObject[];
-  exits: RoomStateObject[];
+  exits: PlacedRoomObject[];
   decorations?: string[];
   comfort_level?: number;
   is_owner: boolean;

@@ -9,9 +9,9 @@ import { isReachActMissing, NO_REACH, type ReachDraft } from '@/magic/reach';
 import { isReflectionIncomplete, NO_REFLECTION, type ReflectionDraft } from '@/magic/reflection';
 import type { PosthumousOverride } from './api';
 
-/** The subject of a relationship-journal entry, resolved to the sheet the API takes. */
+/** The subject of a relationship-journal entry, resolved to the face the API takes. */
 export interface AboutValue {
-  /** CharacterSheet id. */
+  /** Persona id. */
   id: number;
   name: string;
 }

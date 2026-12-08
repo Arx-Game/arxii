@@ -1,6 +1,6 @@
 """DisguiseKitEffect model and use-item dispatch (#2249)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -12,7 +12,6 @@ from world.forms.factories import (
     FormTraitOptionFactory,
 )
 from world.forms.models import CharacterFormState, ConcealmentLevel, DisguiseKind, FormType
-from world.forms.services import apply_disguise, remove_disguise
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import DisguiseKitEffect, ItemTemplate, QualityTier
 from world.items.services.usage import use_item
@@ -94,35 +93,63 @@ class UseItemDisguiseKitDispatchTests(TestCase):
         state = CharacterFormState.objects.get(character=self.character.sheet_data)
         assert state.active_fake_overlay_id is not None
         assert state.overlay_kind == DisguiseKind.MUNDANE
-        assert state.applied_kit_instance_id == self.kit_instance.id
+        assert state.active_fake_overlay.kit_instance_id == self.kit_instance.id
 
-    def test_remove_disguise_clears_kit_instance(self):
-        # Create a fresh character+state to avoid setUpTestData's cached
-        # reverse-accessor returning a stale CharacterFormState to remove_disguise.
-        from world.character_sheets.factories import CharacterSheetFactory
-        from world.forms.factories import (
-            CharacterFormFactory,
-            CharacterFormStateFactory,
-            CharacterFormValueFactory,
-        )
 
-        character = CharacterFactory()
-        CharacterSheetFactory(character=character)
-        true_form = CharacterFormFactory(character=character.sheet_data, form_type=FormType.TRUE)
+class KitsWornAsPersonasTests(TestCase):
+    """Each kit is worn as one persona, whose details box holds what the kit shows (#5403)."""
+
+    def setUp(self):
+        from world.forms.factories import CharacterFormStateFactory
+        from world.scenes.constants import PersonaType
+        from world.scenes.factories import PersonaFactory
+
+        self.hair = FormTraitFactory(name="hair_color", display_name="Hair")
+        self.red = FormTraitOptionFactory(trait=self.hair, name="red_kp", display_name="Red")
+        self.brown = FormTraitOptionFactory(trait=self.hair, name="brown_kp", display_name="Brown")
+        self.character = CharacterFactory()
+        self.sheet = CharacterSheetFactory(character=self.character)
+        true_form = CharacterFormFactory(character=self.sheet, form_type=FormType.TRUE)
         CharacterFormValueFactory(form=true_form, trait=self.hair, option=self.red)
-        CharacterFormStateFactory(character=character.sheet_data, active_form=true_form)
-        disguise = CharacterFormFactory(
-            character=character.sheet_data, form_type=FormType.DISGUISE, is_player_created=True
+        CharacterFormStateFactory(character=self.sheet, active_form=true_form)
+        self.stag = PersonaFactory(
+            character_sheet=self.sheet, name="The Stag", persona_type=PersonaType.ESTABLISHED
         )
-        CharacterFormValueFactory(form=disguise, trait=self.hair, option=self.blonde)
-        apply_disguise(
-            character,
-            disguise,
-            kind=DisguiseKind.MUNDANE,
-            kit_instance=self.kit_instance,
+        self.fox = PersonaFactory(
+            character_sheet=self.sheet, name="The Fox", persona_type=PersonaType.ESTABLISHED
         )
-        state = CharacterFormState.objects.get(character=character.sheet_data)
-        assert state.applied_kit_instance_id == self.kit_instance.id
-        remove_disguise(character)
-        state.refresh_from_db()
-        assert state.applied_kit_instance_id is None
+        self.kit_one = self._kit("First Kit")
+        self.kit_two = self._kit("Second Kit")
+
+    def _kit(self, name: str):
+        template = ItemTemplateFactory(name=name)
+        template.disguise_kit_effects.create()
+        return ItemInstanceFactory(template=template, holder_character_sheet=self.sheet)
+
+    def _hair_shown(self) -> str:
+        from world.forms.services.appearance import shown_reading
+
+        shown = {trait.trait_name: trait for trait in shown_reading(self.sheet).traits}
+        return shown["hair_color"].normalized if "hair_color" in shown else ""
+
+    @tag("regression")
+    def test_two_kits_do_not_share_what_one_shows(self):
+        """Regression for #5403. The hair set through one kit is not shown by another kit
+        worn as another persona."""
+        from world.forms.services.details_editor import edit_details
+        from world.forms.types import TraitEdit
+        from world.scenes.services import set_active_persona
+
+        set_active_persona(self.sheet, self.stag)
+        use_item(item_instance=self.kit_one, user=self.character)
+        edit_details(
+            self.sheet,
+            persona_id=None,
+            claims={},
+            traits=[TraitEdit(self.hair.pk, self.brown.pk, sends_option=True)],
+        )
+        assert self._hair_shown() == "Brown"
+
+        set_active_persona(self.sheet, self.fox)
+        use_item(item_instance=self.kit_two, user=self.character)
+        assert self._hair_shown() != "Brown"

@@ -40,6 +40,7 @@ import {
   isAboutUnresolved,
   isReachUnfinished,
   isReflectionUnfinished,
+  type AboutValue,
   type JournalEntryFieldsValue,
 } from '../entryFields';
 import { JournalEntryFields } from './JournalEntryFields';
@@ -53,9 +54,16 @@ interface JournalComposerDialogProps {
   onClose: () => void;
   /** Tags to pre-seed the chip list with when the dialog opens. */
   initialTags?: string[];
+  /** A face the entry starts out being about, e.g. the one a character card shows. */
+  initialAbout?: AboutValue;
 }
 
-export function JournalComposerDialog({ open, onClose, initialTags }: JournalComposerDialogProps) {
+export function JournalComposerDialog({
+  open,
+  onClose,
+  initialTags,
+  initialAbout,
+}: JournalComposerDialogProps) {
   const [value, setValue] = useState<JournalEntryFieldsValue>(EMPTY_ENTRY_FIELDS);
   const createEntry = useCreateJournalEntry();
   const refreshRecordedActs = useRefreshRecordedActs(useActiveCharacterId());
@@ -66,10 +74,15 @@ export function JournalComposerDialog({ open, onClose, initialTags }: JournalCom
   const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {
-      setValue({ ...EMPTY_ENTRY_FIELDS, tags: initialTags ?? [] });
+      setValue({
+        ...EMPTY_ENTRY_FIELDS,
+        tags: initialTags ?? [],
+        about: initialAbout ?? null,
+        aboutTerm: initialAbout?.name ?? '',
+      });
     }
     wasOpen.current = open;
-  }, [open, initialTags]);
+  }, [open, initialTags, initialAbout]);
 
   function handleSubmit() {
     if (!canSubmit) return;
@@ -78,7 +91,7 @@ export function JournalComposerDialog({ open, onClose, initialTags }: JournalCom
       body: value.body,
       is_public: value.isPublic,
       tags: value.tags,
-      about: value.about?.id ?? null,
+      about_persona: value.about?.id ?? null,
       ...reflectionFields(value.reflection),
       ...reachFields(value.reach),
     };

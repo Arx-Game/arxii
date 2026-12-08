@@ -153,7 +153,7 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
 
     The "active" predicate mirrors the canonical one in
     ``world.conditions.services.get_active_conditions`` (kept in sync with
-    ``ConditionHandler._canonical_active_qs`` per that module's own comment):
+    ``world.conditions.handlers.is_active_at`` per that module's own comment):
     a condition counts as active if it is not suppressed, OR its temporary
     suppression window has already lapsed.
     """
@@ -188,14 +188,33 @@ def dreamwalk_candidates_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     return [
         candidate
         for candidate in candidates
-        if has_dream_bond(sheet, candidate) and perceives_dreamside(candidate)
+        if has_dream_bond(sheet, candidate)
+        and perceives_dreamside(candidate)
+        and _may_be_listed(sheet, candidate)
     ]
+
+
+def _may_be_listed(walker: CharacterSheet, candidate: CharacterSheet) -> bool:
+    """Whether the dream list may name ``candidate``'s character to ``walker`` (#5403).
+
+    The list sends the character itself. A bond with a face whose character the walker
+    does not know is left off, unless a Soul Tether already joins the two people.
+    """
+    from world.relationships.faces import face_is_known, presented_face  # noqa: PLC0415
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+
+    if face_is_known(presented_face(candidate), viewer_sheet=walker):
+        return True
+    return CharacterRelationship.objects.filter(
+        source=walker, target=candidate, is_soul_tether=True
+    ).exists()
 
 
 def has_dream_bond(source_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:
     """Check if the source has a thread or soul tether bond to the target."""
     from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.models import Thread  # noqa: PLC0415
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
     from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
     # Check for RELATIONSHIP_TRACK or RELATIONSHIP_CAPSTONE threads
@@ -208,11 +227,11 @@ def has_dream_bond(source_sheet: CharacterSheet, target_sheet: CharacterSheet) -
     for thread in threads:
         if thread.target_kind == TargetKind.RELATIONSHIP_TRACK:
             side = thread.target_relationship
-            if side is not None and side.target == target_sheet:
+            if side is not None and side_holds_for(side, target_sheet):
                 return True
         elif thread.target_kind == TargetKind.RELATIONSHIP_CAPSTONE:
             capstone = thread.target_capstone
-            if capstone is not None and capstone.relationship.target == target_sheet:
+            if capstone is not None and side_holds_for(capstone.relationship, target_sheet):
                 return True
 
     # Check for soul tether bond

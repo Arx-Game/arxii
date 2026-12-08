@@ -94,6 +94,7 @@ function entry(over: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
     revealed_at: null,
     is_posthumous: false,
     about: 20,
+    about_persona: 20,
     about_name: 'Corvin Ashe',
     author_persona_id: 99,
     ic_timestamp: null,

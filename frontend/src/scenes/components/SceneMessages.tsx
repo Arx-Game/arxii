@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { HiddenDivider } from '@/components/HiddenDivider';
 import { PoseUnit } from './PoseUnit';
+import { fetchInteraction } from '../queries';
 import type { PoseUnitAvatarClickPersona } from './PoseUnit';
 import type { Interaction } from '../types';
 import type { ActionAttachmentInfo } from '../actionTypes';
@@ -21,43 +22,38 @@ interface Props {
   interactionsById?: ReadonlyMap<number, Interaction>;
 }
 
+/** What the feed leaves blank for a muted row: its words, and the line that names the speaker. */
+type Revealed = Pick<Interaction, 'content' | 'line'>;
+
 /**
  * A thin divider shown for a run of consecutive muted interactions (#2087).
  * Click to expand — fetches the full content via the interaction detail endpoint.
  */
-function MutedDivider({ count, ids }: { count: number; ids: number[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const [revealedContent, setRevealedContent] = useState<Record<number, string> | null>(null);
+function MutedDivider({
+  count,
+  ids,
+  onReveal,
+}: {
+  count: number;
+  ids: number[];
+  onReveal: (rows: Record<number, Revealed>) => void;
+}) {
   const [loading, setLoading] = useState(false);
 
   async function handleExpand() {
-    if (revealedContent !== null) {
-      setExpanded(true);
-      return;
-    }
     setLoading(true);
     try {
-      const { apiFetch } = await import('@/evennia_replacements/api');
-      const results: Record<number, string> = {};
-      for (const id of ids) {
-        const res = await apiFetch(`/api/scenes/interactions/${id}/`);
-        if (res.ok) {
-          const data = await res.json();
-          results[id] = data.content ?? '';
-        }
-      }
-      setRevealedContent(results);
-      setExpanded(true);
+      const rows = await Promise.all(ids.map(fetchInteraction));
+      onReveal(
+        Object.fromEntries(
+          rows.map((row) => [row.id, { content: row.content ?? '', line: row.line }])
+        )
+      );
     } catch {
       // Silently fail — the divider stays collapsed.
     } finally {
       setLoading(false);
     }
-  }
-
-  if (expanded && revealedContent) {
-    // Render the muted interactions inline with their revealed content.
-    return null; // The parent re-renders these as normal PoseUnits.
   }
 
   return (
@@ -68,6 +64,62 @@ function MutedDivider({ count, ids }: { count: number; ids: number[] }) {
       testId="muted-divider"
     />
   );
+}
+
+type RenderItem =
+  { type: 'interaction'; msg: Interaction } | { type: 'divider'; count: number; ids: number[] };
+
+/**
+ * The ACTION interaction IDs that are already embedded inside a POSE via action_links.
+ * These are rendered inside their parent PoseUnit and are skipped at the top level to
+ * avoid duplication.
+ */
+function linkedActionIdsOf(interactions: Interaction[]): Set<number> {
+  const linked = new Set<number>();
+  for (const msg of interactions) {
+    for (const link of msg.action_links ?? []) {
+      linked.add(link.action_interaction.id);
+    }
+  }
+  return linked;
+}
+
+/** A run of muted interactions as the feed draws it: a divider, then the rows. */
+function mutedItems(run: Interaction[]): RenderItem[] {
+  if (run.length === 0) return [];
+  // The muted interactions themselves follow (with blanked content) so the action/mode
+  // still shows. The divider is visual grouping, not exclusion.
+  return [
+    { type: 'divider', count: run.length, ids: run.map((m) => m.id) },
+    ...run.map((msg): RenderItem => ({ type: 'interaction', msg })),
+  ];
+}
+
+/** Group consecutive muted interactions and insert dividers (#2087). */
+function renderItems(
+  interactions: Interaction[],
+  revealed: Record<number, Revealed>
+): RenderItem[] {
+  const linkedActionIds = linkedActionIdsOf(interactions);
+  const items: RenderItem[] = [];
+  let mutedRun: Interaction[] = [];
+
+  for (const msg of interactions) {
+    if (msg.mode === 'action' && linkedActionIds.has(msg.id)) {
+      continue;
+    }
+    if (msg.is_muted && !(msg.id in revealed)) {
+      mutedRun.push(msg);
+      continue;
+    }
+    items.push(...mutedItems(mutedRun), {
+      type: 'interaction',
+      msg: msg.id in revealed ? { ...msg, ...revealed[msg.id] } : msg,
+    });
+    mutedRun = [];
+  }
+  items.push(...mutedItems(mutedRun));
+  return items;
 }
 
 export function SceneMessages({
@@ -81,59 +133,23 @@ export function SceneMessages({
   onReply,
   interactionsById,
 }: Props) {
-  // Collect the set of ACTION interaction IDs that are already embedded inside
-  // a POSE via action_links. These are rendered inside their parent PoseUnit
-  // and should be skipped at the top-level iteration to avoid duplication.
-  const linkedActionIds = new Set<number>();
-  for (const msg of filteredInteractions) {
-    if (msg.action_links && msg.action_links.length > 0) {
-      for (const link of msg.action_links) {
-        linkedActionIds.add(link.action_interaction.id);
-      }
-    }
-  }
+  // The muted rows the reader has expanded, by interaction id.
+  const [revealed, setRevealed] = useState<Record<number, Revealed>>({});
 
-  // Group consecutive muted interactions and insert dividers (#2087).
-  type RenderItem =
-    { type: 'interaction'; msg: Interaction } | { type: 'divider'; count: number; ids: number[] };
-
-  const items: RenderItem[] = [];
-  let mutedRun: Interaction[] = [];
-
-  function flushMutedRun() {
-    if (mutedRun.length > 0) {
-      items.push({
-        type: 'divider',
-        count: mutedRun.length,
-        ids: mutedRun.map((m) => m.id),
-      });
-      // Also push the muted interactions themselves (with blanked content) so the
-      // action/mode still shows. The divider is visual grouping, not exclusion.
-      for (const m of mutedRun) {
-        items.push({ type: 'interaction', msg: m });
-      }
-      mutedRun = [];
-    }
-  }
-
-  for (const msg of filteredInteractions) {
-    if (msg.mode === 'action' && linkedActionIds.has(msg.id)) {
-      continue;
-    }
-    if (msg.is_muted) {
-      mutedRun.push(msg);
-    } else {
-      flushMutedRun();
-      items.push({ type: 'interaction', msg });
-    }
-  }
-  flushMutedRun();
+  const items = renderItems(filteredInteractions, revealed);
 
   return (
     <div>
       {items.map((item) => {
         if (item.type === 'divider') {
-          return <MutedDivider key={`divider-${item.ids[0]}`} count={item.count} ids={item.ids} />;
+          return (
+            <MutedDivider
+              key={`divider-${item.ids[0]}`}
+              count={item.count}
+              ids={item.ids}
+              onReveal={(rows) => setRevealed((before) => ({ ...before, ...rows }))}
+            />
+          );
         }
         const msg = item.msg;
         return (

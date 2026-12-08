@@ -143,6 +143,7 @@ def _pass_out(character: ObjectDB) -> None:
     location = character.location
     if location is not None:
         location.msg_contents(
-            f"{character.key} sways once, twice — and folds to the floor, dead drunk.",
+            "{name} sways once, twice — and folds to the floor, dead drunk.",
+            mapping={"name": character},
             exclude=[character],
         )

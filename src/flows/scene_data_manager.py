@@ -207,13 +207,9 @@ class SceneDataManager:
         Returns:
             The initialized state.
         """
-        from behaviors.models import BehaviorPackageInstance
-
         state: BaseState = obj.get_object_state(self)
-        packages = list(
-            BehaviorPackageInstance.objects.select_related("definition").filter(obj=obj),
-        )
-        state.packages = packages
+        # The object's cached list, copied so a state's edits never reach it (#5403).
+        state.packages = list(obj.cached_behavior_packages)
         self.states[obj.pk] = state
         state.initialize_state()
         return state

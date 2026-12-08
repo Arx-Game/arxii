@@ -261,7 +261,9 @@ async function ready(page: Page) {
         can_create_characters: false,
         is_staff: false,
         is_gm: false,
-        available_characters: [{ ...CHARACTER, id: CHARACTER.character_id }],
+        available_characters: [
+          { ...CHARACTER, id: CHARACTER.character_id, roster_entry_id: CHARACTER.id },
+        ],
         pending_applications: [],
         selected_entry_id: CHARACTER.id,
         selected_entry: CHARACTER,
@@ -462,7 +464,7 @@ async function ready(page: Page) {
       [],
       {
         room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
-        characters: [{ ...NYX, persona_id: 99 }],
+        characters: [NYX],
         objects: [
           { dbref: `#${OBJECT_ID}`, name: 'Torch', thumbnail_url: null },
           { dbref: `#${LOOSE_ITEM_OBJECT_ID}`, name: 'Plain cloak', thumbnail_url: null },
@@ -795,7 +797,7 @@ test.describe('approved target-menu states (#4032)', () => {
         {
           key: '77',
           label: 'Nyx',
-          kwargs: { use_target: { kind: 'objects', target_id: 50 } },
+          kwargs: { use_target: { kind: 'personas', target_id: 50 } },
           available: true,
           reasons: [],
         },
@@ -886,7 +888,7 @@ test.describe('approved target-menu states (#4032)', () => {
         ref: { registry_key: 'use_item' },
         kwargs: {
           menu_target: { kind: 'items', target_id: USE_TARGET_ITEM_ID },
-          use_target: { kind: 'objects', target_id: 50 },
+          use_target: { kind: 'personas', target_id: 50 },
         },
       });
   });

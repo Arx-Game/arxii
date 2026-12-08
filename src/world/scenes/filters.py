@@ -2,15 +2,18 @@ from django.db.models import QuerySet
 from django.utils import timezone
 import django_filters
 
-from world.scenes.constants import SceneStatus
+from world.scenes.constants import PersonaType, SceneStatus
+from world.scenes.known_faces import browsable_by
 from world.scenes.models import Persona, Scene, SceneSummaryRevision
+
+_LIST_ACTION = "list"
 
 
 class SceneFilter(django_filters.FilterSet):
     is_active = django_filters.BooleanFilter()
     privacy_mode = django_filters.CharFilter(field_name="privacy_mode")
-    location = django_filters.NumberFilter(field_name="location__id")
-    participant = django_filters.NumberFilter(field_name="participants__id")
+    location = django_filters.NumberFilter(field_name="location_id")
+    participant = django_filters.NumberFilter(method="filter_participant")
     status = django_filters.CharFilter(method="filter_status")
     gm = django_filters.NumberFilter(method="filter_gm")
     player = django_filters.NumberFilter(method="filter_player")
@@ -43,13 +46,33 @@ class SceneFilter(django_filters.FilterSet):
             return queryset.filter(is_active=False, date_started__gt=now)
         return queryset
 
-    def filter_gm(self, queryset: QuerySet[Scene], name: str, value: str) -> QuerySet[Scene]:
+    def _may_ask_about(self, account_number: int) -> bool:
+        """Only an account itself, and staff, search scenes by an account number (#5403).
+
+        A scene shows who spoke in it, so the search would say which player was behind which
+        face. Anybody else's number finds nothing, as a number nobody has does.
+        """
+        user = self.request.user
+        return user.is_staff or user.pk == account_number
+
+    def filter_participant(
+        self, queryset: QuerySet[Scene], name: str, value: int
+    ) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
+        return queryset.filter(participants__id=value)
+
+    def filter_gm(self, queryset: QuerySet[Scene], name: str, value: int) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
         return queryset.filter(
             participations__account__id=value,
             participations__is_gm=True,
         ).distinct()
 
-    def filter_player(self, queryset: QuerySet[Scene], name: str, value: str) -> QuerySet[Scene]:
+    def filter_player(self, queryset: QuerySet[Scene], name: str, value: int) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
         return queryset.filter(
             participations__account__id=value,
             participations__is_gm=False,
@@ -74,13 +97,27 @@ class PersonaFilter(django_filters.FilterSet):
         model = Persona
         fields = ["scene", "character", "character_sheet", "persona_type"]
 
+    def filter_queryset(self, queryset: QuerySet[Persona]) -> QuerySet[Persona]:
+        """A list that is not one scene's own shows no temporary mask (#5403).
+
+        The list is the type-ahead behind the web's person pickers. A scene's list shows who
+        spoke in it, masks included, as the scene's log does.
+        """
+        queryset = super().filter_queryset(queryset)
+        if self.request is None or self.form.cleaned_data.get("scene") is not None:
+            return queryset
+        if self.request.parser_context["view"].action != _LIST_ACTION:
+            return queryset
+        return browsable_by(queryset, self.request.user)
+
     def filter_character_sheet(
         self, queryset: QuerySet[Persona], name: str, value: int
     ) -> QuerySet[Persona]:
-        """One character's faces; its disguises only to the player and staff (#4888).
+        """One character's faces; its other faces only to the player and staff (#4888).
 
-        Listing a character's personas is itself a link between a disguise and the
-        character behind it, so anyone else gets the faces that hide nothing.
+        Listing a character's personas is itself a link between a face and the character
+        behind it, so anyone else gets only the face that hides nothing: the PRIMARY one
+        (``identity_revealed_to_viewer``, #5403).
         """
         queryset = queryset.filter(character_sheet_id=value)
         user = self.request.user if self.request is not None else None
@@ -92,7 +129,7 @@ class PersonaFilter(django_filters.FilterSet):
                     return queryset
             except AttributeError:
                 pass
-        return queryset.filter(is_fake_name=False)
+        return queryset.filter(persona_type=PersonaType.PRIMARY, is_fake_name=False)
 
 
 class SceneSummaryRevisionFilter(django_filters.FilterSet):

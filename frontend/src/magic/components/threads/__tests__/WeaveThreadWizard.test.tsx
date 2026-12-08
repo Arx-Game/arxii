@@ -397,6 +397,7 @@ describe('WeaveThreadWizard', () => {
           id: 20,
           source: 5,
           target: 9,
+          target_persona: 55,
           target_companion: null,
           target_name: 'Aria',
           other_sheet_id: 9,
@@ -433,13 +434,10 @@ describe('WeaveThreadWizard', () => {
       ...TIES_RESPONSE.results[0],
       id: 21,
       target: null,
+      target_persona: null,
       target_companion: 7,
       target_name: 'Ash',
       other_sheet_id: null,
-    };
-
-    const PERSONA_RESPONSE = {
-      results: [{ id: 55, persona_type: 'primary' }],
     };
 
     function mockTieApis(ties: unknown[]) {
@@ -449,12 +447,6 @@ describe('WeaveThreadWizard', () => {
           return Promise.resolve({
             ok: true,
             json: () => Promise.resolve({ results: ties }),
-          } as Response);
-        }
-        if (urlStr.includes('/api/personas/?character_sheet=9')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(PERSONA_RESPONSE),
           } as Response);
         }
         return Promise.resolve({ ok: false, json: () => Promise.resolve({}) } as Response);
@@ -484,12 +476,12 @@ describe('WeaveThreadWizard', () => {
       // Partner sub-view first — the track isn't offered yet.
       await waitFor(() => {
         expect(screen.getByTestId('wizard-step-2-partner')).toBeInTheDocument();
-        expect(screen.getByTestId('partner-option-9')).toHaveTextContent('Aria');
+        expect(screen.getByTestId('partner-option-55')).toHaveTextContent('Aria');
       });
       expect(screen.queryByTestId('anchor-option-7')).not.toBeInTheDocument();
 
       // Pick the partner -> track sub-view reveals only that partner's qualifying track.
-      fireEvent.click(screen.getByTestId('partner-option-9'));
+      fireEvent.click(screen.getByTestId('partner-option-55'));
       await waitFor(() => {
         expect(screen.getByTestId('wizard-step-2-track')).toBeInTheDocument();
         expect(screen.getByTestId('anchor-option-7')).toHaveTextContent('Devotion');
@@ -536,7 +528,7 @@ describe('WeaveThreadWizard', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('wizard-step-2-partner')).toBeInTheDocument();
-        expect(screen.getByTestId('partner-option-9')).toHaveTextContent('Aria');
+        expect(screen.getByTestId('partner-option-55')).toHaveTextContent('Aria');
       });
       expect(screen.queryByTestId('partner-option-7')).not.toBeInTheDocument();
       expect(screen.queryByText('Ash')).not.toBeInTheDocument();
@@ -563,7 +555,7 @@ describe('WeaveThreadWizard', () => {
       await waitFor(() => {
         expect(screen.getByTestId('wizard-step-2-partner')).toBeInTheDocument();
       });
-      expect(screen.queryByTestId('partner-option-9')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('partner-option-55')).not.toBeInTheDocument();
     });
   });
 

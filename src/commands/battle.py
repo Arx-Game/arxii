@@ -52,7 +52,6 @@ from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
 from commands.utils.gm_resolution import (
     resolve_account_or_none,
-    resolve_character_sheet_in_room,
     resolve_model_by_pk_or_name,
 )
 
@@ -314,12 +313,17 @@ class CmdBattle(ArxCommand):
         """Resolve an allied BattleParticipant by character name."""
         from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
         from world.battles.models import BattleParticipant  # noqa: PLC0415
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
 
-        ally = BattleParticipant.objects.filter(
-            battle=participant.battle,
-            status=BattleParticipantStatus.ACTIVE,
-            character_sheet__character__db_key__iexact=char_name,
-        ).first()
+        found = rows_named(
+            self.caller,
+            BattleParticipant.objects.filter(
+                battle=participant.battle, status=BattleParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            char_name,
+            character=lambda row: row.character_sheet.character,
+        )
+        ally = found[0] if found else None
         if ally is None:
             msg = f"No active participant named '{char_name}' in this battle."
             raise CommandError(msg)
@@ -1102,6 +1106,7 @@ class CmdBattle(ArxCommand):
     def _enlist_participant(self, rest: list[str]) -> None:
         """``battle enlist <character> = <side>[, <front>]`` (#2010)."""
         from actions.definitions.battles import EnlistBattleParticipantAction  # noqa: PLC0415
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
 
         usage = "Usage: battle enlist <character> = <side>[, <front>]"
         text = " ".join(rest).strip()
@@ -1121,7 +1126,11 @@ class CmdBattle(ArxCommand):
         if room is None:
             msg = "You are not in a room."
             raise CommandError(msg)
-        character_sheet = resolve_character_sheet_in_room(self.caller, character_name, room=room)
+        # The staging battle above is the caller's own, so their GM gate decides (#5403).
+        authorized = EnlistBattleParticipantAction().check_availability(self.caller).available
+        character_sheet = sheet_in_room_for_gm_tool(
+            self.caller, character_name, room=room, gate_passed=authorized
+        )
 
         side = self._resolve_side(battle, side_name)
 

@@ -38,8 +38,8 @@ class ApplyAffectionShiftTests(TestCase):
     def test_positive_shift_adds_affection(self) -> None:
         effect = _shift_effect(5)
         shift = apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=effect,
             amount=5,
@@ -54,8 +54,8 @@ class ApplyAffectionShiftTests(TestCase):
     def test_negative_shift_adds_conflict(self) -> None:
         effect = _shift_effect(-10)
         apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=effect,
             amount=-10,
@@ -69,15 +69,15 @@ class ApplyAffectionShiftTests(TestCase):
     def test_repeat_in_same_scene_is_deduped(self) -> None:
         effect = _shift_effect(5)
         first = apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=effect,
             amount=5,
         )
         second = apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=effect,
             amount=5,
@@ -93,16 +93,16 @@ class ApplyAffectionShiftTests(TestCase):
     def test_new_scene_shifts_again(self) -> None:
         effect = _shift_effect(5)
         apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=self.scene,
             effect=effect,
             amount=5,
         )
         other_scene = SceneFactory()
         again = apply_affection_shift(
-            source=self.target_of_action,
-            target=self.actor,
+            source=self.target_of_action.primary_persona,
+            target=self.actor.primary_persona,
             scene=other_scene,
             effect=effect,
             amount=5,
@@ -132,16 +132,16 @@ class BoonProvenanceShiftTests(TestCase):
 
     def test_two_boons_in_one_scene_both_shift(self) -> None:
         first = apply_affection_shift(
-            source=self.granter,
-            target=self.asker,
+            source=self.granter.primary_persona,
+            target=self.asker.primary_persona,
             scene=self.scene,
             effect=None,
             boon=self._boon(),
             amount=-15,
         )
         second = apply_affection_shift(
-            source=self.granter,
-            target=self.asker,
+            source=self.granter.primary_persona,
+            target=self.asker.primary_persona,
             scene=self.scene,
             effect=None,
             boon=self._boon(),
@@ -155,16 +155,16 @@ class BoonProvenanceShiftTests(TestCase):
     def test_provenance_is_exactly_one_of_effect_or_boon(self) -> None:
         with self.assertRaises(ValueError):
             apply_affection_shift(
-                source=self.granter,
-                target=self.asker,
+                source=self.granter.primary_persona,
+                target=self.asker.primary_persona,
                 scene=self.scene,
                 effect=None,
                 amount=-15,
             )
         with self.assertRaises(ValueError):
             apply_affection_shift(
-                source=self.granter,
-                target=self.asker,
+                source=self.granter.primary_persona,
+                target=self.asker.primary_persona,
                 scene=self.scene,
                 effect=_shift_effect(-15),
                 boon=self._boon(),

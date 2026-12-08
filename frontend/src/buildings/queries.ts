@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { searchPersonas } from '@/events/queries';
+
 import {
   dispatchRoomBuilder,
   fetchArchitecturalStyles,
@@ -10,7 +12,6 @@ import {
   fetchDecorationTemplates,
   fetchRoomComfort,
   fetchRoomSizeTiers,
-  searchPersonas,
 } from './api';
 import type { RoomBuilderActionKey } from './types';
 

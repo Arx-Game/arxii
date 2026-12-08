@@ -162,7 +162,7 @@ function buildScenarioPayload(overrides: Partial<SceneScenarioPayload> = {}): Sc
       is_paused: false,
       ballots: [
         {
-          character_id: 100,
+          participant_id: 100,
           character_name: 'Aerande',
           picked_option_id: 1,
           voted_option_id: null,

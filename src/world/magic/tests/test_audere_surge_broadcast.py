@@ -35,6 +35,7 @@ from world.mechanics.engagement import CharacterEngagement
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.services import create_mask
 
 
 def _make_lifecycle_character(db_key: str) -> ObjectDB:
@@ -94,6 +95,17 @@ class AudereSurgeBroadcastTests(TestCase):
         emits = Interaction.objects.filter(scene=scene, mode=InteractionMode.EMIT)
         assert emits.count() == 1
         assert emits.first().content == f"{persona_name} answers the surge."
+
+    @tag("regression")
+    def test_a_masked_surge_is_announced_under_the_mask(self) -> None:
+        """Regression for #5403. The surge named a masked character to the room."""
+        scene = SceneFactory(room=self.character.location, is_active=True)
+        mask = create_mask(self.character.sheet_data, name="Stag")
+
+        offer_audere(self.character, accept=True)
+
+        emit = Interaction.objects.get(scene=scene, mode=InteractionMode.EMIT)
+        self.assertEqual((emit.persona, emit.content), (mask, "Stag answers the surge."))
 
     def test_decline_stays_silent(self) -> None:
         scene = SceneFactory(room=self.character.location, is_active=True)

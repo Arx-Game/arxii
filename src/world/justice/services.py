@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.areas.models import Area
-    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
     from world.secrets.models import Secret
     from world.societies.models import LegendEntry, Society
@@ -347,16 +346,14 @@ def accrue_accusation_heat(
     Reads the secret's ``AccusationCrimeClaim`` and defers to ``accrue_heat`` — so
     the same jurisdiction rules apply: heat only mints where ``area``'s law
     criminalizes the alleged ``crime_kind``. Returns None when the secret carries
-    no crime claim, the subject has no persona, or nothing is criminal there.
+    no crime claim, or nothing is criminal there.
     """
     claim = AccusationCrimeClaim.objects.filter(secret=secret).first()
     if claim is None or claim.retracted_at is not None:
         return None
-    persona = secret.subject_sheet.primary_persona
-    if persona is None:
-        return None
+    # The law hunts the face the accusation names, never the person under a mask (#5403).
     return accrue_heat(
-        persona=persona,
+        persona=secret.subject_face,
         crime_kind=claim.crime_kind,
         area=area,
         deed=claim.real_deed,
@@ -367,7 +364,7 @@ def accrue_accusation_heat(
 def file_criminal_accusation(  # noqa: PLR0913 — keyword-only; distinct accusation fields
     *,
     accuser_persona: Persona,
-    subject_sheet: CharacterSheet,
+    subject_persona: Persona,
     content: str,
     crime_kind: CrimeKind,
     level: int = SecretLevel.WHISPERS,
@@ -388,7 +385,7 @@ def file_criminal_accusation(  # noqa: PLR0913 — keyword-only; distinct accusa
 
     secret = mint_accusation(
         accuser_persona=accuser_persona,
-        subject_sheet=subject_sheet,
+        subject_persona=subject_persona,
         content=content,
         level=level,
     )

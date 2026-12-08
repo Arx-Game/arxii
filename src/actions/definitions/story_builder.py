@@ -217,9 +217,9 @@ def _resolve_named_character(character_name: str) -> tuple[CharacterSheet | None
     (grant/revoke must target a specific person). Shared by
     ``GrantStoryRoomAccessAction`` and ``RevokeStoryRoomAccessAction``.
     """
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.real_person import sheets_by_real_name  # noqa: PLC0415
 
-    matches = list(CharacterSheet.objects.filter(character__db_key__iexact=character_name)[:2])
+    matches = list(sheets_by_real_name(character_name)[:2])
     if not matches:
         return None, "No such character."
     if len(matches) > 1:

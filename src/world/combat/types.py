@@ -133,7 +133,9 @@ class ComboSlotFill:
     def character_name(self) -> str | None:
         if self.match is None:
             return None
-        return self.match.participant.character_sheet.character.db_key
+        from world.scenes.name_search import worn_name  # noqa: PLC0415
+
+        return worn_name(self.match.participant.character_sheet)
 
     @property
     def technique_name(self) -> str | None:

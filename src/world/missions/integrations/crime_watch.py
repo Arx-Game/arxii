@@ -30,17 +30,19 @@ def _deed_time_persona(line: MissionDeedRewardLine) -> Persona | None:
     """The persona the actor presented on this run — the face that soaks the heat.
 
     Prefers ``MissionInstance.accepted_as_persona`` (the mask the contract
-    holder presented at acceptance, #686) when it belongs to the actor; falls
-    back to the actor's currently-active persona for other participants and
-    trigger-based/legacy rows that never recorded one.
+    holder presented at acceptance, #686) when it belongs to the actor, then the
+    face the actor was invited as (#5403); falls back to the actor's
+    currently-active persona for other participants and trigger-based/legacy rows
+    that never recorded one.
     """
+    from world.missions.services.renown_emission import invited_face  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     sheet = line.deed.actor
     accepted = line.deed.instance.accepted_as_persona
     if accepted is not None and accepted.character_sheet_id == sheet.pk:
         return accepted
-    return active_persona_for_sheet(sheet)
+    return invited_face(line.deed.instance, sheet) or active_persona_for_sheet(sheet)
 
 
 def flag_crime(line: MissionDeedRewardLine, *, room: ObjectDB) -> None:

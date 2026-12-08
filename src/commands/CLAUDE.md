@@ -766,6 +766,9 @@ actions, backends, and service functions.
 - **`endorse.py`**: `CmdPoses` (`poses`) and `CmdEndorse` (`endorse`) — telnet faces of
   `PoseEndorseAction`, `SceneEntryEndorseAction`, `StylePresentationEndorseAction`.
   `poses <char>` lists endorseable poses in the current scene.
+  **A typed name is a face (#5403).** `face_named_here` resolves it through `face_called`, and
+  `poses`, `endorse pose|entry|withdraw|accept|decline` and `react` read only that face's poses,
+  numbered per face. A face not worn now is reached by nobody who cannot know it.
   `endorse pose/entry/style <char> resonance=<name> [confirm]` dispatches to the
   appropriate action. Both derive the active scene from the caller's room via
   `get_active_scene` (#1340).
@@ -1587,6 +1590,8 @@ actions, backends, and service functions.
   both dispatch `DepositCovenantFundsAction`/`WithdrawCovenantFundsAction` the same way every
   other subverb dispatches its Action; `<amount>` is a positive integer coppers count, a
   non-numeric or missing amount raises a `Usage: ...` `CommandError`).
+  `kick`, `rank` and `transfer` act only on a vow the face named swore (`sworn_as`, #5403); a
+  name for another face of a member is answered "'<name>' is not a member of that covenant.".
   Supply the covenant name when the character belongs to more than one. Namespaced — not bare
   top-level keys — to avoid exit/channel/alias collisions; mirrors `CmdCombat`/`CmdDuel`.
   No business logic in the command. Covenant induction and banner-call rise are session-driven via
@@ -1880,3 +1885,27 @@ in `server/conf/inputfuncs.py:text` (converter: `server/conf/mush_markup.py`)
 (the React frontend) is untouched. Because conversion happens at input, stored
 text carries real newlines and renders correctly on telnet, live web messages,
 and REST-read fields. Do **not** re-add `%r`/`%t` as an output-side ANSI alias.
+
+## Typed ally names (#5403)
+
+A command that matches a typed ally name against combat, battle or companion rows (`combat`,
+`combat_maneuvers`, `battle`, `companion`) calls `rows_named(self.caller, rows, name,
+character=...)` from `world/scenes/name_search.py`. The worn face's name always matches and the
+real key matches only for the character, staff, a GM acting as a GM or a viewer who has seen
+through the mask. Never filter on `character_sheet__character__db_key` for a name a player types.
+
+A command that names a face across the whole game uses `world/scenes/known_faces.py`, never
+`Persona.objects.filter(name__iexact=...)`: `faces_named` for a record about a person (`keepsake
+... person`, a commission, `craft ... for=`, `frame`), `contact_faces_named` for typed contact
+(`hire ... as`, `vault access add`, `event invite`), and `listed_faces_named` for a missive, which
+never addresses a temporary mask. Each answers with exactly the face named. A reply or room line names a found character with `target.get_display_name(viewer)`, or
+`msg_contents` with `mapping=` for a room, never `target.key`. The three person services are
+described in `world/scenes/CLAUDE.md` (ADR-5403-C).
+
+A GM acts as a GM through a GM or staff character (`is_story_runner`), and `caller.search` finds a
+masked character by real name for that character too. A GM tool run from an ordinary character
+asks `world/scenes/real_person.py` once GM standing has passed its gate: `find_for_gm_tool`
+(`grant_item`, `gm_award_distinction`, `gm_apply_shade`, `gm summon`, the `story` character
+lookup, `moment tag`) or `sheet_in_room_for_gm_tool`. A gate that also admits a scene owner or a
+story owner passes `gate_passed=` so only GM standing gets the real name. A new GM tool that
+finds a character by a typed name does the same.

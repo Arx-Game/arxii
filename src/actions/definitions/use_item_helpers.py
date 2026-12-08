@@ -21,7 +21,11 @@ from actions.prerequisites import (
     room_use_is_visible,
 )
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
-from actions.target_resolution import _room_menu_label, resolve_menu_target
+from actions.target_resolution import (
+    _room_menu_label,
+    character_for_web_ref,
+    resolve_menu_target,
+)
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.item_state import ItemState
 from world.conditions.services import can_perceive
@@ -35,10 +39,13 @@ from world.items.services.usage import (
     validate_item_use_target,
 )
 from world.scenes.models import Persona
+from world.scenes.name_search import worn_persona
 from world.scenes.persona_display import resolve_display_for_viewer
 from world.scenes.services import active_persona_for_sheet
 
 USE_TARGET_KEY = "use_target"
+# A use target named by the face worn, so a character's own number is never sent (#5403).
+PERSONAS_KIND = "personas"
 OPTION_ID_KEY = "option_id"
 BLEND_KEY = "blend"
 OPTION_INVALID = "option_id must be a number."
@@ -125,17 +132,22 @@ def _resolve_use_wire(
         if resolved is None or resolved.game_object is None:
             return None, UNAVAILABLE
         return resolved.game_object, ""
+    if wire["kind"] == PERSONAS_KIND:
+        if kind != TargetKind.CHARACTER:
+            return None, UNAVAILABLE
+        return _object_use_target(actor, character_for_web_ref(actor, persona_id=pk), kind)
     if wire["kind"] != MenuTargetKind.OBJECTS or kind not in {
         TargetKind.CHARACTER,
         TargetKind.ROOM,
     }:
         return None, UNAVAILABLE
-    return _object_use_target(actor, pk, kind)
+    return _object_use_target(actor, character_for_web_ref(actor, object_id=pk), kind)
 
 
-def _object_use_target(actor: ObjectDB, pk: int, kind: str) -> tuple[ObjectDB | None, str]:
+def _object_use_target(
+    actor: ObjectDB, target: ObjectDB | None, kind: str
+) -> tuple[ObjectDB | None, str]:
     """Validate current character or room presence and public identity."""
-    target = ObjectDB.objects.filter(pk=pk).first()
     if target is None:
         return None, UNAVAILABLE
     if kind == TargetKind.ROOM:
@@ -155,6 +167,14 @@ def _object_use_target(actor: ObjectDB, pk: int, kind: str) -> tuple[ObjectDB | 
         except Persona.DoesNotExist:
             return None, UNAVAILABLE
     return target, ""
+
+
+def object_use_wire(target: ObjectDB) -> dict[str, Any]:
+    """The wire for a use target: a character by the face worn, anything else by number."""
+    persona = worn_persona(target)
+    if persona is None:
+        return {"kind": "objects", "target_id": target.pk}
+    return {"kind": PERSONAS_KIND, "target_id": persona.pk}
 
 
 def persona_label_for_viewer(actor: ObjectDB, persona: Persona) -> str:
@@ -210,7 +230,7 @@ def candidate_targets(
         if kind == TargetKind.ROOM:
             scope |= Q(pk=actor.location.pk)
         wires = [
-            {"kind": "objects", "target_id": candidate.pk}
+            object_use_wire(candidate)
             for candidate in ObjectDB.objects.filter(scope).order_by("pk")
         ]
     targets = []

@@ -45,6 +45,7 @@ from world.covenants.mentorship import effective_combat_level
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
 from world.scenes.models import Scene
+from world.scenes.name_search import worn_name
 from world.standoffs.services.state import begin_round_or_break_standoff
 
 if TYPE_CHECKING:
@@ -96,7 +97,7 @@ def _opponent_kwargs_from_sheet(sheet: CharacterSheet) -> _OpponentKwargs:
         vitals.max_health if vitals is not None and vitals.max_health else _DEFAULT_MAX_HEALTH
     )
     return _OpponentKwargs(
-        name=sheet.character.key,
+        name=worn_name(sheet),
         tier=_PVP_OPPONENT_TIER,
         max_health=max_health,
         threat_pool=None,
@@ -359,7 +360,7 @@ def seed_or_feed_encounter_from_cast(  # noqa: PLR0913 - cast context + entrance
     ).first()
     if existing_opponent is not None and existing_opponent.status != OpponentStatus.ACTIVE:
         msg = (
-            f"Cannot target {target_sheet.character.key}: already "
+            f"Cannot target {worn_name(target_sheet)}: already "
             f"{existing_opponent.get_status_display().lower()} in this encounter."
         )
         raise ValueError(msg)

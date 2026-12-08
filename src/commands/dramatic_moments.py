@@ -240,6 +240,7 @@ class CmdMoment(ArxCommand):
         scene = self._active_scene()
         account = self._account()
         from actions.definitions.dramatic_moments import _account_can_gm_scene  # noqa: PLC0415
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
         if not _account_can_gm_scene(account, scene):
             msg = "Only the scene's GM, owner, or staff may tag dramatic moments."
@@ -247,7 +248,14 @@ class CmdMoment(ArxCommand):
 
         # Quiet: the loud search had said "Could not find" as a bare untyped line and
         # the command then said nothing of its own (#3657 tranche 11).
-        matches = self.caller.search(name, global_search=True, quiet=True)
+        # A scene owner may tag too, but only GM standing finds a masked character by real name.
+        matches = find_for_gm_tool(
+            self.caller,
+            name,
+            gate_passed=account.is_staff or scene.is_gm(account),
+            global_search=True,
+            quiet=True,
+        )
         if not matches:
             msg = f"Could not find '{name}'."
             raise CommandError(msg)
@@ -273,7 +281,7 @@ class CmdMoment(ArxCommand):
 
         resonance = self._resolve_named_resonance(resonance_name)
 
-        self._tag(sheet, target.db_key, moment_type, scene, resonance)
+        self._tag(sheet, target.get_display_name(self.caller), moment_type, scene, resonance)
 
     def _tag(
         self,

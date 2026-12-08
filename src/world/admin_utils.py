@@ -13,9 +13,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from django.contrib import admin
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db.models import Model
 from django.forms.models import BaseInlineFormSet
+from django.http import HttpRequest
 
 if TYPE_CHECKING:
     from django.forms import BaseForm
@@ -68,6 +70,25 @@ def describe_reverse_relations(obj: Model, *, exclude: frozenset[str] = frozense
         entries.append(f"{field.related_model._meta.verbose_name_plural}: {count}")  # noqa: SLF001
 
     return "; ".join(entries) if entries else "No connections found."
+
+
+class EditOnlyAdmin(admin.ModelAdmin):
+    """A page where staff correct rows play wrote: no add, and no delete from the page.
+
+    The delete permission is refused only for one row. Django asks it with no row when
+    it deletes a parent, so deleting a persona or a thread still takes these rows with it.
+    """
+
+    def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return obj is None and super().has_delete_permission(request)
+
+    def get_actions(self, request: HttpRequest):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
 
 
 class OneRowPerFormSet(BaseInlineFormSet):

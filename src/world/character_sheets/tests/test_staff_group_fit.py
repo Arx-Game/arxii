@@ -38,6 +38,8 @@ from world.covenants.factories import (
 )
 from world.covenants.mentorship import mentor_band_problem
 from world.covenants.models import CharacterCovenantRole, MentorBond, MentorBondConfig
+from world.forms.factories import PersonaTraitDescriptorFactory
+from world.forms.models import DetailsBox, HiddenFeature, PersonaTraitDescriptor
 from world.narrative.models import NarrativeMessage
 from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTierFactory, RelationshipTypeFactory
@@ -102,6 +104,19 @@ class PersonaWriterTests(TestCase):
         with self.assertRaises(SheetWriteError):
             remove_persona(face)
         assert Persona.objects.filter(pk=face.pk).exists()
+
+    def test_staff_remove_a_face_that_has_look_words_and_a_details_box(self) -> None:
+        face = create_established_persona(self.sheet, "The Grey Lady")
+        PersonaTraitDescriptorFactory(persona=face, text="<hair words>")
+        box = DetailsBox.objects.create(persona=face)
+        HiddenFeature.objects.create(box=box, how="<words with no target>")
+
+        remove_persona(face)
+
+        assert not Persona.objects.filter(pk=face.pk).exists()
+        assert not PersonaTraitDescriptor.objects.filter(text="<hair words>").exists()
+        assert not DetailsBox.objects.filter(pk=box.pk).exists()
+        assert not HiddenFeature.objects.filter(box_id=box.pk).exists()
 
 
 class TitleWriterTests(TestCase):

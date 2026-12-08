@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.checks.test_helpers import force_check_outcome
@@ -187,6 +187,32 @@ class ResiduePayoutTests(SpyPayoutTestBase):
         self.assertIn("arranged", residue.content)
         # Residue is never confessed to the handler in their own report.
         self.assertNotIn("arranged", fulfillment.report)
+
+    @tag("regression")
+    def test_residue_is_about_the_face_that_ran_the_job(self):
+        """Regression for #5403. A job run as the Grey Fox leaves a secret about the Grey Fox."""
+        from world.assets.factories import NPCAssetFactory
+        from world.scenes.services import create_persona
+
+        sheet = self.handler.character_sheet
+        # An established face: a mask may not join an organization, so cannot run its jobs.
+        fox = create_persona(sheet, name="Grey Fox", persona_type=PersonaType.ESTABLISHED)
+        OrganizationMembershipFactory(organization=self.org, persona=fox)
+        asset = NPCAssetFactory(promoter_persona=fox)
+        template = TaskTemplateFactory(
+            duration=timedelta(days=1), target_kind=TaskTargetKind.PERSONA
+        )
+        TaskOutcomeRouteFactory(template=template, outcome_tier=self.win, incriminate_level=3)
+        task = OrgTaskFactory(
+            template=template, org=self.org, issued_by=fox, target_persona=PersonaFactory()
+        )
+        with force_check_outcome(self.win):
+            assign_agent(task, asset, fox)
+        with force_check_outcome(self.win):
+            resolve_task(task)
+        residue = Secret.objects.get(subject_sheet=sheet, level=3)
+        self.assertEqual(residue.subject_persona, fox)
+        self.assertEqual(residue.subject_name, "Grey Fox")
 
     def _residue(self):
         return Secret.objects.get(subject_sheet=self.handler.character_sheet, level=2)

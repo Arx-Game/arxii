@@ -80,13 +80,13 @@ class LookAtPersonaTests(django.test.TestCase):
         assert result.message == LOOK_NOT_VISIBLE_MESSAGE
         assert self.target.key not in result.message
 
-    def test_look_at_object_pk_target_keeps_the_old_not_found_text(self) -> None:
-        """The telnet/object-pk ``target`` dispatch shape already resolved a real
-        ObjectDB the caller could name — its refusal text is unchanged (#4030)."""
+    def test_look_at_object_pk_target_never_names_the_real_key(self) -> None:
+        """The object-pk ``target`` dispatch shape gets the same refusal: a number
+        names nobody, so the answer does not either (#5403)."""
         other_room = RoomProfileFactory().objectdb
         self.target.move_to(other_room, quiet=True)
 
         result = get_action("look").run(self.viewer, target=self.target.pk)
 
         assert not result.success
-        assert result.message == f"Could not find '{self.target.key}'."
+        assert result.message == LOOK_NOT_VISIBLE_MESSAGE

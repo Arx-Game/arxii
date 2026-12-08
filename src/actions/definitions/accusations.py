@@ -11,7 +11,7 @@ emergent (divergence between the alleged deed and truth, never a stored flag).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -33,6 +33,9 @@ class MintAccusationAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+    # The accusation is about the face named, worn now or not, and nothing it hands back ties
+    # that face to the character behind it, so any face may be named (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     def execute(
         self,
@@ -41,7 +44,7 @@ class MintAccusationAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
         from world.secrets.constants import SecretLevel  # noqa: PLC0415
         from world.secrets.services import (  # noqa: PLC0415
@@ -58,11 +61,7 @@ class MintAccusationAction(Action):
         if framer_sheet is None:
             return _ActionResult(success=False, message="You have no character identity.")
 
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
         target_sheet = target_persona.character_sheet
@@ -91,7 +90,6 @@ class MintAccusationAction(Action):
                 kwargs=kwargs,
                 crime_slug=crime_slug,
                 accuser_persona=accuser_persona,
-                target_sheet=target_sheet,
                 target_persona=target_persona,
                 content=content,
             )
@@ -100,7 +98,7 @@ class MintAccusationAction(Action):
         try:
             secret = mint_accusation(
                 accuser_persona=accuser_persona,
-                subject_sheet=target_sheet,
+                subject_persona=target_persona,
                 content=content,
                 level=int(level),
             )
@@ -120,7 +118,6 @@ def _file_accusation_crime(  # noqa: PLR0913
     kwargs: dict[str, Any],
     crime_slug: str,
     accuser_persona: Any,
-    target_sheet: Any,
     target_persona: Any,
     content: str,
 ) -> ActionResult:
@@ -149,7 +146,7 @@ def _file_accusation_crime(  # noqa: PLR0913
     try:
         secret = file_criminal_accusation(
             accuser_persona=accuser_persona,
-            subject_sheet=target_sheet,
+            subject_persona=target_persona,
             content=content,
             crime_kind=crime_kind,
             level=int(level),
@@ -182,6 +179,9 @@ class SmearAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+    # The accusation is about the face named, worn now or not, and nothing it hands back ties
+    # that face to the character behind it, so any face may be named (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # PLACEHOLDER cost magnitudes — tuned in a later author pass.
     ap_cost: int = 1
@@ -195,25 +195,21 @@ class SmearAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.secrets.gossip import GossipError, plant_smear  # noqa: PLC0415
         from world.secrets.services import SecretError  # noqa: PLC0415
 
         content = (kwargs.get("content") or "").strip()
         if not content:
             return _ActionResult(success=False, message="Smear them with what? (say the claim)")
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
         room = actor.location
         if room is None:
             return _ActionResult(success=False, message="There's no one here to whisper to.")
         try:
-            result = plant_smear(actor, target_persona.character_sheet, content, room=room)
+            result = plant_smear(actor, target_persona, content, room=room)
         except (GossipError, SecretError) as exc:
             return _ActionResult(success=False, message=exc.user_message)
         if not result.success:
@@ -224,7 +220,7 @@ class SmearAction(Action):
         return _ActionResult(
             success=True,
             message=(
-                f"PLACEHOLDER You seed a poisonous little rumor about {target_persona}. "
+                f"PLACEHOLDER You seed a poisonous little rumor about {target_persona.name}. "
                 "It's making the rounds."
             ),
             data={"secret_id": result.surfaced_secret_id},

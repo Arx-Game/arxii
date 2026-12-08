@@ -13,9 +13,11 @@ class ObservedConditionFilter(django_filters.FilterSet):
 
     Supports filtering by:
     - target_id: ID of the character being observed
+    - target_persona_id: the face being observed, for a character showing one (#5403)
     """
 
     target_id = django_filters.NumberFilter(field_name="target_id")
+    target_persona_id = django_filters.NumberFilter()
 
     class Meta:
         model = ConditionInstance

@@ -17,7 +17,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
 )
-from world.conditions.control_loss import display_name_of
+from world.conditions.control_loss import condition_source_name
 from world.conditions.models import (
     CapabilityType,
     ConditionCategory,
@@ -212,6 +212,29 @@ def condition_display_name(instance: ConditionInstance) -> str:
     )
 
 
+#: Serializer context for ``ConditionInstanceSerializer``: the eye line of each Mage Scar
+#: shown to somebody who is not told which scar it is, by condition id.
+SCAR_EYE_ROWS_CONTEXT_KEY = "scar_eye_rows"
+#: What a condition row says that tells which scar it is, with the blank sent in its place.
+_SCAR_NAMING_BLANKS = {
+    "name": "",
+    "condition_name": "",
+    "icon": "",
+    "color_hex": "",
+    "category_name": "",
+    "stage_name": None,
+    "source_character_name": None,
+    "source_technique_name": None,
+    "source_vow_name": None,
+    "source_description": "",
+}
+
+
+def _unname_scar_row(row: dict) -> None:
+    """Blank whatever ``row`` carries that tells which scar it is."""
+    row.update({field: blank for field, blank in _SCAR_NAMING_BLANKS.items() if field in row})
+
+
 class ConditionInstanceSerializer(serializers.ModelSerializer):
     """
     Serializer for active condition instances.
@@ -313,6 +336,15 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def to_representation(self, instance: ConditionInstance) -> dict:
+        """A Mage Scar another character reads is its eye line, and is not named (#5403)."""
+        row = super().to_representation(instance)
+        line = self.context.get(SCAR_EYE_ROWS_CONTEXT_KEY, {}).get(instance.condition_id)
+        if line is not None:
+            row["description"] = line
+            _unname_scar_row(row)
+        return row
+
     def get_name(self, obj: ConditionInstance) -> str:
         return condition_display_name(obj)
 
@@ -345,13 +377,11 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return max(obj.severity, top, 1)
 
     def get_source_character_name(self, obj: ConditionInstance) -> str | None:
-        """The name others know the source character by: her persona, never her key (#5347).
+        """The face the source wore when it was laid, never her key (#5347, #5403).
 
         A disguised healer stays disguised on the nudge card, as in the telnet offer line.
         """
-        if obj.source_character:
-            return display_name_of(obj.source_character)
-        return None
+        return condition_source_name(obj)
 
     def get_source_technique_name(self, obj: ConditionInstance) -> str | None:
         """Get the name of the source technique."""
@@ -406,6 +436,12 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return None
 
 
+#: Serializer context: each Mage Scar's eye line by condition id, filled for the face worn.
+SCAR_LINES_CONTEXT_KEY = "scar_lines"
+#: Serializer context: True when a scar's row must not say which scar it is.
+UNNAMED_SCARS_CONTEXT_KEY = "unnamed_scars"
+
+
 class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
     """
     Serializer for conditions as seen by other characters.
@@ -440,6 +476,17 @@ class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
 
     def get_name(self, obj: ConditionInstance) -> str:
         return condition_display_name(obj)
+
+    def to_representation(self, instance: ConditionInstance) -> dict:
+        """A Mage Scar reads its filled line, and an onlooker is not told its name (#5403)."""
+        row = super().to_representation(instance)
+        line = self.context.get(SCAR_LINES_CONTEXT_KEY, {}).get(instance.condition_id)
+        if line is None:
+            return row
+        row["description"] = line
+        if self.context.get(UNNAMED_SCARS_CONTEXT_KEY):
+            _unname_scar_row(row)
+        return row
 
 
 # =============================================================================

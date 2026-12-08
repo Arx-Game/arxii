@@ -59,19 +59,22 @@ consent preferences gating which social actions a character may receive (#1141).
 | `SocialConsentCategory` | Staff-authored category for social action types (NaturalKey on `key`); forms a **tree** via `parent` (#2170) | `key` (slug), `name`, `description`, `display_order`, `parent` (self-FK, `SET_NULL`; `None` = root group), `default_mode` (ConsentMode: what a player who set no rule on the group or on any group above it gets; since #5412 a group under a parent uses its **own** default, not the root's), `asks_before_acting` (bool, #4187: the deed waits for the target's answer; see "Categories that ask before acting"), `refusable_from_npcs` (bool, default False, #4418: a player may refuse this kind of action from a played major NPC; inherited down the tree by `is_refusable_from_npcs()`). `ancestor_chain()` returns `[leaf, …, root]` (cycle-guarded) |
 | `SocialConsentPreference` | Per-tenure opt-out for social action targeting (OneToOne on tenure) | `tenure` (RosterTenure FK), `allow_social_actions` (bool, default True) |
 | `SocialConsentCategoryRule` | Per-category targeting mode on a preference | `preference` FK, `category` FK, `mode` (ConsentMode) |
-| `SocialConsentWhitelist` | Explicit allow entry: allowed_tenure may target owner with social actions | `owner_tenure` FK, `allowed_tenure` FK, `category` FK, `added_at` |
-| `SocialConsentBlacklist` (#1698) | Explicit antagonism bar: blocked_tenure may NOT target owner in this category or any group beneath it. Since #5412 a row refuses in every mode, ahead of the whitelist and friendship. Weaker than a `scenes.Block`; the blocked party is never told. | `owner_tenure` FK, `blocked_tenure` FK, `category` FK, `added_at` |
+| `SocialConsentWhitelist` | Explicit allow entry: the named face of allowed_tenure may target owner with social actions, that face alone (#5403, ADR-5403-E) | `owner_tenure` FK, `allowed_tenure` FK, `allowed_persona` FK (null once the face is removed), `allowed_face_name`, `category` FK, `added_at` |
+| `SocialConsentBlacklist` (#1698) | Explicit antagonism bar: the player behind blocked_tenure may NOT target owner in this category or any group beneath it, under any face (#5403, ADR-5403-E). Since #5412 a row refuses in every mode, ahead of the whitelist and friendship. Weaker than a `scenes.Block`; the blocked party is never told. | `owner_tenure` FK, `blocked_tenure` FK, `blocked_persona` FK (null once the face is removed), `blocked_face_name`, `category` FK, `added_at` |
 
 **Friends (`FRIENDS_WHITELIST`):** the friend check reads `scenes.Friendship`
 (`friend_services.is_friend`) — an OOC designation, category-independent, so an OOC friend
-passes every category. The owner having friended the actor (`friender_tenure=owner`) admits
+passes every category. A row names a tenure and one face (`friend_persona`,
+`friend_face_name`), and counts for that face alone (#5403, ADR-5403-E); a character sheet's
+friends-only sections and the login alerts read the same rows. The owner having friended the actor (`friender_tenure=owner`) admits
 them; the reverse direction does not.
 
 **Rivals (`RIVALS`, #2170/#3957):** the rival check reads
 `world.relationships.services.mutual_hostile(owner_sheet, actor_sheet)` — a **mutual** hostile
 relationship label: each side must hold its own unended, HOSTILE-valence `RelationshipLabel`
 toward the other, at Clandestine or Public awareness, declared under a still-open tenure (both
-sides' `CharacterRelationship` row must also be active). Double opt-in in effect (unlike
+sides' `CharacterRelationship` row must also be active). The two sides are between the faces
+the two show, or faces each has discovered are the same person (#5403). Double opt-in in effect (unlike
 one-directional friendship): the mode lets a character open an antagonism category to the
 people they hold a live mutual rivalry with, and no one is dragged into that category
 one-sidedly by a single label. There is no dedicated rivalry-declaration surface — a
@@ -283,18 +286,19 @@ named a masked character's primary persona was admitted, which told him who wore
 a blacklisted sender who named a mask the target was not wearing was read as a stranger. A
 character with no face at all (its primary persona is missing) closes every social template.
 
-**A hidden identity makes the sender a stranger.** `_identity_hidden_between` asks the one
-reveal rule, `identity_revealed_to_viewer` (`world/scenes/persona_display.py`), about each worn
-face as the other character sees it. A primary face is revealed. A mask (`Persona.is_fake_name`)
-is revealed only to a character who has seen through it. A named alter ego is never revealed,
-because its tie to its owner stays hidden. When either identity is hidden from the other, the
-decision is made with no actor, so a whitelist, a blacklist and a friendship are all ignored: a
-group open to everyone admits the action and every other mode refuses it. The lists cannot be
-probed by wearing or removing a mask, and a friends-only group does not tell the target that a
-friend plays an alter ego. A blacklisted sender behind a mask or an alter ego is not stopped by
-the list, but the target is still asked and can deny. The master switch still refuses. A block
-is not a list: an account-level block still closes the action when the blocker wears a mask,
-which is the inference the blocker accepted by blocking the whole account (ADR-0204).
+**The lists are read for the face worn (#5403, ADR-5403-E).** A whitelist row and a friendship
+admit the one face they name; another face of the same character is a stranger to them. A
+blacklist row refuses the player behind it under any face, and says nothing about the link. So a
+masked sender can be on a list under the mask's own name, and a blacklisted sender cannot slip
+the list by putting on a mask. Only the TARGET's identity can make the sender a stranger:
+`_target_hidden_from` asks the one reveal rule, `identity_revealed_to_viewer`
+(`world/scenes/persona_display.py`), about the face the target wears. A primary face is
+revealed, a mask (`Persona.is_fake_name`) only to a character who has seen through it, and a
+named alter ego never. Against a hidden target the decision is made with no actor, so the lists
+and friendship are all ignored: a group open to everyone admits the action and every other mode
+refuses it. The master switch still refuses. A block is not a list: an account-level block still
+closes the action when the blocker wears a mask, which is the inference the blocker accepted by
+blocking the whole account (ADR-0204).
 
 **The refusal sentence.** Whatever closed the action (a group mode, a blacklist row, the master
 switch, a block, an IC mute) the sender reads the same sentence, `NOT_RECEPTIVE_REFUSAL`
@@ -486,11 +490,11 @@ hooks). The **deny-and-blacklist** affordance lives on the scene consent prompt
 `blacklist_actor: true` through `respondToRequest`); the accept-side difficulty-grade picker
 (`PLAUSIBILITY_BANDS`) predates #1698.
 
-**A masked actor is never remembered (#4189, ADR-4189).** "Deny & block" and the makeover ask's
-"Always let" / "Never from" write a list row only when the actor acts as themselves (a PRIMARY
-persona). Under any other persona the deny or answer stands and no row is written, silently:
-the lists are keyed by the real tenure and the Privacy page names it, so the row would unmask
-the actor (`_blacklist_initiator_for_denier`, `makeover_requests._remember`).
+**A list row names the face that was shown (#5403, ADR-5403-E).** "Deny & block" and the
+makeover ask's "Always let" / "Never from" write the row for the face the actor used, a mask
+included, and the Privacy page shows that name (`_blacklist_initiator_for_denier`,
+`makeover_requests._remember`). A list op names a person by a face the owner was shown
+(`persona_id`).
 
 ---
 

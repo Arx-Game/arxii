@@ -334,7 +334,7 @@ class PreviewPayloadTests(_CharacterWithResonances):
             q["sql"]
             for q in queries.captured_queries
             if '"arxii_characterclasslevel"' not in q["sql"]
-            and '"arxii_characterrelationship"."target_id" =' not in q["sql"]
+            and '"arxii_characterrelationship"."source_persona_id" =' not in q["sql"]
         ]
         return len(counted), names
 

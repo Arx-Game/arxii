@@ -23,7 +23,10 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
@@ -52,6 +55,7 @@ from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
     from world.conditions.handlers import ConditionTemplateReactiveHandler
+    from world.scenes.models import Persona
 
 # FK string constants reused across many fields / NaturalKeyConfig dependency
 # lists below. Centralized to avoid the duplicated-literal SonarCloud smell
@@ -277,6 +281,23 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     observer_description = models.TextField(
         blank=True,
         help_text="Description shown to others observing the affected target",
+    )
+    # What a viewer with magical sight reads (#5403)
+    sight_text = models.TextField(blank=True, default="", db_default="")
+
+    # === Sight grants (#5403) ===
+    # A condition with any of these on is a sight: it adds readings to its bearer's look.
+    sight_reads_aura = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants aura"
+    )
+    sight_reads_scars = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants scar detail"
+    )
+    sight_reads_perks = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants perks"
+    )
+    sight_reads_true_nature = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants true nature"
     )
 
     # === Duration Settings ===
@@ -1873,17 +1894,29 @@ class SettleConfig(SharedMemoryModel):
             "is sent its single fading warning."
         ),
     )
+    sight_seconds = models.PositiveIntegerField(
+        default=300,
+        db_default=300,
+        validators=[MinValueValidator(1)],
+        help_text="Real-time seconds a sight lasts outside a fight.",
+    )
 
     def __str__(self) -> str:
         return "Settle config"
 
 
-class ConditionInstance(SharedMemoryModel):
+class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     """
     An active condition on a character, object, or room.
 
     All targets in Evennia are ObjectDB, so we use a single model.
+
+    Every write drops the target's condition handler (``obj.conditions``), so its next read
+    loads the rows again (#5403): ``save()`` and ``delete()``, and a queryset or cascade
+    delete through the identity-map collector, which also covers a delete that rolls back.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("target", "conditions")]
 
     # noqa: OBJECTDB_FIELD
     # ObjectDB by design (#2608): a condition lands on a character, a room, an
@@ -1912,6 +1945,9 @@ class ConditionInstance(SharedMemoryModel):
         default=1,
         help_text="Intensity/potency affecting modifier scaling",
     )
+    # The success level of the cast that applied this instance (#5403). Not severity,
+    # which mixes in bonuses. Null when no cast applied it.
+    cast_success_level = models.SmallIntegerField(null=True, blank=True)
     absorb_remaining = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -2025,6 +2061,17 @@ class ConditionInstance(SharedMemoryModel):
         blank=True,
         related_name="conditions_caused",
         help_text="Character who applied this condition",
+    )
+    source_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The face the one who applied this wore, when it was someone else (#5403). "
+            "Players are shown this name, not whoever that face turns out to be."
+        ),
     )
     source_technique = models.ForeignKey(
         "arxii.Technique",
@@ -2171,6 +2218,7 @@ class ConditionInstance(SharedMemoryModel):
 
     detected_by = models.ManyToManyField(
         CHARACTER_SHEET_MODEL,
+        through="ConditionInstanceDetection",
         related_name="detected_concealments",
         blank=True,
         help_text=(
@@ -2237,12 +2285,28 @@ class ConditionInstance(SharedMemoryModel):
         ),
     )
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Record the source's face when the condition is first written (#5403)."""
+        if self._state.adding and self.source_persona_id is None:
+            self.source_persona = self._face_of_source()
+        super().save(*args, **kwargs)
+
+    def _face_of_source(self) -> Persona | None:
+        """The face someone else wore laying this; None for no source, herself or no sheet."""
+        if self.source_character_id is None or self.source_character_id == self.target_id:
+            return None
+        sheet = self.source_character.character_sheet
+        if sheet is None:
+            return None
+        return sheet.active_persona or next(iter(sheet.cached_primary_persona), None)
+
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).
 
         Every removal path (healing, expiry, decay, waking, a bulk clear, combat upkeep)
         ends in this call, so the requests are settled in one place: an open one is
         expired because its wound is gone, and each keeps a snapshot of what it treated.
+        The target's condition handler drops its rows too (#5403).
         """
         from world.scenes.action_services import (  # noqa: PLC0415
             settle_treatment_requests_for_condition,
@@ -2251,6 +2315,15 @@ class ConditionInstance(SharedMemoryModel):
         with transaction.atomic():
             settle_treatment_requests_for_condition(self)
             return super().delete(*args, **kwargs)
+
+    @PrunedCachedProperty
+    def cached_detections(self) -> list[ConditionInstanceDetection]:
+        """Who has pierced this concealment, read once per change (#5403).
+
+        Every write to ``detected_by`` (``add``, ``remove``, ``set``, ``clear``, the admin, a
+        cascade) goes through ``ConditionInstanceDetection``, whose writers pop this list.
+        """
+        return list(self.detections.all())
 
     class Meta:
         constraints = [
@@ -2282,6 +2355,37 @@ class ConditionInstance(SharedMemoryModel):
         if self.current_stage:
             return int(self.severity * self.current_stage.severity_multiplier)
         return self.severity
+
+
+class ConditionInstanceDetection(PopsParentRowsMixin, SharedMemoryModel):
+    """One character who has pierced one concealing condition instance.
+
+    The ``detected_by`` many-to-many's own table, made explicit so that its writers pop
+    the instance's ``cached_detections`` (#5403). The table, columns and constraint are
+    the ones Django created for the implicit table, unchanged.
+    """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("conditioninstance", "cached_detections"),
+    ]
+
+    conditioninstance = models.ForeignKey(
+        ConditionInstance,
+        on_delete=models.CASCADE,
+        related_name="detections",
+    )
+    charactersheet = models.ForeignKey(
+        CHARACTER_SHEET_MODEL,
+        on_delete=models.CASCADE,
+        related_name="concealment_detections",
+    )
+
+    class Meta:
+        db_table = "arxii_conditioninstance_detected_by"
+        unique_together = [("conditioninstance", "charactersheet")]
+
+    def __str__(self) -> str:
+        return f"{self.charactersheet_id} detected {self.conditioninstance_id}"
 
 
 # =============================================================================

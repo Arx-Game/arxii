@@ -305,7 +305,10 @@ class SmearGossipTests(TestCase):
 
         with force_check_outcome(self.regular):
             result = plant_smear(
-                self.smearer, self.target_sheet, "They water the wine.", room=self._room()
+                self.smearer,
+                self.target_sheet.primary_persona,
+                "They water the wine.",
+                room=self._room(),
             )
         assert result.success is True
         secret = Secret.objects.get(pk=result.surfaced_secret_id)
@@ -327,7 +330,10 @@ class SmearGossipTests(TestCase):
 
         with force_check_outcome(self.miss):
             result = plant_smear(
-                self.smearer, self.target_sheet, "They water the wine.", room=self._room()
+                self.smearer,
+                self.target_sheet.primary_persona,
+                "They water the wine.",
+                room=self._room(),
             )
         assert result.success is False
         assert not Secret.objects.filter(subject_sheet=self.target_sheet).exists()
@@ -353,7 +359,7 @@ class SmearGossipTests(TestCase):
         with self.assertRaises(GossipError):
             plant_smear(
                 self.smearer,
-                tenure.roster_entry.character_sheet,
+                tenure.roster_entry.character_sheet.primary_persona,
                 "A locked-down target.",
                 room=self._room(),
             )
@@ -362,4 +368,9 @@ class SmearGossipTests(TestCase):
         from world.secrets.gossip import plant_smear
 
         with self.assertRaises(GossipError):
-            plant_smear(self.smearer, self.smearer_sheet, "I am terrible.", room=self._room())
+            plant_smear(
+                self.smearer,
+                self.smearer_sheet.primary_persona,
+                "I am terrible.",
+                room=self._room(),
+            )

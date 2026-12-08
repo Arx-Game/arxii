@@ -214,12 +214,18 @@ export interface CommandPayload {
 export type CommandsPayload = CommandPayload[];
 
 export interface RoomStateObject {
-  dbref: string;
+  /** Left out for a character, who is named by `persona_id` (#5403). */
+  dbref?: string;
   name: string;
   thumbnail_url: string | null;
   description?: string;
-  /** The occupant's persona pk, for the persona menu (#4030). Only ever set on `characters` entries. */
+  /** The face a character shows (#4030): what every action and read names them by. */
   persona_id?: number | null;
+  /**
+   * The roster entry the sheet page `/characters/:id` takes (#5403): the page of the face
+   * shown. Null for a face with no roster page (a mask, a disguise, an alter ego).
+   */
+  roster_entry_id?: number | null;
   /** Whether the viewing character's active persona owns this room (#1470). */
   is_owner?: boolean;
   /** Whether the room is publicly listed (the editor's privacy toggle state). */
@@ -322,8 +328,11 @@ export interface ChargeBlock {
   line: string;
 }
 
+/** The room itself and its exits, which always carry a dbref. */
+export type PlacedRoomObject = RoomStateObject & { dbref: string };
+
 export interface RoomStatePayload {
-  room: RoomStateObject;
+  room: PlacedRoomObject;
   /** Server revision used to reject stale same-socket snapshots. */
   state_epoch?: string;
   state_sequence?: number;
@@ -331,7 +340,7 @@ export interface RoomStatePayload {
   resync_request_id?: string;
   characters: RoomStateObject[];
   objects: RoomStateObject[];
-  exits: RoomStateObject[];
+  exits: PlacedRoomObject[];
   /** The caller's own current Place, if any (#3810); excluded from `characters` by design. */
   viewer_place_id?: number | null;
   scene?: SceneSummary | null;

@@ -43,6 +43,7 @@ class AvailableCharacterSerializerTests(TestCase):
         entry, _sheet, character = self._make_entry()
         data = AvailableCharacterSerializer(entry, context={"puppeted_character_ids": set()}).data
         assert data["id"] == character.id
+        assert data["roster_entry_id"] == entry.pk
         assert data["name"] == character.key
         assert data["character_type"] == "PC"
         assert data["roster_status"] == RosterType.ACTIVE

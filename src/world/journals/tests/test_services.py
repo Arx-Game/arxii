@@ -753,7 +753,7 @@ class CanRetortTest(TestCase):
     def _declare(
         self, *, source, target, tenure, label_type, awareness=LabelAwareness.PUBLIC
     ) -> None:
-        side = get_or_create_side(source=source, target=target)
+        side = get_or_create_side(source=source.primary_persona, target=target.primary_persona)
         declare_label(side=side, type=label_type, awareness=awareness, tenure=tenure)
 
     def test_default_consent_and_no_relationship_is_closed(self) -> None:
@@ -878,7 +878,11 @@ class AboutAndIcStampTest(TestCase):
 
     def test_about_is_stored_and_editable(self, mock_award, mock_stat) -> None:  # noqa: ARG002
         entry = create_journal_entry(
-            author=self.author, title="t", body="b", is_public=True, about=self.subject
+            author=self.author,
+            title="t",
+            body="b",
+            is_public=True,
+            about=self.subject.primary_persona,
         )
         self.assertEqual(entry.about_id, self.subject.pk)
         edit_journal_entry(entry=entry, clear_about=True)

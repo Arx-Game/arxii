@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from world.covenants.constants import CovenantType
 from world.covenants.models import CharacterCovenantRole
+from world.roster.services.roster_page import ROSTER_PAGE_PERSONA_TYPE
 
 
 class CharacterSerializer(serializers.ModelSerializer):
@@ -117,16 +118,21 @@ class CharacterSerializer(serializers.ModelSerializer):
     def get_covenant(self, obj) -> dict | None:
         """Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
 
+        Only one sworn under the face that has the roster page: a vow another face swore
+        would tie that face to this page (#5403). Which vow is engaged is what the body is
+        doing now, so only for the owner and staff does it decide which one is shown.
+
         One indexed query per character; bounded by roster pagination in list context.
         """
         role = (
             CharacterCovenantRole.objects.filter(
                 character_sheet_id=obj.pk,
+                sworn_as__persona_type=ROSTER_PAGE_PERSONA_TYPE,
                 left_at__isnull=True,
                 covenant__covenant_type=CovenantType.DURANCE,
             )
             .select_related("covenant", "covenant_role")
-            .order_by("-engaged", "joined_at")
+            .order_by(*self._covenant_order(obj))
             .first()
         )
         if role is None:
@@ -136,6 +142,16 @@ class CharacterSerializer(serializers.ModelSerializer):
             "name": role.covenant.name,
             "role": role.covenant_role.name,
         }
+
+    def _covenant_order(self, obj) -> tuple[str, ...]:
+        request = self.context.get("request")
+        user = request.user if request is not None else None
+        owns = (
+            user is not None
+            and user.is_authenticated
+            and (user.is_staff or obj.pk in user.played_character_sheet_ids)
+        )
+        return ("-engaged", "joined_at") if owns else ("joined_at", "pk")
 
     def get_char_class(self, _obj):
         # Placeholder until class system is implemented

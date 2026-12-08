@@ -51,6 +51,7 @@ from server.reactor_timers import cancel, delay
 from world.areas.positioning.travel import find_route
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
+from world.scenes.known_faces import known_persona
 from world.scenes.models import Persona
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import active_persona_for_sheet
@@ -63,6 +64,7 @@ _GET_DROP_KINDS = frozenset({MenuTargetKind.ITEMS, MenuTargetKind.OBJECTS})
 _GET_DROP_UNAVAILABLE = "That isn't available."
 _KWARGS_KEY = "kwargs"
 _MOVEMENT_TARGET_KEY = "target"
+NO_PUBLIC_PATH = "There's no clear public path there."
 
 
 def _movement_item(actor, kwargs):
@@ -283,7 +285,7 @@ def _give_recipient(actor: ObjectDB, kwargs: dict[str, Any]) -> ObjectDB | None:
     value = kwargs.get(_GIVE_RECIPIENT)
     if type(value) is not int or value <= 0:
         return None
-    persona = Persona.objects.filter(pk=value).first()
+    persona = known_persona(value)
     if persona is None:
         return None
     recipient = resolve_persona_pk_to_character(value)
@@ -664,7 +666,7 @@ class TravelAction(Action):
 
         route = find_route(origin, destination)
         if route is None:
-            return ActionResult(success=False, message="There's no clear public path there.")
+            return ActionResult(success=False, message=NO_PUBLIC_PATH)
         if not route:
             return ActionResult(success=False, message="You're already there.")
 

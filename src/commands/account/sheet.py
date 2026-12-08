@@ -14,6 +14,7 @@ from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS
 from commands.command import split_switches
 from commands.exceptions import CommandError
 from world.roster.services.selection import selected_character
+from world.scenes.known_faces import person_named_anywhere
 from world.secrets.constants import (
     GOAL_ENTRY_NAMES,
     LIKE_ENTRY_NAMES,
@@ -143,7 +144,7 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
 
         if self.args.strip():
             # Looking at another character
-            return self.caller.search(self.args.strip(), global_search=True)
+            return person_named_anywhere(self.caller, self.args.strip())[0]
         # Looking at own character: the puppet when the command runs as one, else the
         # character the account has selected (one account plays several; none is "first").
         if isinstance(self.caller, ObjectDB):
@@ -262,15 +263,14 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         """Build the physical characteristics section."""
         output = ["|wPhysical Characteristics|n", "-" * 25]
 
-        characteristics = []
-        if sheet_data.eye_color:
-            characteristics.append(f"Eye Color: {sheet_data.eye_color}")
-        if sheet_data.hair_color:
-            characteristics.append(f"Hair Color: {sheet_data.hair_color}")
-        if sheet_data.height:
-            characteristics.append(f"Height: {sheet_data.height}")
-        if sheet_data.skin_tone:
-            characteristics.append(f"Skin Tone: {sheet_data.skin_tone}")
+        # Each is read once: the handler composes the body afresh on every read.
+        lines = (
+            ("Eye Color", sheet_data.eye_color),
+            ("Hair Color", sheet_data.hair_color),
+            ("Height", sheet_data.height),
+            ("Skin Tone", sheet_data.skin_tone),
+        )
+        characteristics = [f"{label}: {value}" for label, value in lines if value]
 
         if characteristics:
             output.extend(characteristics)

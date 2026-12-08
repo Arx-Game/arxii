@@ -125,15 +125,24 @@ export function FocusPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCharacter, roomId, sceneId, reset]);
 
+  // A face that leaves the room list (gone, or now showing another) closes its view (#5403).
+  const presentFaces = roomData?.characters.map((c) => c.persona_id ?? '').join(',') ?? null;
+  const { closeAbsent } = focus;
+  useEffect(() => {
+    if (presentFaces === null) return;
+    closeAbsent(new Set(presentFaces.split(',').filter(Boolean).map(Number)));
+  }, [presentFaces, closeAbsent]);
+
   const showBack = focus.depth > 1;
 
   const onCharacterClickFromRoom = (character: RoomStateObject) => {
     focus.push({
       kind: 'character',
       character: {
-        id: dbrefToId(character.dbref),
+        ...(character.dbref ? { id: dbrefToId(character.dbref) } : {}),
         name: character.name,
         personaId: character.persona_id ?? null,
+        rosterEntryId: character.roster_entry_id ?? null,
       },
     });
   };

@@ -116,3 +116,5 @@ rows remain inert (flagged as such in `SignatureMotifBonusAdmin`'s inline help t
 > Status: accepted · Source: #1582 (2026-06-30) · Supersedes: ADR-0056
 
 > Superseded by ADR-4458: the signature bonus is now the cast payload of a thread perk (`ThreadPerk`), and the rule that it is additive and not a `TechniqueVariant` still holds.
+
+> Since issue #5403 a cast line no longer carries the perk's staff phrase: `narrative_snippet` on `ThreadPerk` and `resolve_perk_snippet` are gone. A viewer whose magical sight reads perks is told the perk privately instead (ADR-5403-B).

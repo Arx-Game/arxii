@@ -52,6 +52,7 @@ import {
   type LucideIcon,
   Megaphone,
   Reply,
+  ScanEye,
   ScrollText,
   Shield,
   Swords,
@@ -62,6 +63,8 @@ import {
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useDispatchPlayerAction, combatKeys } from '@/combat/queries';
+import { refreshPlaceState } from '@/conditions/queries';
+import { extractErrorMessage } from '@/lib/errors';
 import { isDispatchFailure } from '@/combat/types';
 import {
   Dialog,
@@ -86,9 +89,17 @@ import {
 } from '@/game/persona-menu/personaMenuApi';
 import { usePersonaCard } from '@/game/persona-menu/PersonaCardContext';
 import { LookDialog } from '@/game/persona-menu/LookDialog';
+import {
+  type CharacterLook,
+  readCharacterLook,
+  readSightChoices,
+  readSoulfrayWarning,
+  type SightChoice,
+} from '@/game/persona-menu/lookData';
+import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
 import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
-import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
+import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
 import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
@@ -295,12 +306,23 @@ export function PersonaMenu({
   const [lookText, setLookText] = useState('');
   const [lookLoading, setLookLoading] = useState(false);
   const [visibleWornItems, setVisibleWornItems] = useState<VisibleWornItem[]>([]);
+  const [characterLook, setCharacterLook] = useState<CharacterLook | null>(null);
+  const [sightChoices, setSightChoices] = useState<SightChoice[]>([]);
+  const [castSight, setCastSight] = useState<{ message: string; chips: string[] } | null>(null);
+  // A sight cast waiting for the player to accept the Soulfray it would cost.
+  const [soulfrayAsk, setSoulfrayAsk] = useState<{
+    warning: SoulfrayWarningData;
+    sight: SightChoice;
+  } | null>(null);
+  // Which command the open window answers: a glance has no footer (#5403).
+  const [lookKind, setLookKind] = useState<'look' | 'glance'>('look');
 
   const personaCard = usePersonaCard();
   const createMute = useCreateMute();
   const createBlock = useCreateBlock();
 
   const { mutateAsync: dispatchLook } = useDispatchPlayerAction(characterId ?? 0);
+  const { mutateAsync: dispatchSight } = useDispatchPlayerAction(characterId ?? 0);
   const { mutateAsync: dispatchIdentify, isPending: isIdentifyPending } = useDispatchPlayerAction(
     characterId ?? 0
   );
@@ -340,11 +362,65 @@ export function PersonaMenu({
     },
   });
 
-  function handleLook() {
+  function handleLook(kind: 'look' | 'glance' = 'look') {
+    setLookKind(kind);
+    setCastSight(null);
+    setSoulfrayAsk(null);
+    runLook(kind);
+  }
+
+  /**
+   * Cast the sight on oneself, then look again so the sight answers the look (#5403). The
+   * cast goes the way every cast does, so in a fight it is declared for the round. The look
+   * follows only a cast that says a sight went up.
+   */
+  function handleLookWith(sight: SightChoice, confirmSoulfrayRisk = false) {
+    setSoulfrayAsk(null);
+    setLookLoading(true);
+    dispatchSight({
+      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
+      kwargs: {
+        technique_id: sight.technique_id,
+        ...(confirmSoulfrayRisk ? { confirm_soulfray_risk: true } : {}),
+      },
+    })
+      .then((result) => {
+        const warning = isDispatchFailure(result) ? readSoulfrayWarning(result.data) : null;
+        if (warning) {
+          setLookLoading(false);
+          setSoulfrayAsk({ warning, sight });
+          return;
+        }
+        // A refused cast, or one held for the round, leaves the first look on screen.
+        if (isDispatchFailure(result) || result.deferred) {
+          setLookLoading(false);
+          if (result.deferred) refreshActionOutcome(queryClient, sceneId, characterId);
+          if (result.message) toast(result.message);
+          return;
+        }
+        refreshActionOutcome(queryClient, sceneId, characterId);
+        const message = result.message ?? '';
+        // A cast can resolve and put no sight up: then only its line shows, and the
+        // one-time look roll is kept (#5403).
+        if (result.data?.sight_applied !== true) {
+          setCastSight({ message, chips: [] });
+          setLookLoading(false);
+          return;
+        }
+        setCastSight({ message, chips: sight.chips });
+        runLook('look');
+      })
+      .catch((err: unknown) => {
+        setLookLoading(false);
+        toast.error(extractErrorMessage(err));
+      });
+  }
+
+  function runLook(kind: 'look' | 'glance') {
     setLookOpen(true);
     setLookLoading(true);
     dispatchLook({
-      ref: { backend: 'registry', registry_key: 'look' },
+      ref: { backend: 'registry', registry_key: kind },
       kwargs: { target_persona_id: personaId },
     })
       .then((result) => {
@@ -356,6 +432,10 @@ export function PersonaMenu({
         setLookText(result.message ?? '');
         const worn = result.data?.visible_worn_items;
         setVisibleWornItems(Array.isArray(worn) ? (worn as VisibleWornItem[]) : []);
+        setCharacterLook(readCharacterLook(result.data));
+        setSightChoices(readSightChoices(result.data));
+        // A look can use a sight up, which the own-conditions list shows.
+        if (kind === 'look') refreshPlaceState(queryClient);
       })
       .catch(() => {
         setLookOpen(false);
@@ -745,7 +825,7 @@ export function PersonaMenu({
           key="look"
           disabled={!lookAvailable}
           title={lookAvailable ? undefined : lookReason || undefined}
-          onClick={lookAvailable ? handleLook : undefined}
+          onClick={lookAvailable ? () => handleLook('look') : undefined}
         >
           <Eye className="mr-2 h-4 w-4 shrink-0" />
           <span className="flex-1">{lookItem?.label ?? 'Look'}</span>
@@ -758,6 +838,15 @@ export function PersonaMenu({
               <span className="ml-2 text-xs text-muted-foreground">how others see you</span>
             )
           )}
+        </kit.Item>
+        <kit.Item
+          key="glance"
+          disabled={!lookAvailable}
+          title={lookAvailable ? undefined : lookReason || undefined}
+          onClick={lookAvailable ? () => handleLook('glance') : undefined}
+        >
+          <ScanEye className="mr-2 h-4 w-4 shrink-0" />
+          <span className="flex-1">Glance</span>
         </kit.Item>
         <kit.Item key="view-sheet" onClick={handleViewSheet}>
           <IdCard className="mr-2 h-4 w-4 shrink-0" />
@@ -961,7 +1050,22 @@ export function PersonaMenu({
         text={lookText}
         isLoading={lookLoading}
         visibleWornItems={visibleWornItems}
-        onViewSheet={handleViewSheet}
+        look={characterLook}
+        sights={sightChoices}
+        onLookWith={handleLookWith}
+        cast={castSight}
+        soulfray={
+          soulfrayAsk && {
+            warning: soulfrayAsk.warning,
+            techniqueName: soulfrayAsk.sight.name,
+            onConfirm: () => handleLookWith(soulfrayAsk.sight, true),
+            onCancel: () => setSoulfrayAsk(null),
+          }
+        }
+        onViewSheet={lookKind === 'look' ? handleViewSheet : undefined}
+        reportHref={
+          data?.is_self ? undefined : reportPlayerHref({ id: personaId, name: personaName })
+        }
       />
     </>
   );

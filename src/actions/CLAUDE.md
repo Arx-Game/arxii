@@ -39,6 +39,7 @@ They do not use the command system, dispatchers, or handlers.
   uses the template on them; see "Playing the cast" below.
 - **`kwarg_parsing.py`** (#4418): `truthy_kwarg(value)`. A yes/no kwarg arrives as a JSON bool on the
   web and a string on telnet; every action that takes one reads it through this, never `bool(...)`.
+  `id_kwarg(value)` (#5403) reads an id the same way: an int or typed digits, else None.
 - **`effect_configs.py`**: FK-backed config models (`ModifyKwargsConfig`, `AddModifierConfig`, `ConditionOnCheckConfig`)
 - **`effects/`**: Effect handler package — dispatch registry and typed handlers
 - **`enhancements.py`**: `get_involuntary_enhancements()` — query function for auto-applied enhancements
@@ -49,8 +50,12 @@ They do not use the command system, dispatchers, or handlers.
 - **`definitions/`**: Concrete action implementations grouped by category
   (e.g. `alterations.py` — `ResolveAlterationAction`, key `"resolve_alteration"`,
   REGISTRY backend, `target_type=SELF`; resolves pending Mage Scars via library
-  template or scratch authoring. Shared by telnet `CmdMageScar` and the web
-  `PendingAlterationViewSet.resolve`, #1490;
+  template or scratch authoring, and takes the scar's `body_region` and `sight_text`
+  (#5403). Shared by telnet `CmdMageScar` (which sets the spot only) and the web
+  `PendingAlterationViewSet.resolve`, #1490. `SetScarLookAction` (key `"set_scar_look"`,
+  #5403) changes where a Mage Scar she bears sits and what a magical sight reads of it; kwargs
+  `scar_id` (the condition instance), `body_region`, `sight_text`. A value left out is kept and
+  a blank one goes back to the scar's own. Web only, through `MageScarViewSet`;
   `covenants.py`: the covenant lifecycle actions (a vow's focus picks are thread perks
   since #4458, bought through the thread perk service, not here);
   `ritual.py` — `PerformRitualAction`, key `"perform_ritual"`, the
@@ -61,10 +66,12 @@ They do not use the command system, dispatchers, or handlers.
   also carries `new_perks_open` and, when true, the line "New perks are open on this thread."
   (the same as `ImbueAction`, via `world.magic.services.perks.new_perks_open`, #4458);
   `thread_perks.py` (#4458): `BuyThreadPerkAction` (`"buy_thread_perk"`), `RefundThreadPerkAction`
-  (`"refund_thread_perk"`) and `RenameThreadPerkAction` (`"rename_thread_perk"`), REGISTRY,
+  (`"refund_thread_perk"`), `RenameThreadPerkAction` (`"rename_thread_perk"`) and
+  `ShowThreadPerkAction` (`"show_thread_perk"`, #5403: switches a held perk on or off for one of
+  the actor's personas; kwargs `holding_id`, `persona_id`, `shown`), REGISTRY,
   `target_type=SELF`, `category="magic"`. Kwargs are ids (`thread_id`, `perk_id`, `holding_id`)
-  plus `custom_name` and `custom_description`, so the web, telnet and REST callers pass the same
-  things. `OwnsThreadPrerequisite` and `OwnsHoldingPrerequisite` check the thread or holding is the
+  plus, on buy and rename, `custom_name`, `custom_description`, `custom_look_text` and
+  `custom_sight_text`, so the web, telnet and REST callers pass the same things. `OwnsThreadPrerequisite` and `OwnsHoldingPrerequisite` check the thread or holding is the
   actor's own (declared as `required_input_names`, so an availability read without the id passes).
   Each calls the matching function in `world.magic.services.perks` and turns a `ThreadPerkError`
   into a failure `ActionResult` carrying the error's `user_message`; a perk the thread is not
@@ -99,7 +106,8 @@ They do not use the command system, dispatchers, or handlers.
   Sineating, takes `reach_resonance_id` (#5308: the resonance the pose reaches for, written once the pose has posted, paid when another player endorses it) and, with it, `reach_act_id` (#5327: a mark, `pending_mark_from` before the pose posts and `record_pending_mark` after, which pays the resonance at once and writes no reach; it rides beside a reflection or a Sineating; the result `message` carries the private line and `data.mark_recorded` says whether it paid, and a mark that cannot pay leaves the pose posted), and refreshes the writer's impulses once the pose posts (`refresh_impulses_for_character`); `CastTechniqueAction` carries `fury_resonance_id` into the combat
   declaration kwargs;
   `cast.py` — `CastTechniqueAction`, key `"cast_technique"`, the SCENE_ADAPTIVE
-  seam for standalone technique casts — see "SCENE_ADAPTIVE Backend" below;
+  seam for standalone technique casts — see "SCENE_ADAPTIVE Backend" below. A Soulfray refusal
+  carries `data["soulfray_warning"]`, so the web look window can ask for consent in place (#5403);
   `combat_maneuvers.py` (#1453/#1452, Succor #1744, USE_ITEM/READY-pace #2120) — the
   non-cast/non-clash combat verbs as
   REGISTRY actions: `FleeAction`/`CoverAction`/`InterposeAction`/`SuccorAction`/
@@ -206,6 +214,15 @@ They do not use the command system, dispatchers, or handlers.
   room) and fall back to `actor.location`; `IsRoomOwnerPrerequisite` reads `room_id` via
   the kwargs-via-context convention and gates on the *resolved* room. `set_primary_home`
   stays deliberately location-anchored (tenant verb);
+  `details_box.py` (#5403): `EditDetailsBoxAction` (`"edit_details_box"`, REGISTRY,
+  `target_type=SELF`, web only), what a non-primary persona shows. Kwargs:
+  `persona_id` (empty for the persona the worn kit disguise is worn as); `species_id`, `gender_id`, `pronouns_id`, `age`,
+  `height_band_id`; `traits` (`trait_id`, `option_id`, `text`);
+  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`,
+  `corruption_condition_id`, with `how`). A claim,
+  `option_id`, `text` or `how` left out is kept and an empty one clears it. Wraps
+  `world.forms.services.details_editor.edit_details`, which scopes every id to the actor's sheet
+  and gives no new look roll. Shared by the REST editor (`/api/forms/details-box/...`);
   `personas.py` — `SetActivePersonaAction`, key `"set_active_persona"` (#1347), REGISTRY backend,
   `target_type=SELF`, kwarg `persona_id`; the single action.run() path for set-active shared by
   telnet `CmdPersona` and the web `PersonaViewSet.set_active`. Validates the persona belongs to
@@ -322,8 +339,9 @@ They do not use the command system, dispatchers, or handlers.
   (`"advance_relationship_tier"`, a capstone journal entry + XP), `SetTieSummaryAction`
   (`"set_tie_summary"`). The three label-row actions (`Shift`/`End`/`AdvanceLabelAwareness`) take
   a `label` kwarg the caller already owns (`_LabelRowAction._own_label` refuses one that isn't
-  theirs); every other action takes `target_sheet` or `target_companion` (exactly one) and resolves
-  the side via `get_or_create_side`. Shared `BaseRelationshipAction` reuses
+  theirs); every other action takes `side` (one of the actor's own ties), `target_persona` (the
+  face meant, held from the face the actor wears, resolved via `get_or_create_side`) or
+  `target_companion`, because a tie is between faces (#5403). Shared `BaseRelationshipAction` reuses
   `HasCharacterSheetPrerequisite` from `actions.prerequisites`. Shared by telnet `CmdRelationship`
   (`relationship <subverb>`) and the web tie panel; no consent gate (ADR-0024). Plus
   `RelationshipBumpAction` (`"relationship_bump"`, #1699, unchanged) — the ambient +/-1 nudge;
@@ -704,17 +722,53 @@ They do not use the command system, dispatchers, or handlers.
   path (`respond_to_makeover_request`) re-enters this same `execute()` with the accepted
   row as the `makeover_consent` kwarg (internal only; the typed menu wire rejects unknown
   keys), so reach, charges and the technique preflight are re-checked at grant time.
-  `perception.py` — `LookAction` (key `"look"`) and `LookAtItemAction` (key
-  `"look_at_item"`) are the shared examine seam for telnet `CmdLook` and the web
-  examine-on-click dispatch. `LookAction` accepts a `target_persona_id` kwarg
-  alongside its existing `target` (an ObjectDB pk, used by the room-objects panel),
-  resolved via `target_resolution.resolve_persona_pk_to_character` (#4030): the
-  persona menu's Look item dispatches this way, so it works on a masked persona
-  the same as on a plain character. An invisible or absent target (the two are
-  worded identically, so the menu never confirms a concealed persona's presence)
-  refuses with `LOOK_NOT_VISIBLE_MESSAGE`. After `target_state.return_appearance(...)` (the
-  flows-layer base description, post concealment gate, post dreamside swap),
-  `LookAction.execute()` makes one call to
+  `perception.py` — `LookAction` (key `"look"`), `GlanceAction` (key `"glance"`, #5403) and
+  `LookAtItemAction` (key `"look_at_item"`) are the shared examine seam for telnet `CmdLook` /
+  `CmdGlance` and the web examine-on-click dispatch. `LookAction` and `GlanceAction` accept a
+  `target_persona_id` kwarg alongside `target` (an ObjectDB pk, used by the room-objects panel),
+  resolved via `target_resolution.resolve_persona_pk_to_character` (#4030): the persona menu
+  dispatches this way, so it works on a masked persona. A persona id is answered only for the
+  persona being worn, unless the actor is that character, is staff, or has a `PersonaDiscovery`
+  linking the two (`target_resolution.persona_answers_for`, #5403; the persona menu asks the same
+  function). Every refused target, absent, concealed or an unanswered persona, gets the one message
+  `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`), which never names the target.
+  **An action does not reach a character through a face not worn now (#5403).** `Action.check_availability`
+  asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
+  `target_persona_id`; `challenge`, `identify`, `sense_mood` and `rally` add an integer `target`,
+  which the persona menu sends as a persona id) and, on a face not worn,
+  refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
+  availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
+  `run()`. An action with its own line for somebody elsewhere (`identify`, `challenge`,
+  `sense_mood`, `rally`, `send_away`) overrides `Action.persona_not_worn_refusal` and answers with
+  that line, so the two cannot be told apart. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
+  never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
+  another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
+  because a task acts on a face's standing and its mark need not be present. The organisation
+  invite, promote, demote and expel actions, `charm_asset`, `invite_to_voyage` and `dreamwalk`
+  empty it because the shared line would differ from what they say of a person who is not there:
+  each asks `face_reaches` itself and answers with its own absent-person reply. An action may empty it
+  only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face
+  aimed at to the character behind it. `mint_accusation`, `smear_accusation`, `start_frame_job` and
+  `coerce` empty it too, because they act on the persona named (owner ruling 2026-12-07: "It needs
+  to target the *persona*"): the secret they mint records that face (`Secret.subject_persona`) and
+  every reader names it, the frame job compares faces, and leverage is over the face its secret is
+  about (`has_leverage`, `world.scenes.services.same_face_for`). See `docs/systems/secrets.md`. A resolved character (telnet resolves a
+  typed name first, see `world.scenes.name_search`) is never checked here. Not covered: kwargs that
+  name a role other than "who the action is aimed at" (`persona_id` for the actor's own face,
+  `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`, `tenant_persona_id`,
+  `npc_persona_id`, `invited_by_persona_id`, `on_behalf_of_persona_id`), a missive's `recipient_persona_id` (a letter is addressed to a
+  face, `world.messengers`) and `give`'s `recipient_persona_id`, which checks the worn face itself and
+  answers with its own neutral line.
+  **A look at a character with a sheet (#5403)** asks reactions first (`gather_examine_extras`,
+  so a cancelled examine rolls nothing), then rolls once where there is something to reveal
+  (`forms.services.looks.look_reveal`; a cast sight that is up replaces the roll), composes the
+  parts (`CharacterState.appearance_parts`), adds what a sight reads
+  (`magic.services.sight_reading.read_with_sight`), sends `character_look` and `sights` as data,
+  and uses up the cast sights. A look at yourself, or by staff, shows what the sight reads and
+  leaves the sights up. **A glance** emits EXAMINE_PRE alone (`emit_examine_pre`), shows
+  the details box and health, never rolls and never uses a sight up. Room entry never rolls.
+  Any other target renders `target_state.return_appearance(...)` (the flows-layer base
+  description, post concealment gate and dreamside swap). Every look makes one call to
   `actions.definitions.examine_extras.gather_examine_extras(actor, target)` —
   the single aggregation seam for every examine-time display extra: the
   EXAMINE_PRE/EXAMINED reactive event pair (cancellable — a cancelled examine
@@ -909,7 +963,8 @@ coupled to the action's kwarg names by the base class.
   `_resolve_guard_and_ally(actor, ally_name=..., ally_persona_id=..., no_ally_message=...)`,
   shared by `SuccorAction`/`InterposeAction`'s `execute()` and their prerequisite. Resolves
   the ally by `ally_persona_id` (the persona menu's shape, which still works under a mask)
-  or, for telnet, by character key via `ally_name`.
+  or, for telnet, by the typed `ally_name`, which finds the ally by the face worn and never by
+  the real key of a masked character (`rows_named`, `world/scenes/name_search.py`, #5403).
 - **`SocialConsentPrerequisite`** (#5412, ADR-5412-A), returned by
   `_SocialTemplateAction.get_prerequisites()`. Reads `target_persona_id` from the
   kwargs-via-context convention and asks `world.scenes.action_services.social_action_closed_to_sender`,
@@ -1067,6 +1122,32 @@ supply (an account, a staff flag, a resolved owner) adds the key to `SERVER_SUPP
 and accepts only the model instance (`isinstance`), never a bare id; the
 `server-supplied-kwarg-reviewer` agent checks for this.
 
+**The web names a character by the face shown (#5403, ADR-5403-F).** A character's object id is
+also their sheet id, so one sent to or taken from a browser joins a mask to its roster page.
+Never put a character's id in a payload without `sheet_id_for_request` or the persona id. Every
+web dispatch passes `target_resolution.web_action_kwargs` first; telnet does not. A new action
+that takes a character declares how:
+
+- `objectdb_target_kwargs`: someone in front of the actor. `<name>_persona_id` arrives as the
+  character under `<name>`, and an object id the actor may not use, or for someone they cannot
+  perceive, is refused with `CANNOT_SEE_THEM_MESSAGE`. `persona_ids_it_reads` names a
+  `_persona_id` kwarg the action resolves itself.
+- `unplaced_character_kwargs`: sheet number(s) of someone the action needs here but reads for
+  itself (`train_language`'s teacher, a GM's check targets). A number the actor may not use is
+  replaced by one nobody has, so the action answers its own "not found". A number that names
+  somebody from anywhere (a death honoured, materials granted, a planted lie) is taken as it is:
+  "not found" there would say the person is near under another face.
+- `gm_gated_targets`: a GM tool whose GM gate runs before it reads a target.
+- `Action.web_refusal(actor, kwargs)`: a web-only refusal for a number the generic rules cannot
+  see (a wound, a cast's target).
+
+An `ActionRef` aimed at a character under another face carries `target_persona_id`
+(`named_by_face` writes it, dispatch resolves it). `look_at_item` and the use menu take a persona
+id for another character's body. `web_ids_of(actor, obj)` gives the `(object_id, persona_id)`
+pair for a payload that lists things and characters together. A fight's object targets
+(`volatile_object_target`, `redirect_object_target`) are read by combat declarations as well as
+registry actions, so `player_interface._fight_object_kwargs` checks them for every dispatch.
+
 **`objectdb_target_kwargs` does NOT auto-resolve on the REST dispatch path** (#2163,
 a real bug that shipped past all per-task tests because they mocked the dispatch
 hook). `objectdb_target_kwargs: ClassVar[frozenset[str]]` (declared on e.g.
@@ -1076,16 +1157,16 @@ websocket `execute_action` inputfunc's `_resolve_registry_kwargs`
 in `_id` (`key.endswith("_id") and key[:-3] in objectdb_targets`), so the kwarg must
 be named `<field>_id` (e.g. `target_id`), not the bare field name. The REST dispatch
 path (`dispatch_player_action` → `_dispatch_registry`,
-`actions/player_interface.py`) does **no** ObjectDB resolution at all — it passes
-raw kwargs straight to `action_obj.run()`. If your action takes an ObjectDB-typed
+`actions/player_interface.py`) does **no** resolution of a raw object id: after the
+checks above it passes the id straight to `action_obj.run()`. If your action takes an ObjectDB-typed
 kwarg and is dispatched from the web via `useDispatchPlayerAction`/`postDispatchAction`
 (REST, not the websocket), **resolve the id yourself inside `execute()`** — see
 `_resolve_room()` in `definitions/locations.py:92-100` for the established pattern
 (`ObjectDB.objects.filter(pk=kwargs.get("foo")).first()` when the value is an int,
 falling through unchanged when it's already an ObjectDB, so the same `execute()`
 works for both a telnet `.run()` call passing a resolved object and a REST dispatch
-passing a raw id). Declaring `objectdb_target_kwargs` is harmless but does nothing
-for a REST-only action — don't rely on it as your only correctness guarantee, and
+passing a raw id). Declaring `objectdb_target_kwargs` resolves no raw id on that path (it only
+checks the id and resolves `<name>_persona_id`, see above), so don't rely on it, and
 write at least one test that calls `.run()` with a plain int in that kwarg (not a
 mock, not a pre-resolved object) to prove the REST shape actually works.
 
@@ -1186,6 +1267,10 @@ Generic per-action event declarations (`intent_event`/`result_event` fields on
 instead of a per-action event name.
 
 ## Social Template Actions Return an Honest `ActionResult`
+
+A web dispatch of one drops the `PendingActionResolution` from the reply
+(`result_extraction.extract_dispatch_message_data`; it is not JSON), and a `target_persona_id`
+that reaches nobody here is refused by `_SocialTemplateAction.web_refusal` (#5403).
 
 `_SocialTemplateAction.execute()` (and subclasses like `EntranceAction`, in
 `definitions/social.py`) return a plain `ActionResult` (success/message/data)

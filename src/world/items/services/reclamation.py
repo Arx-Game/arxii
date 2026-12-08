@@ -38,6 +38,8 @@ from world.items.services.provenance import stolen_victim
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.estates.models import EstateClaim
+    from world.items.models import ItemInstance
+    from world.scenes.models import Persona
 
 # Shared error message for settled-claim rejections.
 _CLAIM_SETTLED_MSG = "That claim is settled."
@@ -147,6 +149,19 @@ def _theft_chain(claim: ReclamationClaim) -> list[OwnershipEvent]:
     )
 
 
+def _face_that_took(item: ItemInstance, holder: CharacterSheet) -> Persona | None:
+    """The face the item last passed to ``holder`` under (#5403), else their primary one.
+
+    The report names who the trail shows, never the character behind a mask.
+    """
+    event = (
+        OwnershipEvent.objects.filter(item_instance=item, to_character_sheet=holder)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    return (event.to_persona_display if event else None) or holder.primary_persona
+
+
 def _hop_text(event: OwnershipEvent) -> str:
     """PLACEHOLDER in-world prose for one revealed hop."""
     taker = event.to_persona_display.name if event.to_persona_display else "an unknown hand"
@@ -233,7 +248,7 @@ def file_reclamation_accusation(claim: ReclamationClaim) -> bool:
     if holder_sheet is None or holder_sheet == claim.original_claimant_sheet:
         msg = f"claim {claim.pk}: no reportable holder"
         raise ReclamationError(msg, user_message="There is no one to report.")
-    persona = holder_sheet.primary_persona
+    persona = _face_that_took(claim.item_instance, holder_sheet)
     character = holder_sheet.character
     if persona is None or character is None or character.location is None:
         return False

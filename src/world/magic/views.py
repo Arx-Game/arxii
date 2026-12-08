@@ -39,10 +39,12 @@ from actions.definitions.thread_perks import (
     BuyThreadPerkAction,
     RefundThreadPerkAction,
     RenameThreadPerkAction,
+    ShowThreadPerkAction,
 )
 from web.api.mixins import CharacterContextMixin
 from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
+from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
 from world.magic.constants import (
@@ -64,6 +66,7 @@ from world.magic.exceptions import (
     DuplicateTechniqueName,
     EndorsementValidationError,
     InvalidImbueAmount,
+    PerkDoesNotFit,
     ResonanceUndoError,
     TechniqueAuthoringNotPermitted,
     TechniqueBudgetExceeded,
@@ -117,6 +120,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.perks import ThreadPerk
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -177,7 +181,10 @@ from world.magic.serializers import (
     GlimpseSetTagsSerializer,
     HeldThreadPerksSerializer,
     LibraryEntrySerializer,
+    MageScarLookSerializer,
+    MageScarSerializer,
     PendingAlterationSerializer,
+    PerkPreviewSerializer,
     PoseEndorsementSerializer,
     PreparedCrossingTextSerializer,
     PreparedSurgeTextSerializer,
@@ -210,7 +217,9 @@ from world.magic.serializers import (
     ThreadHubSummarySerializer,
     ThreadPerkBuySerializer,
     ThreadPerkListSerializer,
+    ThreadPerkPreviewSerializer,
     ThreadPerkRenameSerializer,
+    ThreadPerkShowSerializer,
     ThreadPullPreviewRequestSerializer,
     ThreadPullPreviewResponseSerializer,
     ThreadResonanceOptionsSerializer,
@@ -226,6 +235,7 @@ from world.magic.services import (
     glimpse as glimpse_services,
     preview_resonance_pull,
 )
+from world.magic.services.alterations import editable_scars, scar_looks_for
 from world.magic.services.auth import _resolve_actor_sheet, _resolve_endorser_sheet
 from world.magic.services.gain import (
     accept_pose_proposal,
@@ -235,6 +245,7 @@ from world.magic.services.gain import (
 )
 from world.magic.services.perks import (
     held_perks_for_sheet,
+    preview_perk_lines,
     retire_threads,
     sync_thread_perks,
     thread_perk_listing,
@@ -1083,6 +1094,8 @@ class PendingAlterationViewSet(
                     "social_reactivity_magnitude": data.get("social_reactivity_magnitude", 0),
                     "is_visible_at_rest": data.get("is_visible_at_rest", False),
                     "parent_template": data.get("parent_template_id"),
+                    "body_region": data.get("body_region", ""),
+                    "sight_text": data.get("sight_text", ""),
                 }
             )
 
@@ -1115,6 +1128,62 @@ class PendingAlterationViewSet(
         )
         serializer = LibraryEntrySerializer(entries, many=True)
         return Response(serializer.data)
+
+
+class MageScarViewSet(ListModelMixin, GenericViewSet):
+    """The resolved Mage Scars whose spot and sight text the player may change (#5403).
+
+    list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
+    look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+    """
+
+    serializer_class = MageScarSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = StandardResultsSetPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["target"]
+
+    def get_queryset(self):
+        character_ids = RosterEntry.objects.for_account(
+            cast(AccountDB, self.request.user)
+        ).character_ids()
+        return editable_scars(character_ids).order_by("-pk")
+
+    def _scar_context(self, scars: list[ConditionInstance]) -> dict[str, object]:
+        """The serializer context: names and own texts, read once for every row."""
+        sheet_ids = {scar.target_id for scar in scars}
+        return {
+            **self.get_serializer_context(),
+            "character_names": primary_persona_names_for(sheet_ids),
+            "scar_looks": scar_looks_for(sheet_ids),
+        }
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))
+        serializer = self.get_serializer(page, many=True, context=self._scar_context(page))
+        return self.get_paginated_response(serializer.data)
+
+    @extend_schema(request=MageScarLookSerializer, responses={200: MageScarSerializer})
+    @action(detail=True, methods=["post"], filter_backends=[])
+    def look(self, request, pk=None):
+        from actions.definitions.alterations import SetScarLookAction  # noqa: PLC0415
+
+        scar = self.get_object()
+        body = MageScarLookSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        # Only what the request names is passed on: a field left out is kept.
+        sent = {
+            name: body.validated_data[name]
+            for name in ("body_region", "sight_text")
+            if name in request.data
+        }
+        result = SetScarLookAction().run(
+            actor=scar.target.sheet_data.character, scar_id=scar.pk, **sent
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        saved = self.get_object()
+        return Response(self.get_serializer(saved, context=self._scar_context([saved])).data)
 
 
 # =============================================================================
@@ -1315,21 +1384,16 @@ def _pull_preview_target(sheet: CharacterSheet, action_ctx: dict) -> ObjectDB | 
     # (mirrors pull_applicability.py's _court_pull_would_have_effect /
     # _relationship_pull_would_have_effect gates, ADR-0086). An unresolvable or
     # unperceivable target silently degrades to the unmodulated preview.
-    target = None
     target_persona_id = action_ctx.get("target_persona_id") if action_ctx else None
-    if target_persona_id:
-        from world.conditions.services import can_perceive  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+    if not target_persona_id:
+        return None
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+    from world.conditions.services import can_perceive  # noqa: PLC0415
 
-        target_persona = (
-            Persona.objects.select_related("character_sheet__character")
-            .filter(pk=target_persona_id)
-            .first()
-        )
-        if target_persona is not None:
-            target_character = target_persona.character_sheet.character
-            if can_perceive(sheet.character, target_character):
-                target = target_character
+    # A face not worn now reaches nobody (#5403).
+    target = character_for_web_ref(sheet.character, persona_id=target_persona_id)
+    if target is None or not can_perceive(sheet.character, target):
+        return None
     return target
 
 
@@ -1340,17 +1404,31 @@ def _cast_preview_target(sheet: CharacterSheet, target_id: int) -> ObjectDB | No
     the persona target: a free, repeatable read must not tell her the affinity of something
     she cannot see. An unknown or unseen target degrades to a preview with no edge.
     """
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
     from world.conditions.services import can_perceive  # noqa: PLC0415
 
-    target = ObjectDB.objects.filter(pk=target_id).first()
+    # A character showing another face is not reached by their own number (#5403).
+    target = character_for_web_ref(sheet.character, object_id=target_id)
     if target is None or not can_perceive(sheet.character, target):
         return None
     return target
 
 
-def _cast_preview_wound(wound_id: int | None, target: ObjectDB | None) -> Wound | None:  # noqa: OBJECTDB_PARAM - the previewed target
-    """The wound a heal preview mends, or None unless it is one of ``target``'s (#5347, #5436)."""
+def _cast_preview_wound(
+    sheet: CharacterSheet,
+    wound_id: int | None,
+    target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the previewed target
+) -> Wound | None:
+    """The wound a heal preview mends, or None unless it is one of ``target``'s (#5347, #5436).
+
+    A target showing a face the caster has not seen through has no wound to name by number:
+    the answer would say whose wound it is (#5403).
+    """
+    from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
     if wound_id is None or target is None:
+        return None
+    if character_for_web_ref(sheet.character, object_id=target.pk) is None:
         return None
     # A wound's sheet shares its character's pk, so the target's pk names the sheet.
     return Wound.objects.filter(pk=wound_id, character_sheet_id=target.pk).first()
@@ -1433,7 +1511,7 @@ class ThreadPullPreviewView(APIView):
         target = _pull_preview_target(sheet, action_ctx)
         if data.get("target_id") is not None:
             target = _cast_preview_target(sheet, data["target_id"]) or target
-        wound = _cast_preview_wound(data.get("wound_id"), target)
+        wound = _cast_preview_wound(sheet, data.get("wound_id"), target)
 
         technique = None
         technique_id = data.get("technique_id")
@@ -2024,7 +2102,7 @@ class PoseEndorsementViewSet(
             )
         except EndorsementValidationError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PoseEndorsementSerializer(changed).data)
+        return Response(self.get_serializer(changed).data)
 
     @extend_schema(request=None, responses={200: PoseEndorsementSerializer})
     @action(detail=True, methods=["post"])
@@ -2035,7 +2113,7 @@ class PoseEndorsementViewSet(
             accepted = accept_pose_proposal(endorsement, request.user)
         except EndorsementValidationError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PoseEndorsementSerializer(accepted).data)
+        return Response(self.get_serializer(accepted).data)
 
     @extend_schema(request=None, responses={204: None})
     @action(detail=True, methods=["post"])
@@ -3214,7 +3292,9 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
                 "participants",
-                queryset=RitualSessionParticipant.objects.select_related("character_sheet"),
+                queryset=RitualSessionParticipant.objects.select_related(
+                    "character_sheet", "persona"
+                ),
                 to_attr="participants_cached",
             ),
             Prefetch(
@@ -3325,21 +3405,21 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         """
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
         from world.magic.exceptions import RitualSessionError, ThresholdNotMetError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionAcceptSerializer,
             RitualSessionDetailSerializer,
         )
-        from world.magic.services.sessions import accept_session, fire_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            accept_session,
+            fire_session,
+            invitation_to_answer,
+        )
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
         user = request.user
         my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = RitualSessionParticipant.objects.filter(
-            session=session,
-            character_sheet_id__in=my_sheet_ids,
-        ).first()
+        participant = invitation_to_answer(session.pk, my_sheet_ids)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3382,17 +3462,16 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
     def decline(self, request: Request, pk: int | None = None) -> Response:
         """Decline invitation. Returns 204 if session was deleted, 200 otherwise."""
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import RitualSessionDetailSerializer  # noqa: PLC0415
-        from world.magic.services.sessions import decline_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            decline_session,
+            invitation_to_answer,
+        )
 
         session = self.get_object()
         user = request.user
         my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = RitualSessionParticipant.objects.filter(
-            session=session,
-            character_sheet_id__in=my_sheet_ids,
-        ).first()
+        participant = invitation_to_answer(session.pk, my_sheet_ids)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3464,6 +3543,13 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
                     ritual=session.ritual, contributor_sheet=contributor_sheet, session=session
                 )
             else:
+                from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
+                victim = data["victim_sheet"]
+                # A character showing another face is not reached by their number (#5403).
+                actor = contributor_sheet.character
+                if character_for_web_ref(actor, object_id=victim.pk) is None:
+                    raise serializers.ValidationError({"victim_sheet_id": ["No such character."]})
                 ritual_pool.contribute_sacrifice(
                     ritual=session.ritual,
                     sacrificer_sheet=contributor_sheet,
@@ -3738,12 +3824,14 @@ NO_ACTING_CHARACTER = "No active character."
 
 
 class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
-    """A thread's perk screen and the three things a player does on it (#4458).
+    """A thread's perk screen and what a player does on it (#4458, #5403).
 
     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
     character's own thread). ``held`` reads every held perk across one character's live threads
     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-    thread perk actions, and a refusal is a 400 carrying the error's own line.
+    thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+    held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+    look on the persona worn now.
 
     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
     the whole sheet at once in a constant number of queries. The acting character is the
@@ -3803,6 +3891,41 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
         groups = held_perks_for_sheet(sheet)
         return Response(HeldThreadPerksSerializer(groups, many=True).data)
 
+    @extend_schema(request=ThreadPerkPreviewSerializer, responses={200: PerkPreviewSerializer})
+    @action(detail=False, methods=["post"], url_path="preview", filter_backends=[])
+    def preview(self, request: Request) -> Response:
+        """How typed texts would read on the persona worn now. Writes nothing."""
+        body = ThreadPerkPreviewSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        thread = self.get_queryset().filter(pk=data["thread"]).first()
+        perk = ThreadPerk.objects.filter(pk=data["perk"]).first()
+        if thread is None or perk is None:
+            return Response(
+                {"detail": PerkDoesNotFit.user_message}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            preview = preview_perk_lines(
+                thread, perk, data["custom_look_text"], data["custom_sight_text"]
+            )
+        except PerkDoesNotFit as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(PerkPreviewSerializer(preview).data)
+
+    @extend_schema(request=ThreadPerkShowSerializer, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="show", filter_backends=[])
+    def show(self, request: Request, pk: str) -> Response:
+        body = ThreadPerkShowSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._dispatch(
+            request,
+            ShowThreadPerkAction,
+            status.HTTP_200_OK,
+            holding_id=_holding_id(pk),
+            persona_id=body.validated_data["persona"],
+            shown=body.validated_data["shown"],
+        )
+
     def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
         actor, refusal = self._actor_or_refusal(request)
         if refusal is not None:
@@ -3824,8 +3947,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             status.HTTP_201_CREATED,
             thread_id=data["thread"],
             perk_id=data["perk"],
-            custom_name=data["custom_name"],
-            custom_description=data["custom_description"],
+            **_sent_perk_text(request, data),
         )
 
     @extend_schema(request=None, responses={200: dict})
@@ -3840,12 +3962,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
     def rename(self, request: Request, pk: str) -> Response:
         body = ThreadPerkRenameSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        # Only what the request names is passed on: a field left out keeps her text.
-        sent = {
-            name: body.validated_data[name]
-            for name in ("custom_name", "custom_description")
-            if name in request.data
-        }
+        sent = _sent_perk_text(request, body.validated_data)
         return self._dispatch(
             request,
             RenameThreadPerkAction,
@@ -3853,6 +3970,19 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             holding_id=_holding_id(pk),
             **sent,
         )
+
+
+_PERK_TEXT_FIELDS = (
+    "custom_name",
+    "custom_description",
+    "custom_look_text",
+    "custom_sight_text",
+)
+
+
+def _sent_perk_text(request: Request, data: dict) -> dict[str, str]:
+    """The player's perk texts the request names. A field left out keeps what is saved."""
+    return {name: data[name] for name in _PERK_TEXT_FIELDS if name in request.data}
 
 
 def _holding_id(raw: str) -> int | None:

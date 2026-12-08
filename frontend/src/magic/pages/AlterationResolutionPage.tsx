@@ -3,14 +3,16 @@
  *
  * Lists the account's OPEN pending alterations (Mage Scars) and opens
  * AlterationResolveDialog for each. This is the release valve for the
- * XP-spend gate (AlterationGateError).
+ * XP-spend gate (AlterationGateError). Below them, every Mage Scar the account's characters
+ * bear can be placed on the body and given a sight text (#5403).
  */
 
 import { useState } from 'react';
-import { usePendingAlterations } from '../queries';
+import { useMageScars, usePendingAlterations } from '../queries';
 import { getTierCaps } from '../types';
 import type { PendingAlteration } from '../types';
 import { AlterationResolveDialog } from '../components/alterations/AlterationResolveDialog';
+import { MageScarLookCard } from '../components/alterations/MageScarLookCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,6 +30,7 @@ export default function AlterationResolutionPage() {
   const { data, isLoading, isError } = usePendingAlterations();
   const [resolving, setResolving] = useState<PendingAlteration | null>(null);
   const pendings = data?.results ?? [];
+  const scars = useMageScars().data ?? [];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -87,6 +90,10 @@ export default function AlterationResolutionPage() {
           </Card>
         );
       })}
+
+      {scars.map((scar) => (
+        <MageScarLookCard key={scar.id} scar={scar} />
+      ))}
 
       {resolving && (
         <AlterationResolveDialog

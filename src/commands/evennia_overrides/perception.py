@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from actions.definitions.perception import (
+    GlanceAction,
     InventoryAction,
     LookAction,
     LookAtItemAction,
@@ -12,6 +13,36 @@ from actions.definitions.perception import (
 from actions.types import ActionResult
 from commands.command import ArxCommand
 from commands.utils.argsplit import split_on_keyword, split_possessive
+
+
+def _run_view_command(command: ArxCommand) -> None:
+    """Run a look or glance, rewriting the concealment-gate failure.
+
+    Evennia's ``search()`` is prefix-matching and case-insensitive, so a
+    probe that resolves to a real-but-concealed character reaches the action
+    with a genuinely resolved target: the action's "You can't see them from here."
+    would then differ from the answer for a nonexistent target, which echoes the
+    player's own unmatched input (``resolve_action_args``'s ``CommandError``),
+    and that difference is a tell. Rewriting the message from ``command.args`` here makes
+    the two indistinguishable (#1225 review fix), only for a plain look or
+    glance (the drilled item forms switch ``command.action`` and already fall
+    through to plain search on a concealed owner/container, never reaching
+    this failure path).
+    """
+    args = (command.args or "").strip()
+    kwargs = command.resolve_action_args()
+    result = command.action.run(actor=command.caller, **kwargs)
+    if (
+        not result.success
+        and isinstance(command.action, (LookAction, GlanceAction))
+        and kwargs.get("target") not in (command.caller, command.caller.location)
+    ):
+        result = ActionResult(success=False, message=f"Could not find '{args}'.")
+    if result.message:
+        # Typed ``look`` on success, ``error`` on failure (#3856): the
+        # concealed-target rewrite above must stay indistinguishable from the
+        # absent-target CommandError on the wire, type included.
+        command.send_result(result.message, failed=not result.success)
 
 
 class CmdLook(ArxCommand):
@@ -26,7 +57,7 @@ class CmdLook(ArxCommand):
     """
 
     key = "look"
-    aliases: ClassVar[list[str]] = ["l", "ls", "glance"]
+    aliases: ClassVar[list[str]] = ["l", "ls"]
     locks = "cmd:all()"
     arg_regex = r"\s|$"
     action = LookAction()
@@ -73,36 +104,7 @@ class CmdLook(ArxCommand):
         return {"target": self.search_or_raise(args)}
 
     def _execute(self) -> None:
-        """Run the plain-look dispatch, rewriting the concealment-gate failure.
-
-        Evennia's ``search()`` is prefix-matching and case-insensitive, so a
-        probe that resolves to a real-but-concealed character reaches
-        ``LookAction.execute()`` with a genuinely resolved target — its
-        failure message would otherwise echo the object's canonical name
-        (``target.key``), which the player never typed. That's a tell: an
-        equivalent probe against a nonexistent target echoes the player's own
-        unmatched input verbatim (``resolve_action_args``'s ``CommandError``
-        above). Rewriting the message from ``self.args`` here makes the two
-        indistinguishable (#1225 review fix) — only for the plain-look
-        dispatch (``self.action`` is still the default ``LookAction``; the
-        drilled item forms switch ``self.action`` and already fall through to
-        plain search on a concealed owner/container, never reaching this
-        failure path).
-        """
-        args = (self.args or "").strip()
-        kwargs = self.resolve_action_args()
-        result = self.action.run(actor=self.caller, **kwargs)
-        if (
-            not result.success
-            and isinstance(self.action, LookAction)
-            and kwargs.get("target") not in (self.caller, self.caller.location)
-        ):
-            result = ActionResult(success=False, message=f"Could not find '{args}'.")
-        if result.message:
-            # Typed ``look`` on success, ``error`` on failure (#3856): the
-            # concealed-target rewrite above must stay indistinguishable from the
-            # absent-target CommandError on the wire, type included.
-            self.send_result(result.message, failed=not result.success)
+        _run_view_command(self)
 
     def _try_dispatch_at_owner(
         self,
@@ -153,6 +155,30 @@ class CmdLook(ArxCommand):
         from world.conditions.services import can_perceive  # noqa: PLC0415
 
         return can_perceive(self.caller, target)
+
+
+class CmdGlance(ArxCommand):
+    """Take a short look: physical details and health.
+
+    Telnet grammars:
+        ``glance``                        - glance at the current location
+        ``glance <target>``               - glance at a character or object
+    """
+
+    key = "glance"
+    locks = "cmd:all()"
+    arg_regex = r"\s|$"
+    action = GlanceAction()
+    feed_kind = "look"
+
+    def resolve_action_args(self) -> dict[str, Any]:
+        args = (self.args or "").strip()
+        if not args:
+            return {"target": self.caller.location}
+        return {"target": self.search_or_raise(args)}
+
+    def _execute(self) -> None:
+        _run_view_command(self)
 
 
 class CmdInventory(ArxCommand):

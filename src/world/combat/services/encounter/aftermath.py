@@ -48,6 +48,7 @@ def _apply_aftermath_rules(
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.scenes.level_services import scene_level  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     rule = (
         EncounterAftermathRule.objects.filter(outcome=outcome, risk_level=encounter.risk_level)
@@ -84,7 +85,7 @@ def _apply_aftermath_rules(
         )
         spend_contributing_conditions(breakdown)
         try:
-            participants_ctx = [sheet.primary_persona]
+            participants_ctx = [active_persona_for_sheet(sheet)]
         except Persona.DoesNotExist:
             participants_ctx = None
         apply_resolution(

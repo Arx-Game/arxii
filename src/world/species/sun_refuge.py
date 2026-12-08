@@ -98,9 +98,11 @@ def flee_to_sun_refuge(character) -> bool:
     if refuge is None:
         return False
     origin = character.location
-    name = character.key
     if origin is not None:
-        origin.msg_contents(f"{name} recoils from the burning light and retreats to cover.")
+        origin.msg_contents(
+            "{name} recoils from the burning light and retreats to cover.",
+            mapping={"name": character},
+        )
     character.msg(
         "|ySearing light overwhelms you — instinct takes over and you retreat "
         "to the nearest shelter.|n"

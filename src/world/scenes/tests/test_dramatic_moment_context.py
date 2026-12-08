@@ -79,8 +79,10 @@ class DramaticMomentTagsOnInteractionTest(APITestCase):
         self.client.force_authenticate(self.account)
         self.sheet = CharacterSheetFactory()
         self.scene = SceneFactory()
-        # interaction written by the account so it's visible
-        self.interaction = InteractionFactory(scene=self.scene)
+        # Written under a PRIMARY face, the one that hides nothing (#5403).
+        self.interaction = InteractionFactory(
+            scene=self.scene, persona=CharacterSheetFactory().primary_persona
+        )
 
     def _list_url(self, scene_id):
         return f"{reverse('interaction-list')}?scene={scene_id}"

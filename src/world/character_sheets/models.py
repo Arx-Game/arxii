@@ -1091,6 +1091,99 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.distinctions.select_related("distinction"))
 
     @PrunedCachedProperty
+    def cached_forms(self) -> list:
+        """Every form of this character (true, alternate, disguise), loaded once (#5403).
+        Cleared by any ``CharacterForm`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.forms.order_by("pk"))
+
+    @PrunedCachedProperty
+    def cached_temporary_form_changes(self) -> list:
+        """Every temporary change on this character's body, oldest first, with the trait and
+        option joined in (#5403). Whether one has run out is read off its own ``expires_at``
+        on each read, never cached. Cleared by any ``TemporaryFormChange`` save or delete."""
+        return list(
+            self.temporary_form_changes.select_related("trait", "option").order_by(
+                "created_at", "pk"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_scar_looks(self) -> list:
+        """This character's own spot and sight text for each Mage Scar, loaded once (#5403).
+        Cleared by any ``CharacterScarLook`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.scar_looks.all())
+
+    @PrunedCachedProperty
+    def cached_techniques(self) -> list:
+        """The techniques this character knows, with the technique joined in, loaded once
+        (#5403). Cleared by any ``CharacterTechnique`` save, delete or bulk create."""
+        return list(self.character_techniques.select_related("technique"))
+
+    @PrunedCachedProperty
+    def cached_look_results(self) -> list:
+        """The look rolls this character has kept that can still answer a look: today's,
+        and those in a scene still running (#5403). Cleared by any ``LookResult`` save,
+        delete or bulk create, and by a look that finds a row this list missed."""
+        from django.db.models import Q  # noqa: PLC0415
+        from django.utils import timezone  # noqa: PLC0415
+
+        return list(
+            self.look_results.filter(
+                Q(day=timezone.localdate()) | Q(scene__is_active=True)
+            ).order_by("pk")
+        )
+
+    @PrunedCachedProperty
+    def cached_persona_discoveries(self) -> list:
+        """The faces this character has linked as one person, oldest first, with both faces
+        joined in (#5403). Cleared by any ``PersonaDiscovery`` save, delete or bulk create."""
+        return list(self.persona_discoveries.select_related("persona", "linked_to").order_by("pk"))
+
+    @PrunedCachedProperty
+    def cached_soul_tethers(self) -> list:
+        """This character's sides of the soul tethers that join them to another (#5403).
+        Cleared by any ``CharacterRelationship`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.relationships_as_source.filter(is_soul_tether=True).order_by("pk"))
+
+    @PrunedCachedProperty
+    def cached_combat_participations(self) -> list:
+        """Every combat this character is enlisted in as ACTIVE, with the encounter and its
+        scene joined in (#5403). Whether the encounter is still running is read off the
+        identity-mapped encounter, so it follows the encounter's own saves. Cleared by any
+        ``CombatParticipant`` save or delete (``PopsParentRowsMixin``)."""
+        from world.combat.constants import ParticipantStatus  # noqa: PLC0415
+
+        return list(
+            self.combat_participations.filter(status=ParticipantStatus.ACTIVE).select_related(
+                "encounter__scene"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_battle_participations(self) -> list:
+        """Every battle this character is enlisted in as ACTIVE, with the battle and its
+        scene joined in (#5403). Cleared by any ``BattleParticipant`` save or delete."""
+        from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
+
+        return list(
+            self.battle_participations.filter(status=BattleParticipantStatus.ACTIVE).select_related(
+                "battle__scene"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_scene_round_participations(self) -> list:
+        """Every scene round this character takes turns in as ACTIVE, with the round joined
+        in (#5403). Cleared by any ``SceneRoundParticipant`` save or delete."""
+        from world.scenes.constants import SceneRoundParticipantStatus  # noqa: PLC0415
+
+        return list(
+            self.scene_round_participations.filter(
+                status=SceneRoundParticipantStatus.ACTIVE
+            ).select_related("scene_round")
+        )
+
+    @PrunedCachedProperty
     def origin_slot_rows(self) -> list:
         """Every Upbringing answer and beat row on this sheet (#2478, #4124). Cleared by
         any CharacterOriginSlot save or delete through its related_cache_fields."""

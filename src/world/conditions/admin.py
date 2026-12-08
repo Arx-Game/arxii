@@ -12,6 +12,7 @@ from world.conditions.inspection import (
     condition_template_prefetches,
     inspect_condition_template,
 )
+from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     ApplicationResistAward,
     BreakFreeOutcomeAward,
@@ -29,6 +30,7 @@ from world.conditions.models import (
     ConditionDamageInteraction,
     ConditionDamageOverTime,
     ConditionInstance,
+    ConditionInstanceDetection,
     ConditionModifierEffect,
     ConditionResistanceModifier,
     ConditionResonanceEffect,
@@ -214,8 +216,23 @@ DISCOVERY_ACHIEVEMENT_HELP = (
 )
 
 
+class ConditionTemplateAdminForm(forms.ModelForm):
+    """A condition, refusing a sight text with something in braces that cannot be filled.
+
+    It has no ``Meta``: the admin builds the model form, and its fieldsets pick the columns.
+    """
+
+    def clean_sight_text(self) -> str:
+        value = self.cleaned_data["sight_text"]
+        problem = persona_line_problem(value)
+        if problem:
+            raise ValidationError(problem)
+        return value
+
+
 @admin.register(ConditionTemplate)
 class ConditionTemplateAdmin(admin.ModelAdmin):
+    form = ConditionTemplateAdminForm
     list_display = [
         "name",
         "category",
@@ -277,7 +294,19 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Player Descriptions",
             {
-                "fields": ["player_description", "observer_description"],
+                "fields": ["player_description", "observer_description", "sight_text"],
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Sight",
+            {
+                "fields": [
+                    "sight_reads_aura",
+                    "sight_reads_scars",
+                    "sight_reads_perks",
+                    "sight_reads_true_nature",
+                ],
                 "classes": ["collapse"],
             },
         ),
@@ -601,8 +630,21 @@ class ConditionConditionInteractionAdmin(admin.ModelAdmin):
 # =============================================================================
 
 
+class ConditionInstanceDetectionInline(admin.TabularInline):
+    """Who has pierced this concealment; each row's save or delete pops the instance's
+    cached list (#5403)."""
+
+    model = ConditionInstanceDetection
+    formset = OneRowPerFormSet
+    extra = 0
+    autocomplete_fields = ["charactersheet"]
+    verbose_name = "detected by"
+    verbose_name_plural = "detected by"
+
+
 @admin.register(ConditionInstance)
 class ConditionInstanceAdmin(admin.ModelAdmin):
+    inlines = [ConditionInstanceDetectionInline]
     list_display = [
         "target",
         "condition",
@@ -626,7 +668,6 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
     autocomplete_fields = [
         "condition",
         "current_stage",
-        "detected_by",
         "source_character",
         "source_technique",
         "target",
@@ -635,8 +676,16 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
     # make a gear condition unowned or take someone else's. place_room and place_scene are set
     # only by the place service (#3771), which removes a condition a place laid.
     readonly_fields = ["applied_at", "source_item", "place_room", "place_scene"]
-    # read-only: no widget is rendered
-    large_table_widget_exempt = ["source_item", "place_room", "place_scene"]
+    # read-only: no widget is rendered. detected_by has its own through model, so Django
+    # renders no widget for it; ConditionInstanceDetectionInline edits it with an autocomplete.
+    # source_persona is written by save() (#5403) and is on no fieldset.
+    large_table_widget_exempt = [
+        "source_item",
+        "place_room",
+        "place_scene",
+        "detected_by",
+        "source_persona",
+    ]
 
     fieldsets = [
         (None, {"fields": ["target", "condition"]}),
@@ -784,7 +833,7 @@ class ApplicationResistAwardAdmin(admin.ModelAdmin):
 class SettleConfigAdmin(admin.ModelAdmin):
     """Singleton (pk=1): how out-of-combat time settles round-based effects (#4120)."""
 
-    list_display = ["pk", "settled_seconds_per_round", "lapse_warning_seconds"]
+    list_display = ["pk", "settled_seconds_per_round", "lapse_warning_seconds", "sight_seconds"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second config; there can be only one."""

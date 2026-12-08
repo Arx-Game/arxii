@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -207,6 +207,7 @@ answer_condition_consent = AnswerConditionConsentAction()
 class RevealConditionAction(Action):
     """Reveal a subtle behavior-altering condition to an unaware target (#2706)."""
 
+    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     key: str = "reveal_condition"
     name: str = "Reveal Condition"
     icon: str = "eye"
@@ -281,12 +282,18 @@ class RevealConditionAction(Action):
             instance.save(update_fields=["is_aware"])
             return ActionResult(
                 success=True,
-                message=f"You sense that {target.key} is under the influence of {template.name}!",
+                message=(
+                    f"You sense that {target.get_display_name(actor)} is under the influence "
+                    f"of {template.name}!"
+                ),
             )
         return ActionResult(success=False, message="You can't quite put your finger on it.")
 
 
 reveal_condition = RevealConditionAction()
+
+
+_RALLY_NOT_HERE = "They are not here."
 
 
 def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | None, str]:
@@ -298,7 +305,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
     """
     from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
     from world.conditions.services import can_perceive  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
     target = kwargs.get("target")
     persona_id = kwargs.get("target_persona_id")
@@ -309,10 +316,10 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
             return None, "You must specify a target."
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
-            return None, "They are not here."
-        name = Persona.objects.get(pk=persona_id).name
+            return None, _RALLY_NOT_HERE
+        name = known_persona(persona_id).name
     else:
-        name = target.key
+        name = target.get_display_name(actor)
     if target == actor:
         return None, "You cannot rally yourself."
     return target, name
@@ -457,6 +464,9 @@ class RallyAction(Action):
     resonances to kindle (a fight only).
     """
 
+    # The web persona menu sends the face as an integer ``target`` (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
+
     key: str = "rally"
     name: str = "Rally"
     icon: str = "megaphone"
@@ -467,6 +477,12 @@ class RallyAction(Action):
 
     def __post_init__(self) -> None:
         self.target_filters = TargetFilters(in_same_scene=True, exclude_self=True)
+
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """A face not worn now is answered as somebody who is elsewhere is (#5403)."""
+        if super().persona_not_worn_refusal(actor, kwargs) is None:
+            return None
+        return _RALLY_NOT_HERE
 
     def execute(
         self,

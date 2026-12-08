@@ -285,7 +285,7 @@ def _post_testament(
     oration = (testament or "").strip()
     citation = _cite_deeds(inductee_sheet)
     text = (oration + citation).strip()
-    return _post_declaration(inductee_sheet.character, text)
+    return _post_declaration(inductee_sheet.character, text, as_self=True)
 
 
 def _eligible_child_paths_at_stage(current: Path, target_stage: int) -> dict[int, Path]:

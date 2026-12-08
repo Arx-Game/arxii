@@ -85,11 +85,10 @@ def _is_first_time(account: AccountDB, target_persona: Persona) -> bool:
 
 
 def _get_relationship_persona_ids(own_persona_ids: list[int]) -> list[int]:
-    """Return PRIMARY Persona PKs that have a CharacterRelationship with own personas' characters.
+    """PRIMARY Persona PKs on the other end of a tie with one of these personas' characters.
 
-    CharacterRelationship uses CharacterSheet FKs (source/target), which have
-    character_id as PK pointing to ObjectDB. We map from Persona -> character_id
-    for the query, then back to Persona PKs.
+    Only ties that name the other person's primary face count (#5403): a tie with a mask
+    must not put the character behind it on the list.
     """
     own_character_ids = list(
         Persona.objects.filter(pk__in=own_persona_ids).values_list(
@@ -97,21 +96,15 @@ def _get_relationship_persona_ids(own_persona_ids: list[int]) -> list[int]:
             flat=True,
         )
     )
-    # source and target are CharacterSheet FKs where PK = character_id
-    source_target_char_ids = CharacterRelationship.objects.filter(
+    held = CharacterRelationship.objects.filter(
         source__character_id__in=own_character_ids,
-    ).values_list("target__character_id", flat=True)
-    target_source_char_ids = CharacterRelationship.objects.filter(
+        target_persona__persona_type=PersonaType.PRIMARY,
+    ).values_list("target_persona_id", flat=True)
+    about = CharacterRelationship.objects.filter(
         target__character_id__in=own_character_ids,
-    ).values_list("source__character_id", flat=True)
-    related_char_ids = set(source_target_char_ids) | set(target_source_char_ids)
-    # Map back to PRIMARY Persona PKs
-    return list(
-        Persona.objects.filter(
-            character_sheet_id__in=related_char_ids,
-            persona_type=PersonaType.PRIMARY,
-        ).values_list("pk", flat=True)
-    )
+        source_persona__persona_type=PersonaType.PRIMARY,
+    ).values_list("source_persona_id", flat=True)
+    return list(set(held) | set(about))
 
 
 def _pick_random_from_pool(

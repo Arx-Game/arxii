@@ -20,7 +20,7 @@ const CHARACTER = {
   character_type: 'PC',
 };
 
-const NYX = { dbref: '#50', name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
+const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 const SCENE = {
   id: 1,

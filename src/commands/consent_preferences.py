@@ -12,6 +12,7 @@ from commands.exceptions import CommandError
 if TYPE_CHECKING:
     from actions.types import ActionRef
     from world.roster.models import RosterTenure
+    from world.scenes.models import Persona
 
 
 _MSG_USAGE = (
@@ -149,14 +150,15 @@ class CmdConsent(DispatchCommand):
             "add_social_consent_blacklist",  # noqa: STRING_LITERAL
             "remove_social_consent_blacklist",  # noqa: STRING_LITERAL
         ):
-            connector = "to" if self._registry_key.startswith("add_") else "from"  # noqa: STRING_LITERAL
-            name, category_key = self._parse_list_name_and_category(connector)
-            target_tenure = self._resolve_target_tenure(name)
-            return {
-                "tenure_id": tenure.pk,
-                "category_key": category_key,
-                "allowed_tenure_id": target_tenure.pk,
-            }
+            adding = self._registry_key.startswith("add_")  # noqa: STRING_LITERAL
+            name, category_key = self._parse_list_name_and_category("to" if adding else "from")
+            args = {"tenure_id": tenure.pk, "category_key": category_key}
+            entry_id = None if adding else self._listed_entry_id(tenure, name, category_key)
+            if entry_id is not None:
+                args["entry_id"] = entry_id
+            else:
+                args["persona_id"] = self._resolve_target_face(name).pk
+            return args
         _unknown_cmd_msg = "Unknown consent command."
         raise CommandError(_unknown_cmd_msg)
 
@@ -210,23 +212,37 @@ class CmdConsent(DispatchCommand):
             raise CommandError(usage)
         return match.group(1).strip(), match.group(2).strip()
 
-    def _resolve_target_tenure(self, name: str) -> RosterTenure:
-        """Look up a character in the caller's location and return their active tenure."""
-        from world.roster.models import RosterTenure  # noqa: PLC0415
+    def _listed_entry_id(self, tenure: RosterTenure, name: str, category_key: str) -> int | None:
+        """The row on the caller's own list that shows ``name``, wherever that face is now."""
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
+
+        blacklist = "blacklist" in self._registry_key  # noqa: STRING_LITERAL
+        rows = tenure.cached_consent_blacklist if blacklist else tenure.cached_consent_whitelist
+        wanted = category_key.strip().lower()
+        rows = [row for row in rows if row.category.key.lower() == wanted]
+        named = rows_with_face_named(
+            rows,
+            name,
+            face=lambda row: row.blocked_persona if blacklist else row.allowed_persona,
+        )
+        return named[0].pk if named else None
+
+    def _resolve_target_face(self, name: str) -> Persona:
+        """The face worn by the character ``name`` finds here; it must be someone's character."""
+        from world.scenes.name_search import worn_persona  # noqa: PLC0415
+        from world.scenes.real_person import player_tenure_behind  # noqa: PLC0415
 
         target = self.search_or_raise(name)
-        sheet = target.character_sheet
-        if sheet is None:
-            _no_identity_msg = f"{target} has no character identity."
+        face = worn_persona(target)
+        if face is None:
+            _no_identity_msg = f"{target.get_display_name(self.caller)} has no character identity."
             raise CommandError(_no_identity_msg)
-        tenure = RosterTenure.objects.filter(
-            roster_entry__character_sheet=sheet,
-            end_date__isnull=True,
-        ).first()
-        if tenure is None:
-            _no_tenure_msg = f"{target} has no active character tenure."
+        if player_tenure_behind(face) is None:
+            _no_tenure_msg = (
+                f"{target.get_display_name(self.caller)} has no active character tenure."
+            )
             raise CommandError(_no_tenure_msg)
-        return tenure
+        return face
 
     def _active_tenure(self) -> RosterTenure:
         """Return the caller's active RosterTenure."""
@@ -323,13 +339,16 @@ class CmdConsent(DispatchCommand):
             filtered = [entry for entry in entries if entry.category_id == category.pk]
             if filtered:
                 lines.append(f"  |w{label} for {category.name}:|n")
-                lines.extend(f"    {getattr(entry, tenure_attr)}" for entry in filtered)
+                lines.extend(
+                    f"    {entry.shown_as(str(getattr(entry, tenure_attr)))}" for entry in filtered
+                )
             else:
                 lines.append(f"  No {label.lower()} entries for {category.name}.")
         elif entries:
             lines.append(f"  |w{label} entries:|n")
             lines.extend(
-                f"    {getattr(entry, tenure_attr)} - {entry.category.name}" for entry in entries
+                f"    {entry.shown_as(str(getattr(entry, tenure_attr)))} - {entry.category.name}"
+                for entry in entries
             )
         else:
             lines.append(f"  No {label.lower()} entries.")

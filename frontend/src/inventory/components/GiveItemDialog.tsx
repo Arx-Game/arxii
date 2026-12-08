@@ -1,8 +1,8 @@
 /**
  * GiveItemDialog — modal opened from ItemDetailPanel's Give button (#1909).
  *
- * The `give` action needs a `recipient` (an ObjectDB pk resolved via the
- * websocket dispatcher's `recipient_id` kwarg) — a co-located character.
+ * The `give` action needs a recipient: a co-located character, named by the face
+ * shown in the room (`recipient_persona_id`, #5403).
  * There's no generic target-picker in this codebase yet, so this is a
  * minimal select fed by the room-presence data the game rail already has
  * (`state.game.sessions[character].room.characters`), not a reusable
@@ -28,32 +28,33 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { RoomStateObject } from '@/hooks/types';
-import { dbrefToId } from '@/lib/dbref';
+import { roomRowKey, roomRowKwarg } from '@/lib/dbref';
 
 interface GiveItemDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Co-located characters (self already excluded by room state). */
   recipients: RoomStateObject[];
-  onConfirm: (recipientId: number) => void;
+  onConfirm: (recipient: Record<string, number>) => void;
 }
 
 export function GiveItemDialog({ open, onOpenChange, recipients, onConfirm }: GiveItemDialogProps) {
-  const [recipientDbref, setRecipientDbref] = useState<string>(recipients[0]?.dbref ?? '');
+  const firstKey = recipients[0] ? roomRowKey(recipients[0]) : '';
+  const [recipientKey, setRecipientKey] = useState<string>(firstKey);
 
   useEffect(() => {
     if (open) {
-      setRecipientDbref(recipients[0]?.dbref ?? '');
+      setRecipientKey(firstKey);
     }
-  }, [open, recipients]);
+  }, [open, firstKey]);
 
   const hasNoRecipients = recipients.length === 0;
 
   function handleConfirm() {
-    if (!recipientDbref) return;
-    const id = dbrefToId(recipientDbref);
-    if (id === 0) return;
-    onConfirm(id);
+    const chosen = recipients.find((row) => roomRowKey(row) === recipientKey);
+    const recipient = chosen ? roomRowKwarg(chosen, 'recipient') : null;
+    if (!recipient) return;
+    onConfirm(recipient);
     onOpenChange(false);
   }
 
@@ -71,13 +72,13 @@ export function GiveItemDialog({ open, onOpenChange, recipients, onConfirm }: Gi
             <p className="text-sm text-muted-foreground">Nobody else is here to give this to.</p>
           </div>
         ) : (
-          <Select value={recipientDbref} onValueChange={setRecipientDbref}>
+          <Select value={recipientKey} onValueChange={setRecipientKey}>
             <SelectTrigger>
               <SelectValue placeholder="Choose a recipient…" />
             </SelectTrigger>
             <SelectContent>
               {recipients.map((character) => (
-                <SelectItem key={character.dbref} value={character.dbref}>
+                <SelectItem key={roomRowKey(character)} value={roomRowKey(character)}>
                   {character.name}
                 </SelectItem>
               ))}
