@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAccount } from '@/store/hooks';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { urls } from '@/utils/urls';
 import { fetchEvent } from '../queries';
 import { EventDetail } from '../components/EventDetail';
@@ -9,6 +10,8 @@ import { EventDetail } from '../components/EventDetail';
 export function EventDetailPage() {
   const { id = '' } = useParams();
   const account = useAccount();
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const actorCharacterId = useActiveCharacterId();
 
   const {
     data: event,
@@ -39,9 +42,6 @@ export function EventDetailPage() {
   }
 
   const isStaff = account?.is_staff ?? false;
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const actorCharacterId = activeCharacter?.id ?? null;
 
   return (
     <div className="container mx-auto max-w-3xl px-4 py-8">

@@ -72,7 +72,8 @@ const mockAuthState = {
           personas: [],
           last_location: null,
           portrait_url: null,
-          currently_puppeted_in_session: true,
+          // The HTTP reply says false even while the player is in the world.
+          currently_puppeted_in_session: false,
         },
       ],
       pending_applications: [],
@@ -95,6 +96,11 @@ vi.mock('react-redux', async (importOriginal) => {
     ),
   };
 });
+
+// The character this tab acts as
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: () => 42,
+}));
 
 // Mock searchPersonas (used by InviteePicker in DraftDialog)
 vi.mock('@/events/queries', () => ({
@@ -340,6 +346,7 @@ describe('RitualSessionDetailPage', () => {
     expect(screen.getAllByText(/Aldric the Bold/).length).toBeGreaterThan(0);
   });
 
+  // Regression for #5403.
   it('shows Respond button for invited non-initiator participant', () => {
     mockUseRitualSessionDetail.mockReturnValue({
       data: sampleSessionDetail,
@@ -347,7 +354,7 @@ describe('RitualSessionDetailPage', () => {
       isError: false,
     });
 
-    // Auth user's character sheet id is 42 (invited participant, not initiator 99)
+    // The tab acts as sheet 42 (invited participant, not initiator 99)
     const Wrapper = createDetailWrapper(1);
     render(
       <Wrapper>

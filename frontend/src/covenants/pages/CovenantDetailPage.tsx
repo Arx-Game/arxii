@@ -14,8 +14,7 @@
 
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import type { RootState } from '@/store/store';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -427,11 +426,8 @@ function findInductionRitual(rituals: RitualWithSchema[]): RitualWithSchema | nu
 
 export function CovenantDetailInner({ covenantId }: { covenantId: number }) {
   const navigate = useNavigate();
-  const account = useSelector((state: RootState) => state.auth.account);
-
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const characterSheetId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id == CharacterSheet pk.
+  const characterSheetId = useActiveCharacterId();
 
   const { data: covenant, isLoading: covenantLoading } = useCovenantDetail(covenantId);
   const { data: membersPage, isLoading: membersLoading } = useCovenantMembers(covenantId);

@@ -350,25 +350,6 @@ vi.mock('@/store/hooks', () => ({
   })),
 }));
 
-// Mock react-redux useSelector used by SoulTetherRescuePrompt
-vi.mock('react-redux', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-redux')>();
-  return {
-    ...actual,
-    useSelector: vi.fn((selector: (state: unknown) => unknown) =>
-      selector({
-        auth: {
-          account: {
-            id: 1,
-            username: 'testuser',
-            available_characters: [],
-          },
-        },
-      })
-    ),
-  };
-});
-
 // ---------------------------------------------------------------------------
 // Mock sub-components that have heavy deps
 // ---------------------------------------------------------------------------

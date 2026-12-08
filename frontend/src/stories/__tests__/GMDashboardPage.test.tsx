@@ -17,8 +17,8 @@ vi.mock('@/evennia_replacements/api', () => ({
   apiFetch: vi.fn(),
 }));
 
-vi.mock('@/store/hooks', () => ({
-  useAccount: vi.fn(() => null),
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: vi.fn(() => null),
 }));
 
 // Radix Select, for any picker on the page. jsdom can't drive Radix's real
@@ -96,7 +96,7 @@ vi.mock('@/scenes/gmPromptQueries', () => ({
 }));
 
 import { apiFetch } from '@/evennia_replacements/api';
-import { useAccount } from '@/store/hooks';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 
 function withProviders(children: ReactNode, path = '/gm/dashboard') {
   const client = new QueryClient({
@@ -299,9 +299,7 @@ describe('GMDashboardPage claim rejection (#3155)', () => {
   };
 
   beforeEach(() => {
-    vi.mocked(useAccount).mockReturnValue({
-      available_characters: [{ id: 42, currently_puppeted_in_session: true }],
-    } as unknown as ReturnType<typeof useAccount>);
+    vi.mocked(useActiveCharacterId).mockReturnValue(42);
   });
 
   it('surfaces the server rejection reason instead of treating the claim as done', async () => {

@@ -104,35 +104,14 @@ vi.mock('@/covenants/components/TreasuryPanel', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Mock Redux auth — provide a puppeted character for characterSheetId
+// Mock the character this tab acts as
 // ---------------------------------------------------------------------------
 
 const OWN_SHEET_ID = 42;
 
-const authState = {
-  auth: {
-    account: {
-      id: 1,
-      username: 'testuser',
-      available_characters: [
-        {
-          id: OWN_SHEET_ID,
-          name: 'Test Character',
-          currently_puppeted_in_session: true,
-        },
-      ],
-      pending_applications: [],
-    },
-  },
-};
-
-vi.mock('react-redux', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-redux')>();
-  return {
-    ...actual,
-    useSelector: vi.fn((selector: (state: unknown) => unknown) => selector(authState)),
-  };
-});
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: () => OWN_SHEET_ID,
+}));
 
 import { useCovenantDetail, useCovenantMembers, useCovenantRanks } from '@/covenants/queries';
 import { useRituals } from '@/rituals/queries';

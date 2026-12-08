@@ -20,11 +20,11 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiFetch } from '@/evennia_replacements/api';
 import { parseDispatchBody } from '@/lib/errors';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { gmKeys, useGMAttention } from '@/gm/queries';
 import { NpcForm } from '@/gm/npcs/NpcForm';
 import { NpcOwnerPanel } from '@/gm/npcs/NpcOwnerPanel';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
-import { useAccount } from '@/store/hooks';
 import { GMPromptFilterCard } from '../components/GMPromptFilterCard';
 import { WaitingOnYouStrip } from '../components/WaitingOnYouStrip';
 
@@ -123,7 +123,6 @@ export function GMDashboardPage() {
 }
 
 function GMDashboardContent() {
-  const account = useAccount();
   const queryClient = useQueryClient();
   // The cast panel's "+ Add NPC" arrives with ?scene=<id> (#4418).
   const [searchParams] = useSearchParams();
@@ -138,12 +137,10 @@ function GMDashboardContent() {
   // is a GM (the attention endpoint 403s everyone else the same way).
   const { data: attention } = useGMAttention(data !== undefined);
 
-  // The GM's active character's ObjectDB pk — doubles as the character_sheet
-  // pk (see claimGroupStoryRequest doc comment). Needed to dispatch the claim
-  // action as this GM's own character.
-  const activeCharacter =
-    account?.available_characters?.find((c) => c.currently_puppeted_in_session) ?? null;
-  const actorCharacterId = activeCharacter?.id ?? null;
+  // The character this tab acts as. Its id is the ObjectDB pk, which doubles as
+  // the character_sheet pk (see claimGroupStoryRequest doc comment). Needed to
+  // dispatch the claim action as this GM's own character.
+  const actorCharacterId = useActiveCharacterId();
 
   const claimMutation = useMutation({
     mutationFn: (requestId: number) => {
