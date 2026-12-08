@@ -11,10 +11,13 @@ API response though? ... Should only have that data returned if you're cleared t
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from unittest.mock import PropertyMock, patch
 
+from django.db import connection
 from django.test import tag
+from evennia.objects.models import ObjectDB
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
 from actions.errors import ActionDispatchError
@@ -26,9 +29,11 @@ from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.areas.services import get_room_profile
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.combat.constants import OpponentTier
-from world.combat.factories import CombatEncounterFactory
+from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatOpponent, CombatParticipant
+from world.conditions.factories import CapabilityTypeFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import (
     EquippedItemFactory,
@@ -37,10 +42,20 @@ from world.items.factories import (
 )
 from world.magic.constants import ParticipationRule
 from world.magic.factories import RitualFactory, TechniqueFactory
+from world.mechanics.factories import (
+    ApplicationFactory,
+    ChallengeApproachFactory,
+    ChallengeTemplateFactory,
+    PropertyFactory,
+    TraitCapabilityDerivationFactory,
+)
+from world.mechanics.models import ObjectProperty
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
+from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CharacterTraitValue
 from world.vitals.constants import WoundKind
 from world.vitals.models import Wound
 
@@ -251,6 +266,52 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             by_number = self.said_to_bob("dreamwalk", target=self.alice.pk)
         self.assertEqual(by_number, (False, "You cannot find that person in the dream."))
 
+    def test_an_action_aimed_at_her_is_listed_and_sent_by_the_face(self) -> None:
+        # Something on her that Bob's strength can work on, so an action is aimed at her.
+        CheckSystemSetupFactory.create()
+        oiled = PropertyFactory(name="<oiled>")
+        ObjectProperty.objects.create(object=self.alice, property=oiled)
+        force = CapabilityTypeFactory(name="<force>", innate_baseline=0)
+        template = ChallengeTemplateFactory(name="<set alight>", severity_level=0)
+        application = ApplicationFactory(
+            capability=force, target_property=oiled, default_template=template
+        )
+        check = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check, trait=StatTraitFactory(name="<wits>"), weight=1)
+        ChallengeApproachFactory(
+            challenge_template=template, application=application, check_type=check
+        )
+        strength = StatTraitFactory(name="<strength>")
+        TraitCapabilityDerivationFactory(
+            trait=strength, capability=force, base_value=0, trait_multiplier=Decimal("1.00")
+        )
+        CharacterTraitValue.objects.create(character=self.bob.sheet_data, trait=strength, value=20)
+        client = self.api(self.account_of(self.bob))
+        base = f"/api/actions/characters/{self.bob.pk}"
+        listed = client.get(f"{base}/available/?page_size=500").json()["results"]
+        (aimed,) = [row for row in listed if row["ref"]["backend"] == "world_interaction"]
+        self.assertEqual(
+            (
+                aimed["target_object_id"],
+                aimed["ref"]["target_object_id"],
+                aimed["ref"]["target_persona_id"],
+            ),
+            (None, None, self.mask.pk),
+        )
+
+        def sent(ref: dict[str, Any]) -> Any:
+            return client.post(f"{base}/dispatch/", {"ref": ref, "kwargs": {}}, format="json")
+
+        by_number = {**aimed["ref"], "target_object_id": self.alice.pk, "target_persona_id": None}
+        self.assertEqual(sent(by_number).json()["message"], CANNOT_SEE_THEM_MESSAGE)
+        by_face = sent(aimed["ref"])
+        self.assertEqual(by_face.status_code, 200, by_face.content)
+        self.assertNotEqual(by_face.json()["message"], CANNOT_SEE_THEM_MESSAGE)
+
+    def test_a_number_for_someone_elsewhere_is_read_as_one_nobody_has(self) -> None:
+        nobody = self.said_to_bob("death_kudos", target=self.alice.pk + 999)
+        self.assertEqual(self.said_to_bob("death_kudos", target=self.alice.pk), nobody)
+
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
         self.assertEqual(
@@ -304,3 +365,81 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         with self.assertNumQueries(0):
             self.assertIsNone(character_for_web_ref(self.bob, object_id=self.alice.pk))
             self.assertEqual(character_for_web_ref(self.bob, persona_id=self.mask.pk), self.alice)
+
+
+#: High and unlike any other row's key, so finding it anywhere in a reply means it is hers.
+HER_NUMBER = 7_654_321
+
+
+def _next_object_gets(number: int) -> None:
+    """Move the key counter, so the next object made takes ``number``."""
+    table = ObjectDB._meta.db_table
+    with connection.cursor() as cursor:
+        if connection.vendor == "postgresql":
+            cursor.execute(
+                "SELECT setval(pg_get_serial_sequence(%s, 'id'), %s)", [table, number - 1]
+            )
+        else:
+            cursor.execute(
+                "UPDATE sqlite_sequence SET seq = %s WHERE name = %s", [number - 1, table]
+            )
+
+
+class AStrangersReadsCarryNoNumber(JourneyCase):
+    """The pages Bob can open about the room hold the face and never the number under it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.bob = self.make_player("Bob", room=self.lantern)
+        _next_object_gets(HER_NUMBER)
+        self.alice = self.make_player("Alice", room=self.lantern)
+        self.assertEqual(self.alice.pk, HER_NUMBER)
+        self.telnet(self.alice, "persona mask Owl Mask")
+        self.mask = Persona.objects.get(character_sheet=self.alice.sheet_data, name="Owl Mask")
+        self.scene = SceneFactory(location=get_room_profile(self.lantern))
+        for character in (self.alice, self.bob):
+            SceneParticipationFactory(scene=self.scene, account=self.account_of(character))
+        self.telnet(self.alice, "pose waves.")
+        self.telnet(self.bob, "pose nods.")
+
+    def test_no_reply_to_him_holds_her_number(self) -> None:
+        fight = CombatEncounterFactory(room=self.lantern, scene=self.scene)
+        CombatParticipantFactory(encounter=fight, character_sheet=self.alice.sheet_data)
+        CombatOpponent.objects.create(
+            encounter=fight,
+            tier=OpponentTier.ELITE,
+            name=self.mask.name,
+            health=20,
+            max_health=20,
+            objectdb=self.alice,
+        )
+        self.assertTrue(self.web(self.bob, "propose_trade", target_persona_id=self.mask.pk))
+        client = self.api(self.account_of(self.bob))
+        ritual = RitualFactory(participation_rule=ParticipationRule.BILATERAL)
+        drafted = client.post(
+            "/api/magic/rituals/sessions/",
+            {"ritual_id": ritual.pk, "invitee_persona_ids": [self.mask.pk]},
+            format="json",
+        )
+        self.assertEqual(drafted.status_code, 201, drafted.content)
+        actions = f"/api/actions/characters/{self.bob.pk}"
+        header = {"HTTP_X_CHARACTER_ID": str(self.bob.pk)}
+        for url in (
+            f"/api/scenes/{self.scene.pk}/",
+            f"/api/interactions/?scene={self.scene.pk}",
+            f"/api/personas/?scene={self.scene.pk}",
+            f"/api/combat/{fight.pk}/",
+            f"{actions}/available/?page_size=500",
+            f"{actions}/personas/{self.mask.pk}/menu/",
+            "/api/items/trade-sessions/",
+            f"/api/magic/rituals/sessions/{drafted.json()['id']}/",
+            "/api/magic/rituals/sessions/",
+            f"/api/characters/room/?observer={self.bob.pk}",
+            f"/api/items/visible-worn/?observer={self.bob.pk}&persona={self.mask.pk}",
+            f"/api/conditions/character/observed/?target_persona_id={self.mask.pk}",
+        ):
+            with self.subTest(url=url):
+                response = client.get(url, **header)
+                self.assertEqual(response.status_code, 200, response.content[:300])
+                self.assertNotIn(str(HER_NUMBER), response.content.decode())

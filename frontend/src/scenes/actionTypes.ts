@@ -51,6 +51,8 @@ export interface ActionRef {
   /** WORLD_INTERACTION target identity (#2503). */
   application_id?: number | null;
   target_object_id?: number | null;
+  /** Sent instead of the object id for a character under another face (#5403). */
+  target_persona_id?: number | null;
 }
 
 // ---------------------------------------------------------------------------

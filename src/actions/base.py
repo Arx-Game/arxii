@@ -94,6 +94,9 @@ class Action:
     # ``objectdb_target_kwargs`` entry reaches the action as the character under ``<name>``
     # (``actions.target_resolution.web_action_kwargs``, #5403).
     persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset()
+    # Kwargs holding the sheet number (or numbers) of someone who need not be here. A web
+    # number that would say who is under another face is read as one nobody has (#5403).
+    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset()
     # Set on a GM tool whose GM gate runs before it reads a target: its web dispatch names
     # people wherever they are (#5403).
     gm_gated_targets: ClassVar[bool] = False

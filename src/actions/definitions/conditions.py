@@ -207,6 +207,7 @@ answer_condition_consent = AnswerConditionConsentAction()
 class RevealConditionAction(Action):
     """Reveal a subtle behavior-altering condition to an unaware target (#2706)."""
 
+    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     key: str = "reveal_condition"
     name: str = "Reveal Condition"
     icon: str = "eye"

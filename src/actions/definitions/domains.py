@@ -11,7 +11,7 @@ All four are thin over the existing, correct services (wiring, not new logic).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.types import ActionResult, TargetType
@@ -454,6 +454,7 @@ class GrantMaterialAction(Action):
     Copies the shape of the shipped personal ``sell_materials`` action (#2540 slice 2).
     """
 
+    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"recipient_sheet_id"})
     key: str = "grant_materials"
     name: str = "Grant Materials"
     icon: str = "hand-heart"

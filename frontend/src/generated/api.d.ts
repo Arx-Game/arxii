@@ -29677,6 +29677,7 @@ export interface components {
       feature_id?: number | null;
       application_id?: number | null;
       target_object_id?: number | null;
+      target_persona_id?: number | null;
     };
     /** @description Minimal read-only representation of an ActionTemplate model instance. */
     ActionTemplateMinimal: {

@@ -48183,6 +48183,9 @@ components:
         target_object_id:
           type: integer
           nullable: true
+        target_persona_id:
+          type: integer
+          nullable: true
       required:
       - backend
     ActionTemplateMinimal:

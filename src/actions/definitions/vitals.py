@@ -6,7 +6,7 @@ The retire and death-kudos actions from the same issue also live here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.types import ActionResult, TargetType
@@ -96,6 +96,7 @@ class GiveDeathKudosAction(Action):
     cap, and the retire-closed window all live in the service.
     """
 
+    unplaced_character_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
     key: str = "death_kudos"
     name: str = "Honor a Death"
     icon: str = "wreath"

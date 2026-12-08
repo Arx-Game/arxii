@@ -83,6 +83,7 @@ from actions.errors import ActionDispatchError
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
 from actions.target_resolution import (
+    character_in_front_of,
     persona_not_worn_refusal,
     web_action_kwargs,
     web_object_ref_passes,
@@ -196,7 +197,7 @@ def dispatch_player_action(
     if from_telnet:
         return _route_player_action(character, ref, kwargs, from_telnet=True)
     # A web client names characters by number; each one is checked before anything reads it.
-    checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
+    ref, checked, refusal = _web_dispatch_kwargs(character, ref, kwargs)
     if refusal is not None:
         return DispatchResult(
             backend=ref.backend,
@@ -275,22 +276,26 @@ def _route_player_action(
 
 def _web_dispatch_kwargs(
     character: ObjectDB, ref: ActionRef, kwargs: dict[str, Any]
-) -> tuple[dict[str, Any], str | None]:
-    """A web client's ``kwargs`` with its references to characters checked.
+) -> tuple[ActionRef, dict[str, Any], str | None]:
+    """A web client's ``ref`` and ``kwargs`` with their references to characters checked.
 
-    Returns the kwargs to dispatch and None, or the line refusing the request.
+    Returns the ref and kwargs to dispatch and None, or the line refusing the request.
     """
-    if ref.target_object_id is not None and not web_object_ref_passes(
-        character, ref.target_object_id
-    ):
-        return kwargs, CANNOT_SEE_THEM_MESSAGE
+    if ref.target_object_id is not None:
+        if not web_object_ref_passes(character, ref.target_object_id):
+            return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+    elif ref.target_persona_id is not None:
+        target = character_in_front_of(character, ref.target_persona_id)
+        if target is None:
+            return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+        ref = dataclasses.replace(ref, target_object_id=target.pk, target_persona_id=None)
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
-        return kwargs, None
+        return ref, kwargs, None
     checked = web_action_kwargs(character, action_obj, kwargs)
     if checked is None:
-        return kwargs, CANNOT_SEE_THEM_MESSAGE
-    return checked, action_obj.web_refusal(character, checked)
+        return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
+    return ref, checked, action_obj.web_refusal(character, checked)
 
 
 def _telnet_challenge_confirmation(

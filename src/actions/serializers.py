@@ -78,6 +78,7 @@ class ActionRefSerializer(serializers.Serializer):
     feature_id = serializers.IntegerField(allow_null=True, required=False)
     application_id = serializers.IntegerField(allow_null=True, required=False)
     target_object_id = serializers.IntegerField(allow_null=True, required=False)
+    target_persona_id = serializers.IntegerField(allow_null=True, required=False)
 
 
 class SoulfrayWarningSerializer(serializers.Serializer):
@@ -330,6 +331,7 @@ class _DispatchRefSerializer(serializers.Serializer):
     feature_id = serializers.IntegerField(allow_null=True, required=False, default=None)
     application_id = serializers.IntegerField(allow_null=True, required=False, default=None)
     target_object_id = serializers.IntegerField(allow_null=True, required=False, default=None)
+    target_persona_id = serializers.IntegerField(allow_null=True, required=False, default=None)
 
 
 class DispatchActionSerializer(serializers.Serializer):
@@ -379,6 +381,7 @@ class DispatchActionSerializer(serializers.Serializer):
                 feature_id=ref_data.get("feature_id"),
                 application_id=ref_data.get("application_id"),
                 target_object_id=ref_data.get("target_object_id"),
+                target_persona_id=ref_data.get("target_persona_id"),
             )
         except ValueError:
             raise serializers.ValidationError(

@@ -206,6 +206,7 @@ class SceneAdaptiveOldFaceTest(django.test.TestCase):
         ctx.is_declaration_open = True
         action_mock = MagicMock()
         action_mock.persona_target_kwargs = Action.persona_target_kwargs
+        action_mock.web_refusal.return_value = None
         action_mock.round_declaration.return_value = (MagicMock(), {})
 
         with (

@@ -21,6 +21,7 @@ from actions.serializers import (
     PersonaMenuSerializer,
     PlayerActionSerializer,
 )
+from actions.target_resolution import named_by_face
 from actions.types import PlayerAction
 from web.api.permissions import IsCharacterOwner
 from world.checks.display import attach_template_cards
@@ -56,7 +57,7 @@ class AvailableActionsView(ListAPIView):
 
     def get_queryset(self) -> list[PlayerAction]:
         character = _character_or_404(self.kwargs["character_id"])
-        actions = get_player_actions(character)
+        actions = named_by_face(character, get_player_actions(character))
         attach_template_cards(character, actions)
         return actions
 

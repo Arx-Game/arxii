@@ -6,6 +6,7 @@ additionally checks the viewer's readable scope; actions still enforce their rul
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
@@ -36,6 +37,7 @@ from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
     from actions.base import Action
+    from actions.types import PlayerAction
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
@@ -140,6 +142,12 @@ def web_action_kwargs(
     a target (``gm_gated_targets``) names people wherever they are.
     """
     resolved = dict(kwargs)
+    for key in action.unplaced_character_kwargs:
+        value = resolved.get(key)
+        if isinstance(value, (list, tuple)):
+            resolved[key] = [_named_or_nobody(actor, each) for each in value]
+        elif value is not None:
+            resolved[key] = _named_or_nobody(actor, value)
     for name in action.objectdb_target_kwargs:
         persona_key = f"{name}_persona_id"
         # A typed menu request carries its own wire, which its action resolves.
@@ -157,6 +165,16 @@ def web_action_kwargs(
     return resolved
 
 
+# A primary key no row has, so an action answers it with its own "not found" line.
+_NOBODY = -1
+
+
+def _named_or_nobody(actor: ObjectDB, value: object) -> object:
+    if character_for_web_ref(actor, object_id=value) is None:
+        return _NOBODY
+    return value
+
+
 def web_object_ref_passes(actor: ObjectDB, value: object) -> bool:
     """False when ``value`` is the id of a character the actor may not name that way."""
     if isinstance(value, ObjectDB):
@@ -167,6 +185,35 @@ def web_object_ref_passes(actor: ObjectDB, value: object) -> bool:
     return character_for_web_ref(actor, object_id=target.pk) is not None and _in_front_of(
         actor, target
     )
+
+
+def character_in_front_of(actor: ObjectDB, persona_id: object) -> ObjectDB | None:
+    """The character a clicked face reaches, when the actor can perceive them (#5403)."""
+    target = character_for_web_ref(actor, persona_id=persona_id)
+    if target is None or not _in_front_of(actor, target):
+        return None
+    return target
+
+
+def named_by_face(actor: ObjectDB, actions: list[PlayerAction]) -> list[PlayerAction]:
+    """``actions`` as a web client is sent them: no number for a character under another face.
+
+    Such a target is named by the face worn, which dispatch resolves (#5403).
+    """
+    return [_by_face(actor, action) for action in actions]
+
+
+def _by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
+    number = action.target_object_id
+    if number is None or character_for_web_ref(actor, object_id=number) is not None:
+        return action
+    target = _object_with_id(number)
+    if target is None:
+        return action
+    ref = action.ref
+    if ref.target_object_id is not None:
+        ref = replace(ref, target_object_id=None, target_persona_id=worn_persona(target).pk)
+    return replace(action, ref=ref, target_object_id=None)
 
 
 def _in_front_of(actor: ObjectDB, target: ObjectDB) -> bool:
