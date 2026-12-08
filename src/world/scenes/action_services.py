@@ -639,7 +639,9 @@ def social_actions_closed_to_sender(
     group. In order:
 
     - a template that is not a social template is never closed;
-    - a target that is not a player character has no settings, so nothing is closed;
+    - a target that does not answer for itself has no settings, so nothing is closed. A
+      player character answers for itself, and so does a Story NPC a staff account holds
+      (``_target_answers_for_itself``, #5439);
     - a contested social template with no consent group is closed, the same case
       ``_refuse_untagged_action_on_pc`` refuses on a request. This holds even for a player
       character with no current tenure, who has no settings to read;
@@ -2450,7 +2452,8 @@ def _is_ritual_with_own_check(action_request: SceneActionRequest) -> bool:
 def _auto_resolve_npc_targets(
     action_request: SceneActionRequest,
 ) -> EnhancedSceneActionResult | None:
-    """Resolve NPC targets immediately at dispatch; PC targets stay PENDING.
+    """Resolve NPC targets immediately at dispatch; a target that answers for itself stays
+    PENDING: a player character, or a Story NPC a staff account holds (#5439).
 
     The primary target (if present, NPC, and resolvable) is resolved via
     ``respond_to_action_request``, whose result is returned to the caller (#2214 — the

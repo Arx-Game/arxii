@@ -488,6 +488,13 @@ runs right after `_refuse_untagged_action_on_pc`, through `_refuse_closed_social
 the primary target and every additional target; the request is refused whole and names the
 first closed target.
 
+**Which targets are asked (#5439, ADR-5439).** Previously a request aimed at any Story NPC
+resolved at creation. Now `_target_answers_for_itself` decides for each target: a player
+character and a Story NPC that a staff account holds stay PENDING, read their consent
+settings, pick their own difficulty and resist effort, and take no NPC Boon band; every other
+Story NPC and a character nobody holds resolve at once in `_auto_resolve_npc_targets`. The
+initiator's side still reads `_persona_is_npc`, so a staff-held NPC acts as an NPC.
+
 - **The decision** is `social_action_closed_to_sender` (and `social_actions_closed_to_sender`
   for several templates at once), in `world/scenes/action_services.py`. Its order, the disguise
   rule and the block and IC mute rule are in `docs/systems/consent.md`.

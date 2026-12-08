@@ -541,6 +541,11 @@ line and the chapters' closed hint went with #4979, ADR-4979). _Avoid_: closed h
   property of the character, never of who plays it: a Story NPC a GM or Guide plays
   gets no consent prompts and no PvP protection, and a PC can kill it. _Avoid:_ major
   NPC, held NPC, piloted NPC, "an NPC is a PC while someone holds it".
+- **Staff-held Story NPC** - a Story NPC whose current player (the borrower of its active
+  loan, or else its tenure holder) is a staff account (`is_staff_held_story_npc`, #5439,
+  ADR-5439). It answers for itself (`answers_for_itself`): it gets the consent prompt and
+  the consent settings a player character gets. It is still a Story NPC in every other
+  rule, and a PC can kill it. _Avoid:_ protected NPC, staff NPC, "a staff NPC is a PC".
 - **NPC roster** - the opt-in browse list of Story NPCs (`StoryNPCSettings.listed_on_npc_roster`)
   that GMs and Guides can ask to borrow or copy, at `/gm/npcs` and `/api/roster/npcs/`.
   Not the NPC shelf: the shelf holds every Story NPC, listed or not, and is never publicly

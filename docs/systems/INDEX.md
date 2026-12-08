@@ -3882,7 +3882,9 @@ Character lifecycle management with web-first applications and player anonymity.
   `request_borrow`, `answer_loan`, `end_loan`, `end_scene_loans`, `playable_entries`),
   `npc_copy` (`copy_npc_section`, `copy_npc_as_new`), `npc_placement`
   (`place_npc_in_scene`), `activity.is_story_npc` / `story_npc_sheet_ids` /
-  `is_pvp_protected_victim`. `Character.active_account` returns a lent NPC's borrower;
+  `is_pvp_protected_victim`, and `activity.answers_for_itself` /
+  `is_staff_held_story_npc` (#5439, ADR-5439: a story NPC a staff account holds is asked
+  first as a player character is; the target-side test for consent prompts and settings). `Character.active_account` returns a lent NPC's borrower;
   minted NPCs carry the `can_play()` puppet lock (`server/conf/lockfuncs.py`). API:
   `/api/roster/npcs/` (list, detail/PATCH, `templates`, `borrow`, `offers`, `answer`,
   `regard`, `preferences`, `copy-section`, `copy-as-new`; `IsGMOrGuide`);
