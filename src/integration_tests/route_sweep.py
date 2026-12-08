@@ -31,7 +31,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from django.apps import apps
-from django.db import DatabaseError, NotSupportedError, connection, models, transaction
+from django.db import DatabaseError, models, transaction
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
@@ -354,7 +354,7 @@ class Reply:
 
     @property
     def answered(self) -> bool:
-        return HTTPStatus(self.status).is_success if self.status else False
+        return HTTPStatus(self.status).is_success
 
     @property
     def sent(self) -> tuple[Any, ...]:
@@ -376,7 +376,7 @@ class Sweep:
 
     def __init__(self, asker: Asker) -> None:
         self.asker = asker
-        # One broken page answers 500 and the sweep goes on.
+        # A broken page, or one whose SQL only Postgres has, answers 500 and the sweep goes on.
         self.client = APIClient(raise_request_exception=False)
         self.client.force_login(asker.account)
 
@@ -422,12 +422,8 @@ class Sweep:
             reply.body = (
                 b"".join(response.streaming_content) if response.streaming else response.content
             )
-            raised = response.exc_info
-            if raised:
-                reply.error = repr(raised[1])
-                # SQL that only Postgres has is not a broken page on another database.
-                if isinstance(raised[1], NotSupportedError) and connection.vendor != "postgresql":
-                    reply.status = 0
+            if response.exc_info:
+                reply.error = repr(response.exc_info[1])
         finally:
             transaction.savepoint_rollback(savepoint)
         return reply

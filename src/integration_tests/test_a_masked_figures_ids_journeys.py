@@ -1047,7 +1047,7 @@ def _write_sweep_report(
         "== broken",
         *(f"{pattern}\n    {error}" for pattern, error in broken.items()),
         "",
-        "== never answered 2xx (statuses; 0 needs Postgres)",
+        "== never answered 2xx (statuses)",
         *(
             f"{sorted(seen)} {pattern}"
             for pattern, seen in statuses.items()
