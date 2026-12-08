@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.events.factories import EventFactory
 from world.items.factories import FashionPresentationFactory
 from world.items.models import FashionPresentation
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 from world.societies.factories import SocietyFactory
 
 
@@ -31,6 +33,26 @@ class FashionPresentationModelTests(TestCase):
         self.assertEqual(presentation.base_score, 0)
         self.assertEqual(presentation.acclaim, 0)
         self.assertIsNone(presentation.outfit)
+
+    @tag("regression")
+    def test_a_new_row_with_no_face_given_is_the_face_worn(self) -> None:
+        """Regression for #5403. A faceless new row was credited to the primary face of a
+        masked presenter. A row already written is given no face by being saved again."""
+        presenter = CharacterSheetFactory()
+        mask = PersonaFactory(
+            character_sheet=presenter, persona_type=PersonaType.TEMPORARY, is_fake_name=True
+        )
+        presenter.active_persona = mask
+        presenter.save(update_fields=["active_persona"])
+
+        presentation = FashionPresentationFactory(event=self.event, presenter=presenter)
+
+        self.assertEqual(presentation.presenter_persona, mask)
+        presentation.presenter_persona = None
+        presentation.save()
+        presentation.acclaim = 1
+        presentation.save()
+        self.assertIsNone(presentation.presenter_persona)
 
     def test_str(self) -> None:
         """__str__ returns the expected format."""

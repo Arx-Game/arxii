@@ -2447,9 +2447,15 @@ class FashionPresentation(SharedMemoryModel):
         indexes = [models.Index(fields=["presenter", "created_at"])]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A new row with no face given was presented as the primary one."""
+        """A new row with no face given was presented as the face worn (#5403).
+
+        A row already written is given none: it was made at some other time, and the face
+        worn now could join a mask to its wearer.
+        """
         if self._state.adding and self.presenter_persona_id is None:
-            self.presenter_persona = self.presenter.primary_persona
+            from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+            self.presenter_persona = active_persona_for_sheet(self.presenter)
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
