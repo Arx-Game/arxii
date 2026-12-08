@@ -708,7 +708,8 @@ them to a Guide.
 - **Guide play UI**: NPC and crowd tabs beside their own characters, GM notes, a pending-offer card
   (`GET /api/roster/npcs/offers/`), a response card when an action lands on the NPC.
 
-**Rules changed.** NPC-ness is the character's, not who plays it (`is_story_npc`): no consent prompts,
+**Rules changed.** NPC-ness is the character's, not who plays it (`is_story_npc`): no consent prompts
+(except for an NPC a staff account holds, #5439, ADR-5439),
 no PvP protection either way. A PC can kill a Story NPC, and a Story NPC can kill a PC; PC against
 PC stays non-lethal (`is_pvp_protected_victim`, narrowed `death_is_permitted`). When an NPC acts on a
 PC with a contested social template the PC rolls the template's `resist_check_type` and cannot refuse

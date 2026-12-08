@@ -20,6 +20,8 @@ rulings of 2026-12-07, not from what the code prints:
 
 from __future__ import annotations
 
+from unittest import mock
+
 from django.test import tag
 from rest_framework import status
 
@@ -28,19 +30,29 @@ from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.gm.factories import GuideProfileFactory
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, GuideProfileFactory, seed_default_gm_level_caps
 from world.roster.factories import RosterEntryFactory, RosterFactory
 from world.roster.models import RosterEntry
 from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.action_services import create_action_request
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.seeds.consent import seed_social_consent_categories
+from world.seeds.modifier_values import (
+    seed_check_level_baselines,
+    seed_check_scale_config,
+    seed_level_seam_tables,
+    seed_level_tiers,
+)
 from world.seeds.social_actions import ensure_social_action_templates
 
 NOT_RECEPTIVE_GALLERON = "Galleron is not receptive."
 UNTAGGED_REFUSAL = "That action can't be used on a player character yet."
 WAITING = r"Awaiting their response \(request #\d+\)\."
+RESIST_ONLY = "You can resist this, but not refuse it."
+REGARD_LINE = "Captain Vael's regard for you warms slightly."
 # The social check types the seed reads; the seed skips a template whose check is missing.
 SOCIAL_CHECK_NAMES = (
     "Seduction",
@@ -154,6 +166,26 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
         self.assertEqual(request.difficulty_choice, "hard")
 
+    def test_a_plain_accept_is_as_hard_as_the_same_action_on_a_gm_held_npc(self) -> None:
+        """Regression for #5439. The NPC's resist rating does not change with who holds it.
+
+        Galleron and Tam are built alike. The staff member accepts with no difficulty and no
+        resist effort, so Hobb's Flirt meets the difficulty it meets against Tam.
+        """
+        # A level opposes with nothing until its baseline rows exist, as on a seeded game.
+        seed_level_seam_tables()
+        seed_check_scale_config()
+        seed_check_level_baselines()
+        seed_level_tiers()
+        self.telnet(self.hobb, "flirt Tam")
+        self.telnet(self.hobb, "flirt Galleron")
+        self.telnet(self.galleron, "accept")
+
+        to_tam = SceneActionRequest.objects.get(target_persona=persona_of(self.tam))
+        to_galleron = SceneActionRequest.objects.get(target_persona=persona_of(self.galleron))
+        self.assertNotEqual(to_galleron.status, ActionRequestStatus.PENDING)
+        self.assertEqual(to_galleron.resolved_difficulty, to_tam.resolved_difficulty)
+
     def test_a_request_sent_from_the_web_waits_too(self) -> None:
         """Regression for #5439. The web client's request is held like the typed command."""
         response = self.post_request(self.hobb, self.galleron, "flirt")
@@ -175,11 +207,9 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
     def test_a_gm_held_npc_and_an_unheld_npc_still_resolve_at_once(self) -> None:
         """The rule ADR-4418 set is unchanged for every Story NPC that staff does not hold."""
         for name in ("Tam", "Old Marta"):
-            told = self.telnet(self.hobb, f"flirt {name}")
-
             # The typed command's answer ends "Awaiting their response" for every target, so
             # the request's own state is what shows that nothing waits.
-            self.assertNotIn("not receptive", told)
+            self.telnet(self.hobb, f"flirt {name}")
         statuses = set(SceneActionRequest.objects.values_list("status", flat=True))
         self.assertEqual(self.requests(), 2)
         self.assertNotIn(ActionRequestStatus.PENDING, statuses)
@@ -251,6 +281,31 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         self.assertNotIn(UNTAGGED_REFUSAL, to_tam)
         self.assertEqual(self.requests(), 1)
 
+    def test_a_staff_held_npc_named_as_an_extra_target_is_asked_too(self) -> None:
+        """Regression for #5439. Each target is asked or not by who holds it."""
+        # No social action takes a group over the API yet, so the extra rows are set up
+        # through the service; the answer is still sent to the respond endpoint.
+        action_request = create_action_request(
+            scene=self.scene,
+            initiator_persona=persona_of(self.hobb),
+            target_persona=persona_of(self.wat),
+            action_key="deceive",
+            additional_target_personas=[persona_of(self.galleron), persona_of(self.tam)],
+        )
+
+        rows = {row.target_persona.name: row for row in action_request.additional_targets.all()}
+        self.assertEqual(rows["Galleron"].status, ActionRequestStatus.PENDING)
+        self.assertNotEqual(rows["Tam"].status, ActionRequestStatus.PENDING)
+
+        denied = self.api(self.account_of(self.galleron)).post(
+            f"/api/action-requests/{action_request.pk}/respond/",
+            {"decision": "deny", "target_persona_id": persona_of(self.galleron).pk},
+            format="json",
+        )
+
+        self.assertEqual(denied.status_code, status.HTTP_200_OK)
+        self.assertEqual(denied.json()["status"], "denied")
+
     # -- a GM-held NPC acting on a staff-held NPC -----------------------------------------
 
     def test_a_gm_held_npc_may_intimidate_a_staff_held_npc_that_closed_antagonism(self) -> None:
@@ -261,6 +316,9 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
 
         self.assertNotIn(NOT_RECEPTIVE_GALLERON, told)
         request = SceneActionRequest.objects.get()
+        self.assertEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertIn(RESIST_ONLY, self.telnet(self.galleron, "deny"))
+        request.refresh_from_db()
         self.assertEqual(request.status, ActionRequestStatus.PENDING)
 
     def test_a_gm_held_npcs_romance_is_refused_when_romantic_is_closed(self) -> None:
@@ -281,7 +339,9 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         told = self.telnet(self.galleron, "intimidate Hobb")
 
         self.assertNotIn("Hobb is not receptive.", told)
-        self.assertEqual(self.requests(), 1)
+        request = SceneActionRequest.objects.get()
+        self.assertEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertIn(RESIST_ONLY, self.telnet(self.hobb, "deny"))
 
 
 @tag("regression")
@@ -346,3 +406,78 @@ class HandingAStaffHeldNpcToAGuide(JourneyCase):
 
         self.assertRegex(self.telnet(self.ysmay, "persuade Captain Vael"), WAITING)
         self.assertEqual(self._latest().status, ActionRequestStatus.PENDING)
+
+
+@tag("regression")
+class AStaffMemberBorrowsAGmsNpc(JourneyCase):
+    """Ravenna is a GM and owns Captain Vael; Ilsa is staff and a Guide; Ysmay is a player."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_default_gm_level_caps()
+        self.room = self.make_room("Low Gate")
+        self.ravenna = self.make_player("Ravenna", room=self.room)
+        self.gm = self.account_of(self.ravenna)
+        GMProfileFactory(account=self.gm, level=GMLevel.JUNIOR)
+        self.ilsa = self.make_player("Ilsa", room=self.room)
+        self.staff = self.account_of(self.ilsa)
+        self.staff.is_staff = True
+        self.staff.save()
+        GuideProfileFactory(account=self.staff)
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+
+        minted = self.web(
+            self.ravenna, "mint_story_npc", name="Captain Vael", description="A grizzled officer."
+        )
+        self.assertTrue(minted.detail.success, minted.detail.message)
+        self.entry = RosterEntry.objects.get(pk=minted.detail.data["roster_entry_id"])
+        self.vael = self.entry.character_sheet.character
+        self.vael.location = self.room
+        self.vael.save()
+
+        self.scene = SceneFactory(room=self.room, name="The Siege at Low Gate")
+        SceneParticipationFactory(scene=self.scene, account=self.gm, is_gm=True, is_owner=True)
+        SceneParticipationFactory(scene=self.scene, account=self.account_of(self.ysmay))
+        seed_social_actions()
+        self.seed_social_engagement()
+
+    def _latest(self) -> SceneActionRequest:
+        return SceneActionRequest.objects.order_by("-pk").first()
+
+    def test_the_borrower_is_asked_and_reads_no_line_meant_for_the_sender(self) -> None:
+        """Regression for #5439. A loan to staff starts the protection, and staff answers."""
+        self.telnet(self.ysmay, "flirt Captain Vael")
+        self.assertNotEqual(self._latest().status, ActionRequestStatus.PENDING)
+
+        offered = self.web(
+            self.ravenna,
+            "offer_npc",
+            roster_entry_id=self.entry.pk,
+            guide_account_id=self.staff.pk,
+        )
+        self.assertTrue(offered.detail.success, offered.detail.message)
+        accepted = self.web(
+            self.ilsa, "answer_npc_loan", loan_id=offered.detail.data["loan_id"], accept=True
+        )
+        self.assertTrue(accepted.detail.success, accepted.detail.message)
+
+        self.assertRegex(self.telnet(self.ysmay, "persuade Captain Vael"), WAITING)
+        waiting = self._latest()
+        self.assertEqual(waiting.status, ActionRequestStatus.PENDING)
+
+        # The line about the NPC's regard is written to the sender. The roll is stood in for
+        # so that the line exists whatever the dice say.
+        with mock.patch(
+            "world.npc_services.social_disposition.apply_social_disposition_delta",
+            return_value=REGARD_LINE,
+        ):
+            answered = self.api(self.staff).post(
+                f"/api/action-requests/{waiting.pk}/respond/",
+                {"decision": "accept"},
+                format="json",
+            )
+
+        self.assertEqual(answered.status_code, status.HTTP_200_OK)
+        waiting.refresh_from_db()
+        self.assertNotEqual(waiting.status, ActionRequestStatus.PENDING)
+        self.assertIsNone(answered.json()["result"]["disposition_message"])

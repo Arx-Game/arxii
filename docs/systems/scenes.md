@@ -554,7 +554,8 @@ instead of raising).
 `_persona_is_npc` reads `not is_player_character(sheet)`, and `is_player_character`
 is False for a story NPC (a character on the NPC shelf) whoever plays it. So an
 action aimed at a GM- or Guide-played NPC is auto-accepted like one aimed at an
-unheld NPC.
+unheld NPC. A story NPC that a staff account holds is the exception (#5439, ADR-5439):
+its requests wait for the staff member, as described under "Which targets are asked".
 
 **When an NPC acts on a PC** (`npc_acts_on_pc`; primary and extra targets alike):
 
@@ -632,7 +633,8 @@ from world.scenes.action_services import (
 )
 
 # Create a request (primary + additional targets).
-# NPC targets (primary or additional) are auto-resolved immediately at creation (#2214).
+# NPC targets (primary or additional) are auto-resolved immediately at creation (#2214),
+# except a story NPC a staff account holds, whose row stays PENDING (#5439).
 # The primary's result, when auto-resolved, is available via the create-endpoint response's
 # "result" key (or, calling the service directly, via the transient
 # request._auto_resolve_result attribute) — not via this function's return value, which

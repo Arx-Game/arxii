@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
     from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
-    from world.scenes.types import CastResult
+    from world.scenes.types import CastResult, EnhancedSceneActionResult
     from world.worship.types import InvocationChoice
 
 # Repeated API error detail strings. Centralized to avoid the duplicated-literal
@@ -164,6 +164,18 @@ def _build_boon_from_validated(validated_data: dict) -> BoonAsk | None:
         deed_text=boon_payload.get("deed_text", ""),
         material_category_id=boon_payload.get("material_category_id"),
     )
+
+
+def _result_for_responder(result: EnhancedSceneActionResult) -> EnhancedSceneActionResult:
+    """The result as the target who answered a request reads it (#5439).
+
+    ``disposition_message`` is written to the initiator ("Galleron's regard for you warms
+    slightly."). It is set only for an NPC target, and since #5439 a story NPC a staff
+    account holds answers its own requests, so the staff member would read the line about
+    their own NPC. The answer's response leaves it out.
+    """
+    result.disposition_message = None
+    return result
 
 
 def _respond_error_detail(exc: ValueError) -> str:
@@ -852,7 +864,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             }
             if result is not None:
                 response_data["result"] = EnhancedSceneActionResultSerializer(
-                    result,
+                    _result_for_responder(result),
                     context={"request": request, "action_request": action_target.action_request},
                 ).data
             return Response(response_data)
@@ -894,7 +906,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         ).data
         if result is not None:
             response_data["result"] = EnhancedSceneActionResultSerializer(
-                result,
+                _result_for_responder(result),
                 context={"request": request, "action_request": action_request},
             ).data
 

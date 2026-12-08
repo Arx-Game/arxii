@@ -61,7 +61,7 @@ class _FeedBaseAction(Action):
             return ActionResult(
                 success=False,
                 message=(
-                    "Feeding on another player's character goes through their "
+                    "Feeding on this character goes through their "
                     f"consent — use `{self.appetite_verb} <name>` in a scene."
                 ),
             )

@@ -3109,7 +3109,8 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
 - **Blackmail → leverage loop (#1680):** the `Blackmail` social action (register-gated by a
   `blackmail` `SocialConsentCategory` at `FRIENDS_WHITELIST` default, resolved by the defender's
   plausibility band, ammo = a `SecretKnowledge` you hold about the target) mints `Leverage`.
-  Spend it two ways: **`coerce`** (`CoerceAssetAction`) extracts an un-played NPC as a
+  Spend it two ways: **`coerce`** (`CoerceAssetAction`) extracts an NPC that does not answer for itself (unheld, or held by a GM or Guide; an NPC a
+  staff account holds is refused like a player character, #5439) as a
   `COERCION` `NPCAsset` of a chosen kind (a played/piloted target keeps agency — routed back to
   the register); **`reveal_secret`** (`reveal_leveraged_secret`) exposes the secret to the
   subject's societies and spends the leverage. Services in `world/secrets/services.py`

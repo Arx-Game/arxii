@@ -1218,8 +1218,14 @@ def _npc_passive_resist_increment(persona: Persona) -> int:
 
     PCs choose a resist effort and pay fatigue for it; an NPC has no one to choose, so it
     resists at a fixed medium effort with no fatigue and no development award.
+
+    This asks ``_persona_is_npc``, not ``_target_answers_for_itself``: a story NPC a staff
+    account holds keeps its NPC resist rating (#5439). Its player may pick an effort, and
+    when they pick none it resists as any NPC does. Returning 0 for it would leave
+    ``points_against_target`` subtracting its level's strength with nothing added, so it
+    would be easier to sway than the same NPC held by a GM.
     """
-    if _target_answers_for_itself(persona):
+    if not _persona_is_npc(persona):
         return 0
     from world.checks.services import compute_resist_increment  # noqa: PLC0415
 
