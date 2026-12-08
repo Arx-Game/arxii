@@ -31,7 +31,6 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
-    ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
@@ -458,8 +457,8 @@ class MaskedSheetJourneyTests(_LookCase):
         return response.json()
 
     @tag("regression")
-    def test_a_concealed_worn_piece_is_not_listed_for_another_viewer(self) -> None:
-        """Regression for #5403. The sheet lists what the viewer can see worn, as look does."""
+    def test_a_worn_piece_is_never_on_the_page_for_another_viewer(self) -> None:
+        """Regression for #5403. Worn pieces are seen in the room, never on the roster page."""
         charm = ItemInstanceFactory(
             template=ItemTemplateFactory(name="<charm>"),
             holder_character_sheet=self.rook_sheet,
@@ -476,16 +475,8 @@ class MaskedSheetJourneyTests(_LookCase):
             equipment_layer=EquipmentLayer.BASE,
         )
         self.rook.equipped_items.invalidate()
-        # While the mask is on, the page lists nothing worn: it would match the figure.
         self.assertEqual(_names(self.sheet_as(self.wren)), [])
         self.telnet(self.rook, "persona Rook")
-        self.assertEqual(_names(self.sheet_as(self.wren)), ["<charm>"])
-
-        hidden = ConditionTemplateFactory(
-            category=ConditionCategoryFactory(conceals_from_perception=True)
-        )
-        ConditionInstanceFactory(target=charm.game_object, condition=hidden)
-
         self.assertEqual(_names(self.sheet_as(self.wren)), [])
         self.assertEqual(_names(self.sheet_as(self.rook)), ["<charm>"])
 
