@@ -77,8 +77,8 @@ class StrikingFeaturesLiveSeedTests(APITestCase):
         # The burn scar is under the mask, so it gives nothing: the eyes and the rope scar.
         self.assertEqual(bonuses["menace"], (4, ["Eye color", "Rope scar"]))
 
-        # A stranger reads the Physical page with what shows: the burn scar is under the
-        # mask, so it is not listed.
+        # A stranger's Physical page lists no marking, covered or bare: scars and tattoos
+        # are seen in the room (ADR-5403-F; "No, only in room", 2026-12-08).
         self.client.force_authenticate(user=viewer)
         seen = self.client.get(f"/api/character-sheets/{first.veteran_sheet_id}/")
         self.assertEqual(seen.status_code, 200, seen.content)
@@ -88,5 +88,5 @@ class StrikingFeaturesLiveSeedTests(APITestCase):
         self.assertEqual(seen_traits["Eye color"], f"Grey ({STRIKING_SPEC_EYE_WORDS})")
         self.assertEqual(
             [row["feature"] for row in seen.json()["appearance"]["striking_features"]],
-            ["Eye color", "Rope scar (left arm)"],
+            ["Eye color"],
         )
