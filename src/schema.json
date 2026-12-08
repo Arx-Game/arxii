@@ -89329,9 +89329,12 @@ components:
           type: integer
         template_name:
           type: string
+        invited_as:
+          type: string
       required:
       - instance_id
       - invite_id
+      - invited_as
       - template_name
     PendingReactionWindow:
       type: object
