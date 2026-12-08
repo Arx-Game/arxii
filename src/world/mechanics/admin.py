@@ -7,6 +7,7 @@ Admin configuration for game mechanics models.
 from typing import Any
 
 from django.contrib import admin
+from django.db.models import F
 from django.forms import ModelForm
 from django.http import HttpRequest
 from django.utils.html import format_html_join
@@ -71,6 +72,30 @@ class ModifierCategoryAdmin(admin.ModelAdmin):
         return obj.description or ""
 
 
+class BeingFavorRowsFilter(admin.SimpleListFilter):
+    """Hide, or show only, the favor targets that name one being.
+
+    Every being has two (#4333), so they outnumber every other target once the
+    pantheon grows. The category filter can pick one favor category but cannot leave
+    both out.
+    """
+
+    title = "a being's own favor rows"
+    parameter_name = "being_rows"
+    HIDE = "hide"
+    ONLY = "only"
+
+    def lookups(self, _request: HttpRequest, _model_admin: Any) -> list[tuple[str, str]]:
+        return [(self.HIDE, "Hidden"), (self.ONLY, "Only these")]
+
+    def queryset(self, _request: HttpRequest, queryset: Any) -> Any:
+        if self.value() == self.HIDE:
+            return queryset.filter(target_being__isnull=True)
+        if self.value() == self.ONLY:
+            return queryset.filter(target_being__isnull=False)
+        return queryset
+
+
 @admin.register(ModifierTarget)
 class ModifierTargetAdmin(admin.ModelAdmin):
     list_display = [
@@ -96,7 +121,13 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         "is_active",
         "spent_at_creation",
     ]
-    list_filter = ["category", "is_active", "spent_at_creation", "scope_all_checks"]
+    list_filter = [
+        "category",
+        BeingFavorRowsFilter,
+        "is_active",
+        "spent_at_creation",
+        "scope_all_checks",
+    ]
     autocomplete_fields = [
         "target_trait",
         "target_check_category",
@@ -112,7 +143,16 @@ class ModifierTargetAdmin(admin.ModelAdmin):
     # target_being__name (#4333): a being's favor targets are found by the being's
     # name in every picker that autocompletes against this admin.
     search_fields = ["name", "description", "target_being__name"]
-    ordering = ["category__display_order", "display_order", "name"]
+    # A target that names a being sorts after every target that names none, beside
+    # that being's other target: each being has two, so sorted by category first they
+    # stood ahead of the stats and resonances and would bury them as beings are added.
+    # The pickers that autocomplete against this admin list in the same order.
+    ordering = [
+        F("target_being__name").asc(nulls_first=True),
+        "category__display_order",
+        "display_order",
+        "name",
+    ]
     list_editable = ["display_order", "is_active", "spent_at_creation"]
     list_select_related = [
         "category",

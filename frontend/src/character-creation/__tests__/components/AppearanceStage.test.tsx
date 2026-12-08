@@ -29,7 +29,6 @@ import {
 import { unreachableClasses } from './offers/classGuard';
 
 const mutate = vi.fn();
-let heightBands: (typeof mockHeightBandAverage)[] = [mockHeightBandAverage, mockHeightBandTall];
 let copy: Record<string, string> = mockCGExplanations;
 
 const black = { id: 5, name: 'black', display_name: 'Black', sort_order: 1, color_hex: '#1c1a1a' };
@@ -48,7 +47,6 @@ vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
   useCGExplanations: () => ({ data: copy }),
   useUpdateDraft: () => ({ mutate, mutateAsync: vi.fn() }),
-  useHeightBands: () => ({ data: heightBands, isLoading: false }),
   useBuilds: () => ({ data: [mockBuildAverage, mockBuildAthletic], isLoading: false }),
   useFormOptions: () => ({
     data: {
@@ -133,7 +131,6 @@ describe('AppearanceStage (folio)', () => {
   const props = { draft, onRegisterBeforeLeave: vi.fn() } as const;
 
   beforeEach(() => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall];
     copy = mockCGExplanations;
     offersResponse = { offers: [giantsBlood, attractive], terms: [], glimpse_cards: [] };
     mutate.mockClear();
@@ -321,7 +318,6 @@ describe('AppearanceStage (folio)', () => {
   });
 
   it("reads the chosen band's own authored cg_hint under the height (#3675 fix round 1)", () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const towering = createMockDraft({
       ...draft,
       height_band: mockHeightBandTowering,
@@ -336,7 +332,6 @@ describe('AppearanceStage (folio)', () => {
   });
 
   it('lists the bands the draft is offered, and a taller one only once a card opens it (#5315)', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     expect(screen.getByRole('option', { name: 'Tall' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /Towering/ })).toBeNull();
@@ -347,14 +342,6 @@ describe('AppearanceStage (folio)', () => {
     });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={opened} />);
     expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
-  });
-
-  it('marks a band players are not normally offered, for staff only', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTowering];
-    renderWithCharacterCreationProviders(<AppearanceStage {...props} isStaff />);
-    expect(
-      screen.getByRole('option', { name: 'Towering (not normally offered)' })
-    ).toBeInTheDocument();
   });
 
   it('says nothing of the price on a button that cannot add a row', () => {
@@ -589,7 +576,6 @@ describe('AppearanceStage (folio)', () => {
   });
 
   it('emits no class hook that cg.css has no rule for (#3667 shape)', () => {
-    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
     const striking = createMockDraft({
       ...draft,
       draft_data: { form_traits: { hair_color: black.id } },

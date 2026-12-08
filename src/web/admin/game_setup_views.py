@@ -21,8 +21,8 @@ def game_setup(request: HttpRequest) -> HttpResponse:
 
     The flow:
       1. Load sane defaults (the Big Button) — populates a baseline playable game.
-      2. Author content — species, paths, magic, combat, traits, etc. via the
-         World apps on the admin index.
+      2. Author content — species, paths, magic, combat, traits, etc. on the
+         admin index.
       3. Load private content repo — builds + upserts the maintainers' external
          content repo when `CONTENT_REPO_PATH` is configured (#1220).
       4. Tune mechanics — the Game Tuning dashboard (#1221): difficulty

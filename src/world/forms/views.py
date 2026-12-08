@@ -15,13 +15,13 @@ from rest_framework.response import Response
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from world.forms.filters import BuildFilterSet
 from world.forms.models import (
     AlternateSelf,
     Build,
     CharacterForm,
     CharacterFormValue,
     FormTrait,
-    HeightBand,
 )
 from world.forms.serializers import (
     ActiveAlternateSelfResultSerializer,
@@ -33,7 +33,7 @@ from world.forms.serializers import (
     HeightBandSerializer,
     ShiftFormRequestSerializer,
 )
-from world.forms.services import get_apparent_form, get_cg_builds, get_cg_height_bands
+from world.forms.services import get_apparent_form, get_cg_height_bands
 from world.roster.services.selection import selected_character
 from world.scenes.serializers import FacePortraitBodySerializer
 
@@ -100,9 +100,11 @@ class HeightBandViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        """Return CG-selectable bands by default, all for staff."""
-        if self.request.user.is_staff:
-            return HeightBand.objects.all()
+        """Return the CG-selectable bands, for staff too.
+
+        The draft only accepts a selectable band (``height_band_id``'s queryset), so
+        listing the rest to staff offered choices that failed when picked.
+        """
         return get_cg_height_bands()
 
 
@@ -113,12 +115,9 @@ class BuildViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = BuildSerializer
     permission_classes = [IsAuthenticated]
-
-    def get_queryset(self):
-        """Return CG-selectable builds by default, all for staff."""
-        if self.request.user.is_staff:
-            return Build.objects.all()
-        return get_cg_builds()
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = BuildFilterSet
+    queryset = Build.objects.all()  # BuildFilterSet keeps only selectable rows by default
 
 
 class AlternateSelfPagination(PageNumberPagination):

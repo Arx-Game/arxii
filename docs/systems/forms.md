@@ -326,11 +326,12 @@ The decoupling of control from the shift and the stacking guard are documented i
 - `GET /api/forms/character-forms/apparent/` - Get apparent form for active character (base + temporaries)
 
 ### Height Bands
-- `GET /api/forms/height-bands/` - List CG-selectable height bands (all for staff)
+- `GET /api/forms/height-bands/` - List CG-selectable height bands (staff too: the draft accepts no other band)
 - `GET /api/forms/height-bands/{id}/` - Get single height band
 
 ### Builds
-- `GET /api/forms/builds/` - List CG-selectable builds (all for staff)
+- `GET /api/forms/builds/` - List CG-selectable builds (staff too). Staff passing `?all=true` get every build;
+  the staff sheet editor's build picker reads that, since a sheet may hold any build
 - `GET /api/forms/builds/{id}/` - Get single build
 
 ### Alternate Selves

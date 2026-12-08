@@ -2737,6 +2737,11 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   capital markers); `_adjust_scope` widens Adjust to the carved area's kingdom;
   `FootprintRead.seat` is the title's capital barony; the seat drag grabs the drawn marker
   and shows its drop targets. Details: [areas.md](areas.md).
+- **Region map names by tier and county lines (owner ruling 2026-12-07):** `nameStyles.ts`
+  (`NAME_STYLES`, `nameTierOfLevel`, `applyNameStyle`): empire and kingdom names sprawl in
+  wide capitals under the rest, duchy, county and barony names step down; `mapViews.ts`
+  `countyLines` and `regionMapCanvas.ts` `edgeSegments`/`COUNTY_LINE_PX` draw every drawn
+  county's edge at one screen width in every view but Geography. Details: [areas.md](areas.md).
 - **Laying out a realm (#4983 slice 2 / #4986, ADR-4983-B):** `houses/layout.py`
   (`parse_layout`, `preview_layout`, `lay_out_realm`, `LayoutError`, `LayoutRefused`,
   `LayoutReport`) and `houses/partition.py` (`partition`, `capital_seed`, `farthest_pips`,

@@ -10,6 +10,7 @@
  * its fill and click-to-select are untouched.
  */
 import type { RegionMapFootprint } from '../types';
+import { NAME_STYLES, nameText, nameTierOfLevel, type NameTier } from './nameStyles';
 import { centroid, pipKey } from './regionMapCanvas';
 
 export type MapView = 'geography' | 'domain' | 'domain-vassal' | 'all';
@@ -87,7 +88,10 @@ function rankOfLevel(level: number): number {
   return 0;
 }
 
-/** A placed name on the names layer, in screen pixels, centred on (x, y). */
+/**
+ * A placed name on the names layer, in screen pixels, centred on (x, y). `tier` is the
+ * style it is drawn in (`nameStyles`); `text` is the name as stored, before capitals.
+ */
 export interface Label {
   text: string;
   x: number;
@@ -95,9 +99,9 @@ export interface Label {
   w: number;
   h: number;
   areaId: number;
+  tier: NameTier;
 }
 
-export const LABEL_PX = 12;
 const LABEL_PAD_PX = 8;
 
 export function isMapView(value: unknown): value is MapView {
@@ -245,7 +249,9 @@ export const BORDER_WIDTHS = [2, 1, 0.5] as const;
  * The border each visible footprint beneath an anchor draws, by area id (#5056): in Domain
  * the tier below the anchor at full width; in Domain-Vassal every tier beneath, one step
  * lighter per tier so a county line never reads as a duchy line. Geography and All draw no
- * borders; the selected or carved outline is the page's own and is not here.
+ * borders; the selected or carved outline is the page's own and is not here. These lines
+ * are drawn on the map and grow with the zoom; the county line every view draws is
+ * `countyLines`, drawn at one width on the names layer.
  */
 export function borderWidths(
   view: MapView,
@@ -270,6 +276,25 @@ export function borderWidths(
   return out;
 }
 
+/**
+ * The counties whose edges a view draws (owner ruling 2026-12-07: a duchy's colour alone
+ * never told its counties apart): every county the view shows while the County tier is on,
+ * or the selected county itself, in every view but Geography. Drawn on the names layer, one
+ * screen width at every zoom, so the line neither vanishes far out nor swells close in.
+ */
+export function countyLines(
+  view: MapView,
+  footprints: RegionMapFootprint[],
+  anchors: RegionMapFootprint[],
+  tiers: MapTiers
+): RegionMapFootprint[] {
+  if (view === 'geography') return [];
+  const anchorIds = new Set(anchors.map((a) => a.area_id));
+  return visibleFootprints(view, footprints, anchors).filter(
+    (f) => f.level === TIER_LEVELS.county && drawsTier(f, tiers, view, anchorIds)
+  );
+}
+
 function overlaps(a: Label, b: Label): boolean {
   return Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
 }
@@ -291,6 +316,29 @@ function fitsWidth(
 }
 
 /**
+ * The rows a sprawl name may sit on, best first: its centre, then one row up, one down, two
+ * up, two down, each kept only while the whole name stays inside the footprint's height.
+ */
+function sprawlRows(
+  pips: RegionMapFootprint['pips'],
+  project: (x: number, y: number) => [number, number],
+  centreY: number,
+  h: number
+): number[] {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [, y] of pips) {
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const [, top] = project(0, minY - 0.5);
+  const [, bottom] = project(0, maxY + 0.5);
+  return [0, -1, 1, -2, 2]
+    .map((step) => centreY + step * h)
+    .filter((y, i) => i === 0 || (y - h / 2 >= top && y + h / 2 <= bottom));
+}
+
+/**
  * The names a view draws, placed in screen space. Domain and Domain-Vassal name the anchors'
  * direct children always, never an anchor that has children (its name is the panel's heading
  * and would sit inside a child's); an anchor with nothing beneath it is named itself in
@@ -303,14 +351,21 @@ function fitsWidth(
  * toggle says, while its domain is named or is the anchor, so Domain on a duchy names the
  * duchy's capital and each county's and no other barony, and All at a distance names none.
  * A capital's name places after the domain names of its tier and before plain baronies.
- * `project` maps a pip centre to the screen; `measure` is the text width at `LABEL_PX`.
+ *
+ * Each name takes its tier's style (`nameStyles`, owner ruling 2026-12-07), and its box is
+ * measured in that style; a capital's name is a barony's, so it is always the small one.
+ * Empire and kingdom names sprawl: they keep clear of each other only, a kingdom's name
+ * moving a row up or down off its empire's, and the duchies, counties and baronies beneath
+ * are placed as though they were not there.
+ * `project` maps a pip centre to the screen; `measure` is the width of the text as shown
+ * (capitals already applied) in the tier's style.
  */
 export function placeNames(
   view: MapView,
   footprints: RegionMapFootprint[],
   anchors: RegionMapFootprint[],
   project: (x: number, y: number) => [number, number],
-  measure: (text: string) => number,
+  measure: (text: string, tier: NameTier) => number,
   tiers: MapTiers
 ): Label[] {
   if (view === 'geography') return [];
@@ -328,8 +383,9 @@ export function placeNames(
   // named whatever their size: the tier below an anchor, and a childless anchor in Domain
   const exempt = (f: RegionMapFootprint) =>
     anchored && (anchorIds.has(f.area_id) || (f.parent_id != null && anchorIds.has(f.parent_id)));
-  const h = LABEL_PX + 4;
-  const boxOf = (text: string) => measure(text) + LABEL_PAD_PX;
+  const heightOf = (tier: NameTier) => NAME_STYLES[tier].px + 4;
+  const boxOf = (text: string, tier: NameTier) =>
+    measure(nameText(text, tier), tier) + LABEL_PAD_PX;
   const markers = new Map(
     seatMarkers(view, footprints, anchors, tiers).map((m) => [pipKey(m.x, m.y), m] as const)
   );
@@ -337,7 +393,8 @@ export function placeNames(
   const byMarker = (marker: SeatMarker): Label[] => {
     if (!marker.name || marker.baronyId == null) return [];
     const [x, y] = project(marker.x, marker.y);
-    const w = boxOf(marker.name);
+    const w = boxOf(marker.name, 'barony');
+    const h = heightOf('barony');
     const r = markerRadius(marker.rank);
     const at = (lx: number, ly: number): Label => ({
       text: marker.name,
@@ -346,6 +403,7 @@ export function placeNames(
       w,
       h,
       areaId: marker.baronyId!,
+      tier: 'barony',
     });
     return [
       at(x, y + r + h / 2),
@@ -377,20 +435,30 @@ export function placeNames(
     }
     if (!f.name || f.pips.length === 0) continue;
     const isAnchor = anchored && anchorIds.has(f.area_id);
-    const fits = exempt(f) || fitsWidth(f.pips, boxOf(f.name), project);
+    const tier = nameTierOfLevel(f.level);
+    const w = boxOf(f.name, tier);
+    const fits = exempt(f) || fitsWidth(f.pips, w, project);
     const ownName = !isAnchor || (view === 'domain' && !withChild.has(f.area_id));
     if (ownName && fits) {
       const [cx, cy] = centroid(f.pips);
       const [x, y] = project(cx, cy);
-      const own = { text: f.name, x, y, w: boxOf(f.name), h, areaId: f.area_id };
-      entries.push([f.level, 0, f.area_id, [own]]);
+      const h = heightOf(tier);
+      const at = (ly: number): Label => ({ text: f.name, x, y: ly, w, h, areaId: f.area_id, tier });
+      // a sprawl name whose centre an empire's name already holds moves a row up or down,
+      // as long as it stays over its own land
+      const spots = NAME_STYLES[tier].sprawl ? sprawlRows(f.pips, project, y, h).map(at) : [at(y)];
+      entries.push([f.level, 0, f.area_id, spots]);
     }
     if (isAnchor || fits) nameMarker();
   }
   entries.sort((a, b) => b[0] - a[0] || a[1] - b[1] || a[2] - b[2]);
+  // the sprawl names keep clear of each other only; every other name shares one layer
+  const layerOf = (label: Label) => (NAME_STYLES[label.tier].sprawl ? 'sprawl' : 'ground');
   const placed: Label[] = [];
   for (const [, , , spots] of entries) {
-    const free = spots.find((spot) => !placed.some((p) => overlaps(p, spot)));
+    const free = spots.find(
+      (spot) => !placed.some((p) => layerOf(p) === layerOf(spot) && overlaps(p, spot))
+    );
     if (free) placed.push(free);
   }
   return placed;

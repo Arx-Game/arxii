@@ -5,16 +5,16 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
-from world.forms.factories import FormTraitFactory
-from world.forms.models import SpeciesFormTrait, TraitType
-from world.species.models import Species
+from world.forms.factories import FormTraitFactory, SpeciesFormTraitFactory
+from world.forms.models import TraitType
+from world.species.factories import SpeciesFactory
 
 
 class FormOptionsTraitOrderTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.account = AccountFactory()
-        cls.species = Species.objects.create(name="Trait Order Test Species")
+        cls.species = SpeciesFactory(name="Trait Order Test Species")
         # Made in an order unlike the one the page should show, as production's rows
         # were: Eye Color first, and Hair Style sharing Hair Color's place.
         made = [
@@ -29,13 +29,11 @@ class FormOptionsTraitOrderTests(TestCase):
                 sort_order=sort_order,
                 trait_type=TraitType.COLOR,
             )
-            SpeciesFormTrait.objects.create(
-                species=cls.species, trait=trait, is_available_in_cg=True
-            )
+            SpeciesFormTraitFactory(species=cls.species, trait=trait)
 
     @tag("regression")
     def test_traits_come_in_their_own_order_then_by_name(self):
-        """Regression for the Appearance stage listing Hair Style before Hair Color.
+        """Regression for #5452. The Appearance stage listed Hair Style before Hair Color.
 
         The traits came out of an unordered query, so the page showed them in the order
         their rows were made.
