@@ -714,6 +714,16 @@ The stock changelists carry the same credit story the workbench queue tells:
 - Tests: `tests/test_credit_admin_extras.py`,
   `tests/test_change_form_workbench_link.py`, `tests/test_authoring_links.py`,
   plus the E001 class in `tests/test_admin_checks.py`.
+- **A new row starts credited to the operator** - `web/admin/credit_defaults.py`.
+  Previously every add form and every new inline row showed the four credit fields blank.
+  Now `CreditDefaultsMixin` gives them the operator's linked contributor (written by and
+  reviewed by) and today's date (written on and reviewed on) as their starting values, the
+  crediting the table pastes already do (owner ruling 2026-11-07, extended to review by the
+  owner 2026-12-08). The fields stay editable. A saved row keeps what it holds, and an
+  untouched blank inline row is still not saved, since its credit equals the starting
+  value. An operator with no linked contributor sees blank fields as before.
+  `ArxAdminSite.register` applies the mixin to every admin whose model or declared inline
+  is credited content. Tests: `tests/test_credit_defaults.py`.
 
 ### Builders panel (#3675 Task 10)
 
