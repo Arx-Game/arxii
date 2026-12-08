@@ -299,10 +299,14 @@ test.describe('striking features', () => {
     expect((await savedDraft(page, seed)).cg_points_spent).toBe(spent + 1);
 
     // A marking takes a row, and removing the marking takes the row and its point at once.
+    // The marking's form is closed until "Add marking" opens it.
+    await expect(page.locator('#mk-name')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add marking', exact: true }).click();
     await page.locator('#mk-name').fill('Seam');
     await page.locator('#mk-kind').selectOption('scar');
     await page.locator('#mk-region').selectOption('face');
-    await page.getByRole('button', { name: 'Add marking', exact: true }).click();
+    await page.getByRole('button', { name: 'Save marking', exact: true }).click();
+    await expect(page.locator('#mk-name')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
     await addButton(page).click();
     await expect(rows(page)).toHaveCount(3);

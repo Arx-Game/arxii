@@ -15,9 +15,12 @@
  * The form asks for the name, the kind and the region on one line, the last two
  * as dropdowns (#5241, owner ruling 2026-11-21). They were two rows of buttons,
  * five kinds directly above fourteen regions, and read as one block.
+ *
+ * The form is closed until "Add marking" opens it, and its ✕ closes it unsaved
+ * (owner ruling 2026-12-07): most characters have no marking, so the section is
+ * its heading and one button by default.
  */
 
-import { HelpWord } from '@/help/HelpWord';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -88,12 +91,19 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
     queryFn: listDraftMarkings,
   });
   const [form, setForm] = useState<DraftMarkingCreate>(EMPTY_FORM);
+  // The form opens only when asked for: most characters have no marking, so the
+  // section is its heading and one button until a player wants one.
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setForm(EMPTY_FORM);
+  };
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: MARKINGS_QUERY_KEY });
   const addMutation = useMutation({
     mutationFn: createDraftMarking,
     onSuccess: () => {
-      setForm(EMPTY_FORM);
+      close();
       void invalidate();
     },
   });
@@ -111,18 +121,16 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
     },
   });
 
-  // The disabled door says why (accessibility floor, #3630). Only the name is
-  // required: kind and region always carry a default, and the description is
-  // optional.
-  let addTitle: string | undefined;
-  if (!form.name.trim()) {
-    addTitle = 'A name is required';
-  } else if (addMutation.isPending) {
-    addTitle = 'Saving';
-  }
-
   const regionLabel = markingRegionLabel;
   const kindLabel = markingKindLabel;
+  const fields = (
+    <MarkingFields
+      form={form}
+      setForm={setForm}
+      saving={addMutation.isPending}
+      onSave={() => addMutation.mutate({ ...form, name: form.name.trim() })}
+    />
+  );
 
   return (
     <>
@@ -152,9 +160,51 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
         </EntryList>
       )}
 
-      <h3 className="section-h">
-        <HelpWord>Add a marking</HelpWord>
-      </h3>
+      {open ? (
+        <div className="marking-form" role="group" aria-label="New marking">
+          <button
+            type="button"
+            className="marking-close"
+            aria-label="Close the new marking"
+            title="Close"
+            onClick={close}
+          >
+            ✕
+          </button>
+          {fields}
+        </div>
+      ) : (
+        <p className="ledger-line">
+          <button type="button" className="btn-small" onClick={() => setOpen(true)}>
+            Add marking
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+interface MarkingFieldsProps {
+  form: DraftMarkingCreate;
+  setForm: (update: (form: DraftMarkingCreate) => DraftMarkingCreate) => void;
+  saving: boolean;
+  onSave: () => void;
+}
+
+/** The new marking's fields: name, kind and region on one line, then the description. */
+function MarkingFields({ form, setForm, saving, onSave }: MarkingFieldsProps) {
+  // The disabled door says why (accessibility floor, #3630). Only the name is
+  // required: kind and region always carry a default, and the description is
+  // optional.
+  let saveTitle: string | undefined;
+  if (!form.name.trim()) {
+    saveTitle = 'A name is required';
+  } else if (saving) {
+    saveTitle = 'Saving';
+  }
+
+  return (
+    <>
       <div className="field-row marking-row">
         <Field id="mk-name" label="Name">
           <input
@@ -204,11 +254,11 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
         <button
           type="button"
           className="btn-small"
-          disabled={!form.name.trim() || addMutation.isPending}
-          title={addTitle}
-          onClick={() => addMutation.mutate({ ...form, name: form.name.trim() })}
+          disabled={!form.name.trim() || saving}
+          title={saveTitle}
+          onClick={onSave}
         >
-          Add marking
+          Save marking
         </button>
       </p>
     </>
