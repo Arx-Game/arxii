@@ -8,7 +8,7 @@ all ask here, so what is worn now never decides whose page a reader gets.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from world.scenes.constants import PersonaType
 
@@ -33,7 +33,9 @@ def roster_page_persona(sheet: CharacterSheet) -> Persona | None:
     """
     from world.scenes.models import Persona  # noqa: PLC0415
 
-    prefetched = sheet.cached_personas if hasattr(sheet, "cached_personas") else []
+    prefetched = (
+        cast("list[Persona]", sheet.cached_personas) if hasattr(sheet, "cached_personas") else []
+    )
     for face in prefetched:
         if has_roster_page(face):
             return face
