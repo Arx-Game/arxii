@@ -6,12 +6,10 @@ from typing import TYPE_CHECKING
 
 from rest_framework import serializers
 
-from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import BaseState
 from flows.object_states.exit_state import ExitState
 from flows.types import RealmInfo, SerializedObjectState
-from world.scenes.persona_display import identity_revealed_to_viewer
-from world.scenes.services import same_face_for
+from world.roster.services.roster_page import roster_page_entry_id
 
 _CHARACTERS_KIND = "characters"
 _EXITS_KIND = "exits"
@@ -21,7 +19,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.instances.models import InstancedRoom
-    from world.scenes.models import Persona
 
 
 def exit_hidden_from_viewer(
@@ -97,7 +94,8 @@ class ObjectStateSerializer(serializers.Serializer):
             # row can open the persona menu. Never the primary persona behind a mask.
             "persona_id": presented.pk if presented is not None else None,
             # #5403 — the id the sheet page route takes; neither the dbref nor a sheet pk.
-            "roster_entry_id": self._sheet_page_entry_id(presented, looker),
+            # #5403 — the roster page of the face shown, never of whoever wears it.
+            "roster_entry_id": roster_page_entry_id(presented) if presented else None,
             # #3044 — lets the web room-objects panel offer a "View Board"
             # affordance without string-matching object names. A board is a
             # plain examinable Object with an active BOARD-kind MissionGiver
@@ -114,28 +112,6 @@ class ObjectStateSerializer(serializers.Serializer):
             # `participation.entered_sheet_ids`, one query per payload.
             "in_scene": self._in_scene(instance),
         }
-
-    @staticmethod
-    def _sheet_page_entry_id(persona: Persona | None, looker: BaseState | None) -> int | None:
-        """The roster entry a viewer's "Character sheet" link opens (#5403).
-
-        None unless the viewer may link the face worn to its character, so a mask's row
-        never carries who is under it.
-        """
-        if persona is None:
-            return None
-        viewer = looker.obj if looker is not None else None
-        viewer_sheet = viewer.character_sheet if viewer is not None else None
-        sheet = persona.character_sheet
-        known = identity_revealed_to_viewer(
-            persona,
-            viewer_sheet=viewer_sheet,
-            is_staff=viewer is not None and is_staff_observer(viewer),
-        ) or same_face_for(viewer_sheet, persona, sheet.primary_persona)
-        if not known:
-            return None
-        entry = sheet.roster_entry_or_none
-        return entry.pk if entry is not None else None
 
     def _in_scene(self, instance: BaseState) -> bool | None:
         entered = (self.context or {}).get("entered_sheet_ids")

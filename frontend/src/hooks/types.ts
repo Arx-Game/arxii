@@ -221,8 +221,8 @@ export interface RoomStateObject {
   /** The occupant's persona pk, for the persona menu (#4030). Only ever set on `characters` entries. */
   persona_id?: number | null;
   /**
-   * The roster entry the sheet page `/characters/:id` takes (#5403). Null for a face the
-   * viewer may not link to its character.
+   * The roster entry the sheet page `/characters/:id` takes (#5403): the page of the face
+   * shown. Null for a face with no roster page (a mask, a disguise, an alter ego).
    */
   roster_entry_id?: number | null;
   /** Whether the viewing character's active persona owns this room (#1470). */
