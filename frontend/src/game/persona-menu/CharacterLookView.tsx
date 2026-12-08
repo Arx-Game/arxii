@@ -10,6 +10,17 @@ const REAL = 'font-semibold text-amber-700 dark:text-amber-400';
 const SIGHT_TEXT = 'Sight text:';
 const MARKINGS_LABEL = 'Markings:';
 
+/** Each item with a key made of its own words, numbered where two read the same. */
+function keyed<T>(items: T[], words: (item: T) => unknown[]): { key: string; item: T }[] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const text = JSON.stringify(words(item));
+    const nth = seen.get(text) ?? 0;
+    seen.set(text, nth + 1);
+    return { key: `${nth}:${text}`, item };
+  });
+}
+
 function SightLine({ text }: { text: string }) {
   return (
     <em className="block">
@@ -32,8 +43,8 @@ function SightSections({ look }: { look: CharacterLook }) {
         <section className={SIGHT_SECTION}>
           <SectionHeading className="mb-1">Mage Scars</SectionHeading>
           <ul className="list-disc pl-5">
-            {look.scars.map((scar, index) => (
-              <li key={index}>
+            {keyed(look.scars, (s) => [s.eye_line, s.sight_line]).map(({ key, item: scar }) => (
+              <li key={key}>
                 {scar.eye_line}
                 {scar.sight_line && <SightLine text={scar.sight_line} />}
               </li>
@@ -45,8 +56,8 @@ function SightSections({ look }: { look: CharacterLook }) {
         <section className={SIGHT_SECTION}>
           <SectionHeading className="mb-1">Perks</SectionHeading>
           <ul className="list-disc pl-5">
-            {look.perks.map((perk, index) => (
-              <li key={index}>
+            {keyed(look.perks, (p) => [p.name, p.line]).map(({ key, item: perk }) => (
+              <li key={key}>
                 {perk.name}
                 {perk.line && <SightLine text={perk.line} />}
               </li>
@@ -85,8 +96,8 @@ function DetailsBox({ look }: { look: CharacterLook }) {
         <>
           <SectionHeading className="mb-1 mt-2">Oddities</SectionHeading>
           <ul className="list-disc pl-5">
-            {look.oddities.map((oddity, index) => (
-              <li key={index}>
+            {keyed(look.oddities, (o) => [o.text, o.revealed]).map(({ key, item: oddity }) => (
+              <li key={key}>
                 <Seen {...oddity} />
               </li>
             ))}
@@ -122,8 +133,8 @@ function Markings({ markings }: { markings: CharacterLook['markings'] }) {
   return (
     <p className="[overflow-wrap:anywhere]">
       {MARKINGS_LABEL}{' '}
-      {markings.map((marking, index) => (
-        <Fragment key={index}>
+      {keyed(markings, (m) => [m.text, m.revealed]).map(({ key, item: marking }, index) => (
+        <Fragment key={key}>
           {joiner(index, markings.length)}
           <Seen {...marking} />
         </Fragment>
@@ -156,8 +167,8 @@ export function CharacterLookView({ look, wearing }: { look: CharacterLook; wear
       <Line content={look.allegiance} />
       {wearing ?? <Line content={look.wearing} />}
       <Markings markings={look.markings} />
-      {look.extras.map((extra, index) => (
-        <Line key={index} content={extra} />
+      {keyed(look.extras, (extra) => [extra]).map(({ key, item: extra }) => (
+        <Line key={key} content={extra} />
       ))}
     </div>
   );
