@@ -1,6 +1,6 @@
 """Tests for item API views."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -523,6 +523,23 @@ class EquippedItemViewTests(ItemViewTestCase):
         result_ids = [r["id"] for r in response.data["results"]]
         self.assertIn(row.pk, result_ids)
         # Clean up so other tests don't see this row.
+        row.delete()
+
+    @tag("regression")
+    def test_retrieve_returns_one_equipped_row(self) -> None:
+        """Regression for #5403. Reading one equipped row raised on a relation it lacks."""
+        instance = ItemInstanceFactory(template=self.template)
+        row = equip_item(
+            character_sheet=self.sheet,
+            item_instance=instance,
+            body_region=BodyRegion.TORSO,
+            equipment_layer=EquipmentLayer.BASE,
+        )
+
+        response = self.client.get(f"/api/items/equipped-items/{row.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["id"], row.pk)
         row.delete()
 
     def test_list_requires_character_param(self) -> None:

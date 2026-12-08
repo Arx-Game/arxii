@@ -877,7 +877,6 @@ class EquippedItemViewSet(viewsets.ViewSet):
                 "item_instance",
                 "item_instance__template",
                 "character",
-                "character__sheet_data",
             ).get(pk=row_pk)
         except EquippedItem.DoesNotExist as exc:
             raise NotFound from exc

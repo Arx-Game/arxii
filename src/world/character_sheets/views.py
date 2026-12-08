@@ -103,7 +103,11 @@ class CharacterSheetViewSet(StaffSheetRowsMixin, RetrieveModelMixin, GenericView
         """
         sheet = super().get_object()
         user = self.request.user
-        if not user.is_staff and sheet_blocked_for_viewer(viewer_account=user, sheet=sheet):
+        # A character off the roster has no page for a player (ADR-5403-F).
+        if not user.is_staff and (
+            sheet.roster_entry_or_none is None
+            or sheet_blocked_for_viewer(viewer_account=user, sheet=sheet)
+        ):
             raise Http404
         return sheet
 
@@ -113,7 +117,7 @@ class CharacterSheetViewSet(StaffSheetRowsMixin, RetrieveModelMixin, GenericView
         Uses 404 (not 403) so a non-owner can't distinguish "not yours" from
         "doesn't exist" — mirrors the block-viewer pattern in ``get_object``.
         """
-        roster_entry = sheet.roster_entry
+        roster_entry = sheet.roster_entry_or_none
         if roster_entry is None or not can_edit_character_sheet(self.request.user, roster_entry):
             raise Http404
 
@@ -372,7 +376,8 @@ class CharacterSheetViewSet(StaffSheetRowsMixin, RetrieveModelMixin, GenericView
             # written since their own current tenure began, so a new roster tenant never
             # reads the previous player's prose. The character's first player wrote all of
             # it, so their view has no cutoff. A later tenure with no start date shows none.
-            tenure = sheet.roster_entry.current_tenure if sheet.roster_entry else None
+            entry = sheet.roster_entry_or_none
+            tenure = entry.current_tenure if entry is not None else None
             if tenure is None:
                 return Response([])
             if tenure.player_number != 1:

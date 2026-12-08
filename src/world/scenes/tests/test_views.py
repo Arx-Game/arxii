@@ -71,6 +71,17 @@ class SceneViewSetTestCase(APITestCase):
         assert "location" in scene_data
         assert "participants" in scene_data
 
+    @tag("regression")
+    def test_scene_list_filters_by_room(self):
+        """Regression for #5403. ``?location=`` raised on a key the room's row does not have."""
+        here = SceneFactory(location=RoomProfileFactory())
+        SceneFactory(location=RoomProfileFactory())
+
+        response = self.client.get(reverse("scene-list"), {"location": here.location_id})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert [scene["id"] for scene in response.data["results"]] == [here.id]
+
     def _give_account_a_room_and_character(self, room):
         """Put ``self.account`` in control of a character standing in ``room``.
 

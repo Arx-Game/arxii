@@ -189,6 +189,34 @@ class TestCharacterSheetViewSet(TestCase):
 
         assert response.status_code == 404
 
+    @tag("regression")
+    def test_a_character_off_the_roster_has_no_page_for_a_player(self) -> None:
+        """Regression for #5403. Every page of a character with no roster entry answered 500."""
+        url = f"/api/character-sheets/{CharacterSheetFactory().pk}/"
+        pages = (
+            "",
+            "maturation/",
+            "profile-text-versions/",
+            "stat-points/",
+            "xp-ledger/",
+            "standoff-profile/",
+            "staff-options/",
+            "staff-estate-options/",
+            "staff-group-options/",
+            "staff-magic-options/",
+        )
+
+        self.client.force_authenticate(user=self.other_player.account)
+        for page in pages:
+            with self.subTest(viewer="player", page=page):
+                assert self.client.get(url + page).status_code in (403, 404)
+
+        self.client.force_authenticate(user=self.staff_account)
+        assert self.client.get(url).status_code == 200
+        for page in pages:
+            with self.subTest(viewer="staff", page=page):
+                assert self.client.get(url + page).status_code < 500
+
     def test_can_edit_true_for_original_account(self) -> None:
         """Original creator (player_number=1) gets can_edit=true."""
         self.client.force_authenticate(user=self.original_player.account)

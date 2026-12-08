@@ -12,7 +12,7 @@ _LIST_ACTION = "list"
 class SceneFilter(django_filters.FilterSet):
     is_active = django_filters.BooleanFilter()
     privacy_mode = django_filters.CharFilter(field_name="privacy_mode")
-    location = django_filters.NumberFilter(field_name="location__id")
+    location = django_filters.NumberFilter(field_name="location_id")
     participant = django_filters.NumberFilter(field_name="participants__id")
     status = django_filters.CharFilter(method="filter_status")
     gm = django_filters.NumberFilter(method="filter_gm")

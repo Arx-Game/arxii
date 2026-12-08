@@ -16,7 +16,8 @@ in `forms.PersonaTraitDescriptor`. Every reader of a body or a face reads it thr
 the one resolver, `world.forms.services.appearance` (#5403): what a face shows in the room
 for anyone else, and the real body for the owner, staff and a viewer who saw through. The web
 sheet is a persona's roster page (ADR-5403-F): for anyone but the owner and staff it shows the
-primary persona, whatever is worn. The legacy
+primary persona, whatever is worn. A character off the roster has no page: a player is
+answered 404 and staff read the sheet. The legacy
 `Characteristic`/`CharacteristicValue`/`CharacterSheetValue` models were retired in favour
 of that (#1119).
 

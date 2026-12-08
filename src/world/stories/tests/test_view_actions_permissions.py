@@ -1,5 +1,6 @@
 import json
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -401,6 +402,19 @@ class StoryParticipationViewPermissionsTestCase(APITestCase):
             story=cls.story,
             character=cls.participant_character.sheet_data,
         )
+
+    @tag("regression")
+    def test_participation_list_filters_by_character_name(self):
+        """Regression for #5403. ``?character=`` asked a character sheet for a name it lacks."""
+        self.client.force_authenticate(user=self.owner_account)
+        url = reverse("storyparticipation-list")
+        name = self.participant_character.key
+
+        for typed, expected in ((name, [self.participation.pk]), (f"{name}x", [])):
+            response = self.client.get(url, {"character": typed})
+
+            assert response.status_code == status.HTTP_200_OK
+            assert [row["id"] for row in response.data["results"]] == expected
 
     @suppress_permission_errors
     def test_participation_update_participant_denied(self):

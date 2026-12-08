@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 def can_edit_character_sheet(
-    user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry
+    user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry | None
 ) -> bool:
     """True if the user is the original creator (player_number=1) or staff.
 
@@ -38,7 +38,7 @@ def can_edit_character_sheet(
         return False
     if user.is_staff:
         return True
-    first = roster_entry.first_tenure
+    first = roster_entry.first_tenure if roster_entry is not None else None
     return first is not None and first.player_data.account == user
 
 

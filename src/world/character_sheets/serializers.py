@@ -600,7 +600,7 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
         return False
     if user.is_staff:
         return True
-    roster_entry = sheet.roster_entry
+    roster_entry = sheet.roster_entry_or_none
     if roster_entry is None:
         return False
     current = roster_entry.current_tenure
@@ -653,7 +653,7 @@ def _viewer_is_friend(sheet: CharacterSheet, request: Request | None) -> bool:
 
     if request is None or not request.user.is_authenticated:
         return False
-    roster_entry = sheet.roster_entry
+    roster_entry = sheet.roster_entry_or_none
     current = roster_entry.current_tenure if roster_entry is not None else None
     if current is None:
         return False
@@ -1948,7 +1948,7 @@ def _build_looks(sheet: CharacterSheet) -> list[LookEntry]:
     character's own art; hidden art and NSFW pictures never appear (an NSFW picture
     cannot be a look). ``url`` is the cropped URL, the same one every portrait reads.
     """
-    roster_entry = sheet.roster_entry
+    roster_entry = sheet.roster_entry_or_none
     if roster_entry is None:
         return []
     # Two queries: the gallery and the current player's hides. The worn look is marked
@@ -1981,7 +1981,7 @@ def _build_profile_picture(
     """
     if not shows_real_face:
         return (persona_face_url(face) if face is not None else "") or placeholder_portrait_url()
-    roster_entry = sheet.roster_entry
+    roster_entry = sheet.roster_entry_or_none
     if roster_entry is None:
         return None
     return portrait_url(roster_entry)
@@ -2587,7 +2587,7 @@ class CharacterSheetSerializer(serializers.Serializer):
     def to_representation(self, instance: Any) -> dict[str, Any]:
         sheet: CharacterSheet = instance
         request: Request | None = self.context.get("request")
-        roster_entry = sheet.roster_entry
+        roster_entry = sheet.roster_entry_or_none
         user = request.user if request else None
 
         # Per-viewer identity gating (#1109): close the de-anonymization leaks. The owner and
