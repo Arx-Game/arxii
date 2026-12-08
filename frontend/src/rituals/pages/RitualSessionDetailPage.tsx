@@ -162,9 +162,11 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
 
   // Determine the current user's role in this session
   const isInitiator = session.initiator_id === characterSheetId;
-  const myParticipant = characterSheetId
-    ? session.participants.find((p) => p.character_sheet_id === characterSheetId)
-    : null;
+  // Somebody invited under two faces holds two rows: the one they joined on counts (#5403).
+  const myRows = characterSheetId
+    ? session.participants.filter((p) => p.character_sheet_id === characterSheetId)
+    : [];
+  const myParticipant = myRows.find((p) => p.state === 'ACCEPTED') ?? myRows[0];
   const canRespond =
     !isInitiator && myParticipant?.state === 'INVITED' && characterSheetId !== null;
 
@@ -228,7 +230,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
         <h2 className="mb-2 text-lg font-semibold">Participants</h2>
         <div className="space-y-2" data-testid="participants-list">
           {session.participants.map((p) => (
-            <ParticipantRow key={p.character_sheet_id ?? p.character_name} participant={p} />
+            <ParticipantRow key={`${p.character_sheet_id}-${p.character_name}`} participant={p} />
           ))}
         </div>
         {/* Threshold status */}

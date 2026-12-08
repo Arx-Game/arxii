@@ -85,9 +85,16 @@ class RitualSessionParticipant(SharedMemoryModel):
 
     class Meta:
         constraints = [
+            # An invitation is for a face (#5403): two faces of one character are two rows.
+            UniqueConstraint(
+                fields=["session", "persona"],
+                name="ritual_session_participant_unique_face_per_session",
+            ),
+            # The character takes part once, whichever invitation they answer.
             UniqueConstraint(
                 fields=["session", "character_sheet"],
-                name="ritual_session_participant_unique_per_session",
+                condition=Q(state=ParticipantState.ACCEPTED),
+                name="ritual_session_participant_one_join_per_character",
             ),
         ]
 

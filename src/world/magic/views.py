@@ -3405,21 +3405,21 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         """
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
         from world.magic.exceptions import RitualSessionError, ThresholdNotMetError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionAcceptSerializer,
             RitualSessionDetailSerializer,
         )
-        from world.magic.services.sessions import accept_session, fire_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            accept_session,
+            fire_session,
+            invitation_to_answer,
+        )
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
         user = request.user
         my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = RitualSessionParticipant.objects.filter(
-            session=session,
-            character_sheet_id__in=my_sheet_ids,
-        ).first()
+        participant = invitation_to_answer(session.pk, my_sheet_ids)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3462,17 +3462,16 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
     def decline(self, request: Request, pk: int | None = None) -> Response:
         """Decline invitation. Returns 204 if session was deleted, 200 otherwise."""
         from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import RitualSessionDetailSerializer  # noqa: PLC0415
-        from world.magic.services.sessions import decline_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            decline_session,
+            invitation_to_answer,
+        )
 
         session = self.get_object()
         user = request.user
         my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = RitualSessionParticipant.objects.filter(
-            session=session,
-            character_sheet_id__in=my_sheet_ids,
-        ).first()
+        participant = invitation_to_answer(session.pk, my_sheet_ids)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},

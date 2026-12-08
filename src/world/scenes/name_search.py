@@ -153,6 +153,21 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     return _knows_real_name(viewer, character) and character.key.lower() == wanted
 
 
+def face_called(viewer: ObjectDB, character: ObjectDB, typed: str) -> Persona | None:
+    """Which face of ``character``, found by a search, ``typed`` names for ``viewer`` (#5403).
+
+    A record is about the face that was named: the character's own face when the viewer
+    typed their real name and may know it, otherwise the face worn now.
+    """
+    wanted = typed.strip().lower()
+    worn = worn_persona(character)
+    if worn is None or worn.name.lower().startswith(wanted):
+        return worn
+    if _knows_real_name(viewer, character) and character.key.lower().startswith(wanted):
+        return character.character_sheet.primary_persona
+    return worn
+
+
 def rows_named(
     viewer: ObjectDB,
     rows: Iterable[Any],

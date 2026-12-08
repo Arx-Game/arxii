@@ -1854,6 +1854,21 @@ class MissionParticipant(SharedMemoryModel):
         related_name="+",
     )
     is_contract_holder = models.BooleanField(default=False)
+    persona = models.ForeignKey(
+        _PERSONA_MODEL_PATH,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was invited, for somebody who joined by invitation (#5403).",
+    )
+    face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
+    )
 
     class Meta:
         constraints = [

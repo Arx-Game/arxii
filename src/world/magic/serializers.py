@@ -3719,6 +3719,8 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
 
     def get_my_role(self, obj: object) -> dict[str, object]:
         """Return {role: 'initiator'|'participant', state: <ParticipantState|None>}."""
+        from world.magic.constants import ParticipantState  # noqa: PLC0415
+
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return {"role": "unknown", "state": None}
@@ -3731,11 +3733,12 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
             my_sheet_ids = set(RosterEntry.objects.for_account(user).character_ids())
         if initiator is not None and initiator.pk in my_sheet_ids:
             return {"role": "initiator", "state": None}
-        # Check participant rows. Use participants_cached when prefetched.
-        participants_iter = obj.participants_cached
-        for participant in participants_iter:
-            if participant.character_sheet_id in my_sheet_ids:
-                return {"role": "participant", "state": participant.state}
+        # Check participant rows. Use participants_cached when prefetched. Somebody invited
+        # under two faces has two rows: having joined outranks one still waiting (#5403).
+        mine = {p.state for p in obj.participants_cached if p.character_sheet_id in my_sheet_ids}
+        for state in (ParticipantState.ACCEPTED, ParticipantState.INVITED, *mine):
+            if state in mine:
+                return {"role": "participant", "state": state}
         return {"role": "unknown", "state": None}
 
 
@@ -3979,18 +3982,17 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         # An invitation is contact and reaches a person wherever they are: it is kept under
         # the face named, whatever they show now (#5403). A number names their roster page,
         # which is the primary face.
-        faces = {sheet.pk: sheet.primary_persona for sheet in invitees}
+        # Every face named is its own invitation, two faces of one character included.
+        faces = [sheet.primary_persona for sheet in invitees]
         for persona_id in attrs.pop("invitee_persona_ids"):
             face = contact_face(persona_id)
             if face is None:
                 raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
-            if face.character_sheet not in invitees:
-                invitees.append(face.character_sheet)
-            faces[face.character_sheet.pk] = face
+            faces.append(face)
         attrs["invitee_faces"] = faces
         attrs["ritual"] = attrs.pop("ritual_id")
         attrs["initiator"] = initiator_sheet
-        attrs["invitee_sheets"] = invitees
+        attrs["invitee_sheets"] = []
         return attrs
 
 

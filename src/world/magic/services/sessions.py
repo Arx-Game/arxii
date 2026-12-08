@@ -5,7 +5,7 @@ See `docs/superpowers/specs/2026-05-10-covenants-slice-b-design.md` §4.5.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 import importlib
 from typing import TYPE_CHECKING
@@ -50,15 +50,16 @@ def draft_session(  # noqa: PLR0913
     initiator_participant_kwargs: dict,
     initiator_references: Sequence[RitualSessionReferenceSpec],
     expires_at: datetime,
-    invitee_faces: Mapping[int, Persona] | None = None,
+    invitee_faces: Sequence[Persona] = (),
 ) -> RitualSession:
     """Create a session, all participant rows, and any pre-existing references.
 
     Initiator is auto-created as ACCEPTED with their participant_kwargs +
     references. Invitees start as INVITED.
 
-    Each row keeps the face it is about (#5403): the initiator's is the face worn now, an
-    invitee's is the one named in ``invitee_faces`` (by sheet id) or the face worn now.
+    An invitation is for a face (#5403): each face in ``invitee_faces`` gets its own row, two
+    faces of one character included, and a sheet in ``invitee_sheets`` that no face names is
+    invited as the face it wears. The initiator's row is the face they wear.
 
     ``scene`` is server-derived from the initiator's active scene (if any) via
     ``get_active_scene`` — never client-supplied.
@@ -71,10 +72,18 @@ def draft_session(  # noqa: PLR0913
     # their own service functions by design; an aura requirement at draft time
     # would wrongly bar quiescent participants from social rites. The
     # ritual_visible_to predicate binds the browse list and the solo perform.
-    # Deduplicate the invitee list against the initiator (idiomatic — drafting
-    # services shouldn't double-count the initiator if a caller passes them in).
-    deduped_invitees = [s for s in invitee_sheets if s != initiator]
-    total_participants = 1 + len(deduped_invitees)
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    # One row per face, none for the initiator (drafting services shouldn't double-count
+    # the initiator if a caller passes them in).
+    faces = {face.pk: face for face in invitee_faces if face.character_sheet_id != initiator.pk}
+    named = {face.character_sheet_id for face in faces.values()}
+    for sheet in invitee_sheets:
+        if sheet != initiator and sheet.pk not in named:
+            face = active_persona_for_sheet(sheet)
+            faces[face.pk] = face
+    total_participants = 1 + len(faces)
     if ritual.min_participants is not None and total_participants < ritual.min_participants:
         raise ParticipantCountError
     if ritual.max_participants is not None and total_participants > ritual.max_participants:
@@ -85,9 +94,6 @@ def draft_session(  # noqa: PLR0913
         and total_participants < _FORMATION_MIN_PARTICIPANTS
     ):
         raise ParticipantCountError
-
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     with transaction.atomic():
         scene = get_active_scene(initiator.character.location)
@@ -107,11 +113,11 @@ def draft_session(  # noqa: PLR0913
             state=ParticipantState.ACCEPTED,
             participant_kwargs=initiator_participant_kwargs,
         )
-        for sheet in deduped_invitees:
+        for face in faces.values():
             RitualSessionParticipant.objects.create(
                 session=session,
-                character_sheet=sheet,
-                persona=(invitee_faces or {}).get(sheet.pk) or active_persona_for_sheet(sheet),
+                character_sheet=face.character_sheet,
+                persona=face,
                 state=ParticipantState.INVITED,
             )
         # Session-level references.
@@ -132,6 +138,64 @@ def draft_session(  # noqa: PLR0913
         return session
 
 
+def invitation_to_answer(
+    session_id: int, sheet_ids: Collection[int]
+) -> RitualSessionParticipant | None:
+    """The row these characters answer on this session, or None if they have none.
+
+    A character invited under two faces holds two rows (#5403). The one for the face they
+    wear is answered, else the first one still waiting. Once they have joined, only the row
+    they joined on is returned, so the other stays unanswered.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    rows = list(
+        RitualSessionParticipant.objects.filter(
+            session_id=session_id, character_sheet_id__in=sheet_ids
+        )
+        .select_related("session__ritual", "character_sheet")
+        .order_by("pk")
+    )
+    joined = {row.character_sheet_id for row in rows if row.state == ParticipantState.ACCEPTED}
+    waiting = [
+        row
+        for row in rows
+        if row.state == ParticipantState.INVITED and row.character_sheet_id not in joined
+    ]
+    if waiting:
+        return next(
+            (
+                row
+                for row in waiting
+                if row.persona_id == active_persona_for_sheet(row.character_sheet).pk
+            ),
+            waiting[0],
+        )
+    return next(
+        (row for row in rows if row.state != ParticipantState.INVITED), next(iter(rows), None)
+    )
+
+
+def _lock_unanswered(participant: RitualSessionParticipant) -> RitualSessionParticipant:
+    """Lock this character's rows on the session and return ``participant``'s, fresh.
+
+    Raises SessionNotInPendingError if the row is answered, or if the character has already
+    joined on another one (#5403). Call inside a transaction.
+    """
+    states = RitualSessionParticipant.objects.select_for_update().filter(
+        session_id=participant.session_id, character_sheet_id=participant.character_sheet_id
+    )
+    if ParticipantState.ACCEPTED in states.values_list("state", flat=True):
+        raise SessionNotInPendingError
+    # refresh_from_db ensures the SharedMemoryModel-cached instance reflects the
+    # just-locked row's state.
+    locked = RitualSessionParticipant.objects.get(pk=participant.pk)
+    locked.refresh_from_db()
+    if locked.state != ParticipantState.INVITED:
+        raise SessionNotInPendingError
+    return locked
+
+
 def accept_session(
     *,
     participant: RitualSessionParticipant,
@@ -140,18 +204,12 @@ def accept_session(
 ) -> None:
     """Transition participant INVITED→ACCEPTED, creating their references.
 
-    Race prevented: two concurrent accepts on the same participant row.
-    select_for_update locks the participant; second accept sees ACCEPTED
+    Race prevented: two concurrent accepts by the same character.
+    select_for_update locks their rows; the second accept sees ACCEPTED
     state and raises SessionNotInPendingError.
     """
     with transaction.atomic():
-        # Lock the participant row so concurrent accepts serialize.
-        # refresh_from_db ensures the SharedMemoryModel-cached instance
-        # reflects the just-locked row's state.
-        locked = RitualSessionParticipant.objects.select_for_update().get(pk=participant.pk)
-        locked.refresh_from_db()
-        if locked.state != ParticipantState.INVITED:
-            raise SessionNotInPendingError
+        locked = _lock_unanswered(participant)
         locked.state = ParticipantState.ACCEPTED
         locked.participant_kwargs = participant_kwargs
         locked.responded_at = timezone.now()
@@ -172,14 +230,11 @@ def decline_session(*, participant: RitualSessionParticipant) -> None:
     and references).
 
     Race prevented: two concurrent declines on the same participant.
-    select_for_update on the participant row serializes; second decline sees
+    select_for_update on the character's rows serializes; second decline sees
     DECLINED state and raises SessionNotInPendingError.
     """
     with transaction.atomic():
-        locked = RitualSessionParticipant.objects.select_for_update().get(pk=participant.pk)
-        locked.refresh_from_db()
-        if locked.state != ParticipantState.INVITED:
-            raise SessionNotInPendingError
+        locked = _lock_unanswered(participant)
         locked.state = ParticipantState.DECLINED
         locked.responded_at = timezone.now()
         locked.save()
