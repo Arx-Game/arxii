@@ -97,6 +97,17 @@ def resolve_thumbnail(
     return None
 
 
+def lasting_face_url(persona: "Persona") -> str | None:
+    """The persona's picture with nothing on the body counted (#5403).
+
+    No condition, alternate self or kit overrides it: the face's own picture, else the
+    character's. For a roster page, which shows a PRIMARY face whatever is worn.
+    """
+    if persona.thumbnail_id is not None:
+        return persona.thumbnail.cloudinary_url
+    return _resolve_display_data_thumbnail(persona.character_sheet.character)
+
+
 def placeholder_portrait_url() -> str:
     """The one picture a face with no portrait shows (#4889).
 

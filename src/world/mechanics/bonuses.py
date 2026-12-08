@@ -135,10 +135,14 @@ def bonus_groups(  # noqa: PLR0913 - what is held, per target, and how to value 
     return groups
 
 
-def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[BonusGroup]:
+def bonus_groups_for_sheet(
+    sheet: CharacterSheet, *, privileged: bool, lasting_only: bool = False
+) -> list[BonusGroup]:
     """The sheet's bonus totals by kind, each with the sources that gave it (#5206).
 
     ``privileged`` (the owner or staff) decides whether a secret card's source line shows.
+    ``lasting_only`` leaves out what depends on what is worn now: crafted pieces, the equipment
+    walk and every marking's bonus (#5403, a roster page while the face is covered).
 
     One read of the sheet's modifier rows joined to what the valuation and the labels need,
     the equipment walk's candidate targets (``equipment_walk_target_ids``, a bounded number
@@ -161,7 +165,10 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
         )
         .prefetch_related(modifier_rank_sizes_prefetch())
     )
-    rows = visible_feature_modifiers(sheet, rows)
+    if lasting_only:
+        rows = [row for row in rows if row.source.feature_marking_id is None]
+    else:
+        rows = visible_feature_modifiers(sheet, rows)
     cards: dict[int, list[HeldCardBonus]] = defaultdict(list)
     flats: dict[int, list[BonusSource]] = defaultdict(list)
     targets: dict[int, ModifierTarget] = {}
@@ -196,8 +203,8 @@ def bonus_groups_for_sheet(sheet: CharacterSheet, *, privileged: bool) -> list[B
                 )
             )
 
-    walk_ids = equipment_walk_target_ids(sheet)
-    crafted_ids = _crafted_target_ids(sheet)
+    walk_ids = set() if lasting_only else equipment_walk_target_ids(sheet)
+    crafted_ids = set() if lasting_only else _crafted_target_ids(sheet)
     equipment_only = (walk_ids | crafted_ids) - targets.keys()
     if equipment_only:
         targets.update(

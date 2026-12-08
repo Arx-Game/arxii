@@ -22,20 +22,17 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.request import Request
 
-from world.character_creation.constants import OriginStoryState
 from world.character_sheets.models import (
     CharacterSheet,
     Gender,
     Heritage,
     MoodOption,
-    PlateInk,
     Profile,
     ProfileTextVersion,
     Pronouns,
 )
 from world.character_sheets.services import can_edit_character_sheet, can_edit_npc_sheet
 from world.character_sheets.types import (
-    SHEET_ACCESS_MASKED,
     SHEET_VISIBILITY_RANK,
     ActorSheetSection,
     AnimaRitualSection,
@@ -109,13 +106,17 @@ from world.character_sheets.types import (
 )
 from world.classes.models import Path, PathStage
 from world.conditions.models import ConditionInstance
-from world.conditions.thumbnail_services import persona_face_url, placeholder_portrait_url
+from world.conditions.thumbnail_services import (
+    lasting_face_url,
+    persona_face_url,
+    placeholder_portrait_url,
+)
 from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.covenants.services import sworn_name
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import Build
-from world.forms.services.appearance import real_reading, shown_reading, unknown_box_lines
+from world.forms.services.appearance import page_reading, real_reading, unknown_box_lines
 from world.forms.services.striking import striking_features
 from world.forms.types import FaceClaims, FaceReading
 from world.game_clock.serializers import IcDateDisplayField
@@ -156,9 +157,10 @@ from world.progression.models import CharacterPathHistory
 from world.realms.models import Realm
 from world.roster.models import Family, RosterTenure
 from world.roster.services.gallery import gallery_for, look_url, portrait_url
+from world.roster.services.roster_page import body_shows_persona, roster_page_persona
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
-from world.scenes.persona_display import kit_hides_written_description, mask_description
+from world.scenes.persona_display import mask_description
 from world.secrets.entry_visibility import (
     entries_shown_to_others,
     rumor_levels,
@@ -407,8 +409,13 @@ def _resolve_birthday(sheet: CharacterSheet) -> str | None:
     return None
 
 
-def _resolve_vacancy(sheet: CharacterSheet, *, privileged: bool) -> VacancyRef | None:
-    """The held vacancy from the primary persona's active membership (#3648).
+def _resolve_vacancy(
+    sheet: CharacterSheet, *, privileged: bool, face: Persona | None = None
+) -> VacancyRef | None:
+    """The held vacancy from an active membership of the character (#3648).
+
+    ``face`` limits it to one persona's membership: the roster page of that persona names no
+    seat another face holds (#5403).
 
     ``importance`` (the family's real reckoning) is withheld from a
     non-privileged viewer, mirroring the age-axes leak-table pattern;
@@ -427,17 +434,17 @@ def _resolve_vacancy(sheet: CharacterSheet, *, privileged: bool) -> VacancyRef |
         memberships = [
             membership
             for persona in sheet.cached_personas
+            if face is None or persona.pk == face.pk
             for membership in persona.cached_vacancy_memberships
         ]
         membership = memberships[0] if memberships else None
     else:
-        membership = (
-            OrganizationMembership.objects.filter(
-                persona__character_sheet=sheet, vacancy__isnull=False, left_at__isnull=True
-            )
-            .select_related("vacancy")
-            .first()
+        held = OrganizationMembership.objects.filter(
+            persona__character_sheet=sheet, vacancy__isnull=False, left_at__isnull=True
         )
+        if face is not None:
+            held = held.filter(persona=face)
+        membership = held.select_related("vacancy").first()
     if membership is None:
         return None
     vacancy = membership.vacancy
@@ -448,13 +455,14 @@ def _resolve_vacancy(sheet: CharacterSheet, *, privileged: bool) -> VacancyRef |
     )
 
 
-def _build_identity(
+def _build_identity(  # noqa: PLR0913 - what the page resolved for this viewer
     sheet: CharacterSheet,
     *,
     display_name: str | None = None,
     reveal_identity: bool = True,
     bio_profile: Profile | None = None,
     privileged: bool = False,
+    face: Persona | None = None,
 ) -> IdentitySection:
     """Build the identity section (#1109/#1270-aware).
 
@@ -508,7 +516,7 @@ def _build_identity(
         worship_sincere=worship_sincere,
         # #2994 — INTERNAL; owner/staff only, mirrors the age-axes leak-table pattern.
         current_mood=_id_name_or_null(sheet.current_mood) if privileged else None,
-        vacancy=_resolve_vacancy(sheet, privileged=privileged),
+        vacancy=_resolve_vacancy(sheet, privileged=privileged, face=face),
     )
 
 
@@ -599,36 +607,14 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
     return current is not None and current.player_data.account_id == user.pk
 
 
-def _kit_disguise_worn(sheet: CharacterSheet) -> bool:
-    """Whether a kit disguise lies over the character's face (a prefetched read, no query)."""
-    form_state = sheet.form_state_or_none
-    return form_state is not None and form_state.active_fake_overlay_id is not None
-
-
-def _presents_a_mask(sheet: CharacterSheet, active: Persona | None) -> bool:
-    """Whether the character is masked now (#5403): a non-primary face or a kit disguise.
-
-    The one answer to "is this sheet read through a mask". It reads the same state as the
-    appearance resolver (``_read_face``, ``_reads_true_character``), so the permissions and
-    the body can never disagree about whether Alice is masked.
-    """
-    return (
-        active is not None and active.persona_type != PersonaType.PRIMARY
-    ) or _kit_disguise_worn(sheet)
-
-
-def _viewer_access_level(
-    sheet: CharacterSheet, request: Request | None, privileged: bool, *, masked: bool = False
-) -> int:
+def _viewer_access_level(sheet: CharacterSheet, request: Request | None, privileged: bool) -> int:
     """The viewer's section-visibility openness (#1271): 2=SELF, 1=FRIENDS, 0=PUBLIC.
 
     Privileged (owner/staff) see everything, and cost nothing: they return above the
-    check. While the character is ``masked`` (#5403), everyone else is below every tier
-    (``SHEET_ACCESS_MASKED``): what she normally shows friends or everyone would give her
-    away, so it is hidden from others until the mask comes off. A masked sheet pays no
-    friends-list read. For everyone else the FRIENDS check (is the viewer's face on the sheet
+    check. For everyone else the FRIENDS check (is the viewer's face on the sheet
     owner's friends list) runs at most once, and only when some section is
-    actually gated to FRIENDS.
+    actually gated to FRIENDS. What the character wears changes none of this (#5403): the
+    page is the primary persona's page, so its tiers are always the ones its player set.
 
     That short-circuit used to spare the all-default sheet entirely. It no longer does,
     and the change is deliberate: since #3906 the default sheet HAS a FRIENDS-gated
@@ -647,8 +633,6 @@ def _viewer_access_level(
     """
     if privileged:
         return 2
-    if masked:
-        return SHEET_ACCESS_MASKED
     if request is None or not request.user.is_authenticated:
         return 0
     gated = tuple(getattr(sheet, field_name) for field_name in sheet.visibility_field_names())
@@ -686,73 +670,45 @@ def _section_visible(access: int, visibility: str) -> bool:
     return access >= SHEET_VISIBILITY_RANK[visibility]
 
 
-def _resolve_presented_identity(
-    sheet: CharacterSheet,
-    active: Persona | None,
-    user: Any,
-    privileged: bool,
-    viewer_sheet: CharacterSheet | None,
+def _resolve_page_identity(
+    sheet: CharacterSheet, face: Persona | None, *, privileged: bool
 ) -> tuple[str, bool]:
-    """``(display_name, reveal_identity)`` for the presented face, per viewer (#1109).
+    """``(display_name, reveal_identity)`` for the face the payload is built for (#1109, #5403).
 
-    ``reveal_identity`` gates the character's real name / bio. It is shown to the owner / staff,
-    for the PRIMARY public face, and to a viewer who has discovered an anonymous face's link. A
-    named alt (hidden link) or an undiscovered mask keeps the character's primary identity hidden.
-    The discovery lookup happens only in the anonymous-and-non-privileged branch (one query).
-    The reveal rule itself is ``identity_revealed_to_viewer``, shared with ``look`` (#4030), and
-    its viewer is ``viewer_sheet``, the one character the caller is on (#4413).
+    ``face`` is the worn one for the owner and staff and the roster page's persona for
+    everyone else. ``reveal_identity`` gates the character's real name and bio:
+    ``identity_revealed_to_viewer`` with no viewer, since a page reads the same whoever has
+    seen through anything.
     """
-    if active is None:
+    if face is None:
         return sheet.character.db_key, True
     if privileged:
         # The owner / staff always know who this is; when they're looking at a non-primary
         # face, append the real (primary) identity in parens so it's never ambiguous which
         # character a presented alt or mask belongs to — the same reason a GM needs it.
-        if active.persona_type != PersonaType.PRIMARY:
+        if face.persona_type != PersonaType.PRIMARY:
             primary = next(
                 (p for p in sheet.cached_personas if p.persona_type == PersonaType.PRIMARY), None
             )
-            if primary is not None and primary.pk != active.pk:
-                return f"{active.name} ({primary.name})", True
-        return active.name, True
+            if primary is not None and primary.pk != face.pk:
+                return f"{face.name} ({primary.name})", True
+        return face.name, True
     from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
 
-    if not active.is_fake_name:
-        # Named face: render its own name; reveal the character bio only for the PRIMARY (the
-        # main public identity). A named ESTABLISHED alt keeps its link to the primary hidden.
-        return active.name, identity_revealed_to_viewer(active, viewer_sheet=None)
-
-    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
-
-    return resolve_display_for_viewer(
-        active, viewer_sheet=viewer_sheet, is_staff=bool(user and user.is_staff)
-    )
-
-
-def _reads_true_character(
-    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
-) -> bool:
-    """The owner, staff, or a viewer who knows who this is and sees no kit disguise (#5403)."""
-    return privileged or (reveal_identity and not _kit_disguise_worn(sheet))
+    return face.name, identity_revealed_to_viewer(face, viewer_sheet=None)
 
 
 def _read_face(
-    sheet: CharacterSheet, active: Persona | None, *, reveal_identity: bool, privileged: bool
+    sheet: CharacterSheet, face: Persona | None, *, privileged: bool, live: bool
 ) -> FaceReading:
     """The body this viewer reads, from the one appearance resolver (#5403).
 
-    The owner and staff read the real body. So does a viewer who has seen through a mask
-    that has no kit disguise over it. Everyone else reads what the face shows.
+    The owner and staff read the real body. Everyone else reads the page of ``face``
+    (``page_reading``), which takes nothing off the body as it is now unless ``live``.
     """
-    seen_through = (
-        _reads_true_character(sheet, reveal_identity=reveal_identity, privileged=privileged)
-        and active is not None
-        and active.persona_type != PersonaType.PRIMARY
-    )
-    if privileged or seen_through:
-        # Knowing who is under a mask does not see through clothing.
-        return real_reading(sheet, through_clothing=privileged)
-    return shown_reading(sheet, persona=active)
+    if privileged:
+        return real_reading(sheet, through_clothing=True)
+    return page_reading(sheet, face, live=live)
 
 
 def _build_appearance(
@@ -760,34 +716,35 @@ def _build_appearance(
     *,
     reveal_identity: bool,
     privileged: bool,
+    face: Persona | None = None,
     reading: FaceReading | None = None,
 ) -> AppearanceSection:
     """Build the appearance section. The traits and height band are the one resolver's (#5403).
 
+    ``face`` is the worn one for the owner and staff and the roster page's persona for
+    everyone else; ``reading`` is its ``_read_face``. Both are passed in when the caller
+    already has them.
+
     Identity gating (#1325):
 
     - **Exact ``height_inches`` is owner/staff-only** (``privileged``). Every other
-      observer — including a stranger viewing the real public face — sees ``None`` and
-      reads only the coarse ``height_band`` (you can tell someone is tall by looking, but
-      not their precise inches, and two faces of one character can't be matched on it).
-      A face reads its own claimed band, or none.
-    - **``build`` is the real one**, so a viewer who has not seen through a mask or a kit
-      disguise reads none (#5403).
-    - **Free-text ``description`` shows only when ``reveal_identity``.** A mask must not
-      leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
-      who has not seen through it reads the mask's own description instead (#4033). A kit
-      disguise over the primary face withholds it from all but the owner and staff (#5403).
+      observer reads only the coarse ``height_band`` (you can tell someone is tall by
+      looking, but not their precise inches, and two faces of one character can't be
+      matched on it).
+    - **``build`` is the real one**, so a page that does not reveal the identity has none.
+    - **Free-text ``description``** is the character's own on a page that reveals the
+      identity, else the persona's own description (#4033). A mask or a kit disguise worn
+      now changes neither (#5403).
 
     Reads prefetched form state and personas. Descriptor rows are read fresh by the
     resolver: a list cached on the identity-mapped persona would miss a later row.
-    ``reading`` is this viewer's ``_read_face``, passed in when the caller already has it.
     """
-    active = _resolve_active_persona(sheet)
+    if face is None:
+        face = _resolve_active_persona(sheet) if privileged else roster_page_persona(sheet)
+    live = privileged or face is None or body_shows_persona(sheet, face)
     if reading is None:
-        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
-    true_character = _reads_true_character(
-        sheet, reveal_identity=reveal_identity, privileged=privileged
-    )
+        reading = _read_face(sheet, face, privileged=privileged, live=live)
+    true_character = privileged or reveal_identity
     band = reading.claims.height_band
 
     return AppearanceSection(
@@ -796,16 +753,12 @@ def _build_appearance(
         build=(
             _id_name_or_null(sheet.build, name_field="display_name") if true_character else None
         ),
-        description=(
-            sheet.additional_desc
-            if reveal_identity and (privileged or not kit_hides_written_description(sheet))
-            else mask_description(active)
-        ),
+        description=sheet.additional_desc if true_character else mask_description(face),
         form_traits=[
             FormTraitEntry(trait=t.trait_display, value=t.display) for t in reading.traits
         ],
         striking_features=_build_striking_features(
-            sheet, reveal_identity=reveal_identity, privileged=privileged
+            sheet, reveal_identity=reveal_identity, privileged=privileged, live=live
         ),
         unknown_lines=[
             UnknownLineEntry(key=line.key, label=line.label, value=line.value)
@@ -815,22 +768,19 @@ def _build_appearance(
 
 
 def _build_striking_features(
-    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
+    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool, live: bool
 ) -> list[StrikingFeatureEntry]:
     """The Physical page's "Striking features" block (#5283): one line per feature.
 
     Read from the modifiers whose source names a feature (``striking_features``, one
-    query). The features are the real body's, so the block is empty for a viewer who
-    is shown a mask (``reveal_identity`` false) or a disguise overlay, the way the
-    free-text description and the real form's traits are withheld there. Anyone but
-    the owner and staff reads only what shows: a marking under clothing is left out.
+    query). The features are the real body's, so the block is empty on a page that does not
+    reveal the identity. Anyone but the owner and staff reads only what shows: a marking
+    under clothing is left out, and while the page is not ``live`` (#5403) every marking is.
     """
-    if not privileged and (not reveal_identity or _kit_disguise_worn(sheet)):
+    if not (privileged or reveal_identity):
         return []
-    return [
-        StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
-        for line in striking_features(sheet, visible_only=not privileged)
-    ]
+    lines = striking_features(sheet, visible_only=not privileged, lasting_only=not live)
+    return [StrikingFeatureEntry(feature=line.feature, qualities=line.qualities) for line in lines]
 
 
 _STATS_SELECT_RELATED: tuple[str, ...] = ()
@@ -854,7 +804,7 @@ def _build_stats(sheet: CharacterSheet) -> dict[str, int]:
     return {tv.trait.name: tv.value for tv in sheet.cached_trait_values}
 
 
-def _build_buffed_stats(sheet: CharacterSheet) -> dict[str, int]:
+def _build_buffed_stats(sheet: CharacterSheet, *, lasting_only: bool = False) -> dict[str, int]:
     """The stats whose buffed value differs from the stored one: stat name to buffed value.
 
     The value is the one a check, carrying capacity and fatigue read (#4730): the stored
@@ -865,7 +815,9 @@ def _build_buffed_stats(sheet: CharacterSheet) -> dict[str, int]:
     """
     from world.mechanics.services import trait_modifiers_for_sheet  # noqa: PLC0415
 
-    modifiers = trait_modifiers_for_sheet(sheet, [tv.trait for tv in sheet.cached_trait_values])
+    modifiers = trait_modifiers_for_sheet(
+        sheet, [tv.trait for tv in sheet.cached_trait_values], lasting_only=lasting_only
+    )
     return {
         tv.trait.name: tv.value + modifiers[tv.trait.pk]
         for tv in sheet.cached_trait_values
@@ -873,7 +825,9 @@ def _build_buffed_stats(sheet: CharacterSheet) -> dict[str, int]:
     }
 
 
-def _build_bonuses(sheet: CharacterSheet, *, privileged: bool) -> list[BonusGroupEntry]:
+def _build_bonuses(
+    sheet: CharacterSheet, *, privileged: bool, lasting_only: bool = False
+) -> list[BonusGroupEntry]:
     """The Bonuses band (#5206): each bonus total by kind, with the sources that gave it.
 
     Built only when the stats section shows (the caller gates it on ``show_stats``). A
@@ -882,7 +836,9 @@ def _build_bonuses(sheet: CharacterSheet, *, privileged: bool) -> list[BonusGrou
     """
     from world.mechanics.bonuses import bonus_groups_for_sheet  # noqa: PLC0415
 
-    return bonus_group_entries(bonus_groups_for_sheet(sheet, privileged=privileged))
+    return bonus_group_entries(
+        bonus_groups_for_sheet(sheet, privileged=privileged, lasting_only=lasting_only)
+    )
 
 
 def bonus_group_entries(groups: Iterable[BonusGroup]) -> list[BonusGroupEntry]:
@@ -912,11 +868,14 @@ def bonus_group_entries(groups: Iterable[BonusGroup]) -> list[BonusGroupEntry]:
     ]
 
 
-def _build_stat_sections(sheet: CharacterSheet, *, show: bool) -> dict[str, dict[str, int]]:
+def _build_stat_sections(
+    sheet: CharacterSheet, *, show: bool, live: bool = True
+) -> dict[str, dict[str, int]]:
     """The payload's ``stats`` and ``buffed_stats``, empty when stats are hidden."""
     if not show:
         return {"stats": {}, "buffed_stats": {}}
-    return {"stats": _build_stats(sheet), "buffed_stats": _build_buffed_stats(sheet)}
+    buffed = _build_buffed_stats(sheet, lasting_only=not live)
+    return {"stats": _build_stats(sheet), "buffed_stats": buffed}
 
 
 _SKILLS_SELECT_RELATED: tuple[str, ...] = ()
@@ -938,7 +897,7 @@ _SKILLS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 )
 
 
-def _build_skills(sheet: CharacterSheet) -> list[SkillEntry]:
+def _build_skills(sheet: CharacterSheet, *, lasting_only: bool = False) -> list[SkillEntry]:
     """Build the skills section: a list of skill entries with nested specializations.
 
     A skill's ``value`` is the number a roll uses, the stored rating plus the modifier
@@ -957,7 +916,9 @@ def _build_skills(sheet: CharacterSheet) -> list[SkillEntry]:
             )
         )
 
-    modifiers = trait_modifiers_for_sheet(sheet, [tv.trait for tv in sheet.cached_skill_values])
+    modifiers = trait_modifiers_for_sheet(
+        sheet, [tv.trait for tv in sheet.cached_skill_values], lasting_only=lasting_only
+    )
     result: list[SkillEntry] = []
     for csv in sheet.cached_skill_values:
         skill = csv.trait
@@ -1778,20 +1739,21 @@ def _resolve_persona_thumbnail(
     )
 
 
-def _build_personas(
+def _build_personas(  # noqa: PLR0913 - what the page resolved for this viewer
     sheet: CharacterSheet,
     *,
     privileged: bool = True,
     active: Persona | None = None,
     active_display_name: str | None = None,
     active_revealed: bool = True,
+    live: bool = True,
 ) -> list[PersonaEntry]:
     """Build the personas section (#1109-aware).
 
     The full list links every face of the character — a de-anonymization vector — so only the
-    owner / staff get it. A non-privileged viewer sees only the *presented* (active) persona,
-    rendered with the name already resolved for them; a not-revealed face (anonymous-undiscovered
-    or a hidden-link alt) exposes just that name, with no description or thumbnail.
+    owner / staff get it. A non-privileged viewer sees only the page's persona (``active``),
+    under the name already resolved; a face the page does not reveal has no thumbnail. While
+    the page is not ``live`` the thumbnail ignores what is on the body (#5403).
     """
     if privileged:
         # #2196: use prefetched conditions from the character (avoids N+1 per persona).
@@ -1809,11 +1771,14 @@ def _build_personas(
 
     if active is None:
         return []
+    thumbnail = None
+    if active_revealed:
+        thumbnail = _resolve_persona_thumbnail(active) if live else lasting_face_url(active)
     return [
         PersonaEntry(
             id=active.pk,
             name=active_display_name if active_display_name is not None else active.name,
-            thumbnail=(_resolve_persona_thumbnail(active) if active_revealed else None),
+            thumbnail=thumbnail,
         )
     ]
 
@@ -1935,6 +1900,7 @@ def _build_covenants(
     reveal_identity: bool,
     presented: Persona | None,
     privileged: bool,
+    live: bool = True,
 ) -> list[CovenantRoleEntry]:
     """The covenant roles this character holds. PUBLIC, by Apostate's ruling (#3906).
 
@@ -1945,11 +1911,10 @@ def _build_covenants(
 
     Public about a FACE, though, not about the body behind it (#4207, #4208). Every
     vow records the persona it was sworn under (``sworn_as``), so the sheet shows the
-    rows sworn under the face it is presenting: an alt's sheet shows the alt's
-    covenant and not the primary's, a temporary mask (which cannot swear) shows none,
-    and nobody learns who is behind a face from this block. A revealed viewer (the
-    owner, staff, someone who has discovered the link) sees every row, each naming
-    its face when that is not the face in front of them.
+    rows sworn under the face it is built for: the primary persona's page shows the
+    primary's vows and never an alt's (#5403). The owner and staff see every row, each
+    naming its face when that is not the face in front of them. ``engaged`` is a thing the
+    body is doing now, so a page that is not ``live`` leaves it off.
     """
     presented_id = presented.pk if presented is not None else None
     rows = sheet.covenant_role_assignments.all()
@@ -1969,7 +1934,7 @@ def _build_covenants(
             covenant=row.covenant.name,
             role=row.covenant_role.name,
             rank=row.rank.name,
-            engaged=row.engaged,
+            engaged=row.engaged and live,
             sworn_as="" if row.sworn_as_id == presented_id else row.sworn_as.name,
         )
         for row in rows
@@ -2011,33 +1976,17 @@ def _build_looks(sheet: CharacterSheet) -> list[LookEntry]:
     return entries
 
 
-def _alternate_self_worn(sheet: CharacterSheet) -> bool:
-    """Whether the character is wearing an alternate self (a prefetched read, no query)."""
-    worn = sheet.active_alternate_self_or_none
-    return worn is not None and worn.alternate_self_id is not None
-
-
 def _build_profile_picture(
-    sheet: CharacterSheet, active: Persona | None, shows_real_face: bool
+    sheet: CharacterSheet, face: Persona | None, shows_real_face: bool
 ) -> str | None:
-    """The worn look's cropped URL, or None (#4151: the crop every surface shows).
+    """The chosen look's cropped URL, or None (#4151: the crop every surface shows).
 
-    Query-free through ``portrait_url`` and the select_related above. A viewer who has not
-    seen through the presented face gets that face's own portrait or the placeholder, never
-    the real character's look (#4889).
+    Query-free through ``portrait_url`` and the select_related above. A page that does not
+    reveal the identity gets its persona's own portrait or the placeholder, never the real
+    character's look (#4889).
     """
     if not shows_real_face:
-        worn = sheet.active_alternate_self_or_none
-        alt_self = worn.alternate_self if worn is not None else None
-        # A self tied to another mask keeps its picture off this one (#4889).
-        belongs_here = alt_self is not None and (
-            alt_self.persona_id is None or active is None or alt_self.persona_id == active.pk
-        )
-        if belongs_here and alt_self.thumbnail_id is not None:
-            return alt_self.thumbnail.cloudinary_url
-        return (persona_face_url(active) if active is not None else "") or (
-            placeholder_portrait_url()
-        )
+        return (persona_face_url(face) if face is not None else "") or placeholder_portrait_url()
     roster_entry = sheet.roster_entry
     if roster_entry is None:
         return None
@@ -2669,33 +2618,28 @@ class CharacterSheetSerializer(serializers.Serializer):
         roster_entry = sheet.roster_entry
         user = request.user if request else None
 
-        # Per-viewer identity gating (#1109): close the de-anonymization leaks. Only the owner /
-        # staff see the full secret alt list (which would link every face); a non-privileged
-        # viewer of a character presenting a NON-PRIMARY face (an anonymous mask, or a named
-        # alt with a hidden link) never sees the character's real name / bio. "Privileged" =
-        # staff, or the viewer's account currently plays this character (query-free, prefetched).
+        # Per-viewer identity gating (#1109): close the de-anonymization leaks. The owner and
+        # staff read the character under the face worn now, with every alt. Everyone else reads
+        # a roster page, which is a persona's page (#5403, ADR-5403-F): today the primary's,
+        # whatever the character is wearing. "Privileged" = staff, or the viewer's account
+        # currently plays this character (query-free, prefetched).
         privileged = _viewer_is_privileged(sheet, user)
-        active = _resolve_active_persona(sheet)
+        face = _resolve_active_persona(sheet) if privileged else roster_page_persona(sheet)
+        # Whether what is on the body now may be read: not while it shows something else.
+        live = privileged or face is None or body_shows_persona(sheet, face)
         # #3957 — the ties block's one read, shared by the cast and the weekly AP total
         # below. Both consumers take the evaluated list, so neither fires a query of its
         # own and a sheet with no ties pays for this lookup alone.
         tie_sides = _active_tie_sides(sheet)
-        # Who is looking, as which of their own characters (#3957, #4413): the one sheet whose
-        # discoveries and sight decide what a mask reveals, and whose audience each tie card
-        # takes. Read only when something asks: a mask to a non-privileged viewer, or a tie;
-        # a plain face with no ties never reads the viewer's player data.
-        viewer_sheet = _viewer_sheet_if_needed(request, active, privileged, tie_sides)
-        display_name, reveal_identity = _resolve_presented_identity(
-            sheet, active, user, privileged, viewer_sheet
-        )
+        # Who is looking, as which of their own characters (#3957, #4413): whose audience each
+        # tie card takes. A sheet with no ties never reads the viewer's player data.
+        viewer_sheet = _tie_viewer(request, tie_sides)
+        display_name, reveal_identity = _resolve_page_identity(sheet, face, privileged=privileged)
         # #1271: player-controlled visibility tier per mechanical section. ``access`` is the
         # viewer's openness level (SELF=2 privileged, FRIENDS=1 friends list, PUBLIC=0); a
         # section shows when access meets its tier. Defaults are SELF, so this preserves the
         # #1109 "private by default" behaviour until a player opens a section up.
-        # #5403: while the character is masked the sheet uses masked permissions, so a tier
-        # she opened to friends or everyone does not reach another viewer.
-        masked = _presents_a_mask(sheet, active)
-        access = _viewer_access_level(sheet, request, privileged, masked=masked)
+        access = _viewer_access_level(sheet, request, privileged)
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
@@ -2707,20 +2651,14 @@ class CharacterSheetSerializer(serializers.Serializer):
         show_goals = privileged
         # #3906 — the only tier defaulting to FRIENDS rather than SELF.
         show_standing = _section_visible(access, sheet.standing_visibility)
-        # #1270 — bio (concept/quote/story) reads from the presented face's profile: the real
-        # one when revealed, a cover persona's own when presenting one, else blank.
-        bio_profile = _presented_bio_profile(sheet, active, reveal_identity=reveal_identity)
-        # #4889: the real character's portrait and looks reach the owner, staff and a viewer
-        # who has seen through the presented face, and never a viewer of a mask or of a worn
-        # alternate self, which show their own picture or the placeholder.
-        # #5403: a kit disguise over the primary face hides the real face as it hides the name,
-        # so this reads the same "viewer reads the true character" answer the identity does.
-        true_character = _reads_true_character(
-            sheet, reveal_identity=reveal_identity, privileged=privileged
-        )
-        shows_real_face = privileged or (true_character and not _alternate_self_worn(sheet))
+        # #1270 — bio (concept/quote/story) reads from the page persona's profile: the real
+        # one when revealed, a cover persona's own, else blank.
+        bio_profile = _presented_bio_profile(sheet, face, reveal_identity=reveal_identity)
+        # #4889: the real character's portrait and looks reach only a page that reveals the
+        # identity; any other shows its persona's picture or the placeholder.
+        true_character = privileged or reveal_identity
         # #5403: the identity and appearance sections read one composition of the body.
-        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
+        reading = _read_face(sheet, face, privileged=privileged, live=live)
 
         identity = _build_identity(
             sheet,
@@ -2728,11 +2666,12 @@ class CharacterSheetSerializer(serializers.Serializer):
             reveal_identity=reveal_identity,
             bio_profile=bio_profile,
             privileged=privileged,
+            face=None if privileged else face,
         )
         if not true_character:
             identity = _with_face_claims(identity, reading.claims)
 
-        payload = {
+        return {
             "id": sheet.pk,
             "can_edit": can_edit_character_sheet(user, roster_entry) if user else False,
             "identity": identity,
@@ -2740,21 +2679,24 @@ class CharacterSheetSerializer(serializers.Serializer):
                 sheet,
                 reveal_identity=reveal_identity,
                 privileged=privileged,
+                face=face,
                 reading=reading,
             ),
             # #3988 — the stored values staff edit mode edits; None for anyone else.
             "staff_edit": _build_staff_edit(sheet) if can_edit_npc_sheet(user, sheet) else None,
-            **_build_stat_sections(sheet, show=show_stats),
-            **_bonus_and_secret_sections(sheet, show_stats=show_stats, privileged=privileged),
-            "skills": _build_skills(sheet) if show_skills else [],
+            **_build_stat_sections(sheet, show=show_stats, live=live),
+            **_bonus_and_secret_sections(
+                sheet, show_stats=show_stats, privileged=privileged, live=live
+            ),
+            "skills": _build_skills(sheet, lasting_only=not live) if show_skills else [],
             "path": _build_path_detail(sheet),
             "distinctions": _build_distinctions(sheet, privileged=privileged),
             "magic": _build_magic(sheet, privileged=privileged) if show_magic else None,
-            # Story reads from the presented face's profile (cover identities show their own).
+            # Story reads from the page persona's profile (cover identities show their own).
             "story": _build_story(sheet=sheet, bio_profile=bio_profile, privileged=privileged),
             "goals": _build_goals(sheet) if show_goals else [],
-            # What another viewer may read of the three (#5381): never under a mask or
-            # a hidden alt, where the list would name the character behind the face.
+            # What another viewer may read of the three (#5381): only on a page that
+            # reveals the identity, since the list names the character.
             "known_for": (
                 []
                 if privileged
@@ -2763,9 +2705,13 @@ class CharacterSheetSerializer(serializers.Serializer):
             # #3906 — Ties' rail. Standing rides its own tier; covenant roles are
             # public, the way the Titles block beside them has always been, but only
             # for a revealed identity (#4207).
-            "standing": _build_standing(active, visible=show_standing, privileged=privileged),
+            "standing": _build_standing(face, visible=show_standing, privileged=privileged),
             "covenants": _build_covenants(
-                sheet, reveal_identity=reveal_identity, presented=active, privileged=privileged
+                sheet,
+                reveal_identity=reveal_identity,
+                presented=face,
+                privileged=privileged,
+                live=live,
             ),
             "actor_sheet": _build_actor_sheet(
                 sheet,
@@ -2775,18 +2721,20 @@ class CharacterSheetSerializer(serializers.Serializer):
             "personas": _build_personas(
                 sheet,
                 privileged=privileged,
-                active=active,
+                active=face,
                 active_display_name=display_name,
                 active_revealed=reveal_identity,
+                live=live,
             ),
             # #5403: the raw aura. Another character's is read only with a sight.
             "theming": _build_theming(sheet) if privileged else ThemingSection(aura=None),
-            "profile_picture": _build_profile_picture(sheet, active, shows_real_face),
-            **_build_face_details(sheet, request, privileged, access, shows_real_face),
+            "profile_picture": _build_profile_picture(sheet, face, true_character),
+            **_build_face_details(sheet, request, privileged, access, true_character),
             "plate_ink": sheet.plate_ink,
             # Worn things are visible things, so this is ungated by tier: what the viewer
-            # can see decides, and a covered piece is owner-only.
-            "worn": _build_worn(sheet, privileged=privileged, request=request),
+            # can see decides, and a covered piece is owner-only. Left off while the body
+            # shows another face, where it would match the figure to this page (#5403).
+            "worn": _build_worn(sheet, privileged=privileged, request=request) if live else [],
             # Ties' Mentors block. Owner and staff only, like the covenant roles it
             # sits beside.
             "mentors": _build_mentors(sheet, privileged=privileged),
@@ -2804,42 +2752,14 @@ class CharacterSheetSerializer(serializers.Serializer):
             ),
             **_owner_only_sections(sheet, tie_sides, privileged=privileged),
         }
-        if masked and not privileged:
-            _withhold_her_own_record(payload)
-        return payload
 
 
-def _withhold_her_own_record(payload: dict[str, Any]) -> None:
-    """Blank what the sheet reads off a masked character's own record (#5403).
-
-    None of these has a visibility tier of its own, so masked permissions do not reach
-    them, and each would say who wears the face. A viewer who has seen through the mask
-    reads none of them either, as with the tiered sections.
-    """
-    payload["identity"].update(path=None, worship=None, vacancy=None)
-    payload["story"].update(origin_story_state=OriginStoryState.NOT_STARTED, origin_slots=[])
-    payload.update(
-        distinctions=[],
-        path=None,
-        known_for=[],
-        actor_sheet=ActorSheetSection(enemy_public_line="", enemy=None, introductions=[]),
-        ties=[],
-        plate_ink=PlateInk.EMBER,
-    )
-
-
-def _viewer_sheet_if_needed(
-    request: Request | None,
-    active: Persona | None,
-    privileged: bool,
-    tie_sides: list[Any],
-) -> CharacterSheet | None:
+def _tie_viewer(request: Request | None, tie_sides: list[Any]) -> CharacterSheet | None:
     """Who is looking, as which of their own characters (#3957, #4413), read only when
-    something asks: a mask to a non-privileged viewer, or a tie."""
+    there is a tie to shape."""
     from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
 
-    masked = active is not None and active.is_fake_name and not privileged
-    return resolve_viewer_sheet(request) if masked or tie_sides else None
+    return resolve_viewer_sheet(request) if tie_sides else None
 
 
 def _owner_only_sections(
@@ -2861,7 +2781,7 @@ def _owner_only_sections(
 
 
 def _bonus_and_secret_sections(
-    sheet: CharacterSheet, *, show_stats: bool, privileged: bool
+    sheet: CharacterSheet, *, show_stats: bool, privileged: bool, live: bool
 ) -> dict[str, Any]:
     """The payload's ``bonuses`` and ``secrets`` (#5206).
 
@@ -2869,8 +2789,11 @@ def _bonus_and_secret_sections(
     (owner ruling 2026-11-26): what the character knows about itself, the owner's and
     staff's only.
     """
+    bonuses = (
+        _build_bonuses(sheet, privileged=privileged, lasting_only=not live) if show_stats else []
+    )
     return {
-        "bonuses": _build_bonuses(sheet, privileged=privileged) if show_stats else [],
+        "bonuses": bonuses,
         "secrets": own_secret_entries(sheet) if privileged else [],
     }
 

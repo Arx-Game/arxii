@@ -2585,8 +2585,11 @@ def modifier_target_contributions(
     *,
     lane: str,
     inputs: "DerivedInputs | None" = None,
+    equipment: bool = True,
 ) -> list[ModifierContribution]:
     """A ModifierTarget's CHARACTER and EQUIPMENT contributions, priced from ``lane``.
+
+    ``equipment`` False gives the CHARACTER contributions alone (#5403).
 
     The one builder for these sources (#4726), shared by the check seam (the check
     type's scoped target, lane CHECK) and the stat read (``TraitHandler``, a stat's
@@ -2635,6 +2638,8 @@ def modifier_target_contributions(
         for detail in character_breakdown.sources
         if not detail.blocked_by_immunity and detail.final_value != 0
     ]
+    if not equipment:
+        return contributions
 
     character = character_sheet.character
     if character is not None:

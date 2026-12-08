@@ -2889,7 +2889,7 @@ def ensure_skill_target(trait: Trait) -> ModifierTarget | None:
 
 
 def trait_modifiers_for_sheet(
-    character_sheet: CharacterSheet, traits: Iterable[Trait]
+    character_sheet: CharacterSheet, traits: Iterable[Trait], *, lasting_only: bool = False
 ) -> dict[int, int]:
     """``trait.pk`` to the modifier a roll on that stat or skill gets, for the sheet.
 
@@ -2901,7 +2901,9 @@ def trait_modifiers_for_sheet(
     passives), read per target from the character's cached equipment and thread handlers.
     Each picked trait then reads ``TraitHandler.get_trait_modifier`` (character, equipment
     and condition contributions, tapered in the stat lane), so the sheet and the roll
-    agree. A trait with no source is left out and shows its stored value.
+    agree. A trait with no source is left out and shows its stored value. ``lasting_only``
+    counts only the sheet's own ``CharacterModifier`` rows, nothing worn and no condition
+    (#5403, a roster page while the face is covered).
     """
     from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
@@ -2921,7 +2923,7 @@ def trait_modifiers_for_sheet(
             character=character_sheet, target_id__in=by_target
         ).values_list("target_id", flat=True)
     )
-    active = list(get_active_conditions(character))
+    active = [] if lasting_only else list(get_active_conditions(character))
     if active:
         hit.update(
             ConditionModifierEffect.objects.filter(
@@ -2931,7 +2933,7 @@ def trait_modifiers_for_sheet(
             ).values_list("modifier_target_id", flat=True)
         )
     for target_id, target in targets.items():
-        if target_id in hit:
+        if lasting_only or target_id in hit:
             continue
         if equipment_walk_parts(character_sheet, target).total or _crafted_pieces_on(
             character_sheet, target
@@ -2939,7 +2941,9 @@ def trait_modifiers_for_sheet(
             hit.add(target_id)
     handler = character.traits
     return {
-        by_target[target_id].pk: handler.get_trait_modifier(by_target[target_id])
+        by_target[target_id].pk: handler.get_trait_modifier(
+            by_target[target_id], lasting_only=lasting_only
+        )
         for target_id in hit
     }
 

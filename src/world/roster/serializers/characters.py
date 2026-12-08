@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from world.covenants.constants import CovenantType
 from world.covenants.models import CharacterCovenantRole
+from world.roster.services.roster_page import ROSTER_PAGE_PERSONA_TYPE
 
 
 class CharacterSerializer(serializers.ModelSerializer):
@@ -117,11 +118,15 @@ class CharacterSerializer(serializers.ModelSerializer):
     def get_covenant(self, obj) -> dict | None:
         """Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
 
+        Only one sworn under the face that has the roster page: a vow another face swore
+        would tie that face to this page (#5403).
+
         One indexed query per character; bounded by roster pagination in list context.
         """
         role = (
             CharacterCovenantRole.objects.filter(
                 character_sheet_id=obj.pk,
+                sworn_as__persona_type=ROSTER_PAGE_PERSONA_TYPE,
                 left_at__isnull=True,
                 covenant__covenant_type=CovenantType.DURANCE,
             )

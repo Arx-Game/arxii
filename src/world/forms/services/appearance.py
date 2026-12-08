@@ -271,11 +271,14 @@ def _face(
     sheet: CharacterSheet,
     persona: Persona | None,
     read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
+    *,
+    under_kit: bool = True,
 ) -> _Face:
     """The layers ``persona``'s face is composed from. ``read_hidden`` gives the rows the
-    persona's box says how it hides, from a caller that reads them once."""
+    persona's box says how it hides, from a caller that reads them once. ``under_kit`` False
+    leaves a worn kit disguise off."""
     primary = persona is None or persona.persona_type == PersonaType.PRIMARY
-    overlay = worn_overlay(sheet, persona)
+    overlay = worn_overlay(sheet, persona) if under_kit else None
     rows: list[PersonaTraitDescriptor] = []
     if persona is not None:
         rows = list(persona.cached_trait_descriptors)
@@ -909,6 +912,35 @@ def shown_reading(sheet: CharacterSheet, *, persona: Persona | None = None) -> F
     filled = _fill_all(face, body)
     covered = _covered_traits(sheet, [item.trait for item in filled.values()])
     return FaceReading(_claims(sheet, face, body), _visible(filled, face.hidden | covered))
+
+
+def _true_body(sheet: CharacterSheet) -> dict[int, BodyValue]:
+    """The body's own values: no shapeshift and no temporary change."""
+    values = _form_values(true_form(sheet))
+    labels = _labels(values)
+    return {
+        v.trait_id: BodyValue(v.trait, v.option, labels[v.trait_id], changed=False) for v in values
+    }
+
+
+def page_reading(sheet: CharacterSheet, persona: Persona | None, *, live: bool) -> FaceReading:
+    """What the roster page of ``persona`` shows of the body (#5403).
+
+    ``live`` (the body shows this face now with nothing over it) reads as ``shown_reading``.
+    Otherwise nothing of the body as it is now is read: no kit, no shapeshift or temporary
+    change and no clothing. A trait with a spot on the body is left out, since only what is
+    worn now says whether it shows.
+    """
+    if live or persona is None:
+        return shown_reading(sheet, persona=persona)
+    face = _face(sheet, persona, under_kit=False)
+    body = _true_body(sheet)
+    filled = _fill_all(face, body)
+    spotted = {item.trait.pk for item in filled.values() if item.trait.body_region}
+    claims = _unfilled_claims()
+    if face.primary:
+        claims = _sheet_claims(sheet, body, face.hidden | spotted)
+    return FaceReading(_layered(claims, face.persona_box), _visible(filled, face.hidden | spotted))
 
 
 def _real_filled(

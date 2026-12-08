@@ -941,10 +941,6 @@ SHEET_VISIBILITY_RANK: dict[str, int] = {
     SheetVisibility.PUBLIC: 0,
 }
 
-# The openness of a viewer who is not the owner or staff while the character is masked
-# (#5403): below every tier, so no widened section reaches them.
-SHEET_ACCESS_MASKED = -1
-
 
 class Gender(models.TextChoices):
     """Gender choices for characters."""

@@ -196,18 +196,19 @@ class TraitHandler:
 
         return base_value
 
-    def get_trait_modifier(self, trait: "Trait") -> int:
+    def get_trait_modifier(self, trait: "Trait", *, lasting_only: bool = False) -> int:
         """The modifier ``get_trait_value`` adds to ``trait``'s stored value (#4820).
 
         Zero for a trait type nothing modifies (a language, OTHER) and for a stat or
         skill whose trait has no ``ModifierTarget`` yet. The character sheet reads
         this beside the stored value so a skill shows the number a roll uses.
+        ``lasting_only`` leaves out what is worn and every condition (#5403).
         """
         if trait.trait_type not in MODIFIABLE_TRAIT_TYPES:
             return 0
-        return self._get_stat_modifier(trait)
+        return self._get_stat_modifier(trait, lasting_only=lasting_only)
 
-    def _get_stat_modifier(self, trait: "Trait") -> int:
+    def _get_stat_modifier(self, trait: "Trait", *, lasting_only: bool = False) -> int:
         """
         Get the total modifier for a stat or skill, valued and tapered in the stat lane
         (#4726; skills join it in #4820).
@@ -246,8 +247,10 @@ class TraitHandler:
         if target is None:
             return 0
         contributions = modifier_target_contributions(
-            sheet, target, lane=ModifierLane.STAT
-        ) + condition_target_contributions(sheet, target, lane=ModifierLane.STAT)
+            sheet, target, lane=ModifierLane.STAT, equipment=not lasting_only
+        )
+        if not lasting_only:
+            contributions += condition_target_contributions(sheet, target, lane=ModifierLane.STAT)
         kinds = Counter(contribution.source_kind for contribution in contributions)
         has_pile = any(count >= 2 for count in kinds.values())  # noqa: PLR2004
         tapers = load_taper_rules(ModifierLane.STAT) if has_pile else {}

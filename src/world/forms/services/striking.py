@@ -187,13 +187,14 @@ def striking_feature_lines(features: list[tuple[str, str]]) -> list[StrikingFeat
 
 
 def striking_features(
-    sheet: CharacterSheet, *, visible_only: bool = False
+    sheet: CharacterSheet, *, visible_only: bool = False, lasting_only: bool = False
 ) -> list[StrikingFeatureLine]:
     """The character's striking features, one line per feature (#5283).
 
     Reads the modifiers whose source names a feature. One query. ``visible_only`` leaves
     out a marking the worn layers cover, which is what a person looking at the character
-    can see; the owner and staff read every one.
+    can see; the owner and staff read every one. ``lasting_only`` reads nothing worn, so it
+    leaves out every marking: only what is worn now says whether one shows (#5403).
     """
     from world.mechanics.services import visible_feature_modifiers  # noqa: PLC0415
 
@@ -202,7 +203,9 @@ def striking_features(
         .filter(Q(source__feature_trait__isnull=False) | Q(source__feature_marking__isnull=False))
         .select_related("target", "source__feature_trait", "source__feature_marking")
     )
-    if visible_only:
+    if lasting_only:
+        rows = [row for row in rows if row.source.feature_marking_id is None]
+    elif visible_only:
         rows = visible_feature_modifiers(sheet, rows)
     pairs: list[tuple[str, str]] = []
     for row in rows:
