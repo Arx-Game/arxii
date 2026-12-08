@@ -66,24 +66,34 @@ class CharacterSerializerCovenantTestCase(TestCase):
 
         assert data["covenant"] is None
 
-    def test_covenant_prefers_engaged_row_over_other_active_durance_role(self):
-        """Two active DURANCE roles: the engaged one wins, regardless of join order (#1446)."""
+    def test_covenant_prefers_the_engaged_row_only_for_the_owner_and_staff(self):
+        """Two active DURANCE roles: which is engaged is the body as it is now, so staff read
+        the engaged one (#1446) and anybody else reads the first sworn (#5403)."""
+        from django.test import RequestFactory
+
+        from evennia_extensions.factories import AccountFactory
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.factories import CharacterCovenantRoleFactory
         from world.roster.serializers import CharacterSerializer
 
         sheet = CharacterSheetFactory(character=self.character)
-        # Joined first, but not engaged — should lose to the engaged row below.
-        CharacterCovenantRoleFactory(character_sheet=sheet, engaged=False)
+        first_role = CharacterCovenantRoleFactory(character_sheet=sheet, engaged=False)
         engaged_role = CharacterCovenantRoleFactory(character_sheet=sheet, engaged=True)
 
-        data = CharacterSerializer(instance=self.character).data
+        for is_staff, role in ((True, engaged_role), (False, first_role)):
+            with self.subTest(is_staff=is_staff):
+                request = RequestFactory().get("/")
+                request.user = AccountFactory(is_staff=is_staff)
 
-        assert data["covenant"] == {
-            "id": engaged_role.covenant.pk,
-            "name": engaged_role.covenant.name,
-            "role": engaged_role.covenant_role.name,
-        }
+                data = CharacterSerializer(
+                    instance=self.character, context={"request": request}
+                ).data
+
+                assert data["covenant"] == {
+                    "id": role.covenant.pk,
+                    "name": role.covenant.name,
+                    "role": role.covenant_role.name,
+                }
 
     def test_covenant_null_when_only_active_role_is_non_durance(self):
         """A non-DURANCE (e.g. BATTLE) active role must not surface as the identity covenant."""
