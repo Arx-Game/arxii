@@ -444,23 +444,20 @@ class LikesStrugglesAndRumors(JourneyCase):
 
     @tag("regression")
     def test_what_she_is_known_for_is_not_read_through_a_mask(self) -> None:
-        """Regression for #5381. ``sheet/known Kathryn`` listed her well known like while
-        she wore a mask Hobb had not seen through. Telnet looks at who stands there, so it
-        lists nothing for the mask; the web list is on her roster page, which a mask
-        changes nothing on (#5403, ADR-5403-F)."""
+        """Regression for #5381. ``sheet/known`` must not tie a face she shows to her likes.
+        The mask's name, or another face's, lists nothing. Her real name is answered as when
+        she is unmasked and elsewhere, with the list on her roster page, which a mask changes
+        nothing on: a refusal would tell Hobb she is disguised (#5403, ADR-5403-F)."""
         on_her_page = [("like", "Being admired", "well_known")]
         self.telnet(self.kathryn, "like add name=Being admired")
         self.telnet(self.kathryn, "like wellknown 1")
-        self.assertIn(
-            "Like: Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
-        )
+        self.kathryn.move_to(self.make_room("The Docks"), quiet=True)
+        elsewhere = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        self.assertIn("Like: Being admired", elsewhere)
+        self.kathryn.move_to(self.bazaar, quiet=True)
 
         self.telnet(self.kathryn, "persona mask Stag Mask")
-        # Her own name no longer finds her while she wears the mask (#5403), and the mask's
-        # name finds a stranger known for nothing.
-        known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
-        self.assertNotIn("Being admired", known)
-        self.assertIn("Could not find 'Kathryn'.", known)
+        self.assertEqual(strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")), elsewhere)
         known = strip_ansi(self.telnet(self.hobb, "sheet/known Stag Mask"))
         self.assertNotIn("Being admired", known)
         self.assertIn("Nothing you know of.", known)
@@ -471,16 +468,14 @@ class LikesStrugglesAndRumors(JourneyCase):
         # A named face of her own hides the link as a mask does.
         self.telnet(self.kathryn, "persona create The Grey Lady")
         self.telnet(self.kathryn, "persona The Grey Lady")
-        self.assertNotIn("Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")))
+        self.assertEqual(strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")), elsewhere)
         known = strip_ansi(self.telnet(self.hobb, "sheet/known The Grey Lady"))
         self.assertNotIn("Being admired", known)
         self.assertIn("Nothing you know of.", known)
         self.assertEqual(self._known_for(self.hobb), on_her_page)
 
         self.telnet(self.kathryn, f"persona {self.name}")
-        self.assertIn(
-            "Like: Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
-        )
+        self.assertEqual(strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")), elsewhere)
         self.assertEqual(self._known_for(self.hobb), on_her_page)
 
     def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
