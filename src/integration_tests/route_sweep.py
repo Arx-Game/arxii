@@ -18,13 +18,12 @@ answered by the same route before the mask existed, while the character stood el
 
 from __future__ import annotations
 
-from collections import ChainMap
+from collections import ChainMap, deque
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from http import HTTPStatus
 import inspect
-from itertools import product
 import json
 import re
 from typing import Any
@@ -44,8 +43,6 @@ SKIPPED_PREFIXES = {
 }
 
 _MAX_ROWS = 6
-_MAX_PATH_URLS = 36
-_MAX_QUERY_VALUES = 4
 _QUERY_READ = re.compile(
     r"(?:query_params|GET|params|data)(?:\.get(?:list)?\(\s*|\[)\s*[\"'](\w+)[\"']"
 )
@@ -65,6 +62,14 @@ class Route:
     def view(self) -> type | None:
         declared = vars(self.callback)
         return declared.get("cls") or declared.get("view_class")
+
+    @property
+    def takes_get(self) -> bool:
+        """False where the URLconf already says a GET is "method not allowed"."""
+        actions = vars(self.callback).get("actions")  # a viewset's method map
+        if actions is not None:
+            return "get" in actions
+        return self.view is None or hasattr(self.view, "get")
 
     @property
     def params(self) -> list[str]:
@@ -232,29 +237,29 @@ def _values_for(name: str, view: type | None, asker: Asker) -> list[Any]:
 
 
 def requests_for(
-    route: Route, asker: Asker, names: tuple[str, ...], asked: set[str]
+    route: Route, asker: Asker, names: tuple[str, ...]
 ) -> Iterator[tuple[tuple[Any, ...], dict[str, Any]]]:
-    """Every request the stranger tries on ``route``: its path values and its query."""
-    path_values = [_values_for(name, route.view, asker) or [1] for name in route.params]
-    for index, combo in enumerate(list(product(*path_values))[:_MAX_PATH_URLS]):
-        yield combo, {}
-        if index >= _MAX_QUERY_VALUES:
-            continue
-        together: dict[str, Any] = {}
-        for name in names:
-            values = _values_for(name, route.view, asker)
-            if not values:
-                continue
-            together[name] = values[0]
-            theirs = [value for value in values if value in asker.theirs.get(name, [])]
-            for value in dict.fromkeys(values[:_MAX_QUERY_VALUES] + theirs):
-                yield combo, {name: value}
-        if len(together) > 1:
-            yield combo, together
-        # A name a refusal asked for, beside each of the others.
-        for first in sorted(set(asked) & set(together)):
-            for second in together.keys() - {first}:
-                yield combo, {first: together[first], second: together[second]}
+    """Every request the stranger tries on ``route``: its path values and its query.
+
+    The path takes each value of each hole in turn, the other holes keeping their first, and
+    is asked bare. The first path is also asked with every query parameter filled, and then
+    alone with each of the character's own values (a second filter would narrow the reply to
+    nothing and hide what the number brought up) and with the stranger's second way of naming
+    themselves (a ``viewer`` is a character to one page and a roster entry to another).
+    """
+    values = [_values_for(name, route.view, asker) or [1] for name in route.params]
+    first = tuple(choices[0] for choices in values)
+    yield first, {}
+    for index, choices in enumerate(values):
+        for value in choices[1:]:
+            yield (*first[:index], value, *first[index + 1 :]), {}
+    offered = {name: _values_for(name, route.view, asker) for name in names}
+    together = {name: choices[0] for name, choices in offered.items() if choices}
+    if together:
+        yield first, together
+    for name in names:
+        for value in (*asker.own.get(name, [])[1:], *asker.theirs.get(name, [])):
+            yield first, {name: value}
 
 
 def names_wanted(body: bytes, asker: Asker) -> set[str]:
@@ -388,22 +393,22 @@ class Sweep:
     def ask(self, routes: list[Route]) -> Iterator[Reply]:
         """Send every request of every route, and again with what a "bad request" asked for.
 
-        No request is sent twice, and two kinds are left out. A route with no GET answers 405
-        whatever is sent, so it is asked once. Where the bare address is refused (403 or 404),
-        only a parameter saying who is asking could lift the refusal: those are tried one at a
-        time, with every parameter together.
+        No request is sent twice. Where the bare address is refused (403 or 404), only a
+        parameter saying who is asking could lift the refusal, so no other is tried alone.
         """
         for route in routes:
-            yield from self._ask_route(route)
+            if route.takes_get:
+                yield from self._ask_route(route)
 
     def _ask_route(self, route: Route) -> Iterator[Reply]:
         names = query_names(route.view)
-        asked: set[str] = set()
         sent: set[tuple[Any, ...]] = set()
         refused: set[tuple[Any, ...]] = set()
         while True:
             wanted: set[str] = set()
-            for combo, query in requests_for(route, self.asker, names, asked):
+            waiting = deque(requests_for(route, self.asker, names))
+            while waiting:
+                combo, query = waiting.popleft()
                 request = (combo, tuple(sorted(query.items())))
                 lone = len(query) == 1 and not query.keys() & self.asker.own.keys()
                 if request in sent or (combo in refused and lone):
@@ -415,12 +420,14 @@ class Sweep:
                     return
                 if not query and reply.status in _REFUSED:
                     refused.add(combo)
+                if len(query) > 1 and not reply.answered and combo not in refused:
+                    # One parameter can spoil the rest, so each is then asked alone.
+                    waiting.extend((combo, {name: value}) for name, value in query.items())
                 if reply.status == HTTPStatus.BAD_REQUEST:
                     wanted |= names_wanted(reply.body, self.asker)
-            if wanted <= asked:
+            if wanted <= set(names):
                 return
-            asked |= wanted
-            names = tuple(sorted(asked | set(names)))
+            names = tuple(sorted(wanted | set(names)))
 
     def ask_nobody(self, reply: Reply, telling: frozenset[Any]) -> Reply:
         """The same request with every value in ``telling`` swapped for one nobody has."""
@@ -439,8 +446,9 @@ class Sweep:
     def send(self, route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> Reply:
         reply = Reply(route, combo, query, address(route, combo, query), 0)
         header = {"HTTP_X_CHARACTER_ID": str(self.asker.character_id)}
-        savepoint = transaction.savepoint()
-        try:
+        # The block releases its savepoint after rolling back. A savepoint only rolled back
+        # stays open, and Postgres slows with every one nested inside the last.
+        with transaction.atomic():
             response = self.client.get(reply.url, **header)
             reply.status = response.status_code
             reply.content_type = response.get("Content-Type", "")
@@ -449,6 +457,5 @@ class Sweep:
             )
             if response.exc_info:
                 reply.error = repr(response.exc_info[1])
-        finally:
-            transaction.savepoint_rollback(savepoint)
+            transaction.set_rollback(True)
         return reply

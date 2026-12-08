@@ -1037,6 +1037,11 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
                 "viewer_persona": [persona],
                 "owner": [bob.sheet_data.roster_entry.current_tenure.pk],
                 "difficulty": ["normal"],
+                "item_instance": list(
+                    ItemInstance.objects.filter(holder_character_sheet=bob.sheet_data).values_list(
+                        "pk", flat=True
+                    )
+                ),
             },
             seen=seen,
             theirs=theirs,
@@ -1148,6 +1153,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             finally:
                 heard = self.said(bob)[before:]
                 transaction.savepoint_rollback(savepoint)
+                transaction.savepoint_commit(savepoint)  # release it, or they nest
             text = f"{heard}|{answer}"
             for word, stands_for in ((name, "<them>"), (str(face), "<face>")):
                 text = text.replace(word, stands_for)
@@ -1272,7 +1278,9 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         sweep = Sweep(self.asker)
         routes = all_routes()
         leaks: dict[tuple[str, tuple[str, ...]], Hit] = {}
-        statuses: dict[str, set[int]] = {route.pattern: set() for route in routes}
+        statuses: dict[str, set[int]] = {
+            route.pattern: set() for route in routes if route.takes_get
+        }
         answered: dict[str, list[Reply]] = {}
         about_the_figure: set[str] = set()
         broken: dict[str, str] = {}
@@ -1315,7 +1323,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             [str(hit) for hit in leaks.values()], [], "\n\n".join(map(str, leaks.values()))
         )
         self.assertEqual(owner_named, {})
-        # The sweep must not go quietly empty. It reached 516 and 63 when it was written.
+        # The sweep must not go quietly empty. It reaches 524 and 67 on SQLite now.
         self.assertGreater(len(answered), 450)
         self.assertGreater(len(about_the_figure), 50)
 
@@ -1340,7 +1348,6 @@ def _write_sweep_report(
     if not path:
         return
     lines = [
-        f"routes: {len(statuses)}",
         f"routes that take a GET: {sum(seen != {405} for seen in statuses.values())}",
         f"answered 2xx: {len(answered)}",
         f"carried something of the figure: {len(about_the_figure)}",
