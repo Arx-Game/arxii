@@ -148,6 +148,7 @@ class InvokeCatalogCheckAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [MinimumGMLevelPrerequisite(GMLevel.SENIOR)]
@@ -295,6 +296,7 @@ class GMAwardAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -751,6 +753,7 @@ class GMApplyConditionAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -858,6 +861,7 @@ class GMRemoveConditionAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -915,6 +919,7 @@ class GMListConditionsAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]
@@ -979,6 +984,7 @@ class SummonPlayerAction(Action):
     category: str = "gm"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [IsSceneGMPrerequisite(), MinimumGMLevelPrerequisite(GMLevel.JUNIOR)]

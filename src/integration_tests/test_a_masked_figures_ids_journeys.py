@@ -1,0 +1,118 @@
+"""A copied sheet id never reaches a figure showing another face (#5403).
+
+Alice wears a mask in the Lantern beside Bob. Carol is across town. Bob has read Alice's
+sheet number off her roster page. Anything he sends back naming that number is answered with
+the same words as for somebody who is not there, so the number tells him nothing about the
+mask. What he can click is the face in front of him, and that works.
+
+Expected values come from the owner's ruling: "Why would we return the real character in the
+API response though? ... Should only have that data returned if you're cleared to see it."
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.test import tag
+
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
+from actions.target_resolution import character_for_web_ref
+from actions.types import ActionRef
+from integration_tests.harness import JourneyCase
+from server.conf.inputfuncs import _resolve_registry_kwargs
+from world.areas.services import get_room_profile
+from world.currency.services import get_or_create_purse, transfer
+from world.relationships.factories import CharacterRelationshipFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.models import Persona
+from world.scenes.services import record_persona_discovery
+
+
+@tag("regression")
+class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
+    """Regression for #5403. The sheet number behind a mask was answered like the face."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.docks = self.make_room("The Docks")
+        self.alice = self.make_player("Alice", room=self.lantern)
+        self.bob = self.make_player("Bob", room=self.lantern)
+        self.carol = self.make_player("Carol", room=self.docks)
+        self.telnet(self.alice, "persona mask Owl Mask")
+        self.mask = Persona.objects.get(character_sheet=self.alice.sheet_data, name="Owl Mask")
+        transfer(amount=100, reason="seed", to_purse=get_or_create_purse(self.bob.sheet_data))
+
+    def said_to_bob(self, key: str, **kwargs: Any) -> tuple[bool, str | None]:
+        detail = self.web(self.bob, key, **kwargs).detail
+        return detail.success, detail.message
+
+    def test_the_sheet_number_is_answered_like_somebody_who_is_not_there(self) -> None:
+        refused = (False, CANNOT_SEE_THEM_MESSAGE)
+        for key, name, extra in (
+            ("look", "target", {}),
+            ("glance", "target", {}),
+            ("whisper", "target", {"text": "Psst."}),
+            ("give_coins", "recipient", {"amount": 5}),
+            ("propose_trade", "target", {}),
+        ):
+            for spelling in (name, f"{name}_id"):
+                for number in (self.alice.pk, str(self.alice.pk), self.carol.pk):
+                    with self.subTest(key=key, spelling=spelling, number=number):
+                        self.assertEqual(
+                            self.said_to_bob(key, **{spelling: number}, **extra), refused
+                        )
+
+    def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
+        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
+        self.assertEqual(
+            _resolve_registry_kwargs(ref, {"target_id": self.alice.pk}, self.bob),
+            f"Object not found: target_id={self.alice.pk}.",
+        )
+
+    def test_the_face_in_front_of_him_still_works(self) -> None:
+        self.assertTrue(self.said_to_bob("look", target_persona_id=self.mask.pk)[0])
+        self.assertTrue(
+            self.said_to_bob("whisper", target_persona_id=self.mask.pk, text="Psst.")[0]
+        )
+        self.assertTrue(
+            self.said_to_bob("give_coins", recipient_persona_id=self.mask.pk, amount=5)[0]
+        )
+        self.assertEqual(get_or_create_purse(self.alice.sheet_data).balance, 5)
+
+    def test_a_face_not_worn_reaches_nobody(self) -> None:
+        primary = self.alice.sheet_data.primary_persona
+        self.assertEqual(
+            self.said_to_bob("whisper", target_persona_id=primary.pk, text="Psst."),
+            (False, CANNOT_SEE_THEM_MESSAGE),
+        )
+
+    def test_somebody_who_has_seen_through_the_mask_may_use_the_number(self) -> None:
+        record_persona_discovery(
+            self.mask, self.alice.sheet_data.primary_persona, self.bob.sheet_data
+        )
+        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+
+    def test_her_tethered_partner_may_use_the_number(self) -> None:
+        self.assertFalse(self.said_to_bob("look", target=self.alice.pk)[0])
+        CharacterRelationshipFactory(
+            source=self.bob.sheet_data, target=self.alice.sheet_data, is_soul_tether=True
+        )
+        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+
+    def test_the_scenes_gm_may_use_the_number_and_its_owner_may_not(self) -> None:
+        scene = SceneFactory(location=get_room_profile(self.lantern), is_active=True)
+        participation = SceneParticipationFactory(
+            scene=scene, account=self.account_of(self.bob), is_owner=True
+        )
+        self.assertFalse(self.said_to_bob("look", target=self.alice.pk)[0])
+        participation.is_gm = True
+        participation.save(update_fields=["is_gm"])
+        self.assertTrue(self.said_to_bob("look", target=self.alice.pk)[0])
+
+    def test_asking_again_costs_nothing(self) -> None:
+        for _ in range(2):
+            self.assertIsNone(character_for_web_ref(self.bob, object_id=self.alice.pk))
+        with self.assertNumQueries(0):
+            self.assertIsNone(character_for_web_ref(self.bob, object_id=self.alice.pk))
+            self.assertEqual(character_for_web_ref(self.bob, persona_id=self.mask.pk), self.alice)

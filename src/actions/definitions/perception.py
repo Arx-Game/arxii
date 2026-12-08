@@ -366,6 +366,7 @@ class LookAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
     menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset(
         {MenuTargetKind.OBJECTS, MenuTargetKind.EXITS}
     )
@@ -437,6 +438,7 @@ class GlanceAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
 
     def execute(
         self,

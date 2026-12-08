@@ -11,7 +11,12 @@ from typing import Any
 
 from evennia.objects.models import ObjectDB
 
-from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, ResolvedMenuTarget
+from actions.target_menu_types import (
+    MENU_TARGET_KEY,
+    MenuTargetKind,
+    MenuTargetRequest,
+    ResolvedMenuTarget,
+)
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionContext, ActionResult
 from world.items.models import ItemInstance
@@ -38,7 +43,6 @@ def resolve_item_instance(target: ObjectDB | ItemInstance | None) -> ItemInstanc
         return None
 
 
-MENU_TARGET_KEY = "menu_target"
 _TARGET_ID_KEY = "target_id"
 _OWNER_PERSONA_ID_KEY = "owner_persona_id"
 _CONTAINER_ITEM_ID_KEY = "container_item_id"

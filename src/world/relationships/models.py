@@ -17,6 +17,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.contributors.models import CreditedContent
 from world.magic.constants import SoulTetherRole
 from world.relationships.constants import (
@@ -171,7 +172,7 @@ class GrievanceOption(SharedMemoryModel):
         return f"{self.label} (+{self.conflict_points} conflict)"
 
 
-class CharacterRelationship(SharedMemoryModel):
+class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     """One character's side of a tie toward another character or a bonded companion (#3957).
 
     A tie is between faces (#5403, ADR-5403-D): ``source_persona`` is the face the holder
@@ -185,6 +186,8 @@ class CharacterRelationship(SharedMemoryModel):
     only by play (bumps, shifts, grievances, the NPC mirror). ``summary`` is the player's
     own paragraph. Labels hang off ``labels``.
     """
+
+    parent_cached_rows = [("source", "cached_soul_tethers")]
 
     source = models.ForeignKey(
         CHARACTER_SHEET_MODEL, on_delete=models.CASCADE, related_name="relationships_as_source"

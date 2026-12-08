@@ -90,6 +90,13 @@ class Action:
     # menu sends it so) adds ``"target"``. A character already resolved (telnet) is
     # never checked. Give checks its recipient's face itself, with its own neutral line.
     persona_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
+    # ``<name>_persona_id`` kwargs this action resolves itself. Every other one named for an
+    # ``objectdb_target_kwargs`` entry reaches the action as the character under ``<name>``
+    # (``actions.target_resolution.web_action_kwargs``, #5403).
+    persona_ids_it_reads: ClassVar[frozenset[str]] = frozenset()
+    # Set on a GM tool whose GM gate runs before it reads a target: its web dispatch names
+    # people wherever they are (#5403).
+    gm_gated_targets: ClassVar[bool] = False
     required_input_names: ClassVar[frozenset[str]] = frozenset()
 
     def get_prerequisites(self) -> list[Prerequisite]:

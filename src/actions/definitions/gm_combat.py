@@ -993,6 +993,7 @@ class GMTriggerDramaticBeatAction(Action):
     category: str = "combat"
     target_type: TargetType = TargetType.SINGLE
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+    gm_gated_targets: ClassVar[bool] = True
 
     _DEFAULT_SURGE_AMOUNT = 2
 

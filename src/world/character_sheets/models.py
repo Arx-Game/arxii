@@ -1140,6 +1140,12 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.persona_discoveries.select_related("persona", "linked_to").order_by("pk"))
 
     @PrunedCachedProperty
+    def cached_soul_tethers(self) -> list:
+        """This character's sides of the soul tethers that join them to another (#5403).
+        Cleared by any ``CharacterRelationship`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.relationships_as_source.filter(is_soul_tether=True).order_by("pk"))
+
+    @PrunedCachedProperty
     def cached_combat_participations(self) -> list:
         """Every combat this character is enlisted in as ACTIVE, with the encounter and its
         scene joined in (#5403). Whether the encounter is still running is read off the

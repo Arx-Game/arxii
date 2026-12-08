@@ -6,22 +6,36 @@ additionally checks the viewer's readable scope; actions still enforce their rul
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from evennia.objects.models import ObjectDB
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.kwarg_parsing import id_kwarg
-from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, ResolvedMenuTarget
+from actions.prerequisites import IsSceneGMPrerequisite
+from actions.target_menu_types import (
+    MENU_TARGET_KEY,
+    MenuTargetKind,
+    MenuTargetRequest,
+    ResolvedMenuTarget,
+)
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
 from world.conditions.services import can_perceive, concealed_from, passes_concealment_check
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
+from world.scenes.constants import PersonaType
 from world.scenes.known_faces import known_persona
-from world.scenes.name_search import face_reaches
+from world.scenes.name_search import face_reaches, finds_by_real_name, worn_persona
+from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_services import active_places
 from world.scenes.real_person import character_behind
 from world.scenes.services import active_persona_for_sheet
+
+if TYPE_CHECKING:
+    from actions.base import Action
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
@@ -59,6 +73,104 @@ def persona_not_worn_refusal(
         if not persona_answers_for(actor, value):
             return CANNOT_SEE_THEM_MESSAGE
     return None
+
+
+def character_for_web_ref(
+    actor: ObjectDB, *, persona_id: object = None, object_id: object = None
+) -> ObjectDB | None:
+    """What a web client's persona id or object id reaches for ``actor``, or None (#5403).
+
+    A persona id answers by ``face_reaches`` (the face worn, or one the actor knows is the
+    same person). An object id answers for anything that is not a character, and for a
+    character showing their own primary face. A character showing another face is reached by
+    object id only by someone cleared to know who it is: the character, staff, a GM acting
+    as a GM, the GM of the scene here, a viewer who has seen through the face, and a
+    soul-tethered partner. Otherwise the answer is the same as for an id nobody has, so a
+    sheet number read elsewhere says nothing about the figure under a mask.
+
+    This grants no permission to act: presence and concealment are the caller's questions.
+    """
+    if persona_id is not None:
+        persona = known_persona(id_kwarg(persona_id))
+        if persona is None or not face_reaches(actor, persona):
+            return None
+        return character_behind(persona)
+    target = _object_with_id(object_id)
+    if target is None or _object_id_answers_for(actor, target):
+        return target
+    return None
+
+
+def _object_with_id(value: object) -> ObjectDB | None:
+    """The object ``value`` names as a primary key, read the way a query would read it."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        pk = ObjectDB._meta.pk.to_python(value)  # noqa: SLF001
+        return ObjectDB.objects.get(pk=pk)
+    except (ValidationError, OverflowError, ObjectDB.DoesNotExist):
+        return None
+
+
+def _object_id_answers_for(actor: ObjectDB, target: ObjectDB) -> bool:
+    face = worn_persona(target)
+    if face is None or face.persona_type == PersonaType.PRIMARY:
+        return True
+    if target == actor or finds_by_real_name(actor):
+        return True
+    sheet = actor.character_sheet
+    if identity_revealed_to_viewer(face, viewer_sheet=sheet):
+        return True
+    if sheet is not None and any(row.target_id == target.pk for row in sheet.cached_soul_tethers):
+        return True
+    return IsSceneGMPrerequisite().is_met(actor)[0]
+
+
+def web_action_kwargs(
+    actor: ObjectDB, action: Action, kwargs: dict[str, Any]
+) -> dict[str, Any] | None:
+    """A web client's kwargs for ``action`` with characters checked, or None to refuse (#5403).
+
+    For every name in ``action.objectdb_target_kwargs``: ``<name>_persona_id`` becomes the
+    character under ``<name>``, and an object id under ``<name>`` or ``<name>_id`` that is a
+    character must reach them (``character_for_web_ref``) and be someone the actor can
+    perceive. A caller refuses with ``CANNOT_SEE_THEM_MESSAGE``, which is what a character
+    who is not there is answered, so the two read alike. Things, places and numbers nobody
+    has are left for the action to answer. An action whose own GM gate runs before it reads
+    a target (``gm_gated_targets``) names people wherever they are.
+    """
+    resolved = dict(kwargs)
+    for name in action.objectdb_target_kwargs:
+        persona_key = f"{name}_persona_id"
+        # A typed menu request carries its own wire, which its action resolves.
+        reads_it = MENU_TARGET_KEY in kwargs or persona_key in action.persona_ids_it_reads
+        if not reads_it and resolved.get(persona_key) is not None:
+            target = character_for_web_ref(actor, persona_id=resolved.pop(persona_key))
+            if target is None or not (action.gm_gated_targets or _in_front_of(actor, target)):
+                return None
+            resolved[name] = target
+        if action.gm_gated_targets:
+            continue
+        for key in (name, f"{name}_id"):
+            if not web_object_ref_passes(actor, resolved.get(key)):
+                return None
+    return resolved
+
+
+def web_object_ref_passes(actor: ObjectDB, value: object) -> bool:
+    """False when ``value`` is the id of a character the actor may not name that way."""
+    if isinstance(value, ObjectDB):
+        return True
+    target = _object_with_id(value)
+    if target is None or target.character_sheet is None:
+        return True
+    return character_for_web_ref(actor, object_id=target.pk) is not None and _in_front_of(
+        actor, target
+    )
+
+
+def _in_front_of(actor: ObjectDB, target: ObjectDB) -> bool:
+    return target == actor or can_perceive(actor, target)
 
 
 # Keep typed context rejection and existing ITEMS routing explicit at this boundary.

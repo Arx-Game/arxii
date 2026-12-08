@@ -73,11 +73,20 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
-from actions.constants import ActionBackend, ActionCategory, TargetKind
+from actions.constants import (
+    CANNOT_SEE_THEM_MESSAGE,
+    ActionBackend,
+    ActionCategory,
+    TargetKind,
+)
 from actions.errors import ActionDispatchError
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
-from actions.target_resolution import persona_not_worn_refusal
+from actions.target_resolution import (
+    persona_not_worn_refusal,
+    web_action_kwargs,
+    web_object_ref_passes,
+)
 from actions.types import (
     ActionRef,
     ActionResult,
@@ -184,6 +193,27 @@ def dispatch_player_action(
     # and REST dispatch pass them through), so a forged ``account`` is dropped here and an
     # action that falls back to the actor's own account sees none (#3299).
     kwargs = {key: value for key, value in kwargs.items() if key not in SERVER_SUPPLIED_KWARGS}
+    if from_telnet:
+        return _route_player_action(character, ref, kwargs, from_telnet=True)
+    # A web client names characters by number; each one is checked before anything reads it.
+    checked = _web_dispatch_kwargs(character, ref, kwargs)
+    if checked is None:
+        return DispatchResult(
+            backend=ref.backend,
+            deferred=False,
+            detail=ActionResult(success=False, message=CANNOT_SEE_THEM_MESSAGE),
+        )
+    return _route_player_action(character, ref, checked, from_telnet=False)
+
+
+def _route_player_action(
+    character: ObjectDB,
+    ref: ActionRef,
+    kwargs: dict[str, Any],
+    *,
+    from_telnet: bool,
+) -> DispatchResult:
+    """Send an action whose references are settled to its backend."""
     sheet = _get_character_sheet(character)
 
     # Step 1: get the active round context (None if not in an active round).
@@ -241,6 +271,20 @@ def dispatch_player_action(
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
+
+
+def _web_dispatch_kwargs(
+    character: ObjectDB, ref: ActionRef, kwargs: dict[str, Any]
+) -> dict[str, Any] | None:
+    """``kwargs`` with a web client's references to characters checked, or None to refuse."""
+    if ref.target_object_id is not None and not web_object_ref_passes(
+        character, ref.target_object_id
+    ):
+        return None
+    action_obj = get_action(ref.registry_key or "")
+    if action_obj is None:
+        return kwargs
+    return web_action_kwargs(character, action_obj, kwargs)
 
 
 def _telnet_challenge_confirmation(
