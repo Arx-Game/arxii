@@ -3,7 +3,9 @@
 A roster page is a persona's page: a person is looked up by identity. Today only the primary
 face has one, and pages for other personas are expected later; this module is where that
 changes. The character sheet payload, the roster entry payload and the room list's page link
-all ask here, so what is worn now never decides whose page a reader gets.
+all ask here, so what is worn now never decides whose page a reader gets. Nothing read off the
+body as it is now is on that page for anyone but the owner and staff: it is seen by looking in
+the room.
 """
 
 from __future__ import annotations
@@ -51,23 +53,3 @@ def roster_page_entry_id(persona: Persona) -> int | None:
         return None
     entry = persona.character_sheet.roster_entry_or_none
     return entry.pk if entry is not None else None
-
-
-def body_shows_persona(sheet: CharacterSheet, persona: Persona) -> bool:
-    """Whether the body shows ``persona`` now with nothing over it.
-
-    False under another face, a kit disguise or a worn alternate self. A page reads what is on
-    the body now (worn pieces, their bonuses, conditions, changes) only while this holds:
-    otherwise those would match the figure standing in a room to the page.
-    """
-    if sheet.active_persona_id is None:
-        worn = persona.persona_type == PersonaType.PRIMARY
-    else:
-        worn = persona.pk == sheet.active_persona_id
-    if not worn:
-        return False
-    form_state = sheet.form_state_or_none
-    if form_state is not None and form_state.active_fake_overlay_id is not None:
-        return False
-    alternate = sheet.active_alternate_self_or_none
-    return alternate is None or alternate.alternate_self_id is None

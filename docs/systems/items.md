@@ -147,7 +147,8 @@ any equipped Unarmed weapon (see the Strike in `docs/systems/INDEX.md`), listed 
 hands; the room hears it named with no article ("Hobb strikes Bandit with Khati Claws.").
 The owner and staff read it on the character sheet's Physical section in its own Natural
 weapons block (the sheet payload's `natural_weapons`, see docs/systems/character_sheets.md),
-which takes it out of their Wearing list; everyone else sees it under Wearing. The Required
+which takes it out of their Wearing list; everyone else sees it only by looking at the
+character in the room (#5403). The Required
 content row `natural-weapon-templates` lists a natural weapon template
 that is not Unarmed, has no slots, has a slot off the skin layer, tracks durability, or is
 named by more than one gift (a holder of both would get a second pair that cannot be worn;

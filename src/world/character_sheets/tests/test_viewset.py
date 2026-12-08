@@ -2304,11 +2304,8 @@ class TestLooksSection(TestCase):
 class TestWornSection(TestCase):
     """The Physical section's Wearing block (#3898): what the character has on.
 
-    Worn things are the most visible things a character has, so this rides the sheet
-    payload rather than the equipped-items endpoint, which answers only for a character
-    its caller plays. What separates viewers here is not a visibility tier but the
-    #2985 layer walk: a piece covered by something opaque above it is dropped for
-    everyone except the owner and staff, who keep it flagged.
+    Only the owner and staff are sent it (#5403, ADR-5403-F): others see clothing by looking
+    in the room. The #2985 layer walk flags a piece covered by something opaque above it.
     """
 
     @classmethod
@@ -2353,16 +2350,9 @@ class TestWornSection(TestCase):
         assert response.status_code == 200
         return response.data["worn"]
 
-    def test_a_stranger_sees_what_is_on_the_outside(self) -> None:
-        """The whole point of the section: a visitor is not sent away empty-handed."""
-        worn = self._worn(self.stranger)
-        assert [row["name"] for row in worn] == ["Ash-Grey Coat"]
-        assert worn[0]["description"] == "Cut long, and mended at one cuff."
-        assert worn[0]["is_hidden"] is False
-
-    def test_a_stranger_never_sees_what_the_coat_covers(self) -> None:
-        names = {row["name"] for row in self._worn(self.stranger)}
-        assert "Linen Shift" not in names
+    def test_a_stranger_is_sent_nothing_worn(self) -> None:
+        """What is worn is seen in the room, never on the roster page (#5403)."""
+        assert self._worn(self.stranger) == []
 
     def test_the_owner_sees_the_covered_piece_flagged(self) -> None:
         worn = {row["name"]: row for row in self._worn(self.player)}
@@ -2375,7 +2365,7 @@ class TestWornSection(TestCase):
         bare = CharacterFactory(db_key="BareChar")
         bare_sheet = CharacterSheetFactory(character=bare)
         RosterEntryFactory(character_sheet=bare_sheet)
-        self.client.force_authenticate(user=self.stranger.account)
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
         response = self.client.get(f"/api/character-sheets/{bare.pk}/")
         assert response.data["worn"] == []
 

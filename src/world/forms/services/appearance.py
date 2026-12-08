@@ -923,16 +923,13 @@ def _true_body(sheet: CharacterSheet) -> dict[int, BodyValue]:
     }
 
 
-def page_reading(sheet: CharacterSheet, persona: Persona | None, *, live: bool) -> FaceReading:
-    """What the roster page of ``persona`` shows of the body (#5403).
+def page_reading(sheet: CharacterSheet, persona: Persona | None) -> FaceReading:
+    """What the roster page of ``persona`` shows anyone but the owner and staff (#5403).
 
-    ``live`` (the body shows this face now with nothing over it) reads as ``shown_reading``.
-    Otherwise nothing of the body as it is now is read: no kit, no shapeshift or temporary
-    change and no clothing. A trait with a spot on the body is left out, since only what is
-    worn now says whether it shows.
+    Nothing of the body as it is now is read: no kit, no shapeshift or temporary change and
+    no clothing. A trait with a spot on the body is left out, since only what is worn now
+    says whether it shows.
     """
-    if live or persona is None:
-        return shown_reading(sheet, persona=persona)
     face = _face(sheet, persona, under_kit=False)
     body = _true_body(sheet)
     filled = _fill_all(face, body)

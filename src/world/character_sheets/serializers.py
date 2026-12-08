@@ -157,7 +157,7 @@ from world.progression.models import CharacterPathHistory
 from world.realms.models import Realm
 from world.roster.models import Family, RosterTenure
 from world.roster.services.gallery import gallery_for, look_url, portrait_url
-from world.roster.services.roster_page import body_shows_persona, roster_page_persona
+from world.roster.services.roster_page import roster_page_persona
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 from world.scenes.persona_display import mask_description
@@ -698,17 +698,15 @@ def _resolve_page_identity(
     return face.name, identity_revealed_to_viewer(face, viewer_sheet=None)
 
 
-def _read_face(
-    sheet: CharacterSheet, face: Persona | None, *, privileged: bool, live: bool
-) -> FaceReading:
+def _read_face(sheet: CharacterSheet, face: Persona | None, *, privileged: bool) -> FaceReading:
     """The body this viewer reads, from the one appearance resolver (#5403).
 
     The owner and staff read the real body. Everyone else reads the page of ``face``
-    (``page_reading``), which takes nothing off the body as it is now unless ``live``.
+    (``page_reading``), which takes nothing off the body as it is now.
     """
     if privileged:
         return real_reading(sheet, through_clothing=True)
-    return page_reading(sheet, face, live=live)
+    return page_reading(sheet, face)
 
 
 def _build_appearance(
@@ -741,9 +739,8 @@ def _build_appearance(
     """
     if face is None:
         face = _resolve_active_persona(sheet) if privileged else roster_page_persona(sheet)
-    live = privileged or face is None or body_shows_persona(sheet, face)
     if reading is None:
-        reading = _read_face(sheet, face, privileged=privileged, live=live)
+        reading = _read_face(sheet, face, privileged=privileged)
     true_character = privileged or reveal_identity
     band = reading.claims.height_band
 
@@ -758,7 +755,7 @@ def _build_appearance(
             FormTraitEntry(trait=t.trait_display, value=t.display) for t in reading.traits
         ],
         striking_features=_build_striking_features(
-            sheet, reveal_identity=reveal_identity, privileged=privileged, live=live
+            sheet, reveal_identity=reveal_identity, privileged=privileged
         ),
         unknown_lines=[
             UnknownLineEntry(key=line.key, label=line.label, value=line.value)
@@ -768,18 +765,19 @@ def _build_appearance(
 
 
 def _build_striking_features(
-    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool, live: bool
+    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
 ) -> list[StrikingFeatureEntry]:
     """The Physical page's "Striking features" block (#5283): one line per feature.
 
     Read from the modifiers whose source names a feature (``striking_features``, one
     query). The features are the real body's, so the block is empty on a page that does not
-    reveal the identity. Anyone but the owner and staff reads only what shows: a marking
-    under clothing is left out, and while the page is not ``live`` (#5403) every marking is.
+    reveal the identity. Anyone but the owner and staff reads only the lasting features
+    (#5403): no marking and no trait with a spot on the body, since only what is worn now
+    says whether either shows.
     """
     if not (privileged or reveal_identity):
         return []
-    lines = striking_features(sheet, visible_only=not privileged, lasting_only=not live)
+    lines = striking_features(sheet, lasting_only=not privileged)
     return [StrikingFeatureEntry(feature=line.feature, qualities=line.qualities) for line in lines]
 
 
@@ -869,12 +867,12 @@ def bonus_group_entries(groups: Iterable[BonusGroup]) -> list[BonusGroupEntry]:
 
 
 def _build_stat_sections(
-    sheet: CharacterSheet, *, show: bool, live: bool = True
+    sheet: CharacterSheet, *, show: bool, lasting_only: bool
 ) -> dict[str, dict[str, int]]:
     """The payload's ``stats`` and ``buffed_stats``, empty when stats are hidden."""
     if not show:
         return {"stats": {}, "buffed_stats": {}}
-    buffed = _build_buffed_stats(sheet, lasting_only=not live)
+    buffed = _build_buffed_stats(sheet, lasting_only=lasting_only)
     return {"stats": _build_stats(sheet), "buffed_stats": buffed}
 
 
@@ -1739,21 +1737,20 @@ def _resolve_persona_thumbnail(
     )
 
 
-def _build_personas(  # noqa: PLR0913 - what the page resolved for this viewer
+def _build_personas(
     sheet: CharacterSheet,
     *,
     privileged: bool = True,
     active: Persona | None = None,
     active_display_name: str | None = None,
     active_revealed: bool = True,
-    live: bool = True,
 ) -> list[PersonaEntry]:
     """Build the personas section (#1109-aware).
 
     The full list links every face of the character — a de-anonymization vector — so only the
     owner / staff get it. A non-privileged viewer sees only the page's persona (``active``),
-    under the name already resolved; a face the page does not reveal has no thumbnail. While
-    the page is not ``live`` the thumbnail ignores what is on the body (#5403).
+    under the name already resolved; a face the page does not reveal has no thumbnail. That
+    thumbnail ignores what is on the body (#5403).
     """
     if privileged:
         # #2196: use prefetched conditions from the character (avoids N+1 per persona).
@@ -1771,9 +1768,7 @@ def _build_personas(  # noqa: PLR0913 - what the page resolved for this viewer
 
     if active is None:
         return []
-    thumbnail = None
-    if active_revealed:
-        thumbnail = _resolve_persona_thumbnail(active) if live else lasting_face_url(active)
+    thumbnail = lasting_face_url(active) if active_revealed else None
     return [
         PersonaEntry(
             id=active.pk,
@@ -1900,7 +1895,6 @@ def _build_covenants(
     reveal_identity: bool,
     presented: Persona | None,
     privileged: bool,
-    live: bool = True,
 ) -> list[CovenantRoleEntry]:
     """The covenant roles this character holds. PUBLIC, by Apostate's ruling (#3906).
 
@@ -1914,7 +1908,7 @@ def _build_covenants(
     rows sworn under the face it is built for: the primary persona's page shows the
     primary's vows and never an alt's (#5403). The owner and staff see every row, each
     naming its face when that is not the face in front of them. ``engaged`` is a thing the
-    body is doing now, so a page that is not ``live`` leaves it off.
+    body is doing now, so only they read it (#5403).
     """
     presented_id = presented.pk if presented is not None else None
     rows = sheet.covenant_role_assignments.all()
@@ -1934,7 +1928,7 @@ def _build_covenants(
             covenant=row.covenant.name,
             role=row.covenant_role.name,
             rank=row.rank.name,
-            engaged=row.engaged and live,
+            engaged=row.engaged and privileged,
             sworn_as="" if row.sworn_as_id == presented_id else row.sworn_as.name,
         )
         for row in rows
@@ -2349,26 +2343,20 @@ _WORN_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 )
 
 
-def _build_worn(
-    sheet: CharacterSheet, *, privileged: bool, request: Request | None = None
-) -> list[WornEntry]:
-    """Build the Wearing block: what the character has on, as this viewer would see it.
+def _build_worn(sheet: CharacterSheet) -> list[WornEntry]:
+    """Build the Wearing block for the owner and staff: what the character has on.
 
-    Visibility is not a permission tier. Another viewer reads ``visible_worn_items_for``,
-    the one list of what a viewer sees worn (the layer walk, and no piece concealed from
-    them, #5403). The owner and staff keep every piece, one the layer walk covers flagged
-    so the sheet can say it is there and unseen.
+    Nobody else is sent it (#5403, ADR-5403-F): other players see clothing by looking at the
+    character in the room, so the roster page never changes with what is put on. A piece the
+    #2985 layer walk covers is flagged so the sheet can say it is there and unseen.
 
-    This lives on the sheet rather than on the equipped-items endpoint deliberately. That
-    endpoint refuses anyone but the character's own player, which would make the whole
-    block vanish for every visitor — and worn things are the most visible things a
-    character has.
+    This lives on the sheet rather than on the equipped-items endpoint, which refuses anyone
+    but the character's own player and so would empty the block for staff.
     """
     rows = list(sheet.equipped_items.all())
     if not rows:
         return []
     visibility = compute_worn_visibility(rows)
-    shown = None if privileged else _seen_worn_ids(sheet, request)
 
     entries: list[WornEntry] = []
     seen: set[int] = set()
@@ -2378,34 +2366,18 @@ def _build_worn(
         if instance.pk in seen:
             continue
         seen.add(instance.pk)
-        is_hidden = not visibility.is_visible(instance.pk)
-        if shown is not None and instance.pk not in shown:
-            continue
-        # The owner and staff read a natural weapon in its own block (#4898), so it is
-        # not listed twice; anyone else sees it here, as anything worn on the skin.
-        if privileged and instance.natural_weapon_gift_id is not None:
+        # A natural weapon has its own block (#4898), so it is not listed twice.
+        if instance.natural_weapon_gift_id is not None:
             continue
         entries.append(
             WornEntry(
                 id=instance.pk,
                 name=instance.display_name,
                 description=instance.display_description,
-                is_hidden=is_hidden,
+                is_hidden=not visibility.is_visible(instance.pk),
             )
         )
     return entries
-
-
-def _seen_worn_ids(sheet: CharacterSheet, request: Request | None) -> set[int]:
-    """The ids of the worn items the character looking at this sheet can see."""
-    from world.items.services.appearance import visible_worn_items_for  # noqa: PLC0415
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
-    viewer = resolve_viewer_sheet(request)
-    observer = viewer.character if viewer is not None else None
-    return {
-        worn.item_instance.pk for worn in visible_worn_items_for(sheet.character, observer=observer)
-    }
 
 
 def _build_natural_weapons(sheet: CharacterSheet) -> list[NaturalWeaponEntry]:
@@ -2621,12 +2593,11 @@ class CharacterSheetSerializer(serializers.Serializer):
         # Per-viewer identity gating (#1109): close the de-anonymization leaks. The owner and
         # staff read the character under the face worn now, with every alt. Everyone else reads
         # a roster page, which is a persona's page (#5403, ADR-5403-F): today the primary's,
-        # whatever the character is wearing. "Privileged" = staff, or the viewer's account
+        # whatever the character is wearing, and nothing read off the body as it is now: that
+        # is seen by looking in the room. "Privileged" = staff, or the viewer's account
         # currently plays this character (query-free, prefetched).
         privileged = _viewer_is_privileged(sheet, user)
         face = _resolve_active_persona(sheet) if privileged else roster_page_persona(sheet)
-        # Whether what is on the body now may be read: not while it shows something else.
-        live = privileged or face is None or body_shows_persona(sheet, face)
         # #3957 — the ties block's one read, shared by the cast and the weekly AP total
         # below. Both consumers take the evaluated list, so neither fires a query of its
         # own and a sheet with no ties pays for this lookup alone.
@@ -2658,7 +2629,7 @@ class CharacterSheetSerializer(serializers.Serializer):
         # identity; any other shows its persona's picture or the placeholder.
         true_character = privileged or reveal_identity
         # #5403: the identity and appearance sections read one composition of the body.
-        reading = _read_face(sheet, face, privileged=privileged, live=live)
+        reading = _read_face(sheet, face, privileged=privileged)
 
         identity = _build_identity(
             sheet,
@@ -2684,11 +2655,9 @@ class CharacterSheetSerializer(serializers.Serializer):
             ),
             # #3988 — the stored values staff edit mode edits; None for anyone else.
             "staff_edit": _build_staff_edit(sheet) if can_edit_npc_sheet(user, sheet) else None,
-            **_build_stat_sections(sheet, show=show_stats, live=live),
-            **_bonus_and_secret_sections(
-                sheet, show_stats=show_stats, privileged=privileged, live=live
-            ),
-            "skills": _build_skills(sheet, lasting_only=not live) if show_skills else [],
+            **_build_stat_sections(sheet, show=show_stats, lasting_only=not privileged),
+            **_bonus_and_secret_sections(sheet, show_stats=show_stats, privileged=privileged),
+            "skills": (_build_skills(sheet, lasting_only=not privileged) if show_skills else []),
             "path": _build_path_detail(sheet),
             "distinctions": _build_distinctions(sheet, privileged=privileged),
             "magic": _build_magic(sheet, privileged=privileged) if show_magic else None,
@@ -2711,7 +2680,6 @@ class CharacterSheetSerializer(serializers.Serializer):
                 reveal_identity=reveal_identity,
                 presented=face,
                 privileged=privileged,
-                live=live,
             ),
             "actor_sheet": _build_actor_sheet(
                 sheet,
@@ -2724,17 +2692,14 @@ class CharacterSheetSerializer(serializers.Serializer):
                 active=face,
                 active_display_name=display_name,
                 active_revealed=reveal_identity,
-                live=live,
             ),
             # #5403: the raw aura. Another character's is read only with a sight.
             "theming": _build_theming(sheet) if privileged else ThemingSection(aura=None),
             "profile_picture": _build_profile_picture(sheet, face, true_character),
             **_build_face_details(sheet, request, privileged, access, true_character),
             "plate_ink": sheet.plate_ink,
-            # Worn things are visible things, so this is ungated by tier: what the viewer
-            # can see decides, and a covered piece is owner-only. Left off while the body
-            # shows another face, where it would match the figure to this page (#5403).
-            "worn": _build_worn(sheet, privileged=privileged, request=request) if live else [],
+            # Owner and staff only: what is worn is seen by looking in the room (#5403).
+            "worn": _build_worn(sheet) if privileged else [],
             # Ties' Mentors block. Owner and staff only, like the covenant roles it
             # sits beside.
             "mentors": _build_mentors(sheet, privileged=privileged),
@@ -2781,7 +2746,7 @@ def _owner_only_sections(
 
 
 def _bonus_and_secret_sections(
-    sheet: CharacterSheet, *, show_stats: bool, privileged: bool, live: bool
+    sheet: CharacterSheet, *, show_stats: bool, privileged: bool
 ) -> dict[str, Any]:
     """The payload's ``bonuses`` and ``secrets`` (#5206).
 
@@ -2790,7 +2755,9 @@ def _bonus_and_secret_sections(
     staff's only.
     """
     bonuses = (
-        _build_bonuses(sheet, privileged=privileged, lasting_only=not live) if show_stats else []
+        _build_bonuses(sheet, privileged=privileged, lasting_only=not privileged)
+        if show_stats
+        else []
     )
     return {
         "bonuses": bonuses,

@@ -47,16 +47,14 @@ other personas are expected later). The face, kit disguise or alternate self wor
 nothing, the tiers above apply as usual, and having seen through a mask changes nothing. The
 owner and staff read the worn face beside the real character.
 
-What only the body as it is now could say is left off while it shows something else
-(`body_shows_persona` false: another persona, a kit or an alternate self is worn), because it
-would match the figure in the room to the page: `worn` is empty; modifiers from equipment,
-crafted pieces, conditions and markings are left out of the bonuses, buffed stats and skill
-values; markings are not listed; a form trait with a spot on the body is left out, and so is the
-height it adds (`forms.services.appearance.page_reading`, which also reads the true form only,
-with no kit, shapeshift or temporary change); a covenant reads as not engaged; and a persona's
-picture ignores condition and alternate-self overrides (`lasting_face_url`). The `worn` list
-another viewer reads otherwise comes from `visible_worn_items_for`, so a concealed piece they
-have not detected is left out (#5403).
+What only the body as it is now could say is never on that page, masked or not, because others
+see it by looking in the room and a page that carried it would match the figure there to the
+page: `worn` is empty; modifiers from equipment, crafted pieces, conditions and markings are left
+out of the bonuses, buffed stats and skill values; markings are not listed; a form trait with a
+spot on the body is left out, with its striking feature and the height it adds
+(`forms.services.appearance.page_reading`, which also reads the true form only, with no kit,
+shapeshift or temporary change); a covenant reads as not engaged; and the persona's picture
+ignores condition and alternate-self overrides (`lasting_face_url`).
 
 Bio/story tiers (entangled with the presented-identity gating) and the player-facing
 tier-setting UI are follow-ups.
@@ -146,14 +144,11 @@ edges from the opposite edge staying centred). It reads and writes
 named galleries.
 
 **`worn` and `mentors`** are the payload's other two contributions. `_build_worn` lists
-what the character has on, and what separates viewers is the #2985 layer walk rather than
-a visibility tier: `compute_worn_visibility` is the same predicate the look command and
-the show/conceal verbs use, so a shift under a coat is hidden here for the same reason it
-is hidden there. A covered piece is dropped for everyone but the owner and staff, who get
-it with `is_hidden` set so the sheet can say it is there and unseen. This lives on the
-sheet rather than on `EquippedItemViewSet` because that endpoint answers only for a
-character its caller plays, which emptied the Wearing block for every visitor — and worn
-things are the most visible things a character has. `_build_mentors` returns the active
+what the character has on, for the owner and staff only (#5403): everyone else sees clothing
+by looking in the room. `compute_worn_visibility`, the same predicate the look command and
+the show/conceal verbs use, sets `is_hidden` on a covered piece so the sheet can say it is
+there and unseen. This lives on the sheet rather than on `EquippedItemViewSet` because that
+endpoint answers only for a character its caller plays. `_build_mentors` returns the active
 `MentorBond` rows (#1165) in both directions, each saying what the OTHER party is; it is
 owner and staff only, matching the covenant roles it sits beside, because a Mentor's Vow
 is sworn inside a covenant.

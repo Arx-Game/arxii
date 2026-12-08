@@ -194,7 +194,8 @@ def striking_features(
     Reads the modifiers whose source names a feature. One query. ``visible_only`` leaves
     out a marking the worn layers cover, which is what a person looking at the character
     can see; the owner and staff read every one. ``lasting_only`` reads nothing worn, so it
-    leaves out every marking: only what is worn now says whether one shows (#5403).
+    leaves out every marking and every trait with a spot on the body: only what is worn now
+    says whether one shows (#5403).
     """
     from world.mechanics.services import visible_feature_modifiers  # noqa: PLC0415
 
@@ -204,7 +205,11 @@ def striking_features(
         .select_related("target", "source__feature_trait", "source__feature_marking")
     )
     if lasting_only:
-        rows = [row for row in rows if row.source.feature_marking_id is None]
+        rows = [
+            row
+            for row in rows
+            if row.source.feature_marking_id is None and not row.source.feature_trait.body_region
+        ]
     elif visible_only:
         rows = visible_feature_modifiers(sheet, rows)
     pairs: list[tuple[str, str]] = []

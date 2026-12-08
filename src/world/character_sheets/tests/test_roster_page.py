@@ -2,8 +2,8 @@
 
 The rule (ADR-5403-F): the page never changes when a mask goes on. For every viewer who is not
 the owner or staff, the character sheet and the roster entry show the character as their own
-primary face. What is read off the body as it is now (worn pieces, their bonuses) is left off
-while the body shows anything else.
+primary face. What is read off the body as it is now (worn pieces, their bonuses) is never on
+that page, masked or not: others see it by looking in the room.
 """
 
 from decimal import Decimal
@@ -161,7 +161,7 @@ class RosterPageTests(APITestCase):
         self.assertEqual(self._page(self.alice)["identity"]["name"], expected)
         self.assertEqual(self._page(self.staff)["identity"]["name"], expected)
 
-    def test_a_worn_piece_and_its_bonus_are_left_off_while_masked(self) -> None:
+    def test_a_worn_piece_and_its_bonus_are_never_on_the_page_for_others(self) -> None:
         stat = ModifierCategoryFactory(name="stat")
         stamina = ModifierTargetFactory(category=stat, name="stamina_page")
         hardy = DistinctionFactory(name="Hardy")
@@ -169,6 +169,7 @@ class RosterPageTests(APITestCase):
         create_distinction_modifiers(
             CharacterDistinctionFactory(character=self.sheet, distinction=hardy)
         )
+        undressed = self._page(self.bob)
         antlers = ItemInstanceFactory(custom_name="Antler Mask")
         crafted = CraftedItemRecipeFactory(
             item_instance=antlers, quality_tier=QualityTierFactory(stat_multiplier=Decimal(1))
@@ -183,13 +184,16 @@ class RosterPageTests(APITestCase):
             equipment_layer=EquipmentLayer.BASE,
         )
         self.sheet.character.equipped_items.invalidate()
-        self.assertIn("Antler Mask", str(self._page(self.bob)))
+
+        # Unmasked: putting something on changes nothing on the page.
+        page = self._page(self.bob)
+        self.assertEqual(page, undressed)
+        self.assertEqual(page["worn"], [])
+        self.assertNotIn("Antler Mask", str(page))
 
         self._wear(self.mask)
 
-        page = self._page(self.bob)
-        self.assertEqual(page["worn"], [])
-        self.assertNotIn("Antler Mask", str(page))
+        self.assertEqual(self._page(self.bob), undressed)
         # What is not worn still counts: the card's own bonus stays.
         self.assertIn("Hardy", str(page["bonuses"]))
         self.assertIn("Antler Mask", str(self._page(self.alice)))

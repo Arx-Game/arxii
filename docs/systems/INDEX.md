@@ -2006,9 +2006,10 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   viewer per face per scene or day (`forms.services.looks`). Web: `LookDialog`,
   `DetailsBoxDialog`, `PerksThatShow`, `MageScarLookCard`.
 - **A roster page is a persona's page (#5403, ADR-5403-F, BUILT & WIRED):**
-  `world.roster.services.roster_page` (`roster_page_persona`, `roster_page_entry_id`,
-  `body_shows_persona`) and `forms.services.appearance.page_reading`. The character page never
-  changes when a mask goes on; today only the primary persona has one.
+  `world.roster.services.roster_page` (`roster_page_persona`, `roster_page_entry_id`) and
+  `forms.services.appearance.page_reading`. For anyone but the owner and staff the character
+  page never changes with what is worn or what lies on the body; today only the primary
+  persona has one.
 - **A face's own description and portrait (#4033, #4889, BUILT):** `Persona.description`
   (`mask_description`, read by `look` for a viewer who has not seen through the
   face), `world.scenes.face_services` (`set_persona_description`, `set_face_portrait`,

@@ -684,7 +684,7 @@ export interface CharacterSheetPayload {
   looks: CharacterSheetLook[];
   /** #3898 — OOC chrome: the ground colour the plate is printed in. */
   plate_ink: PlateInk;
-  /** #3898 — what the character has on, as the layer walk says anyone would see it. */
+  /** #3898 — what the character has on. Empty for anyone but the owner and staff (#5403). */
   worn: CharacterSheetWorn[];
   /** #4898 — claws, a bite or horns a gift gave them. Empty for anyone but the owner and staff. */
   natural_weapons: CharacterSheetNaturalWeapon[];
