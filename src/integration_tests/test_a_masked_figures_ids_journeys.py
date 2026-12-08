@@ -33,7 +33,8 @@ from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatOpponent, CombatParticipant
-from world.conditions.factories import CapabilityTypeFactory
+from world.conditions.constants import TreatmentTargetKind
+from world.conditions.factories import CapabilityTypeFactory, TreatmentTemplateFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import (
     EquippedItemFactory,
@@ -41,7 +42,7 @@ from world.items.factories import (
     ItemTemplateFactory,
 )
 from world.magic.constants import ParticipationRule
-from world.magic.factories import RitualFactory, TechniqueFactory
+from world.magic.factories import PendingAlterationFactory, RitualFactory, TechniqueFactory
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -180,6 +181,30 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         )
         self.assertEqual(
             (not_worn.status_code, not_worn.json()), (404, {"detail": "Target persona not found."})
+        )
+
+    def test_the_list_of_treatments_does_not_carry_the_sheet_number(self) -> None:
+        scar = PendingAlterationFactory(character=self.alice.sheet_data)
+        TreatmentTemplateFactory(target_kind=TreatmentTargetKind.PENDING_ALTERATION)
+        scene = SceneFactory(location=get_room_profile(self.lantern), is_active=True)
+        for who in (self.bob, self.alice):
+            SceneParticipationFactory(scene=scene, account=self.account_of(who))
+        body = (
+            self.api(self.account_of(self.bob))
+            .get(
+                f"/api/conditions/treatments/?target_persona_id={self.mask.pk}",
+                HTTP_X_CHARACTER_ID=str(self.bob.pk),
+            )
+            .json()
+        )
+        (offer,) = body["candidates"]
+        self.assertEqual(
+            (
+                offer["target_effect"]["id"],
+                offer["target_effect"]["character_id"],
+                offer["target_effect"]["character_name"],
+            ),
+            (scar.pk, None, "Owl Mask"),
         )
 
     def test_a_wound_number_says_nothing_about_who_is_under_the_mask(self) -> None:

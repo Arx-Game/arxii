@@ -645,9 +645,13 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
             scene,
         )
 
+        from actions.target_resolution import web_ids_of  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             PendingAlterationSerializer,
         )
+
+        # A scar names its bearer's sheet: only a viewer cleared for the face reads it (#5403).
+        bearer_id, _ = web_ids_of(character, target_persona.character_sheet.character)
 
         serialized: list[dict[str, object]] = []
         for candidate in candidates:
@@ -660,9 +664,10 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                     candidate["target_effect"], many=False
                 ).data
             elif target_effect_type == TARGET_EFFECT_ALTERATION:
-                target_effect = PendingAlterationSerializer(
-                    candidate["target_effect"], many=False
-                ).data
+                target_effect = {
+                    **PendingAlterationSerializer(candidate["target_effect"], many=False).data,
+                    "character_id": bearer_id,
+                }
             else:  # pragma: no cover - defensive; service only emits the two
                 target_effect = None
 
