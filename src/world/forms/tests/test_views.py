@@ -8,7 +8,7 @@ actions, so these tests prove the HTTP thin layer is wired correctly.
 from __future__ import annotations
 
 from django.test import TestCase, tag
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -17,6 +17,7 @@ from world.conditions.factories import CapabilityTypeFactory
 from world.forms.factories import (
     ActiveAlternateSelfFactory,
     AlternateSelfFactory,
+    BuildFactory,
     CharacterFormFactory,
     CharacterFormStateFactory,
 )
@@ -221,3 +222,34 @@ class RevertFormEndpointTests(TestCase):
     def test_no_played_character_400(self):
         resp = self._post(puppet=None)
         self.assertEqual(resp.status_code, 400)
+
+
+@tag("regression")
+class StaffBuildListTests(TestCase):
+    """Regression for #5448: the staff sheet editor reads its build picker from
+    ``/api/forms/builds/?all=true``, and a sheet may hold any build."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.average_pk = BuildFactory(name="b5448_average", is_cg_selectable=True).pk
+        cls.hulking_pk = BuildFactory(name="b5448_hulking", is_cg_selectable=False).pk
+
+    def _listed(self, account, url):
+        client = APIClient()
+        client.force_authenticate(user=account)
+        return {row["id"] for row in client.get(url).json()}
+
+    def test_staff_asking_for_every_build_get_the_unselectable_ones(self):
+        listed = self._listed(AccountFactory(is_staff=True), "/api/forms/builds/?all=true")
+        self.assertIn(self.average_pk, listed)
+        self.assertIn(self.hulking_pk, listed)
+
+    def test_character_creation_lists_only_selectable_builds_for_staff_and_players(self):
+        for account in (AccountFactory(is_staff=True), AccountFactory()):
+            listed = self._listed(account, "/api/forms/builds/")
+            self.assertIn(self.average_pk, listed)
+            self.assertNotIn(self.hulking_pk, listed)
+
+    def test_a_player_asking_for_every_build_gets_only_selectable_ones(self):
+        listed = self._listed(AccountFactory(), "/api/forms/builds/?all=true")
+        self.assertNotIn(self.hulking_pk, listed)

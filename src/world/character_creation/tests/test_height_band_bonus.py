@@ -112,15 +112,16 @@ class TallerHeightBandTest(TestCase):
 
 
 class StaffHeightBandsTest(TallerHeightBandTest):
-    """Staff read every band, as before; a save still takes only an offered band (#5315)."""
+    """Staff are listed only the selectable bands, the same as a player: a save takes
+    only an offered band, so any other band on the list could not be picked (#5315)."""
 
-    def test_staff_read_every_band_and_save_only_an_offered_one(self) -> None:
+    def test_staff_read_only_selectable_bands_and_save_only_an_offered_one(self) -> None:
         staff = AccountFactory(is_staff=True)
         self.client.force_authenticate(user=staff)
         listed = self.client.get("/api/forms/height-bands/")
         self.assertEqual(
             [band["id"] for band in listed.json()],
-            [self.average.pk, self.tall.pk, self.towering.pk, self.giant.pk],
+            [self.average.pk, self.tall.pk],
         )
         draft = CharacterDraftFactory(account=staff)
         url = f"/api/character-creation/drafts/{draft.pk}/"
