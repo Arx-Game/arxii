@@ -53042,7 +53042,7 @@ export interface components {
       readonly id: number;
       readonly ritual_name: string;
       readonly participation_rule: string;
-      /** @description Return the presented persona name of the initiator sheet (#981). */
+      /** @description The face the initiator drafted the session as (#5403). */
       readonly initiator_name: string;
       readonly proposed_terms: string;
       /** Format: date-time */
@@ -53058,7 +53058,7 @@ export interface components {
     /** @description Brief participant row used inside list/detail session serializers. */
     RitualSessionParticipantSummary: {
       readonly character_sheet_id: number | null;
-      /** @description Return the presented persona name for the participant's sheet (#981). */
+      /** @description The face on the row: the one invited, whatever is worn since (#5403). */
       readonly character_name: string;
       state: string;
       /** Format: date-time */

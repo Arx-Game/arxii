@@ -6,6 +6,8 @@ for full design rationale.
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db import models
 from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.utils.functional import cached_property
@@ -65,6 +67,17 @@ class RitualSessionParticipant(SharedMemoryModel):
     )
     participant_kwargs = models.JSONField(default=dict, blank=True)
     responded_at = models.DateTimeField(null=True, blank=True)
+    persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that was invited, or that drafted the session (#5403).",
+    )
+    face_name = models.CharField(
+        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+    )
 
     class Meta:
         constraints = [
@@ -73,6 +86,18 @@ class RitualSessionParticipant(SharedMemoryModel):
                 name="ritual_session_participant_unique_per_session",
             ),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A row given no face takes part as the character's primary one."""
+        if not self.face_name:
+            if self.persona_id is None:
+                self.persona = self.character_sheet.primary_persona
+            self.face_name = self.persona.name
+        super().save(*args, **kwargs)
+
+    def name_shown(self) -> str:
+        """The name this participant is listed under: the face on the row (#5403)."""
+        return self.face_name if self.persona is None else self.persona.name
 
 
 class RitualSessionReference(SharedMemoryModel):

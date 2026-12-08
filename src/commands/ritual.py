@@ -419,7 +419,7 @@ class CmdRitual(ArxCommand):
             )
             .distinct()
             .select_related("ritual", "initiator__character")
-            .prefetch_related("participants__character_sheet__character")  # noqa: PREFETCH_STRING
+            .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING
         )
         sessions = list(qs)
         if not sessions:
@@ -427,15 +427,15 @@ class CmdRitual(ArxCommand):
             return
         lines = ["|wPending ritual sessions:|n"]
         for s in sessions:
+            # Each is named by the face on the row, whatever is worn since (#5403).
+            names = {p.character_sheet_id: p.name_shown() for p in s.participants.all()}
             participant_summary = ", ".join(
-                f"{p.character_sheet.character.get_display_name(self.caller)}:{p.state}"
-                for p in s.participants.all()
+                f"{p.name_shown()}:{p.state}" for p in s.participants.all()
             )
-            lines.append(
-                f"  [#{s.pk}] {s.ritual.name}"
-                f" (by {s.initiator.character.get_display_name(self.caller)}): "
-                f"{participant_summary}"
+            leader = names.get(s.initiator_id) or s.initiator.character.get_display_name(
+                self.caller
             )
+            lines.append(f"  [#{s.pk}] {s.ritual.name} (by {leader}): {participant_summary}")
         self.caller.msg("\n".join(lines))
 
     def _handle_draft(self, rest: str) -> None:

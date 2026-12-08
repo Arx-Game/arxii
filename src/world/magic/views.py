@@ -3292,7 +3292,9 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
                 "participants",
-                queryset=RitualSessionParticipant.objects.select_related("character_sheet"),
+                queryset=RitualSessionParticipant.objects.select_related(
+                    "character_sheet", "persona"
+                ),
                 to_attr="participants_cached",
             ),
             Prefetch(

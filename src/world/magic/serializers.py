@@ -94,7 +94,7 @@ from world.magic.models.dramatic_moment import (
 )
 from world.magic.models.endorsement import EndorsementBase
 from world.magic.models.fall_redemption import ConversionType
-from world.magic.models.sessions import RitualSession
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
 from world.magic.services.alterations import (
@@ -105,7 +105,8 @@ from world.magic.services.alterations import (
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
-from world.scenes.name_search import worn_persona_of_sheet
+from world.scenes.known_faces import known_persona
+from world.scenes.name_search import worn_name, worn_persona_of_sheet
 from world.scenes.persona_display import sheet_id_for_request
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
@@ -3635,6 +3636,21 @@ def _shown_sheet_id(request: object, sheet: CharacterSheet | None) -> int | None
     return sheet_id_for_request(request, sheet_id=sheet.pk, face=worn_persona_of_sheet(sheet))
 
 
+def _initiator_row(session: RitualSession) -> RitualSessionParticipant | None:
+    return next(
+        (p for p in session.participants_cached if p.character_sheet_id == session.initiator_id),
+        None,
+    )
+
+
+def _initiator_name(session: RitualSession) -> str:
+    """The initiator's face on the session; with no row of their own, the one worn."""
+    row = _initiator_row(session)
+    if row is not None:
+        return row.name_shown()
+    return "" if session.initiator is None else worn_name(session.initiator)
+
+
 class RitualSessionParticipantSummarySerializer(serializers.Serializer):
     """Brief participant row used inside list/detail session serializers."""
 
@@ -3645,17 +3661,14 @@ class RitualSessionParticipantSummarySerializer(serializers.Serializer):
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_character_sheet_id(self, obj: object) -> int | None:
-        """Null for a viewer who may not link the face shown to the character (#5403)."""
-        return _shown_sheet_id(self.context.get("request"), obj.character_sheet)
+        """Null for a viewer who may not link the row's face to the character (#5403)."""
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.character_sheet_id, face=obj.persona
+        )
 
     def get_character_name(self, obj: object) -> str:
-        """Return the presented persona name for the participant's sheet (#981)."""
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        sheet = obj.character_sheet
-        if sheet is None:
-            return ""
-        return active_persona_for_sheet(sheet).name
+        """The face on the row: the one invited, whatever is worn since (#5403)."""
+        return obj.name_shown()
 
 
 class RitualSessionListSerializer(serializers.ModelSerializer):
@@ -3687,13 +3700,8 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_initiator_name(self, obj: object) -> str:
-        """Return the presented persona name of the initiator sheet (#981)."""
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        initiator = obj.initiator
-        if initiator is None:
-            return ""
-        return active_persona_for_sheet(initiator).name
+        """The face the initiator drafted the session as (#5403)."""
+        return _initiator_name(obj)
 
     def get_participant_count(self, obj: object) -> dict[str, int]:
         """Return counts by state. Uses participants_cached if prefetched."""
@@ -3773,15 +3781,15 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_initiator_id(self, obj: object) -> int | None:
-        return _shown_sheet_id(self.context.get("request"), obj.initiator)
+        row = _initiator_row(obj)
+        if row is None:
+            return _shown_sheet_id(self.context.get("request"), obj.initiator)
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.initiator_id, face=row.persona
+        )
 
     def get_initiator_name(self, obj: object) -> str:
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        initiator = obj.initiator
-        if initiator is None:
-            return ""
-        return active_persona_for_sheet(initiator).name
+        return _initiator_name(obj)
 
     def get_anima_pool_total(self, obj: object) -> int:
         from world.magic.services.ritual_pool import pool_total  # noqa: PLC0415
@@ -3974,12 +3982,15 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         actor = initiator_sheet.character
         if any(character_for_web_ref(actor, object_id=sheet.pk) is None for sheet in invitees):
             raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
+        faces = {}
         for persona_id in attrs.pop("invitee_persona_ids"):
             character = character_for_web_ref(actor, persona_id=persona_id)
             if character is None:
                 raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
             if character.character_sheet not in invitees:
                 invitees.append(character.character_sheet)
+            faces[character.character_sheet.pk] = known_persona(persona_id)
+        attrs["invitee_faces"] = faces
         attrs["ritual"] = attrs.pop("ritual_id")
         attrs["initiator"] = initiator_sheet
         attrs["invitee_sheets"] = invitees

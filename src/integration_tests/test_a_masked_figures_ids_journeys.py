@@ -275,6 +275,32 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             {"Bob": self.bob.pk, "Owl Mask": None},
         )
 
+    def test_a_ritual_keeps_naming_the_face_that_was_invited(self) -> None:
+        ritual = RitualFactory(participation_rule=ParticipationRule.BILATERAL)
+        url = "/api/magic/rituals/sessions/"
+        bob = self.api(self.account_of(self.bob))
+        alice = self.api(self.account_of(self.alice))
+        invited = bob.post(
+            url, {"ritual_id": ritual.pk, "invitee_persona_ids": [self.mask.pk]}, format="json"
+        )
+        led = alice.post(url, {"ritual_id": ritual.pk, "invitee_ids": [self.bob.pk]}, format="json")
+        self.assertEqual((invited.status_code, led.status_code), (201, 201))
+        self.telnet(self.alice, "persona Alice")
+
+        shown = {"Bob": self.bob.pk, "Owl Mask": None}
+        for drafted in (invited, led):
+            page = bob.get(f"{url}{drafted.json()['id']}/").json()
+            with self.subTest(session=drafted.json()["id"]):
+                rows = page["participants"]
+                self.assertEqual(
+                    {row["character_name"]: row["character_sheet_id"] for row in rows}, shown
+                )
+        page = bob.get(f"{url}{led.json()['id']}/").json()
+        self.assertEqual((page["initiator_name"], page["initiator_id"]), ("Owl Mask", None))
+        listed = self.telnet(self.bob, "ritual sessions")
+        self.assertIn("Owl Mask", listed)
+        self.assertNotIn("Alice", listed)
+
     def test_a_trade_with_the_face_says_whose_side_is_whose_without_a_number(self) -> None:
         said = self.said_to_bob("propose_trade", target_persona_id=self.mask.pk)
         self.assertTrue(said[0], said)

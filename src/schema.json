@@ -95041,7 +95041,7 @@ components:
           readOnly: true
         initiator_name:
           type: string
-          description: Return the presented persona name of the initiator sheet (#981).
+          description: The face the initiator drafted the session as (#5403).
           readOnly: true
         proposed_terms:
           type: string
@@ -95083,8 +95083,8 @@ components:
           readOnly: true
         character_name:
           type: string
-          description: Return the presented persona name for the participant's sheet
-            (#981).
+          description: 'The face on the row: the one invited, whatever is worn since
+            (#5403).'
           readOnly: true
         state:
           type: string

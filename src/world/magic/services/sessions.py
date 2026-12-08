@@ -5,9 +5,10 @@ See `docs/superpowers/specs/2026-05-10-covenants-slice-b-design.md` §4.5.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 import importlib
+from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
@@ -31,6 +32,9 @@ from world.magic.models.sessions import (
 )
 from world.magic.types.sessions import RitualSessionReferenceSpec
 
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+
 _FORMATION_MIN_PARTICIPANTS = 2
 """FORMATION rituals require at least this many participants even without explicit bounds."""
 
@@ -46,11 +50,15 @@ def draft_session(  # noqa: PLR0913
     initiator_participant_kwargs: dict,
     initiator_references: Sequence[RitualSessionReferenceSpec],
     expires_at: datetime,
+    invitee_faces: Mapping[int, Persona] | None = None,
 ) -> RitualSession:
     """Create a session, all participant rows, and any pre-existing references.
 
     Initiator is auto-created as ACCEPTED with their participant_kwargs +
     references. Invitees start as INVITED.
+
+    Each row keeps the face it is about (#5403): the initiator's is the face worn now, an
+    invitee's is the one named in ``invitee_faces`` (by sheet id) or the face worn now.
 
     ``scene`` is server-derived from the initiator's active scene (if any) via
     ``get_active_scene`` — never client-supplied.
@@ -79,6 +87,7 @@ def draft_session(  # noqa: PLR0913
         raise ParticipantCountError
 
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     with transaction.atomic():
         scene = get_active_scene(initiator.character.location)
@@ -94,6 +103,7 @@ def draft_session(  # noqa: PLR0913
         initiator_p = RitualSessionParticipant.objects.create(
             session=session,
             character_sheet=initiator,
+            persona=active_persona_for_sheet(initiator),
             state=ParticipantState.ACCEPTED,
             participant_kwargs=initiator_participant_kwargs,
         )
@@ -101,6 +111,7 @@ def draft_session(  # noqa: PLR0913
             RitualSessionParticipant.objects.create(
                 session=session,
                 character_sheet=sheet,
+                persona=(invitee_faces or {}).get(sheet.pk) or active_persona_for_sheet(sheet),
                 state=ParticipantState.INVITED,
             )
         # Session-level references.
