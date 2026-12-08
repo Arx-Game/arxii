@@ -11919,6 +11919,8 @@ Self-contained game actions that own prerequisites, execution, and events.
   `reachable_available_actions` drops object actions beyond one step from the object; a
   combat WORLD_INTERACTION or CHALLENGE dispatch outside DECLARING is refused
   (`ROUND_DECLARATION_CLOSED`).
+  A web client is sent `target_persona_id` in place of `target_object_id` for a character
+  under another face (`named_by_face`), and dispatch resolves it back (#5403).
   `PlayerAction` gains `target_object_id` and `volatile_object_options`. See
   `docs/architecture/action-template-pipeline.md`.
 - **Pattern:** `action.run(actor, **kwargs)` → applies enhancements → emits `EventName.ACTION_INTENT` (cancellable, skipped when `actor is None`) → **enforces prerequisites (hard gate)** → charges AP/fatigue → executes → runs post-effects → emits `EventName.ACTION_RESULT` → returns `ActionResult` (#3418, ADR-0243)

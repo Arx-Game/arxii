@@ -14,7 +14,8 @@ substrate exists; not two-party-confirm shaped).
 - **`TradeSession`** — `CharacterSheet`-keyed (#684: the body owns items, not
   the account or a persona) `initiator_sheet`/`counterparty_sheet` pair, each beside the
   face that side trades as (`initiator_persona`/`counterparty_persona` and the kept face
-  names, #5403); every screen and the item's history name those faces;
+  names, #5403); every screen and the item's history name those faces. The REST payload carries
+  no sheet number: `viewer_is_initiator` and each stake's `offered_by_me` say whose side is whose;
   `status` (`PROPOSED` -> `ACTIVE` -> `COMPLETED`/`CANCELLED`);
   `initiator_confirmed`/`counterparty_confirmed`; plain
   `initiator_coppers`/`counterparty_coppers` columns (one scalar per side).
@@ -67,9 +68,7 @@ mutation point, whose own `select_for_update` + insufficient-funds
 - Web: `TradePanel` (`frontend/src/trade/components/TradePanel.tsx`) — a
   two-column staging card (your offer / their offer), an item picker sourced
   from the viewer's `carried_items` (`useInventory`), coin input, and
-  confirm/cancel controls. `TradeSession.initiator_sheet`/`counterparty_sheet`
-  compare directly against the viewer's ObjectDB character id with no extra
-  lookup (`CharacterSheet` shares ObjectDB's pk 1:1).
+  confirm/cancel controls. It reads `viewer_is_initiator` and `offered_by_me` (#5403).
 - Telnet: no bespoke grammar shipped yet beyond the actions themselves being
   reachable via the generic dispatch seam — a `trade`/`stage`/`confirm`/
   `cancel` command shim is a small follow-up, not required for the web-first

@@ -1117,6 +1117,26 @@ supply (an account, a staff flag, a resolved owner) adds the key to `SERVER_SUPP
 and accepts only the model instance (`isinstance`), never a bare id; the
 `server-supplied-kwarg-reviewer` agent checks for this.
 
+**The web names a character by the face shown (#5403, ADR-5403-F).** A character's object id is
+also their sheet id, so one sent to or taken from a browser joins a mask to its roster page.
+Never put a character's id in a payload without `sheet_id_for_request` or the persona id. Every
+web dispatch passes `target_resolution.web_action_kwargs` first; telnet does not. A new action
+that takes a character declares how:
+
+- `objectdb_target_kwargs`: someone in front of the actor. `<name>_persona_id` arrives as the
+  character under `<name>`, and an object id the actor may not use, or for someone they cannot
+  perceive, is refused with `CANNOT_SEE_THEM_MESSAGE`. `persona_ids_it_reads` names a
+  `_persona_id` kwarg the action resolves itself.
+- `unplaced_character_kwargs`: sheet number(s) of someone who need not be here. A number the
+  actor may not use is replaced by one nobody has, so the action answers its own "not found".
+- `gm_gated_targets`: a GM tool whose GM gate runs before it reads a target.
+- `Action.web_refusal(actor, kwargs)`: a web-only refusal for a number the generic rules cannot
+  see (a wound, a cast's target).
+
+An `ActionRef` aimed at a character under another face carries `target_persona_id`
+(`named_by_face` writes it, dispatch resolves it). `look_at_item` and the use menu take a persona
+id for another character's body.
+
 **`objectdb_target_kwargs` does NOT auto-resolve on the REST dispatch path** (#2163,
 a real bug that shipped past all per-task tests because they mocked the dispatch
 hook). `objectdb_target_kwargs: ClassVar[frozenset[str]]` (declared on e.g.
@@ -1126,16 +1146,16 @@ websocket `execute_action` inputfunc's `_resolve_registry_kwargs`
 in `_id` (`key.endswith("_id") and key[:-3] in objectdb_targets`), so the kwarg must
 be named `<field>_id` (e.g. `target_id`), not the bare field name. The REST dispatch
 path (`dispatch_player_action` → `_dispatch_registry`,
-`actions/player_interface.py`) does **no** ObjectDB resolution at all — it passes
-raw kwargs straight to `action_obj.run()`. If your action takes an ObjectDB-typed
+`actions/player_interface.py`) does **no** resolution of a raw object id: after the
+checks above it passes the id straight to `action_obj.run()`. If your action takes an ObjectDB-typed
 kwarg and is dispatched from the web via `useDispatchPlayerAction`/`postDispatchAction`
 (REST, not the websocket), **resolve the id yourself inside `execute()`** — see
 `_resolve_room()` in `definitions/locations.py:92-100` for the established pattern
 (`ObjectDB.objects.filter(pk=kwargs.get("foo")).first()` when the value is an int,
 falling through unchanged when it's already an ObjectDB, so the same `execute()`
 works for both a telnet `.run()` call passing a resolved object and a REST dispatch
-passing a raw id). Declaring `objectdb_target_kwargs` is harmless but does nothing
-for a REST-only action — don't rely on it as your only correctness guarantee, and
+passing a raw id). Declaring `objectdb_target_kwargs` resolves no raw id on that path (it only
+checks the id and resolves `<name>_persona_id`, see above), so don't rely on it, and
 write at least one test that calls `.run()` with a plain int in that kwarg (not a
 mock, not a pre-resolved object) to prove the REST shape actually works.
 

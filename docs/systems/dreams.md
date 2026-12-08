@@ -96,7 +96,9 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
   `is_dreamside`, the current `dream_room` (id/key/description), `co_dreamers` (via
   `co_dreamers_for`), `dreamwalk_host` (the anchor, if any), `dreamwalk_candidates` (via
   `dreamwalk_candidates_for`), `can_descend`/`descent_name`, `can_ascend`, and
-  `wake_blocked` (via `is_dream_engaged`). Visibility: staff, or an account with an
+  `wake_blocked` (via `is_dream_engaged`). Each character is `{persona_id, name}` of the face
+  shown, never a sheet number, and the panel dispatches `dreamwalk` with `target_persona_id`
+  (#5403). Visibility: staff, or an account with an
   active tenure on the character — otherwise 404 (never 403, to avoid confirming the
   character exists).
 - FE: `frontend/src/dreams/` — `DreamspacePanel` takes over the play view's Room tab

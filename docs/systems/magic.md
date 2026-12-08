@@ -4519,6 +4519,12 @@ hook creates the companion `RitualLiturgy` via `RitualLiturgyFactory`.
 `CmdRitual` adapter for the Ritual of the Durance (mirroring the covenant adapters) — is
 tracked in **#1700** (under the telnet-E2E umbrella #1328).
 
+**Who is invited (#5403).** The draft takes `invitee_persona_ids` (the web picker's) or
+`invitee_ids` (sheet numbers). Both go through `character_for_web_ref`, so a face not worn, or a
+sheet number for a character under another face, is refused like an unknown one.
+`initiator_id` and a participant's `character_sheet_id` are null for a viewer who may not link
+the face shown to the character.
+
 **Origin scene (#2159).** `RitualSession.scene` (nullable FK → `scenes.Scene`, `SET_NULL`)
 captures the initiator's active scene at draft time via the canonical `get_active_scene`
 resolver — never client-supplied. `RitualSessionFilterSet` exposes a `?scene=` `NumberFilter`
