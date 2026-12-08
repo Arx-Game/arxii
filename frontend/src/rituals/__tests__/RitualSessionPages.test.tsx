@@ -20,6 +20,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { RitualSessionInboxPage } from '../pages/RitualSessionInboxPage';
 import { RitualSessionDetailPage } from '../pages/RitualSessionDetailPage';
 import { RitualSessionDraftDialog } from '../components/RitualSessionDraftDialog';
+import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { RitualSessionResponseDialog } from '../components/RitualSessionResponseDialog';
 import type { RitualWithSchema, RitualInputSchema } from '../types';
 import type { RitualSessionList, RitualSessionDetail } from '../api';
@@ -79,11 +80,19 @@ const mockAuthState = {
   },
 };
 
+/** The room the viewer stands in, as the game slice holds it. Empty unless a test fills it. */
+let mockGameState: { active: string | null; sessions: Record<string, unknown> } = {
+  active: null,
+  sessions: {},
+};
+
 vi.mock('react-redux', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-redux')>();
   return {
     ...actual,
-    useSelector: vi.fn((selector: (state: unknown) => unknown) => selector(mockAuthState)),
+    useSelector: vi.fn((selector: (state: unknown) => unknown) =>
+      selector({ ...mockAuthState, game: mockGameState })
+    ),
   };
 });
 
@@ -392,6 +401,17 @@ describe('RitualSessionDetailPage', () => {
 // Tests: RitualSessionDraftDialog
 // ---------------------------------------------------------------------------
 
+function renderDraftDialog(open: boolean) {
+  return renderWithProviders(
+    <RitualSessionDraftDialog
+      ritual={sampleRitual}
+      characterSheetId={42}
+      open={open}
+      onOpenChange={vi.fn()}
+    />
+  );
+}
+
 describe('RitualSessionDraftDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -399,18 +419,7 @@ describe('RitualSessionDraftDialog', () => {
   });
 
   it('renders without crashing when open', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <RitualSessionDraftDialog
-            ritual={sampleRitual}
-            characterSheetId={42}
-            open={true}
-            onOpenChange={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
+    renderDraftDialog(true);
 
     expect(screen.getByText('Covenant Formation')).toBeInTheDocument();
     expect(screen.getByTestId('proposed-terms-input')).toBeInTheDocument();
@@ -418,37 +427,31 @@ describe('RitualSessionDraftDialog', () => {
   });
 
   it('does not render dialog content when closed', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <RitualSessionDraftDialog
-            ritual={sampleRitual}
-            characterSheetId={42}
-            open={false}
-            onOpenChange={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
+    renderDraftDialog(false);
 
     expect(screen.queryByTestId('proposed-terms-input')).not.toBeInTheDocument();
   });
 
   it('submit button is disabled when no invitees are selected', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <RitualSessionDraftDialog
-            ritual={sampleRitual}
-            characterSheetId={42}
-            open={true}
-            onOpenChange={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>
-    );
+    renderDraftDialog(true);
 
     expect(screen.getByTestId('draft-submit-button')).toBeDisabled();
+  });
+
+  // Regression for #5403.
+  it('offers a figure standing in the room, mask and all', async () => {
+    mockGameState = {
+      active: 'Bob',
+      sessions: {
+        Bob: { room: { characters: [{ name: 'Owl Mask', persona_id: 7, thumbnail_url: null }] } },
+      },
+    };
+    renderDraftDialog(true);
+
+    await userEvent.type(screen.getByTestId('invitee-search-input'), 'owl');
+    await userEvent.click(screen.getByRole('button', { name: 'Owl Mask' }));
+
+    expect(screen.getByTestId('invitee-chips')).toHaveTextContent('Owl Mask');
   });
 });
 
