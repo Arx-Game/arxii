@@ -3,6 +3,16 @@
 **Status:** in-progress
 **Depends on:** Areas, Items, Combat, Stories (for GM tools)
 
+## Built (2026-12-07, #5471: a unit test is removed when the PR names the test that replaces it)
+
+Previously a unit test could be removed only after a mutation run showed the kept tests catch
+every change it catches, which took 30 to 99 minutes per function. Now a PR removes a unit test
+by naming the file and line of a journey or property test that asserts the same rule with the
+same expected value (ADR-5471). The `test-layer-reviewer` agent checks each named line, and it
+also flags a unit test that repeats a journey, a superfluous edge case, a unit test better
+written as a Hypothesis property, and a unit test that can move into a journey. `just mutate`
+stays as an optional tool.
+
 ## Built (2026-11-21, #4248 — the mutation run, and unit tests only as bug-fix evidence)
 
 A person can now ask which of two groups of tests notices each small change to one source
