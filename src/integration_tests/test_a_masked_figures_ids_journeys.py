@@ -701,6 +701,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             )
             LegendEntryFactory(persona=sheet.primary_persona, title="<a public deed>")
             StoryParticipationFactory(story=story, character=sheet)
+            story.owners.add(account)  # a story names its character, and she owns this one
         cls.bob_pk, cls.her_pk, cls.lantern_pk = bob.pk, made[0].pk, lantern.pk
         flush_cache()
 
@@ -1203,6 +1204,16 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             "ritual by face",
             lambda: post(sessions, {"ritual_id": rite.pk, "invitee_persona_ids": [face]}),
         )
+
+        def figure_and_face() -> str:
+            body = {"ritual_id": rite.pk, "invitee_persona_ids": [MASK_NUMBER, face]}
+            response = client.post(sessions, body, format="json", **header)
+            listed = (row["character_name"] for row in response.json()["participants"])
+            # Named alike before sorting, so her name and the other's sort in one place.
+            invited = sorted("<them>" if row == name else row for row in listed)
+            return f"{response.status_code} {invited}"
+
+        ask("ritual by the figure and a face", figure_and_face)
         invite = f"/api/missions/journal/{job.pk}/invite/"
         ask("mission by number", lambda: post(invite, {"invitee_character_id": number}))
         ask("mission by face", lambda: post(invite, {"invitee_persona_id": face}))
@@ -1266,6 +1277,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         about_the_figure: set[str] = set()
         broken: dict[str, str] = {}
         doubts: list[_Doubt] = []
+        owner_named: dict[str, str] = {}
+        username = Marks(numbers={}, words={"her username": HER_USERNAME})
 
         def leaked(reply: Reply, rows: dict[str, set[str]]) -> None:
             for row, labels in rows.items():
@@ -1281,6 +1294,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
                 answered.setdefault(pattern, []).append(reply)
             if reply.rows_holding(figures):
                 about_the_figure.add(pattern)
+            if reply.rows_holding(username):
+                owner_named.setdefault(pattern, reply.url)
             joined, doubt = self._read(sweep, reply)
             leaked(reply, joined)
             if doubt is not None:
@@ -1299,6 +1314,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         self.assertEqual(
             [str(hit) for hit in leaks.values()], [], "\n\n".join(map(str, leaks.values()))
         )
+        self.assertEqual(owner_named, {})
         # The sweep must not go quietly empty. It reached 516 and 63 when it was written.
         self.assertGreater(len(answered), 450)
         self.assertGreater(len(about_the_figure), 50)
