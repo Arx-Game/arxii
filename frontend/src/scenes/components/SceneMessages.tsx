@@ -22,6 +22,9 @@ interface Props {
   interactionsById?: ReadonlyMap<number, Interaction>;
 }
 
+/** What the feed leaves blank for a muted row: its words, and the line that names the speaker. */
+type Revealed = Pick<Interaction, 'content' | 'line'>;
+
 /**
  * A thin divider shown for a run of consecutive muted interactions (#2087).
  * Click to expand — fetches the full content via the interaction detail endpoint.
@@ -33,7 +36,7 @@ function MutedDivider({
 }: {
   count: number;
   ids: number[];
-  onReveal: (contents: Record<number, string>) => void;
+  onReveal: (rows: Record<number, Revealed>) => void;
 }) {
   const [loading, setLoading] = useState(false);
 
@@ -41,7 +44,11 @@ function MutedDivider({
     setLoading(true);
     try {
       const rows = await Promise.all(ids.map(fetchInteraction));
-      onReveal(Object.fromEntries(rows.map((row) => [row.id, row.content ?? ''])));
+      onReveal(
+        Object.fromEntries(
+          rows.map((row) => [row.id, { content: row.content ?? '', line: row.line }])
+        )
+      );
     } catch {
       // Silently fail — the divider stays collapsed.
     } finally {
@@ -70,8 +77,8 @@ export function SceneMessages({
   onReply,
   interactionsById,
 }: Props) {
-  // The words of the muted rows the reader has expanded, by interaction id.
-  const [revealed, setRevealed] = useState<Record<number, string>>({});
+  // The muted rows the reader has expanded, by interaction id.
+  const [revealed, setRevealed] = useState<Record<number, Revealed>>({});
 
   // Collect the set of ACTION interaction IDs that are already embedded inside
   // a POSE via action_links. These are rendered inside their parent PoseUnit
@@ -118,7 +125,7 @@ export function SceneMessages({
       flushMutedRun();
       items.push({
         type: 'interaction',
-        msg: msg.id in revealed ? { ...msg, content: revealed[msg.id] } : msg,
+        msg: msg.id in revealed ? { ...msg, ...revealed[msg.id] } : msg,
       });
     }
   }
@@ -133,7 +140,7 @@ export function SceneMessages({
               key={`divider-${item.ids[0]}`}
               count={item.count}
               ids={item.ids}
-              onReveal={(contents) => setRevealed((before) => ({ ...before, ...contents }))}
+              onReveal={(rows) => setRevealed((before) => ({ ...before, ...rows }))}
             />
           );
         }
