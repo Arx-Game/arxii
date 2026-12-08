@@ -116,6 +116,16 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
             _pop_parent_lists(self.model, moved_to)
         return updated
 
+    def update_held_with_reason(self, rows: Iterable[Any], *, reason: str, **kwargs: Any) -> int:
+        """``update_with_reason`` for rows the caller already holds, with no read to find
+        the parents that list them. ``rows`` is every row the filter selects, and the write
+        moves none of them to another parent."""
+        with _allow_shared_memory_write(reason):
+            updated = super().update(**kwargs)
+        forget_table_reads(self.model)
+        pop_parent_lists_of(rows)
+        return updated
+
     def bulk_update_with_reason(
         self,
         objs: Iterable[Any],

@@ -490,8 +490,9 @@ def _award_depth(  # noqa: PLR0913 - the batch-vs-single-award split needs all s
     """
     field = "invested_depth" if source == DepthSource.ALLOCATION else "scene_depth"
     with transaction.atomic():
-        CharacterRelationship.objects.filter(pk=side.pk).update_with_reason(
-            reason="issue #3957: intentional atomic write", **{field: F(field) + amount}
+        # The side is in hand, so nothing is read to find who lists it (#5403).
+        CharacterRelationship.objects.filter(pk=side.pk).update_held_with_reason(
+            [side], reason="issue #3957: intentional atomic write", **{field: F(field) + amount}
         )
         RelationshipDepthTransaction.objects.create(
             relationship=side,

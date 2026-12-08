@@ -145,7 +145,8 @@ class PopsParentRowsMixin:
     is ``pop_cached_rows``: one name, through the identity map, so a parent nobody loaded
     costs nothing. A queryset or cascade delete skips ``delete()``; the identity-map
     collector pops the same lists for each row it deletes (``core.deletion``). A queryset
-    ``update_with_reason``, ``bulk_update_with_reason`` or ``bulk_create`` pops them too
+    ``update_with_reason``, ``update_held_with_reason``, ``bulk_update_with_reason`` or
+    ``bulk_create`` pops them too
     (``core.managers``), as does an admin data import (``core.row_caches``).
 
     A third item names the model the list lives on when it is not the key's own target, for
