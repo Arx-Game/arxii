@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { HiddenDivider } from '@/components/HiddenDivider';
 import { PoseUnit } from './PoseUnit';
+import { fetchInteraction } from '../queries';
 import type { PoseUnitAvatarClickPersona } from './PoseUnit';
 import type { Interaction } from '../types';
 import type { ActionAttachmentInfo } from '../actionTypes';
@@ -25,39 +26,27 @@ interface Props {
  * A thin divider shown for a run of consecutive muted interactions (#2087).
  * Click to expand — fetches the full content via the interaction detail endpoint.
  */
-function MutedDivider({ count, ids }: { count: number; ids: number[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const [revealedContent, setRevealedContent] = useState<Record<number, string> | null>(null);
+function MutedDivider({
+  count,
+  ids,
+  onReveal,
+}: {
+  count: number;
+  ids: number[];
+  onReveal: (contents: Record<number, string>) => void;
+}) {
   const [loading, setLoading] = useState(false);
 
   async function handleExpand() {
-    if (revealedContent !== null) {
-      setExpanded(true);
-      return;
-    }
     setLoading(true);
     try {
-      const { apiFetch } = await import('@/evennia_replacements/api');
-      const results: Record<number, string> = {};
-      for (const id of ids) {
-        const res = await apiFetch(`/api/scenes/interactions/${id}/`);
-        if (res.ok) {
-          const data = await res.json();
-          results[id] = data.content ?? '';
-        }
-      }
-      setRevealedContent(results);
-      setExpanded(true);
+      const rows = await Promise.all(ids.map(fetchInteraction));
+      onReveal(Object.fromEntries(rows.map((row) => [row.id, row.content ?? ''])));
     } catch {
       // Silently fail — the divider stays collapsed.
     } finally {
       setLoading(false);
     }
-  }
-
-  if (expanded && revealedContent) {
-    // Render the muted interactions inline with their revealed content.
-    return null; // The parent re-renders these as normal PoseUnits.
   }
 
   return (
@@ -81,6 +70,9 @@ export function SceneMessages({
   onReply,
   interactionsById,
 }: Props) {
+  // The words of the muted rows the reader has expanded, by interaction id.
+  const [revealed, setRevealed] = useState<Record<number, string>>({});
+
   // Collect the set of ACTION interaction IDs that are already embedded inside
   // a POSE via action_links. These are rendered inside their parent PoseUnit
   // and should be skipped at the top-level iteration to avoid duplication.
@@ -120,11 +112,14 @@ export function SceneMessages({
     if (msg.mode === 'action' && linkedActionIds.has(msg.id)) {
       continue;
     }
-    if (msg.is_muted) {
+    if (msg.is_muted && !(msg.id in revealed)) {
       mutedRun.push(msg);
     } else {
       flushMutedRun();
-      items.push({ type: 'interaction', msg });
+      items.push({
+        type: 'interaction',
+        msg: msg.id in revealed ? { ...msg, content: revealed[msg.id] } : msg,
+      });
     }
   }
   flushMutedRun();
@@ -133,7 +128,14 @@ export function SceneMessages({
     <div>
       {items.map((item) => {
         if (item.type === 'divider') {
-          return <MutedDivider key={`divider-${item.ids[0]}`} count={item.count} ids={item.ids} />;
+          return (
+            <MutedDivider
+              key={`divider-${item.ids[0]}`}
+              count={item.count}
+              ids={item.ids}
+              onReveal={(contents) => setRevealed((before) => ({ ...before, ...contents }))}
+            />
+          );
         }
         const msg = item.msg;
         return (

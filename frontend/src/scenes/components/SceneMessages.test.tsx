@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
+import * as api from '@/evennia_replacements/api';
 import { SceneMessages } from './SceneMessages';
 import type { Interaction } from '../types';
 
@@ -51,6 +52,32 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 }
 
 describe('SceneMessages', () => {
+  // Regression for #5403. Expanding hidden poses asked a URL that does not exist and,
+  // had it answered, showed nothing.
+  it('shows the muted poses after the hidden divider is clicked', async () => {
+    const spy = vi
+      .spyOn(api, 'apiFetch')
+      .mockImplementation(async (url) =>
+        url === '/api/interactions/5/'
+          ? new Response(JSON.stringify(makeInteraction({ id: 5, content: 'The muted words' })))
+          : new Response('', { status: 404 })
+      );
+    render(
+      <Wrapper>
+        <SceneMessages
+          sceneId="1"
+          filteredInteractions={[makeInteraction({ id: 5, content: '', is_muted: true })]}
+        />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('muted-divider'));
+
+    expect(await screen.findByText(/The muted words/)).toBeInTheDocument();
+    expect(screen.queryByTestId('muted-divider')).not.toBeInTheDocument();
+    spy.mockRestore();
+  });
+
   it('calls onAddTarget when the avatar is double-clicked (#4128: the name is in the line)', () => {
     const onAddTarget = vi.fn();
     const interactions = [
