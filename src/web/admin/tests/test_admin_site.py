@@ -4,6 +4,7 @@ import re
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import RequestFactory, TestCase, tag
 from django.test.utils import CaptureQueriesContext
@@ -37,18 +38,6 @@ class ArxAdminSiteTestCase(TestCase):
             self.assertTrue(self.site.GROUP_NAMES.get(group), f"{group} has no heading")
         self.assertEqual(self.site.GROUP_NAMES["recent"], "Recent")
         self.assertEqual(self.site.GROUP_NAMES["other"], "Other")
-
-    def test_no_block_is_listed_in_two_groups_or_folded_and_grouped(self):
-        """A block key sits in one group, and a folded block is in no group itself."""
-        listed = [key for keys in self.site.APP_GROUPS.values() for key in keys]
-        self.assertEqual(len(listed), len(set(listed)), "a block is listed in two groups")
-        self.assertFalse(
-            set(listed) & set(self.site.BLOCK_MERGES),
-            "a folded block takes its holding block's group and is listed in none",
-        )
-        for folded, host in self.site.BLOCK_MERGES.items():
-            self.assertNotIn(host, self.site.BLOCK_MERGES, f"{folded} folds into a folded block")
-            self.assertIn(host, listed, f"{folded} folds into {host}, which has no group")
 
     def test_get_app_list_returns_list(self):
         """get_app_list should return a list."""
@@ -152,41 +141,6 @@ class ArxAdminSiteTestCase(TestCase):
         self.assertEqual(domains["Board"], "boards")
         self.assertEqual(domains["TransmissionMethod"], "messengers")
         self.assertEqual(domains["ChannelDB"], "comms")
-
-    def test_folding_drops_no_model(self):
-        """Every model the viewer could reach before folding is still on the page once."""
-        request = self.factory.get("/admin/")
-        request.user = get_user_model()(username="test", is_staff=True, is_superuser=True)
-        before = self.site._split_by_domain(self.site._build_app_dict(request))
-        expected = sorted(model["admin_url"] for app in before.values() for model in app["models"])
-
-        shown = sorted(
-            model["admin_url"]
-            for app in self.site.get_app_list(request)
-            if app["app_label"] != "_recent"
-            for model in app["models"]
-        )
-
-        self.assertEqual(shown, expected)
-
-    def test_a_folded_block_is_kept_when_its_holding_block_is_not_shown(self):
-        """A viewer who can see a folded block's models and none of the holding block's
-        own still gets the holding block, made for the folded models."""
-        folded = {
-            "boards": {
-                "name": "Boards",
-                "app_label": "boards",
-                "app_url": "",
-                "has_module_perms": True,
-                "models": [{"object_name": "Board", "name": "Boards"}],
-            }
-        }
-
-        merged = self.site._merge_blocks(folded)
-
-        self.assertEqual(list(merged), ["channels"])
-        self.assertEqual(merged["channels"]["name"], "Communication")
-        self.assertEqual([m["object_name"] for m in merged["channels"]["models"]], ["Board"])
 
     def test_arxii_mega_entry_is_split_by_domain(self):
         """The collapsed ``arxii`` app_dict entry must not survive as one bucket.
@@ -354,6 +308,53 @@ class AdminFrontPageGroupsTest(TestCase):
         tick = re.search(r"<input[^>]*data-model-name=\"board\"[^>]*>", page, flags=re.DOTALL)
         self.assertIsNotNone(tick)
         self.assertNotIn("checked", tick.group(0))
+
+    def test_every_registered_model_is_linked_from_the_front_page_once(self) -> None:
+        """Folding and grouping drop no page and list none twice: each model with an
+        admin page a superuser may open has one link among the blocks."""
+        response = self.client.get(reverse("admin:index"))
+        request = response.wsgi_request
+        expected = sorted(
+            reverse(f"admin:{model._meta.app_label}_{model._meta.model_name}_changelist")
+            for model, model_admin in arx_admin_site._registry.items()
+            if model_admin.has_module_permission(request)
+            and model_admin.has_view_or_change_permission(request)
+        )
+
+        shown = sorted(
+            model["admin_url"]
+            for app in response.context["app_list"]
+            if app["app_label"] != "_recent"
+            for model in app["models"]
+        )
+
+        self.assertGreater(len(expected), 500)
+        self.assertEqual(shown, expected)
+
+    def test_staff_who_may_open_only_a_folded_page_still_get_its_holding_block(self) -> None:
+        """A staff account allowed to view Boards and nothing else in Communication is
+        shown the Communication block holding the Boards link alone."""
+        clerk = get_user_model().objects.create_user(
+            username="board-clerk", email="clerk@example.com", password="x", is_staff=True
+        )
+        clerk.user_permissions.add(Permission.objects.get(codename="view_board"))
+        self.client.force_login(clerk)
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)
+        blocks = {app["app_label"]: app for app in response.context["app_list"]}
+        self.assertNotIn("boards", blocks)
+        communication = blocks["channels"]
+        self.assertEqual(communication["name"], "Communication")
+        self.assertEqual(communication["app_group_name"], "Players and safety")
+        self.assertEqual(
+            [model["admin_url"] for model in communication["models"]],
+            [reverse("admin:arxii_board_changelist")],
+        )
+        page = response.content.decode()
+        self.assertIn('<div class="app-channels module">', page)
+        self.assertIn(reverse("admin:arxii_board_changelist"), page)
 
     def test_the_app_page_of_a_folded_app_still_opens(self) -> None:
         """Evennia's comms app is drawn inside Communication; its own app page lists it."""
