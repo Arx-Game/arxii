@@ -74,7 +74,7 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.scenes.constants import RoundStatus
-from world.scenes.name_search import worn_name, worn_persona_of_sheet
+from world.scenes.name_search import worn_name, worn_persona, worn_persona_of_sheet
 from world.scenes.persona_display import sheet_id_for_request
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
@@ -247,6 +247,12 @@ def _audere_state(
 # ---------------------------------------------------------------------------
 
 
+def _shown_object_name(obj: ObjectDB) -> str:  # noqa: OBJECTDB_PARAM - a prop or a character
+    """What others see ``obj`` called: a character's worn face, else the object's name."""
+    face = worn_persona(obj)
+    return face.name if face is not None else obj.db_key
+
+
 def _square_payload(
     objectdb: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a PC or an NPC's game object
 ) -> dict[str, int] | None:
@@ -305,10 +311,11 @@ class OpponentSerializer(serializers.ModelSerializer):
     current_square = serializers.SerializerMethodField()
     # The in-world ObjectDB pk, distinct from this opponent's own pk (``id``).
     # ``id`` is the CombatOpponent PK the focused-target dispatch sends as
-    # ``focused_opponent_target_id``; ``objectdb_id`` is the ObjectDB pk the
-    # applicable-pulls API consumes as ``target_object_id``. Plain FK column —
-    # no query. Null for opponents with no backing ObjectDB.
-    objectdb_id = serializers.IntegerField(read_only=True, allow_null=True)
+    # ``focused_opponent_target_id``. Null for opponents with no backing ObjectDB, and
+    # for a character who wears a face (GM and staff excepted): ``persona_id`` names
+    # that one (#5403).
+    objectdb_id = serializers.SerializerMethodField()
+    persona_id = serializers.SerializerMethodField()
     # Public combat-side classification lets target pickers omit friendly summons.
     # Optional here keeps cached clients compatible while exposing the public side.
     allegiance = serializers.CharField(required=False, allow_null=True, default=None)
@@ -323,6 +330,7 @@ class OpponentSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "objectdb_id",
+            "persona_id",
             "name",
             "description",
             "tier",
@@ -357,6 +365,24 @@ class OpponentSerializer(serializers.ModelSerializer):
     @extend_schema_field(SquareSerializer(allow_null=True))
     def get_current_square(self, obj: CombatOpponent) -> dict[str, int] | None:
         return _square_payload(obj.objectdb)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_objectdb_id(self, obj: CombatOpponent) -> int | None:
+        if obj.objectdb_id is None:
+            return None
+        if self._is_gm_or_staff() or worn_persona(obj.objectdb) is None:
+            return obj.objectdb_id
+        return None
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_persona_id(self, obj: CombatOpponent) -> int | None:
+        """The face worn, only while the row still carries that face's name.
+
+        A row keeps the name it was added under. Naming a different face beside it
+        would tie the two together (#5403).
+        """
+        face = None if obj.objectdb is None else worn_persona(obj.objectdb)
+        return face.pk if face is not None and face.name == obj.name else None
 
     @extend_schema_field(OpponentHarvestOfferSerializer(many=True))
     def get_harvest_offers(self, obj: CombatOpponent) -> list[dict[str, Any]]:
@@ -1530,27 +1556,19 @@ class ClashStateSerializer(serializers.ModelSerializer):
 
 
 class DuelWinnerSerializer(serializers.Serializer):
-    """Lightweight identity for a duel winner (CharacterSheet id + character name).
+    """Lightweight identity for a duel winner: the face worn, and the sheet if linkable."""
 
-    Exposes only what the UI needs to label the victor — the CharacterSheet PK
-    and the character's display name (ObjectDB.db_key). Read-only; no FK queries
-    beyond the select_related on the encounter queryset.
-
-    Note: CharacterSheet's primary key is the ``character`` OneToOneField to
-    ObjectDB, so there is no ``.id`` attribute — we read ``.pk`` explicitly via
-    ``source="pk"``.
-    """
-
-    id = serializers.IntegerField(source="pk", read_only=True)
+    id = serializers.SerializerMethodField()
     name = serializers.SerializerMethodField()
 
-    def get_name(self, obj: object) -> str:
-        """Return the character's display name (db_key).
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_id(self, obj: CharacterSheet) -> int | None:
+        return sheet_id_for_request(
+            self.context.get("request"), sheet_id=obj.pk, face=worn_persona_of_sheet(obj)
+        )
 
-        ``obj`` is a CharacterSheet instance. ``character`` is a OneToOneField
-        to ObjectDB (select_related by the encounter queryset); db_key is a
-        plain column — no query.
-        """
+    def get_name(self, obj: object) -> str:
+        """The name of the face ``obj`` (a CharacterSheet) wears."""
         # Import at runtime so spectacular can resolve the annotation
         # without a NameError (see reference-typechecking-annotation-breaks-spectacular).
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
@@ -2164,7 +2182,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             {
                 "id": row.pk,
                 "participant_id": row.participant_id,
-                "participant_name": str(row.participant.character_sheet.character),
+                "participant_name": worn_name(row.participant.character_sheet),
                 "kind": row.sustained_kind,
                 "subject": row.subject_name,
                 "declared_round": row.declared_round,
@@ -2190,11 +2208,11 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         return [
             {
                 "participant_id": row.participant_id,
-                "participant_name": str(row.participant.character_sheet.character),
+                "participant_name": worn_name(row.participant.character_sheet),
                 "maneuver": row.maneuver,
                 "protected_participant_id": row.focused_ally_target_id,
                 "protected_participant_name": (
-                    str(row.focused_ally_target.character_sheet.character)
+                    worn_name(row.focused_ally_target.character_sheet)
                     if row.focused_ally_target_id
                     else None
                 ),
@@ -2493,9 +2511,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
                 "opponent_id": row.opponent_id,
                 "opponent_name": row.opponent.name,
                 "target_participant_id": row.target_id,
-                "target_name": (
-                    str(row.target.character_sheet.character) if row.target_id else None
-                ),
+                "target_name": (worn_name(row.target.character_sheet) if row.target_id else None),
                 "declared_round": row.declared_round,
                 "resolves_round": row.resolves_round,
                 "rounds_until_landing": max(row.resolves_round - obj.round_number, 0),
@@ -2620,7 +2636,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         if declaration is None:
             return None
         target = declaration.challenge_instance.target_object
-        return {"object_id": target.pk, "object_name": target.db_key}
+        return {"object_id": target.pk, "object_name": _shown_object_name(target)}
 
     @extend_schema_field(VolatileObjectSerializer(many=True))
     def get_volatile_objects(self, obj: CombatEncounter) -> list[dict[str, object]]:
@@ -2661,7 +2677,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             entries.append(
                 {
                     "id": row.object_id,
-                    "name": row.object.db_key,
+                    "name": _shown_object_name(row.object),
                     "position_id": position.pk if position is not None else None,
                     "position_name": position.name if position is not None else None,
                     "description": row.property.description,

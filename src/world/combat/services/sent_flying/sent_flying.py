@@ -11,6 +11,8 @@ from world.combat.models import CombatEncounter, CombatOpponentAction, CombatPar
 from world.combat.services.npc.narration import _dual_dispatch_combat_narration
 from world.combat.services.npc.windup_narration import _find_windup_caller
 from world.combat.services.sent_flying.sent_flying_catch import _try_catch_sent_flying
+from world.conditions.reactive_narration import presented_names
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -32,7 +34,7 @@ if TYPE_CHECKING:
 
 def _broadcast_sent_flying_launch(participant: CombatParticipant) -> None:
     """Announce a Sent Flying marker landing (#2638) — the produced moment."""
-    name = str(participant.character_sheet.character)
+    name = worn_name(participant.character_sheet)
     narration = f"{name} is sent FLYING by the blow!"
     _dual_dispatch_combat_narration(participant.encounter, narration)
 
@@ -53,7 +55,7 @@ def _sent_flying_windup_caller(
     if not npc_action.matured_from_called_out_windup:
         return None
     caller = _find_windup_caller(encounter)
-    return str(caller.character_sheet.character) if caller is not None else None
+    return worn_name(caller.character_sheet) if caller is not None else None
 
 
 def _broadcast_sent_flying_catch(
@@ -62,8 +64,9 @@ def _broadcast_sent_flying_catch(
     catcher: ObjectDB,  # noqa: OBJECTDB_PARAM
 ) -> None:
     """Announce a mid-air catch (#2638), naming the catcher + the caller if any."""
-    victim_name = str(participant.character_sheet.character)
-    narration = f"{catcher} catches {victim_name} out of the air!"
+    victim_name = worn_name(participant.character_sheet)
+    catcher_name = presented_names([catcher])[catcher.pk]
+    narration = f"{catcher_name} catches {victim_name} out of the air!"
     caller_name = _sent_flying_windup_caller(participant.encounter, npc_action)
     if caller_name:
         narration = f"{narration} {caller_name}'s call-out made the difference!"

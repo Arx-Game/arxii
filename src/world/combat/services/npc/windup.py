@@ -36,6 +36,7 @@ from world.combat.services.npc.windup_narration import (
 )
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.conditions.constants import Allegiance
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.areas.positioning.models import Position
@@ -147,7 +148,7 @@ def _create_pending_opponent_attack(
         called_out=caller is not None,
         covered_position=covered,
     )
-    caller_name = str(caller.character_sheet.character) if caller is not None else None
+    caller_name = worn_name(caller.character_sheet) if caller is not None else None
     _broadcast_windup_telegraph(pending, caller_name=caller_name)
     return pending
 
@@ -315,4 +316,4 @@ def _apply_windup_interception_rider(
     increment = WINDUP_CALLED_OUT_DOWNGRADE if pending.called_out else WINDUP_BLIND_DOWNGRADE
     pending.downgrades += increment
     pending.save(update_fields=["downgrades"])
-    _broadcast_windup_wreck(pending, str(attacker_participant.character_sheet.character))
+    _broadcast_windup_wreck(pending, worn_name(attacker_participant.character_sheet))

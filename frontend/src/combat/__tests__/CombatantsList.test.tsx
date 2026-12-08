@@ -130,6 +130,7 @@ function makeOpponent(overrides: Partial<Opponent> = {}): Opponent {
   return {
     id: 1,
     objectdb_id: null,
+    persona_id: null,
     name: 'Bog Knight',
     tier: 'elite',
     health: 5,

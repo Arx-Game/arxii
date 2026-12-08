@@ -11,6 +11,7 @@ from world.combat.models import (
     CombatParticipant,
     RoundChallengeDeclaration,
 )
+from world.conditions.reactive_narration import presented_names
 from world.mechanics.types import ChallengeResolutionResult
 
 if TYPE_CHECKING:
@@ -149,9 +150,9 @@ def _tell_skipped_setter(participant: CombatParticipant, req: ChallengeResolutio
         is_set_off
         and not ObjectProperty.objects.filter(object=target, property=target_property).exists()
     ):
-        tell_setter(character, ALREADY_GONE_LINE, target.db_key)
+        tell_setter(character, ALREADY_GONE_LINE, presented_names([target])[target.pk])
     elif not object_in_reach(participant, target):
-        tell_setter(character, OUT_OF_REACH_LINE, target.db_key)
+        tell_setter(character, OUT_OF_REACH_LINE, presented_names([target])[target.pk])
 
 
 def _set_off_after_each(
@@ -215,4 +216,6 @@ def _set_off_volatile_object(
         damage_results=list(detonation.damage_results),
         participant_id=participant.pk,
     )
-    _maybe_apply_spectacle_for_blast(participant, target.db_key, blast, health_before)
+    _maybe_apply_spectacle_for_blast(
+        participant, presented_names([target])[target.pk], blast, health_before
+    )

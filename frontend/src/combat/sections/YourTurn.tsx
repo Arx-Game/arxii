@@ -452,6 +452,15 @@ function pullKwargsFor(
  * warning is present) reuses the same `soulfrayAccepted` state as the
  * SoulfrayAcceptGate.
  */
+/** How a pull preview names the focused target: its face for a character, else its object. */
+function previewTarget(
+  target: TargetOption | undefined
+): Pick<PullPreviewRequest, 'target_id' | 'action_context'> {
+  if (target?.objectId != null) return { target_id: target.objectId };
+  if (target?.personaId != null) return { action_context: { target_persona_id: target.personaId } };
+  return {};
+}
+
 /** The dispatch kwarg that names the focused target, by what kind of target it is. */
 function focusedTargetKwargs(focusedContext: ActionContext): Record<string, number> {
   const { targetId, targetKind, woundId } = focusedContext;
@@ -2486,6 +2495,7 @@ export function YourTurn({
         kind: 'opponent' as const,
         name: o.name,
         objectId: o.objectdb_id,
+        personaId: o.persona_id,
         positionId: o.current_position?.id ?? null,
       })),
     ...coverableAllies.map((p) => ({
@@ -2692,7 +2702,7 @@ export function YourTurn({
       ...(Object.keys(selectedPull.payers).length > 0 ? { payers: selectedPull.payers } : {}),
       technique_id: focusedContext.techniqueId,
       burn_parts: burnPartRequests(burnHeld, pullBurn),
-      ...(focusedTarget?.objectId != null ? { target_id: focusedTarget.objectId } : {}),
+      ...previewTarget(focusedTarget),
     };
   }, [
     characterSheetId,
@@ -2700,7 +2710,7 @@ export function YourTurn({
     focusedContext.techniqueId,
     burnHeld,
     pullBurn,
-    focusedTarget?.objectId,
+    focusedTarget,
   ]);
   const { data: burnPreviewData } = usePullBurnPreview(burnPreviewRequest);
   const burnPreview = burnPreviewRequest !== null ? (burnPreviewData?.burn ?? null) : null;

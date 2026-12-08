@@ -26,8 +26,9 @@ from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.areas.services import get_room_profile
+from world.combat.constants import OpponentTier
 from world.combat.factories import CombatEncounterFactory
-from world.combat.models import CombatParticipant
+from world.combat.models import CombatOpponent, CombatParticipant
 from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import (
     EquippedItemFactory,
@@ -190,6 +191,27 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertTrue(said[0], said)
         coin.refresh_from_db()
         self.assertEqual(coin.holder_character_sheet_id, self.alice.pk)
+
+    def test_a_fight_names_the_face_and_carries_no_number(self) -> None:
+        fight = CombatEncounterFactory(
+            room=self.lantern, scene=SceneFactory(location=get_room_profile(self.lantern))
+        )
+        foe = CombatOpponent.objects.create(
+            encounter=fight,
+            tier=OpponentTier.ELITE,
+            name=self.mask.name,
+            health=20,
+            max_health=20,
+            objectdb=self.alice,
+        )
+        url = f"/api/combat/{fight.pk}/"
+        payload = self.api(self.account_of(self.bob)).get(url).json()
+        row = next(row for row in payload["opponents"] if row["id"] == foe.pk)
+        self.assertEqual((row["objectdb_id"], row["persona_id"]), (None, self.mask.pk))
+        self.telnet(self.alice, f"persona {self.alice.sheet_data.primary_persona.name}")
+        payload = self.api(self.account_of(self.bob)).get(url).json()
+        row = next(row for row in payload["opponents"] if row["id"] == foe.pk)
+        self.assertEqual((row["objectdb_id"], row["persona_id"]), (None, None))
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")

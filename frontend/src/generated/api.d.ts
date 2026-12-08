@@ -35768,26 +35768,10 @@ export interface components {
      * @enum {string}
      */
     DuelChallengeStatusEnum: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
-    /**
-     * @description Lightweight identity for a duel winner (CharacterSheet id + character name).
-     *
-     *     Exposes only what the UI needs to label the victor — the CharacterSheet PK
-     *     and the character's display name (ObjectDB.db_key). Read-only; no FK queries
-     *     beyond the select_related on the encounter queryset.
-     *
-     *     Note: CharacterSheet's primary key is the ``character`` OneToOneField to
-     *     ObjectDB, so there is no ``.id`` attribute — we read ``.pk`` explicitly via
-     *     ``source="pk"``.
-     */
+    /** @description Lightweight identity for a duel winner: the face worn, and the sheet if linkable. */
     DuelWinner: {
-      readonly id: number;
-      /**
-       * @description Return the character's display name (db_key).
-       *
-       *     ``obj`` is a CharacterSheet instance. ``character`` is a OneToOneField
-       *     to ObjectDB (select_related by the encounter queryset); db_key is a
-       *     plain column — no query.
-       */
+      readonly id: number | null;
+      /** @description The name of the face ``obj`` (a CharacterSheet) wears. */
       readonly name: string;
     };
     /** @description Response for a successful site-convened Durance session open. */
@@ -43010,6 +42994,7 @@ export interface components {
     Opponent: {
       readonly id: number;
       readonly objectdb_id: number | null;
+      readonly persona_id: number | null;
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];

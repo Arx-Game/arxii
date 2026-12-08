@@ -56,6 +56,7 @@ function makeEncounter(clashes: ClashState[] = []): EncounterDetail {
       {
         id: 10,
         objectdb_id: null,
+        persona_id: null,
         name: 'Bog Knight',
         tier: 'elite',
         health: 10,

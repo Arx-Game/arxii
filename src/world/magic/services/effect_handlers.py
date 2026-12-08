@@ -24,7 +24,7 @@ from world.areas.positioning.services import (
 from world.character_sheets.models import CharacterSheet
 from world.conditions.constants import ReactiveMoment, SpendNarration
 from world.conditions.models import ConditionInstance
-from world.conditions.reactive_narration import narrate_reactive_moment
+from world.conditions.reactive_narration import narrate_reactive_moment, presented_names
 from world.conditions.services import spend_condition_use
 from world.magic.models.anima import CharacterAnima
 from world.magic.services.soulfray import accumulate_soulfray
@@ -164,17 +164,19 @@ def _narrate_reactive_fizzle(
 
     bearer = instance.target
     ward = instance.condition.name
+    names = presented_names([payer, bearer])
     if payer.pk == bearer.pk:
         narrate_privately(payer, f"Your {ward} does not answer the blow; you cannot pay its fee.")
     else:
         narrate_privately(
-            payer, f"Your {ward} on {bearer} does not answer the blow; you cannot pay its fee."
+            payer,
+            f"Your {ward} on {names[bearer.pk]} does not answer the blow; you cannot pay its fee.",
         )
-        narrate_privately(bearer, f"{payer}'s {ward} over you does not answer the blow.")
+        narrate_privately(bearer, f"{names[payer.pk]}'s {ward} over you does not answer the blow.")
     engagement = active_combat_engagement_for(bearer)
     if engagement is not None:
         _broadcast_commitment_line(
-            engagement.source, f"The {ward} over {bearer} flickers and fails."
+            engagement.source, f"The {ward} over {names[bearer.pk]} flickers and fails."
         )
 
 

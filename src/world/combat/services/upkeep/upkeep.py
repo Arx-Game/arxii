@@ -8,6 +8,7 @@ from world.combat import services as _svc
 from world.combat.constants import ParticipantStatus
 from world.combat.models import CombatEncounter, CombatParticipant
 from world.combat.services.encounter.anima import _get_anima
+from world.conditions.reactive_narration import presented_names
 from world.magic.models.soulfray import SoulfrayConfig
 from world.magic.services.anima import deduct_anima
 
@@ -31,12 +32,13 @@ def _narrate_upkeep_lapse(inst: ConditionInstance, encounter: CombatEncounter) -
     bearer = inst.target
     payer = inst.source_character or bearer
     ward = inst.condition.name
+    names = presented_names([payer, bearer])
     if payer.pk == bearer.pk:
         narrate_privately(payer, f"You cannot sustain {ward}; it lapses.")
     else:
-        narrate_privately(payer, f"You cannot sustain {ward} on {bearer}; it lapses.")
-        narrate_privately(bearer, f"{payer}'s {ward} over you lapses.")
-    _svc._broadcast_commitment_line(encounter, f"The {ward} over {bearer} gutters out.")  # noqa: SLF001 (test patch seam)
+        narrate_privately(payer, f"You cannot sustain {ward} on {names[bearer.pk]}; it lapses.")
+        narrate_privately(bearer, f"{names[payer.pk]}'s {ward} over you lapses.")
+    _svc._broadcast_commitment_line(encounter, f"The {ward} over {names[bearer.pk]} gutters out.")  # noqa: SLF001 (test patch seam)
 
 
 def _debit_ally_paid_upkeep(
@@ -89,8 +91,9 @@ def _pay_upkeep(
         lethal=encounter.is_lethal,
     )
     if deficit > 0:
+        names = presented_names([payer, inst.target])
         _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
-            encounter, f"{payer} bleeds soul to keep the ward on {inst.target}."
+            encounter, f"{names[payer.pk]} bleeds soul to keep the ward on {names[inst.target.pk]}."
         )
 
 

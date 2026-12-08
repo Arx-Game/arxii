@@ -75,9 +75,11 @@ export interface TargetOption {
   detail?: string;
   /**
    * The combatant's in-world ObjectDB pk, used for the applicable-pulls API
-   * (target_object_id). Present for opponents; null/undefined otherwise.
+   * (target_object_id). Present for opponents that are not characters.
    */
   objectId?: number | null;
+  /** The face an opponent shows, when it is a character: sent instead of an object id. */
+  personaId?: number | null;
   /**
    * The combatant's current position PK — used by the reach pre-filter (#532)
    * to disable targets outside the selected technique's reach. Absent/null means

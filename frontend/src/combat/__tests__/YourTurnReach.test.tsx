@@ -283,6 +283,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 11,
           objectdb_id: 100,
+          persona_id: null,
           name: 'Near Bandit',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -314,6 +315,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 12,
           objectdb_id: 101,
+          persona_id: null,
           name: 'Far Bandit',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -422,6 +424,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 11,
           objectdb_id: 100,
+          persona_id: null,
           name: 'Near Bandit',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -453,6 +456,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 12,
           objectdb_id: 101,
+          persona_id: null,
           name: 'Far Bandit',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -588,6 +592,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 21,
           objectdb_id: 200,
+          persona_id: null,
           name: 'Nearby Thug',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -619,6 +624,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 22,
           objectdb_id: 201,
+          persona_id: null,
           name: 'Distant Thug',
           status: 'active' as const,
           tier: 'mook' as const,
@@ -763,6 +769,7 @@ describe('YourTurn — reach pre-filter (#532)', () => {
         {
           id: 11,
           objectdb_id: 100,
+          persona_id: null,
           name: 'Bandit',
           status: 'active' as const,
           tier: 'mook' as const,
