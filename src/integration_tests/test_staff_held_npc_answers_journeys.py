@@ -306,6 +306,38 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         self.assertEqual(denied.status_code, status.HTTP_200_OK)
         self.assertEqual(denied.json()["status"], "denied")
 
+    # -- the Privacy page's first write -----------------------------------------------------
+
+    def _tenure_id(self, character) -> int:
+        return character.sheet_data.roster_entry.current_tenure.pk
+
+    def test_the_pause_switch_works_for_a_character_with_no_settings_row(self) -> None:
+        """Regression for #5439. The Privacy page's first write answered 500 for everyone.
+
+        The page sends the tenure alone the first time the pause switch is used, and reads
+        the row back before it sends the switch's new position. With no row made, the page
+        never listed the consent groups, for a player or for a staff member's NPC.
+        """
+        for character in (self.hobb, self.galleron):
+            created = self.api(self.account_of(character)).post(
+                "/api/consent/preferences/",
+                {"tenure": self._tenure_id(character)},
+                format="json",
+            )
+
+            self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+            self.assertIs(created.json()["allow_social_actions"], True)
+
+        paused = self.api(self.account_of(self.galleron)).patch(
+            f"/api/consent/preferences/{created.json()['id']}/",
+            {"allow_social_actions": False},
+            format="json",
+        )
+
+        self.assertEqual(paused.status_code, status.HTTP_200_OK)
+        told = self.telnet(self.hobb, "flirt Galleron")
+        self.assertEqual(told.strip(), NOT_RECEPTIVE_GALLERON)
+
     # -- a GM-held NPC acting on a staff-held NPC -----------------------------------------
 
     def test_a_gm_held_npc_may_intimidate_a_staff_held_npc_that_closed_antagonism(self) -> None:
