@@ -183,11 +183,9 @@ class CloudinaryGalleryService:
             )
 
             if folder is None:
-                folder = (
-                    cls.generate_tenure_folder(tenure)
-                    if tenure
-                    else f"player_{player_data.account.pk}"
-                )
+                # With no character there is one shared folder: the address never names the
+                # player (#5403).
+                folder = cls.generate_tenure_folder(tenure) if tenure else "gallery"
             public_id = f"{folder}/{uuid.uuid4().hex}"
 
             try:

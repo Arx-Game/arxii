@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import cloudinary
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 import pytest
 
 from evennia_extensions.factories import MediaFactory
@@ -107,6 +107,23 @@ class TestCloudinaryGalleryService(TestCase):
         assert "public_id" in call_args[1]
         assert "folder" in call_args[1]
         assert call_args[1]["resource_type"] == "image"
+
+    @tag("regression")
+    @patch.object(cloudinary.config(), "cloud_name", "test_cloud")
+    @patch("uuid.uuid4")
+    @patch("cloudinary.uploader.upload")
+    def test_a_picture_with_no_character_does_not_name_its_player(self, mock_upload, mock_uuid):
+        """Regression for #5403. The picture's address held the player's account number."""
+        mock_uuid.return_value.hex = "feedfacefeedface"
+        mock_upload.return_value = {"public_id": "p", "secure_url": "https://example.test/p.jpg"}
+        image_file = SimpleUploadedFile("test.jpg", b"fake", content_type="image/jpeg")
+
+        CloudinaryGalleryService.upload_image(
+            player_data=self.tenure.player_data, image_file=image_file
+        )
+
+        sent = mock_upload.call_args[1]
+        assert (sent["folder"], sent["public_id"]) == ("gallery", "gallery/feedfacefeedface")
 
     @patch.object(cloudinary.config(), "cloud_name", "test_cloud")
     @patch("cloudinary.uploader.upload")
