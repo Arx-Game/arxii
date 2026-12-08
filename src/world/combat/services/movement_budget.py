@@ -52,13 +52,16 @@ def hops_for(sheet: CharacterSheet) -> int:
 
     A movement value of 0 or less (rooted) gives none. Above that, one hop per
     ``MOVEMENT_PER_HOP`` points, never fewer than one and never more than
-    ``MAX_HOPS_PER_ROUND``.
+    ``MAX_HOPS_PER_ROUND``. With no movement capability authored, everyone gets one.
     """
     from world.conditions.constants import FoundationalCapability  # noqa: PLC0415
     from world.conditions.models import CapabilityType  # noqa: PLC0415
     from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
 
-    movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
+    try:
+        movement = CapabilityType.objects.get(name=FoundationalCapability.MOVEMENT)
+    except CapabilityType.DoesNotExist:
+        return 1
     value = get_effective_capability_value(sheet, movement)
     if value <= 0:
         return 0

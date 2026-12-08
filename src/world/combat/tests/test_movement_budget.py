@@ -5,7 +5,7 @@ The prerequisite and action behaviour is proven by the wall-crossing journeys.
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia import create_object
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -52,6 +52,18 @@ class HopsForTests(TestCase):
 
     def test_rooted_gets_none(self) -> None:
         self.assertEqual(self._hops(0), 0)
+
+
+@tag("regression")
+class UnauthoredMovementTests(TestCase):
+    """Regression for #5403. With no movement capability authored, the action list failed.
+
+    A deploy without the content row degrades as an unseeded capability system does
+    (``world.vitals.seeds.ensure_foundational_capabilities``): nobody is stopped from moving.
+    """
+
+    def test_a_character_still_gets_one_hop(self) -> None:
+        self.assertEqual(hops_for(CharacterSheetFactory()), 1)
 
 
 class ActiveCombatParticipantTests(TestCase):
