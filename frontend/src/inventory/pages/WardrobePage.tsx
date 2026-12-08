@@ -272,11 +272,11 @@ export function WardrobePage() {
   }, []);
 
   const handleGiveConfirm = useCallback(
-    (recipientId: number) => {
+    (recipient: Record<string, number>) => {
       const targetId = givingItemId != null ? resolveGameObjectId(givingItemId) : null;
       setGivingItemId(null);
       if (!activeCharacter || targetId == null) return;
-      executeAction(activeCharacter, 'give', { target_id: targetId, recipient_id: recipientId });
+      executeAction(activeCharacter, 'give', { target_id: targetId, ...recipient });
     },
     [activeCharacter, executeAction, givingItemId, resolveGameObjectId]
   );

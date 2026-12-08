@@ -2,11 +2,11 @@ import { DoorOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 import { dbrefToId } from '@/lib/dbref';
-import type { RoomStateObject } from '@/hooks/types';
+import type { PlacedRoomObject } from '@/hooks/types';
 
 interface ExitsListProps {
-  exits: RoomStateObject[];
-  onExit: (exit: RoomStateObject) => void;
+  exits: PlacedRoomObject[];
+  onExit: (exit: PlacedRoomObject) => void;
   partition: string;
   actorId: number | null;
 }

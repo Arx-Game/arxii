@@ -24,7 +24,7 @@ import { TargetMenu } from '@/game/target-menu/TargetMenu';
 
 interface CharacterFocusViewProps {
   character: {
-    id: number;
+    id?: number;
     name: string;
     personaId?: number | null;
     /** The sheet page's id; no link without it (a face the viewer cannot place). */
@@ -42,6 +42,12 @@ interface CharacterFocusViewProps {
   className?: string;
 }
 
+/** The face shown, or the object id of a character with no face to name (#5403). */
+function seenCharacter(character: CharacterFocusViewProps['character']) {
+  if (character.personaId != null) return { personaId: character.personaId };
+  return character.id != null ? { characterId: character.id } : undefined;
+}
+
 export function CharacterFocusView({
   character,
   observerId,
@@ -49,11 +55,9 @@ export function CharacterFocusView({
   accountId = null,
   className,
 }: CharacterFocusViewProps) {
-  const { data: visibleItems = [], isLoading } = useVisibleWornItems(
-    character.id,
-    observerId ?? undefined
-  );
-  const { data: visibleMarkings = [] } = useVisibleMarkings(character.id, observerId ?? undefined);
+  const seen = seenCharacter(character);
+  const { data: visibleItems = [], isLoading } = useVisibleWornItems(seen, observerId ?? undefined);
+  const { data: visibleMarkings = [] } = useVisibleMarkings(seen, observerId ?? undefined);
 
   const renderVisibleItems = () => {
     if (isLoading) {

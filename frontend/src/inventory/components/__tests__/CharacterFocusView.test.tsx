@@ -164,7 +164,10 @@ describe('CharacterFocusView', () => {
     renderWithProviders(
       <CharacterFocusView character={character} observerId={null} onItemClick={vi.fn()} />
     );
-    expect(visibleWornHooks.useVisibleWornItems).toHaveBeenCalledWith(character.id, undefined);
+    expect(visibleWornHooks.useVisibleWornItems).toHaveBeenCalledWith(
+      { characterId: character.id },
+      undefined
+    );
   });
 
   it('renders a hidden status placeholder for the future combat slot', () => {

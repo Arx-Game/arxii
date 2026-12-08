@@ -79,4 +79,21 @@ describe('useFocusStack', () => {
     expect(result.current.current).toEqual(ROOM_ENTRY);
     expect(result.current.depth).toBe(1);
   });
+
+  it('closes a character view, and what was opened from it, once their face is gone', () => {
+    const { result } = renderHook(() => useFocusStack(ROOM_ENTRY));
+    act(() => {
+      result.current.push({ kind: 'character', character: { name: 'Owl Mask', personaId: 5 } });
+      result.current.push(ITEM_ENTRY);
+    });
+    act(() => {
+      result.current.closeAbsent(new Set([5]));
+    });
+    expect(result.current.depth).toBe(3);
+    act(() => {
+      result.current.closeAbsent(new Set([6]));
+    });
+    expect(result.current.current).toEqual(ROOM_ENTRY);
+    expect(result.current.depth).toBe(1);
+  });
 });

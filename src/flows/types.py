@@ -18,7 +18,8 @@ class RoomStateSendResult:
 
 
 class SerializedObjectState(TypedDict):
-    dbref: str
+    # Left out for a character: they are named by ``persona_id`` (#5403).
+    dbref: NotRequired[str]
     name: str
     thumbnail_url: str | None
     # Populated by `ObjectStateSerializer.to_representation`; the older,

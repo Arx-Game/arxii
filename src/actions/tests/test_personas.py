@@ -26,6 +26,7 @@ from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
 from world.scenes.constants import PersonaType
 from world.scenes.factories import InteractionFactory, PersonaFactory
+from world.scenes.models import Persona
 from world.scenes.services import ActivePersonaError, create_mask
 
 
@@ -78,7 +79,12 @@ class FaceChangeRoomListTests(TestCase):
 
     def _row_in(self, frame: dict[str, Any]) -> dict[str, Any]:
         rows = frame["characters"] + frame["objects"]
-        return next(row for row in rows if row["dbref"] == self.character.dbref)
+        faces = set(
+            Persona.objects.filter(character_sheet_id=self.character.pk).values_list(
+                "pk", flat=True
+            )
+        )
+        return next(row for row in rows if row["persona_id"] in faces)
 
     def _persona_in(self, frame: dict[str, Any]) -> int:
         return self._row_in(frame)["persona_id"]

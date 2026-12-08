@@ -38,6 +38,7 @@ import type {
   GameMessage,
   HubTidings,
   InteractionWsPayload,
+  PlacedRoomObject,
   RoomStateObject,
   SceneSummary,
 } from '@/hooks/types';
@@ -54,7 +55,7 @@ interface RoomData {
   thumbnail_url: string | null;
   characters: RoomStateObject[];
   objects: RoomStateObject[];
-  exits: RoomStateObject[];
+  exits: PlacedRoomObject[];
   is_owner: boolean;
   hub: HubTidings | null;
   is_public: boolean;
@@ -118,7 +119,7 @@ const createRoomData = (
   name: string,
   thumbnail_url: string | null = null,
   objects: RoomStateObject[] = [],
-  exits: RoomStateObject[] = []
+  exits: PlacedRoomObject[] = []
 ): RoomData => ({
   id,
   name,
@@ -137,7 +138,7 @@ const createRoomStateObject = (
   dbref: string,
   name: string,
   thumbnail_url: string | null = null
-): RoomStateObject => ({
+): PlacedRoomObject => ({
   dbref,
   name,
   thumbnail_url,

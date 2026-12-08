@@ -233,6 +233,13 @@ export interface VisibleMarking {
   description: string;
 }
 
+/** Who is being looked at: the face they show, or an object id for one with none (#5403). */
+export type SeenCharacter = { personaId: number } | { characterId: number };
+
+function seenQuery(seen: SeenCharacter): string {
+  return 'personaId' in seen ? `persona=${seen.personaId}` : `character=${seen.characterId}`;
+}
+
 /**
  * Fetch the visible-worn list for a target character, observed by the
  * caller's currently active character (``observerId``).
@@ -242,12 +249,10 @@ export interface VisibleMarking {
  * self-look bypass rules are enforced server-side.
  */
 export async function listVisibleWornItems(
-  characterId: number,
+  seen: SeenCharacter,
   observerId: number
 ): Promise<VisibleWornItem[]> {
-  const res = await apiFetch(
-    `${BASE_URL}/visible-worn/?character=${characterId}&observer=${observerId}`
-  );
+  const res = await apiFetch(`${BASE_URL}/visible-worn/?${seenQuery(seen)}&observer=${observerId}`);
   if (!res.ok) {
     throw new Error(await readError(res, 'Failed to load visible worn items'));
   }
@@ -261,11 +266,11 @@ export async function listVisibleWornItems(
  * sibling of the visible-worn list, same observer/permission contract.
  */
 export async function listVisibleMarkings(
-  characterId: number,
+  seen: SeenCharacter,
   observerId: number
 ): Promise<VisibleMarking[]> {
   const res = await apiFetch(
-    `${BASE_URL}/visible-markings/?character=${characterId}&observer=${observerId}`
+    `${BASE_URL}/visible-markings/?${seenQuery(seen)}&observer=${observerId}`
   );
   if (!res.ok) {
     throw new Error(await readError(res, 'Failed to load visible markings'));

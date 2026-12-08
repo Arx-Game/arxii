@@ -388,7 +388,7 @@ class RoomListFollowsTheFaceJourneyTests(_LookCase):
             row
             for frame in frames
             for row in frame["characters"] + frame["objects"]
-            if row["dbref"] == self.rook.dbref
+            if row["persona_id"] in {face.pk for face in self.rook.sheet_data.personas.all()}
         ]
 
     def wear(self, persona) -> None:

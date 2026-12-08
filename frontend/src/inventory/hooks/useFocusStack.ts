@@ -24,7 +24,8 @@ export type FocusEntry =
   | {
       kind: 'character';
       character: {
-        id: number;
+        /** The object id; absent for a character, who is named by `personaId` (#5403). */
+        id?: number;
         name: string;
         personaId?: number | null;
         rosterEntryId?: number | null;
@@ -38,6 +39,8 @@ export interface FocusStackApi {
   push: (entry: FocusEntry) => void;
   pop: () => void;
   reset: (entry: FocusEntry) => void;
+  /** Close the view of a character, and what was opened from it, once their face is gone. */
+  closeAbsent: (presentPersonaIds: ReadonlySet<number>) => void;
 }
 
 export function useFocusStack(initial: FocusEntry): FocusStackApi {
@@ -55,11 +58,24 @@ export function useFocusStack(initial: FocusEntry): FocusStackApi {
     setStack([entry]);
   }, []);
 
+  const closeAbsent = useCallback((present: ReadonlySet<number>) => {
+    setStack((s) => {
+      const gone = s.findIndex(
+        (e) =>
+          e.kind === 'character' &&
+          e.character.personaId != null &&
+          !present.has(e.character.personaId)
+      );
+      return gone > 0 ? s.slice(0, gone) : s;
+    });
+  }, []);
+
   return {
     current: stack[stack.length - 1],
     depth: stack.length,
     push,
     pop,
     reset,
+    closeAbsent,
   };
 }

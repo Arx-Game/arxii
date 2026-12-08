@@ -462,7 +462,7 @@ async function ready(page: Page) {
       [],
       {
         room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
-        characters: [{ ...NYX, persona_id: 99 }],
+        characters: [NYX],
         objects: [
           { dbref: `#${OBJECT_ID}`, name: 'Torch', thumbnail_url: null },
           { dbref: `#${LOOSE_ITEM_OBJECT_ID}`, name: 'Plain cloak', thumbnail_url: null },

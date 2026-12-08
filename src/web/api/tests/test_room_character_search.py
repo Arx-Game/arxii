@@ -1,11 +1,11 @@
-"""Tests for RoomCharacterSearchAPIView (#2049 — returns character id).
+"""Tests for RoomCharacterSearchAPIView (#2049 — what the invite picker lists).
 
 The view iterates in-memory scene state (``room_state.contents``), which is
 hard to set up in a Django TestCase. Rather than fighting Evennia's ORM
 descriptors (``location`` is a Django FK), these tests call the view's ``get``
 method directly with a DRF Request and patched ``get_puppeted_characters``,
-verifying the response shape carries the character's id (the ObjectDB pk the
-invite endpoint expects).
+verifying each row carries the face the character is showing (the persona id the
+invite endpoint takes) and never their object id (#5403).
 """
 
 from unittest import mock
@@ -28,6 +28,9 @@ class _FakeObjState:
 
     def get_display_name(self, **_kwargs):
         return self._name
+
+    def presented_persona(self):
+        return self.obj.sheet_data.primary_persona
 
 
 class _FakeRoomState:
@@ -75,6 +78,7 @@ class RoomCharacterSearchViewTests(TestCase):
         fake_room.scene_state = room_state
 
         with (
+            mock.patch("web.api.views.search_views.can_perceive", return_value=True),
             mock.patch.object(
                 type(self.account), "get_puppeted_characters", return_value=[self.caller]
             ),
@@ -91,13 +95,15 @@ class RoomCharacterSearchViewTests(TestCase):
             view.kwargs = {}
             return view.get(request)
 
-    def test_returns_character_id_and_name(self):
+    def test_returns_the_face_and_name_only(self):
         resp = self._call_view([(self.other, "OtherChar")])
         self.assertEqual(resp.status_code, 200)
         results = resp.data
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["id"], self.other.pk)
-        self.assertEqual(results[0]["name"], "OtherChar")
+        self.assertEqual(
+            results[0],
+            {"persona_id": self.other.sheet_data.primary_persona.pk, "name": "OtherChar"},
+        )
 
     def test_empty_room_returns_empty_list(self):
         resp = self._call_view([])

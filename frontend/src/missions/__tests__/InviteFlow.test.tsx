@@ -87,7 +87,7 @@ describe('InvitePicker', () => {
     expect(submit).not.toBeDisabled();
     await user.click(submit);
     expect(inviteMock).toHaveBeenCalledWith(
-      { instanceId: 7, invitee_character_id: 42 },
+      { instanceId: 7, invitee_persona_id: 42 },
       expect.anything()
     );
   });

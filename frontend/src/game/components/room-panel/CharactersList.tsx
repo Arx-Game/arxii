@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
+import { roomRowKey } from '@/lib/dbref';
 import type { RoomStateObject } from '@/hooks/types';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import { UnseenPresenceRow } from './UnseenPresenceRow';
@@ -139,7 +140,7 @@ export function CharactersList({
             );
 
             return (
-              <li key={char.dbref}>
+              <li key={roomRowKey(char)}>
                 {char.persona_id != null ? (
                   <PersonaMenu
                     personaId={char.persona_id}

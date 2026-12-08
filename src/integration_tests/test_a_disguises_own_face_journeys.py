@@ -634,7 +634,8 @@ class TheRoomListFollowsTheWornMask(DisguiseFaceCase):
         ]
         self.assertTrue(frames, self.mailbox(self.hobb).calls)
         rows = frames[-1]["characters"] + frames[-1]["objects"]
-        return next(row for row in rows if row["dbref"] == self.ysmay.dbref)
+        faces = {face.pk for face in self.ysmay.sheet_data.personas.all()}
+        return next(row for row in rows if row["persona_id"] in faces)
 
     def test_the_room_frame_names_the_mask_now_worn_after_a_switch_back(self) -> None:
         masked = self.hobb_room_row()

@@ -84,6 +84,7 @@ function makeFocusApi(current: FocusEntry, depth = 1): FocusStackApi {
     push: vi.fn(),
     pop: vi.fn(),
     reset: vi.fn(),
+    closeAbsent: vi.fn(),
   };
 }
 

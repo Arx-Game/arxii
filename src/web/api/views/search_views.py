@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from evennia_extensions.models import RoomProfile
+from world.conditions.services import can_perceive
 from world.missions.constants import GiverKind
 from world.missions.target_queries import environmental_detail_candidates
 from world.roster.models import RosterEntry
@@ -61,12 +62,16 @@ class RoomCharacterSearchAPIView(APIView):
             if not obj_state.obj.is_typeclass(
                 "typeclasses.characters.Character",
                 exact=False,
-            ):
+            ) or not can_perceive(caller, obj_state.obj):
+                continue
+            # #5403 — a character is named by the face worn, never by their object id.
+            persona = obj_state.presented_persona()
+            if persona is None:
                 continue
             name = obj_state.get_display_name(looker=caller_state)
             if not term or term in name.lower():
-                results.append({"id": obj_state.obj.pk, "name": name})
-        return Response(results)
+                results.append({"persona_id": persona.pk, "name": name})
+        return Response(sorted(results, key=lambda row: (row["name"].lower(), row["persona_id"])))
 
 
 class MissionGiverTargetSearchAPIView(APIView):

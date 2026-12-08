@@ -12,6 +12,7 @@ API response though? ... Should only have that data returned if you're cleared t
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
 from django.test import tag
 
@@ -157,6 +158,38 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                     focused_wound_id=wound_id,
                 )
                 self.assertEqual(said, (False, refused))
+
+    def test_the_room_list_carries_no_number_for_anybody(self) -> None:
+        self.make_player("Aaron", room=self.lantern)
+        self.watch(self.bob)
+        with patch.object(type(self.bob), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.bob.send_room_state()
+        frame = [
+            kwargs["room_state"][1]
+            for _args, kwargs in self.mailbox(self.bob).calls
+            if "room_state" in kwargs
+        ][-1]
+        rows = [row for row in frame["characters"] + frame["objects"] if row["persona_id"]]
+        self.assertIn(self.mask.pk, [row["persona_id"] for row in rows])
+        self.assertEqual([row for row in rows if "dbref" in row], [])
+        names = [row["name"].lower() for row in frame["characters"]]
+        self.assertEqual(names, sorted(names))
+
+    def test_an_item_is_handed_to_the_face(self) -> None:
+        coin = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="<token>"),
+            holder_character_sheet=self.bob.sheet_data,
+            game_object=ObjectDBFactory(
+                db_typeclass_path="typeclasses.objects.Object", location=self.bob
+            ),
+        )
+        by_number = self.said_to_bob("give", target=coin.game_object, recipient=self.alice.pk)
+        self.assertEqual(by_number, (False, CANNOT_SEE_THEM_MESSAGE))
+        said = self.said_to_bob("give", target=coin.game_object, recipient_persona_id=self.mask.pk)
+        self.assertTrue(said[0], said)
+        coin.refresh_from_db()
+        self.assertEqual(coin.holder_character_sheet_id, self.alice.pk)
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")

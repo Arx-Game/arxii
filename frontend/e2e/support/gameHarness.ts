@@ -28,7 +28,7 @@ export const CHARACTER = {
   character_type: 'PC',
 };
 
-export const NYX = { dbref: '#50', name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
+export const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** One open game WebSocket connection, as captured by `page.routeWebSocket`. */
 export interface Connection {
@@ -160,7 +160,7 @@ export async function mockRestRoutes(
  * the page opens (a reconnect opens a second one), and drives the first
  * connection through `room_state` + `puppet_changed` to reach the same
  * "In world" ready state `game-entry.spec.ts` establishes. Seeds one present
- * character (Nyx, with a real dbref) and an active scene so callers can open
+ * character (Nyx, by the face shown) and an active scene so callers can open
  * a conversation tab, or (Task 7) reach an active encounter, without a
  * second room_state round trip. `scene: false` leaves the room without one,
  * which is the quiet-room reader instead of the scene feed.

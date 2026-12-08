@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormattedContent } from '@/components/FormattedContent';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
-import { dbrefToId } from '@/lib/dbref';
+import { dbrefToId, roomRowKey } from '@/lib/dbref';
 import { MissionBoardDialog } from '@/missions/components/MissionBoardDialog';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 
@@ -42,18 +42,23 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
 
   if (objects.length === 0) return null;
 
-  const boardObject = objects.find((obj) => obj.dbref === boardDbref) ?? null;
+  const boardObject = objects.find((obj) => roomRowKey(obj) === boardDbref) ?? null;
 
   const handleToggle = (obj: RoomStateObject) => {
-    const nowOpen = expandedDbref !== obj.dbref;
-    setExpandedDbref(nowOpen ? obj.dbref : null);
-    if (!nowOpen || examineText[obj.dbref] !== undefined || characterId == null) {
+    const key = roomRowKey(obj);
+    const nowOpen = expandedDbref !== key;
+    setExpandedDbref(nowOpen ? key : null);
+    if (!nowOpen || examineText[key] !== undefined || characterId == null) {
       return;
     }
     dispatchLook(
       {
         ref: { backend: 'registry', registry_key: 'look' },
-        kwargs: { target: dbrefToId(obj.dbref) },
+        // A character nobody is playing is listed here too, and is named by their face.
+        kwargs:
+          obj.persona_id != null
+            ? { target_persona_id: obj.persona_id }
+            : { target: dbrefToId(obj.dbref ?? '') },
       },
       {
         onSuccess: (result) => {
@@ -61,7 +66,7 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
             toast.error(result.message ?? `Couldn't examine ${obj.name}.`);
             return;
           }
-          setExamineText((prev) => ({ ...prev, [obj.dbref]: result.message ?? '' }));
+          setExamineText((prev) => ({ ...prev, [key]: result.message ?? '' }));
         },
         onError: () => toast.error(`Couldn't examine ${obj.name}.`),
       }
@@ -76,46 +81,54 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
       </div>
       <ul className="space-y-1">
         {objects.map((obj) => {
-          const isExpanded = expandedDbref === obj.dbref;
+          const key = roomRowKey(obj);
+          const isExpanded = expandedDbref === key;
+          const toggle = (
+            <button
+              type="button"
+              className="flex min-h-11 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => handleToggle(obj)}
+              data-testid={`examine-toggle-${key}`}
+            >
+              {isExpanded ? (
+                <ChevronDown className="h-3 w-3 shrink-0" />
+              ) : (
+                <ChevronRight className="h-3 w-3 shrink-0" />
+              )}
+              {obj.thumbnail_url ? (
+                <img
+                  src={obj.thumbnail_url}
+                  alt={obj.name}
+                  className="h-5 w-5 rounded object-cover"
+                />
+              ) : (
+                <div className="h-5 w-5 shrink-0 rounded bg-muted" />
+              )}
+              <span className="text-xs">{obj.name}</span>
+            </button>
+          );
           return (
-            <li key={obj.dbref} className="flex flex-col gap-1">
+            <li key={key} className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
-                <TargetMenu
-                  partition={accountId === null ? '' : `account-${accountId}`}
-                  actorId={characterId ?? null}
-                  target={{ kind: 'objects', target_id: dbrefToId(obj.dbref) }}
-                >
-                  <button
-                    type="button"
-                    className="flex min-h-11 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => handleToggle(obj)}
-                    data-testid={`examine-toggle-${obj.dbref}`}
+                {obj.dbref ? (
+                  <TargetMenu
+                    partition={accountId === null ? '' : `account-${accountId}`}
+                    actorId={characterId ?? null}
+                    target={{ kind: 'objects', target_id: dbrefToId(obj.dbref) }}
                   >
-                    {isExpanded ? (
-                      <ChevronDown className="h-3 w-3 shrink-0" />
-                    ) : (
-                      <ChevronRight className="h-3 w-3 shrink-0" />
-                    )}
-                    {obj.thumbnail_url ? (
-                      <img
-                        src={obj.thumbnail_url}
-                        alt={obj.name}
-                        className="h-5 w-5 rounded object-cover"
-                      />
-                    ) : (
-                      <div className="h-5 w-5 shrink-0 rounded bg-muted" />
-                    )}
-                    <span className="text-xs">{obj.name}</span>
-                  </button>
-                </TargetMenu>
+                    {toggle}
+                  </TargetMenu>
+                ) : (
+                  toggle
+                )}
                 {obj.is_mission_board ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="min-h-11 shrink-0 px-2 text-xs"
-                    onClick={() => setBoardDbref(obj.dbref)}
-                    data-testid={`open-board-${obj.dbref}`}
+                    onClick={() => setBoardDbref(key)}
+                    data-testid={`open-board-${key}`}
                   >
                     View Board
                   </Button>
@@ -124,9 +137,9 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
               {isExpanded ? (
                 <div
                   className="ml-5 whitespace-pre-wrap text-xs text-muted-foreground"
-                  data-testid={`examine-text-${obj.dbref}`}
+                  data-testid={`examine-text-${key}`}
                 >
-                  {examineBody(examineText[obj.dbref], isPending)}
+                  {examineBody(examineText[key], isPending)}
                 </div>
               ) : null}
             </li>
@@ -135,7 +148,7 @@ export function ObjectsList({ objects, characterId, accountId = null }: ObjectsL
       </ul>
       {boardObject ? (
         <MissionBoardDialog
-          boardObjectId={dbrefToId(boardObject.dbref)}
+          boardObjectId={dbrefToId(boardObject.dbref ?? '')}
           boardName={boardObject.name}
           open
           onOpenChange={(next) => {

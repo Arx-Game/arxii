@@ -63,7 +63,7 @@ def exit_hidden_from_viewer(
 class ObjectStateSerializer(serializers.Serializer):
     """Serializer for BaseState instances."""
 
-    dbref = serializers.CharField()
+    dbref = serializers.CharField(required=False)
     name = serializers.CharField()
     thumbnail_url = serializers.URLField(allow_null=True)
     persona_id = serializers.IntegerField(allow_null=True)
@@ -86,8 +86,7 @@ class ObjectStateSerializer(serializers.Serializer):
 
         presented = instance.presented_persona()
 
-        return {
-            "dbref": instance.obj.dbref,
+        row = {
             "name": instance.get_display_name(looker=looker),
             "thumbnail_url": self._resolve_thumbnail_for_viewer(instance, looker),
             # #4030 — the presented persona (a mask's own pk when masked), so a room-list
@@ -112,6 +111,11 @@ class ObjectStateSerializer(serializers.Serializer):
             # `participation.entered_sheet_ids`, one query per payload.
             "in_scene": self._in_scene(instance),
         }
+        # #5403 — a character is named by the face worn, to every viewer: their own object id
+        # is their sheet's id, which would tie a mask to whoever wears it.
+        if presented is None:
+            row["dbref"] = instance.obj.dbref
+        return row
 
     def _in_scene(self, instance: BaseState) -> bool | None:
         entered = (self.context or {}).get("entered_sheet_ids")
@@ -402,6 +406,8 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                 exits.append(serialized)
             else:
                 objects.append(serialized)
+        # By the name shown: the contents' own order follows who is who, not what is worn.
+        characters.sort(key=lambda row: (row["name"].lower(), row.get("persona_id") or 0))
         return characters, objects, exits, place_by_character_id.get(caller.obj.pk)
 
     def _get_active_scene(self, room: BaseState):

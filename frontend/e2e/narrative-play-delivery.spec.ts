@@ -42,7 +42,7 @@ const CHARACTER = {
   character_type: 'PC',
 };
 
-const NYX = { dbref: '#50', name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
+const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** One open game WebSocket connection, as captured by `page.routeWebSocket`. */
 interface Connection {
@@ -122,7 +122,7 @@ async function mockRestRoutes(page: Page): Promise<void> {
  * the page opens (a reconnect opens a second one), and drives the first
  * connection through `room_state` + `puppet_changed` to reach the same
  * "In world" ready state `game-entry.spec.ts` establishes. Seeds one present
- * character (Nyx, with a real dbref) and an active scene so the journeys
+ * character (Nyx, by the face shown) and an active scene so the journeys
  * below can open a conversation tab without a second room_state round trip.
  */
 async function reachReadySession(page: Page): Promise<Connection[]> {

@@ -679,11 +679,11 @@ export function useInviteToMission() {
   return useMutation({
     mutationFn: ({
       instanceId,
-      invitee_character_id,
+      invitee_persona_id,
     }: {
       instanceId: number;
-      invitee_character_id: number;
-    }) => inviteToMission(instanceId, { invitee_character_id }, entryId),
+      invitee_persona_id: number;
+    }) => inviteToMission(instanceId, { invitee_persona_id }, entryId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.pendingInvites() }).catch(() => {});
