@@ -2082,7 +2082,7 @@
   - shown_on_boxes <- forms.DetailsBox
 
 ### Service Functions
-- `can_edit_character_sheet(user: 'AbstractBaseUser | AnonymousUser', roster_entry: 'RosterEntry') -> 'bool' - True if the user is the original creator (player_number=1) or staff.`
+- `can_edit_character_sheet(user: 'AbstractBaseUser | AnonymousUser', roster_entry: 'RosterEntry | None') -> 'bool' - True if the user is the original creator (player_number=1) or staff.`
 - `can_edit_npc_sheet(user: 'AbstractBaseUser | AnonymousUser', sheet: 'CharacterSheet') -> 'bool' - Staff, or the GM who owns this story NPC (#4418).`
 - `can_staff_edit_sheet(user: 'AbstractBaseUser | AnonymousUser', sheet: 'CharacterSheet') -> 'bool' - Whether this account may edit this sheet in place (#3988). Staff only.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
@@ -3675,7 +3675,7 @@
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_resistance_modifier(character_sheet: 'CharacterSheet', damage_type: world.conditions.models.DamageType | None = None) -> world.conditions.types.ResistanceModifierResult - Get the total resistance modifier for a damage type from active conditions.`
 - `get_settle_config() -> world.conditions.models.SettleConfig - Return the SettleConfig singleton (pk=1), creating it lazily on first call.`
-- `get_treatment_candidates(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene') -> list[dict[str, typing.Any]] - Return valid treatment offers for helper to attempt on target.`
+- `get_treatment_candidates(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', *, patient_here: bool = True) -> list[dict[str, typing.Any]] - Return valid treatment offers for helper to attempt on target.`
 - `get_turn_order_modifier(character_sheet: 'CharacterSheet') -> int - Get the total turn order modifier from all conditions.`
 - `guardians_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, list[int]] - Guardian ObjectDB pks for each target from active source_guards_bearer conditions.`
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
@@ -7318,6 +7318,7 @@
 **Foreign Keys:**
   - session -> magic.RitualSession [FK]
   - character_sheet -> character_sheets.CharacterSheet [FK]
+  - persona -> scenes.Persona [FK] (nullable)
 **Pointed to by:**
   - references <- magic.RitualSessionReference
 
@@ -8604,6 +8605,7 @@
 **Foreign Keys:**
   - instance -> missions.MissionInstance [FK]
   - character -> character_sheets.CharacterSheet [FK]
+  - persona -> scenes.Persona [FK] (nullable)
 **Pointed to by:**
   - group_ballots <- missions.MissionGroupBallot
   - support_declarations <- missions.MissionSupportDeclaration
@@ -8689,7 +8691,7 @@
 - `resolve_group_node(instance: 'MissionInstance', node: 'MissionNode') -> 'list[MissionDeedRecord]' - Resolve a group ``node`` from its collected ``MissionGroupBallot`` rows (#1036).`
 - `resolve_option(instance: 'MissionInstance', node: 'MissionNode', option: 'MissionOption', actor: 'MissionParticipant', *, chosen_approach: 'ChallengeApproach | None' = None, advance: 'bool' = True, extra_modifiers: 'int' = 0, invocation: 'InvocationRequest | None' = None, roll_report: 'OptionRollReport | None' = None, check_context: 'CheckContext | None' = None) -> 'MissionDeedRecord' - Resolve ``actor`` taking ``option`` at ``node``; return its deed.`
 - `respond_to_mission_invite(invite: 'MissionInvite', decision: 'MissionInvite.Response') -> 'MissionParticipant | None' - Resolve a PENDING invite. On ACCEPT, calls ``share_mission``.`
-- `share_mission(instance: 'MissionInstance', other_character: 'ObjectDB') -> 'MissionParticipant' - Add ``other_character`` as a non-holder participant to ``instance``.`
+- `share_mission(instance: 'MissionInstance', other_character: 'ObjectDB', *, invited_as: 'Persona | None' = None) -> 'MissionParticipant' - Add ``other_character`` as a non-holder participant to ``instance``.`
 - `staff_assign_mission(template: 'MissionTemplate', character: 'ObjectDB', *, project: 'Project | None' = None, persona: 'Persona | None' = None) -> 'MissionInstance' - Staff-power: drop a mission on a character without a giver context.`
 - `validate_mission_option(option: 'MissionOption') -> 'None' - Validate post-save invariants for ``option``.`
 
