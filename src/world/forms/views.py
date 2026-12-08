@@ -15,8 +15,10 @@ from rest_framework.response import Response
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from world.forms.filters import BuildFilterSet
 from world.forms.models import (
     AlternateSelf,
+    Build,
     CharacterForm,
     CharacterFormValue,
     FormTrait,
@@ -31,7 +33,7 @@ from world.forms.serializers import (
     HeightBandSerializer,
     ShiftFormRequestSerializer,
 )
-from world.forms.services import get_apparent_form, get_cg_builds, get_cg_height_bands
+from world.forms.services import get_apparent_form, get_cg_height_bands
 from world.roster.services.selection import selected_character
 from world.scenes.serializers import FacePortraitBodySerializer
 
@@ -113,10 +115,9 @@ class BuildViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = BuildSerializer
     permission_classes = [IsAuthenticated]
-
-    def get_queryset(self):
-        """Return the CG-selectable builds, for staff too (see ``HeightBandViewSet``)."""
-        return get_cg_builds()
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = BuildFilterSet
+    queryset = Build.objects.all()  # BuildFilterSet keeps only selectable rows by default
 
 
 class AlternateSelfPagination(PageNumberPagination):

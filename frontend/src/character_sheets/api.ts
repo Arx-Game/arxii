@@ -953,7 +953,7 @@ const displayNameOf = (row: Record<string, unknown>) => String(row.display_name 
 
 /** The lookup endpoints behind each identity choice staff edit mode offers (#3988). */
 export const STAFF_CHOICE_SOURCES = {
-  build: () => fetchOptions('/api/forms/builds/', displayNameOf),
+  build: () => fetchOptions('/api/forms/builds/?all=true', displayNameOf),
   gender: () => fetchOptions('/api/character-creation/genders/', displayNameOf),
   pronouns: () => fetchOptions('/api/character-creation/pronouns/', displayNameOf),
   species: () => fetchOptions('/api/character-creation/species/', nameOf),
