@@ -993,6 +993,8 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         for name in ("presenter", "about", "author", "subject_sheet", "other_character_sheet_id"):
             theirs[name] = [HER_NUMBER]
         theirs.update(subject=[HER_NUMBER], writer=[HER_NAME])
+        for name in ("participant", "gm", "player"):
+            theirs[name] = [HER_ACCOUNT]
         faces = ["persona_id", "persona", "target_persona_id", "target_persona"]
         seen: dict[str, list[Any]] = {name: [MASK_NUMBER, persona] for name in faces}
         seen.update(

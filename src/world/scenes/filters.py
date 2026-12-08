@@ -13,7 +13,7 @@ class SceneFilter(django_filters.FilterSet):
     is_active = django_filters.BooleanFilter()
     privacy_mode = django_filters.CharFilter(field_name="privacy_mode")
     location = django_filters.NumberFilter(field_name="location_id")
-    participant = django_filters.NumberFilter(field_name="participants__id")
+    participant = django_filters.NumberFilter(method="filter_participant")
     status = django_filters.CharFilter(method="filter_status")
     gm = django_filters.NumberFilter(method="filter_gm")
     player = django_filters.NumberFilter(method="filter_player")
@@ -46,13 +46,33 @@ class SceneFilter(django_filters.FilterSet):
             return queryset.filter(is_active=False, date_started__gt=now)
         return queryset
 
-    def filter_gm(self, queryset: QuerySet[Scene], name: str, value: str) -> QuerySet[Scene]:
+    def _may_ask_about(self, account_number: int) -> bool:
+        """Only an account itself, and staff, search scenes by an account number (#5403).
+
+        A scene shows who spoke in it, so the search would say which player was behind which
+        face. Anybody else's number finds nothing, as a number nobody has does.
+        """
+        user = self.request.user
+        return user.is_staff or user.pk == account_number
+
+    def filter_participant(
+        self, queryset: QuerySet[Scene], name: str, value: int
+    ) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
+        return queryset.filter(participants__id=value)
+
+    def filter_gm(self, queryset: QuerySet[Scene], name: str, value: int) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
         return queryset.filter(
             participations__account__id=value,
             participations__is_gm=True,
         ).distinct()
 
-    def filter_player(self, queryset: QuerySet[Scene], name: str, value: str) -> QuerySet[Scene]:
+    def filter_player(self, queryset: QuerySet[Scene], name: str, value: int) -> QuerySet[Scene]:
+        if not self._may_ask_about(value):
+            return queryset.none()
         return queryset.filter(
             participations__account__id=value,
             participations__is_gm=False,

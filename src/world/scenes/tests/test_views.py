@@ -289,25 +289,40 @@ class SceneViewSetTestCase(APITestCase):
         ids = [s["id"] for s in response.data["results"]]
         assert ids == [upcoming.id]
 
+    def _scenes_found(self, **params):
+        response = self.client.get(reverse("scene-list"), params)
+        return sorted(s["id"] for s in response.data["results"])
+
     def test_scene_list_search_by_gm_and_player(self):
-        """Scenes can be filtered by GM or player."""
+        """An account filters scenes by its own number as GM, player or participant."""
         Scene.objects.all().delete()
-        gm_account = AccountFactory()
-        player_account = AccountFactory()
-        scene1 = SceneFactory()
-        SceneParticipationFactory(scene=scene1, account=gm_account, is_gm=True)
-        SceneParticipationFactory(scene=scene1, account=player_account)
-        scene2 = SceneFactory()
-        SceneParticipationFactory(scene=scene2, account=player_account)
+        ran = SceneFactory()
+        SceneParticipationFactory(scene=ran, account=self.account, is_gm=True)
+        played = SceneFactory()
+        SceneParticipationFactory(scene=played, account=self.account)
 
-        url = reverse("scene-list")
-        response = self.client.get(url, {"gm": gm_account.id})
-        ids = [s["id"] for s in response.data["results"]]
-        assert ids == [scene1.id]
+        assert self._scenes_found(gm=self.account.id) == [ran.id]
+        assert self._scenes_found(player=self.account.id) == [played.id]
+        assert self._scenes_found(participant=self.account.id) == sorted([ran.id, played.id])
 
-        response = self.client.get(url, {"player": player_account.id})
-        ids = [s["id"] for s in response.data["results"]]
-        self.assertCountEqual(ids, [scene1.id, scene2.id])
+    @tag("regression")
+    def test_another_accounts_number_finds_no_more_than_a_number_nobody_has(self):
+        """Regression for #5403. The filters said which scenes one player had been in."""
+        Scene.objects.all().delete()
+        other = AccountFactory()
+        scene = SceneFactory()
+        SceneParticipationFactory(scene=scene, account=other, is_gm=True)
+        SceneParticipationFactory(scene=SceneFactory(), account=other)
+
+        for name in ("participant", "gm", "player"):
+            with self.subTest(name=name):
+                assert self._scenes_found(**{name: other.id}) == []
+                assert self._scenes_found(**{name: other.id + 999}) == []
+        detail = reverse("scene-detail", args=[scene.id])
+        assert self.client.get(detail, {"participant": other.id}).status_code == 404
+
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
+        assert self._scenes_found(gm=other.id) == [scene.id]
 
     def test_scene_detail(self):
         """Test scene detail endpoint returns full scene data"""

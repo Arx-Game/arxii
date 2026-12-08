@@ -498,6 +498,39 @@ class StoryFeedbackViewPermissionsTestCase(APITestCase):
 
         assert response.status_code == status.HTTP_201_CREATED
 
+    def _listed(self, account, **params):
+        self.client.force_authenticate(user=account)
+        response = self.client.get(reverse("storyfeedback-list"), params)
+        return [f["id"] for f in response.data["results"]]
+
+    @tag("regression")
+    def test_the_list_holds_only_feedback_the_account_has_a_part_in(self):
+        """Regression for #5403. Anyone signed in was listed every feedback, names and all."""
+        for account in (
+            self.reviewer_account,
+            self.reviewed_account,
+            self.story_owner_account,
+            self.staff_account,
+        ):
+            assert self._listed(account) == [self.feedback.id]
+        named = {"reviewed_player": self.reviewed_account.username}
+        assert self._listed(self.other_account, **named) == []
+
+    @tag("regression")
+    def test_stories_are_not_searched_by_another_accounts_name(self):
+        """Regression for #5403. The filter said which stories one player owned."""
+        story = StoryFactory(owners=[self.story_owner_account], privacy=StoryPrivacy.PUBLIC)
+        url = reverse("story-list")
+        asked = {"owner": self.story_owner_account.username}
+        for account, found in (
+            (self.other_account, False),
+            (self.story_owner_account, True),
+            (self.staff_account, True),
+        ):
+            self.client.force_authenticate(user=account)
+            ids = [s["id"] for s in self.client.get(url, asked).data["results"]]
+            assert (story.id in ids) is found, account
+
     def test_my_feedback_action(self):
         """Test getting feedback received by current user"""
         self.client.force_authenticate(user=self.reviewed_account)

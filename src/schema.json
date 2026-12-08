@@ -38626,7 +38626,7 @@ paths:
       - in: query
         name: gm
         schema:
-          type: string
+          type: integer
       - in: query
         name: is_active
         schema:
@@ -38654,7 +38654,7 @@ paths:
       - in: query
         name: player
         schema:
-          type: string
+          type: integer
       - in: query
         name: privacy_mode
         schema:
@@ -38828,7 +38828,7 @@ paths:
       - in: query
         name: gm
         schema:
-          type: string
+          type: integer
       - in: path
         name: id
         schema:
@@ -38850,7 +38850,7 @@ paths:
       - in: query
         name: player
         schema:
-          type: string
+          type: integer
       - in: query
         name: privacy_mode
         schema:

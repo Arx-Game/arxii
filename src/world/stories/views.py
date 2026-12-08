@@ -1034,6 +1034,20 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
     pagination_class = LargeResultsSetPagination
     ordering_fields = ["created_at", "is_positive", "is_gm_feedback"]
 
+    def get_queryset(self) -> QuerySet[StoryFeedback]:
+        """The list holds all for staff, else what the account gave, got or owns the story of.
+
+        The rows name both players, so the list holds only what the permission class lets
+        the account open one at a time (#5403). A single row is the permission class's.
+        """
+        queryset = super().get_queryset()
+        user = self.request.user
+        if self.action != "list" or user.is_staff:
+            return queryset
+        return queryset.filter(
+            models.Q(reviewer=user) | models.Q(reviewed_player=user) | models.Q(story__owners=user)
+        ).distinct()
+
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""
         if self.action == "create":

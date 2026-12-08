@@ -92035,7 +92035,7 @@ export interface operations {
     parameters: {
       query?: {
         finished_after?: string;
-        gm?: string;
+        gm?: number;
         is_active?: boolean;
         location?: number;
         /** @description A page number within the paginated result set. */
@@ -92043,7 +92043,7 @@ export interface operations {
         /** @description Number of results to return per page. */
         page_size?: number;
         participant?: number;
-        player?: string;
+        player?: number;
         privacy_mode?: string;
         status?: string;
       };
@@ -92207,11 +92207,11 @@ export interface operations {
     parameters: {
       query?: {
         finished_after?: string;
-        gm?: string;
+        gm?: number;
         is_active?: boolean;
         location?: number;
         participant?: number;
-        player?: string;
+        player?: number;
         privacy_mode?: string;
         status?: string;
       };
