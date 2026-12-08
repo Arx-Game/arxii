@@ -24,6 +24,8 @@ from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.areas.services import get_room_profile
+from world.combat.factories import CombatEncounterFactory
+from world.combat.models import CombatParticipant
 from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.relationships.factories import CharacterRelationshipFactory
@@ -89,6 +91,14 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertEqual(self.said_to_bob("use_item", **by_number)[0], False)
         by_face = {**source, "use_target": {"kind": "personas", "target_id": self.mask.pk}}
         self.assertTrue(action.check_availability(self.bob, context={"kwargs": by_face}).available)
+
+    def test_the_number_puts_nobody_else_into_a_fight(self) -> None:
+        fight = CombatEncounterFactory(room=self.lantern)
+        said = self.said_to_bob(
+            "combat_join", encounter_id=fight.pk, character_sheet_id=self.alice.pk
+        )
+        self.assertEqual(said, (False, "You have no character to join with."))
+        self.assertFalse(CombatParticipant.objects.filter(encounter=fight).exists())
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")

@@ -23,6 +23,7 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionContext, ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -786,7 +787,8 @@ class JoinEncounterAction(Action):
 
     ``encounter_id`` / ``character_sheet_id`` are supplied by the web (the URL pk
     and the request-validated sheet); telnet omits both and the encounter is the
-    one in the caller's room, joined as the caller's own character.
+    one in the caller's room, joined as the caller's own character. A sheet id
+    other than the actor's own is refused (#5403): a client can send any number.
     """
 
     key: str = "combat_join"
@@ -803,15 +805,13 @@ class JoinEncounterAction(Action):
         character_sheet_id: int | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.combat.models import CombatEncounter  # noqa: PLC0415
         from world.combat.services import join_encounter  # noqa: PLC0415
 
-        if character_sheet_id is not None:
-            sheet = CharacterSheet.objects.filter(pk=character_sheet_id).first()
-        else:
-            sheet = _sheet(actor)
-        if sheet is None:
+        sheet = _sheet(actor)
+        if sheet is None or (
+            character_sheet_id is not None and id_kwarg(character_sheet_id) != sheet.pk
+        ):
             return ActionResult(success=False, message="You have no character to join with.")
 
         if encounter_id is not None:
