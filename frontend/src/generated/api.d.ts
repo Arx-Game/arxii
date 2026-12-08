@@ -32684,6 +32684,9 @@ export interface components {
       /**
        * @description Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
        *
+       *     Only one sworn under the face that has the roster page: a vow another face swore
+       *     would tie that face to this page (#5403).
+       *
        *     One indexed query per character; bounded by roster pagination in list context.
        */
       readonly covenant: {
@@ -53165,7 +53168,12 @@ export interface components {
       readonly can_apply: string;
       readonly fullname: string;
       readonly quote: string;
-      /** @description The current description; withheld from others under a kit disguise (#5403). */
+      /**
+       * @description The character's lasting description.
+       *
+       *     A roster page is the primary persona's page, so nothing worn changes it, a temporary
+       *     overlay included (#5403, ADR-5403-F).
+       */
       readonly description: string;
       /**
        * @description Who authored this character — a display-only quality/trust signal.
