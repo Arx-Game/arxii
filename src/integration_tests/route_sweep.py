@@ -1,0 +1,433 @@
+"""Ask the server every GET it has and look for who is under a mask (#5403).
+
+The routes are read from the URLconf, so a route added later is asked about with no one
+adding it to a list. Path and query parameters are filled from the rows that exist: a
+``pk`` takes rows of the view's own model, and a query parameter is whatever the view's
+own source and filterset read.
+
+Two things join a masked figure to a character, and both are looked for:
+
+* a reply to a request that sent nothing about the character holds the character's name or
+  one of their numbers; or
+* a reply to a request that sent one of the character's numbers holds something only the
+  masked figure in the room carries.
+
+A public page about the character is told apart by one rule: the same row was already
+answered by the same route before the mask existed, while the character stood elsewhere.
+"""
+
+from __future__ import annotations
+
+from collections import ChainMap
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from functools import cache
+from http import HTTPStatus
+import inspect
+from itertools import product
+import json
+import re
+from typing import Any
+from urllib.parse import urlencode
+
+from django.apps import apps
+from django.db import DatabaseError, NotSupportedError, connection, models, transaction
+from django.urls import URLPattern, URLResolver, get_resolver
+from rest_framework.request import Request
+from rest_framework.test import APIClient, APIRequestFactory
+
+#: Whole trees that are not the game's pages. Each says why.
+SKIPPED_PREFIXES = {
+    "admin/": "the Django admin, which only staff can open, and staff are cleared",
+    "accounts/": "the sign-in pages of allauth, which read only the caller's own account",
+}
+
+_MAX_ROWS = 6
+_MAX_PATH_URLS = 36
+_MAX_QUERY_VALUES = 4
+_QUERY_READ = re.compile(
+    r"(?:query_params|GET|params|data)(?:\.get(?:list)?\(\s*|\[)\s*[\"'](\w+)[\"']"
+)
+_NAMED_GROUP = re.compile(r"\(\?P<(\w+)>[^)]*\)")
+_CONVERTER = re.compile(r"<(?:\w+:)?(\w+)>")
+
+
+@dataclass(frozen=True)
+class Route:
+    """One entry of the URLconf: its pattern, the view, and the path with ``{name}`` holes."""
+
+    pattern: str
+    callback: Any
+    template: str
+
+    @property
+    def view(self) -> type | None:
+        declared = vars(self.callback)
+        return declared.get("cls") or declared.get("view_class")
+
+    @property
+    def params(self) -> list[str]:
+        return re.findall(r"\{(\w+)\}", self.template)
+
+
+def _walk(patterns: list[Any], prefix: str = "") -> Iterator[tuple[str, URLPattern]]:
+    for entry in patterns:
+        if isinstance(entry, URLResolver):
+            yield from _walk(entry.url_patterns, prefix + str(entry.pattern))
+        else:
+            yield prefix + str(entry.pattern), entry
+
+
+def all_routes() -> list[Route]:
+    """Every route of the URLconf, less the format-suffix twins and the skipped trees."""
+    routes = {}
+    for pattern, entry in _walk(get_resolver().url_patterns):
+        if "format" in pattern and ("(?P<format>" in pattern or "drf_format_suffix" in pattern):
+            continue
+        if pattern.startswith(tuple(SKIPPED_PREFIXES)):
+            continue
+        if pattern.startswith("^(?!"):  # the web app's catch-all page
+            template = "/"
+        else:
+            template = _NAMED_GROUP.sub(r"{\1}", pattern)
+            template = _CONVERTER.sub(r"{\1}", template)
+            template = "/" + template.replace("^", "").replace("$", "").replace("\\", "")
+        routes.setdefault(template, Route(pattern, entry.callback, template))
+    return list(routes.values())
+
+
+@cache
+def _declared(thing: type | None) -> Mapping[str, Any]:
+    """What a class and its parents declare, by name. Nothing for no class."""
+    if thing is None:
+        return {}
+    return ChainMap(*(dict(vars(parent)) for parent in thing.__mro__))
+
+
+def query_names(view: type | None) -> tuple[str, ...]:
+    """The query parameters the view reads, from its filterset and its own source."""
+    if view is None:
+        return ()
+    names: set[str] = set()
+    filterset = _declared(view).get("filterset_class")
+    if filterset is not None:
+        names.update(filterset.base_filters)
+    names.update(_declared(view).get("filterset_fields") or ())
+    readers: list[Any] = [klass for klass in view.__mro__ if _is_ours(klass)]
+    if filterset is not None:
+        readers.append(filterset)
+    serializer = _declared(view).get("serializer_class")
+    if serializer is not None and _is_ours(serializer):
+        readers.append(serializer)
+    for reader in readers:
+        source = _source_of(reader)
+        names.update(_QUERY_READ.findall(source))
+        # A view often leaves the reading to a helper of its own module.
+        module = inspect.getmodule(reader)
+        for name, helper in inspect.getmembers(module, inspect.isfunction):
+            if helper.__module__ == reader.__module__ and f"{name}(" in source:
+                names.update(_QUERY_READ.findall(_source_of(helper)))
+    if _declared(view).get("search_fields"):
+        names.add("search")
+    return tuple(sorted(names - {"format", "page", "page_size", "cursor", "ordering", "limit"}))
+
+
+def _source_of(thing: Any) -> str:
+    try:
+        return inspect.getsource(thing)
+    except (OSError, TypeError):
+        return ""
+
+
+def _is_ours(klass: type) -> bool:
+    return klass.__module__.split(".")[0] in {"world", "web", "actions", "flows", "behaviors"}
+
+
+@dataclass
+class Asker:
+    """The stranger, and the values they have to fill a request with.
+
+    ``own`` is what a stranger knows about themselves, ``seen`` what the room shows them
+    about the figure, ``theirs`` the character's own numbers and name (readable on the
+    public pages), and ``named`` extra values by parameter name.
+    """
+
+    account: Any
+    character_id: int
+    own: dict[str, list[Any]]
+    seen: dict[str, list[Any]]
+    theirs: dict[str, list[Any]]
+    named: dict[str, list[Any]] = field(default_factory=dict)
+
+
+def _rows_of(model: type[models.Model] | None) -> list[Any]:
+    if model is None:
+        return []
+    try:
+        with transaction.atomic():
+            manager = model._default_manager  # noqa: SLF001
+            newest = list(manager.order_by("-pk").values_list("pk", flat=True))
+    except (DatabaseError, TypeError, ValueError):
+        return []
+    # The newest rows are the situation's own; the oldest catch the lookup tables.
+    return newest if len(newest) <= _MAX_ROWS else newest[: _MAX_ROWS - 2] + newest[-2:]
+
+
+@cache
+def _models_by_name() -> dict[str, type[models.Model]]:
+    found: dict[str, type[models.Model]] = {}
+    for model in apps.get_models():
+        name = model._meta.model_name  # noqa: SLF001
+        if name not in found or model._meta.app_label == "arxii":  # noqa: SLF001
+            found[name] = model
+    return found
+
+
+def _model_called(param: str) -> type[models.Model] | None:
+    stem = re.sub(r"_(id|pk)$", "", param).replace("_", "")
+    return _models_by_name().get(stem)
+
+
+def _view_model(view: type | None, asker: Asker) -> type[models.Model] | None:
+    if view is None:
+        return None
+    declared = _declared(view)
+    queryset = declared.get("queryset")
+    if queryset is not None:
+        return queryset.model
+    for attribute in ("serializer_class", "filterset_class"):
+        meta = _declared(declared.get(attribute)).get("Meta")
+        model = _declared(meta).get("model")
+        if model is not None:
+            return model
+    try:
+        with transaction.atomic():
+            instance = view()
+            request = Request(APIRequestFactory().get("/"))
+            request.user = asker.account
+            instance.request, instance.kwargs, instance.args = request, {}, ()
+            instance.action, instance.format_kwarg = "retrieve", None
+            return instance.get_queryset().model
+    except (AssertionError, AttributeError, KeyError, TypeError, ValueError):
+        # A view that cannot be asked outside a request has no model to offer.
+        return None
+
+
+def _values_for(name: str, view: type | None, asker: Asker) -> list[Any]:
+    """Everything the stranger would put in the parameter ``name``."""
+    values: list[Any] = []
+    for pool in (asker.named, asker.seen, asker.own):
+        values += pool.get(name, [])
+    if not values:
+        if name in {"pk", "id"}:
+            values += _rows_of(_view_model(view, asker))
+        else:
+            values += _rows_of(_model_called(name))
+    if not values:
+        values += asker.named.get("*", [])
+    values += asker.theirs.get(name, [])
+    return list(dict.fromkeys(values))
+
+
+def requests_for(
+    route: Route, asker: Asker, names: tuple[str, ...], asked: set[str]
+) -> Iterator[tuple[tuple[Any, ...], dict[str, Any]]]:
+    """Every request the stranger tries on ``route``: its path values and its query."""
+    path_values = [_values_for(name, route.view, asker) or [1] for name in route.params]
+    for index, combo in enumerate(list(product(*path_values))[:_MAX_PATH_URLS]):
+        yield combo, {}
+        if index >= _MAX_QUERY_VALUES:
+            continue
+        together: dict[str, Any] = {}
+        for name in names:
+            values = _values_for(name, route.view, asker)
+            if not values:
+                continue
+            together[name] = values[0]
+            theirs = [value for value in values if value in asker.theirs.get(name, [])]
+            for value in dict.fromkeys(values[:_MAX_QUERY_VALUES] + theirs):
+                yield combo, {name: value}
+        if len(together) > 1:
+            yield combo, together
+        # A name a refusal asked for, beside each of the others.
+        for first in sorted(set(asked) & set(together)):
+            for second in together.keys() - {first}:
+                yield combo, {first: together[first], second: together[second]}
+
+
+def names_wanted(body: bytes, asker: Asker) -> set[str]:
+    """The query parameters a "bad request" reply asks for."""
+    try:
+        document = json.loads(body)
+    except ValueError:
+        return set()
+    if not isinstance(document, dict):
+        return set()
+    wanted = set(document) - {"detail", "error", "errors", "non_field_errors", "status"}
+    known = {*asker.own, *asker.seen, *asker.named}
+    wanted.update(set(re.findall(r"[a-z_]+", str(document.get("detail", "")))) & known)
+    return wanted
+
+
+def address(route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> str:
+    path = route.template
+    for name, value in zip(route.params, combo, strict=True):
+        path = path.replace(f"{{{name}}}", str(value), 1)
+    return f"{path}?{urlencode(query)}" if query else path
+
+
+@dataclass(frozen=True)
+class Marks:
+    """What to look for: numbers matched as whole values, words anywhere in a string."""
+
+    numbers: dict[str, int]
+    words: dict[str, str]
+
+    def found_in(self, value: Any) -> list[str]:
+        if isinstance(value, bool) or value is None:
+            return []
+        if isinstance(value, (int, float)):
+            return [label for label, number in self.numbers.items() if value == number]
+        text = str(value)
+        lowered = text.lower()
+        found = [label for label, word in self.words.items() if word.lower() in lowered]
+        found += [
+            label
+            for label, number in self.numbers.items()
+            if re.search(rf"(?<![0-9]){number}(?![0-9])", text)
+        ]
+        return found
+
+
+@dataclass(frozen=True)
+class Hit:
+    route: str
+    url: str
+    marks: tuple[str, ...]
+    row: str
+
+    def __str__(self) -> str:
+        return f"{self.url}\n    route: {self.route}\n    holds: {self.marks}\n    {self.row[:700]}"
+
+
+def _walk_json(value: Any, row: Any = None) -> Iterator[tuple[Any, Any]]:
+    """Every scalar and key in ``value`` with its row: the outermost list element it is in."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            yield key, row
+            yield from _walk_json(inner, row)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _walk_json(inner, inner if row is None else row)
+    else:
+        yield value, row
+
+
+def rows_holding(body: bytes, content_type: str, marks: Marks) -> dict[str, set[str]]:
+    """The rows of a reply that hold a mark, each with the labels it holds."""
+    text = body.decode("utf-8", errors="replace")
+    found: dict[str, set[str]] = {}
+    if "json" in content_type:
+        document = json.loads(text)
+        for scalar, row in _walk_json(document):
+            labels = marks.found_in(scalar)
+            if labels:
+                key = json.dumps(document if row is None else row, sort_keys=True)
+                found.setdefault(key, set()).update(labels)
+    else:
+        labels = marks.found_in(text)
+        if labels:
+            found[text] = set(labels)
+    return found
+
+
+@dataclass
+class Reply:
+    route: Route
+    combo: tuple[Any, ...]
+    query: dict[str, Any]
+    url: str
+    status: int
+    body: bytes = b""
+    content_type: str = ""
+    error: str = ""
+
+    @property
+    def answered(self) -> bool:
+        return HTTPStatus(self.status).is_success if self.status else False
+
+    @property
+    def sent(self) -> tuple[Any, ...]:
+        return (*self.combo, *self.query.values())
+
+    def rows_holding(self, marks: Marks) -> dict[str, set[str]]:
+        if not self.answered:
+            return {}
+        return rows_holding(self.body, self.content_type, marks)
+
+
+#: What a stranger sends when they have no number or name to send.
+_NOBODY_NUMBER = 999_999_999
+_NOBODY_NAME = "Nobodyxq"
+
+
+class Sweep:
+    """The stranger's client. Nothing a request writes is kept."""
+
+    def __init__(self, asker: Asker) -> None:
+        self.asker = asker
+        # One broken page answers 500 and the sweep goes on.
+        self.client = APIClient(raise_request_exception=False)
+        self.client.force_login(asker.account)
+
+    def ask(self, routes: list[Route]) -> Iterator[Reply]:
+        """Send every request of every route, and again with what a refusal asked for."""
+        for route in routes:
+            names = query_names(route.view)
+            asked: set[str] = set()
+            while True:
+                wanted: set[str] = set()
+                for combo, query in requests_for(route, self.asker, names, asked):
+                    reply = self._send(route, combo, query)
+                    if reply.status == HTTPStatus.BAD_REQUEST:
+                        wanted |= names_wanted(reply.body, self.asker)
+                    yield reply
+                if wanted <= asked:
+                    break
+                asked |= wanted
+                names = tuple(sorted(asked | set(names)))
+
+    def ask_nobody(self, reply: Reply, telling: frozenset[Any]) -> Reply:
+        """The same request with every value in ``telling`` swapped for one nobody has."""
+
+        def blank(value: Any) -> Any:
+            if value not in telling:
+                return value
+            return _NOBODY_NUMBER if isinstance(value, int) else _NOBODY_NAME
+
+        return self._send(
+            reply.route,
+            tuple(blank(value) for value in reply.combo),
+            {name: blank(value) for name, value in reply.query.items()},
+        )
+
+    def _send(self, route: Route, combo: tuple[Any, ...], query: dict[str, Any]) -> Reply:
+        reply = Reply(route, combo, query, address(route, combo, query), 0)
+        header = {"HTTP_X_CHARACTER_ID": str(self.asker.character_id)}
+        savepoint = transaction.savepoint()
+        try:
+            response = self.client.get(reply.url, **header)
+            reply.status = response.status_code
+            reply.content_type = response.get("Content-Type", "")
+            reply.body = (
+                b"".join(response.streaming_content) if response.streaming else response.content
+            )
+            raised = response.exc_info
+            if raised:
+                reply.error = repr(raised[1])
+                # SQL that only Postgres has is not a broken page on another database.
+                if isinstance(raised[1], NotSupportedError) and connection.vendor != "postgresql":
+                    reply.status = 0
+        finally:
+            transaction.savepoint_rollback(savepoint)
+        return reply

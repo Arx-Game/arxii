@@ -11,13 +11,19 @@ API response though? ... Should only have that data returned if you're cleared t
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
+import os
+from pathlib import Path
 from typing import Any
 from unittest.mock import PropertyMock, patch
 
 from django.db import connection
 from django.test import tag
+from django.utils import timezone
+from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend
 from actions.errors import ActionDispatchError
@@ -26,29 +32,61 @@ from actions.registry import get_action
 from actions.target_resolution import character_for_web_ref
 from actions.types import ActionRef
 from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
+from integration_tests.route_sweep import (
+    Asker,
+    Hit,
+    Marks,
+    Reply,
+    Sweep,
+    all_routes,
+)
 from server.conf.inputfuncs import _resolve_registry_kwargs
+from world.achievements.factories import AchievementFactory, PersonaTitleFactory
+from world.achievements.services import grant_achievement
 from world.areas.services import get_room_profile
+from world.battles.factories import BattleParticipantFactory, BattleSideFactory
+from world.boards.factories import LocationBoardFactory
+from world.boards.services import create_board_post
 from world.ceremonies.factories import CeremonyHonoreeFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatOpponent, CombatParticipant
 from world.conditions.constants import TreatmentTargetKind
-from world.conditions.factories import CapabilityTypeFactory, TreatmentTemplateFactory
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionTemplateFactory,
+    TreatmentTemplateFactory,
+)
+from world.conditions.services import apply_condition
+from world.consent.factories import SocialConsentCategoryFactory
+from world.covenants.factories import CharacterCovenantRoleFactory
 from world.currency.services import get_or_create_purse, transfer
+from world.events.factories import EventFactory, EventHostFactory, EventInvitationFactory
+from world.events.models import Event
+from world.game_clock.week_services import get_current_game_week
 from world.items.factories import (
     EquippedItemFactory,
+    FashionPresentationFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
 )
+from world.items.models import ItemInstance
 from world.items.trade.models import TradeSession
 from world.journals.factories import JournalEntryFactory
+from world.justice.factories import PersonaHeatFactory
+from world.justice.models import PersonaHeat
 from world.magic.constants import ParticipationRule
 from world.magic.factories import (
     PendingAlterationFactory,
+    PoseEndorsementFactory,
+    RecordedActFactory,
     RitualFactory,
     RitualSessionParticipantFactory,
+    SceneEntryEndorsementFactory,
+    StylePresentationEndorsementFactory,
     TechniqueFactory,
 )
 from world.mechanics.factories import (
@@ -59,12 +97,27 @@ from world.mechanics.factories import (
     TraitCapabilityDerivationFactory,
 )
 from world.mechanics.models import ObjectProperty
-from world.relationships.factories import CharacterRelationshipFactory
+from world.messengers.factories import TransmissionMethodFactory
+from world.messengers.models import Missive
+from world.missions.factories import MissionInstanceFactory, MissionParticipantFactory
+from world.missions.models import MissionInvite
+from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
+from world.roster.models import RosterEntry, RosterTenure
 from world.scenes.constants import PersonaType
-from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
-from world.scenes.models import Persona
+from world.scenes.factories import (
+    PersonaFactory,
+    PlaceFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+    SceneSummaryRevisionFactory,
+)
+from world.scenes.models import Interaction, Persona, Scene
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import record_persona_discovery
+from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
+from world.secrets.factories import SecretFactory, SecretKnowledgeFactory
+from world.societies.factories import LegendEntryFactory, OrganizationMembershipFactory
+from world.tavern_games.factories import GameSeatFactory, GameSessionFactory
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue
 from world.vitals.constants import WoundKind
@@ -492,79 +545,516 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             self.assertEqual(character_for_web_ref(self.bob, persona_id=self.mask.pk), self.alice)
 
 
-#: High and unlike any other row's key, so finding it anywhere in a reply means it is hers.
+#: High numbers unlike any other row's key, so one of them in a reply means that row.
 HER_NUMBER = 7_654_321
+HER_FACE = 7_754_321
+HER_ENTRY = 7_854_321
+HER_TENURE = 7_954_321
+HER_ACCOUNT = 8_054_321
+HER_PLAYER = 8_154_321
+MASK_NUMBER = 8_254_321
+
+HER_NAME = "Quillivane"
+HER_USERNAME = "zephyrine_ooc"
+#: What a stranger can have read off her public pages and send back.
+HER_VALUES = frozenset({HER_NUMBER, HER_FACE, HER_ENTRY, HER_TENURE, HER_ACCOUNT, HER_NAME})
 
 
-def _next_object_gets(number: int) -> None:
-    """Move the key counter, so the next object made takes ``number``."""
-    table = ObjectDB._meta.db_table
+def _next_row_gets(model: type, number: int) -> None:
+    """Move the key counter, so the next row made in ``model``'s table takes ``number``."""
+    table = model._meta.db_table
     with connection.cursor() as cursor:
         if connection.vendor == "postgresql":
             cursor.execute(
-                "SELECT setval(pg_get_serial_sequence(%s, 'id'), %s)", [table, number - 1]
+                "SELECT setval(pg_get_serial_sequence(%s, %s), %s)",
+                [table, model._meta.pk.column, number - 1],
             )
         else:
+            cursor.execute("DELETE FROM sqlite_sequence WHERE name = %s", [table])
             cursor.execute(
-                "UPDATE sqlite_sequence SET seq = %s WHERE name = %s", [number - 1, table]
+                "INSERT INTO sqlite_sequence (name, seq) VALUES (%s, %s)", [table, number - 1]
             )
 
 
-class AStrangersReadsCarryNoNumber(JourneyCase):
-    """The pages Bob can open about the room hold the face and never the number under it."""
+@tag("regression")
+class EveryPageKeepsTheMaskOn(JourneyCase):
+    """Regression for #5403. The covenant roster and an achievement row said who she was.
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.lantern = self.make_room("The Lantern")
-        self.bob = self.make_player("Bob", room=self.lantern)
-        _next_object_gets(HER_NUMBER)
-        self.alice = self.make_player("Alice", room=self.lantern)
-        self.assertEqual(self.alice.pk, HER_NUMBER)
-        self.telnet(self.alice, "persona mask Owl Mask")
-        self.mask = Persona.objects.get(character_sheet=self.alice.sheet_data, name="Owl Mask")
-        self.scene = SceneFactory(location=get_room_profile(self.lantern))
-        for character in (self.alice, self.bob):
-            SceneParticipationFactory(scene=self.scene, account=self.account_of(character))
-        self.telnet(self.alice, "pose waves.")
-        self.telnet(self.bob, "pose nods.")
+    Quillivane has a public page. She puts on the Owl Mask and joins Bob in the Lantern,
+    where they talk, fight, trade, begin rites, take a job and write about each other. Bob is
+    then answered every GET the URLconf has. Nothing he is told may join the figure beside
+    him to Quillivane. Expected values come from the owner's ruling: "Should only have that
+    data returned if you're cleared to see it."
+    """
 
-    def test_no_reply_to_him_holds_her_number(self) -> None:
-        fight = CombatEncounterFactory(room=self.lantern, scene=self.scene)
-        CombatParticipantFactory(encounter=fight, character_sheet=self.alice.sheet_data)
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        driver = cls("test_no_reply_joins_the_figure_to_her")
+        driver._mailboxes, driver._account_sessions = {}, {}
+        try:
+            cls._build(driver)
+        finally:
+            driver.doCleanups()
+        flush_cache()
+
+    @classmethod
+    def _build(cls, driver: JourneyCase) -> None:
+        lantern = cls.make_room("The Lantern")
+        docks = cls.make_room("The Docks")
+        bob = cls.make_player("Bob", room=lantern)
+        for model, number in (
+            (ObjectDB, HER_NUMBER),
+            (Persona, HER_FACE),
+            (RosterEntry, HER_ENTRY),
+            (RosterTenure, HER_TENURE),
+            (AccountDB, HER_ACCOUNT),
+            (PlayerData, HER_PLAYER),
+        ):
+            _next_row_gets(model, number)
+        her = cls.make_player(HER_NAME, room=docks)
+        account = cls.account_of(her)
+        account.username = HER_USERNAME
+        account.save(update_fields=["username"])
+        cls.bob_pk, cls.her_pk, cls.lantern_pk = bob.pk, her.pk, lantern.pk
+
+        # Her public life, all of it before there is any mask.
+        cls._log_in(driver, bob, her)
+        JournalEntryFactory(author=her.sheet_data, is_public=True, title="<a public page>")
+        OrganizationMembershipFactory(persona=her.sheet_data.primary_persona)
+        sworn = CharacterCovenantRoleFactory(character_sheet=her.sheet_data)
+        CharacterCovenantRoleFactory(
+            character_sheet=bob.sheet_data,
+            covenant=sworn.covenant,
+            covenant_role=sworn.covenant_role,
+        )
+        LegendEntryFactory(persona=her.sheet_data.primary_persona, title="<a public deed>")
+        cls.public = cls._public_rows()
+
+        _next_row_gets(Persona, MASK_NUMBER)
+        driver.telnet(her, "persona mask Owl Mask")
+        mask = Persona.objects.get(pk=MASK_NUMBER)
+        her.move_to(lantern, quiet=True)
+        cls._share_a_scene(driver, bob, her, mask, lantern)
+
+    @classmethod
+    def _log_in(cls, case: JourneyCase, *characters: ObjectDB) -> None:
+        """Each of them has a browser tab open, puppeting their character."""
+        for character in characters:
+            case.connect_session(cls.account_of(character)).puppet = character
+
+    @classmethod
+    def _share_a_scene(
+        cls,
+        driver: JourneyCase,
+        bob: ObjectDB,
+        her: ObjectDB,
+        mask: Persona,
+        lantern: ObjectDB,
+    ) -> None:
+        get_current_game_week()  # prose is nominated in the week it was written
+        scene = SceneFactory(location=get_room_profile(lantern), is_active=True)
+        for character in (her, bob):
+            SceneParticipationFactory(scene=scene, account=cls.account_of(character))
+        cls._talk(driver, bob, her, mask, lantern)
+        cls._deal(driver, bob, her, mask)
+        cls._fight_and_work(bob, her, mask, lantern, scene)
+
+    @classmethod
+    def _does(cls, character: ObjectDB, key: str, **kwargs: Any) -> None:
+        result = cls.web(character, key, **kwargs)
+        assert result.detail.success, (key, result.detail.message)
+
+    @classmethod
+    def _posts(cls, character: ObjectDB, url: str, body: dict[str, Any]) -> None:
+        response = cls.api(cls.account_of(character)).post(
+            url, body, format="json", HTTP_X_CHARACTER_ID=str(character.pk)
+        )
+        assert response.status_code < 300, (url, response.content)
+
+    @classmethod
+    def _talk(
+        cls,
+        driver: JourneyCase,
+        bob: ObjectDB,
+        her: ObjectDB,
+        mask: Persona,
+        lantern: ObjectDB,
+    ) -> None:
+        driver.telnet(her, "pose <masked pose> waves.")
+        driver.telnet(her, "say <masked pose> good evening.")
+        driver.telnet(bob, "pose nods.")
+        driver.telnet(her, "whisper Bob=<masked pose> a word.")
+        cls._does(bob, "whisper", target_persona_id=mask.pk, text="Psst.")
+        driver.telnet(bob, "react favorite Owl Mask #1")
+        driver.telnet(her, "react favorite Bob #1")
+        PlaceFactory(room=get_room_profile(lantern), name="<corner table>")
+        for character in (her, bob):
+            driver.telnet(character, "places join <corner table>")
+        RelationshipTypeFactory(name="Friend")
+        driver.telnet(bob, "relationship declare Owl Mask=Friend,public")
+        driver.telnet(her, "relationship declare Bob=Friend,public")
+        driver.telnet(bob, "friend Owl Mask")
+        driver.telnet(her, "friend Bob")
+        SocialConsentCategoryFactory(key="romantic")
+        driver.telnet(bob, "consent whitelist add Owl Mask to romantic")
+        cls._posts(
+            bob,
+            "/api/journals/entries/",
+            {"title": "<about them>", "body": "Seen.", "is_public": True, "about_persona": mask.pk},
+        )
+        TransmissionMethodFactory(is_universal=True)
+        driver.telnet(her, "missive/send Bob=<masked pose> a letter.")
+        for letter in Missive.objects.all():  # the messenger has arrived
+            letter.available_at = timezone.now() - timedelta(days=1)
+            letter.save(update_fields=["available_at"])
+        SocialConsentCategoryFactory(key="hostile")
+        driver.telnet(bob, "consent blacklist add Owl Mask to hostile")
+        cls._posts(bob, "/api/mutes/", {"muted_persona": mask.pk, "mute_ic": False})
+        pose = Interaction.objects.filter(persona=mask).order_by("pk").first()
+        driver.telnet(bob, f"nominate pose {pose.pk}")
+
+    @classmethod
+    def _deal(cls, driver: JourneyCase, bob: ObjectDB, her: ObjectDB, mask: Persona) -> None:
+        bobs_face = bob.sheet_data.primary_persona
+        token, brooch = (
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=name),
+                holder_character_sheet=her.sheet_data,
+                game_object=ObjectDBFactory(
+                    db_typeclass_path="typeclasses.objects.Object", location=her
+                ),
+            )
+            for name in ("<owl token>", "<owl brooch>")
+        )
+        EquippedItemFactory(character=her.sheet_data, item_instance=brooch)
+        cls._does(her, "give", target=token.game_object, recipient_persona_id=bobs_face.pk)
+        transfer(amount=100, reason="seed", to_purse=get_or_create_purse(her.sheet_data))
+        cls._does(her, "give_coins", recipient_persona_id=bobs_face.pk, amount=5)
+        cls._does(bob, "propose_trade", target_persona_id=mask.pk)
+
+        ritual = RitualFactory(participation_rule=ParticipationRule.BILATERAL)
+        sessions = "/api/magic/rituals/sessions/"
+        cls._posts(bob, sessions, {"ritual_id": ritual.pk, "invitee_persona_ids": [mask.pk]})
+        cls._posts(her, sessions, {"ritual_id": ritual.pk, "invitee_ids": [bob.pk]})
+        driver.telnet(bob, "duel challenge Owl Mask")
+        driver.telnet(her, "intimidate Bob")
+        driver.telnet(bob, "intimidate Owl Mask")
+        cls._posts(
+            bob,
+            "/api/player-submissions/player-reports/",
+            {
+                "reporter_persona": bobs_face.pk,
+                "reported_persona": mask.pk,
+                "behavior_description": "<a report>",
+                "asked_to_stop": False,
+                "blocked_or_muted": False,
+            },
+        )
+
+    @classmethod
+    def _fight_and_work(
+        cls, bob: ObjectDB, her: ObjectDB, mask: Persona, lantern: ObjectDB, scene: Scene
+    ) -> None:
+        room = get_room_profile(lantern)
+        bobs_face = bob.sheet_data.primary_persona
+        fight = CombatEncounterFactory(room=lantern, scene=scene)
+        for character in (her, bob):
+            CombatParticipantFactory(encounter=fight, character_sheet=character.sheet_data)
         CombatOpponent.objects.create(
             encounter=fight,
             tier=OpponentTier.ELITE,
-            name=self.mask.name,
+            name=mask.name,
             health=20,
             max_health=20,
-            objectdb=self.alice,
+            objectdb=her,
         )
-        self.assertTrue(self.web(self.bob, "propose_trade", target_persona_id=self.mask.pk))
-        client = self.api(self.account_of(self.bob))
-        ritual = RitualFactory(participation_rule=ParticipationRule.BILATERAL)
-        drafted = client.post(
-            "/api/magic/rituals/sessions/",
-            {"ritual_id": ritual.pk, "invitee_persona_ids": [self.mask.pk]},
-            format="json",
+
+        instance = MissionInstanceFactory(accepted_as_persona=mask)
+        MissionParticipantFactory(
+            instance=instance, character=her.sheet_data, is_contract_holder=True
         )
-        self.assertEqual(drafted.status_code, 201, drafted.content)
-        actions = f"/api/actions/characters/{self.bob.pk}"
-        header = {"HTTP_X_CHARACTER_ID": str(self.bob.pk)}
-        for url in (
-            f"/api/scenes/{self.scene.pk}/",
-            f"/api/interactions/?scene={self.scene.pk}",
-            f"/api/personas/?scene={self.scene.pk}",
-            f"/api/combat/{fight.pk}/",
-            f"{actions}/available/?page_size=500",
-            f"{actions}/personas/{self.mask.pk}/menu/",
-            "/api/items/trade-sessions/",
-            f"/api/magic/rituals/sessions/{drafted.json()['id']}/",
-            "/api/magic/rituals/sessions/",
-            f"/api/characters/room/?observer={self.bob.pk}",
-            f"/api/items/visible-worn/?observer={self.bob.pk}&persona={self.mask.pk}",
-            f"/api/conditions/character/observed/?target_persona_id={self.mask.pk}",
-        ):
-            with self.subTest(url=url):
-                response = client.get(url, **header)
-                self.assertEqual(response.status_code, 200, response.content[:300])
-                self.assertNotIn(str(HER_NUMBER), response.content.decode())
+        MissionParticipantFactory(instance=instance, character=bob.sheet_data)
+        MissionInvite.objects.create(instance=instance, target_persona=bobs_face, invited_by=mask)
+
+        event = EventFactory(location=room, is_public=True)
+        EventHostFactory(event=event, persona=mask)
+        EventInvitationFactory(event=event, target_persona=bobs_face, invited_by=mask)
+        create_board_post(
+            board=LocationBoardFactory(room_profile=room),
+            author_persona=mask,
+            title="<notice>",
+            body="<masked pose>",
+            actor_room_profile=room,
+        )
+        game = GameSessionFactory(place=PlaceFactory(room=room), opened_by=mask)
+        GameSeatFactory(session=game, persona=mask)
+        GameSeatFactory(session=game, persona=bobs_face)
+        side = BattleSideFactory()
+        for character in (her, bob):
+            BattleParticipantFactory(
+                battle=side.battle, side=side, character_sheet=character.sheet_data
+            )
+
+        apply_condition(bob, ConditionTemplateFactory(name="<a chill>"), source_character=her)
+        apply_condition(her, ConditionTemplateFactory(name="<a flush>", is_visible_to_others=True))
+        Wound.objects.create(character_sheet=her.sheet_data, kind=WoundKind.MAJOR, damage_taken=10)
+        PendingAlterationFactory(character=her.sheet_data)
+        TreatmentTemplateFactory(target_kind=TreatmentTargetKind.PENDING_ALTERATION)
+        cls._leave_records(bob, her, mask, scene, event)
+
+    @classmethod
+    def _leave_records(
+        cls, bob: ObjectDB, her: ObjectDB, mask: Persona, scene: Scene, event: Event
+    ) -> None:
+        """What the evening leaves behind, each about the face that was there."""
+        room = scene.location
+        alt = PersonaFactory(
+            character_sheet=her.sheet_data,
+            name="Mara Vell",
+            persona_type=PersonaType.ESTABLISHED,
+        )
+        oath = CharacterCovenantRoleFactory(character_sheet=her.sheet_data, sworn_as=alt)
+        CharacterCovenantRoleFactory(
+            character_sheet=bob.sheet_data,
+            covenant=oath.covenant,
+            covenant_role=oath.covenant_role,
+        )
+        deed = LegendEntryFactory(persona=mask, title="<masked deed>", scene=scene)
+        PersonaTitleFactory(persona=mask, legend_entry=deed, reward=None)
+        PersonaHeatFactory(persona=mask)
+        SceneSummaryRevisionFactory(scene=scene, persona=mask, content="<masked pose> summary")
+        queue = SpeakerQueue.objects.create(room=room, scene=scene)
+        SpeakerQueueEntry.objects.create(speaker_queue=queue, persona=mask, position=1)
+        secret = SecretFactory(
+            subject_sheet=her.sheet_data, subject_persona=mask, content="<a secret>"
+        )
+        SecretKnowledgeFactory(roster_entry=bob.sheet_data.roster_entry, secret=secret)
+        CeremonyHonoreeFactory(honoree_sheet=her.sheet_data)
+        FashionPresentationFactory(event=event, presenter=her.sheet_data, presenter_persona=mask)
+        pose = Interaction.objects.filter(persona=mask).order_by("pk").first()
+        PoseEndorsementFactory(
+            endorser_sheet=bob.sheet_data, endorsee_sheet=her.sheet_data, interaction=pose
+        )
+        SceneEntryEndorsementFactory(
+            endorser_sheet=bob.sheet_data, endorsee_sheet=her.sheet_data, scene=scene
+        )
+        StylePresentationEndorsementFactory(
+            endorser_sheet=her.sheet_data, endorsee_sheet=bob.sheet_data, scene=scene
+        )
+        grant_achievement(AchievementFactory(name="<a first>"), [her.sheet_data])
+        RecordedActFactory(
+            character_sheet=bob.sheet_data,
+            target_sheet=her.sheet_data,
+            target_persona=mask,
+            act_phrase="Struck",
+            label="Struck Owl Mask",
+        )
+
+    @classmethod
+    def _asker(cls) -> Asker:
+        bob = ObjectDB.objects.get(pk=cls.bob_pk)
+        account = cls.account_of(bob)
+        persona = bob.sheet_data.primary_persona.pk
+        scenes = list(Scene.objects.order_by("-location_id", "pk").values_list("pk", flat=True))
+        scenes.sort(key=lambda pk: Scene.objects.get(pk=pk).location_id != cls.lantern_pk)
+        items = list(ItemInstance.objects.values_list("pk", flat=True))
+        own = ["character_id", "character", "observer", "viewer", "viewer_id", "actor", "a", "b"]
+        own += ["character_sheet", "character_sheet_id", "sheet", "sheet_id", "sheet_pk"]
+        hers = ["character_id", "character", "character_sheet", "character_sheet_id", "sheet"]
+        hers += ["sheet_id", "sheet_pk", "target_id", "target", "object_id", "owner", "pk"]
+        theirs: dict[str, list[Any]] = {name: [HER_NUMBER] for name in hers}
+        theirs["pk"] = []
+        for name in ("persona_id", "persona", "target_persona_id", "target_persona"):
+            theirs[name] = [HER_FACE]
+        theirs.update(
+            a=[HER_NUMBER],
+            account_id=[HER_ACCOUNT],
+            tenure_id=[HER_TENURE],
+            roster_entry=[HER_ENTRY],
+            entry_id=[HER_ENTRY],
+            search=[HER_NAME],
+            q=[HER_NAME],
+            name=[HER_NAME],
+        )
+        faces = ["persona_id", "persona", "target_persona_id", "target_persona"]
+        seen: dict[str, list[Any]] = {name: [MASK_NUMBER, persona] for name in faces}
+        seen.update(
+            scene=scenes,
+            scene_id=scenes,
+            room=[cls.lantern_pk],
+            room_id=[cls.lantern_pk],
+            room_profile_id=[cls.lantern_pk],
+            location=[cls.lantern_pk],
+            target_kind=["personas", "items", "exits"],
+            target_id=[MASK_NUMBER, *items],
+            search=["Owl"],
+            q=["Owl"],
+            name=["Owl"],
+        )
+        face_rows = list(CombatParticipant.objects.values_list("pk", flat=True))
+        poses = list(Interaction.objects.values_list("pk", flat=True))
+        seen.update(
+            conversation=[f"scene:{pk}" for pk in scenes],
+            q=["Owl", "masked pose"],
+            participant=face_rows,
+            ally=face_rows,
+            id=poses,
+            area=list(PersonaHeat.objects.values_list("area_id", flat=True)),
+        )
+        return Asker(
+            account=account,
+            character_id=bob.pk,
+            own={name: [bob.pk] for name in own}
+            | {
+                "viewer": [bob.pk, bob.sheet_data.roster_entry.pk],
+                "account_id": [account.pk],
+                "tenure_id": [bob.sheet_data.roster_entry.current_tenure.pk],
+                "roster_entry": [bob.sheet_data.roster_entry.pk],
+                "tenure": [bob.sheet_data.roster_entry.current_tenure.pk],
+                "initiator_persona": [persona],
+                "owner": [bob.sheet_data.roster_entry.current_tenure.pk],
+                "difficulty": ["normal"],
+            },
+            seen=seen,
+            theirs=theirs,
+        )
+
+    @staticmethod
+    def _marks() -> tuple[Marks, Marks]:
+        """(what says it is her, what only the figure in the room carries)."""
+        hers = Marks(
+            numbers={
+                "her sheet number": HER_NUMBER,
+                "her own face": HER_FACE,
+                "her roster entry": HER_ENTRY,
+                "her tenure": HER_TENURE,
+                "her account": HER_ACCOUNT,
+                "her player record": HER_PLAYER,
+            },
+            words={"her name": HER_NAME, "her username": HER_USERNAME},
+        )
+        figures = Marks(
+            numbers={"the mask": MASK_NUMBER},
+            words={
+                "the mask's name": "Owl Mask",
+                "what the figure wears": "<owl brooch>",
+                "what the figure said": "<masked pose>",
+            },
+        )
+        return hers, figures
+
+    @classmethod
+    def _public_rows(cls) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+        """What the server says about her while there is no mask and she is elsewhere.
+
+        Kept twice: by route, and by the exact address asked.
+        """
+        hers, _figures = cls._marks()
+        by_route: dict[str, set[str]] = {}
+        by_url: dict[str, set[str]] = {}
+        for reply in Sweep(cls._asker()).ask(all_routes()):
+            rows = set(reply.rows_holding(hers))
+            by_route.setdefault(reply.route.pattern, set()).update(rows)
+            by_url[reply.url] = rows
+        return by_route, by_url
+
+    def _joins(self, sweep: Sweep, reply: Reply) -> dict[str, set[str]]:
+        """The rows of ``reply`` that join the figure in the room to her.
+
+        A request that named her may be answered about her, never about the figure: whatever
+        her name or number brought up that nobody's would not. Any other request may say her
+        name only where the server already said it before there was a mask, and a row that
+        some room, scene or face now brings up, which a made-up one does not, is a join even
+        so.
+        """
+        hers, figures = self._marks()
+        named_her = frozenset(reply.sent) & HER_VALUES
+        sought = figures if named_her else hers
+        found = reply.rows_holding(sought)
+        if not found:
+            return {}
+        if named_her:
+            without = sweep.ask_nobody(reply, named_her).rows_holding(sought)
+            return {row: labels for row, labels in found.items() if row not in without}
+        by_route, by_url = self.public
+        public = by_route.get(reply.route.pattern, set())
+        joined = {row: labels for row, labels in found.items() if row not in public}
+        newly = {row for row in found if row not in by_url.get(reply.url, set())}
+        if newly - set(joined) and reply.sent:
+            without = sweep.ask_nobody(reply, frozenset(reply.sent)).rows_holding(sought)
+            joined |= {row: found[row] for row in newly if row not in without}
+        return joined
+
+    def test_no_reply_joins_the_figure_to_her(self) -> None:
+        _hers, figures = self._marks()
+        self._log_in(
+            self,
+            ObjectDB.objects.get(pk=self.bob_pk),
+            ObjectDB.objects.get(pk=self.her_pk),
+        )
+        sweep = Sweep(self._asker())
+        routes = all_routes()
+        leaks: dict[tuple[str, tuple[str, ...]], Hit] = {}
+        statuses: dict[str, set[int]] = {route.pattern: set() for route in routes}
+        about_the_figure: set[str] = set()
+        broken: dict[str, str] = {}
+        for reply in sweep.ask(routes):
+            pattern = reply.route.pattern
+            statuses[pattern].add(reply.status)
+            if reply.status >= 500:
+                broken.setdefault(pattern, f"{reply.url}: {reply.error}")
+            if reply.rows_holding(figures):
+                about_the_figure.add(pattern)
+            for row, labels in self._joins(sweep, reply).items():
+                hit = Hit(pattern, reply.url, tuple(sorted(labels)), row)
+                leaks.setdefault((pattern, hit.marks), hit)
+        answered = {
+            pattern for pattern, seen in statuses.items() if any(200 <= s < 300 for s in seen)
+        }
+        _write_sweep_report(statuses, answered, about_the_figure, broken, leaks)
+
+        self.assertEqual(
+            [str(hit) for hit in leaks.values()], [], "\n\n".join(map(str, leaks.values()))
+        )
+        # The sweep must not go quietly empty. It reached 512 and 63 when it was written.
+        self.assertGreater(len(answered), 450)
+        self.assertGreater(len(about_the_figure), 50)
+
+
+def _write_sweep_report(
+    statuses: dict[str, set[int]],
+    answered: set[str],
+    about_the_figure: set[str],
+    broken: dict[str, str],
+    leaks: dict[tuple[str, tuple[str, ...]], Hit],
+) -> None:
+    """Write what the sweep reached to the file ``ARX_SWEEP_REPORT`` names, if it is set."""
+    path = os.environ.get("ARX_SWEEP_REPORT")
+    if not path:
+        return
+    lines = [
+        f"routes: {len(statuses)}",
+        f"routes that take a GET: {sum(seen != {405} for seen in statuses.values())}",
+        f"answered 2xx: {len(answered)}",
+        f"carried something of the figure: {len(about_the_figure)}",
+        f"broken (5xx): {len(broken)}",
+        f"hits: {len(leaks)}",
+        "",
+        "== hits",
+        *(str(hit) for hit in leaks.values()),
+        "",
+        "== broken",
+        *(f"{pattern}\n    {error}" for pattern, error in broken.items()),
+        "",
+        "== never answered 2xx (statuses; 0 needs Postgres)",
+        *(
+            f"{sorted(seen)} {pattern}"
+            for pattern, seen in statuses.items()
+            if pattern not in answered
+        ),
+        "",
+        "== carried something of the figure",
+        *sorted(about_the_figure),
+    ]
+    Path(path).write_text("\n".join(lines) + "\n")
