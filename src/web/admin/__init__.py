@@ -88,21 +88,27 @@ class ArxAdminSite(admin.AdminSite):
         ``RefusedSaveRestoreMixin`` first in the admin's MRO, so a refused or failed
         save on its change page or list edit leaves the rows as stored. Done here, the
         one door every registration (ours, Evennia's, ``@admin.register``) comes
-        through, so no admin has to remember it; ADR-4626.
+        through, so no admin has to remember it; ADR-4626. The same door gives every
+        admin that can add credited rows ``CreditDefaultsMixin``, so a new row starts
+        credited to the operator instead of four blank fields (``credit_defaults``).
 
-        The import is deferred for the same reason as ``login``'s: this module loads
+        The imports are deferred for the same reason as ``login``'s: this module loads
         from settings, before the app registry is ready.
         """
         from django.db.models.base import ModelBase  # noqa: PLC0415
 
         from web.admin.authoring.identity_map import with_refused_save_restore  # noqa: PLC0415
+        from web.admin.credit_defaults import with_credit_defaults  # noqa: PLC0415
 
         admin_class = admin_class or admin.ModelAdmin
         models = (
             [model_or_iterable] if isinstance(model_or_iterable, ModelBase) else model_or_iterable
         )
         for model in models:
-            super().register(model, with_refused_save_restore(model, admin_class), **options)
+            admin_class_for_model = with_credit_defaults(model, admin_class)
+            super().register(
+                model, with_refused_save_restore(model, admin_class_for_model), **options
+            )
 
     # The single Django app_label the #2906 collapse merged every first-party
     # model onto (see ``world/apps.py``'s ``ArxiiConfig.label``). This is the
