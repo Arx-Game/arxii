@@ -65,7 +65,11 @@ class TradeSession(SharedMemoryModel):
         help_text="The face the proposer wore.",
     )
     initiator_face_name = models.CharField(
-        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
     )
     counterparty_persona = models.ForeignKey(
         _PERSONA_FK,
@@ -76,7 +80,11 @@ class TradeSession(SharedMemoryModel):
         help_text="The face the invited character showed.",
     )
     counterparty_face_name = models.CharField(
-        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
     )
     status = models.CharField(
         max_length=20,
@@ -108,14 +116,16 @@ class TradeSession(SharedMemoryModel):
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A side with no face given trades as that character's primary one."""
+        """A side with no face given trades as the face that character wears (#5403)."""
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
         if not self.initiator_face_name:
             if self.initiator_persona_id is None:
-                self.initiator_persona = self.initiator_sheet.primary_persona
+                self.initiator_persona = active_persona_for_sheet(self.initiator_sheet)
             self.initiator_face_name = self.initiator_persona.name
         if not self.counterparty_face_name:
             if self.counterparty_persona_id is None:
-                self.counterparty_persona = self.counterparty_sheet.primary_persona
+                self.counterparty_persona = active_persona_for_sheet(self.counterparty_sheet)
             self.counterparty_face_name = self.counterparty_persona.name
         super().save(*args, **kwargs)
 

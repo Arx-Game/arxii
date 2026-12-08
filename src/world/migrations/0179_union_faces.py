@@ -16,6 +16,7 @@ class Migration(migrations.Migration):
             model_name="union",
             name="made_under_faces",
             field=models.BooleanField(
+                db_default=False,
                 default=False,
                 help_text="A wedding named a face that is not its wearer's own (#5403): the union is read only by the two and by someone who knows every face in `faces`.",
             ),

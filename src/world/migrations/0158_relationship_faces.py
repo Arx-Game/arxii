@@ -15,6 +15,8 @@ class Migration(migrations.Migration):
             name="source_face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="The holder's face name, still shown if that face is removed.",
                 max_length=255,
             ),
@@ -36,6 +38,8 @@ class Migration(migrations.Migration):
             name="target_face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="The other face's name, still shown if that face is removed.",
                 max_length=255,
             ),

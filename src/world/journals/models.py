@@ -63,6 +63,8 @@ class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
     about_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="That face's name, still shown if the face is removed.",
     )
 
@@ -155,8 +157,12 @@ class JournalEntry(RelatedCacheClearingMixin, SharedMemoryModel):
         ]
 
     def save(self, *args, **kwargs) -> None:
-        """An entry written about a character with no face given is about their primary one."""
-        if self.about_id is not None and not self.about_face_name:
+        """A new entry about a character with no face given is about their primary one.
+
+        An entry already written is given none (#5403): it was written at some other time,
+        and either face guessed now could join the two.
+        """
+        if self._state.adding and self.about_id is not None and not self.about_face_name:
             if self.about_persona_id is None:
                 self.about_persona = self.about.primary_persona
             self.about_face_name = self.about_persona.name

@@ -29,6 +29,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from server.conf.inputfuncs import _resolve_registry_kwargs
 from world.areas.services import get_room_profile
+from world.ceremonies.factories import CeremonyHonoreeFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -41,8 +42,15 @@ from world.items.factories import (
     ItemInstanceFactory,
     ItemTemplateFactory,
 )
+from world.items.trade.models import TradeSession
+from world.journals.factories import JournalEntryFactory
 from world.magic.constants import ParticipationRule
-from world.magic.factories import PendingAlterationFactory, RitualFactory, TechniqueFactory
+from world.magic.factories import (
+    PendingAlterationFactory,
+    RitualFactory,
+    RitualSessionParticipantFactory,
+    TechniqueFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -205,6 +213,49 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                 offer["target_effect"]["character_name"],
             ),
             (scar.pk, None, "Owl Mask"),
+        )
+
+    def test_saving_a_record_with_no_face_does_not_put_her_own_name_on_it(self) -> None:
+        """The release before this one writes these rows with no face on them."""
+
+        def as_the_last_release_wrote_it(row: Any, **blank: Any) -> Any:
+            type(row).objects.filter(pk=row.pk).update_with_reason(reason="test: old row", **blank)
+            row.flush_from_cache(force=True)
+            return type(row).objects.get(pk=row.pk)
+
+        hers = self.alice.sheet_data
+        invited = as_the_last_release_wrote_it(
+            RitualSessionParticipantFactory(character_sheet=hers), persona=None, face_name=""
+        )
+        invited.save(update_fields=["state"])
+        honored = as_the_last_release_wrote_it(
+            CeremonyHonoreeFactory(honoree_sheet=hers), honoree_persona=None, honoree_face_name=""
+        )
+        honored.save(update_fields=["prestige_awarded"])
+        trade = as_the_last_release_wrote_it(
+            TradeSession.objects.create(
+                initiator_sheet=self.bob.sheet_data, counterparty_sheet=hers
+            ),
+            counterparty_persona=None,
+            counterparty_face_name="",
+        )
+        trade.save(update_fields=["status"])
+        # A journal was written about her at some other time, so no face is guessed for it.
+        entry = as_the_last_release_wrote_it(
+            JournalEntryFactory(author=self.bob.sheet_data, about=hers),
+            about_persona=None,
+            about_face_name="",
+        )
+        entry.save(update_fields=["body"])
+
+        self.assertEqual(
+            (
+                invited.name_shown(),
+                honored.shown_name,
+                trade.name_of(hers.pk),
+                entry.about_shown_name,
+            ),
+            ("Owl Mask", "Owl Mask", "Owl Mask", None),
         )
 
     def test_a_wound_number_says_nothing_about_who_is_under_the_mask(self) -> None:

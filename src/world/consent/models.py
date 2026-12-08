@@ -362,6 +362,8 @@ class SocialConsentWhitelist(PopsParentRowsMixin, SharedMemoryModel):
     allowed_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="The admitted face's name, still shown if that face is removed.",
     )
     category = models.ForeignKey(
@@ -443,6 +445,8 @@ class SocialConsentBlacklist(PopsParentRowsMixin, SharedMemoryModel):
     blocked_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="The refused face's name, still shown if that face is removed.",
     )
     category = models.ForeignKey(

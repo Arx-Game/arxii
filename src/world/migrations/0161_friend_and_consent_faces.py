@@ -13,6 +13,8 @@ class Migration(migrations.Migration):
             name="friend_face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="The friended face's name, still shown if that face is removed.",
                 max_length=255,
             ),
@@ -34,6 +36,8 @@ class Migration(migrations.Migration):
             name="blocked_face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="The refused face's name, still shown if that face is removed.",
                 max_length=255,
             ),
@@ -55,6 +59,8 @@ class Migration(migrations.Migration):
             name="allowed_face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="The admitted face's name, still shown if that face is removed.",
                 max_length=255,
             ),

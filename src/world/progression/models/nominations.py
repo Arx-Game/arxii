@@ -67,6 +67,8 @@ class Nomination(SharedMemoryModel):
     nominee_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="That face's name, still shown if the face is removed.",
     )
     target_type = models.CharField(
@@ -97,10 +99,12 @@ class Nomination(SharedMemoryModel):
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A row with no face given names the nominee's primary one."""
+        """A row with no face given names the face the nominee wears (#5403)."""
         if not self.nominee_face_name:
             if self.nominee_persona_id is None:
-                self.nominee_persona = self.nominee.primary_persona
+                from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+                self.nominee_persona = active_persona_for_sheet(self.nominee)
             self.nominee_face_name = self.nominee_persona.name
         super().save(*args, **kwargs)
 

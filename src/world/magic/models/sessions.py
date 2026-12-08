@@ -76,7 +76,11 @@ class RitualSessionParticipant(SharedMemoryModel):
         help_text="The face that was invited, or that drafted the session (#5403).",
     )
     face_name = models.CharField(
-        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
     )
 
     class Meta:
@@ -88,10 +92,12 @@ class RitualSessionParticipant(SharedMemoryModel):
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A row given no face takes part as the character's primary one."""
+        """A row given no face takes part as the face the character wears (#5403)."""
         if not self.face_name:
             if self.persona_id is None:
-                self.persona = self.character_sheet.primary_persona
+                from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+                self.persona = active_persona_for_sheet(self.character_sheet)
             self.face_name = self.persona.name
         super().save(*args, **kwargs)
 

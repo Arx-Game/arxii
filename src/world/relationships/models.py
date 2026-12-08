@@ -227,11 +227,15 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     source_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="The holder's face name, still shown if that face is removed.",
     )
     target_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="The other face's name, still shown if that face is removed.",
     )
     is_active = models.BooleanField(default=True, help_text="A frozen side takes no credit.")

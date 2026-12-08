@@ -983,6 +983,8 @@ class Friendship(PopsParentRowsMixin, SharedMemoryModel):
     friend_face_name = models.CharField(
         max_length=255,
         blank=True,
+        default="",
+        db_default="",
         help_text="The friended face's name, still shown if that face is removed.",
     )
     created_at = models.DateTimeField(auto_now_add=True)

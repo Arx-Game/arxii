@@ -15,6 +15,8 @@ class Migration(migrations.Migration):
             name="face_name",
             field=models.CharField(
                 blank=True,
+                db_default="",
+                default="",
                 help_text="That face's name, kept if it is removed.",
                 max_length=255,
             ),

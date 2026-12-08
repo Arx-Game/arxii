@@ -146,7 +146,11 @@ class CeremonyHonoree(SharedMemoryModel):
         help_text="The face the rite names.",
     )
     honoree_face_name = models.CharField(
-        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
     )
     prestige_awarded = models.BigIntegerField(default=0)
 
@@ -161,10 +165,16 @@ class CeremonyHonoree(SharedMemoryModel):
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A row with no face given names the honoree's primary one."""
+        """A row with no face given names the face the honoree wears (#5403).
+
+        Never the primary one for being primary: the release before this one writes rows
+        with no face, and a later save must not name who is under a mask.
+        """
         if not self.honoree_face_name:
             if self.honoree_persona_id is None:
-                self.honoree_persona = self.honoree_sheet.primary_persona
+                from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+                self.honoree_persona = active_persona_for_sheet(self.honoree_sheet)
             self.honoree_face_name = self.honoree_persona.name
         super().save(*args, **kwargs)
 
@@ -546,7 +556,11 @@ class Coronation(SharedMemoryModel):
         help_text="The face the rite names.",
     )
     honoree_face_name = models.CharField(
-        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+        max_length=255,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="That face's name, kept if it is removed.",
     )
     title = models.ForeignKey("arxii.Title", on_delete=models.PROTECT, related_name="coronations")
     crowned_at = models.DateTimeField(auto_now_add=True)
@@ -560,10 +574,16 @@ class Coronation(SharedMemoryModel):
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """A row with no face given names the honoree's primary one."""
+        """A row with no face given names the face the honoree wears (#5403).
+
+        Never the primary one for being primary: the release before this one writes rows
+        with no face, and a later save must not name who is under a mask.
+        """
         if not self.honoree_face_name:
             if self.honoree_persona_id is None:
-                self.honoree_persona = self.honoree_sheet.primary_persona
+                from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+                self.honoree_persona = active_persona_for_sheet(self.honoree_sheet)
             self.honoree_face_name = self.honoree_persona.name
         super().save(*args, **kwargs)
 
