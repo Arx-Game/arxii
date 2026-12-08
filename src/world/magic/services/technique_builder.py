@@ -241,7 +241,9 @@ def price_design(
             )
         )
     for spec in design.damage_profiles:
-        value = int(spec.base_damage + spec.damage_intensity_multiplier * design.intensity)
+        # A row's price counts its size in tenths of a level (Large 5, Full 10): the damage a
+        # row deals is read from the level shape, not from a flat number (#5424).
+        value = (spec.damage_size or 0) // 10
         lines.append(
             TechniqueCostLine(
                 "damage",
@@ -396,8 +398,7 @@ def build_technique(design: TechniqueDesignInput, *, creator) -> Technique:
         TechniqueDamageProfile.objects.create(
             technique=tech,
             damage_type_id=spec.damage_type_id,
-            base_damage=spec.base_damage,
-            damage_intensity_multiplier=spec.damage_intensity_multiplier,
+            damage_size=spec.damage_size,
             ignores_soak=spec.ignores_soak,
             resistance_shift=spec.resistance_shift,
             bypasses_wards=spec.bypasses_wards,

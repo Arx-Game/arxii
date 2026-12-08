@@ -27,6 +27,11 @@ export function SoulfrayWarning({
         {soulfrayHeading(warning, !!warning.shortfall_line)}
       </h3>
       <p className="mb-2 text-sm text-gray-300">{warning.stage_description}</p>
+      {warning.loss_risk_line ? (
+        <p className="mb-2 text-sm font-semibold text-red-300" data-testid="soulfray-loss-risk">
+          {warning.loss_risk_line}
+        </p>
+      ) : null}
       {warning.shortfall_line ? (
         <p className="mb-4 text-sm text-gray-400">{warning.shortfall_line}</p>
       ) : (

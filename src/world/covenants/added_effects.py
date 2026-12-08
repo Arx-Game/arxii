@@ -129,6 +129,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
     from world.conditions.types import AppliedConditionResult, RemovedConditionResult
+    from world.magic.services.healing import CastRoll
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -349,8 +350,12 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     scene: Scene,
     soulfray_consented: bool = False,
+    cast_roll: CastRoll | None = None,
 ) -> tuple[list[AppliedConditionResult], list[RemovedConditionResult]]:
     """Apply every fired row's conditions, treatments and removals for one cast.
+
+    ``cast_roll`` (#5424) is the cast's own roll: a vow treatment that authors a mend heals
+    from it, as the technique's own does.
 
     ``targets_by_kind`` is the cast's own resolved target map; SELF is always
     mapped to the caster (``source_character``) over a copy of it, since the
@@ -409,6 +414,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
                 source_character=source_character,
                 scene=scene,
                 treatment_rows=effect.cached_treatments,
+                cast_roll=cast_roll,
             )
 
     removed: list[RemovedConditionResult] = []

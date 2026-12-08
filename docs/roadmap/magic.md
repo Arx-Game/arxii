@@ -1448,9 +1448,9 @@ on corruption). A share of the strain bonus feeds the caster's engagement intens
 (`StrainConfig.engagement_share_percent`; #4738 reuses it). One burn is paid once and strains only the
 action it was declared with. Corruption now counts burned points and the non-combat pull's
 resonance spend (that gap is closed). Built: `world/magic/services/burn.py`, burn columns on
-`CombatPull` and `SceneActionPullDeclaration`, telnet `burn=<n>` (now `stoke=`), web `pull_burn` / `pull.burn`
+`CombatPull` and `SceneActionPullDeclaration`, telnet `burn=<n>` (now `burn=<resonance>:<points>`), web `pull_burn` / `pull.burn`
 (since #5347 a burn is a list of parts naming any resonance she holds, stored as `PullBurnPart` rows,
-telnet `stoke=<resonance>:<points>`; see "The Abyss in a Primal cast" below),
+telnet `burn=<resonance>:<points>`; see "The Abyss in a Primal cast" below),
 the pull preview's `burn` block and the frontend `PullBurnInput` in the Strain area (combat
 card and scene cast). Also fixed: the web combat declaration used to drop its focused-cast pull;
 the web now sends the pull on one job (the clash when chosen) and a resubmit never charges it
@@ -1845,7 +1845,7 @@ A caster can burn several resonances into one cast, and the Abyss she burns past
 can see. Built as one PR (the numbered steps of the spec were the build order; one schema-only migration):
 
 - **A burn names several resonances.** Any resonance she holds, a payer of the pull or not, as `PullBurnPart` rows
-  under one ceiling and one strain roll. Telnet `stoke=<resonance>:<points>[,...]` (`resonance=` is refused), web
+  under one ceiling and one strain roll. Telnet `burn=<resonance>:<points>[,...]` (`resonance=` is refused), web
   `pull_burn` and `pull.burn` as lists of `{resonance_id, points}`; the pull preview returns a row per resonance
   with the safe amount and the cast's power line by line, and the pull panel shows each. A part with no authored
   Fall rate refuses the whole burn.

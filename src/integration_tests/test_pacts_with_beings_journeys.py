@@ -78,7 +78,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance
 from world.conditions.services import advance_condition_severity
@@ -373,7 +372,6 @@ class ServingThePact(PactJourneyBase):
 
     def test_her_summoning_technique_brings_hesk_into_a_fight(self) -> None:
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         OpponentTierTemplateFactory(tier=OpponentTier.BOSS, base_health=200)
         check_type = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)

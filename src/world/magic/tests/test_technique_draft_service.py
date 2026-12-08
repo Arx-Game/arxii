@@ -14,6 +14,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionTemplateFactory,
@@ -207,14 +208,12 @@ class DraftDamageProfileTests(TestCase):
 
     def test_add_and_remove_damage_profile(self) -> None:
         draft = start_technique_draft(self.sheet, name="Dam")
-        row = add_draft_damage_profile(
-            draft, damage_type=None, base_damage=5, damage_intensity_multiplier=0.0
-        )
+        row = add_draft_damage_profile(draft, damage_type=None, damage_size=ModifierSize.LARGE)
         assert row.ignores_soak is False
         assert row.resistance_shift == 0
         assert row.bypasses_wards is False
         assert isinstance(row, TechniqueDraftDamageProfile)
-        assert row.base_damage == 5
+        assert row.damage_size == ModifierSize.LARGE
 
         remove_draft_damage_profile(row.pk)
         assert not TechniqueDraftDamageProfile.objects.filter(pk=row.pk).exists()
@@ -458,8 +457,7 @@ class DraftToDesignPayloadTests(TestCase):
         damage_row = add_draft_damage_profile(
             draft,
             damage_type=self.damage_type,
-            base_damage=4,
-            damage_intensity_multiplier=1.0,
+            damage_size=ModifierSize.MODERATE,
             ignores_soak=True,
             resistance_shift=5,
             bypasses_wards=True,
@@ -476,7 +474,7 @@ class DraftToDesignPayloadTests(TestCase):
         assert design.capability_grants[0].base_value == 3
         assert len(design.damage_profiles) == 1
         assert design.damage_profiles[0].damage_type_id == damage_row.damage_type_id
-        assert design.damage_profiles[0].base_damage == 4
+        assert design.damage_profiles[0].damage_size == ModifierSize.MODERATE
         assert design.damage_profiles[0].ignores_soak is True
         assert design.damage_profiles[0].resistance_shift == 5
         assert design.damage_profiles[0].bypasses_wards is True

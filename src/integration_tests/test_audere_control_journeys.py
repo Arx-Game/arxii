@@ -25,7 +25,6 @@ Expected values are the rows built here, not anything the code computes.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import MagicMock
 
 from django.urls import reverse
@@ -40,9 +39,9 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import add_participant, begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionStage
 from world.magic.audere import PendingAudereOffer
@@ -99,9 +98,6 @@ class _AFightWithAFrayedSoul(JourneyCase):
         ):
             stage.severity_threshold = severity
             stage.save(update_fields=["severity_threshold"])
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
         self.action_template = ensure_technique_cast_content()
 
         self.room = self.make_room("The Ash Yard")
@@ -116,7 +112,7 @@ class _AFightWithAFrayedSoul(JourneyCase):
             room=self.room,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.hound = CombatOpponentFactory(
             encounter=self.encounter,
             name="Hollow Hound",
@@ -183,6 +179,11 @@ class _HighControlOpensAudere(_AFightWithAFrayedSoul):
 
 
 class HighControlOpensAudereAStageEarlier(_HighControlOpensAudere):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_offer_opens_at_tearing_and_the_surge_holds_on_accept(self) -> None:
         self.step(25)
         self.frayed_at(self.tearing, TEARING_SEVERITY)
@@ -236,6 +237,11 @@ class ControlStepsBackAlongTheLadderNotTheNumbers(_HighControlOpensAudere):
     """Staff number the ladder 10, 20, 30. One step of control is one stage, Tearing,
     not stage order 29."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         for stage, order in ((self.ripping, 30), (self.tearing, 20), (self.fraying, 10)):
@@ -262,6 +268,11 @@ class ControlStepsBackAlongTheLadderNotTheNumbers(_HighControlOpensAudere):
 class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
     """A step of 1 is 30 stages earlier for her 30 control; the ladder starts at Fraying."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.step(1)
@@ -282,13 +293,19 @@ class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
 
 
 class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
-    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397).
+    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397): its base cost 10
+    times the seeded multiplier for one level of intensity over control, 1.5 (#5424).
 
     Soulfray grows only when a cast takes her below 0 anima, by `deficit_scale` for each
     point she lacked. The game tells her nothing about her Soulfray stage here: the round
     sends her no line about it and no telnet command reads it back. So these journeys
     assert the stage and her anima as stored.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -297,7 +314,7 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
         config.anima_zero_stage = self.ripping
         config.full_clean()
         config.save()
-        self.lash = self.knows("Ember Lash", intensity=10, control=5, anima_cost=10)
+        self.lash = self.knows("Ember Lash", intensity=10, control=9, anima_cost=10)
         self.frayed_at(self.fraying, FRAYING_SEVERITY)
 
     def anima_left(self) -> int:

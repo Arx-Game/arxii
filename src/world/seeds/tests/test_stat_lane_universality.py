@@ -32,7 +32,9 @@ class StatLaneUniversalityTests(TestCase):
         stat = load_value_table(ModifierLane.STAT)
         base_points = PointConversionRange.calculate_points(TraitType.STAT, BASE_STAT)
         for level in range(1, 31):
-            for size in ModifierSize.values:
+            # Sizes above Full are only a vow's step past it, and a stat buff past Full runs
+            # into the stat conversion's 1-100 range, so the two lanes cannot agree there.
+            for size in (value for value in ModifierSize.values if value <= ModifierSize.FULL):
                 units = stat.value(level, size)
                 moved = (
                     PointConversionRange.calculate_points(TraitType.STAT, BASE_STAT + units)

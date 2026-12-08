@@ -34,7 +34,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.combat.services import resolve_round, upgrade_action_to_combo
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -64,16 +64,10 @@ class ResolveRoundBasicTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
+        seed_damage_levels()
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self):
         """Create a simple encounter: 1 PC, 1 mook, declaration phase.
@@ -87,7 +81,7 @@ class ResolveRoundBasicTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -160,8 +154,8 @@ class ResolveRoundBasicTests(TestCase):
         )
 
         opponent.refresh_from_db()
-        # base_power is 20, mook has 0 soak, so should take 20 damage
-        self.assertEqual(opponent.health, 30)  # 50 - 20
+        # A landed attack always deals damage (#5424): its amount is the damage range's.
+        self.assertLess(opponent.health, 50)
 
     def test_npc_deals_damage_without_check_type(self) -> None:
         """Without defense_check_type, full base damage is applied."""
@@ -170,8 +164,8 @@ class ResolveRoundBasicTests(TestCase):
         resolve_round(encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=participant.character_sheet)
-        # NPC base_damage is 30, applied directly (no defense check)
-        self.assertEqual(vitals.health, 70)  # 100 - 30
+        # The NPC's blow is applied directly (no defense check), at its level (#5424).
+        self.assertLess(vitals.health, 100)
 
     def test_pc_spell_deals_damage_when_check_type_sourced_from_template(self) -> None:
         """Regression: view calls resolve_round with no offense_check_type.
@@ -195,7 +189,7 @@ class ResolveRoundBasicTests(TestCase):
         resolve_round(encounter, offense_check_fn=mock_check_fn)
 
         opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 30)  # 50 - 20 (damaging technique)
+        self.assertLess(opponent.health, 50)  # the damaging technique landed
 
     def test_wrong_status_raises(self) -> None:
         """Resolving a non-DECLARING encounter raises ValueError."""
@@ -216,7 +210,7 @@ class ResolveRoundBasicTests(TestCase):
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
-            health=10,
+            health=1,
             max_health=10,
             threat_pool=pool,
         )
@@ -235,7 +229,7 @@ class ResolveRoundBasicTests(TestCase):
         sheet.character.location = room
         sheet.character.save()
 
-        # Attack with base_power 20 > opponent health 10
+        # Any landed attack deals at least 1, which is the opponent's whole health
         technique = TechniqueFactory(
             gift=self.gift,
             effect_type=self.effect_attack,
@@ -331,11 +325,14 @@ class ResolveRoundComboTests(TestCase):
         )
         upgrade_action_to_combo(action, combo)
 
-        result = resolve_round(encounter)
+        def landed_check_fn(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+            return make_check_result(2)
+
+        result = resolve_round(encounter, offense_check_fn=landed_check_fn)
 
         opponent.refresh_from_db()
-        # Combo with bypass_soak=True, bonus_damage=100. Boss soak=80 but bypassed.
-        # So 100 damage goes through.
+        # Combo with bonus_damage=100: the rider needs the attack to land (#5424), and the
+        # attacks themselves deal no damage here (the technique has no damage profile).
         self.assertEqual(opponent.health, 400)  # 500 - the upgraded action's 100 rider
 
         # Verify combo was noted in the outcome
@@ -349,25 +346,19 @@ class ResolveRoundDefenseCheckTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
+        seed_damage_levels()
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
-    def test_defense_check_reduces_damage(self) -> None:
-        """With defense_check_type and a partial success, damage is reduced."""
+    def test_defense_check_success_avoids_the_hit(self) -> None:
+        """With defense_check_type and a Success, the hit is avoided (#5424)."""
         encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -408,7 +399,7 @@ class ResolveRoundDefenseCheckTests(TestCase):
         )
         npc_action.targets.add(participant)
 
-        # Mock defense check to return partial success (success_level=1 → 50% damage)
+        # Mock defense check to return a Success (success_level=1: the hit is avoided)
         # A real check type and result: the defense roll is recorded from them (#4884).
         mock_check_type = CheckTypeFactory()
         mock_check = MagicMock(return_value=make_check_result(1, check_type=mock_check_type))
@@ -425,10 +416,8 @@ class ResolveRoundDefenseCheckTests(TestCase):
         )
 
         vitals = CharacterVitals.objects.get(character_sheet=sheet)
-        # base_damage 100, partial success → 50 damage
-        # PC has default rank 20 and NPC has rank 15, so NPC resolves first.
-        # NPC deals 50 to PC, then PC deals 20 to mook.
-        self.assertEqual(vitals.health, 150)  # 200 - 50
+        # A Success on the defense roll avoids the hit outright (#5424): it lands for no damage.
+        self.assertEqual(vitals.health, 200)
 
 
 class ResolveRoundBossPhaseTests(TestCase):
@@ -436,16 +425,10 @@ class ResolveRoundBossPhaseTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
+        seed_damage_levels()
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=200)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def test_boss_phase_advances_during_round(self) -> None:
         """Boss phase transitions when health drops below trigger."""
@@ -459,7 +442,7 @@ class ResolveRoundBossPhaseTests(TestCase):
             encounter=encounter,
             tier=OpponentTier.BOSS,
             name="Dragon",
-            health=500,
+            health=351,
             max_health=500,
             soak_value=0,
             threat_pool=pool_p1,
@@ -510,7 +493,7 @@ class ResolveRoundBossPhaseTests(TestCase):
         )
 
         boss.refresh_from_db()
-        # 200 damage → health 300/500 = 60%, below 70% trigger
+        # Any landed hit takes 351/500 to at most 350/500 = 70%, the 70% trigger
         self.assertEqual(boss.current_phase, 2)
         self.assertEqual(boss.threat_pool, pool_p2)
         self.assertEqual(boss.soak_value, 50)
@@ -522,16 +505,8 @@ class ResolveRoundOffenseCheckTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self) -> tuple:
         """Create encounter: 1 PC, 1 mook, PC action declared."""
@@ -649,6 +624,7 @@ class ResolveDeclaredChallengesTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.check_outcome = CheckOutcomeFactory(name="ChallengeSuccess", success_level=2)
 
     def _make_mock_check_result(self) -> CheckResult:
@@ -916,12 +892,8 @@ class ResolveDeclaredChallengesTests(TestCase):
         - challenge is resolved (CharacterChallengeRecord exists)
         Both must succeed — demonstrating post-pass runs after combat resolution.
         """
-        from decimal import Decimal
 
         EffectTypeFactory(name="AttackChallenge", base_power=20)
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="FullC"
-        )
         gift = GiftFactory()
 
         encounter, participant_challenge = self._setup_declaring_encounter()
@@ -1140,16 +1112,10 @@ class OffenseCheckSourceTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
+        seed_damage_levels()
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self):
         """Create a simple encounter: 1 PC, 1 mook, declaration phase.
@@ -1164,7 +1130,7 @@ class OffenseCheckSourceTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -1232,7 +1198,8 @@ class OffenseCheckSourceTests(TestCase):
         technique = action.focused_action
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
-        self.assertEqual(captured, [technique.action_template.check_type])
+        # The attack roll and the impact roll are both made on the cast's check.
+        self.assertEqual(set(captured), {technique.action_template.check_type})
 
     def test_pc_with_a_path_rolls_the_magic_check(self) -> None:
         from world.classes.factories import PathFactory
@@ -1245,5 +1212,5 @@ class OffenseCheckSourceTests(TestCase):
 
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
-        self.assertEqual(captured, [get_magic_check_type()])
+        self.assertEqual(set(captured), {get_magic_check_type()})
         self.assertNotEqual(get_magic_check_type(), technique.action_template.check_type)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -23,7 +22,6 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -61,7 +59,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         # Seed CheckOutcome rows used by meter-band / threshold logic.
@@ -71,14 +68,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         cls.outcome_partial = CheckOutcomeFactory(name="ri_partial", success_level=0)
         cls.outcome_failure = CheckOutcomeFactory(name="ri_failure", success_level=-1)
         cls.outcome_botch = CheckOutcomeFactory(name="ri_botch", success_level=-2)
-        from world.conditions.factories import DamageSuccessLevelMultiplierFactory
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="RI Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="RI Partial"
-        )
 
     # ---------------------------------------------------------------------------
     # Helpers
@@ -112,7 +101,7 @@ class ResolveRoundClashIntegrationTests(TestCase):
 
     def _make_opponent(self, encounter: CombatEncounter) -> object:
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         return CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -180,7 +169,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         npc_entry = ThreatPoolEntryFactory(
             pool=pool,
             clash_capable=True,
-            base_damage=10,
         )
         opponent = CombatOpponentFactory(
             encounter=encounter,
@@ -255,7 +243,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         # Give the PC a regular round action so resolve_round doesn't short-circuit.
@@ -313,7 +300,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         CombatRoundAction.objects.create(
@@ -364,7 +350,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         CombatRoundAction.objects.create(
@@ -441,7 +426,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
         CombatRoundAction.objects.create(participant=participant, round_number=1)
 
@@ -469,7 +453,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         npc_entry = ThreatPoolEntryFactory(
             pool=pool,
             clash_capable=True,
-            base_damage=10,
         )
         opponent = CombatOpponentFactory(
             encounter=encounter,

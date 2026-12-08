@@ -413,6 +413,7 @@ def seed_lance_item() -> None:
         defaults={
             "gear_archetype": GearArchetype.LANCE,
             "base_weapon_damage": 6,
+            "item_level": 1,
             "facet_capacity": 2,
         },
     )

@@ -45561,6 +45561,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterVitals'
           description: ''
+  /api/vitals/wounds/:
+    get:
+      operationId: vitals_wounds_list
+      description: |-
+        The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
+
+        ``?participant=<combat participant id>`` is required: the fight payload hides every other
+        participant's sheet id, so the patient's sheet is resolved server-side. A participant that
+        does not exist or shares no fight or scene with the requester answers 403. Lists each wound
+        still open (health left to heal) and each minor wound still filling in its own round, major
+        wounds first. A wound shows its kind, round, size and how much can still be healed, never
+        what condition it carries.
+        Open to the patient, a character in the same unfinished fight, and a character with the
+        patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
+        the project default.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: participant
+        schema:
+          type: integer
+        required: true
+      tags:
+      - vitals
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWoundSummaryList'
+          description: ''
   /api/weather/conditions/:
     get:
       operationId: weather_conditions_retrieve
@@ -59120,8 +59164,8 @@ components:
           type: string
           readOnly: true
           nullable: true
-        base_damage:
-          type: integer
+        damage_size_label:
+          type: string
           readOnly: true
         uses_equipped_weapon:
           type: boolean
@@ -59139,8 +59183,8 @@ components:
           type: integer
           readOnly: true
       required:
-      - base_damage
       - bypasses_wards
+      - damage_size_label
       - damage_type
       - ignores_soak
       - minimum_success_level
@@ -60144,6 +60188,11 @@ components:
       properties:
         enabled:
           type: boolean
+        has_magic:
+          type: boolean
+          description: 'Whether any way she has to defend is magic: the switch that
+            turns magic off in defense, and Soulfray with it, only shows when it is
+            true.'
         landing_id:
           type: integer
           nullable: true
@@ -60181,6 +60230,7 @@ components:
       - auto_pull_tier
       - cost_line
       - enabled
+      - has_magic
       - into_soulfray
       - landing_id
       - options
@@ -71206,6 +71256,14 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+    LossRiskEnum:
+      enum:
+      - risk
+      - high
+      type: string
+      description: |-
+        * `risk` - Warning: risk of character loss
+        * `high` - WARNING: HIGH risk of character loss
     MachineMatchLifecycleStateEnum:
       enum:
       - ALIVE
@@ -84218,6 +84276,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorshippedBeingRef'
+    PaginatedWoundSummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WoundSummary'
     ParentageEdge:
       type: object
       description: One visible parentage edge in a family tree payload.
@@ -84298,15 +84379,6 @@ components:
             Derived at read time from life_state + active conditions + agency (there
             is no persisted status field anymore). The richer frontend status surface
             is tracked by #521/#522.
-          readOnly: true
-        available_strain:
-          type: integer
-          nullable: true
-          description: |-
-            Return strain budget (anima pool) — only if viewer owns the PC.
-
-            Uses the same vitals-visibility rules as health/status fields.
-            The frontend's YourTurn strain slider reads this as its max value.
           readOnly: true
         fatigue:
           type: object
@@ -84447,7 +84519,6 @@ components:
       - active_conditions
       - aftermath
       - audere_state
-      - available_strain
       - call_up
       - character_name
       - character_sheet_id
@@ -89637,11 +89708,6 @@ components:
           items:
             $ref: '#/components/schemas/AvailableEnhancement'
           readOnly: true
-        strain:
-          allOf:
-          - $ref: '#/components/schemas/StrainAvailability'
-          readOnly: true
-          nullable: true
         action_category:
           readOnly: true
           nullable: true
@@ -89711,6 +89777,9 @@ components:
           items:
             type: string
           readOnly: true
+        mends:
+          type: boolean
+          readOnly: true
       required:
       - action_category
       - action_template
@@ -89728,6 +89797,7 @@ components:
       - enhancements
       - is_movement
       - is_ultimate
+      - mends
       - position_target_shape
       - prerequisite_met
       - prerequisite_reasons
@@ -89736,7 +89806,6 @@ components:
       - reactive_anima_cost
       - ref
       - soulfray_warning
-      - strain
       - target_object_id
       - target_spec
       - volatile_object_options
@@ -95103,12 +95172,6 @@ components:
           readOnly: true
           nullable: true
           description: ACTION-mode Interaction for this cast (carries the power ledger).
-        strain_commitment:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-          description: Extra anima the player commits beyond base cost. Bounded by
-            available anima at resolution time.
         combat_risk_level:
           type: string
           nullable: true
@@ -95242,10 +95305,6 @@ components:
         entry_interaction_id:
           type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true
@@ -95268,6 +95327,9 @@ components:
           type: integer
           nullable: true
         target_pending_alteration_id:
+          type: integer
+          nullable: true
+        target_wound_id:
           type: integer
           nullable: true
         bond_thread_id:
@@ -95380,9 +95442,6 @@ components:
         pose_text:
           type: string
           readOnly: true
-        strain_commitment:
-          type: integer
-          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -95416,7 +95475,6 @@ components:
       - ritual_partner_effect
       - scene
       - status
-      - strain_commitment
       - target_persona_id
       - technique
       - technique_name
@@ -97395,9 +97453,20 @@ components:
         shortfall_line:
           type: string
           readOnly: true
+        loss_risk:
+          readOnly: true
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/LossRiskEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        loss_risk_line:
+          type: string
+          readOnly: true
       required:
       - anima_shortfall
       - has_death_risk
+      - loss_risk
+      - loss_risk_line
       - shortfall_line
       - stage_description
       - stage_name
@@ -101059,36 +101128,6 @@ components:
       - starting_bindings
       - stats
       - travel_hub
-    StrainAvailability:
-      type: object
-      description: Read-only serializer for StrainAvailability — per-character strain
-        cap snapshot.
-      properties:
-        cap:
-          type: integer
-          readOnly: true
-        default:
-          type: integer
-          readOnly: true
-        base_effective_cost:
-          type: integer
-          readOnly: true
-        conversion_base:
-          type: integer
-          readOnly: true
-        diminishing_step:
-          type: integer
-          readOnly: true
-        diminishing_floor:
-          type: integer
-          readOnly: true
-      required:
-      - base_effective_cost
-      - cap
-      - conversion_base
-      - default
-      - diminishing_floor
-      - diminishing_step
     StrengthEnum:
       enum:
       - 1
@@ -102041,10 +102080,12 @@ components:
       enum:
       - condition
       - alteration
+      - wound
       type: string
       description: |-
         * `condition` - condition
         * `alteration` - alteration
+        * `wound` - wound
     TargetFilters:
       type: object
       description: Read-only serializer for TargetFilters — boolean filter flags.
@@ -102798,10 +102839,6 @@ components:
           items:
             type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true
@@ -105041,7 +105078,9 @@ components:
         ``PendingAlteration`` serialization when ``target_effect_type ==
         'alteration'``. Modeled as a ``DictField`` because the two target
         serializers live in different apps; ``target_effect_type`` is the
-        discriminator the client switches on.
+        discriminator the client switches on. A mending treatment is offered per wound
+        (``target_effect_type == 'wound'``, #5436): ``wound`` is the wound and ``target_effect``
+        its matching condition, or null.
       properties:
         treatment:
           allOf:
@@ -105053,6 +105092,12 @@ components:
           type: object
           additionalProperties: {}
           readOnly: true
+          nullable: true
+        wound:
+          allOf:
+          - $ref: '#/components/schemas/WoundSummary'
+          readOnly: true
+          nullable: true
         bond_thread:
           type: integer
           nullable: true
@@ -105064,6 +105109,7 @@ components:
       - target_effect
       - target_effect_type
       - treatment
+      - wound
     TreatmentCandidateResponse:
       type: object
       description: |-
@@ -107572,6 +107618,49 @@ components:
           maxLength: 100
       required:
       - name
+    WoundSummary:
+      type: object
+      description: |-
+        One wound a heal can name (#5436): its kind, round, size and what can still be healed.
+
+        Never names the wound's condition: what a wound does stays hidden until it is identified.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/WoundSummaryKindEnum'
+        created_round:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The round of that fight the wound landed in. Blank means the
+            wound did not land in a fight, so its healable limit never shrinks.
+        damage_taken:
+          type: integer
+          readOnly: true
+          description: The size of the wound (the mend-cap basis).
+        healable_left:
+          type: integer
+          readOnly: true
+        heals_next_round:
+          type: boolean
+          readOnly: true
+      required:
+      - created_round
+      - damage_taken
+      - healable_left
+      - heals_next_round
+      - id
+      - kind
+    WoundSummaryKindEnum:
+      enum:
+      - major
+      - minor
+      type: string
+      description: |-
+        * `major` - Major
+        * `minor` - Minor
     ZoneEnum:
       enum:
       - fresh

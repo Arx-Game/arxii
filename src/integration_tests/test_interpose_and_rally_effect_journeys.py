@@ -1,11 +1,12 @@
 """Journeys for Interpose and Rally reading the maneuver effect catalog (#4783).
 
-Interpose: Hobb and Mara stand in a yard against a brute whose swing hits Hobb for 40. Mara
-declares Interpose for Hobb through the web client (``combat_interpose``), and her interpose
-roll lands as a partial: not a clean block, not a failure. What is read back is Hobb's health
-after the round resolves. The catalog default stops 50% on a partial, so 20 of the 40 lands.
-A +10 on Mara's Interpose partial protection (her vow, +10 per 10 levels at thread level 10) stops
-60%, so 16 lands. Only the interposer's own number counts.
+Interpose: Hobb and Mara stand in a yard against a brute whose swing hits Hobb for the blow
+the damage tables give (``npc_blow_damage``). Mara declares Interpose for Hobb through the web
+client (``combat_interpose``), and her interpose roll lands as a partial: not a clean block, not
+a failure. What is read back is Hobb's health after the round resolves. The catalog default stops
+50% on a partial, so half the blow lands. A +10 on Mara's Interpose partial protection (her vow,
++10 per 10 levels at thread level 10) stops 60%, so 40% lands. Only the interposer's own number
+counts.
 
 Rally: Mira rallies Tomas through ``combat rally Tomas`` and her roll is a great success at
 success level 3. An ally summon at 30 morale gains success level x the Rally morale value:
@@ -44,6 +45,8 @@ from world.combat.factories import (
 )
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
@@ -72,9 +75,8 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent
 
 HEALTH = 100
-SWING = 40
-STOPPED_BY_DEFAULT = 20  # 50% of 40
-STOPPED_WITH_TEN_MORE = 24  # 60% of 40
+STOPPED_BY_DEFAULT = 50  # percent of the blow a partial interpose stops
+STOPPED_WITH_TEN_MORE = 60  # percent, with +10 on the interposer's partial protection
 # Above the break threshold (25), so the hound stays to be rallied; 100 caps nothing here.
 HOUND_MORALE = 30
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
@@ -125,6 +127,11 @@ def _no_offense(*_args: object, **_kwargs: object) -> MagicMock:
 class InterposeReadsTheCatalog(JourneyCase):
     """Mara steps into the brute's swing at Hobb, and her block is a partial."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         seed_combat_check_content()
         ensure_interpose_content()
@@ -163,17 +170,19 @@ class InterposeReadsTheCatalog(JourneyCase):
             status=ParticipantStatus.ACTIVE,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(
+        self.swing_entry = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=SWING,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )
-        brute = CombatOpponentFactory(
-            encounter=self.encounter, threat_pool=pool, health=50, max_health=50, soak_value=0
+        self.brute = CombatOpponentFactory(
+            encounter=self.encounter, threat_pool=pool, health=50, max_health=50
         )
         ThreatRecordFactory(
-            encounter=self.encounter, opponent=brute, participant=self.hobb_seat, threat_value=20
+            encounter=self.encounter,
+            opponent=self.brute,
+            participant=self.hobb_seat,
+            threat_value=20,
         )
         # Mara can interpose through telekinesis, a seeded Interpose capability, and is built
         # for Reflexes.
@@ -192,6 +201,16 @@ class InterposeReadsTheCatalog(JourneyCase):
     def hobb_health(self) -> int:
         return CharacterVitals.objects.get(character_sheet=self.hobb.sheet_data).health
 
+    def landed_after_stopping(self, stopped_percent: int) -> int:
+        """What lands of the brute's swing when ``stopped_percent`` of it is stopped.
+
+        The swing is the damage tables' blow at Hobb, which must be a real hit for the
+        percentages to be told apart; the interposer's share comes off it, rounded down.
+        """
+        swing = npc_blow_damage(self.brute, self.swing_entry, self.hobb.sheet_data)
+        self.assertGreaterEqual(swing, 10)
+        return swing * (100 - stopped_percent) // 100
+
     def interpose_and_resolve(self) -> None:
         result = self.web(self.mara, "combat_interpose", ally_participant_id=self.hobb_seat.pk)
         self.assertTrue(result.detail.success, result.detail.message)
@@ -203,28 +222,36 @@ class InterposeReadsTheCatalog(JourneyCase):
     def test_unmodified_partial_interpose_halves_the_hit(self) -> None:
         self.interpose_and_resolve()
 
-        self.assertEqual(self.hobb_health(), HEALTH - (SWING - STOPPED_BY_DEFAULT))
+        self.assertEqual(
+            self.hobb_health(), HEALTH - self.landed_after_stopping(STOPPED_BY_DEFAULT)
+        )
 
     def test_partial_protection_modifier_on_interpose(self) -> None:
         give_effect_bonus(self.mara, ManeuverEffectKey.INTERPOSE_PARTIAL_PROTECTION, 10)
 
         self.interpose_and_resolve()
 
-        self.assertEqual(self.hobb_health(), HEALTH - (SWING - STOPPED_WITH_TEN_MORE))
+        self.assertEqual(
+            self.hobb_health(), HEALTH - self.landed_after_stopping(STOPPED_WITH_TEN_MORE)
+        )
 
     def test_the_protected_character_s_own_number_is_not_read(self) -> None:
         give_effect_bonus(self.hobb, ManeuverEffectKey.INTERPOSE_PARTIAL_PROTECTION, 10)
 
         self.interpose_and_resolve()
 
-        self.assertEqual(self.hobb_health(), HEALTH - (SWING - STOPPED_BY_DEFAULT))
+        self.assertEqual(
+            self.hobb_health(), HEALTH - self.landed_after_stopping(STOPPED_BY_DEFAULT)
+        )
 
     def test_a_succor_modifier_does_not_reach_interpose(self) -> None:
         give_effect_bonus(self.mara, ManeuverEffectKey.SUCCOR_PARTIAL_PROTECTION, 10)
 
         self.interpose_and_resolve()
 
-        self.assertEqual(self.hobb_health(), HEALTH - (SWING - STOPPED_BY_DEFAULT))
+        self.assertEqual(
+            self.hobb_health(), HEALTH - self.landed_after_stopping(STOPPED_BY_DEFAULT)
+        )
 
 
 class RallyMoraleReadsTheCatalog(_SurgeField):

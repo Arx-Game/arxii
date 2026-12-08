@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.magic.models import Technique
+    from world.vitals.models import Wound
 
 
 class DeclarationRefusedError(ValueError):
@@ -222,19 +223,25 @@ def _validate_volatile_target(
     refuse_unsettable_volatile_target(participant, focused_action, volatile_object_target)
 
 
-def _validate_strain_commitment(participant: CombatParticipant, strain_commitment: int) -> None:
-    """Reject a strain overcommit beyond the participant's anima budget (#3446).
+def _validate_focused_wound(
+    focused_ally_target: CombatParticipant | None,
+    focused_wound: Wound | None,
+) -> None:
+    """Raise unless the wound a declared heal names is the ally's and a heal can reach it (#5436).
 
-    The push-yourself lever is capped by the same budget the clash UI reads
-    (mirrors ``_cap_strain_by_anima`` on the standalone cast serializer).
-    Negative values are a caller bug, not a player choice.
+    Nothing to check when the declaration names no wound. A wound needs an ally to belong to;
+    it must be that ally's, open, and not a minor wound still filling in this round. A wound
+    that closes between now and the resolution is not an error: the round then mends the ally's
+    most healable wound instead.
     """
-    if strain_commitment < 0:
-        msg = "Strain commitment cannot be negative."
-        raise ValueError(msg)
-    if strain_commitment > participant.available_strain:
-        msg = (
-            f"Strain commitment ({strain_commitment}) exceeds available "
-            f"anima ({participant.available_strain})."
-        )
-        raise DeclarationRefusedError(msg, code=ActionDispatchError.STRAIN_OVER_BUDGET)
+    from world.vitals.wounds import wound_aim_refusal  # noqa: PLC0415
+
+    if focused_wound is None:
+        return
+    if focused_ally_target is None:
+        msg = "Cannot name a wound without an ally target."
+        raise DeclarationRefusedError(msg, code=ActionDispatchError.TARGET_MISSING)
+    code = wound_aim_refusal(focused_wound, focused_ally_target.character_sheet_id)
+    if code is not None:
+        msg = "That wound cannot be mended by this heal: not the ally's, or not open."
+        raise DeclarationRefusedError(msg, code=code)

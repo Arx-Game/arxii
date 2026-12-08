@@ -37,6 +37,7 @@ from world.checks.factories import CheckTypeTraitFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.models import CombatPull
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -119,6 +120,11 @@ class _PullsInTheCellar(_TheCellar):
 
 
 class APullOnItsOwn(_PullsInTheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_it_costs_once_and_boosts_every_related_dodge_this_round(self) -> None:
         told = self.pull(self.strand)
         self.assertTrue(told.detail.success, told.detail.message)
@@ -131,7 +137,8 @@ class APullOnItsOwn(_PullsInTheCellar):
         self.resolve(RecordingRoll(2, 2))
 
         self.assertEqual(self.technique_rolls.extras, [FLAT_BONUS, FLAT_BONUS])
-        self.assertEqual(self.anima(self.ondrelle), 19 - 2 - 2)  # two dodges, 2 each
+        # Two dodges: 2 for the first, and the second this round costs a Minor step more (#5424).
+        self.assertEqual(self.anima(self.ondrelle), 19 - 2 - 3)
 
     def test_it_is_gone_next_round(self) -> None:
         self.pull(self.strand)
@@ -174,7 +181,7 @@ class APullOnItsOwn(_PullsInTheCellar):
         self.assertFalse(told.detail.success)
         self.assertEqual(
             told.detail.message,
-            "Stoking rides a cast or a clash; a pull on its own cannot be stoked.",
+            "Burning rides a cast or a clash; a pull on its own cannot be burned.",
         )
         self.assertEqual(self.balance(), 10)
 
@@ -210,6 +217,11 @@ class TypingTheDefensivePull(_PullsInTheCellar):
 
 
 class PullingForDefense(_PullsInTheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         told = self.web(
@@ -258,6 +270,11 @@ class PullingForDefense(_PullsInTheCellar):
 
 class APullMixingResonances(_PullsInTheCellar):
     """Each thread is paid from its own resonance (maintainer ruling 2026-11-11)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

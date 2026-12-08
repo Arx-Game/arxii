@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.testing import register_test_cache_flusher
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from world.mechanics.types import PrerequisiteEvaluation
     from world.traits.models import Trait
 from world.areas.positioning.constants import CreatureTraversal
+from world.checks.constants import ModifierSize
 from world.contributors.models import CreditedContent
 from world.magic.constants import TechniqueFunction
 from world.mechanics.constants import (
@@ -378,6 +380,14 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "this type or category. Set exactly one."
         ),
     )
+    scope_all_checks = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A modifier on this target counts at every check, whatever the check type (#5424). "
+            "Off: it counts only at the checks its other scope columns name."
+        ),
+    )
     # #5381: a target in one of the three condition percent categories (build rate,
     # control, penalty) names the condition its percent is for. A link, not a match on
     # the target's name, so a renamed condition keeps its lever (#3676's lesson). A plain
@@ -418,6 +428,8 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     # none authored pays no query per roll.
     _botch_immunity_by_check_type: dict[int, list["ModifierTarget"]] = {}
     _botch_immunity_by_check_category: dict[int, list["ModifierTarget"]] = {}
+    # The targets that cover every check (#5424, ``scope_all_checks``), read for any type.
+    _botch_immunity_all_checks: list["ModifierTarget"] = []
     # The condition percent map (#5381), keyed by (category name, condition id), comes
     # from the same query: every application of a condition and every check a condition
     # penalises asks for the condition's target, so a game with none authored pays no
@@ -679,23 +691,39 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         has_category = self.target_check_category_id is not None
         has_type = self.target_scope_check_type_id is not None
         if self.category.name != BOTCH_IMMUNITY_CATEGORY_NAME:
-            if has_category or has_type:
-                msg = "Only a botch immunity target names a check category or check type."
-                field = "target_check_category" if has_category else "target_scope_check_type"
-                raise ValidationError({field: msg})
+            self._refuse_botch_scope_fields(has_category=has_category, has_type=has_type)
             return
-        if has_category and has_type:
-            msg = "Set the check category or the check type, not both."
-            raise ValidationError({"target_scope_check_type": msg})
-        if not has_category and not has_type:
-            msg = "A botch immunity target needs the check category or check type it covers."
-            raise ValidationError({"target_check_category": msg})
+        self._require_one_botch_scope(has_category=has_category, has_type=has_type)
         stray = self._set_fields_outside_botch_scope()
         if stray:
             # One authored value would otherwise move a stat, an aspect or a maneuver as
             # well as granting the guarantee.
             msg = "A botch immunity target names only its check category or check type."
             raise ValidationError(dict.fromkeys(stray, msg))
+
+    def _refuse_botch_scope_fields(self, *, has_category: bool, has_type: bool) -> None:
+        """Refuse a check category, a check type or the all-checks scope on a target that is
+        not a botch-immunity target (#4386)."""
+        if has_category or has_type:
+            msg = "Only a botch immunity target names a check category or check type."
+            field = "target_check_category" if has_category else "target_scope_check_type"
+            raise ValidationError({field: msg})
+        if self.scope_all_checks:
+            msg = "Only a botch immunity target covers all checks."
+            raise ValidationError({"scope_all_checks": msg})
+
+    def _require_one_botch_scope(self, *, has_category: bool, has_type: bool) -> None:
+        """A botch-immunity target covers every check, or names exactly one of a check
+        category or a check type (#4386, #5424)."""
+        if self.scope_all_checks and (has_category or has_type):
+            msg = "A target that covers every check names no check category or check type."
+            raise ValidationError({"scope_all_checks": msg})
+        if has_category and has_type:
+            msg = "Set the check category or the check type, not both."
+            raise ValidationError({"target_scope_check_type": msg})
+        if not has_category and not has_type and not self.scope_all_checks:
+            msg = "A botch immunity target needs the check category or check type it covers."
+            raise ValidationError({"target_check_category": msg})
 
     def _clean_condition_percent_target(self) -> None:
         """A condition percent target (#5381) names the condition it is for; no other
@@ -713,7 +741,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def _set_fields_outside_botch_scope(self) -> list[str]:
         """Every set ``target_*``/``scope_*`` field other than the two botch-immunity scopes
         (#4386), in field order."""
-        botch_scopes = {"target_check_category", "target_scope_check_type"}
+        botch_scopes = {"target_check_category", "target_scope_check_type", "scope_all_checks"}
         return [
             field.name
             for field in self._meta.concrete_fields
@@ -761,12 +789,14 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         aspect_map: dict[int, ModifierTarget] = {}
         botch_by_type: dict[int, list[ModifierTarget]] = {}
         botch_by_category: dict[int, list[ModifierTarget]] = {}
+        botch_all_checks: list[ModifierTarget] = []
         condition_percent_map: dict[tuple[str, int], ModifierTarget] = {}
         for target in cls.objects.filter(
             models.Q(target_trait__isnull=False)
             | models.Q(target_aspect__isnull=False)
             | models.Q(target_check_category__isnull=False)
             | models.Q(target_scope_check_type__isnull=False)
+            | models.Q(scope_all_checks=True)
             | models.Q(target_condition__isnull=False)
         ).select_related("category"):
             if target.target_trait_id is not None:
@@ -779,18 +809,31 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             ):
                 key = (target.category.name, target.target_condition_id)
                 condition_percent_map[key] = target
-            if not target.is_active or target.category.name != BOTCH_IMMUNITY_CATEGORY_NAME:
-                continue
-            if target.target_scope_check_type_id is not None:
-                botch_by_type.setdefault(target.target_scope_check_type_id, []).append(target)
-            if target.target_check_category_id is not None:
-                botch_by_category.setdefault(target.target_check_category_id, []).append(target)
+            if target.is_active and target.category.name == BOTCH_IMMUNITY_CATEGORY_NAME:
+                cls._index_botch_target(target, botch_by_type, botch_by_category, botch_all_checks)
         cls._trait_to_target_map = trait_map
         cls._aspect_to_target_map = aspect_map
         cls._botch_immunity_by_check_type = botch_by_type
         cls._botch_immunity_by_check_category = botch_by_category
+        cls._botch_immunity_all_checks = botch_all_checks
         cls._condition_percent_map = condition_percent_map
         cls._trait_cache_built = True
+
+    @staticmethod
+    def _index_botch_target(
+        target: "ModifierTarget",
+        by_check_type: "dict[int, list[ModifierTarget]]",
+        by_check_category: "dict[int, list[ModifierTarget]]",
+        all_checks: "list[ModifierTarget]",
+    ) -> None:
+        """File a botch-immunity target (#4386) under each scope it names: its check type,
+        its check category, and the list of targets that cover every check."""
+        if target.target_scope_check_type_id is not None:
+            by_check_type.setdefault(target.target_scope_check_type_id, []).append(target)
+        if target.target_check_category_id is not None:
+            by_check_category.setdefault(target.target_check_category_id, []).append(target)
+        if target.scope_all_checks:
+            all_checks.append(target)
 
     @classmethod
     def clear_trait_cache(cls) -> None:
@@ -801,12 +844,13 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         cls._aspect_to_target_map = {}
         cls._botch_immunity_by_check_type = {}
         cls._botch_immunity_by_check_category = {}
+        cls._botch_immunity_all_checks = []
         cls._condition_percent_map = {}
 
     @classmethod
     def botch_immunity_targets_for(cls, check_type: "CheckType") -> list["ModifierTarget"]:
         """The active botch_immunity targets (#4386) scoped to ``check_type`` or to its
-        check category, type-scoped first.
+        check category, type-scoped first, then the targets that cover every check (#5424).
 
         Served from the same map build as ``get_for_trait``, so a roll on a game with no
         botch-immunity target authored runs no query here.
@@ -816,6 +860,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return [
             *cls._botch_immunity_by_check_type.get(check_type.pk, ()),
             *cls._botch_immunity_by_check_category.get(check_type.category_id, ()),
+            *cls._botch_immunity_all_checks,
         ]
 
     @classmethod
@@ -859,6 +904,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             or self.target_aspect_id is not None
             or self.target_check_category_id is not None
             or self.target_scope_check_type_id is not None
+            or self.scope_all_checks
             or self.target_condition_id is not None
         )
 
@@ -879,6 +925,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             for targets in (
                 *cls._botch_immunity_by_check_type.values(),
                 *cls._botch_immunity_by_check_category.values(),
+                cls._botch_immunity_all_checks,
             )
             for target in targets
         )
@@ -904,6 +951,11 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if self._touches_target_caches():
             type(self).clear_trait_cache()
         return super().delete(*args, **kwargs)
+
+
+# A test that authors a botch-immunity target would otherwise leave it in these class-level
+# caches after its rows roll back, and every later roll in that worker reads the stale target.
+register_test_cache_flusher(ModifierTarget.clear_trait_cache)
 
 
 class ModifierSource(SharedMemoryModel):
@@ -1674,6 +1726,15 @@ class ManeuverEffect(NaturalKeyMixin, SharedMemoryModel):
     )
     base_value = models.IntegerField(
         help_text="Used when no modifier applies. The unit is the effect kind's.",
+    )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this effect is with no modifier, as a share of a level (#5424). "
+            "Blank keeps the base value."
+        ),
     )
     notes = models.TextField(blank=True, help_text="Staff notes. Never shown to players.")
 

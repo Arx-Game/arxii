@@ -23,8 +23,6 @@ Expected values come from the spec, not from running the code:
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from actions.constants import ActionBackend, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
@@ -41,7 +39,7 @@ from world.combat.factories import (
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionTemplateFactory, DamageSuccessLevelMultiplierFactory
+from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.distinctions.factories import DistinctionEffectFactory
 from world.fatigue.constants import EffortLevel
@@ -106,9 +104,6 @@ class TechniqueConditionModifiersInCombat(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         self.yard = self.make_room("The Yard")
         self.hobb = self.make_player("Hobb", room=self.yard)
         self.sheet = self.hobb.sheet_data

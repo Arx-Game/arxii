@@ -47,7 +47,14 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
         raise
 
 
-def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:
+def _refill_barrier_pools(targets: list) -> None:
+    """A barrier's pool refills by its share each round (#5424)."""
+    from world.magic.services.effect_handlers import refill_barrier_pools  # noqa: PLC0415
+
+    refill_barrier_pools(targets)
+
+
+def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa: PLR0915 - one ordered round opening
     """The round opening itself; ``guard`` keeps each cached row before it changes."""
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
     from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
@@ -113,14 +120,15 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:
     )
     for reset_participant in reset_participants:
         reset_participant.reactions_used = 0
+        reset_participant.dodges_used = 0
         reset_participant.hops_used = 0
-        # The dodge plan is per round (#4676): dodge again, in place, until set.
-        reset_participant.dodge_enabled = True
+        # The magic-in-defense switch is held across the fight (#5424): ``dodge_enabled`` is left
+        # as she set it. Where she lands is per round (#4676): dodge again, in place, until set.
         reset_participant.dodge_landing = None
     if reset_participants:
         CombatParticipant.objects.bulk_update_with_reason(
             reset_participants,
-            ["reactions_used", "hops_used", "dodge_enabled", "dodge_landing"],
+            ["reactions_used", "dodges_used", "hops_used", "dodge_landing"],
             reason="issue #3817: intentional bulk write",
         )
 
@@ -138,6 +146,7 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:
     start_targets = [p.character_sheet.character for p in active_participants_start]
     start_targets += [opp.objectdb for opp in active_opponents_start if opp.objectdb is not None]
     tick_round_for_targets(start_targets, timing="start")
+    _refill_barrier_pools(start_targets)
 
     for p in active_participants_start:
         # Permanent idempotency safety net: any participant that reached this

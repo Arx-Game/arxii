@@ -71,11 +71,18 @@
   trained ability, species and distinctions none; `source_matches_application`
   (`world/mechanics/services.py`) is the one match test for movement, dodging and challenge
   approaches.
-- **Defense piercing (#4575):** shared damage profiles author `ignores_soak`,
-  per-hit signed-point `resistance_shift`, and `bypasses_wards`. Soak stops at zero;
-  resistance can become more vulnerable; a ward-bypassing cast carries its
-  conditions through too. Builder/draft persistence and effect summaries retain
-  the controls. Details: [Combat Defense Composition](COMBAT_DEFENSES.md#authored-defense-piercing-4575).
+- **Combat damage on levels (#5424):** an attack roll per target, then an impact roll against
+  the target's toughness, then damage read from the per-level range and cut by
+  `mitigation_percent`; built in `world/combat/services/damage_level.py` (`DamageGatherer`,
+  `resolve_impact`, `toughness_level`, `npc_blow_damage`). The penetration contest, the
+  damage budget columns, `DamageSuccessLevelMultiplier` and flat soak are removed (ADR-5424-B);
+  `ignores_soak`, `resistance_shift` and `bypasses_wards` stay and now act on toughness levels
+  and the barrier pool. The damage parts of one hit (a technique's typed profiles, an enchanted
+  Strike's weapon part and typed parts) share one level: `DamageGatherer.part` gives each part's
+  own size, and `DamageGatherer.levels` joins them into the hit's one level and the slice of its
+  range each part takes. The hit's one impact roll meets the target's toughness averaged across
+  the parts' damage types, each weighted by its slice (`hit_toughness`), so authoring order
+  never changes the roll; mitigation and resistance stay per part. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
   no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`
@@ -781,7 +788,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     one burn strains only the declared action
     (`use_technique(combat_burn_for=)`); `StrainConfig.engagement_share_percent` feeds a share of
     the strain bonus into `CharacterEngagement.intensity_modifier`. Telnet
-    `stoke=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
+    `burn=<resonance>:<points>[,...]` on `cast` and `clash` (`resonance=` is refused); web `pull_burn`
     (combat dispatch) and `pull.burn` (scene cast), each a list of `{resonance_id, points}`; the pull
     preview carries a `burn` block with one row per resonance, plus `safe` and `power`. See `docs/systems/magic.md` "Burning Resonance as a Strain
     Option". The web declaration's focused-cast pull is now committed by
@@ -798,7 +805,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `beaten_affinity`), `edges.py` (`edge_lines`, `defence_edge_modifier`, `edge_target_for_cast`;
     `AuraPowerConfig.affinity_edge_percent` and `edge_mitigation_percent_per_skill_point`),
     `earn_scaling.py` (`scale_earned_gain`, `crowded_aura_percent`; `Affinity.other_affinity_gain_floor_percent`),
-    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `WoundDetails.source_affinity`,
+    `cast_preview.py` (`preview_cast_power`, `cast_power_parts`; `CastPowerPreview`, `PowerPart`), `Wound.source_affinity`,
     `ConditionResonanceEffect` and `ResonanceEffectAction`, `GainSource.SURPLUS_INFECTION` /
     `CONDITION_EFFECT` and the matching `CorruptionSource` members, `AlternateSelf.assumption_act` with
     `TransformationCause`, `Situation.THREAD_TIE_IN_DANGER` / `COVENANT_IN_BAD_SHAPE` / `TARGET_AFFINITY` /
@@ -1353,8 +1360,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   stays inert without.
 - **Source:** `src/world/magic/`
 - **Details:** [magic.md](magic.md) · cast lifecycle (How Magic Works):
-  [technique-use-pipeline.md](../architecture/technique-use-pipeline.md) · power ledger +
-  penetration contest: [power-derivation.md](../architecture/power-derivation.md)
+  [technique-use-pipeline.md](../architecture/technique-use-pipeline.md) · power ledger
+  (the penetration contest was removed, #5424): [power-derivation.md](../architecture/power-derivation.md)
 
 ### Scene Interaction Threads
 Anchored, nestable reply threads for scene, place, and fixed-party whisper interactions,
@@ -7858,7 +7865,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     Traps only; does not mint ChallengeInstances (see mechanics.md Situation System).
   - `property_damage_bonus(target, damage_type) -> int` (#1793) — sums `PropertyDamageModifier`
     rows for a target's active `Property` set; folded into combat technique damage in
-    `CombatTechniqueResolver._profile_damage` (`world/combat/services/`)
+    `CombatTechniqueResolver.plan_profile` (`world/combat/services/`)
   - `volatile_object_property(target) -> ObjectProperty | None` (#2210) — the
     `ObjectProperty` row making `target` "volatile" (its `Property` carries a
     `PropertyDetonation`), or `None`. Consumed by combat redirect resolution
@@ -9491,8 +9498,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`strike_to_hit`: `Technique.strike_to_hit_size` on the TO_HIT lane at the cast level;
   `ModifierSourceKind.TECHNIQUE`, one labelled line via
   `CombatTechniqueResolver.extra_hit_contributions`) and the typed parts
-  (`StrikeEnchantment.typed_parts`, through `_profile_damage`), then `land_strike` rolls the
-  hit and the damage and applies the weapon's part and each typed part through
+  (`StrikeEnchantment.typed_plans` and `typed_parts`, through `plan_profile` and `part_damage`),
+  then `land_strike` rolls the hit and the damage, joins the weapon's part and the typed parts
+  into one damage level, and applies the weapon's part and each typed part through
   `apply_damage_to_opponent` on its own; `finish_strike` counts allegiance breaks, fatigue and
   narration once. The technique roll is a third recorded row (`CombatRollKind.TECHNIQUE`,
   "Technique roll: ...", its skill and the anima paid); the damage row lists the parts. A
@@ -10220,10 +10228,12 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `edge_crossing_cost`, `strike_reaches`); see `docs/systems/areas.md`.
 - **Defense styles (#4809, slice 5 of #4759) [BUILT & WIRED]:** see
   `docs/systems/COMBAT_DEFENSES.md` "Defense styles". `world/covenants/defense.py`:
-  `defense_style_for` (the combat style, else no defense style and all armor, #4975), `NpcHitDefense` /
-  `npc_hit_defense`, `barrier_absorb_fraction` (the barrier ward rolls), `mitigation_leak`.
-  Tuning: `MovementConfig.mitigation_level_gap_cap` / `mitigation_leak_percent`; also on the
-  row for slice 6, `wound_cap_shrink_per_round` / `reactive_save_max_cut` (percent).
+  `defense_style_for` (the combat style, else no defense style and all armor, #4975), the
+  `barrier_answered` / `wards_bypassed` context managers (#5424). The player's defense roll,
+  toughness roll and barrier pool live in `world/combat/services/npc/player_defense.py` and
+  `world/magic/services/effect_handlers.py` (`resolve_barrier_hit`, `barrier_pool_max`,
+  `refill_barrier_pools`). `MovementConfig.mitigation_level_gap_cap` / `mitigation_leak_percent`
+  are no longer read; also on the row for slice 6, `wound_cap_shrink_per_round` / `reactive_save_max_cut` (percent).
 - **Reactions and area attacks (#4676, slice 4 of #4651, ADR-4676) [BUILT & WIRED]:** see
   `docs/systems/COMBAT_DEFENSES.md` "Dodging and area attacks".
   - Rising reaction costs and the healer's reactive save (#4810): `interception.rising_reaction_cost`
@@ -10452,8 +10462,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     invocation isn't the round-declaration seam, so blocking outright would strand
     components already consumed inside the same atomic transaction; it just falls
     through to immediate dispatch.
-  - **The budget roll:** `get_concentration_check_type()` (mirrors
-    `get_penetration_check_type` — `CheckType.objects.get(name="Concentration")`,
+  - **The budget roll:** `get_concentration_check_type()` (reads
+    `CheckType.objects.get(name="Concentration")`,
     never `get_or_create`) + `roll_sustained_absorption_budget(participant)` — rolls
     via `perform_check_with_modifiers` (NOT plain `perform_check` — only the
     `_with_modifiers` wrapper folds in `ConditionCheckModifier`, and the 26 authored
@@ -11009,7 +11019,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   participant's `place` FK and applies a drowning (ship/kraken) or falling
   (airship/dragon) hazard consequence (ADR-0073) — abstract units take a flat
   strength penalty unless they carry the matching `flying`/`aquatic` `Property`; real
-  participants route damage through `resolve_damage_type_resistance` then
+  participants route damage through `mitigate_flat_damage` (resistance counts as toughness) then
   `process_damage_consequences`. Reposition movement resolution is built
   (`_resolve_reposition_success` in `resolution.py`), and its `CmdBattle` telnet
   subcommand (`battle declare reposition <place> <dx> <dy> with <technique>`)
@@ -11461,14 +11471,53 @@ combat, poison, spells, exhaustion, and any damage source.
   the final puppet lock), `VitalsConsequenceConfig` (singleton pk=1; tunable difficulty scaling +
   pool FKs: `knockout_pool`, `default_wound_pool`, `default_death_pool`; #2287: wake-arc knobs
   `wake_base_difficulty_level`/`wake_scaling_per_percent_tenths`/`wake_ease_per_round_tenths`/`wake_guaranteed_rounds`,
-  `auto_retire_days`, admin-editable `death_condolence_body`), `WoundDetails` (#2644; OneToOne →
-  `conditions.ConditionInstance`, CASCADE, `related_name="wound_details"` — FK direction
-  specific→general per ADR-0010; `damage_taken` PositiveInt — the debit that caused the wound,
-  the mend-cap basis; `health_mended_total` PositiveInt, default 0 — running sum every
-  `mend_wound()` call has ever mended on this wound, across every healer; stamped by
-  `_record_wound_details` the moment the wound tier applies a wound condition; #4759:
-  `created_encounter` (nullable FK `CombatEncounter`, SET_NULL) and `created_round` (nullable
-  PositiveInt), the fight and round a wound landed in: `_record_wound_details` stamps them through `world.combat.services.damage.damage.stamp_combat_wound_origin` when the wounded character is an ACTIVE participant of an unfinished fight, #4810)
+  `auto_retire_days`, admin-editable `death_condolence_body`), `Wound` (#2644, renamed from `WoundDetails` and rebuilt by #5436, ADR-5436: a wound is its
+  own record, not a condition's one-to-one detail row; the table keeps its old name,
+  `arxii_wounddetails`; FK `character_sheet` → `CharacterSheet`, CASCADE,
+  `related_name="wounds"`; `kind` (`WoundKind`: MAJOR = one blow at or past the major-wound
+  threshold, MINOR = one character's damage below it in one round of one fight, at most one
+  per sheet, fight and round); `condition_instance` nullable FK → `conditions.ConditionInstance`,
+  SET_NULL, `related_name="wounds"` — blank for a minor wound, for a major wound whose check
+  passed, and once the condition is cured (FK direction specific→general per ADR-0010);
+  `damage_taken` PositiveInt, the wound's size and the mend-cap basis; `health_mended_total`
+  PositiveInt, default 0 — running sum every `mend_wound()` call has restored on this wound,
+  across every healer; `created_encounter` (nullable FK `CombatEncounter`, SET_NULL) and
+  `created_round` (nullable PositiveInt), the fight and round it landed in, stamped through
+  `world.combat.services.damage.damage.stamp_combat_wound_origin` for an ACTIVE participant of an
+  unfinished fight (damage before round 1 counts as round 1); `source_affinity` nullable FK
+  `magic.Affinity`, SET_NULL, #5347). Three other models point at a wound:
+  `TreatmentAttempt.target_wound` (one try per healer per wound),
+  `CombatRoundAction.focused_wound` (the wound a declared heal names) and
+  `SceneActionRequest.target_wound` (the wound a scene treatment names).
+- **Wounds (#5436, `world/vitals/wounds.py`):** every point of fight damage lands in a wound. A
+  hit at or past the major-wound threshold (`_reaches_wound`) is a major wound of its own
+  (`_record_major_wound`: one `Wound` per hit, whether or not the wound check applied a
+  condition, never added to an earlier wound); the rest of a character's damage below the
+  threshold in one round collects in that round's minor wound (`record_minor_damage(sheet,
+  amount)`, called by `process_damage_consequences` for a hit that did not reach the
+  threshold, by the condition damage tick with the tick's per-target total, and by reflected
+  damage in `_bounce_to_attacker`; it does nothing outside a fight and for a body with no
+  sheet). Damage outside a fight forms no wound. A wound's healable share is
+  `NEVER_TO_FULL_FRACTION` (0.75) less `MovementConfig.wound_cap_shrink_per_round` (default 5)
+  percentage points for each round since the end of the round after it landed
+  (`wound_share`, read from the wound's own fight and held at that fight's last round once the
+  fight is over, so it never grows back); `healable_left(wound)` is the share of its size less
+  `health_mended_total`. A minor wound is still filling in its own round (`is_filling`) and
+  cannot be healed until the next one; `is_open` is not filling and `healable_left > 0`. A
+  grace of one round is built into the share: a wound is at its full share through the round
+  after it landed. `listed_wounds(wounds)` / `listed_wounds_of(sheet)` give what a healer is
+  shown, open wounds and filling minor wounds, major first, then by round, then oldest;
+  `open_wounds(sheet)` is the open ones; `choose_mend_wound(target_sheet, chosen)` is the
+  wound a heal mends (the named one when it is the target's and open, else the open wound
+  with the most left, ties to the newest, else none); `wound_label` ("Major wound" / "Round N
+  injuries", never a condition name) and `wound_summary` (the telnet line);
+  `shares_scene_or_fight(requester, patient_sheet_id)` is who may read a patient's wounds.
+  Surfaces: `GET /api/vitals/wounds/?participant=<combat participant id>` (`WoundViewSet`; id, kind,
+  created_round, damage_taken, healable_left, heals_next_round), the web wound picker under a
+  heal's ally target (`frontend/src/vitals/`) and the treat panel's one row per wound, and
+  telnet `wounds <name>` (`CmdWounds`, numbered as the endpoint lists) with `cast <technique>
+  at <name> wound=<n>` for a fight declaration and a scene cast alike. A heal that names no
+  wound mends the open wound with the most left.
 - **Old-age decline (#2756, ADR-0172):** the Frailty condition (severity counts accumulated
   decline; its `ConditionModifierEffect` −1 × severity vs the `max_health` ModifierTarget is
   that target's first writer, folded in by `recompute_max_health`). `world/vitals/aging.py`
@@ -11492,24 +11541,23 @@ combat, poison, spells, exhaustion, and any damage source.
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
     `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and
     stops health at 1, so such harm never kills (#3771).
-    The wound tier now actually applies conditions (#2644 — closed the audit's central gap) and
-    stamps `WoundDetails` on each applied instance via `_record_wound_details`.
-  - `mend_wound(healer_sheet, target_sheet, wound_instance, amount, cap_fraction=None) -> int`
-    (#2644, #4600): double-bounded HP mend, the attrition invariant (ADR-0156). Caps at
-    `int(min(cap_fraction or NEVER_TO_FULL_FRACTION, NEVER_TO_FULL_FRACTION) x
-    wound_details.damage_taken) - health_mended_total`, so a wound's total never passes the
-    highest fraction any mend on it used; clamps to `max_health`, returns the amount actually
-    mended (0 is legal, not an error). The healing clock (#4810): a mend in the fight the
-    wound landed in (the target's live encounter is `created_encounter`) first loses
-    `MovementConfig.wound_cap_shrink_per_round` percent (default 5) of its fraction per
-    round since `created_round`; another fight, a finished fight, or a null round never
-    shrinks. A technique cast passes its treatment row's
-    `mend_cap_fraction`; the scene `treat` path passes `FIRST_AID_MEND_FRACTION` for a mundane
-    treatment (`conditions.services.is_magical_treatment` False) and nothing for a magical one. Raises
-    `world.vitals.exceptions.NotAWoundError` when the instance has no `WoundDetails`. Never
+    The wound tier applies conditions (#2644) and records a major `Wound` for every hit at or
+    past the threshold (`_record_major_wound`, #5436); a hit below it goes to
+    `record_minor_damage`.
+  - `mend_wound(healer_sheet, target_sheet, wound, amount, cap_fraction=None) -> int`
+    (#2644, #4600, #5436): double-bounded HP mend on one `Wound`, the attrition invariant
+    (ADR-0156). Caps at `int(min(cap_fraction or NEVER_TO_FULL_FRACTION, wound_share(wound)) x
+    wound.damage_taken) - health_mended_total`, so a wound's total never passes the highest
+    fraction any mend on it used; clamps to `max_health`, returns the amount actually mended
+    (0 is legal, not an error). The healing clock reads the wound's own fight (see Wounds
+    above). A technique cast passes its treatment row's `mend_cap_fraction`; the scene `treat`
+    path passes `FIRST_AID_MEND_FRACTION` for a mundane treatment
+    (`conditions.services.is_magical_treatment` False) and nothing for a magical one. Raises
+    `world.vitals.exceptions.NotAWoundError` when the wound belongs to another character. Never
     callable outside the treatment flow (`conditions.services.perform_treatment` is the sole
     caller) — the once-per-healer-per-wound bound lives one layer up, on
-    `conditions.TreatmentAttempt`'s partial `UniqueConstraint`.
+    `conditions.TreatmentAttempt`'s partial `UniqueConstraint`s (on the wound, or on the
+    condition instance when no wound is named).
   - `advance_bleed_out(sheet) -> bool` — per-round progression; terminal stage routes to
     `_resolve_terminal_bleed_out` (guarded pool, not unconditional death; ADR-0049).
   - `_resolve_peril_via_pool(sheet, instance, pool, *, death_permitted) -> bool` — shared
@@ -11521,8 +11569,17 @@ combat, poison, spells, exhaustion, and any damage source.
     every peril source is an `ObjectDB` character.
   - `resolve_abandonment(sheet) -> bool` — resolves an abandoned victim through the source-
     appropriate pool; no-op when rescued (no acute-peril instance); seeding gap holds, never kills.
-  - `defer_or_apply_certain_death(character_sheet) -> bool` (#4098) - Soulfray's
-    `character_loss` consequence calls this instead of killing synchronously. Under an
+  - `roll_death_check(character_sheet, *, difficulty_level, health_pct=None,
+    extra_modifiers=0) -> CheckResult` (#5424) - the one death check. Combat's death tier
+    and a Soulfray outcome that can lose the character both roll it; `None` for
+    `difficulty_level` means the vitals base level. `resolve_loss_check(...)` rolls it for
+    a Soulfray `character_loss` row at the row's `Consequence.death_check_difficulty_level`,
+    draws a failure from `SoulfrayConfig.death_failure_pool` (a coma, or death) and returns
+    whether the character was lost. The Soulfray warning's `loss_risk` is read from the
+    stage pool's rows (`world.magic.services.soulfray.loss_risk_of`), not from this roll.
+  - `defer_or_apply_certain_death(character_sheet) -> bool` (#4098) - a failed Soulfray
+    death check that draws a `character_loss` row calls this instead of killing
+    synchronously (no longer on the `character_loss` pick itself, #5424). Under an
     active `death_deferred` condition (Audere/Audere Majora), sets
     `CharacterVitals.death_certain_pending` and returns `False` (deferred); otherwise
     kills now via the normal death path. Honors `is_death_prevented_by_story` first
@@ -11854,7 +11911,7 @@ Thin telnet compatibility layer that delegates to Actions.
   or, since #5066, declared on its own (`combat pull <tier>=<thread>[:<resonance>][,...]`).
   `cast … pull=<thread>[:<resonance>][,…] [tier=<1-3>]` (`:<resonance>` names
   the held resonance paying for that thread, #5123; `resonance=` is refused with the
-  `stoke=<resonance>:<points>` usage, #5347) and
+  `burn=<resonance>:<points>` usage, #5347) and
   `clash … pull=…` parsed by the shared `_CombatCommandMixin` pull parser. Both converge on
   `commit_combat_pull` / `request_technique_cast(cast_pull=…)` via
   `world/combat/pull_helpers.py`. Shared helpers: `build_cast_pull_declaration`,

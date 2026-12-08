@@ -56,7 +56,7 @@ def _sync_sustained_technique_declaration(
     if technique is None or technique.windup_rounds <= 0:
         return None
 
-    budget, outcome = roll_sustained_absorption_budget(participant)
+    budget, outcome = roll_sustained_absorption_budget(participant, level=technique.level)
     sustained = SustainedAction.objects.create(
         encounter=encounter,
         participant=participant,

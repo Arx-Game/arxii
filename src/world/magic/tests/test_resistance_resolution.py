@@ -17,6 +17,7 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
     ConditionTemplateFactory,
@@ -170,10 +171,17 @@ class GiftResistanceNettingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.encounter = CombatEncounterFactory()
         cls.sheet = CharacterSheetFactory()
         cls.participant = CombatParticipantFactory(
             encounter=cls.encounter, character_sheet=cls.sheet
+        )
+        # A bare character of the same level: no drawback and no gift, the baseline a net of
+        # zero resistance must match.
+        cls.bare_sheet = CharacterSheetFactory()
+        cls.bare_participant = CombatParticipantFactory(
+            encounter=cls.encounter, character_sheet=cls.bare_sheet
         )
         cls.fire = DamageTypeFactory(name="Fire")
         cls.resonance = ResonanceFactory()
@@ -211,29 +219,54 @@ class GiftResistanceNettingTests(TestCase):
         character.location = self.encounter.room
         character.save()
         apply_condition(character, self.drawback)
+        self.bare_vitals = CharacterVitals.objects.create(
+            character_sheet=self.bare_sheet,
+            health=100,
+            max_health=100,
+            base_max_health=100,
+        )
+        bare = self.bare_sheet.character
+        bare.location = self.encounter.room
+        bare.save()
 
     def _set_level(self, level: int) -> None:
         self.thread.level = level
         self.thread.save(update_fields=["level"])
         self.sheet.character.threads.invalidate()
 
-    def _hit(self, amount: int) -> int:
+    def _hit(self, amount: int, *, participant=None, vitals=None) -> int:
+        """Health left after a flat blow: resistance counts in toughness, which mitigates it."""
         from world.combat.services import apply_damage_to_participant
 
+        participant = participant or self.participant
+        vitals = vitals or self.vitals
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(self.participant, amount, damage_type=self.fire)
-        self.vitals.refresh_from_db()
-        return self.vitals.health
+            apply_damage_to_participant(participant, amount, damage_type=self.fire, flat=True)
+        vitals.refresh_from_db()
+        return vitals.health
+
+    def _bare_hit(self, amount: int) -> int:
+        return self._hit(amount, participant=self.bare_participant, vitals=self.bare_vitals)
 
     def test_drawback_vulnerability_felt_below_threshold(self) -> None:
-        """Thread below threshold: only the -3 vuln applies → 10 dmg becomes 13."""
+        """Thread below threshold: the -3 vulnerability lowers toughness, so a blow of 19 takes
+        more health than the bare character loses.
+
+        19 reads as level 2.0526 on the seeded damage ranges (level 2 middle 18.5, level 3
+        middle 28). A toughness of 0 leaves a gap of 2.0526, which takes 14.47 percent off
+        (rows 2: 15, 3: 5), so 16 damage lands. The -3 points are 3/8 of a level at the
+        check ladder's 8-point width, a toughness of -0.375 and a gap of 2.4276, which takes
+        10.72 percent off, so 17 damage lands.
+        """
         self._set_level(0)
-        self.assertEqual(self._hit(10), 87)
+        self.assertEqual(self._bare_hit(19), 100 - 16)
+        self.assertEqual(self._hit(19), 100 - 17)
 
     def test_gift_resistance_offsets_vulnerability_at_threshold(self) -> None:
-        """Thread at threshold: +3 resistance nets the -3 vuln → 10 dmg stays 10."""
+        """Thread at threshold: +3 resistance nets the -3 vulnerability, so the blow of 19
+        takes the 16 it takes from a character with no resistance at all."""
         self._set_level(10)
-        self.assertEqual(self._hit(10), 90)
+        self.assertEqual(self._hit(19), 100 - 16)
 
     def test_gift_thread_resistance_helper_nets_to_zero(self) -> None:
         self._set_level(10)

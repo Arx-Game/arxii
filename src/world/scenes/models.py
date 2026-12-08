@@ -16,7 +16,11 @@ from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearingMixin
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.magic.constants import LedgerOp, PowerStage
 from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import (
@@ -1973,7 +1977,7 @@ class SceneCheckModifier(SharedMemoryModel):
         blank=True,
         help_text=(
             "How big this bonus or penalty is for its level (#4638). The flat value's "
-            "sign says bonus or penalty. Blank keeps the flat value. Paramount is reached "
+            "sign says bonus or penalty. Blank keeps the flat value. Sizes above Major are reached "
             "only through a vow and cannot be authored here."
         ),
     )
@@ -1991,12 +1995,10 @@ class SceneCheckModifier(SharedMemoryModel):
         return f"{self.scene.name}: {sign}{self.modifier_value} to {self.check_type.name}"
 
     def clean(self) -> None:
-        """Refuse Paramount, and a level or a size without the other (#4638)."""
+        """Refuse a size above Major, and a level or a size without the other (#4638)."""
         super().clean()
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
         if (self.modifier_level is None) != (self.modifier_size is None):
             msg = (
                 "Surroundings need both a level and a size to read the value table; "

@@ -14,10 +14,14 @@ back from the code under test:
   past Brenna's 20, so the brute swings at him. Without it the brute swings at Brenna.
 - "Quickened Step" (turn order modifier +6) takes Cassian from rank 8 to 8 - 6 = 2, ahead of
   Brenna's 3. The brute ranks 15 and acts last either way.
-- The brute swings for 12 (its threat entry's base damage) against a defence roll fixed at a
-  plain success, so the target of that swing loses exactly 12 of 100 health.
-- "Slow Bleed" (6 fire damage a round, no scaling) takes the brute from 50 health to 44 when the
-  round ends.
+- The brute's swing is worth ``npc_blow_damage`` to its target (the brute's level in its damage
+  range, less the target's toughness, #5424). The defence roll is fixed at a plain success, so
+  the target of that swing loses exactly that much of 100 health.
+- "Slow Bleed" (6 fire damage a round, no scaling) meets the brute's toughness like any hit
+  (#5424). The 6 reads back as level 1, because it is under the middle of level 1's 10 to 15
+  range. A mook brute's toughness is its own level 1, a gap of 0, which mitigates 40 percent
+  (the seeded placeholder row). So 6 less 40 percent is 3.6, 4 rounded up, and the brute goes
+  from 50 health to 46 when the round ends.
 """
 
 from __future__ import annotations
@@ -46,6 +50,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction, ThreatRecord
 from world.combat.services import get_resolution_order, resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
     ConditionTemplateFactory,
@@ -67,9 +73,9 @@ from world.vitals.models import CharacterVitals
 
 BRENNA_THREAT = 20
 TAUNT_AGGRO = 50
-BRUTE_SWING = 12
 BRUTE_HEALTH = 50
 BLEED_DAMAGE = 6
+BLEED_LOST = 4  # 6 less the 40 percent a gap of 0 mitigates, rounded half up
 PC_HEALTH = 100
 
 
@@ -80,6 +86,11 @@ def _plain_success(*args: object, **kwargs: object) -> MagicMock:
 
 class ConditionsThatReachTheFight(JourneyCase):
     """Brenna and Cassian against a brute, with the conditions a technique would lay on them."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -112,9 +123,8 @@ class ConditionsThatReachTheFight(JourneyCase):
         )
 
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(
+        self.swing = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=BRUTE_SWING,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )
@@ -184,6 +194,10 @@ class ConditionsThatReachTheFight(JourneyCase):
     def _round(self) -> None:
         resolve_round(self.encounter, defense_check_fn=_plain_success)
 
+    def _blow(self, player) -> int:
+        """What the brute's swing is worth to ``player``, before any defence."""
+        return npc_blow_damage(self.brute, self.swing, player.sheet_data)
+
     def _health(self, player) -> int:
         return CharacterVitals.objects.get(character_sheet=player.sheet_data).health
 
@@ -205,7 +219,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self._round()
 
         self.assertEqual(self._swing_targets(), [self.brenna_seat])
-        self.assertEqual(self._health(self.brenna), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.brenna), PC_HEALTH - self._blow(self.brenna))
         self.assertEqual(self._health(self.cassian), PC_HEALTH)
 
     def test_a_taunting_mark_pulls_the_swing_onto_its_bearer(self) -> None:
@@ -215,7 +229,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self._round()
 
         self.assertEqual(self._swing_targets(), [self.cassian_seat])
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - self._blow(self.cassian))
         self.assertEqual(self._health(self.brenna), PC_HEALTH)
         # The pull is read when the brute chooses; nothing is written to its grudge.
         self.assertEqual(
@@ -236,7 +250,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self._round()
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_LOST)
 
     def test_a_brute_with_no_bleed_keeps_its_health(self) -> None:
         self._brenna_declares()
@@ -276,7 +290,7 @@ class ConditionsThatReachTheFight(JourneyCase):
         self._round()
 
         self.assertEqual(self._swing_targets(), [self.cassian_seat])
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - self._blow(self.cassian))
         self.assertEqual(self._health(self.brenna), PC_HEALTH)
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_DAMAGE)
+        self.assertEqual(self.brute.health, BRUTE_HEALTH - BLEED_LOST)

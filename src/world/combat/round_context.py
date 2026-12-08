@@ -50,6 +50,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.scenes.constants import RoundStatus
+from world.vitals.models import Wound
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -475,6 +476,37 @@ class CombatRoundContext(RoundContext):
         except (TypeError, ValueError, OverflowError, ObjectDB.DoesNotExist) as exc:
             raise ActionDispatchError(ActionDispatchError.VOLATILE_TARGET_INVALID) from exc
 
+    @staticmethod
+    def _merge_focused_wound(
+        slot: str,
+        focused: Any,
+        existing: CombatRoundAction | None,
+        kwargs: dict[str, Any],
+    ) -> Wound | None:
+        """The wound the merged declaration's heal names (#5436), if any.
+
+        Like the ally target it belongs to the focused slot: a FOCUSED dispatch re-supplies it
+        from ``focused_wound_id`` (absent means none, so re-aiming the cast forgets the wound),
+        and a passive dispatch keeps the row's own while a focused technique is still declared.
+        Whether the wound is the ally's and open is ``declare_action``'s to refuse.
+
+        Raises:
+            ActionDispatchError: ``TARGET_INVALID`` if the id names no wound. A missing
+                wound answers as another person's wound, so an id probes nothing.
+        """
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
+
+        if slot != CombatActionSlot.FOCUSED:
+            return existing.focused_wound if existing and focused is not None else None
+        wound_id = kwargs.get("focused_wound_id")
+        if wound_id is None:
+            return None
+        try:
+            return Wound.objects.get(pk=int(wound_id))
+        # OverflowError: a websocket JSON ``Infinity`` reaches int() as a float.
+        except (TypeError, ValueError, OverflowError, Wound.DoesNotExist) as exc:
+            raise ActionDispatchError(ActionDispatchError.TARGET_INVALID) from exc
+
     def _resolve_cast_positions(
         self,
         technique: Any,
@@ -712,6 +744,7 @@ class CombatRoundContext(RoundContext):
             cast_positions,
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
         volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
+        focused_wound = self._merge_focused_wound(slot, focused, existing, kwargs)
         # #5381: a passive call names no check context; it keeps the focused action's.
         if slot != CombatActionSlot.FOCUSED:
             check_context = _carried_check_context(existing)
@@ -733,7 +766,6 @@ class CombatRoundContext(RoundContext):
         effort = _declared_effort(kwargs, existing)
 
         confirm_soulfray_risk: bool = bool(kwargs.get("confirm_soulfray_risk", False))
-        strain_commitment = int(kwargs.get("strain_commitment", 0) or 0)
 
         try:
             action = declare_action(
@@ -747,7 +779,6 @@ class CombatRoundContext(RoundContext):
                 social_passive=social,
                 mental_passive=mental,
                 confirm_soulfray_risk=confirm_soulfray_risk,
-                strain_commitment=strain_commitment,
                 fury_commitment=fury_commitment,
                 fury_resonance=fury_resonance,
                 cast_destination=cast_positions["cast_destination"],
@@ -755,6 +786,7 @@ class CombatRoundContext(RoundContext):
                 cast_position_b=cast_positions["cast_position_b"],
                 cast_resonance=cast_resonance,
                 volatile_object_target=volatile_object_target,
+                focused_wound=focused_wound,
             )
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).
@@ -931,8 +963,17 @@ class CombatRoundContext(RoundContext):
             },
         )
 
-    def get_cover_for(self, target: CharacterSheet, damage_type: Any) -> float:  # noqa: ARG002
+    def get_cover_for(
+        self,
+        target: CharacterSheet,
+        damage_type: Any,  # noqa: ARG002
+        amount: int = 0,
+    ) -> float:
         """Resolve (and cache) this round's Succor cover for *target* (#1744).
+
+        The shelter rolls against the level of the hazard it answers (#5424, call 74): the level
+        whose damage range holds ``amount``, one tick of the hazard. The first tick of the round
+        sets it, since the one cached roll then covers the round's other ticks.
 
         Looks up the ``CombatRoundAction`` declaring ``SUCCOR`` for *target* this
         round. Resolves the succorer's capability challenge via ``dispatch_succor``
@@ -951,6 +992,10 @@ class CombatRoundContext(RoundContext):
             CombatManeuver,
         )
         from world.combat.services import dispatch_succor  # noqa: PLC0415
+        from world.combat.services.damage.interception import (  # noqa: PLC0415
+            hazard_difficulty_points,
+            reaction_style_fit,
+        )
         from world.fatigue.services import apply_fatigue  # noqa: PLC0415
 
         if self._encounter.status != RoundStatus.RESOLVING:
@@ -998,6 +1043,8 @@ class CombatRoundContext(RoundContext):
             ),
             # A strained compulsion resist (#4802) lands its penalty on the succor roll.
             extra_modifiers=bond_bonus(succorer, protected) - action.compulsion_penalty,
+            target_difficulty=hazard_difficulty_points(amount) or None,
+            style_fit=reaction_style_fit(action.participant.character_sheet),
         )
 
         action.succor_resolution = multiplier

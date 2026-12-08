@@ -164,7 +164,11 @@ class AbsorbPoolHandlerTests(TestCase):
         # COMBAT CharacterEngagement (_create_participant ->
         # _ensure_combat_engagement) so active_combat_engagement_for(bearer)
         # resolves for real, unmocked, below.
-        add_participant(encounter, bearer.sheet_data)
+        participant = add_participant(encounter, bearer.sheet_data)
+        # In a fight the ward reads her plan's "dodge even into Soulfray" box (#5424), which is
+        # ticked by default: unticked, the ward that cannot pay fizzles.
+        participant.dodge_into_soulfray = False
+        participant.save(update_fields=["dodge_into_soulfray"])
         self.assertIsNotNone(active_combat_engagement_for(bearer))
         payload = _payload(bearer, amount=30)
 

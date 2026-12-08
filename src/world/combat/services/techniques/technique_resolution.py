@@ -149,7 +149,6 @@ def resolve_combat_technique(  # noqa: PLR0913 - the cast, its check and the pla
         preferred_resonance=chosen_resonance,
         resolve_fn=resolver,
         confirm_soulfray_risk=action.confirm_soulfray_risk,
-        strain_commitment=action.strain_commitment,
         # #4736: a burn declared with this focused cast's pull strains it, once.
         combat_burn_for=PullBurnAction.CAST,
         targets=targets,
@@ -174,6 +173,8 @@ def resolve_combat_technique(  # noqa: PLR0913 - the cast, its check and the pla
         # providers (TARGET_DISTRACTED/TARGET_SWAYED_BY_ALLY/
         # TARGET_FOCUSED_ELSEWHERE/TARGET_FAVORABLY_DISPOSED) can fire.
         target_sheet=_resolve_primary_target_sheet(action),
+        # #5436: a Mend cast's edge reads the wound the heal names.
+        chosen_wound=action.focused_wound,
     )
 
     return _build_combat_result(

@@ -90,8 +90,10 @@ class RoundContext(ABC):
         round when quorum is met. Combat and other contexts leave this as a no-op.
         """
 
-    def get_cover_for(self, target: CharacterSheet, damage_type: Any) -> float:
+    def get_cover_for(self, target: CharacterSheet, damage_type: Any, amount: int = 0) -> float:
         """Return the tick-amount multiplier covering *target* against *damage_type* this round.
+
+        ``amount`` is one tick of the hazard, which sets the level a shelter rolls against.
 
         ``1.0`` = no active Succor cover (default). ``0.5`` = partial (Succor softened but
         didn't stop the hazard). ``0.0`` = clean block. Grading happens entirely inside each

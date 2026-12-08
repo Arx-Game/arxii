@@ -233,11 +233,12 @@ def usable_entries(
 
 
 def bash_chip(entry: ThreatPoolEntry, opponent: CombatOpponent) -> int:
-    """What one blow of ``entry`` takes off a wall: base damage times the opponent's
-    damage multiplier, no defence roll. At least 1 for an entry that deals damage."""
-    if entry.base_damage <= 0:
-        return 0
-    return max(1, int(entry.base_damage * opponent.damage_multiplier))
+    """What one blow of ``entry`` takes off a wall: the blow's damage at the opponent's level
+    and the attack's size, times the opponent's damage multiplier, no defence roll. At least 1
+    for an entry that deals damage, and 0 for a taunt (#5424)."""
+    from world.combat.services.damage_level import npc_attack_amount  # noqa: PLC0415
+
+    return npc_attack_amount(opponent, entry)
 
 
 def best_bash_entry(
@@ -256,7 +257,7 @@ def wait_entry(entries: list[ThreatPoolEntry]) -> ThreatPoolEntry | None:
     """A melee entry to hold for a waiting strike (melee reaches the same or an
     adjacent position), or None. Prefers the heaviest."""
     melee = [e for e in entries if e.delivery == StrikeDelivery.MELEE and e.windup_rounds == 0]
-    return max(melee, key=lambda e: (e.base_damage, -e.pk), default=None)
+    return max(melee, key=lambda e: (e.attack_size or 0, -e.pk), default=None)
 
 
 def barrier_label(edge: PositionEdge) -> str:

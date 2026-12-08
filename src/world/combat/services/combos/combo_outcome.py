@@ -7,14 +7,7 @@ from collections import defaultdict
 from django.db.models import F, Sum
 
 from world.combat import services as _svc
-from world.combat.constants import (
-    DEFENSE_CRITICAL_MULTIPLIER,
-    DEFENSE_FULL_MULTIPLIER,
-    DEFENSE_NO_DAMAGE_THRESHOLD,
-    DEFENSE_REDUCED_MULTIPLIER,
-    DEFENSE_REDUCED_THRESHOLD,
-    OpponentStatus,
-)
+from world.combat.constants import OpponentStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -98,6 +91,23 @@ def _broadcast_combo_finisher_narration(
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
 
+def _advance_set_ups(action_outcomes: list[ActionOutcome]) -> None:
+    """Each landed set-up moves its actor's build-up for the finisher forward (#5424).
+
+    Run in the round's post-pass, after every action has resolved, so the build-up a
+    contributor carried into the round is what decided whether the finisher could fire.
+    """
+    from world.combat.services.combos.combo_progress import advance_progress  # noqa: PLC0415
+
+    for outcome in action_outcomes:
+        if outcome.combo_set_up is None or outcome.participant_id is None:
+            continue
+        participant = CombatParticipant.objects.select_related("character_sheet__character").get(
+            pk=outcome.participant_id
+        )
+        advance_progress(participant.character_sheet.character, outcome.combo_set_up)
+
+
 def _process_combo_outcomes(
     action_outcomes: list[ActionOutcome],
     encounter: CombatEncounter,
@@ -112,11 +122,14 @@ def _process_combo_outcomes(
     2. Fire the discovery ceremony for first-ever triggers.
     3. Increment each contributor's ``ComboLearning.use_count``.
     4. Check for signature flourish unlock.
+    5. A finisher that fired uses up its contributors' build-up, and each landed set-up
+       moves its actor's build-up forward (#5424).
 
     Single-contributor combos keep the existing per-PC narration (backward
     compatible — the per-PC ``_record_and_broadcast_pc_action`` already ran).
     """
     from world.combat.models import ComboLearning  # noqa: PLC0415
+    from world.combat.services.combos.combo_progress import consume_progress  # noqa: PLC0415
 
     # Group outcomes by combo_used.
     combo_groups = _group_combo_outcomes(action_outcomes)
@@ -156,6 +169,13 @@ def _process_combo_outcomes(
                 use_count=F("use_count") + 1,
             )
 
+        # 4. A finisher that fired uses up its contributors' build-up (#5424).
+        if combo.required_progress_condition_id is not None:
+            for _outcome, participant in group:
+                consume_progress(participant.character_sheet.character, combo)
+
+    _advance_set_ups(action_outcomes)
+
     return action_outcomes
 
 
@@ -187,29 +207,6 @@ def _signature_clause_for(
     return None
 
 
-# ---------------------------------------------------------------------------
-# Defensive check integration
-# ---------------------------------------------------------------------------
-
-
-def _damage_multiplier_for_success(success_level: int) -> float:
-    """Map a check success_level to a damage multiplier.
-
-    Args:
-        success_level: The ``CheckResult.success_level`` value.
-
-    Returns:
-        Float multiplier applied to NPC base damage.
-    """
-    if success_level >= DEFENSE_NO_DAMAGE_THRESHOLD:
-        return 0.0
-    if success_level >= DEFENSE_REDUCED_THRESHOLD:
-        return DEFENSE_REDUCED_MULTIPLIER
-    if success_level <= -1:
-        return DEFENSE_CRITICAL_MULTIPLIER
-    return DEFENSE_FULL_MULTIPLIER
-
-
 def _apply_combo_rider(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -225,14 +222,26 @@ def _apply_combo_rider(
     if target.status == OpponentStatus.DEFEATED:
         return
     combo = action.combo_upgrade
+    if combo.required_progress_condition_id is not None:
+        from world.combat.services.combos.combo_detection import (  # noqa: PLC0415
+            _available_combo_for_action,
+        )
+
+        if _available_combo_for_action(action, combo) is None:
+            # A set-up that landed: it builds the finisher up in the round's post-pass and
+            # does no combo damage (#5424).
+            outcome.combo_set_up = combo
+            return
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 
     dmg_result = _svc.apply_damage_to_opponent(
         target,
         # Untyped (so Physical): the attacker's damage-dealt rows apply (#4742).
         scaled_outgoing_damage(participant.character_sheet.character, combo.bonus_damage, None),
-        bypass_soak=combo.bypass_soak,
+        probes=False,
+        ignores_toughness=combo.bypass_soak,
         source_sheet=participant.character_sheet,
+        flat=True,
     )
     outcome.combo_used = combo
     outcome.damage_results.append(dmg_result)

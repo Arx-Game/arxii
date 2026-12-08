@@ -62,9 +62,11 @@
   - property_detonations <- mechanics.PropertyDetonation
   - situation_trap_links <- mechanics.SituationTrapLink
   - context_attachments <- mechanics.ContextConsequencePool
+  - crit_techniques <- magic.Technique
   - resonance_interactions <- magic.AffinityInteraction
   - mishap_tiers <- magic.MishapPoolTier
   - situation_guides <- gm.ConsequencePoolGuide
+  - crit_item_templates <- items.ItemTemplate
   - traps <- room_features.Trap
   - intervention_for_beings <- worship.WorshippedBeing
   - being_answers <- worship.Answer
@@ -2016,6 +2018,7 @@
   - stake_contract_activations <- stories.StakeContractActivation
   - gambling_loss_ledgers <- tavern_games.GamblingLossLedger
   - vitals <- vitals.CharacterVitals
+  - wounds <- vitals.Wound
   - carrying_body <- vitals.CarriedBody
   - carried_by <- vitals.CarriedBody
 
@@ -2247,6 +2250,7 @@
 - `award_check_development(character_sheet: 'CharacterSheet', check_type: 'CheckType', effort_level: 'str | None', path_level: 'int', *, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> 'list[tuple[str, int, int]]' - Award dp to traits used in a check.`
 - `botch_floor_level(levels: 'Iterable[int]') -> int | None - The success level a botch rises to on a chart with ``levels`` (#4386).`
 - `botch_immunity_sources(character_sheet: 'CharacterSheet', check_type: 'CheckType') -> list[world.checks.types.ModifierContribution] - Every source the character holds on the botch_immunity targets for ``check_type``.`
+- `cap_check_outcome(result: world.checks.types.CheckResult, ceiling_success_level: int) -> world.checks.types.CheckResult - Lower a result above ``ceiling_success_level`` to the highest outcome at it (#5424).`
 - `chart_has_success_outcomes(rank_difference: int) -> bool - Check if the ResultChart for this rank difference has any success outcomes.`
 - `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None, item_modifiers: 'Sequence[ItemCheckModifier] | None' = None, tapers: 'Mapping[str, TaperRule] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `compute_check_rating(character: 'ObjectDB', check_type: 'CheckType', extra_modifiers: int = 0, *, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> int - Return *character*'s pre-roll rating (total points) for *check_type* — no dice roll.`
@@ -2256,6 +2260,7 @@
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `equipped_item_check_modifiers(character_sheet: 'CharacterSheet', check_types: 'Sequence[CheckType]') -> 'dict[int, list[ItemCheckModifier]]' - The item check modifiers the sheet's worn items give on ``check_types``, by check type id.`
+- `floor_check_outcome(result: world.checks.types.CheckResult, floor_success_level: int) -> world.checks.types.CheckResult - Raise a result that rolled below ``floor_success_level`` to the lowest outcome at it (#5424).`
 - `get_character_path_level(character: 'ObjectDB') -> 'int' - Return the character's primary class level (or highest, or 1).`
 - `get_rollmod(character: 'ObjectDB') -> int - Sum character.sheet_data.rollmod + character.account.player_data.rollmod.`
 - `is_botch_immune(character_sheet: 'CharacterSheet', check_type: 'CheckType') -> bool - Whether the character cannot botch at ``check_type`` (#4386).`
@@ -2768,6 +2773,7 @@
   - focused_action -> magic.Technique [FK] (nullable)
   - focused_opponent_target -> combat.CombatOpponent [FK] (nullable)
   - focused_ally_target -> combat.CombatParticipant [FK] (nullable)
+  - focused_wound -> vitals.Wound [FK] (nullable)
   - rally_resonance -> magic.Resonance [FK] (nullable)
   - rally_target -> combat.CombatParticipant [FK] (nullable)
   - cast_resonance -> magic.Resonance [FK] (nullable)
@@ -2797,6 +2803,7 @@
 **Foreign Keys:**
   - discovery_achievement -> achievements.Achievement [FK] (nullable)
   - required_clash_window_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - required_progress_condition -> conditions.ConditionTemplate [FK] (nullable)
 **Pointed to by:**
   - wall_breaker_for_opponents <- combat.CombatOpponent
   - slots <- combat.ComboSlot
@@ -2840,6 +2847,7 @@
   - threat_pool -> combat.ThreatPool [FK] (nullable)
   - organization -> societies.Organization [FK] (nullable)
   - language -> species.Language [FK] (nullable)
+  - resistance_profile -> combat.ResistanceProfile [FK] (nullable)
 **Pointed to by:**
   - weakness_pool_entries <- covenants.WeaknessPoolEntry
   - primum <- magic.CreaturePrimum
@@ -2911,6 +2919,10 @@
 
 ### FleeTierModifier
 
+### ImpactGradeShare
+
+### MitigationByGap
+
 ### MovementConfig
 **Foreign Keys:**
   - held_ground_challenge -> mechanics.ChallengeTemplate [FK] (nullable)
@@ -2935,6 +2947,16 @@
   - encounter -> combat.CombatEncounter [FK]
   - source_content_type -> django.ContentType [FK] (nullable)
   - target_opponent -> combat.CombatOpponent [FK] (nullable)
+
+### ResistanceProfile
+**Pointed to by:**
+  - creature_templates <- combat.CreatureTemplate
+  - entries <- combat.ResistanceProfileEntry
+
+### ResistanceProfileEntry
+**Foreign Keys:**
+  - profile -> combat.ResistanceProfile [FK]
+  - damage_type -> conditions.DamageType [FK]
 
 ### RiskScalingModifier
 
@@ -3045,9 +3067,8 @@
 - `add_opponent(encounter: 'CombatEncounter', *, name: 'str', tier: 'str', threat_pool: 'ThreatPool | None', max_health: 'int | None' = None, description: 'str' = '', soak_value: 'int | None' = None, probing_threshold: 'int | None' = None, swarm_count: 'int | None' = None, body_toughness: 'int | None' = None, bodies_per_attack: 'int | None' = None, barrier_strength: 'int | None' = None, auto_phases: 'bool' = True, persona: 'Persona | None' = None, existing_objectdb: 'ObjectDB | None' = None, acting_account: 'AccountDB | None' = None, position: 'Position | None' = None, level: 'int | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'CombatOpponent' - Create a CombatOpponent. Three sources for the ObjectDB:`
 - `add_participant(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Create a CombatParticipant linking a PC to an encounter.`
 - `advance_opponent(opponent: 'CombatOpponent', move_row: 'CombatOpponentMove | None', attack_rows: 'list[CombatOpponentAction] | None' = None, *, on_hop: 'HopHook | None' = None, profile: 'MovementProfile | None' = None) -> 'Position | None' - Run an opponent's ADVANCE plan in its resolution slot; returns where it moved, or None.`
-- `apply_damage_to_opponent(opponent: 'CombatOpponent', raw_damage: 'int', *, bypass_soak: 'bool' = False, ignores_soak: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source_sheet: 'CharacterSheet | None' = None, skip_guardian_shield: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), skip_condition_interactions: 'bool' = False) -> 'OpponentDamageResult' - Apply damage to an NPC opponent, accounting for soak, probing,`
-- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, ignores_soak: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0')) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
-- `apply_equipped_armor_soak(character: 'Character', damage: 'int', damage_type: 'DamageType | None' = None) -> 'int' - Reduce ``damage`` by role-gated equipped-armor soak (#1174, #2533, #4759).`
+- `apply_damage_to_opponent(opponent: 'CombatOpponent', raw_damage: 'int', *, probes: 'bool' = True, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source_sheet: 'CharacterSheet | None' = None, skip_guardian_shield: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), skip_condition_interactions: 'bool' = False, flat: 'bool' = False, bypass_wards: 'bool' = False, ignores_toughness: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'OpponentDamageResult' - Apply damage to an NPC opponent that has already met its toughness.`
+- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), flat: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
 - `apply_interpose_outcome(pre_payload: 'DamagePreApplyPayload', result: 'ChallengeResolutionResult', *, interposer_sheet: 'CharacterSheet | None' = None) -> 'None' - Map a graded interpose resolution onto *pre_payload*.`
 - `apply_position_cover(character: 'Character', damage: 'int', damage_type: 'DamageType | None') -> 'int' - Subtract attack-cover from damage.`
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
@@ -3060,10 +3081,10 @@
 - `combatants_hostile_to(actor: 'CombatParticipant | CombatOpponent', *, allegiances: 'dict[int, Allegiance] | None' = None, opponents: 'list[CombatOpponent] | None' = None) -> 'dict[str, list]' - Return the combatants *actor* may attack, grouped by kind (#1584, #4091).`
 - `complete_encounter(encounter: 'CombatEncounter', *, outcome: 'EncounterOutcome') -> 'None' - Single completion seam for round resolution and the GM end endpoint (#876).`
 - `compute_intensity_for_clash(participant: 'CombatParticipant', action: 'CombatRoundAction') -> 'int' - Return technique.intensity + related INTENSITY_BUMP pull bonuses for the clash floor gate.`
-- `declare_action(participant: 'CombatParticipant', *, focused_action: 'Technique | None' = None, focused_category: 'str | None' = None, effort_level: 'str', focused_opponent_target: 'CombatOpponent | None' = None, focused_ally_target: 'CombatParticipant | None' = None, physical_passive: 'Technique | None' = None, social_passive: 'Technique | None' = None, mental_passive: 'Technique | None' = None, confirm_soulfray_risk: 'bool' = False, strain_commitment: 'int' = 0, fury_commitment: 'FuryTier | None' = None, fury_resonance: 'Resonance | None' = None, cast_destination: 'Position | None' = None, cast_position_a: 'Position | None' = None, cast_position_b: 'Position | None' = None, cast_resonance: 'Resonance | None' = None, volatile_object_target: 'ObjectDB | None' = None) -> 'CombatRoundAction' - Declare a PC's action for the current round.`
+- `declare_action(participant: 'CombatParticipant', *, focused_action: 'Technique | None' = None, focused_category: 'str | None' = None, effort_level: 'str', focused_opponent_target: 'CombatOpponent | None' = None, focused_ally_target: 'CombatParticipant | None' = None, physical_passive: 'Technique | None' = None, social_passive: 'Technique | None' = None, mental_passive: 'Technique | None' = None, confirm_soulfray_risk: 'bool' = False, fury_commitment: 'FuryTier | None' = None, fury_resonance: 'Resonance | None' = None, cast_destination: 'Position | None' = None, cast_position_a: 'Position | None' = None, cast_position_b: 'Position | None' = None, cast_resonance: 'Resonance | None' = None, volatile_object_target: 'ObjectDB | None' = None, focused_wound: 'Wound | None' = None) -> 'CombatRoundAction' - Declare a PC's action for the current round.`
 - `declare_await_opening(participant: 'CombatParticipant', technique: 'Technique', *, confirm_soulfray_risk: 'bool' = False) -> 'CombatRoundAction' - Declare a waiting strike with ``technique`` for the current round.`
 - `declare_charge(participant: 'CombatParticipant', technique: 'Technique', opponent: 'CombatOpponent') -> 'CombatRoundAction' - Declare a mounted charge — closes distance to *opponent*, then attacks (#1843).`
-- `declare_clash_contribution(*, participant: 'CombatParticipant', clash: 'Clash', action_slot: 'str', technique: 'Technique', strain_commitment: 'int') -> 'ClashContributionDeclaration' - Write (or overwrite) a PC's clash contribution declaration for the current round.`
+- `declare_clash_contribution(*, participant: 'CombatParticipant', clash: 'Clash', action_slot: 'str', technique: 'Technique', effort_level: 'int' = 0) -> 'ClashContributionDeclaration' - Write (or overwrite) a PC's clash contribution declaration for the current round.`
 - `declare_cover(participant: 'CombatParticipant', ally: 'CombatParticipant') -> 'CombatRoundAction' - Declare a covering maneuver for an ally -- passives-only, auto-ready.`
 - `declare_demoralize(participant: 'CombatParticipant', opponent: 'CombatOpponent') -> 'CombatRoundAction' - Declare a demoralizing maneuver — break an opponent's nerve, auto-ready (#2015).`
 - `declare_flee(participant: 'CombatParticipant') -> 'CombatRoundAction' - Declare intent to flee -- passives-only maneuver, auto-ready.`
@@ -3079,8 +3100,8 @@
 - `delete_ephemeral_npc(opponent: 'CombatOpponent') -> 'bool' - Guarded delete of one ephemeral combat NPC's ``ObjectDB``.`
 - `detect_available_combos(encounter: 'CombatEncounter', round_number: 'int') -> 'list[AvailableCombo]' - Scan declared actions to find combos whose slots are all satisfied.`
 - `detonate_volatile_object(encounter: 'CombatEncounter', obj_property: 'ObjectProperty', *, outcome_tier: 'CheckOutcome | None', actor_label: 'str', with_technique: 'str | None' = None, setter_sheet: 'CharacterSheet | None' = None, from_redirect: 'bool' = False, pool_damage: 'bool' = True, cast_damage: 'Callable[[CombatOpponent], list[OpponentDamageResult]] | None' = None, audience: 'CastAudience | None' = None) -> 'DetonationResult' - Set off the object carrying *obj_property*: damage who is caught, spend it, report it.`
-- `dispatch_interpose(interposer: 'ObjectDB', protected: 'ObjectDB', pre_payload: 'DamagePreApplyPayload', *, approach: 'str | None', extra_modifiers: 'int' = 0, select_best_check_rating: 'bool' = False) -> 'ChallengeResolutionResult | None' - Resolve *interposer*'s interpose attempt and apply the graded outcome.`
-- `dispatch_succor(succorer: 'ObjectDB', protected: 'ObjectDB', *, approach: 'str | None', partial_protection: 'int', extra_modifiers: 'int' = 0) -> 'float' - Resolve *succorer*'s Succor attempt against *protected* and return the multiplier.`
+- `dispatch_interpose(interposer: 'ObjectDB', protected: 'ObjectDB', pre_payload: 'DamagePreApplyPayload', *, approach: 'str | None', extra_modifiers: 'int' = 0, select_best_check_rating: 'bool' = False, target_difficulty: 'int | None' = None, style_fit: 'StyleFit | None' = None) -> 'ChallengeResolutionResult | None' - Resolve *interposer*'s interpose attempt and apply the graded outcome.`
+- `dispatch_succor(succorer: 'ObjectDB', protected: 'ObjectDB', *, approach: 'str | None', partial_protection: 'int', extra_modifiers: 'int' = 0, target_difficulty: 'int | None' = None, style_fit: 'StyleFit | None' = None) -> 'float' - Resolve *succorer*'s Succor attempt against *protected* and return the multiplier.`
 - `drain_reactive_upkeep(encounter: 'CombatEncounter') -> 'None' - Debit per-round upkeep from each active participant's sustained conditions.`
 - `drop_unreachable_object_actions(participant: 'CombatParticipant', available: 'list[AvailableAction]') -> 'list[AvailableAction]' - Keep only the object actions *participant* can reach from where they stand.`
 - `effective_soak_from_armor(character: 'Character') -> 'int' - Sum effective armor soak across the character's equipped armor pieces against a`
@@ -3096,7 +3117,6 @@
 - `get_concentration_check_type() -> 'CheckType' - Return the seeded 'Concentration' CheckType rolled at sustained-action`
 - `get_flee_config() -> 'FleeConfig' - Return the seeded FleeConfig singleton (#878).`
 - `get_or_create_threat_record(encounter: 'CombatEncounter', opponent: 'CombatOpponent', participant: 'CombatParticipant') -> 'ThreatRecord' - Get or create the ThreatRecord for an (opponent, participant) pairing (#2020).`
-- `get_penetration_check_type() -> 'CheckType' - Return the seeded 'penetration' CheckType for the ward contest (#639).`
 - `get_resolution_order(encounter: 'CombatEncounter') -> 'list[tuple[str, CombatParticipant | CombatOpponent]]' - Build the resolution order for a combat round.`
 - `get_social_maneuver_config() -> 'SocialManeuverConfig' - The SocialManeuverConfig singleton (pk=1, #4739), created empty if missing.`
 - `get_strain_config() -> 'StrainConfig' - Get-or-create the StrainConfig singleton (pk=1).`
@@ -3121,7 +3141,7 @@
 - `resolve_opponent_level(encounter: 'CombatEncounter', *, persona: 'Persona | None' = None, existing_objectdb: 'ObjectDB | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int' - The level an opponent added with a blank level takes (#5405).`
 - `resolve_round(encounter: 'CombatEncounter', *, defense_check_fn: 'PerformCheckFn | None' = None, defense_check_type: 'CheckType | None' = None, offense_check_fn: 'PerformCheckFn | None' = None) -> 'RoundResolutionResult' - Orchestrate a full combat round: detect combos -> resolve -> consequences.`
 - `revert_combo_upgrade(action: 'CombatRoundAction') -> 'None' - Remove a combo upgrade from a round action, reverting to normal.`
-- `roll_sustained_absorption_budget(participant: 'CombatParticipant') -> 'tuple[int, CheckOutcome | None]' - Roll Concentration once to set a sustained action's absorption budget (#2705).`
+- `roll_sustained_absorption_budget(participant: 'CombatParticipant', *, level: 'int | None' = None) -> 'tuple[int, CheckOutcome | None]' - Roll Concentration once to size a held commitment's pool of damage (#2705, #5424).`
 - `scan_round_combos(encounter: 'CombatEncounter', round_number: 'int') -> 'list[RoundCombo]' - List every combo taking shape in this round's declared actions (#3553).`
 - `select_npc_actions(encounter: 'CombatEncounter') -> 'list[CombatOpponentAction]' - Select and create NPC actions for the current round.`
 - `settle_wound_triggers(participant: 'CombatParticipant', result: 'ParticipantDamageResult') -> 'None' - Roll the wound triggers a knockout-band hit held back, once its knockout check landed.`
@@ -3349,7 +3369,7 @@
   - alteration_events <- magic.MagicalAlterationEvent
   - pacts <- pacts.CharacterPact
   - treatment_action_requests <- scenes.SceneActionRequest
-  - wound_details <- vitals.WoundDetails
+  - wounds <- vitals.Wound
 
 ### ConditionModifierEffect
 **Foreign Keys:**
@@ -3472,6 +3492,7 @@
   - techniquedraftappliedcondition_applied <- magic.TechniqueDraftAppliedCondition
   - techniquedraftremovedcondition_applied <- magic.TechniqueDraftRemovedCondition
   - threat_pool_entries <- combat.ThreatPoolEntry
+  - finisher_combos <- combat.ComboDefinition
   - companion_abilities <- companions.CompanionAbility
   - granting_distinctions <- distinctions.Distinction
   - distinction_crashout_rows <- distinctions.DistinctionCrashoutCondition
@@ -3498,8 +3519,6 @@
   - relief_gift -> magic.Gift [FK] (nullable)
 **Pointed to by:**
   - bands <- conditions.ControlLossBand
-
-### DamageSuccessLevelMultiplier
 
 ### DamageType
 **Foreign Keys:**
@@ -3531,6 +3550,7 @@
   - thread_pull_resistances <- magic.ThreadPullEffect
   - threat_pool_entries <- combat.ThreatPoolEntry
   - combat_pull_resistances <- combat.CombatPullResolvedEffect
+  - resistance_profile_entries <- combat.ResistanceProfileEntry
   - companion_abilities <- companions.CompanionAbility
   - weapon_templates <- items.ItemTemplate
   - protecting_armor_templates <- items.ItemTemplate
@@ -3542,8 +3562,6 @@
 ### HazardResponseState
 **Foreign Keys:**
   - condition_instance -> conditions.ConditionInstance [OneToOne]
-
-### PenetrationOutcomeFactor
 
 ### RallyOutcomeAward
 **Foreign Keys:**
@@ -3560,6 +3578,7 @@
   - thread_used -> magic.Thread [FK] (nullable)
   - target_condition_instance -> conditions.ConditionInstance [FK] (nullable)
   - target_pending_alteration -> magic.PendingAlteration [FK] (nullable)
+  - target_wound -> vitals.Wound [FK] (nullable)
   - outcome -> traits.CheckOutcome [FK]
 
 ### TreatmentTemplate
@@ -3627,17 +3646,15 @@
 - `get_condition_build_rate_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition builds on a character (#5381).`
 - `get_condition_control_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to control loss rate for a condition.`
 - `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
-- `get_condition_modifier_breakdown(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list[tuple[str, int]] - Per-source sibling of get_condition_modifier_total (#639 power ledger).`
-- `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
+- `get_condition_modifier_breakdown(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False) -> list[tuple[str, int]] - Per-source sibling of get_condition_modifier_total (#639 power ledger).`
+- `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False) -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
 - `get_condition_modifier_vow_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list['ConditionModifierVowContribution'] - Vow-keyed sibling of get_condition_modifier_breakdown (#2643).`
 - `get_condition_penalty_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to check penalties for a condition.`
-- `get_damage_multiplier(success_level: int) -> decimal.Decimal - Look up the damage multiplier for a given success level.`
 - `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value = innate baseline + CharacterModifier contributions`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
-- `get_penetration_factor(success_level: int) -> decimal.Decimal - Look up the penetration power factor for a given success level (#639).`
 - `get_resistance_modifier(character_sheet: 'CharacterSheet', damage_type: world.conditions.models.DamageType | None = None) -> world.conditions.types.ResistanceModifierResult - Get the total resistance modifier for a damage type from active conditions.`
 - `get_settle_config() -> world.conditions.models.SettleConfig - Return the SettleConfig singleton (pk=1), creating it lazily on first call.`
-- `get_treatment_candidates(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene') -> list[dict[str, typing.Any]] - Return valid (treatment, target_effect) pairs for helper to attempt on target.`
+- `get_treatment_candidates(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene') -> list[dict[str, typing.Any]] - Return valid treatment offers for helper to attempt on target.`
 - `get_turn_order_modifier(character_sheet: 'CharacterSheet') -> int - Get the total turn order modifier from all conditions.`
 - `guardians_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, list[int]] - Guardian ObjectDB pks for each target from active source_guards_bearer conditions.`
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
@@ -3657,7 +3674,7 @@
 - `opponent_condition_opposition(objectdb: 'ObjectDB', check_type: world.checks.models.CheckType) -> int - Difficulty delta an opposing entity's active conditions contribute (#3384).`
 - `passes_concealment_check(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Check concealment after the caller has established readable spatial scope.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
-- `perform_treatment(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration', bond_thread: 'Thread | None' = None, skip_engagement_gate: bool = False, power_intensity: int = 0, technique_driven: bool = False, mend_cap_fraction: decimal.Decimal | None = None, treated_with: str = '') -> world.conditions.types.TreatmentOutcome - Resolve a TreatmentTemplate against an effect instance.`
+- `perform_treatment(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration | None', bond_thread: 'Thread | None' = None, skip_engagement_gate: bool = False, power_intensity: int = 0, technique_driven: bool = False, mend_cap_fraction: decimal.Decimal | None = None, treated_with: str = '', cast_roll: 'CastRoll | None' = None, mend_wound_target: 'Wound | None' = None) -> world.conditions.types.TreatmentOutcome - Resolve a TreatmentTemplate against an effect instance.`
 - `place_cast_scope(caster_id: int, affinity_id: int | None, exempt_condition_ids: frozenset[int]) -> collections.abc.Iterator[None] - Let the caster's place condition modifiers reach the checks rolled inside (#3771).`
 - `place_condition_penalty(sheet: 'CharacterSheet | None', check_type: world.checks.models.CheckType) -> int - What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).`
 - `place_test_for(character: 'ObjectDB', condition_id: int) -> 'PlaceTest | None' - The test the place ``character`` stands in puts to them for one place condition.`
@@ -3678,7 +3695,6 @@
 - `remove_condition_by_name(*, payload: object, condition_name: str) -> bool - Remove a named condition from the character carried by the payload.`
 - `remove_conditions_by_category(target: 'ObjectDB', category: 'ConditionCategory') -> list[world.conditions.models.ConditionTemplate] - Remove all conditions in a category from a target.`
 - `resist_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Break Free try for now.`
-- `resolve_damage_type_resistance(character: 'ObjectDB', damage_amount: int, damage_type: 'DamageType | None', *, resistance_shift: int = 0) -> int - Net damage-type resistance (condition + gift-thread) and return reduced damage (>=0).`
 - `resolved_damage_type(damage_type: 'DamageType | None') -> 'DamageType | None' - The damage type a hit really is: untyped damage is Physical (#4742).`
 - `retaliating_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active strike-back instances, oldest first, in one query (#4584).`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
@@ -3701,7 +3717,10 @@
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
 - `tapered_condition_total(contributions: collections.abc.Sequence[world.checks.types.ModifierContribution]) -> int - Condition lines summed as ``collect_check_modifiers(...).extra_modifiers_total`` sums`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
-- `treatment_refusal(treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration', helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene') -> world.conditions.exceptions.TreatmentError | None - The refusal a treatment would meet for this pair, or None when no gate refuses it.`
+- `treatment_effect_for_wound(treatment: world.conditions.models.TreatmentTemplate, wound: 'Wound') -> world.conditions.models.ConditionInstance | None - The condition a treatment eases while it mends ``wound``, or None (#5436).`
+- `treatment_mends(treatment: world.conditions.models.TreatmentTemplate) -> bool - Whether ``treatment`` authors a mend at all: any of its ``mend_on_*`` columns is above 0.`
+- `treatment_mends_wounds(treatment: world.conditions.models.TreatmentTemplate) -> bool - Whether ``treatment`` mends a wound the healer names: it mends and targets a condition.`
+- `treatment_refusal(treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration | None', helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', wound: 'Wound | None' = None) -> world.conditions.exceptions.TreatmentError | None - The refusal a treatment would meet for this pair, or None when no gate refuses it.`
 - `turn_order_modifier_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total turn order modifier per target from active conditions (positive = acts earlier).`
 - `turn_started_at(context: 'RoundContext | None') -> datetime.datetime | None - When the running turn of a fight or scene round began, or None outside turns.`
 - `unsuppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> bool - Remove suppression from a condition.`
@@ -4589,7 +4608,7 @@
 - `add_fatigue_points(character_sheet: 'CharacterSheet', category: 'str', points: 'int') -> 'None' - Add ``points`` of fatigue to one pool as they stand, with no cost scaling.`
 - `apply_exhaustion_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'None' - Apply fatigue-collapse strain as actual health damage.`
 - `apply_fatigue(character_sheet: 'CharacterSheet', category: 'str', base_cost: 'int', effort_level: 'str') -> 'int' - Add fatigue to the pool.`
-- `apply_technique_fatigue(character_sheet: 'CharacterSheet', category: 'str', effective_anima_cost: 'int', strain_commitment: 'int', *, immune_to_fatigue_collapse: 'bool' = False) -> 'int' - Accrue fatigue from a technique cast and conditionally check collapse.`
+- `apply_technique_fatigue(character_sheet: 'CharacterSheet', category: 'str', effective_anima_cost: 'int', *, immune_to_fatigue_collapse: 'bool' = False) -> 'int' - Accrue fatigue from a technique cast and conditionally check collapse.`
 - `attempt_endurance_check(character_sheet: 'CharacterSheet', category: 'str') -> 'bool' - Endurance check against fatigue via the unified check system.`
 - `attempt_power_through(character_sheet: 'CharacterSheet', category: 'str') -> 'tuple[bool, int]' - Willpower check to power through collapse via the unified check system.`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
@@ -5243,6 +5262,7 @@
   - silhouette -> items.Silhouette [FK] (nullable)
   - weapon_class -> items.WeaponClass [FK] (nullable)
   - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - polish_category -> buildings.PolishCategory [FK] (nullable)
   - interactions -> items.InteractionType [M2M]
   - inherent_facets -> magic.Facet [M2M]
@@ -5546,6 +5566,7 @@
   - silhouette -> items.Silhouette [FK] (nullable)
   - weapon_class -> items.WeaponClass [FK] (nullable)
   - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - polish_category -> buildings.PolishCategory [FK] (nullable)
   - interactions -> items.InteractionType [M2M]
   - inherent_facets -> magic.Facet [M2M]
@@ -5766,6 +5787,7 @@
   - silhouette -> items.Silhouette [FK] (nullable)
   - weapon_class -> items.WeaponClass [FK] (nullable)
   - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - polish_category -> buildings.PolishCategory [FK] (nullable)
   - interactions -> items.InteractionType [M2M]
   - inherent_facets -> magic.Facet [M2M]
@@ -5908,6 +5930,7 @@
   - silhouette -> items.Silhouette [FK] (nullable)
   - weapon_class -> items.WeaponClass [FK] (nullable)
   - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - polish_category -> buildings.PolishCategory [FK] (nullable)
   - interactions -> items.InteractionType [M2M]
   - inherent_facets -> magic.Facet [M2M]
@@ -5953,6 +5976,7 @@
   - silhouette -> items.Silhouette [FK] (nullable)
   - weapon_class -> items.WeaponClass [FK] (nullable)
   - weapon_damage_type -> conditions.DamageType [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - polish_category -> buildings.PolishCategory [FK] (nullable)
   - interactions -> items.InteractionType [M2M]
   - inherent_facets -> magic.Facet [M2M]
@@ -6304,6 +6328,8 @@
 ### AnimaConfig
 **Foreign Keys:**
   - attunement_check_type -> checks.CheckType [FK] (nullable)
+
+### AnimaCostMultiplier
 
 ### AnimaRitualBudgetAward
 **Foreign Keys:**
@@ -7312,6 +7338,7 @@
   - resilience_check_type -> checks.CheckType [FK]
   - condition -> conditions.ConditionTemplate [FK] (nullable)
   - anima_zero_stage -> conditions.ConditionStage [FK] (nullable)
+  - death_failure_pool -> actions.ConsequencePool [FK] (nullable)
 
 ### StandingCapBand
 
@@ -7362,6 +7389,7 @@
   - enhances_effect_type -> magic.EffectType [FK] (nullable)
   - clash_resolution_pool -> actions.ConsequencePool [FK] (nullable)
   - clash_per_round_pool -> actions.ConsequencePool [FK] (nullable)
+  - crit_pool -> actions.ConsequencePool [FK] (nullable)
   - creator -> character_sheets.CharacterSheet [FK] (nullable)
   - action_template -> actions.ActionTemplate [FK] (nullable)
   - skill -> skills.Skill [FK] (nullable)
@@ -7789,7 +7817,7 @@
 - `activity_skill_terms(activity: 'MagicActivity') -> 'tuple[ExtraTraitTerm, ...]' - The skill terms staff mapped to ``activity``; empty when none are mapped.`
 - `apply_damage_reduction_from_threads(character: 'ObjectDB', incoming_damage: 'int') -> 'int' - Reduce incoming damage by thread-derived DAMAGE_TAKEN_REDUCTION.`
 - `attune_touchstone(*, character_sheet: 'CharacterSheet', ritual: 'Ritual | None', item_instance: 'ItemInstance', **kwargs: 'Any') -> 'ItemInstance' - Bind ``item_instance`` to ``character_sheet`` as a personal touchstone.`
-- `calculate_effective_anima_cost(*, base_cost: 'int', runtime_intensity: 'int', runtime_control: 'int', current_anima: 'int', strain_commitment: 'int' = 0, lethal: 'bool' = True) -> 'AnimaCostResult' - Calculate effective anima cost using the delta formula.`
+- `calculate_effective_anima_cost(*, base_cost: 'int', intensity_level: 'int', control_level: 'int', current_anima: 'int', lethal: 'bool' = True, cost_multiplier: 'Decimal' = Decimal('1')) -> 'AnimaCostResult' - Calculate effective anima cost: the base cost times the multiplier at the level gap.`
 - `calculate_soulfray_severity(deficit: 'int', config: 'SoulfrayConfig', *, lethal: 'bool' = True) -> 'int' - Compute the Soulfray severity a cast adds from how far below 0 anima it left her.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `compute_anchor_cap(thread: 'Thread', resonance: 'ResonanceModel | None' = None) -> 'int' - Return the anchor-side cap for this thread (Spec A §2.4).`
@@ -7819,19 +7847,18 @@
 - `resolve_and_consume_ritual_components(*, ritual: 'Ritual', components: 'list[ItemInstance]', performer_sheet: 'CharacterSheet', resonance_context: 'Resonance | None' = None) -> 'None' - Validate and atomically consume ``ritual``'s components from ``components``.`
 - `resolve_cast_check(character: 'ObjectDB', technique: 'Technique') -> 'CastCheck | None' - The check type and the terms a magic check of ``technique`` rolls, or None (#5394).`
 - `resolve_pending_alteration(*, pending: 'PendingAlteration', name: 'str', player_description: 'str', observer_description: 'str', weakness_damage_type: 'DamageType | None' = None, weakness_magnitude: 'int' = 0, resonance_bonus_magnitude: 'int' = 0, social_reactivity_magnitude: 'int' = 0, is_visible_at_rest: 'bool', resolved_by: 'AccountDB | None', parent_template: 'MagicalAlterationTemplate | None' = None, is_library_entry: 'bool' = False, library_template: 'MagicalAlterationTemplate | None' = None) -> 'AlterationResolutionResult' - Resolve a PendingAlteration by creating or selecting a template.`
-- `resolve_pull_effects(threads: 'list[Thread]', tier: 'int', *, in_combat: 'bool', target: 'ObjectDB | None' = None, beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, character_sheet: 'CharacterSheet | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, kindled: 'PullKindling | None' = None) -> 'list[ResolvedPullEffect]' - Resolve every (thread × effect_tier 0..tier) pair into ResolvedPullEffect rows.`
+- `resolve_pull_effects(threads: 'list[Thread]', tier: 'int', *, in_combat: 'bool', target: 'ObjectDB | None' = None, beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, character_sheet: 'CharacterSheet | None' = None, payers: 'Mapping[int, ResonanceModel] | None' = None, kindled: 'PullKindling | None' = None, extra_resonance: 'Mapping[int, int] | None' = None) -> 'list[ResolvedPullEffect]' - Resolve every (thread × effect_tier 0..tier) pair into ResolvedPullEffect rows.`
 - `seed_thread_survivability_tuning() -> 'None' - Idempotently author the default ThreadSurvivabilityTuning rows (#1175).`
 - `select_mishap_pool(control_deficit: 'int') -> 'ConsequencePool | None' - Select a control mishap consequence pool based on deficit magnitude.`
 - `spend_resonance_for_imbuing(character_sheet: 'CharacterSheet', thread: 'Thread', resonance: 'ResonanceModel', amount: 'int', **_ritual_dispatch_kwargs: 'object') -> 'ThreadImbueResult' - Deduct ``resonance`` balance, add it to the thread's row, and advance the thread level.`
 - `spend_resonance_for_pull(character_sheet: 'CharacterSheet', tier: 'int', threads: 'list[Thread]', action_context: 'PullActionContext', beseech_bonus_thread_id: 'int | None' = None, beseech_bonus: 'int' = 0, anima_cost_override: 'int | None' = None, burn: 'BurnResult | None' = None, burned_for: 'str' = '', payers: 'Mapping[int, ResonanceModel] | None' = None, worth_by_affinity: 'Mapping[int, int] | None' = None) -> 'ResonancePullResult' - Atomic pull commit (Spec A §5.4 + §7.4).`
 - `staff_clear_alteration(*, pending: 'PendingAlteration', staff_account: 'AccountDB | None', notes: 'str' = '') -> 'None' - Clear a PendingAlteration without resolving it. Staff escape hatch.`
-- `strain_to_intensity(*, strain_commitment: 'int', config: 'StrainCurve') -> 'int' - Convert committed anima into a diminishing-return power bonus.`
 - `survivability_baseline(character: 'ObjectDB', vital_target: 'str') -> 'int' - Universal soft-capped survivability baseline from thread investment (#1175),`
-- `survivability_save_baselines(character: 'ObjectDB') -> 'ThreadSurvivabilitySaves' - Per-tier survivability save modifiers from thread investment (#1250).`
+- `survivability_save_baselines(character: 'ObjectDB') -> 'ThreadSurvivabilitySaves' - Per-tier survivability save modifiers from thread investment (#1250, #5424).`
 - `technique_skill_term(character: 'ObjectDB', technique: 'Technique') -> 'ExtraTraitTerm | None' - The technique skill as a roll term for ``character``, or None.`
 - `threads_blocked_by_cap(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that are at their effective cap (no further imbuing helps).`
 - `update_thread_narrative(thread: 'Thread', *, name: 'str | None' = None, description: 'str | None' = None) -> 'Thread' - Update the narrative name and/or description of a thread.`
-- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, strain_commitment: 'int' = 0, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, strain_config: 'object | None' = None, strain_power_enabled: 'bool' = True, defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, surplus_waived: 'bool' = False, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None, defer_place_lines: 'bool' = False) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
+- `use_technique(*, character: 'ObjectDB', technique: 'Technique', resolve_fn: 'Callable[..., Any]', confirm_soulfray_risk: 'bool' = True, check_result: 'CheckResult | None' = None, targets: 'list | None' = None, applicable_threads: 'Sequence[ApplicableThread] | None' = None, cast_pull: 'CastPullDeclaration | None' = None, pull_target: 'ObjectDB | None' = None, power_intensity_bonus: 'int' = 0, lethal: 'bool' = True, apply_variant: 'bool' = True, preferred_resonance=None, situation_ctx: 'object | None' = None, target_sheet: 'CharacterSheet | None' = None, burn_power_enabled: 'bool' = True, cost_multiplier: 'Decimal' = Decimal('1'), defer_soulfray_reveal: 'bool' = False, cast_check: 'CastCheck | None' = None, combat_burn_for: 'str' = '', fury: 'FuryCast | None' = None, surplus_waived: 'bool' = False, deliberate: 'bool' = True, prior_place_resists: 'Sequence[PlaceResist]' = (), prior_worth_by_affinity: 'Mapping[int, int] | None' = None, defer_place_lines: 'bool' = False, chosen_wound: 'Wound | None' = None) -> 'TechniqueUseResult' - Orchestrate technique use from cost validation through post-cast events.`
 - `validate_alteration_resolution(*, pending_tier: 'int', pending_affinity_id: 'int', pending_resonance_id: 'int', payload: 'dict', is_staff: 'bool', character_sheet: 'CharacterSheet | None' = None, is_cosmetic: 'bool' = False) -> 'list[str]' - Validate a resolution payload against the pending's tier and origin.`
 - `weave_thread(character_sheet: 'CharacterSheet', target_kind: 'str', target: 'object', resonance: 'ResonanceModel', *, name: 'str' = '', description: 'str' = '') -> 'Thread' - Create a new Thread anchored to the given target.`
 
@@ -8131,8 +8158,10 @@
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
+- `covenant_level_level_terms(sheet: 'CharacterSheet', *, target: 'str') -> 'list[LevelTerm]' - The engaged covenants' level bonuses on ``target`` as level terms (#5424).`
 - `covenant_role_base_total(sheet: 'object', target: 'ModifierTarget') -> 'int' - Raw engaged-PRIMARY-covenant-role bonus for ``target`` — no per-gear marginal`
 - `covenant_role_bonus(sheet: 'object', target: 'ModifierTarget', level_override: 'int | None' = None) -> 'int' - Sum covenant-role contributions across equipped items, gated on engagement.`
+- `covenant_role_level_terms(sheet: 'CharacterSheet', *, target: 'str') -> 'list[LevelTerm]' - The engaged vow's role bonuses on ``target`` as level terms (#5424).`
 - `create_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'list[CharacterModifier]' - Create ModifierSource + CharacterModifier records for all effects of a distinction.`
 - `delete_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'int' - Delete all modifier records for a distinction.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
@@ -8156,7 +8185,9 @@
 - `get_modifier_total(character, modifier_target: 'ModifierTarget', *, perceiving_society: 'object | None' = None, level_override: 'int | None' = None) -> 'int' - Get total modifier value for a target.`
 - `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
 - `hidden_consequence_ids(rows: 'Sequence[WeightedConsequence]') -> 'frozenset[int]' - The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.`
+- `holder_level_of(sheet: 'CharacterSheet') -> 'int' - The level a sheet's boosts are read at: its current level, at least 1.`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
+- `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points at the holder's level width, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_challenge_cards(pairs: 'Sequence[tuple[ChallengeApproach, ChallengeTemplate]]', *, extra_modifiers: 'int' = 0) -> 'ChallengeCardLoads' - The shared loads for the cards of ``pairs`` (each approach with its template).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
@@ -8173,11 +8204,13 @@
 - `role_base_bonus_for_target(role: 'CovenantRole', target: 'ModifierTarget', character_level: 'int') -> 'int' - Authored covenant-role bonus for ``target``, scaled by character level (#985).`
 - `sheet_derived_reader(sheet, inputs: 'DerivedInputs | None' = None) -> 'DerivedAmountReader' - The derived-amount reader for a character's sheet: ``derived_amount`` on it.`
 - `sheet_valuation_level(sheet, value_table: 'ValueTable | None') -> 'int | None' - The level a sheet's sized effects read the table at; None without a table.`
+- `size_is_readable(size: 'int | None') -> 'bool' - Whether ``size`` can be valued now: it is set and the check lane has its row.`
 - `source_carries_required_mark(source: 'CapabilitySource', app: 'Application') -> 'bool' - Whether ``source`` carries the effect property ``app`` needs (or it needs none).`
 - `source_matches_application(source: 'CapabilitySource', app: 'Application') -> 'bool' - Whether ``source`` reaches ``app`` (#5066): the same capability, held above the`
 - `stage_property(target: 'ObjectDB', property_: 'Property', value: 'int' = 1) -> 'ObjectProperty' - GM improv: attach or refresh a Property on ``target`` (#2503).`
 - `thread_passive_capability_grants(character_sheet: 'CharacterSheet') -> dict[int, int] - Thread-passive capability grants (#751 B2), by capability pk.`
 - `trait_modifiers_for_sheet(character_sheet: 'CharacterSheet', traits: 'Iterable[Trait]') -> 'dict[int, int]' - ``trait.pk`` to the modifier a roll on that stat or skill gets, for the sheet.`
+- `try_level_share(size: 'int | None', *, modifier_level: 'int', holder_level: 'int') -> 'Decimal | None' - ``level_share``, or None when there is no size or the check lane is not seeded.`
 - `update_distinction_rank(character_distinction: 'CharacterDistinction') -> 'None' - Update CharacterModifier values when rank changes.`
 - `value_held_effects(held: 'Sequence[HeldEffect]', *, level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'HeldEffectsValuation' - Value one target's held distinction effects as a roll does (#5206).`
 - `visible_feature_modifiers(character, modifiers: 'list') -> 'list' - Drop the rows a covered feature grants (#3739, #5283): a hidden feature gives no bonus.`
@@ -10522,6 +10555,7 @@
   - action_template -> actions.ActionTemplate [FK] (nullable)
   - treatment -> conditions.TreatmentTemplate [FK] (nullable)
   - target_condition_instance -> conditions.ConditionInstance [FK] (nullable)
+  - target_wound -> vitals.Wound [FK] (nullable)
   - target_condition_template -> conditions.ConditionTemplate [FK] (nullable)
   - target_pending_alteration -> magic.PendingAlteration [FK] (nullable)
   - thread_used -> magic.Thread [FK] (nullable)
@@ -12691,11 +12725,14 @@
   - plummeting_condition -> conditions.ConditionTemplate [FK] (nullable)
   - surrounded_condition -> conditions.ConditionTemplate [FK] (nullable)
 
-### WoundDetails
+### Wound
 **Foreign Keys:**
-  - condition_instance -> conditions.ConditionInstance [OneToOne]
+  - character_sheet -> character_sheets.CharacterSheet [FK]
+  - condition_instance -> conditions.ConditionInstance [FK] (nullable)
   - created_encounter -> combat.CombatEncounter [FK] (nullable)
   - source_affinity -> magic.Affinity [FK] (nullable)
+**Pointed to by:**
+  - treatment_attempts <- conditions.TreatmentAttempt
 
 ### Service Functions
 - `advance_bleed_out(character_sheet: 'CharacterSheet | None') -> 'bool' - Advance staged bleed-out conditions toward death.`
@@ -12712,6 +12749,8 @@
 - `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None, item_modifiers: 'Sequence[ItemCheckModifier] | None' = None, tapers: 'Mapping[str, TaperRule] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `conscious_bystander_present(room: 'ObjectDB | None', *, subject_id: 'int', exclude_ids: 'frozenset[int]' = frozenset()) -> 'bool' - True if anyone but ``subject_id`` present in ``room`` is conscious (can_act).`
 - `covenant_role_health(character: 'object', level: 'int') -> 'int' - Level-scaled covenant-role 'armor': sum of level * bonus_per_level over engaged`
+- `death_check_level(character_sheet: 'CharacterSheet', difficulty_level: 'int | None') -> 'int' - The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).`
+- `death_difficulty_points(level: 'int', *, health_pct: 'float | None' = None) -> 'int' - The points a death check at ``level`` rolls against (#5424).`
 - `defer_or_apply_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Soulfray made this death certain (#4098 decision 9). True when deferred.`
 - `derive_base_max_health(character_sheet: 'CharacterSheet') -> 'int' - Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.`
 - `derive_character_status(character_sheet: 'CharacterSheet | None') -> 'str' - Derive a coarse, read-only life-status string for the wire/API.`
@@ -12726,15 +12765,18 @@
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
-- `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound_instance: 'ConditionInstance', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health, double-bounded (#2644 — the attrition invariant).`
+- `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound: 'Wound', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health by mending one wound, double-bounded (#2644).`
 - `narrate_reactive_moment(instance: 'ConditionInstance', moment: 'ReactiveMoment', *, attacker: 'str' = '', bearer_name: 'str' = '', encounter: 'CombatEncounter | None' = None, plain_fallback: 'bool' = True, hidden: 'bool | None' = None) -> 'None' - Tell the audience that ``instance``'s reactive moment just happened.`
 - `perceives_dreamside(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the character's perception is relocated to the dream side (#2287).`
+- `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, outcome_lift: int = 0) -> world.checks.types.CheckResult - Main check resolution function.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `process_damage_consequences(character_sheet: 'CharacterSheet | None', damage_dealt: 'int', damage_type: 'DamageType | None', *, extra_modifiers: 'int' = 0, combat_interaction_factory: 'Callable[[], Interaction] | None' = None, source_character: 'ObjectDB | None' = None, spare_death: 'bool' = False) -> 'DamageConsequenceResult' - Process survivability consequences after damage is applied.`
 - `recompute_max_health(character_sheet: 'CharacterSheet', *, thread_addend: 'int' = 0) -> 'int' - Derive max_health from base_max_health plus a thread-derived addend.`
 - `resolve_abandonment(character_sheet: 'CharacterSheet | None') -> 'bool' - Resolve an abandoned downed victim's fate through the abandonment pool (#1479 T8).`
-- `resolve_vitals_consequence(character_sheet: 'CharacterSheet', check_type: 'CheckTypeHint', target_difficulty: 'int', pool: 'ConsequencePool', *, extra_modifiers: 'int' = 0, source_character: 'ObjectDB | None' = None, interaction: 'Interaction | None' = None) -> 'PendingResolution' - Resolve one survivability consequence through the consequence-pool pipeline.`
+- `resolve_loss_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', failure_pool: 'ConsequencePool | None') -> 'bool' - Resolve an outcome that can lose the character through the death check (#5424).`
+- `resolve_vitals_consequence(character_sheet: 'CharacterSheet', check_type: 'CheckTypeHint', target_difficulty: 'int', pool: 'ConsequencePool', *, extra_modifiers: 'int' = 0, source_character: 'ObjectDB | None' = None, interaction: 'Interaction | None' = None, rolled: 'CheckResult | None' = None) -> 'PendingResolution' - Resolve one survivability consequence through the consequence-pool pipeline.`
 - `retire_character(character_sheet: 'CharacterSheet', *, forced_by: 'object | None' = None) -> 'None' - Release a dead character: the final lock of the ghost interlude (#2287).`
+- `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end') -> 'None' - Apply one round's worth of per-target effects for a set of targets.`

@@ -44,6 +44,7 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     wire_escalation_content,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_compulsion
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -106,6 +107,11 @@ class _StaffRenameRows:
 
 
 class RenamingAudereChangesNothing(_StaffRenameRows, _HighControlOpensAudere):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.sign_in_staff()
@@ -291,6 +297,11 @@ class RenamingBleedingOutChangesNothing(SeededLevelLadderMixin, _StaffRenameRows
 
     PERIL_SPIKE = 5
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # the captain's blow reads its damage off the level tables (#5424)
+
     def setUp(self) -> None:
         from world.vitals.seeds import seed_survivability_content
 
@@ -325,7 +336,6 @@ class RenamingBleedingOutChangesNothing(SeededLevelLadderMixin, _StaffRenameRows
         entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Killing Blow",
-            base_damage=TOMAS_LAST_HEALTH * 2,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
         )

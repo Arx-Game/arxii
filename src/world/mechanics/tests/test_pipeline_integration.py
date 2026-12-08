@@ -102,6 +102,7 @@ from world.scenes.action_services import create_action_request, respond_to_actio
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.types import EnhancedSceneActionResult
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -875,6 +876,7 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        seed_anima_cost_multipliers()
 
         # Dedicated technique for anima flow tests (don't mutate shared mixin
         # technique — SharedMemoryModel cache would poison other test classes)
@@ -960,6 +962,8 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
         mock_check.return_value = self._make_check_result(
             self.success_outcome,
         )
+        self.anima.current = self.anima.maximum = 50
+        self.anima.save(update_fields=["current", "maximum"])
 
         result = use_technique(
             character=self.character,
@@ -972,10 +976,10 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
         assert result.resolution_result is not None
         assert result.soulfray_warning is None
 
-        # Anima deducted: base=8, intensity=10, control=7
-        # delta = 7 - 10 = -3, effective = max(8 - (-3), 0) = 11
+        # Anima deducted: base 8, intensity 10, control 7, so a gap of 3 levels. The seeded
+        # multiplier at a gap of 3 is 3.5, so the cost is 8 x 3.5 = 28.
         self.anima.refresh_from_db()
-        assert self.anima.current == 20 - 11  # 9
+        assert self.anima.current == 50 - 28
 
     @patch("world.magic.services.techniques.get_soulfray_warning")
     @patch("world.mechanics.challenge_resolution.perform_check")
@@ -1077,23 +1081,6 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
                 resolve_fn=lambda *, power, ledger, extra_modifiers=0: "ok",  # noqa: ARG005
             )
             mock_pool.assert_not_called()
-
-    def test_anima_cost_formula_correctness(self) -> None:
-        """Verify the delta formula with the test technique's values."""
-        # Flame Surge: intensity=10, control=7, anima_cost=8
-        # delta = 7 - 10 = -3, effective = max(8 - (-3), 0) = 11
-        result = use_technique(
-            character=self.character,
-            technique=self.flow_technique,
-            resolve_fn=lambda *, power, ledger, extra_modifiers=0: "ok",  # noqa: ARG005
-        )
-
-        assert result.anima_cost.base_cost == 8
-        assert result.anima_cost.control_delta == -3
-        assert result.anima_cost.effective_cost == 11
-
-        self.anima.refresh_from_db()
-        assert self.anima.current == 9  # 20 - 11
 
 
 class RuntimeModifierTests(PipelineTestMixin, TestCase):
@@ -1331,6 +1318,7 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        seed_anima_cost_multipliers()
 
         # === 1. Soulfray condition template with 3 severity-driven stages ===
         cls.soulfray_template = SoulfrayTemplateFactory(
@@ -1598,13 +1586,9 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         runs ``ConditionStage.objects.filter(...).distinct("condition_id")``
         — DISTINCT ON is Postgres-only. Verified in the parity tier.
         """
-        # anima_cost=2, intensity=10, control=7
-        # delta = 7-10 = -3, effective = max(2-(-3), 0) = 5
-        # After deduction: current = 10 - 5 = 5, ratio = 5/10 = 0.50
-        # Still above threshold 0.30 — so set anima lower.
-        # Set current=3: after deduction current=0 (deficit=2),
-        # ratio=0/10=0, depletion=(0.30-0)/0.30=1.0, severity=ceil(10*1)=10
-        # deficit_component=ceil(5*2)=10, total=20
+        # anima_cost=2, intensity=10, control=7: a gap of 3 levels, seeded multiplier 3.5,
+        # so the cost is 2 x 3.5 = 7. Set current=3: the cast takes her to 0 and she is
+        # 4 short, so Soulfray accumulates.
         self.anima.current = 3
         self.anima.save(update_fields=["current"])
 
@@ -1629,8 +1613,8 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
 
     @tag("postgres")
     def test_first_soulfray_is_warned_ahead(self) -> None:
-        """No existing Soulfray, but the cast costs 5 against her 1 anima: the result carries a
-        warning that she lacks 4, and the cast still goes through because confirmation is on
+        """No existing Soulfray, but the cast costs 7 against her 1 anima: the result carries a
+        warning that she lacks 6, and the cast still goes through because confirmation is on
         by default, accumulating Soulfray.
 
         PG-only: same DISTINCT ON path as
@@ -1645,9 +1629,9 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
             resolve_fn=lambda *, power, ledger, extra_modifiers=0: "ok",  # noqa: ARG005
         )
 
-        # Cost 5 (anima_cost 2, control 3 below intensity) against 1 anima: 4 short.
+        # Cost 7 (base 2 x 3.5 at a gap of 3 levels) against 1 anima: 6 short.
         assert result.soulfray_warning is not None
-        assert result.soulfray_warning.anima_shortfall == 4
+        assert result.soulfray_warning.anima_shortfall == 6
         assert result.confirmed is True
         # And Soulfray was accumulated
         assert result.soulfray_result is not None
@@ -1737,9 +1721,8 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         )
 
         # Set anima so post-deduction produces soulfray severity >= 1
-        # effective_cost=5, current=3 => post-deduction=0, deficit=2
-        # depletion=1.0, severity=ceil(10*1)=10, deficit_comp=ceil(5*2)=10
-        # total severity added = 20 => 9+20=29 => hits stage 3 (threshold 25)
+        # effective_cost=7 (base 2 x 3.5), current=3 => post-deduction=0, deficit=4, so the
+        # severity added is more than the 1 point stage 2 needs from severity 9
         self.anima.current = 3
         self.anima.save(update_fields=["current"])
 
@@ -1786,10 +1769,10 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         # A cast adds Soulfray only for the anima it takes below 0 (#5397), at
         # deficit_scale 5 per point.
         # soulfray_technique: anima_cost=2, intensity=10, control=7
-        # effective_cost = max(2-(-3), 0) = 5
-        # current=4 => deficit 1, severity added 5
+        # effective_cost = 2 x 3.5 = 7
+        # current=6 => deficit 1, severity added 5
         # total severity: 10+5=15, stays in stage 2 (threshold 10-24)
-        self.anima.current = 4
+        self.anima.current = 6
         self.anima.save(update_fields=["current"])
 
         # Simulate a botch on the main technique check

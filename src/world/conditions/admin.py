@@ -38,10 +38,8 @@ from world.conditions.models import (
     ConditionTemplate,
     ControlLossBand,
     ControlLossTrigger,
-    DamageSuccessLevelMultiplier,
     DamageType,
     HazardResponseState,
-    PenetrationOutcomeFactor,
     RallyOutcomeAward,
     SettleConfig,
     TreatmentTemplate,
@@ -226,6 +224,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "has_progression",
         "can_be_dispelled",
         "display_priority",
+        "barrier_refill_percent",
     ]
     list_filter = [
         "category",
@@ -373,6 +372,13 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "is_clash_lock",
                     "clash_lock_strength",
                 ],
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Barrier",
+            {
+                "fields": ["barrier_refill_percent"],
                 "classes": ["collapse"],
             },
         ),
@@ -691,22 +697,6 @@ class HazardResponseStateAdmin(admin.ModelAdmin):
 # =============================================================================
 # #3831
 # =============================================================================
-
-
-@admin.register(DamageSuccessLevelMultiplier)
-class DamageSuccessLevelMultiplierAdmin(admin.ModelAdmin):
-    """#3831 - the tunable success_level -> damage multiplier lookup."""
-
-    list_display = ["min_success_level", "multiplier", "label"]
-    search_fields = ["label"]
-
-
-@admin.register(PenetrationOutcomeFactor)
-class PenetrationOutcomeFactorAdmin(admin.ModelAdmin):
-    """#3831 - the authored success-level -> power factor for the penetration contest (#639)."""
-
-    list_display = ["min_success_level", "factor", "label"]
-    search_fields = ["label"]
 
 
 @admin.register(TreatmentTemplate)

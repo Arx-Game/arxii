@@ -140,16 +140,16 @@ def _piercing_phrases(damage: list[DamageEffectPayload]) -> list[str]:
     for row in damage:
         changes = []
         if row["ignores_soak"]:
-            changes.append("ignores armor-like protection")
-        if row["resistance_shift"] and row["damage_type"] is not None:
-            changes.append(
-                f"shifts resistance {row['resistance_shift']} points toward vulnerability"
-            )
+            changes.append("ignores armor and toughness")
+        if row["resistance_shift"]:
+            changes.append(f"lowers the target's resistance by {row['resistance_shift']} levels")
         if changes:
             kind = f"{row['damage_type']} " if row["damage_type"] else ""
             phrases.append(f"One {kind}hit {_join_phrases(changes)}.")
     if any(row["bypasses_wards"] for row in damage):
-        phrases.append("The whole technique bypasses wards, including its conditions.")
+        phrases.append(
+            "The technique bypasses wards and barriers, and so do the conditions it applies."
+        )
     return phrases
 
 
@@ -253,7 +253,7 @@ def condition_payload(row: AbstractAppliedCondition) -> ConditionEffectPayload:
 def damage_payload(row: AbstractDamageProfile) -> DamageEffectPayload:
     return DamageEffectPayload(
         damage_type=row.damage_type.name if row.damage_type_id else None,
-        base_damage=row.base_damage,
+        damage_size_label=row.damage_size_label,
         uses_equipped_weapon=row.uses_equipped_weapon,
         ignores_soak=row.ignores_soak,
         resistance_shift=row.resistance_shift,

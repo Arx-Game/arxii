@@ -20,7 +20,11 @@ from rest_framework.response import Response
 
 from actions.registry import get_action
 from actions.types import TargetType
-from world.conditions.constants import TARGET_EFFECT_ALTERATION, TARGET_EFFECT_CONDITION
+from world.conditions.constants import (
+    TARGET_EFFECT_ALTERATION,
+    TARGET_EFFECT_CONDITION,
+    TARGET_EFFECT_WOUND,
+)
 from world.conditions.exceptions import TreatmentError
 from world.magic.exceptions import MagicError
 from world.magic.serializers_substance import CallUpOfferSerializer
@@ -368,6 +372,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 serializer.validated_data.get("treatment_id"),
                 serializer.validated_data.get("target_condition_instance_id"),
                 serializer.validated_data.get("target_pending_alteration_id"),
+                serializer.validated_data.get("target_wound_id"),
                 serializer.validated_data.get("bond_thread_id"),
             )
         ):
@@ -379,14 +384,33 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
     def _resolve_treatment_target_effect(
         serializer: SceneActionRequestCreateSerializer,
     ) -> tuple[Any, str]:
-        """Resolve the single treat_condition target effect (condition XOR alteration) (#1486)."""
+        """Resolve the single treat_condition target (condition, alteration or wound) (#1486).
+
+        A wound (#5436) comes back as ``(wound, TARGET_EFFECT_WOUND)``: the matched candidate
+        then says which condition, if any, rides with it.
+        """
         one_effect_error = DRFValidationError(
-            {"target_effect": "Specify exactly one target effect (condition or alteration)."}
+            {
+                "target_effect": (
+                    "Specify exactly one target effect (condition, alteration or wound)."
+                )
+            }
         )
         condition_instance_id = serializer.validated_data.get("target_condition_instance_id")
         pending_alteration_id = serializer.validated_data.get("target_pending_alteration_id")
-        if condition_instance_id is not None and pending_alteration_id is not None:
+        wound_id = serializer.validated_data.get("target_wound_id")
+        if (
+            sum(
+                value is not None
+                for value in (condition_instance_id, pending_alteration_id, wound_id)
+            )
+            > 1
+        ):
             raise one_effect_error
+        if wound_id is not None:
+            from world.vitals.models import Wound  # noqa: PLC0415
+
+            return get_object_or_404(Wound, pk=wound_id), TARGET_EFFECT_WOUND
         if condition_instance_id is not None:
             from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
@@ -445,20 +469,23 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 c
                 for c in candidates
                 if c["treatment"].pk == treatment.pk
-                and c["target_effect"].pk == target_effect.pk
                 and c["target_effect_type"] == target_effect_type
+                and c["wound" if target_effect_type == TARGET_EFFECT_WOUND else "target_effect"].pk
+                == target_effect.pk
             ),
             None,
         )
         if matched_candidate is None:
             # The real gate that refuses this pair names its own reason (#5363); the general
             # line is only for a pair no gate refuses, such as an effect already settled.
+            is_wound = target_effect_type == TARGET_EFFECT_WOUND
             refusal = treatment_refusal(
                 treatment,
-                target_effect,
+                None if is_wound else target_effect,
                 initiator_persona.character_sheet,
                 target_persona.character_sheet,
                 scene,
+                wound=target_effect if is_wound else None,
             )
             raise DRFValidationError(
                 {
@@ -489,7 +516,10 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             "treatment": matched_candidate["treatment"],
             "thread_used": matched_candidate["bond_thread"],
         }
-        if target_effect_type == TARGET_EFFECT_CONDITION:
+        if target_effect_type == TARGET_EFFECT_WOUND:
+            kwargs["target_wound"] = matched_candidate["wound"]
+            kwargs["target_condition_instance"] = matched_candidate["target_effect"]
+        elif target_effect_type == TARGET_EFFECT_CONDITION:
             kwargs["target_condition_instance"] = target_effect
         else:
             kwargs["target_pending_alteration"] = target_effect
@@ -580,8 +610,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
 
             technique = get_object_or_404(Technique, pk=technique_id)
 
-        strain_commitment = serializer.validated_data.get("strain_commitment", 0) or 0
-
         delivery = serializer.validated_data.get("delivery", "")
         receiver_ids = serializer.validated_data.get("delivery_receiver_ids", [])
         delivery_receivers, all_found = self._resolve_delivery_receivers(receiver_ids)
@@ -619,7 +647,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             action_key=action_key,
             effort_level=effort_level,
             technique=technique,
-            strain_commitment=strain_commitment,
             delivery=delivery,
             delivery_receivers=delivery_receivers,
             additional=additional,
@@ -653,7 +680,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         action_key: str,
         effort_level: str,
         technique: Technique | None,
-        strain_commitment: int,
         delivery: str,
         delivery_receivers: list[Persona],
         additional: list[Persona],
@@ -696,7 +722,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 action_key=action_key,
                 effort_level=effort_level,
                 technique=technique,
-                strain_commitment=strain_commitment,
                 delivery=delivery,
                 delivery_receivers=delivery_receivers,
                 additional_target_personas=additional,
@@ -918,7 +943,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         initiator_persona_id = vd["initiator_persona"]
         technique_id = vd["technique_id"]
         target_persona_id = vd.get("target_persona")
-        strain_commitment = vd.get("strain_commitment", 0) or 0
 
         cast_pull = None
         pull_data = vd.get("pull")
@@ -985,7 +1009,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             cast_pull=cast_pull,
             supplied_personas=supplied_personas,
             use_base_form=use_base_form,

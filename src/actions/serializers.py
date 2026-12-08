@@ -37,7 +37,7 @@ from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
 from world.checks.serializers import CheckCardSerializer
-from world.magic.constants import PlaceStage
+from world.magic.constants import LossRisk, PlaceStage
 from world.magic.serializers_substance import SurroundingsLineSerializer
 
 
@@ -88,6 +88,8 @@ class SoulfrayWarningSerializer(serializers.Serializer):
     has_death_risk = serializers.BooleanField(read_only=True)
     anima_shortfall = serializers.IntegerField(read_only=True)
     shortfall_line = serializers.CharField(read_only=True)
+    loss_risk = serializers.ChoiceField(choices=LossRisk.choices, read_only=True, allow_null=True)
+    loss_risk_line = serializers.CharField(read_only=True)
 
 
 class FuryTierOptionSerializer(serializers.Serializer):
@@ -193,17 +195,6 @@ class CastPreviewSerializer(serializers.Serializer):
     soulfray_warning = SoulfrayWarningSerializer(read_only=True, allow_null=True)
 
 
-class StrainAvailabilitySerializer(serializers.Serializer):
-    """Read-only serializer for StrainAvailability — per-character strain cap snapshot."""
-
-    cap = serializers.IntegerField(read_only=True)
-    default = serializers.IntegerField(read_only=True)
-    base_effective_cost = serializers.IntegerField(read_only=True)
-    conversion_base = serializers.IntegerField(read_only=True)
-    diminishing_step = serializers.IntegerField(read_only=True)
-    diminishing_floor = serializers.IntegerField(read_only=True)
-
-
 class PlayerActionSerializer(serializers.Serializer):
     """Read-only serializer for PlayerAction — the homogeneous availability descriptor.
 
@@ -223,7 +214,6 @@ class PlayerActionSerializer(serializers.Serializer):
     ref = ActionRefSerializer(read_only=True)
     target_spec = TargetSpecSerializer(read_only=True, allow_null=True)
     enhancements = AvailableEnhancementSerializer(many=True, read_only=True)
-    strain = StrainAvailabilitySerializer(read_only=True, allow_null=True)
     action_category = serializers.ChoiceField(
         choices=ActionCategory.choices, read_only=True, allow_null=True
     )
@@ -242,6 +232,7 @@ class PlayerActionSerializer(serializers.Serializer):
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)
+    mends = serializers.BooleanField(read_only=True)
 
     @extend_schema_field(CheckTypeMinimalSerializer)
     def get_check_type(self, obj: PlayerAction) -> dict[str, object] | None:

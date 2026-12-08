@@ -20,6 +20,10 @@ from world.combat.models import (
     SustainedAction,
 )
 from world.combat.services.boss.break_bar import assess_break_bar
+from world.combat.services.boss.window_hold import (
+    calm_bosses_held_by_the_party,
+    windows_held_open,
+)
 from world.combat.services.combos.combo_outcome import _process_combo_outcomes
 from world.combat.services.combos.combo_upgrade import _revalidate_combo_upgrades
 from world.combat.services.combos.resolution_order import get_resolution_order
@@ -59,8 +63,12 @@ if TYPE_CHECKING:
     PerformCheckFn = Callable[..., CheckResult]
 
 
-def _count_down_vulnerability_windows(encounter: CombatEncounter) -> None:
+def _count_down_vulnerability_windows(
+    encounter: CombatEncounter, held_boss_ids: frozenset[int] = frozenset()
+) -> None:
     """Take a round off every open vulnerability window in the encounter.
+
+    A boss a hold keeps (``windows_held_open``) keeps its window the round it is held (#5424).
 
     Counts down on the identity-mapped instances, then writes them. A queryset
     update left every cached opponent reading the old count (``refresh_from_db``
@@ -70,6 +78,7 @@ def _count_down_vulnerability_windows(encounter: CombatEncounter) -> None:
     counting_down = list(
         CombatOpponent.objects.filter(encounter=encounter, vulnerability_rounds_remaining__gt=0)
     )
+    counting_down = [opponent for opponent in counting_down if opponent.pk not in held_boss_ids]
     for opponent in counting_down:
         opponent.vulnerability_rounds_remaining -= 1
     if counting_down:
@@ -165,6 +174,11 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     resolve_compulsions(enc)
     select_compelled_actions(enc)
 
+    # A hold on a boss in its window (#5424, call 68): the party's lock calms the boss for the
+    # round, before the NPCs plan, so it plans no attack; the window countdown skips it.
+    window_holds = windows_held_open(enc)
+    calm_bosses_held_by_the_party(window_holds)
+
     # NPC-selection wiring-gap fallback (#2637 design 8): select_npc_actions
     # has zero production callers outside the simulation harness in v1 — no
     # Action/command/task calls it before resolve_round. Auto-select here,
@@ -203,7 +217,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     result.available_combos = _fire_round_start(enc, round_number)
 
     # --- Vulnerability window countdown (#2016) ---
-    _count_down_vulnerability_windows(encounter)
+    _count_down_vulnerability_windows(encounter, frozenset(hold.boss.pk for hold in window_holds))
 
     # --- Wind-up maturation (#2637 design 5): before the round's
     # CombatOpponentAction rows are queried below, so a matured wind-up's

@@ -38,6 +38,7 @@ from world.vitals.constants import (
     POOL_DEFAULT_DEATH,
     POOL_DEFAULT_WOUND,
     POOL_KNOCKOUT,
+    POOL_SOULFRAY_DEATH_FAILURE,
     SLEEPING_CONDITION_NAME,
     WOUND_BLEEDING_NAME,
     WOUND_CRIPPLING_NAME,
@@ -59,6 +60,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.conditions.models import ConditionCategory, ConditionTemplate
 
+_OUTCOME_CRITICAL_FAILURE = "Critical Failure"
 _OUTCOME_FAILURE = "Failure"
 _OUTCOME_PARTIAL = "Partial Success"
 _OUTCOME_SUCCESS = "Success"
@@ -357,7 +359,7 @@ def ensure_wound_conditions() -> tuple[
 
     All three: is_stackable=False (severity refreshes/raises on re-wounding via
     _handle_refresh, matching how _record_wound_details accumulates damage_taken
-    onto the same WoundDetails row), can_be_dispelled=True (default — cleansing
+    onto the same Wound row), can_be_dispelled=True (default — cleansing
     stays unrestricted), UNTIL_CURED duration (a wound doesn't time out).
     """
     from world.conditions.constants import (  # noqa: PLC0415
@@ -555,6 +557,69 @@ def ensure_default_death_pool() -> ConsequencePool:
         consequence = Consequence.objects.get(label="mortal_blow")
         _ensure_apply_condition_effect(consequence, bleeding_out)
     return pool
+
+
+def ensure_soulfray_death_failure_pool(
+    unconscious: ConditionTemplate | None = None,
+) -> ConsequencePool:
+    """Ensure the placeholder pool a failed Soulfray death check draws from (#5424).
+
+    A partial result is a coma she can be roused from (it applies ``unconscious``, the same
+    condition a knockout applies), and a failure or worse is death. A passing result has
+    no row, so nothing happens. Rows and pool carry ``<placeholder>`` names and numbers:
+    staff rename and retune them in admin. The coma's condition wiring is skipped while
+    ``unconscious`` is None (the template is content-repo-owned, #2698); the vitals seed
+    passes it later and the same call wires the effect.
+    """
+    from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.checks.models import Consequence  # noqa: PLC0415
+
+    pool, _ = ConsequencePool.objects.get_or_create(
+        name=POOL_SOULFRAY_DEATH_FAILURE,
+        defaults={
+            "description": (
+                "Drawn from when a Soulfray outcome that can lose the character fails its "
+                "death check: a coma on a partial result, death on a failure."
+            )
+        },
+    )
+    critical_failure = _get_or_create_outcome(_OUTCOME_CRITICAL_FAILURE, success_level=-2)
+    failure = _get_or_create_outcome(_OUTCOME_FAILURE, success_level=-1)
+    partial = _get_or_create_outcome(_OUTCOME_PARTIAL, success_level=0)
+    _seed_pool_consequences(
+        pool,
+        [
+            (partial, "<placeholder> coma", 1, False),
+            (failure, "<placeholder> death", 1, True),
+            (critical_failure, "<placeholder> death", 1, True),
+        ],
+    )
+    if unconscious is not None:
+        coma = Consequence.objects.get(outcome_tier=partial, label="<placeholder> coma")
+        _ensure_apply_condition_effect(coma, unconscious)
+    return pool
+
+
+def existing_unconscious_condition() -> ConditionTemplate | None:
+    """The Unconscious condition when it is already authored; never creates one."""
+    from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
+    from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+
+    return ConditionTemplate.objects.filter(name=UNCONSCIOUS_CONDITION_NAME).first()
+
+
+def _wire_soulfray_death_failure_pool(unconscious: ConditionTemplate | None) -> None:
+    """Make the Soulfray failure pool carry the coma's condition, and set it on the config.
+
+    A Soulfray config staff already pointed at a pool keeps its choice.
+    """
+    from world.magic.models import SoulfrayConfig  # noqa: PLC0415
+
+    pool = ensure_soulfray_death_failure_pool(unconscious)
+    config = SoulfrayConfig.objects.cached_singleton()
+    if config is not None and config.death_failure_pool_id is None:
+        config.death_failure_pool = pool
+        config.save(update_fields=["death_failure_pool"])
 
 
 def ensure_default_wound_pool() -> ConsequencePool:
@@ -852,6 +917,7 @@ def seed_survivability_content() -> None:
     create_abandonment_pools()
     ensure_surrounded_content()
     _wire_consequence_config()
+    _wire_soulfray_death_failure_pool(ensure_unconscious_condition())
     ensure_breath_hold_awards()
     ensure_death_kudos_category()
     ensure_dream_room()

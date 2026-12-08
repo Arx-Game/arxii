@@ -754,6 +754,8 @@ class TreatmentRollSiteTests(ActivityTermTestCase):
             treatment=treatment,
             target_condition_instance=self.wound,
             target_pending_alteration=None,
+            target_wound=None,
+            target_wound_id=None,
             initiator_persona=SimpleNamespace(character_sheet=self.helper_sheet),
             target_persona=SimpleNamespace(character_sheet=self.target_sheet),
             scene=self.scene,
@@ -838,7 +840,9 @@ class CombatAndSpeciesRollSiteTests(ActivityTermTestCase):
         from world.combat.services.encounter.sustained_absorption import (
             roll_sustained_absorption_budget,
         )
+        from world.seeds.modifier_values import seed_level_seam_tables
 
+        seed_level_seam_tables()  # the pool reads the barrier-pool lane (#5424)
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         participant = CombatParticipantFactory()
 

@@ -16,6 +16,7 @@ from world.areas.positioning.services import (
     place_in_position,
     position_of,
 )
+from world.checks.constants import ModifierSize
 from world.checks.types import ExtraTraitTerm
 from world.combat.constants import (
     JOUST_DECISIVE_MARGIN,
@@ -36,6 +37,7 @@ from world.combat.services import (
     declare_charge,
     declare_joust,
 )
+from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.companions.mount_content import (
     MOUNTED_CONDITION_NAME,
@@ -218,24 +220,17 @@ class ChargeBonusInjectionTests(TestCase):
     """The Charge to-hit and damage effects are folded in at the shared modifier seam."""
 
     def setUp(self) -> None:
-        from world.conditions.factories import DamageSuccessLevelMultiplierFactory
-
         ensure_mount_conditions()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
 
-    def _resolver(self, *, maneuver=None, uses_equipped_weapon=False):
+    def _resolver(self, *, maneuver=None, uses_equipped_weapon=False, damage_size=None):
         resolver = _build_resolver(base_power=20)
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=0,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=uses_equipped_weapon,
+            damage_size=damage_size,
         )
         if maneuver is not None:
             resolver.action.maneuver = maneuver
@@ -274,23 +269,29 @@ class ChargeBonusInjectionTests(TestCase):
             with_lance - without_lance, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_TO_HIT]
         )
 
-    def test_charge_damage_bonus_applied(self):
-        resolver = self._resolver(maneuver=CombatManeuver.CHARGE)
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=0)
+    def _damage(self, resolver) -> int:
+        """What the resolver's cast deals with every roll a Success (a level 1 range hit)."""
+        results = damage_dealt_by(resolver)
         self.assertEqual(len(results), 1)
-        self.assertEqual(
-            results[0].damage_dealt, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_DAMAGE]
+        return results[0].damage_dealt
+
+    def test_charge_damage_bonus_applied(self):
+        """Charge damage joins the damage level as points (#5424), so a charge hits harder."""
+        seed_damage_levels()
+        baseline = self._damage(self._resolver(damage_size=ModifierSize.MINOR))
+        charged = self._damage(
+            self._resolver(maneuver=CombatManeuver.CHARGE, damage_size=ModifierSize.MINOR)
         )
+        self.assertGreater(charged, baseline)
 
     def test_charge_damage_bonus_doubled_for_lance(self):
-        resolver = self._resolver(maneuver=CombatManeuver.CHARGE)
-        _equip_weapon(resolver.participant.character_sheet.character, archetype=GearArchetype.LANCE)
-        check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, effective_power=0)
-        self.assertEqual(
-            results[0].damage_dealt, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_DAMAGE] * 2
+        seed_damage_levels()
+        charged = self._damage(
+            self._resolver(maneuver=CombatManeuver.CHARGE, damage_size=ModifierSize.MINOR)
         )
+        lanced = self._resolver(maneuver=CombatManeuver.CHARGE, damage_size=ModifierSize.MINOR)
+        _equip_weapon(lanced.participant.character_sheet.character, archetype=GearArchetype.LANCE)
+        self.assertGreater(self._damage(lanced), charged)
 
 
 class LanceUnmountedPenaltyTests(TestCase):
@@ -426,6 +427,7 @@ class JoustResolutionTests(TestCase):
 
     def _duel_pair(self):
         ensure_mount_conditions()
+        seed_damage_levels()
         duel = CombatEncounterFactory(
             status=RoundStatus.DECLARING, round_number=1, encounter_type=EncounterType.DUEL
         )

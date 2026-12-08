@@ -1,6 +1,5 @@
 """Journeys: earned displays shake witnesses through real round resolution (#4147)."""
 
-from decimal import Decimal
 from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
@@ -30,7 +29,7 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round
 from world.combat.spectacle import encounter_for_character
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.audere_majora import cross_threshold
@@ -66,14 +65,9 @@ def _check(success_level: int) -> CheckResult:
 class SpectacleWiringTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         cls.config, _ = SpectacleConfig.objects.get_or_create(pk=1)
 
     def setUp(self) -> None:
@@ -92,7 +86,7 @@ class SpectacleWiringTests(TestCase):
             scene=scene, status=RoundStatus.DECLARING, round_number=1
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        entry = ThreatPoolEntryFactory(pool=pool)
         template = OpponentTierTemplate.objects.filter(tier=OpponentTier.MOOK).first()
         if template is not None:
             template.has_morale = True
@@ -193,8 +187,9 @@ class SpectacleWiringTests(TestCase):
     def test_devastating_action_shakes_survivors_only(self) -> None:
         self.config.devastating_action_force_percent = 30
         self.config.save()
-        # One 20-damage hit removes a 15-health bandit: a third of the enemy side's health.
-        encounter, opponents, _, _ = self._encounter(bandit_health=15)
+        # One landed hit always deals at least 1 (#5424), which removes a 1-health bandit: a
+        # third of the enemy side's health.
+        encounter, opponents, _, _ = self._encounter(bandit_health=1)
         self._resolve(encounter)
         records = SpectacleRecord.objects.filter(kind=SpectacleKind.DEVASTATING_ACTION)
         self.assertEqual(records.count(), 2)

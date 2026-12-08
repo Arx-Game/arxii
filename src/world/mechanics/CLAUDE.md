@@ -103,7 +103,7 @@ Per-character modifier values with source tracking. Sources are responsible for 
 Defines how a target's `Property` modifies damage of a given `DamageType` (or all
 types when `damage_type` is null). Read via `property_damage_bonus(target, damage_type)`
 in `services.py`, folded into combat technique damage in
-`CombatTechniqueResolver._profile_damage` (`world/combat/services.py`). Mirrors
+`CombatTechniqueResolver.plan_profile` (`world/combat/services/techniques/technique_resolver.py`). Mirrors
 `ConditionResistanceModifier`'s shape but keyed on `Property` instead of `Condition`.
 
 ## Integration Points

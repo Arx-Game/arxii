@@ -24,4 +24,10 @@ a flat amount off incoming hits and this is a percent on outgoing ones. We did n
 damage-type-scoped power targets: they scale technique power but not weapon damage, they match
 a whole technique, and they skip untyped profiles.
 
-> Status: accepted · Source: owner rulings 2026-10-27 on #4742 · issue #4742
+> Status: accepted, amended by ADR-5424-B · Source: owner rulings 2026-10-27 on #4742 · issue #4742
+
+Amendment (#5424, ADR-5424-B): a resistance row no longer subtracts a flat amount per hit. Its
+points count as a share of a level of toughness at the bearer's level, and mitigation takes a
+percent off by the gap, at most 80%. So an incorporeal form takes a fifth of an ordinary blow
+rather than nothing, and every landed hit, however small, can carry a knockback rider. Untyped
+damage is still Physical, and the flag still means the bearer holds no ground.

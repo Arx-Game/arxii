@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.constants import step_up
 from world.magic.constants import (
     ACCELERATED_GAIN_SOURCES,
     AFFINITY_RATE_EXEMPT_SOURCES,
@@ -59,6 +60,7 @@ from world.magic.services.threads import (
     imbue_step_cost,
     is_thread_crossing_level,
     pull_cost_totals,
+    pull_effect_points,
     pull_resonance_costs,
     recompute_max_health_with_threads,
     relationship_imbue_percent,
@@ -78,6 +80,7 @@ from world.magic.types import (
 )
 from world.magic.types.pull import pull_payer
 from world.magic.types.resonance_checks import NO_GAIN_BONUS, GainBonus
+from world.mechanics.level_terms import holder_level_of
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -1162,6 +1165,111 @@ def _worn_facet_aggregate(thread: Thread) -> Decimal | None:
     )
 
 
+_SIZED_BOOST_KINDS = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTENSITY_BUMP})
+
+
+def stepped_size(size: int | None, steps: int) -> int | None:
+    """``size`` stepped up ``steps`` anchors of the size ladder, stopping at the top (#5424).
+
+    None stays None. Each anchor is ``step_up``'s next one, so a pull that spent more resonance
+    than its tier costs is worth the next size up, once for each extra point.
+    """
+    if size is None:
+        return None
+    for _ in range(steps):
+        higher = step_up(size)
+        if higher is None:
+            break
+        size = higher
+    return size
+
+
+def pull_extra_resonance(burn: BurnResult | None) -> dict[int, int]:
+    """The resonance a pull spends above its tiers' cost, by resonance id (#5424).
+
+    Every thread pays its tier's cost from its payer, so the only resonance beyond that is a
+    burn part's reached amount (a place's forced part is supplied by the place and spends none).
+    A pull's size reads it: each extra point steps the size up one anchor.
+    """
+    extra: dict[int, int] = {}
+    if burn is None:
+        return extra
+    for part in burn.parts:
+        if part.reached > 0 and not part.from_place:
+            extra[part.resonance.pk] = extra.get(part.resonance.pk, 0) + part.reached
+    return extra
+
+
+def sized_boost_points(
+    thread: Thread, row: ThreadPullEffect, holder_level: int, extra_resonance: int = 0
+) -> int | None:
+    """A flat-bonus or intensity-bump row's points as a share of a level, or None (#5424).
+
+    None when the row has no size, is another kind of effect, or the check lane is not
+    seeded: the row then keeps its flat amount. ``extra_resonance`` is the resonance the pull
+    spent above its tier's cost, which steps the size up (``stepped_size``).
+    """
+    if row.effect_kind not in _SIZED_BOOST_KINDS:
+        return None
+    return pull_effect_points(
+        stepped_size(row.size, extra_resonance),
+        thread_level=thread.level,
+        holder_level=holder_level,
+    )
+
+
+def _without_outranked_boosts(
+    thread: Thread,
+    tier_rows: list[tuple[int, ThreadPullEffect]],
+    holder_level: int | None,
+) -> list[tuple[int, ThreadPullEffect]]:
+    """``tier_rows`` less each sized boost a higher tier's boost of the same kind outranks.
+
+    A pull fires every tier up to the one pulled, but the tiers of a sized boost are
+    steps of one boost, a quarter, a half or a whole level: a hard pull is about a full level,
+    not the sum of the three (#5424). So only the highest tier's sized row of each kind
+    counts; a lower tier's row of that kind is left out. Rows with no size, or of other kinds,
+    are all kept.
+    """
+    if holder_level is None:
+        return tier_rows
+    top: dict[str, int] = {}
+    for effect_tier, row in tier_rows:
+        if sized_boost_points(thread, row, holder_level) is not None:
+            top[row.effect_kind] = max(top.get(row.effect_kind, effect_tier), effect_tier)
+    return [
+        (effect_tier, row)
+        for effect_tier, row in tier_rows
+        if row.effect_kind not in top
+        or sized_boost_points(thread, row, holder_level) is None
+        or effect_tier == top[row.effect_kind]
+    ]
+
+
+def _base_scaled_value(
+    *,
+    authored: int | None,
+    sized_points: int | None,
+    multiplier: Decimal,
+    has_numeric_payload: bool,
+    worn_aggregate: Decimal | None,
+) -> int | None:
+    """What a pull effect is worth before the target's modulation, or None with no numbers.
+
+    A sized boost reads as its points; any other numeric row scales its authored amount by
+    ``multiplier``. A facet thread (``worn_aggregate`` set) scales either by what the owner
+    wears of that facet. round(), not int() truncation: ``thread_level_multiplier`` (#1718)
+    returns a fractional Decimal for levels 1-9, and rounding to the nearest int is fairer to
+    the player than always flooring.
+    """
+    if sized_points is not None:
+        return sized_points if worn_aggregate is None else round(sized_points * worn_aggregate)
+    if not has_numeric_payload:
+        return None
+    scaled = (authored or 0) * multiplier
+    return round(scaled) if worn_aggregate is None else round(scaled * worn_aggregate)
+
+
 def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' inputs
     thread: Thread,
     row: ThreadPullEffect,
@@ -1172,6 +1280,8 @@ def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' i
     in_combat: bool,
     power_config: object,
     context_free_power: int,
+    holder_level: int | None = None,
+    extra_resonance: int = 0,
 ) -> ResolvedPullEffect | None:
     """One (thread x tier x row) triple, or None when the row does not apply."""
     from world.magic.services.pull_modulation import apply_target_modulation  # noqa: PLC0415
@@ -1183,19 +1293,29 @@ def _resolve_one_pull_effect(  # noqa: PLR0913 - mirrors resolve_pull_effects' i
         or row.resistance_amount
     )
     has_numeric_payload = row.effect_kind not in _NO_NUMERIC_PAYLOAD
+    # A sized boost is a share of a level read as points once (#5424): the thread's level sets
+    # its worth to this holder and no multiplier scales it again. ``authored`` then reports the
+    # size, so the persisted snapshot says what the effect was authored as.
+    sized_points = (
+        sized_boost_points(thread, row, holder_level, extra_resonance)
+        if holder_level is not None
+        else None
+    )
+    if sized_points is not None:
+        authored = stepped_size(row.size, extra_resonance)
 
-    # round(), not int() truncation: thread_level_multiplier (#1718) returns a
-    # fractional Decimal for levels 1-9, and rounding to the nearest int is fairer
-    # to the player than always flooring.
+    worn_aggregate = None
     if thread.target_kind == TargetKind.FACET:
         worn_aggregate = _worn_facet_aggregate(thread)
         if worn_aggregate is None:
             return None
-        base_scaled = (
-            round((authored or 0) * multiplier * worn_aggregate) if has_numeric_payload else None
-        )
-    else:
-        base_scaled = round((authored or 0) * multiplier) if has_numeric_payload else None
+    base_scaled = _base_scaled_value(
+        authored=authored,
+        sized_points=sized_points,
+        multiplier=multiplier,
+        has_numeric_payload=has_numeric_payload,
+        worn_aggregate=worn_aggregate,
+    )
 
     if has_numeric_payload:
         base_scaled = apply_target_modulation(thread, target, row, base_scaled)
@@ -1385,8 +1505,13 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
     character_sheet: CharacterSheet | None = None,
     payers: Mapping[int, ResonanceModel] | None = None,
     kindled: PullKindling | None = None,
+    extra_resonance: Mapping[int, int] | None = None,
 ) -> list[ResolvedPullEffect]:
     """Resolve every (thread × effect_tier 0..tier) pair into ResolvedPullEffect rows.
+
+    ``extra_resonance`` maps a resonance id to what the pull spends of it above its tiers'
+    cost (``pull_extra_resonance``, #5424): a thread paid by that resonance reads each sized
+    boost that many anchors larger.
 
     Implements Spec A §5.4 step 3. VITAL_BONUS and RESISTANCE rows in non-combat
     (ephemeral) context are flagged ``inactive`` with ``scaled_value=0`` per spec
@@ -1427,7 +1552,9 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
     # context_free_power (ADR-0169 D6 — capability standing must not flicker based
     # on whether combat is running). Fetched once per sweep.
     power_config, context_free_power = _derive_pull_power(character_sheet)
+    holder_level = holder_level_of(character_sheet) if character_sheet is not None else None
 
+    extra = extra_resonance or {}
     resolved: list[ResolvedPullEffect] = []
     for t in threads:
         payer = pull_payer(t, payers)
@@ -1443,23 +1570,28 @@ def resolve_pull_effects(  # noqa: PLR0913  — thread × effect_tier resolver; 
             )
         )
         first_tier = 0 if payer.pk == t.resonance_id else 1
-        for effect_tier in range(first_tier, tier + 1):
-            rows = get_pull_effects_for_thread(
+        tier_rows = [
+            (effect_tier, row)
+            for effect_tier in range(first_tier, tier + 1)
+            for row in get_pull_effects_for_thread(
                 t, payer, tier=effect_tier, min_thread_level__lte=level_read
             )
-            for row in rows:
-                effect = _resolve_one_pull_effect(
-                    t,
-                    row,
-                    effect_tier=effect_tier,
-                    multiplier=multiplier,
-                    target=target,
-                    in_combat=in_combat,
-                    power_config=power_config,
-                    context_free_power=context_free_power,
-                )
-                if effect is not None:
-                    resolved.append(effect)
+        ]
+        for effect_tier, row in _without_outranked_boosts(t, tier_rows, holder_level):
+            effect = _resolve_one_pull_effect(
+                t,
+                row,
+                effect_tier=effect_tier,
+                multiplier=multiplier,
+                target=target,
+                in_combat=in_combat,
+                power_config=power_config,
+                context_free_power=context_free_power,
+                holder_level=holder_level,
+                extra_resonance=extra.get(payer.pk, 0),
+            )
+            if effect is not None:
+                resolved.append(effect)
     return resolved
 
 
@@ -2325,6 +2457,7 @@ def spend_resonance_for_pull(  # noqa: PLR0913
         character_sheet=character_sheet,
         payers=payers,
         kindled=kindled,
+        extra_resonance=pull_extra_resonance(burn),
     )
     # The distinction's flat bonus belongs to the pull as a whole, not to one thread's payer,
     # so the worth scales the thread effects only (#5308).

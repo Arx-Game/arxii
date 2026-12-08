@@ -14,6 +14,7 @@ from world.achievements.factories import AchievementFactory
 from world.achievements.models import CharacterAchievement
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     ActionCategory,
@@ -33,6 +34,7 @@ from world.combat.services import (
     resolve_round,
     upgrade_action_to_combo,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.models import FatiguePool
 from world.magic.factories import (
@@ -47,6 +49,11 @@ from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
 
+def _landing_attack(*args: object, **kwargs: object):
+    """Every attack roll lands: a combo's bonus rides only on an attack that landed (#5424)."""
+    return make_check_result(1)
+
+
 class ComboJourneyTests(TestCase):
     """E2E test: the full combo discovery + fused payoff journey."""
 
@@ -55,6 +62,7 @@ class ComboJourneyTests(TestCase):
         cls.effect_attack = EffectTypeFactory(name="Attack (Journey)", base_power=20)
         cls.effect_buff = EffectTypeFactory(name="Buff (Journey)", base_power=None)
         cls.gift = GiftFactory()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -149,7 +157,7 @@ class ComboJourneyTests(TestCase):
             upgrade_action_to_combo(action, self.combo)
 
         # 3. Resolve the round.
-        result = resolve_round(self.encounter)
+        result = resolve_round(self.encounter, offense_check_fn=_landing_attack)
 
         # 4. Verify fused payoff: every contributor's outcome has combo_used set.
         pc_outcomes = [o for o in result.action_outcomes if o.entity_type == ENTITY_TYPE_PC]
@@ -197,7 +205,7 @@ class ComboJourneyTests(TestCase):
         for action in self.actions:
             upgrade_action_to_combo(action, self.combo)
 
-        resolve_round(self.encounter)
+        resolve_round(self.encounter, offense_check_fn=_landing_attack)
 
         from world.scenes.constants import InteractionMode
         from world.scenes.models import Interaction
@@ -215,7 +223,7 @@ class ComboJourneyTests(TestCase):
         # First, resolve a round with the combo to trigger discovery.
         for action in self.actions:
             upgrade_action_to_combo(action, self.combo)
-        resolve_round(self.encounter)
+        resolve_round(self.encounter, offense_check_fn=_landing_attack)
 
         # Advance to round 2 — re-declare and detect.
         self.encounter.refresh_from_db()
@@ -242,7 +250,7 @@ class ComboJourneyTests(TestCase):
         # Only upgrade one PC's action.
         upgrade_action_to_combo(self.actions[0], self.combo)
 
-        result = resolve_round(self.encounter)
+        result = resolve_round(self.encounter, offense_check_fn=_landing_attack)
 
         pc_outcomes = [o for o in result.action_outcomes if o.entity_type == ENTITY_TYPE_PC]
         # The upgrader should have combo_used set.

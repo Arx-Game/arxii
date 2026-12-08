@@ -54,6 +54,7 @@ from world.conditions.constants import (
     SLOW_POISON_CONDITION_NAME,
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
+    TARGET_EFFECT_WOUND,
     BreakFreeMode,
     BreakFreeOutcome,
     ConditionInteractionOutcome,
@@ -84,9 +85,7 @@ from world.conditions.models import (
     ConditionResonanceEffect,
     ConditionStage,
     ConditionTemplate,
-    DamageSuccessLevelMultiplier,
     DamageType,
-    PenetrationOutcomeFactor,
     SettleConfig,
     TreatmentAttempt,
     TreatmentTemplate,
@@ -135,10 +134,12 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
+    from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
     from world.scenes.models import Scene
     from world.traits.models import CheckOutcome
+    from world.vitals.models import Wound
 
 logger = logging.getLogger(__name__)
 
@@ -184,45 +185,6 @@ def resolved_damage_type(damage_type: "DamageType | None") -> "DamageType | None
     from world.vitals.services import get_vitals_consequence_config  # noqa: PLC0415
 
     return get_vitals_consequence_config().physical_damage_type
-
-
-def resolve_damage_type_resistance(
-    character: "ObjectDB",  # noqa: OBJECTDB_PARAM
-    damage_amount: int,
-    damage_type: "DamageType | None",
-    *,
-    resistance_shift: int = 0,
-) -> int:
-    """Net damage-type resistance (condition + gift-thread) and return reduced damage (>=0).
-
-    The single source of truth for damage-type resistance across every damage seam
-    (#1588). Mirrors the netting that previously lived inlined in
-    ``combat.services.apply_damage_to_participant``. When ``damage_type`` is None
-    (untyped damage) it is resolved as Physical (``resolved_damage_type``, #4742); only
-    when no Physical row is configured is the amount returned unchanged.
-
-    A negative resistance total (a vulnerability, e.g. a species drawback) *increases*
-    damage above the base; a large positive total (high resistance, functioning as
-    "immunity") reduces it toward zero but overwhelming damage still exceeds it.
-
-    Args:
-        character: the ObjectDB character taking damage (must expose ``.conditions``
-            and be passable to ``gift_thread_resistance``).
-        damage_amount: the incoming damage before resistance.
-        damage_type: a ``DamageType`` instance, or None for untyped (Physical) damage.
-        resistance_shift: Per-hit points shifting resistance toward vulnerability.
-
-    Returns:
-        The damage after subtracting total resistance, clamped to >= 0.
-    """
-    damage_type = resolved_damage_type(damage_type)
-    if damage_type is None:
-        return damage_amount
-    from world.magic.services import gift_thread_resistance  # noqa: PLC0415
-
-    resistance = character.conditions.resistance_modifier(damage_type)
-    resistance += gift_thread_resistance(character, damage_type)
-    return max(0, damage_amount - (resistance - resistance_shift))
 
 
 def get_settle_config() -> SettleConfig:
@@ -866,11 +828,15 @@ def _application_lands_percent(
     Rolls the target's own resist_check_type against resist_difficulty_level and reads the
     ``ApplicationResistAward`` row for the outcome: 0 blocks it, 100 lands it in full, and
     a share between lands it at lower severity. resist_check_type=None (the default) means
-    unconditional application: 100, with no roll.
+    unconditional application: 100, with no roll. A combat opponent makes no resist roll
+    either: only players roll, and an NPC is a target (#5424).
     """
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.conditions.struggle_outcomes import application_resist_for  # noqa: PLC0415
 
     if template.resist_check_type is None:
+        return 100
+    if CombatOpponent.objects.filter(objectdb=target).exists():
         return 100
     result = perform_check_with_modifiers(
         character=target,
@@ -2686,6 +2652,9 @@ def scaled_damage_dealt_percent(
 def get_condition_modifier_total(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> int:
     """Sum active-condition contributions to a mechanics ModifierTarget (#636).
 
@@ -2695,24 +2664,35 @@ def get_condition_modifier_total(
     get_capability_status. No floor here — the consumer (e.g. _derive_power) owns
     any clamping, since deltas may legitimately be negative.
 
+    ``unscaled=True`` sums each effect's own ``value`` with no stage or severity scaling: a
+    botch immunity is yes or no, so a stage multiplier below 1 never lowers it (#5424).
+
     Args:
         character_sheet: The character whose conditions are read.
         modifier_target: The mechanics.ModifierTarget to total contributions for.
+        unscaled: Skip the stage and severity scaling.
+        active_conditions: The character's active condition instances when the caller has
+            already loaded them; read here otherwise.
 
     Returns:
         Integer sum of matching condition-effect contributions (0 when none).
     """
     target = character_sheet.character
     total = 0
+    # A caller that already loaded the active conditions passes them, so they are not read
+    # again in the same request.
+    instances = (
+        active_conditions if active_conditions is not None else get_active_conditions(target)
+    )
 
-    for instance in get_active_conditions(target):
+    for instance in instances:
         query = Q(condition=instance.condition)
         if instance.current_stage:
             query |= Q(stage=instance.current_stage)
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         for effect in effects:
-            total += scaled_condition_effect_value(effect, instance)
+            total += effect.value if unscaled else scaled_condition_effect_value(effect, instance)
 
     return total
 
@@ -2720,6 +2700,9 @@ def get_condition_modifier_total(
 def get_condition_modifier_breakdown(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> list[tuple[str, int]]:
     """Per-source sibling of get_condition_modifier_total (#639 power ledger).
 
@@ -2727,20 +2710,26 @@ def get_condition_modifier_breakdown(
     that targets ``modifier_target`` — same walk/scaling as get_condition_modifier_total,
     but attributed per condition instead of summed. ``source_label`` is the condition's
     name. Staged conditions scale by current_stage.severity_multiplier (mirrors the total).
-    The sum of returned values MUST equal get_condition_modifier_total for the same inputs.
-    Empty list when no contributions.
+    The sum of returned values MUST equal get_condition_modifier_total for the same inputs
+    (``unscaled`` included). Empty list when no contributions.
     """
     target = character_sheet.character
     rows: list[tuple[str, int]] = []
+    instances = (
+        active_conditions if active_conditions is not None else get_active_conditions(target)
+    )
 
-    for instance in get_active_conditions(target):
+    for instance in instances:
         query = Q(condition=instance.condition)
         if instance.current_stage:
             query |= Q(stage=instance.current_stage)
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         rows.extend(
-            (instance.condition.name, scaled_condition_effect_value(effect, instance))
+            (
+                instance.condition.name,
+                effect.value if unscaled else scaled_condition_effect_value(effect, instance),
+            )
             for effect in effects
         )
 
@@ -3273,7 +3262,7 @@ def _vow_step_value(
 ) -> int:
     """The caster's vow size step on one of ``instance``'s sized modifiers, or 0 (#4747).
 
-    (fraction(size + 1) - fraction(size)) x width(L) x tenths / 10 at the stored
+    (fraction(the next size up) - fraction(size)) x width(L) x tenths / 10 at the stored
     ``modifier_vow_level`` L and ``modifier_vow_tenths`` (``ValueTable.vow_step``), rounded
     half up and signed like the authored value, so a debuff's step is a further penalty.
     0 when the instance has no step or the lane lacks either size's fraction. Read from
@@ -5879,24 +5868,57 @@ def _condition_matches_treatment(treatment: TreatmentTemplate, instance: Conditi
     return True
 
 
+def treatment_mends_wounds(treatment: TreatmentTemplate) -> bool:
+    """Whether ``treatment`` mends a wound the healer names: it mends and targets a condition.
+
+    A pending-alteration treatment has no wound seam, so it keeps targeting its alteration.
+    """
+    return (
+        treatment_mends(treatment)
+        and treatment.target_kind != TreatmentTargetKind.PENDING_ALTERATION
+    )
+
+
+def treatment_effect_for_wound(
+    treatment: TreatmentTemplate, wound: "Wound"
+) -> ConditionInstance | None:
+    """The condition a treatment eases while it mends ``wound``, or None (#5436).
+
+    The wound's own live condition, when it matches the treatment. A minor wound, a major wound
+    whose check was passed or whose condition was cured, and a wound whose condition is not
+    the treatment's have none: the mend still lands and the condition gates and the severity
+    easing are skipped.
+    """
+    instance = wound.condition_instance
+    if instance is None or instance.resolved_at is not None:
+        return None
+    return instance if _condition_matches_treatment(treatment, instance) else None
+
+
 def get_treatment_candidates(
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
 ) -> list[dict[str, Any]]:
-    """Return valid (treatment, target_effect) pairs for helper to attempt on target.
+    """Return valid treatment offers for helper to attempt on target.
 
-    Discovery query for the treat-condition consent flow: every TreatmentTemplate against
-    the target's open conditions and pending alterations, kept when it passes the gates
+    Discovery query for the treat-condition consent flow, kept when the offer passes the gates
     ``perform_treatment`` runs, so no offer is made that the accept step would refuse
     (#5363). The helper-and-patient facts are loaded once (``_build_treatment_context``);
-    each pair is then checked without a query. Each returned dict carries: treatment,
-    target_effect, target_effect_type (TARGET_EFFECT_CONDITION | TARGET_EFFECT_ALTERATION),
-    and bond_thread (the helper's thread anchored to the target, or None when the
-    treatment does not require a bond).
+    each offer is then checked without a query. Each returned dict carries: treatment,
+    target_effect, target_effect_type (TARGET_EFFECT_CONDITION | TARGET_EFFECT_ALTERATION |
+    TARGET_EFFECT_WOUND), wound and bond_thread (the helper's thread anchored to the target,
+    or None when the treatment does not require a bond).
+
+    A treatment that mends (``treatment_mends_wounds``) is offered once per open wound of the
+    patient (#5436): ``wound`` is that ``Wound`` and ``target_effect`` its matching
+    condition, or None. A patient with no open wound is offered such a treatment against
+    each matching condition, as before, with ``wound`` None. Any other treatment is offered
+    against the target's open conditions and pending alterations, with ``wound`` None.
     """
     from world.magic.constants import PendingAlterationStatus  # noqa: PLC0415
     from world.magic.models import PendingAlteration  # noqa: PLC0415
+    from world.vitals.wounds import open_wounds  # noqa: PLC0415
 
     context = _build_treatment_context(
         helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
@@ -5909,25 +5931,66 @@ def get_treatment_candidates(
             character=target_sheet, status=PendingAlterationStatus.OPEN
         ),
     ]
+    wounds = open_wounds(target_sheet)
 
     candidates: list[dict[str, Any]] = []
     for treatment in TreatmentTemplate.objects.all():
-        for effect in effects:
-            if _treatment_pair_refusal(context, treatment, effect):
-                continue
-            candidates.append(
-                {
-                    "treatment": treatment,
-                    "target_effect": effect,
-                    "target_effect_type": (
-                        TARGET_EFFECT_CONDITION
-                        if isinstance(effect, ConditionInstance)
-                        else TARGET_EFFECT_ALTERATION
-                    ),
-                    "bond_thread": context.bond_thread if treatment.requires_bond else None,
-                }
-            )
+        if treatment_mends_wounds(treatment) and wounds:
+            candidates.extend(_wound_treatment_offers(context, treatment, wounds))
+        else:
+            candidates.extend(_effect_treatment_offers(context, treatment, effects))
     return candidates
+
+
+def _wound_treatment_offers(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    wounds: "list[Wound]",
+) -> list[dict[str, Any]]:
+    """One offer of a mending treatment per open wound the gates allow (#5436)."""
+    bond_thread = context.bond_thread if treatment.requires_bond else None
+    offers: list[dict[str, Any]] = []
+    for wound in wounds:
+        effect = treatment_effect_for_wound(treatment, wound)
+        if _treatment_pair_refusal(context, treatment, effect, wound):
+            continue
+        offers.append(
+            {
+                "treatment": treatment,
+                "target_effect": effect,
+                "target_effect_type": TARGET_EFFECT_WOUND,
+                "wound": wound,
+                "bond_thread": bond_thread,
+            }
+        )
+    return offers
+
+
+def _effect_treatment_offers(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    effects: "list[ConditionInstance | PendingAlteration]",
+) -> list[dict[str, Any]]:
+    """One offer of a treatment per open condition or pending alteration the gates allow."""
+    bond_thread = context.bond_thread if treatment.requires_bond else None
+    offers: list[dict[str, Any]] = []
+    for effect in effects:
+        if _treatment_pair_refusal(context, treatment, effect):
+            continue
+        offers.append(
+            {
+                "treatment": treatment,
+                "target_effect": effect,
+                "target_effect_type": (
+                    TARGET_EFFECT_CONDITION
+                    if isinstance(effect, ConditionInstance)
+                    else TARGET_EFFECT_ALTERATION
+                ),
+                "wound": None,
+                "bond_thread": bond_thread,
+            }
+        )
+    return offers
 
 
 def _treatment_gate_type_match(
@@ -6015,10 +6078,18 @@ def _build_treatment_context(
         bond_valid=bond_valid,
         both_in_active_scene=both_in_active_scene,
         engagement_blocks=engagement_blocks,
+        wound_attempt_ids=frozenset(
+            TreatmentAttempt.objects.filter(
+                helper=helper_sheet,
+                target_wound__character_sheet=target_sheet,
+                once_per_wound_guard=True,
+            ).values_list("target_wound_id", flat=True)
+        ),
         wound_attempt_condition_ids=frozenset(
             TreatmentAttempt.objects.filter(
                 helper=helper_sheet,
                 target_condition_instance__target=target,
+                target_wound__isnull=True,
                 once_per_wound_guard=True,
             ).values_list("target_condition_instance_id", flat=True)
         ),
@@ -6033,38 +6104,79 @@ def _build_treatment_context(
 def _treatment_pair_gates(
     context: TreatmentContext,
     treatment: TreatmentTemplate,
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
+    wound: "Wound | None" = None,
+    *,
+    wound_named: bool = False,
 ) -> None:
     """Run every gate a treatment passes before it rolls, in order; the first to refuse raises.
 
     Pure in ``context`` and the pair, so a list of pairs asks the database nothing more.
     ``perform_treatment`` runs this, ``get_treatment_candidates`` and ``treatment_refusal``
     read the refusal from it, so all three name the same reason.
+
+    ``wound`` is the wound a mending treatment mends (#5436). ``target_effect`` is the condition
+    it eases, which is None for a wound with no matching condition: the type and parent gates
+    then do not apply, and a treatment with neither a wound nor an effect has nothing to
+    aim at. A wound the healer named (``wound_named``) must be the patient's and open.
     """
     from world.conditions.exceptions import (  # noqa: PLC0415
         HelperEngagedForTreatment,
         NoSupportingBondThread,
-        TreatmentAlreadyAttempted,
         TreatmentScenePrerequisiteFailed,
+        TreatmentTargetMismatch,
+        WoundNotOpen,
+        WoundNotThePatients,
     )
+    from world.vitals.wounds import is_open  # noqa: PLC0415
 
-    _treatment_gate_type_match(treatment, target_effect)
-    _treatment_gate_parent_match(treatment, target_effect)
+    if target_effect is not None:
+        _treatment_gate_type_match(treatment, target_effect)
+        _treatment_gate_parent_match(treatment, target_effect)
+    elif wound is None:
+        raise TreatmentTargetMismatch
+    if wound_named and wound is not None:
+        if wound.character_sheet_id != context.target_sheet.pk:
+            raise WoundNotThePatients
+        if not is_open(wound):
+            raise WoundNotOpen
     if treatment.requires_bond and not context.bond_valid:
         raise NoSupportingBondThread
     if treatment.scene_required and not context.both_in_active_scene:
         raise TreatmentScenePrerequisiteFailed
     if context.engagement_blocks:
         raise HelperEngagedForTreatment
-    # #2644: a once_per_wound_per_helper treatment gates on (helper, wound instance), not on
-    # the scene; each healer tends a wound once, ever. Mutually exclusive with the
-    # once_per_scene_per_helper gate (a wound treatment authors that False).
+    _treatment_attempt_gate(context, treatment, target_effect, wound)
+
+
+def _treatment_attempt_gate(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    target_effect: "ConditionInstance | PendingAlteration | None",
+    wound: "Wound | None",
+) -> None:
+    """Refuse a treatment the helper has already tried where its one-try rule says once.
+
+    #2644: a once_per_wound_per_helper treatment gates on (helper, wound), not on the scene;
+    each healer tends a wound once, ever. A condition-only attempt (no wound) keeps its
+    condition-keyed guard. Mutually exclusive with the once_per_scene_per_helper gate (a
+    wound treatment authors that False).
+    """
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        TreatmentAlreadyAttempted,
+        WoundAlreadyTended,
+    )
+
     if treatment.once_per_wound_per_helper:
-        if (
-            isinstance(target_effect, ConditionInstance)
-            and target_effect.pk in context.wound_attempt_condition_ids
-        ):
-            raise TreatmentAlreadyAttempted
+        if wound is not None:
+            tried = wound.pk in context.wound_attempt_ids
+        else:
+            tried = (
+                isinstance(target_effect, ConditionInstance)
+                and target_effect.pk in context.wound_attempt_condition_ids
+            )
+        if tried:
+            raise WoundAlreadyTended
     elif (
         treatment.once_per_scene_per_helper and treatment.pk in context.scene_attempt_treatment_ids
     ):
@@ -6074,33 +6186,37 @@ def _treatment_pair_gates(
 def _treatment_pair_refusal(
     context: TreatmentContext,
     treatment: TreatmentTemplate,
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
+    wound: "Wound | None" = None,
+    *,
+    wound_named: bool = False,
 ) -> TreatmentError | None:
     """The refusal the gates give this pair, or None when every gate passes it."""
     try:
-        _treatment_pair_gates(context, treatment, target_effect)
+        _treatment_pair_gates(context, treatment, target_effect, wound, wound_named=wound_named)
     except TreatmentError as exc:
         return exc
     return None
 
 
-def treatment_refusal(
+def treatment_refusal(  # noqa: PLR0913
     treatment: TreatmentTemplate,
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
     scene: "Scene",
+    wound: "Wound | None" = None,
 ) -> TreatmentError | None:
     """The refusal a treatment would meet for this pair, or None when no gate refuses it.
 
     For a caller that holds a pair a client submitted and must say why it is not offered
     (#5363). The bond is the helper's own thread anchored to the patient, found as
-    ``get_treatment_candidates`` finds it.
+    ``get_treatment_candidates`` finds it. A ``wound`` is one the client named (#5436).
     """
     context = _build_treatment_context(
         helper_sheet, target_sheet, scene, find_bond_thread(helper_sheet, target_sheet)
     )
-    return _treatment_pair_refusal(context, treatment, target_effect)
+    return _treatment_pair_refusal(context, treatment, target_effect, wound, wound_named=True)
 
 
 def _treatment_debit_resonance(
@@ -6189,9 +6305,13 @@ def _tell_place_treatment(
 def _treatment_difficulty(
     treatment: TreatmentTemplate,
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a character
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
 ) -> int:
-    """The points a treatment rolls against: at least the place's for a place condition."""
+    """The points a treatment rolls against: at least the place's for a place condition.
+
+    A treatment aimed at a wound with no matching condition (``target_effect`` None) rolls its
+    own difficulty (#5436).
+    """
     difficulty = difficulty_points(treatment.target_difficulty_level)
     if not isinstance(target_effect, ConditionInstance):
         return difficulty
@@ -6240,45 +6360,83 @@ def _apply_treatment_reduction(
     return 0, tiers_reduced, tier_result.resolved
 
 
+def treatment_mends(treatment: TreatmentTemplate) -> bool:
+    """Whether ``treatment`` authors a mend at all: any of its ``mend_on_*`` columns is above 0."""
+    return bool(treatment.mend_on_crit or treatment.mend_on_success or treatment.mend_on_partial)
+
+
+def _wound_to_mend(
+    treatment: TreatmentTemplate,
+    target_sheet: "CharacterSheet",
+    target_effect: "ConditionInstance | PendingAlteration | None",
+    named: "Wound | None",
+) -> "Wound | None":
+    """The wound a treatment mends, or None when it mends no wound (#5436).
+
+    The wound the healer named. Without one, the newest wound of the condition being treated,
+    else the patient's most healable one.
+    """
+    if not treatment_mends_wounds(treatment):
+        return None
+    if named is not None:
+        return named
+    from world.vitals.wounds import choose_mend_wound  # noqa: PLC0415
+
+    if isinstance(target_effect, ConditionInstance) and target_effect.pk is not None:
+        implied = target_effect.wounds.order_by("-created_at").first()
+        if implied is not None:
+            return implied
+    return choose_mend_wound(target_sheet, None)
+
+
 def _mend_treatment_target(  # noqa: PLR0913
     treatment: TreatmentTemplate,
     helper_sheet: "CharacterSheet",
     target_sheet: "CharacterSheet",
-    target_effect: "ConditionInstance | PendingAlteration",
+    wound: "Wound | None",
     check_outcome: "object",
     power_intensity: int,
     mend_cap_fraction: Decimal | None = None,
+    cast_roll: "CastRoll | None" = None,
 ) -> int:
-    """Return HP mended for a successful ConditionInstance treatment (0 otherwise).
+    """Return HP mended on ``wound`` for a successful treatment (0 otherwise).
 
     Routes through vitals.mend_wound() so the mend fraction cap and max_health
     clamp both apply (the attrition invariant, ADR-0156). ``mend_cap_fraction``
     (#4600) is this mend's own share of the wound's damage, passed through as
     ``mend_wound``'s ``cap_fraction``; ``None`` means the never-to-full ceiling. No
-    mend_on_failure column exists (heals never reward incompetence); a
-    PENDING_ALTERATION target has no WoundDetails seam. power_intensity
-    (#3391) is applied strictly after the outcome-tier gate (a failed or
+    mend_on_failure column exists (heals never reward incompetence); a treatment with
+    no wound (a pending-alteration treatment, or a patient with nothing to mend) mends 0.
+    power_intensity (#3391) is applied strictly after the outcome-tier gate (a failed or
     unmended-tier treatment still mends 0 regardless of power) and strictly
     before mend_wound(), whose caps remain the final, untouched word on what
     actually lands.
-    """
-    # A treatment that made her Fortified has already deleted the place condition.
-    if not isinstance(target_effect, ConditionInstance) or target_effect.pk is None:
-        return 0
-    mend_amount = _map_outcome_to_mend(check_outcome, treatment)
-    if mend_amount > 0:
-        mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
-    if mend_amount > 0:
-        from world.vitals.services import mend_wound  # noqa: PLC0415
 
-        return mend_wound(
-            healer_sheet=helper_sheet,
-            target_sheet=target_sheet,
-            wound_instance=target_effect,
-            amount=mend_amount,
-            cap_fraction=mend_cap_fraction,
-        )
-    return 0
+    A cast heal (``cast_roll``, #5424) reads its amount from the healing range at the heal's
+    level instead (``heal_amount``): the cast roll's grade and roll set it, and the treatment's
+    own ``mend_on_*`` columns and intensity multiplier are not read.
+    """
+    if wound is None:
+        return 0
+    if cast_roll is not None:
+        from world.magic.services.healing import heal_amount  # noqa: PLC0415
+
+        mend_amount = heal_amount(helper_sheet, cast_roll).amount
+    else:
+        mend_amount = _map_outcome_to_mend(check_outcome, treatment)
+        if mend_amount > 0:
+            mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
+    if mend_amount <= 0:
+        return 0
+    from world.vitals.services import mend_wound  # noqa: PLC0415
+
+    return mend_wound(
+        healer_sheet=helper_sheet,
+        target_sheet=target_sheet,
+        wound=wound,
+        amount=mend_amount,
+        cap_fraction=mend_cap_fraction,
+    )
 
 
 def _apply_treatment_backlash(
@@ -6313,7 +6471,7 @@ def _persist_treatment_attempt(  # noqa: PLR0913
     target_sheet: "CharacterSheet",
     scene: "Scene",
     bond_thread: "Thread | None",
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
     check_outcome: "object",
     severity_reduced: int,
     tiers_reduced: int,
@@ -6321,13 +6479,17 @@ def _persist_treatment_attempt(  # noqa: PLR0913
     resonance_spent: int,
     anima_spent: int,
     health_mended: int,
+    wound: "Wound | None" = None,
 ) -> TreatmentAttempt:
     """Create the TreatmentAttempt row; the UniqueConstraint is the authoritative dup guard."""
     from django.db import IntegrityError  # noqa: PLC0415
     from django.utils import timezone as tz  # noqa: PLC0415
     from psycopg.errors import UniqueViolation  # noqa: PLC0415
 
-    from world.conditions.exceptions import TreatmentAlreadyAttempted  # noqa: PLC0415
+    from world.conditions.exceptions import (  # noqa: PLC0415
+        TreatmentAlreadyAttempted,
+        WoundAlreadyTended,
+    )
 
     attempt_kwargs: dict[str, Any] = {
         "helper": helper_sheet,
@@ -6345,8 +6507,11 @@ def _persist_treatment_attempt(  # noqa: PLR0913
         "created_at": get_ic_now() or tz.now(),
         "once_per_scene_guard": treatment.once_per_scene_per_helper,
         "once_per_wound_guard": treatment.once_per_wound_per_helper,
+        "target_wound": wound,
     }
-    if treatment.target_kind == TreatmentTargetKind.PENDING_ALTERATION:
+    if target_effect is None:
+        pass
+    elif treatment.target_kind == TreatmentTargetKind.PENDING_ALTERATION:
         attempt_kwargs["target_pending_alteration"] = target_effect
     elif target_effect.pk is not None:
         # A deleted place condition (the helper made her Fortified) leaves the link empty,
@@ -6357,6 +6522,8 @@ def _persist_treatment_attempt(  # noqa: PLR0913
         return TreatmentAttempt.objects.create(**attempt_kwargs)
     except IntegrityError as exc:
         if isinstance(exc.__cause__, UniqueViolation):
+            if treatment.once_per_wound_per_helper:
+                raise WoundAlreadyTended from exc
             raise TreatmentAlreadyAttempted from exc
         raise
 
@@ -6416,13 +6583,15 @@ def perform_treatment(  # noqa: PLR0913
     target_sheet: "CharacterSheet",
     scene: "Scene",
     treatment: TreatmentTemplate,
-    target_effect: "ConditionInstance | PendingAlteration",
+    target_effect: "ConditionInstance | PendingAlteration | None",
     bond_thread: "Thread | None" = None,
     skip_engagement_gate: bool = False,
     power_intensity: int = 0,
     technique_driven: bool = False,
     mend_cap_fraction: Decimal | None = None,
     treated_with: str = "",
+    cast_roll: "CastRoll | None" = None,
+    mend_wound_target: "Wound | None" = None,
 ) -> TreatmentOutcome:
     """Resolve a TreatmentTemplate against an effect instance.
 
@@ -6463,9 +6632,26 @@ def perform_treatment(  # noqa: PLR0913
     A treatment that moves a place condition (#3771) tells the helper and the patient what
     eased, on every path. ``treated_with`` is the technique name the patient reads; blank
     names the treatment.
+
+    ``cast_roll`` (#5424) is the cast a technique's heal rides. A treatment that authors a
+    mend (``treatment_mends``) then makes no roll of its own: the cast roll is the impact
+    roll, its outcome decides the severity reduction and a failure, and its grade and roll
+    set the amount healed (``healing.heal_amount``). The wound's difficulty, the bond bonus
+    and the treatment skills were folded into that roll before it was made
+    (``condition_application.heal_roll_inputs``). The scene ``treat`` command passes none and
+    keeps its own roll.
+
+    A treatment that mends (``treatment_mends_wounds``) mends one wound (#5436):
+    ``mend_wound_target``, which must be the patient's and open, else the newest wound of
+    ``target_effect`` when that is a condition, else the patient's most healable wound.
+    ``target_effect`` is the condition the treatment eases; it is None for a wound with no
+    matching condition, and the type and parent gates and the severity easing are then
+    skipped. The attempt records the wound, and a healer tends a wound once.
     """
     helper = helper_sheet.character
     target = target_sheet.character
+    cast_roll = cast_roll if treatment_mends(treatment) else None
+    wound = _wound_to_mend(treatment, target_sheet, target_effect, mend_wound_target)
 
     _treatment_pair_gates(
         _build_treatment_context(
@@ -6477,6 +6663,8 @@ def perform_treatment(  # noqa: PLR0913
         ),
         treatment,
         target_effect,
+        wound,
+        wound_named=mend_wound_target is not None,
     )
 
     resonance_spent = _treatment_debit_resonance(treatment, helper_sheet, bond_thread)
@@ -6484,12 +6672,16 @@ def perform_treatment(  # noqa: PLR0913
     # ------------------------------------------------------------------
     # Execute: perform check
     # ------------------------------------------------------------------
-    check_result = perform_check_with_modifiers(
-        helper,
-        check_type=treatment.check_type,
-        target_difficulty=_treatment_difficulty(treatment, target, target_effect),
-        extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
-        extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+    check_result = (
+        cast_roll.result
+        if cast_roll is not None
+        else perform_check_with_modifiers(
+            helper,
+            check_type=treatment.check_type,
+            target_difficulty=_treatment_difficulty(treatment, target, target_effect),
+            extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
+            extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+        )
     )
 
     # ------------------------------------------------------------------
@@ -6504,7 +6696,7 @@ def perform_treatment(  # noqa: PLR0913
     severity_reduced = 0
     tiers_reduced = 0
     target_resolved = False
-    if not is_failure and reduction > 0:
+    if not is_failure and reduction > 0 and target_effect is not None:
         severity_reduced, tiers_reduced, target_resolved = _apply_treatment_reduction(
             treatment, target_effect, reduction
         )
@@ -6518,10 +6710,11 @@ def perform_treatment(  # noqa: PLR0913
             treatment,
             helper_sheet,
             target_sheet,
-            target_effect,
+            wound,
             check_result.outcome,
             power_intensity,
             mend_cap_fraction,
+            cast_roll,
         )
 
     # ------------------------------------------------------------------
@@ -6548,10 +6741,11 @@ def perform_treatment(  # noqa: PLR0913
         resonance_spent,
         treatment.anima_cost,
         health_mended,
+        wound,
     )
     # Charged once the attempt stands, so the Soulfray it brings never weighs on its own roll.
     _treatment_charge_anima(treatment, helper)
-    if severity_reduced:
+    if severity_reduced and target_effect is not None:
         _tell_place_treatment(
             helper_sheet,
             target_sheet,
@@ -6571,41 +6765,6 @@ def perform_treatment(  # noqa: PLR0913
         health_mended=health_mended,
         failed=is_failure,
     )
-
-
-# =============================================================================
-# Damage Scaling Helpers
-# =============================================================================
-
-
-def get_damage_multiplier(success_level: int) -> Decimal:
-    """Look up the damage multiplier for a given success level.
-
-    Returns the multiplier of the highest-threshold row whose
-    `min_success_level` is <= `success_level`. Returns Decimal("0")
-    when no row matches (table empty or SL below lowest threshold).
-    """
-    rows = DamageSuccessLevelMultiplier.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.multiplier if first else Decimal(0)
-
-
-def get_penetration_factor(success_level: int) -> Decimal:
-    """Look up the penetration power factor for a given success level (#639).
-
-    Returns the ``factor`` of the highest authored row whose
-    ``min_success_level`` is <= ``success_level``. Returns ``Decimal("1.00")``
-    (full power, unchanged) when no row matches — an unauthored ladder must
-    never accidentally zero out a working. A ``factor`` of ``0`` means the
-    working bounced off the ward.
-    """
-    rows = PenetrationOutcomeFactor.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.factor if first else Decimal("1.00")
 
 
 # =============================================================================

@@ -9,6 +9,7 @@ import factory
 
 from actions.constants import ActionCategory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.classes.models import PathStage
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect
@@ -571,10 +572,7 @@ class TechniqueFactory(factory.django.DjangoModelFactory):
         if extracted is not None and extracted is not True:
             return
         if self.effect_type.base_power:
-            TechniqueDamageProfileFactory(
-                technique=self,
-                base_damage=self.effect_type.base_power,
-            )
+            TechniqueDamageProfileFactory(technique=self)
 
 
 class UltimateTechniqueFactory(TechniqueFactory):
@@ -705,9 +703,7 @@ class TechniqueDamageProfileFactory(factory.django.DjangoModelFactory):
     technique = factory.SubFactory("world.magic.factories.TechniqueFactory", damage_profile=False)
     damage_type = None
     minimum_success_level = 1
-    base_damage = 5
-    damage_intensity_multiplier = Decimal(0)
-    damage_per_extra_sl = 0
+    damage_size = ModifierSize.LARGE
     uses_equipped_weapon = False
 
 
@@ -810,9 +806,7 @@ class ThreadPerkDamageProfileFactory(factory.django.DjangoModelFactory):
     perk = factory.SubFactory(ThreadPerkFactory)
     damage_type = None
     minimum_success_level = 1
-    base_damage = 5
-    damage_intensity_multiplier = Decimal(0)
-    damage_per_extra_sl = 0
+    damage_size = ModifierSize.LARGE
 
 
 class ThreadPerkAppliedConditionFactory(factory.django.DjangoModelFactory):
@@ -1563,6 +1557,21 @@ def wire_audere_power_multipliers(*, audere_delta: int = 100, majora_delta: int 
             modifier_target=target,
             defaults={"value": delta},
         )
+    # No check botches while the character is in Audere or Audere Majora (#5424, ruling 46).
+    from world.mechanics.constants import BOTCH_IMMUNITY_CATEGORY_NAME
+    from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+    from world.mechanics.models import ModifierTarget
+
+    no_botch = ModifierTargetFactory(
+        category=ModifierCategoryFactory(name=BOTCH_IMMUNITY_CATEGORY_NAME),
+        name="Audere: no botch on any check",
+        scope_all_checks=True,
+    )
+    for condition in (audere, majora):
+        ConditionModifierEffect.objects.update_or_create(
+            condition=condition, modifier_target=no_botch, defaults={"value": 1}
+        )
+    ModifierTarget.clear_trait_cache()
     fatigue_immune_prop = FatigueCollapseImmunePropertyFactory()
     audere.properties.add(fatigue_immune_prop)
     majora.properties.add(fatigue_immune_prop)

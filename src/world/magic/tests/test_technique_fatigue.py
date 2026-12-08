@@ -31,7 +31,7 @@ class TechniqueFatigueAccrualTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.config = StrainConfigFactory()  # base=25, strain=50
+        cls.config = StrainConfigFactory()  # base=25
 
     def setUp(self):
         super().setUp()
@@ -47,7 +47,7 @@ class TechniqueFatigueAccrualTests(TestCase):
         )
         _setup_anima(self.character, current=20, maximum=20)
 
-    def _run_technique(self, strain_commitment=0):
+    def _run_technique(self):
         from world.magic.services.techniques import use_technique
 
         resolve_fn = MagicMock(return_value=MagicMock())
@@ -58,15 +58,14 @@ class TechniqueFatigueAccrualTests(TestCase):
             confirm_soulfray_risk=True,
             check_result=None,
             targets=[],
-            strain_commitment=strain_commitment,
         )
 
     def test_physical_technique_accrues_physical_fatigue(self):
         """Casting a physical technique adds fatigue to the physical pool."""
-        self._run_technique(strain_commitment=0)
+        self._run_technique()
         pool = get_or_create_fatigue_pool(self.sheet)
         # intensity=1, control=1, no engagement modifiers → effective_cost=8
-        # 8 base, 0 strain → (8*25 + 0*50) // 100 = 2
+        # 8 anima at the base ratio → 8*25 // 100 = 2
         self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 2)
 
     def test_zero_fatigue_on_zero_anima_cost(self):
@@ -124,7 +123,6 @@ class TechniqueFatigueImmunityTests(TestCase):
                 confirm_soulfray_risk=True,
                 check_result=None,
                 targets=[],
-                strain_commitment=0,
             )
         mock_fatigue.assert_called_once()
         call_kwargs = mock_fatigue.call_args

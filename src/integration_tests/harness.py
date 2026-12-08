@@ -52,6 +52,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -131,6 +132,14 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
 @tag("postgres")
 class JourneyCase(TestCase):
     """Base class for journey tests. See the module docstring for the shape."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        # A cast's anima cost is its base times the multiplier at the gap of intensity over
+        # control (#5424), so every journey plays under the game's seeded table. Seeded once
+        # for the class; a subclass that defines its own ``setUpTestData`` calls ``super()``.
+        seed_anima_cost_multipliers()
 
     def setUp(self) -> None:
         super().setUp()

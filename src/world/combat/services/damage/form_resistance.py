@@ -13,10 +13,11 @@ a blow she did not choose is never lethal for a player who is not connected.
 Any other resistance (a species vulnerability, armor-like conditions, a ward an ally cast, a
 passive's condition, a price's inflicted condition, a condition a covenant vow's added
 effect put on her while riding her cast, gift threads and every other thread's standing
-tier-0 bonus) stays flat and free in ``resolve_damage_type_resistance``: those are her
-baseline, always there (maintainer, 2026-11-11). So does the form's own resistance outside a blow:
-damage-over-time ticks, hazards and battle damage read it flat, with no cast. Only player
-characters' blows reach this (``apply_damage_to_participant``); an NPC's resistance is flat.
+tier-0 bonus) stays flat and free: it counts as levels of her toughness
+(``resistance_levels``), always there (maintainer, 2026-11-11). So does the form's own
+resistance outside a blow: damage-over-time ticks, hazards and battle damage read it flat, with
+no cast. Only player characters' blows reach this (``blow_form_shift``, called where the blow's
+toughness is read); an NPC's resistance is flat.
 
 Revisit note (maintainer, decision 18): if paying per blow makes barrier and mitigation
 types too weak against swarms or area attacks, consider paying them by damage absorbed.
@@ -137,3 +138,13 @@ def resistance_shift_for(blows: list[FormBlow]) -> int:
     """How much less resistance this blow meets than the flat sum counts: each form's
     authored amount, less what its roll softened."""
     return sum(blow.authored - blow.softened for blow in blows)
+
+
+def blow_form_shift(participant: CombatParticipant, damage_type: DamageType | None) -> int:
+    """Cast each of her forms for one blow and return the points of resistance it did not soften.
+
+    The points ride into the blow's toughness (``toughness_level``'s ``resistance_shift``), so a
+    form that failed to go off gives back its authored resistance for this blow. 0 when she has
+    no form that softens the type.
+    """
+    return resistance_shift_for(cast_forms_for_blow(participant, damage_type))

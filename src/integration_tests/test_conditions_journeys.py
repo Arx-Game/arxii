@@ -18,6 +18,7 @@ from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcom
 from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, ThreatPoolFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import acknowledge_encounter_risk, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BreakFreeMode, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -42,8 +43,8 @@ from world.scenes.models import Interaction, Scene
 from world.seeds.game_content.social import SocialContent
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
-from world.vitals.constants import SLEEPING_CONDITION_NAME, WOUND_CRIPPLING_NAME
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import SLEEPING_CONDITION_NAME, WOUND_CRIPPLING_NAME, WoundKind
+from world.vitals.models import CharacterVitals, Wound
 from world.vitals.seeds import seed_survivability_content
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
@@ -338,7 +339,12 @@ class FirstAidOnAWound(JourneyCase):
         )
         self.gash = ConditionTemplateFactory(name="Deep Gash")
         self.wound = ConditionInstanceFactory(target=self.ysmay, condition=self.gash, severity=1)
-        WoundDetails.objects.create(condition_instance=self.wound, damage_taken=20)
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=self.wound,
+            damage_taken=20,
+        )
         CharacterVitals.objects.create(
             character_sheet=self.ysmay.sheet_data, health=30, max_health=100, base_max_health=100
         )
@@ -368,7 +374,7 @@ class FirstAidOnAWound(JourneyCase):
         )
 
     def mended(self) -> int:
-        details = WoundDetails.objects.filter(condition_instance=self.wound)
+        details = Wound.objects.filter(condition_instance=self.wound)
         return details.values_list("health_mended_total", flat=True).get()
 
     def ysmays_health(self) -> int:
@@ -389,7 +395,7 @@ class FirstAidOnAWound(JourneyCase):
 
     def test_a_wound_that_remembers_its_source_is_tended_for_the_same_half(self) -> None:
         _celestial, _primal, abyssal = ensure_conversion_pairs()
-        details = WoundDetails.objects.get(condition_instance=self.wound)
+        details = Wound.objects.get(condition_instance=self.wound)
         details.source_affinity = abyssal
         details.save(update_fields=["source_affinity"])
         self.tending("Linen Bandage", anima_cost=0)
@@ -406,10 +412,17 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
     (rule 30), so the wound must carry what caused it, stamped when it is dealt (demo Screen 4:
     "The wound's source is stamped when it is dealt"). A Hollow Stalker authored Abyssal leaves an
     Abyssal wound; a creature authored with no affinity is steel with no magical source, and
-    leaves none ("A wound from steel carries no source and no edge"). A hit of 60 on 100 health is
-    past half, so the wound tier fires, and every roll lands at Failure, which the seeded wound
-    pool answers with a Crippling Wound. What she is shown of it is that she carries it.
+    leaves none ("A wound from steel carries no source and no edge"). The creature is level 5, so
+    its blow reads at the middle of the seeded 51 to 76 range, 64 on 100 health. Her toughness
+    is at most 1, so the gap of 4 or more mitigates none of it. That is past half, so the wound
+    tier fires, and every roll lands at Failure, which the seeded wound pool answers with a
+    Crippling Wound. What she is shown of it is that she carries it.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -424,9 +437,9 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
         CharacterAnimaFactory(character=self.sheet, current=20, maximum=20)
 
     def struck_by(self, name: str, *, affinity) -> None:
-        """A significant creature, authored with ``affinity``, lands one 60-damage blow."""
+        """A level 5 creature, authored with ``affinity``, lands one blow of 64 damage."""
         pool = ThreatPoolFactory(name=f"{name} moves")
-        entry = ThreatPoolEntryFactory(pool=pool, name="Rend", base_damage=60)
+        entry = ThreatPoolEntryFactory(pool=pool, name="Rend")
         encounter = LethalDuelFactory.create(
             pc_sheet=self.sheet,
             room=self.room,
@@ -435,7 +448,8 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
         participant = encounter.participants.get()
         opponent = encounter.opponents.get()
         opponent.affinity = affinity
-        opponent.save(update_fields=["affinity"])
+        opponent.level = 5
+        opponent.save(update_fields=["affinity", "level"])
         action = CombatOpponentAction.objects.create(
             opponent=opponent, round_number=1, threat_entry=entry
         )
@@ -457,7 +471,7 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
 
     def stamped_sources(self) -> list[str | None]:
         """What each of her wounds remembers of its source, as the database holds it."""
-        rows = WoundDetails.objects.filter(condition_instance__target=self.ysmay)
+        rows = Wound.objects.filter(condition_instance__target=self.ysmay)
         return list(rows.values_list("source_affinity__name", flat=True))
 
     def test_an_abyssal_creatures_wound_remembers_the_abyss(self) -> None:

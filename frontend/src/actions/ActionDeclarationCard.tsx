@@ -103,16 +103,8 @@ export interface ActionDeclarationCardProps {
    */
   castResonanceId?: number | null;
   /**
-   * Strain slider max (#3446) — ParticipantSerializer.available_strain,
-   * threaded by YourTurn. Omitted = no strain control rendered (the scene
-   * ActionPanel carries its own slider; passive slots never overcommit).
-   */
-  strainMax?: number;
-  /** Server-derived ordinary-cast preview. Omitted for scene actions. */
-  strainPreview?: PlayerAction['strain'];
-  /**
-   * Resonance burn on this round's thread pull (#4736), shown in the Strain area
-   * beside the anima strain. Omitted when no pull is chosen.
+   * Resonance burn on this round's thread pull (#4736), shown under the effort pills.
+   * Omitted when no pull is chosen.
    */
   strainBurn?: StrainBurn;
   /**
@@ -132,6 +124,10 @@ export interface ActionDeclarationCardProps {
    * Each one is an action in itself: choosing it declares it.
    */
   rowPicks?: RowPick[];
+  /**
+   * Shown under the target list: combat's wound picker for a heal aimed at an ally (#5436).
+   */
+  targetExtra?: React.ReactNode;
 }
 
 export interface RowPick {
@@ -163,23 +159,6 @@ export interface LeadingPick {
 // ---------------------------------------------------------------------------
 // Effort pills sub-component
 // ---------------------------------------------------------------------------
-
-function strainPowerBonus(
-  preview: NonNullable<PlayerAction['strain']>,
-  commitment: number
-): number {
-  let remaining = Math.max(commitment, 0);
-  let rate = preview.conversion_base;
-  let bonus = 0;
-  const step = Math.max(preview.diminishing_step, 1);
-  while (remaining > 0) {
-    const take = Math.min(remaining, step);
-    bonus += take * rate;
-    remaining -= take;
-    rate = Math.max(rate - 1, preview.diminishing_floor);
-  }
-  return bonus;
-}
 
 const EFFORT_LABELS: Record<EffortLevel, string> = {
   VERY_LOW: 'Very Low',
@@ -785,12 +764,11 @@ export function ActionDeclarationCard({
   positions,
   castPosition,
   onCastPositionChange,
-  strainMax,
-  strainPreview,
   strainBurn,
   threadPull,
   leadingPick,
   rowPicks,
+  targetExtra,
   castResonanceId = null,
 }: ActionDeclarationCardProps) {
   // Fetch available techniques for this character.
@@ -904,14 +882,14 @@ export function ActionDeclarationCard({
   }, [revertNotice]);
 
   function handleTechniqueSelect(techniqueId: number) {
-    onContextChange({ ...actionContext, techniqueId });
+    onContextChange({ ...actionContext, techniqueId, woundId: undefined });
   }
 
   function handleTargetChange(
     targetKind: ActionContext['targetKind'],
     targetId: number | undefined
   ) {
-    onContextChange({ ...actionContext, targetKind, targetId });
+    onContextChange({ ...actionContext, targetKind, targetId, woundId: undefined });
   }
 
   function handleEffortChange(effort: EffortLevel) {
@@ -1016,6 +994,7 @@ export function ActionDeclarationCard({
           actorPositionId={actorPositionId}
           positionAdjacency={positionAdjacency}
         />
+        {targetExtra}
       </Section>
 
       {/* Position section (#2206) — only when the selected technique targets positions */}
@@ -1042,54 +1021,10 @@ export function ActionDeclarationCard({
             onChange={handleEffortChange}
             disabled={readOnly}
           />
-          {/* Strain (#3446): the push-yourself anima overcommit on an ordinary
-           * declared cast. Mirrors the per-clash strain slider in YourTurn;
-           * capped by available_strain, validated again server-side. */}
-          {strainMax !== undefined && actionContext.techniqueId !== undefined && (
+          {/* The resonance burn rides the round's thread pull (#4736). */}
+          {strainBurn && actionContext.techniqueId !== undefined && (
             <div className="mt-2 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                  Strain commitment
-                </span>
-                <span className="font-mono text-xs text-foreground">
-                  {actionContext.strainCommitment}
-                </span>
-                {strainPreview && (
-                  <span className="text-[10px] text-muted-foreground">
-                    +{strainPowerBonus(strainPreview, actionContext.strainCommitment)} power
-                  </span>
-                )}
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={strainMax}
-                value={actionContext.strainCommitment}
-                disabled={readOnly}
-                onChange={(e) =>
-                  onContextChange({ ...actionContext, strainCommitment: Number(e.target.value) })
-                }
-                data-testid="focused-strain-slider"
-                className="w-full accent-primary"
-                aria-label="Strain commitment"
-              />
-              {strainPreview && (
-                <div className="space-y-0.5 text-[10px] text-muted-foreground">
-                  <div>
-                    {actionContext.strainCommitment === 0
-                      ? 'No push: baseline power'
-                      : `Projected cost: ${strainPreview.base_effective_cost + actionContext.strainCommitment} anima (base ${strainPreview.base_effective_cost})`}
-                  </div>
-                  {strainPreview.base_effective_cost + actionContext.strainCommitment >
-                    strainPreview.cap && (
-                    <div className="text-amber-500">
-                      This push empties anima and can add Soulfray and fatigue-collapse risk when
-                      resolved.
-                    </div>
-                  )}
-                </div>
-              )}
-              {strainBurn && <PullBurnInput {...strainBurn} disabled={readOnly} />}
+              <PullBurnInput {...strainBurn} disabled={readOnly} />
             </div>
           )}
         </Section>

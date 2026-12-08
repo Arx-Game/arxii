@@ -28148,6 +28148,35 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/vitals/wounds/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The wounds of one character a heal can name (#5436): ``GET /api/vitals/wounds/``.
+     *
+     *     ``?participant=<combat participant id>`` is required: the fight payload hides every other
+     *     participant's sheet id, so the patient's sheet is resolved server-side. A participant that
+     *     does not exist or shares no fight or scene with the requester answers 403. Lists each wound
+     *     still open (health left to heal) and each minor wound still filling in its own round, major
+     *     wounds first. A wound shows its kind, round, size and how much can still be healed, never
+     *     what condition it carries.
+     *     Open to the patient, a character in the same unfinished fight, and a character with the
+     *     patient in a room with an active scene (``SharesSceneOrFightWithPatient``). Paginated by
+     *     the project default.
+     */
+    get: operations['vitals_wounds_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/weather/conditions/': {
     parameters: {
       query?: never;
@@ -34608,7 +34637,7 @@ export interface components {
     /** @description One damage profile a technique resolves (#2898). */
     DamageEffect: {
       readonly damage_type: string | null;
-      readonly base_damage: number;
+      readonly damage_size_label: string;
       readonly uses_equipped_weapon: boolean;
       readonly ignores_soak: boolean;
       readonly resistance_shift: number;
@@ -35061,6 +35090,8 @@ export interface components {
     /** @description Schema-only shape of the viewer's own dodge plan (#4676, #5066). Private to its owner. */
     DodgePlan: {
       enabled: boolean;
+      /** @description Whether any way she has to defend is magic: the switch that turns magic off in defense, and Soulfray with it, only shows when it is true. */
+      has_magic: boolean;
       landing_id: number | null;
       options: components['schemas']['DodgeLanding'][];
       cost_line: string;
@@ -40199,6 +40230,12 @@ export interface components {
      * @enum {string}
      */
     LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area';
+    /**
+     * @description * `risk` - Warning: risk of character loss
+     *     * `high` - WARNING: HIGH risk of character loss
+     * @enum {string}
+     */
+    LossRiskEnum: 'risk' | 'high';
     /**
      * @description * `ALIVE` - Alive
      *     * `CAPTURED` - Captured
@@ -47514,6 +47551,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['WorshippedBeingRef'][];
     };
+    PaginatedWoundSummaryList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['WoundSummary'][];
+    };
     /** @description One visible parentage edge in a family tree payload. */
     ParentageEdge: {
       child_id: number;
@@ -47557,13 +47609,6 @@ export interface components {
        *     is tracked by #521/#522.
        */
       readonly character_status: string | null;
-      /**
-       * @description Return strain budget (anima pool) — only if viewer owns the PC.
-       *
-       *     Uses the same vitals-visibility rules as health/status fields.
-       *     The frontend's YourTurn strain slider reads this as its max value.
-       */
-      readonly available_strain: number | null;
       /**
        * @description Return the three fatigue pools (physical/social/mental).
        *
@@ -50447,7 +50492,6 @@ export interface components {
       readonly ref: components['schemas']['ActionRef'];
       readonly target_spec: components['schemas']['TargetSpec'] | null;
       readonly enhancements: components['schemas']['AvailableEnhancement'][];
-      readonly strain: components['schemas']['StrainAvailability'] | null;
       readonly action_category:
         (components['schemas']['ActionCategoryEnum'] | components['schemas']['NullEnum']) | null;
       readonly reach: string | null;
@@ -50465,6 +50509,7 @@ export interface components {
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
+      readonly mends: boolean;
     };
     /**
      * @description Owner-authored ``PlayerBoundary`` CRUD shape.
@@ -53062,8 +53107,6 @@ export interface components {
       readonly result_interaction: number | null;
       /** @description ACTION-mode Interaction for this cast (carries the power ledger). */
       readonly action_interaction: number | null;
-      /** @description Extra anima the player commits beyond base cost. Bounded by available anima at resolution time. */
-      strain_commitment?: number;
       /** @description Risk level of the encounter a PENDING hostile cast would pull the target into (#777). */
       readonly combat_risk_level: string | null;
       /**
@@ -53133,8 +53176,6 @@ export interface components {
       effort_level: components['schemas']['EffortLevelEnum'];
       technique_id?: number | null;
       entry_interaction_id?: number | null;
-      /** @default 0 */
-      strain_commitment: number;
       fury_commitment_id?: number | null;
       fury_resonance_id?: number | null;
       /** @default  */
@@ -53143,6 +53184,7 @@ export interface components {
       treatment_id?: number | null;
       target_condition_instance_id?: number | null;
       target_pending_alteration_id?: number | null;
+      target_wound_id?: number | null;
       bond_thread_id?: number | null;
       pull?: components['schemas']['CastPullRequestRequest'] | null;
       boon?: components['schemas']['BoonAskRequest'] | null;
@@ -53194,7 +53236,6 @@ export interface components {
           }[]
         | null;
       readonly pose_text: string;
-      readonly strain_commitment: number;
       /** Format: date-time */
       readonly created_at: string;
       readonly resist_only: boolean;
@@ -54111,6 +54152,9 @@ export interface components {
       readonly has_death_risk: boolean;
       readonly anima_shortfall: number;
       readonly shortfall_line: string;
+      readonly loss_risk:
+        (components['schemas']['LossRiskEnum'] | components['schemas']['NullEnum']) | null;
+      readonly loss_risk_line: string;
     };
     SpeakerQueue: {
       readonly id: number;
@@ -55775,15 +55819,6 @@ export interface components {
       desc_variants: components['schemas']['WorldBuilderRoomDescVariant'][];
       grants: string[];
     };
-    /** @description Read-only serializer for StrainAvailability — per-character strain cap snapshot. */
-    StrainAvailability: {
-      readonly cap: number;
-      readonly default: number;
-      readonly base_effective_cost: number;
-      readonly conversion_base: number;
-      readonly diminishing_step: number;
-      readonly diminishing_floor: number;
-    };
     /**
      * @description * `1` - Minor
      *     * `2` - Major
@@ -56239,9 +56274,10 @@ export interface components {
     /**
      * @description * `condition` - condition
      *     * `alteration` - alteration
+     *     * `wound` - wound
      * @enum {string}
      */
-    TargetEffectTypeEnum: 'condition' | 'alteration';
+    TargetEffectTypeEnum: 'condition' | 'alteration' | 'wound';
     /** @description Read-only serializer for TargetFilters — boolean filter flags. */
     TargetFilters: {
       readonly in_same_scene: boolean;
@@ -56609,8 +56645,6 @@ export interface components {
       technique_id: number;
       target_persona?: number | null;
       target_persona_ids?: number[] | null;
-      /** @default 0 */
-      strain_commitment: number;
       fury_commitment_id?: number | null;
       fury_resonance_id?: number | null;
       pull?: components['schemas']['CastPullWithBurnRequestRequest'] | null;
@@ -57742,14 +57776,17 @@ export interface components {
      *     ``PendingAlteration`` serialization when ``target_effect_type ==
      *     'alteration'``. Modeled as a ``DictField`` because the two target
      *     serializers live in different apps; ``target_effect_type`` is the
-     *     discriminator the client switches on.
+     *     discriminator the client switches on. A mending treatment is offered per wound
+     *     (``target_effect_type == 'wound'``, #5436): ``wound`` is the wound and ``target_effect``
+     *     its matching condition, or null.
      */
     TreatmentCandidate: {
       readonly treatment: components['schemas']['TreatmentTemplate'];
       target_effect_type: components['schemas']['TargetEffectTypeEnum'];
       readonly target_effect: {
         [key: string]: unknown;
-      };
+      } | null;
+      readonly wound: components['schemas']['WoundSummary'] | null;
       bond_thread: number | null;
       scene_id: number;
     };
@@ -58849,6 +58886,27 @@ export interface components {
     WorshippedBeingRefRequest: {
       name: string;
     };
+    /**
+     * @description One wound a heal can name (#5436): its kind, round, size and what can still be healed.
+     *
+     *     Never names the wound's condition: what a wound does stays hidden until it is identified.
+     */
+    WoundSummary: {
+      readonly id: number;
+      kind: components['schemas']['WoundSummaryKindEnum'];
+      /** @description The round of that fight the wound landed in. Blank means the wound did not land in a fight, so its healable limit never shrinks. */
+      readonly created_round: number | null;
+      /** @description The size of the wound (the mend-cap basis). */
+      readonly damage_taken: number;
+      readonly healable_left: number;
+      readonly heals_next_round: boolean;
+    };
+    /**
+     * @description * `major` - Major
+     *     * `minor` - Minor
+     * @enum {string}
+     */
+    WoundSummaryKindEnum: 'major' | 'minor';
     /**
      * @description * `fresh` - Fresh
      *     * `strained` - Strained
@@ -97403,6 +97461,31 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CharacterVitals'];
+        };
+      };
+    };
+  };
+  vitals_wounds_list: {
+    parameters: {
+      query: {
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+        participant: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedWoundSummaryList'];
         };
       };
     };

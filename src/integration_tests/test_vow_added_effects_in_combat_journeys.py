@@ -27,7 +27,6 @@ from world.checks.services import perform_check
 from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult
 from world.combat.constants import (
-    PENETRATION_CHECK_TYPE_NAME,
     ActionCategory,
     OpponentTier,
     ParticipantStatus,
@@ -39,10 +38,9 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, VowAddedEffectFiring
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
-    PenetrationOutcomeFactorFactory,
 )
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import CovenantType, VowEffectContext, VowEffectFrequency
@@ -101,11 +99,15 @@ def every_check_succeeds() -> AbstractContextManager[None]:
 class VowAddedEffectsInAFight(JourneyCase):
     """Ysmay holds the vow; Hobb and Wren are engaged covenant allies in the same fight."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
         seed_pool_and_cap_lanes()
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         self.yard = self.make_room("The Yard")
         self.check_type = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=self.check_type, trait=StatTraitFactory(), weight=1)
@@ -279,7 +281,9 @@ class VowAddedEffectsInAFight(JourneyCase):
             frequency=VowEffectFrequency.ONCE_PER_FIGHT,
             damage_tenths=5,
         )
-        VowAddedEffectDamageProfileFactory(effect=effect, base_damage=0)
+        # A row with no damage number is an empty row that deals nothing; the number marks it
+        # as authored damage, and the damage itself is read from levels.
+        VowAddedEffectDamageProfileFactory(effect=effect)
         self.swear(self.hobb)
         return effect
 
@@ -355,29 +359,6 @@ class VowAddedEffectsInAFight(JourneyCase):
             ).exists()
         )
         self.assertEqual(self.firings(effect), 0)
-
-    def test_a_cast_that_bounces_off_a_ward_spends_nothing(self) -> None:
-        effect = self.boss_damage_vow()
-        penetration = CheckTypeFactory(name=PENETRATION_CHECK_TYPE_NAME)
-        CheckTypeTraitFactory(check_type=penetration, trait=StatTraitFactory(), weight=1)
-        # The only authored rung: every penetration roll, however good, bounces.
-        PenetrationOutcomeFactorFactory(min_success_level=-10, factor=0, label="Bounced")
-        warded = CombatOpponentFactory(
-            encounter=self.encounter, tier=OpponentTier.BOSS, barrier_strength=5
-        )
-
-        self.declare(self.hobb, self.weaken, warded)
-        self.resolve()
-
-        self.assertEqual(self.firings(effect), 0)
-        self.assertEqual(self.health(warded), warded.max_health)
-
-        self.next_round()
-        unwarded = CombatOpponentFactory(encounter=self.encounter, tier=OpponentTier.BOSS)
-        self.declare(self.hobb, self.weaken, unwarded)
-        self.resolve()
-
-        self.assertEqual(self.firings(effect, round_number=2), 1)
 
     def test_a_disengaged_caster_gets_nothing(self) -> None:
         # Once a round, so a firing would leave a ledger row to count.

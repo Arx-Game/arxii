@@ -48,6 +48,8 @@ import { DigDeep } from '@/combat/components/DigDeep';
 import { RallyDeclaration } from '@/combat/components/RallyDeclaration';
 import { ConditionRow } from '@/conditions/components/ConditionRow';
 import { refreshPlaceState } from '@/conditions/queries';
+import { WoundPicker } from '@/vitals/components/WoundPicker';
+import { useWoundChoice } from '@/vitals/useWoundChoice';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { MovementActions } from '../components/MovementActions';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -144,9 +146,6 @@ export interface YourTurnProps {
   /** Available PlayerActions for the character — caller filters COMBAT backend. */
   availableActions: PlayerAction[];
   readOnly?: boolean;
-  /** Strain slider max — typically ParticipantSerializer.available_strain.
-   *  Falls back to 10 if not provided. */
-  availableStrain?: number | null;
   /**
    * Full encounter detail — used to gate flee/cover controls on declaring phase
    * and to resolve ally names for the cover picker. Optional so callers that
@@ -263,14 +262,13 @@ function initialContext(slot: ActionSlot): ActionContext {
   return {
     slot,
     effort: 'MEDIUM',
-    strainCommitment: 0,
   };
 }
 
 // ---------------------------------------------------------------------------
 // Round-scoped state (#2423 finding 4) — consolidated into one object so a
 // round advance resets it WHOLESALE, making "forgot to reset one atom" bugs
-// structurally impossible (previously selectedClashRef/strainByClash/
+// structurally impossible (previously selectedClashRef/
 // focusedContext/passiveContexts/submitError survived a round advance and
 // leaked a stale clash selection into the next round's submit).
 // ---------------------------------------------------------------------------
@@ -279,12 +277,11 @@ interface RoundScopedState {
   focusedContext: ActionContext;
   passiveContexts: Partial<Record<ActionSlot, ActionContext>>;
   selectedClashRef: PlayerAction['ref'] | null;
-  strainByClash: Record<number, number>;
   submitted: boolean;
   submitError: string | null;
   pullDialogOpen: boolean;
   selectedPull: PullSelection | null;
-  /** Points to burn with the pull, by resonance id (#4736, #5347); entered in the Strain area. */
+  /** Points to burn with the pull, by resonance id (#4736, #5347); entered beside the thread pull. */
   pullBurn: BurnPoints;
   /**
    * True once the dispatch carrying the pull succeeded this round. A retried submit
@@ -337,7 +334,6 @@ function initialRoundState(): RoundScopedState {
       'passive-mental': initialContext('passive-mental'),
     },
     selectedClashRef: null,
-    strainByClash: {},
     submitted: false,
     submitError: null,
     pullDialogOpen: false,
@@ -458,10 +454,16 @@ function pullKwargsFor(
  */
 /** The dispatch kwarg that names the focused target, by what kind of target it is. */
 function focusedTargetKwargs(focusedContext: ActionContext): Record<string, number> {
-  const { targetId, targetKind } = focusedContext;
+  const { targetId, targetKind, woundId } = focusedContext;
   if (targetId === undefined) return {};
   if (targetKind === 'opponent') return { focused_opponent_target_id: targetId };
-  if (targetKind === 'ally') return { focused_ally_target_id: targetId };
+  if (targetKind === 'ally') {
+    // A heal names the ally's wound it mends (#5436).
+    return {
+      focused_ally_target_id: targetId,
+      ...(woundId !== undefined ? { focused_wound_id: woundId } : {}),
+    };
+  }
   // #4154: a cast at a volatile object names the object, never an opponent.
   if (targetKind === 'volatile') return { volatile_object_target_id: targetId };
   return {};
@@ -502,12 +504,6 @@ function buildFocusedJob(
       ? { confirm_soulfray_risk: true }
       : {};
 
-  // Strain (#3446): the push-yourself anima overcommit on an ordinary declared
-  // cast — the non-clash sibling of the per-clash strain slider below.
-  const strainKwarg =
-    focusedContext.strainCommitment > 0
-      ? { strain_commitment: focusedContext.strainCommitment }
-      : {};
   // What the roll is about and the reverie spent on it (#5381); the server reads these on
   // the focused declaration.
   const checkContextKwargs = checkContextFields(focusedContext.checkContext ?? NO_CHECK_CONTEXT);
@@ -544,7 +540,6 @@ function buildFocusedJob(
         ...targetKwargs,
         ...pullKwargs,
         ...soulfrayKwarg,
-        ...strainKwarg,
         ...furyKwargs,
         ...castResonanceKwargs,
         ...positionKwargs,
@@ -595,14 +590,12 @@ function buildPassiveJobs(
 function buildClashJob(
   selectedClashRef: PlayerAction['ref'] | null,
   focusedContext: ActionContext,
-  strainByClash: Record<number, number>,
   dispatchAction: DispatchFn,
   pull: PullDispatch | null
 ): DispatchJob | null {
   if (selectedClashRef === null || selectedClashRef.clash_id == null) return null;
 
   const clashId = selectedClashRef.clash_id;
-  const strain = strainByClash[clashId] ?? 0;
 
   const pullKwargs = pullKwargsFor(pull);
 
@@ -616,7 +609,6 @@ function buildClashJob(
       kwargs: {
         // technique_id belongs here for clash contributions, not on the ref.
         technique_id: focusedContext.techniqueId,
-        strain_commitment: strain,
         ...pullKwargs,
       },
     });
@@ -778,22 +770,11 @@ function ComboRow({ combo, participants, myParticipantId, onUpgrade, isLoading }
 
 interface ClashContributionRowProps {
   action: PlayerAction;
-  strainCommitment: number;
   onSelectClash: (ref: PlayerAction['ref']) => void;
-  onStrainChange: (value: number) => void;
   isSelected: boolean;
-  /** Strain slider max — reads ParticipantSerializer.available_strain. Fallback 10. */
-  strainMax?: number;
 }
 
-function ClashContributionRow({
-  action,
-  strainCommitment,
-  onSelectClash,
-  onStrainChange,
-  isSelected,
-  strainMax = 10,
-}: ClashContributionRowProps) {
+function ClashContributionRow({ action, onSelectClash, isSelected }: ClashContributionRowProps) {
   return (
     <div
       className="space-y-2 rounded border border-border bg-card/60 p-2"
@@ -812,33 +793,6 @@ function ClashContributionRow({
       >
         Commit to clash {action.display_name}
       </button>
-
-      {/* Strain slider — only shown when this clash is selected */}
-      {isSelected && (
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              Strain commitment
-            </span>
-            <span className="font-mono text-xs text-foreground">{strainCommitment}</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={strainMax}
-            value={strainCommitment}
-            onChange={(e) => onStrainChange(Number(e.target.value))}
-            data-testid={`clash-strain-slider-${action.ref.clash_id ?? 'unknown'}`}
-            className="w-full accent-primary"
-            aria-label="Strain commitment"
-          />
-          <div className="text-[10px] text-muted-foreground">
-            {strainCommitment === 0
-              ? 'No push: baseline power'
-              : `+${strainCommitment} anima; power increases with diminishing returns`}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -1949,6 +1903,31 @@ function participantForId(
   return participants.find((participant) => participant.id === participantId) ?? null;
 }
 
+/** The ally whose wounds a heal names (#5436): the focused ally of a mending cast, else none. */
+function woundPatientFor(
+  context: ActionContext,
+  descriptor: PlayerAction | null,
+  participants: Participant[]
+): Participant | null {
+  if (context.targetKind !== 'ally' || descriptor?.mends !== true) return null;
+  return participants.find((p) => p.id === context.targetId) ?? null;
+}
+
+/** The wound the saved declaration already names for this patient, if any (#5436). */
+function declaredWoundFor(
+  roundAction: RoundActionTyped | null,
+  patient: Participant | null
+): number | null {
+  if (patient === null || roundAction?.focused_ally_target !== patient.id) return null;
+  return roundAction.focused_wound ?? null;
+}
+
+/** The wound id a declaration sends: the shown pick for a heal at an ally, else none. */
+function woundToSend(patient: Participant | null, selectedId: number | null): number | undefined {
+  if (patient === null) return undefined;
+  return selectedId ?? undefined;
+}
+
 function focusedActionFor(
   context: ActionContext,
   availableActions: PlayerAction[]
@@ -2185,13 +2164,11 @@ export function YourTurn({
   roundNumber,
   availableActions: listedActions,
   readOnly = false,
-  availableStrain,
   encounter = null,
   castPosition: castPositionProp,
   onCastPositionChange: onCastPositionChangeProp,
   onPositionShapeChange,
 }: YourTurnProps) {
-  const strainMax = availableStrain ?? 10;
   const queryClient = useQueryClient();
   // The challenge and world-interaction actions are the "Set off" rows (#4154); everything
   // below reads only the combat techniques and moves (a gated move is a challenge, #4667).
@@ -2207,7 +2184,6 @@ export function YourTurn({
     focusedContext,
     passiveContexts,
     selectedClashRef,
-    strainByClash,
     submitted,
     submitError,
     pullDialogOpen,
@@ -2263,7 +2239,6 @@ export function YourTurn({
   const setFocusedContext = useMemo(() => makeFieldSetter('focusedContext'), []);
   const setPassiveContexts = useMemo(() => makeFieldSetter('passiveContexts'), []);
   const setSelectedClashRef = useMemo(() => makeFieldSetter('selectedClashRef'), []);
-  const setStrainByClash = useMemo(() => makeFieldSetter('strainByClash'), []);
   const setSubmitted = useMemo(() => makeFieldSetter('submitted'), []);
   const setSubmitError = useMemo(() => makeFieldSetter('submitError'), []);
   const setPullDialogOpen = useMemo(() => makeFieldSetter('pullDialogOpen'), []);
@@ -2485,6 +2460,19 @@ export function YourTurn({
   // objects it can be aimed at (#4154), the reach constraint (#532), the position-targeting
   // shape (#2206), and the soulfray/fury descriptor (#1543) below.
   const focusedCastDescriptor = focusedActionFor(focusedContext, availableActions);
+
+  // A heal aimed at an ally names one of the ally's wounds (#5436). The wound shown as picked
+  // is the healer's pick, else the one the declaration already holds, else the one a bare
+  // heal mends; the same one is sent on submit.
+  const woundPatient = woundPatientFor(focusedContext, focusedCastDescriptor, participants);
+  const declaredWoundId = declaredWoundFor(ownRoundAction, woundPatient);
+  const woundChoice = useWoundChoice({
+    patientParticipantId: woundPatient?.id ?? null,
+    viewerCharacterId: characterId,
+    round: encounter?.round_number ?? null,
+    picked: focusedContext.woundId ?? null,
+    declared: declaredWoundId,
+  });
 
   // Focused-target options (#1001a): active opponents + allies. Opponents carry
   // their ObjectDB id for the applicable-pulls API; the dispatch uses the
@@ -2759,7 +2747,10 @@ export function YourTurn({
     const pull = pullToSend(selectedPull, pullCommitted, burnToSend);
     const pullRidesClash = selectedClashRef !== null && selectedClashRef.clash_id != null;
     // An object picked for one technique is dropped when another technique cannot set it off.
-    const castContext = castContextWithOfferedObject(focusedContext, focusedTargets);
+    const castContext: ActionContext = {
+      ...castContextWithOfferedObject(focusedContext, focusedTargets),
+      woundId: woundToSend(woundPatient, woundChoice.selectedId),
+    };
     const focusedJob = buildFocusedJob(
       castContext,
       effortLevel,
@@ -2783,7 +2774,6 @@ export function YourTurn({
     const clashJob = buildClashJob(
       selectedClashRef,
       focusedContext,
-      strainByClash,
       dispatchAction,
       pullRidesClash ? pull : null
     );
@@ -3196,6 +3186,16 @@ export function YourTurn({
               },
             })}
             rowPicks={setOffRowPicks}
+            targetExtra={
+              woundPatient !== null && (
+                <WoundPicker
+                  wounds={woundChoice.wounds}
+                  selectedId={woundChoice.selectedId}
+                  onSelect={(woundId) => setFocusedContext({ ...focusedContext, woundId })}
+                  disabled={isLocked}
+                />
+              )
+            }
             readOnly={isLocked}
             targets={focusedTargets}
             reach={focusedTechniqueReach}
@@ -3207,8 +3207,6 @@ export function YourTurn({
             onCastPositionChange={setCastPosition}
             castResonanceId={chosenCastResonanceId}
             threadPull={{ selection: selectedPull, onChange: updateSelectedPull }}
-            strainMax={strainMax}
-            strainPreview={focusedCastDescriptor?.strain}
             strainBurn={
               selectedPull !== null
                 ? {
@@ -3245,8 +3243,7 @@ export function YourTurn({
             techniqueName={focusedCastDescriptor?.display_name ?? 'Cast'}
             animaCost={
               focusedCastDescriptor?.cast_preview
-                ? focusedCastDescriptor.cast_preview.effective_anima_cost +
-                  focusedContext.strainCommitment
+                ? focusedCastDescriptor.cast_preview.effective_anima_cost
                 : null
             }
             accepted={soulfrayAccepted}
@@ -3328,7 +3325,7 @@ export function YourTurn({
         <div className="space-y-2" data-testid="clash-contributions-section">
           <p
             className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            title="Add strain to an ongoing team Clash instead of acting alone this round."
+            title="Add to an ongoing team Clash instead of acting alone this round."
           >
             Clash Contributions
           </p>
@@ -3339,22 +3336,10 @@ export function YourTurn({
               <ClashContributionRow
                 key={clashId}
                 action={action}
-                strainCommitment={strainByClash[clashId] ?? 0}
                 onSelectClash={(ref) => {
                   setSelectedClashRef(selectedClashRef?.clash_id === ref.clash_id ? null : ref);
-                  // Update focused context with the strain commitment.
-                  setFocusedContext((prev) => ({
-                    ...prev,
-                    strainCommitment: strainByClash[clashId] ?? 0,
-                  }));
-                }}
-                onStrainChange={(value) => {
-                  setStrainByClash((prev) => ({ ...prev, [clashId]: value }));
-                  // Mirror to focusedContext.strainCommitment so the card sees it.
-                  setFocusedContext((prev) => ({ ...prev, strainCommitment: value }));
                 }}
                 isSelected={selectedClashRef?.clash_id === clashId}
-                strainMax={strainMax}
               />
             );
           })}
@@ -3390,6 +3375,7 @@ export function YourTurn({
           plan={myParticipantSelf.dodge_plan}
           currentPositionId={actorPositionId}
           isLocked={isLocked}
+          lethal={encounter?.is_lethal ?? false}
           dispatchAction={dispatchAction}
           onDispatched={refreshEncounter}
         />

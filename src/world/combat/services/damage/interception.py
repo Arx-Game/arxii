@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Exists, OuterRef, Q
 
 from flows.constants import EventName
-from flows.events.payloads import DamagePreApplyPayload
+from flows.events.payloads import DamagePreApplyPayload, DamageSource
 from world.checks.services import difficulty_points
 from world.combat import services as _svc
 from world.combat.constants import (
@@ -49,17 +49,14 @@ from world.combat.services.damage.interpose_dispatch import (
     _settle_technique_interpose_cost,
     apply_interpose_outcome,
 )
-from world.combat.services.damage.soak import (
-    _duel_mirror_pc_reduction,
-    _effective_resistance_for_opponent,
-    _effective_soak_for_opponent,
-)
+from world.combat.services.damage.soak import _duel_mirror_pc_reduction
 from world.combat.services.damage.swarm import _apply_swarm_damage, _zero_opponent_damage_result
 from world.combat.services.declarations.redirect import _redirect_away, _redirect_to_object
 from world.combat.services.encounter.threat import _accumulate_damage_threat
 from world.combat.types import OpponentDamageResult
+from world.covenants.defense import wards_bypassed
 from world.fatigue.constants import EffortLevel
-from world.fatigue.services import apply_fatigue
+from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.mechanics.types import ChallengeResolutionResult
 from world.scenes.constants import RoundStatus
 
@@ -70,7 +67,9 @@ if TYPE_CHECKING:
     from world.areas.positioning.models import RampartElementProfile
     from world.character_sheets.models import CharacterSheet
     from world.conditions.models import DamageType
+    from world.covenants.style_fit import StyleFit
     from world.magic.models.anima import CharacterAnima
+    from world.mechanics.models import ChallengeTemplate
 
 
 def _emit_opponent_pre_apply(
@@ -78,6 +77,7 @@ def _emit_opponent_pre_apply(
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Emit DAMAGE_PRE_APPLY for an opponent; return ``(amount, dropped)``.
 
@@ -95,6 +95,7 @@ def _emit_opponent_pre_apply(
         amount=raw_damage,
         damage_type=damage_type,
         source=damage_source,
+        mitigation_ratio=mitigation_ratio,
     )
     stack = _svc.emit_event(
         EventName.DAMAGE_PRE_APPLY,
@@ -111,6 +112,7 @@ def _try_guardian_shield_opponent(
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Guardian-shields-a-summon (#2207): run ANY-ALLY Interpose for an
     ALLY-allegiance ``CombatOpponent`` ward. Return ``(amount, dropped)``,
@@ -131,19 +133,21 @@ def _try_guardian_shield_opponent(
         amount=raw_damage,
         damage_type=damage_type,
         source=interpose_source,
+        mitigation_ratio=mitigation_ratio,
     )
     _try_interpose_for_opponent(opponent, interpose_payload)
     amount = int(interpose_payload.amount)
     return amount, amount <= 0
 
 
-def _resolve_opponent_pre_apply(
+def _resolve_opponent_pre_apply(  # noqa: PLR0913 - the hit, its source and what shapes it
     opponent: CombatOpponent,
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
     *,
     skip_guardian_shield: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Run DAMAGE_PRE_APPLY, then guardian-shields-a-summon (#2207), for an opponent.
 
@@ -173,12 +177,16 @@ def _resolve_opponent_pre_apply(
             damage_type,
             attacker_ref=source_sheet.character if source_sheet is not None else None,
         )
-    raw_damage, dropped = _emit_opponent_pre_apply(opponent, raw_damage, damage_type, source_sheet)
+    raw_damage, dropped = _emit_opponent_pre_apply(
+        opponent, raw_damage, damage_type, source_sheet, mitigation_ratio
+    )
     if dropped:
         return raw_damage, True
     if skip_guardian_shield:
         return raw_damage, False
-    return _try_guardian_shield_opponent(opponent, raw_damage, damage_type, source_sheet)
+    return _try_guardian_shield_opponent(
+        opponent, raw_damage, damage_type, source_sheet, mitigation_ratio
+    )
 
 
 def _record_opponent_damage_threat(
@@ -195,32 +203,49 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     opponent: CombatOpponent,
     raw_damage: int,
     *,
-    bypass_soak: bool = False,
-    ignores_soak: bool = False,
-    resistance_shift: int = 0,
+    probes: bool = True,
     bypass_pre_apply: bool = False,
     damage_type: DamageType | None = None,
     source_sheet: CharacterSheet | None = None,
     skip_guardian_shield: bool = False,
     execute_missing_health_multiplier: Decimal = Decimal(0),
     skip_condition_interactions: bool = False,
+    flat: bool = False,
+    bypass_wards: bool = False,
+    ignores_toughness: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> OpponentDamageResult:
-    """Apply damage to an NPC opponent, accounting for soak, probing,
-    and damage-type resistance.
+    """Apply damage to an NPC opponent that has already met its toughness.
 
-    ignores_soak skips soak without suppressing probing. resistance_shift moves
-    signed typed resistance toward vulnerability once for this hit, after any
-    break-bar override. Neither control mutates the target's defenses.
+    The damage arrives mitigated (#5424): an attacker's hit is read from its damage level and
+    reduced by the target's toughness before this call (``resolve_impact``), so nothing is
+    subtracted here for soak or resistance. Probing and the other reactions still run.
+
+    ``flat=True`` marks an amount with no damage level of its own (a damage-over-time tick, a
+    reflected or redirected blow, a retaliation, a combo's or a detonation's damage): its level
+    is read back from the damage ranges and the target's toughness mitigates it here
+    (``mitigate_flat_damage``). ``bypass_wards=True`` is a technique profile's
+    ``bypasses_wards``: the hit skips the target's barrier pool.
+
+    ``probes=False`` adds nothing to the probing counter: a combo's damage is the reward for
+    probing, and a damage-over-time tick or a fall is no blow that probes.
+
+    ``ignores_toughness=True`` is a combo with ``bypass_soak``: a ``flat`` amount is not
+    mitigated by the target's toughness.
+
+    ``mitigation_ratio`` is how much larger the blow was before the toughness that already
+    mitigated it took its share (``ImpactResult.unmitigated_ratio``, 1 for none): a reflect or
+    an interpose hands the blow to a second holder as it was before that mitigation, so each
+    holder's toughness mitigates it once (#5424). A ``flat`` hit works the ratio out itself.
 
     ``skip_condition_interactions=True`` skips the condition-damage-interaction
     multiplier (#2018): the round tick's damage over time passes it so a tick never
     consumes or transforms conditions, matching the PC tick (#4572).
 
-    All raw damage (even fully soaked) contributes to probing. Only damage
-    that exceeds soak and resistance actually reduces health.
+    All raw damage contributes to probing.
 
     When ``source_sheet`` is provided, increments the source's achievement
-    counters: ``damage_dealt`` (by post-soak damage), and on defeat
+    counters: ``damage_dealt`` (by the damage dealt), and on defeat
     ``opponents_defeated``.
 
     ``skip_guardian_shield=True`` skips ONLY the guardian-shields-a-summon
@@ -251,6 +276,21 @@ def apply_damage_to_opponent(  # noqa: PLR0913
 
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
+    if flat:
+        from world.combat.services.damage_level import (  # noqa: PLC0415
+            mitigate_flat_damage,
+            unmitigated_ratio,
+        )
+
+        unmitigated = raw_damage
+        raw_damage = mitigate_flat_damage(
+            raw_damage,
+            opponent,
+            damage_type=damage_type,
+            encounter=opponent.encounter,
+            ignores_toughness=ignores_toughness,
+        )
+        mitigation_ratio = unmitigated_ratio(unmitigated, raw_damage)
 
     # DAMAGE_PRE_APPLY (cancellable, amount mutable). bypass_pre_apply=True skips
     # emit + mutation; the bounced-reflect path uses this to terminate re-emission
@@ -259,31 +299,19 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     if not bypass_pre_apply:
         # DAMAGE_PRE_APPLY, then guardian-shields-a-summon (#2207) for
         # ALLY-allegiance opponents — see _resolve_opponent_pre_apply.
-        raw_damage, dropped = _resolve_opponent_pre_apply(
-            opponent,
-            raw_damage,
-            damage_type,
-            source_sheet,
-            skip_guardian_shield=skip_guardian_shield,
-        )
+        with wards_bypassed(bypass_wards):
+            raw_damage, dropped = _resolve_opponent_pre_apply(
+                opponent,
+                raw_damage,
+                damage_type,
+                source_sheet,
+                skip_guardian_shield=skip_guardian_shield,
+                mitigation_ratio=mitigation_ratio,
+            )
     if dropped or raw_damage <= 0:
         return _zero_opponent_damage_result(opponent)
 
-    # Soak stands against the types it covers (#5026): an ordinary opponent's against
-    # Physical only, a walled one's (a boss, a Hero Killer) against every type.
-    effective_soak = _effective_soak_for_opponent(
-        opponent, bypass_soak or ignores_soak, damage_type
-    )
-
-    resistance = _effective_resistance_for_opponent(opponent, damage_type, resistance_shift)
-
-    damage_through = max(0, raw_damage - effective_soak - resistance)
-    damage_through = _duel_mirror_pc_reduction(
-        opponent,
-        damage_through,
-        armor_soak_applies=not (bypass_soak or ignores_soak),
-        damage_type=damage_type,
-    )
+    damage_through = _duel_mirror_pc_reduction(opponent, raw_damage)
 
     # Execute (#2643): smooth ramp off the opponent's PRE-hit health, captured here
     # before this hit's own subtraction below — a second profile/hit in the same cast
@@ -299,16 +327,15 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     )
 
     # Condition-damage interactions (#2018). Final percentage multiplier on
-    # net damage, after soak + resistance. May consume/transform conditions.
+    # net damage, after toughness. May consume/transform conditions.
     interaction_result = None
     if damage_through > 0 and opponent.objectdb is not None and not skip_condition_interactions:
         damage_through, interaction_result = _apply_condition_damage_interactions(
             opponent.objectdb, damage_type, damage_through
         )
 
-    # Combo damage that bypasses soak should not also probe — the combo
-    # itself is the reward for probing.
-    probing_increment = 0 if bypass_soak else max(0, raw_damage)
+    # Combo damage should not also probe: the combo itself is the reward for probing.
+    probing_increment = max(0, raw_damage) if probes else 0
 
     opponent.health -= damage_through
     # ``increment_probing`` is the sibling standalone write site for the no-damage
@@ -335,7 +362,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     # a follow-up phase — keeping the source_sheet kwarg in place so the
     # call sites are pre-threaded.
     # Threat accumulation: damage dealt -> ThreatRecord increment (#2020).
-    # Only post-soak, post-resistance damage (damage_through) contributes — the
+    # Only the damage dealt (damage_through) contributes — the
     # real signal of who is hurting the NPC. No source_sheet = no threat record.
     _record_opponent_damage_threat(opponent, source_sheet, damage_through)
     del source_sheet
@@ -596,6 +623,58 @@ def _charge_interpose_fatigue(
     apply_fatigue(guardian.character_sheet, category, cost, EffortLevel.MEDIUM)
 
 
+def blow_difficulty_points(source: DamageSource | None) -> int | None:
+    """The points a reaction to a blow rolls against: the striker's level, plus its tier's
+    offset (#5424, call 74).
+
+    A guard answers the blow in front of her, so a stronger striker makes the answer harder, the
+    way its level makes it harder to hurt. ``None`` when the blow is not an opponent's (a
+    character's, a hazard's, none known): the challenge keeps its own authored band then.
+    """
+    from world.combat.clash import tier_difficulty_points  # noqa: PLC0415
+
+    ref = source.ref if source is not None else None
+    if not isinstance(ref, CombatOpponent):
+        return None
+    return difficulty_points(max(1, ref.level)) + tier_difficulty_points(ref)
+
+
+def hazard_difficulty_points(amount: int) -> int:
+    """The points a reaction to a hazard rolls against: the level whose damage range holds one
+    tick of it (#5424, call 74). 0 where no damage ladder is seeded."""
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        level_of_damage_amount,
+        toughness_difficulty_points,
+    )
+
+    if amount <= 0:
+        return 0
+    try:
+        return toughness_difficulty_points(level_of_damage_amount(amount))
+    except ModifierConfigError:
+        return 0
+
+
+def reaction_style_fit(sheet: CharacterSheet) -> StyleFit:
+    """The combat style as it counts on a guard's or sheltering ally's roll (#5424): the style
+    skill adds to every combat check made in the style, interpose and succor among them."""
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        _equipped_weapon_archetype,
+    )
+    from world.covenants.style_fit import style_fit_for_attack  # noqa: PLC0415
+
+    character = sheet.character
+    return style_fit_for_attack(character, _equipped_weapon_archetype(character))
+
+
+def _interpose_difficulty(pre_payload: DamagePreApplyPayload, challenge: ChallengeTemplate) -> int:
+    """What a technique guardian's roll is made against: the striker's level when an opponent
+    struck (#5424, call 74), else the interpose challenge's authored band."""
+    blow = blow_difficulty_points(pre_payload.source)
+    return difficulty_points(challenge.severity_level) if blow is None else blow
+
+
 def _interpose_modifiers(
     guardian: CombatParticipant,
     interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
@@ -667,6 +746,8 @@ def _attempt_guardian_interpose(
             approach=None,
             extra_modifiers=modifiers,
             select_best_check_rating=True,
+            target_difficulty=blow_difficulty_points(pre_payload.source),
+            style_fit=reaction_style_fit(guardian.character_sheet),
         )
         if result is None:
             # No qualifying reaction action is an unavailable guardian, not an
@@ -873,7 +954,9 @@ def _try_technique_interpose(
         # for the mundane path): fail safe like the resolved-is-None branch
         # above — no roll, no cost, damage proceeds unchanged.
         return False
-    severity = difficulty_points(severity_template.severity_level)
+    # The roll is against the striker's level when an opponent struck (#5424, call 74), else
+    # the challenge's own band.
+    severity = _interpose_difficulty(pre_payload, severity_template)
     cast_check = resolve_cast_check(interposer, technique)
     if cast_check is None:
         # Unprovisioned caster + template-less technique (clash.py guards the
@@ -896,14 +979,34 @@ def _try_technique_interpose(
         target=None,
         resolution=CombatRoundContext(action.participant),
     )
+    # The roll counts what any cast of hers counts (#5424): worn items, buffs and conditions
+    # gathered through the check seam, and the fatigue zone of the technique's category.
+    guardian_sheet = action.participant.character_sheet
+    # The combat style's skill adds to this roll as to every combat check made in the style.
+    roll_traits = (
+        *cast_check.extra_traits,
+        *reaction_style_fit(guardian_sheet).extra_traits(
+            cast_check.check_type, counted=cast_check.extra_traits
+        ),
+    )
+    breakdown = _svc.collect_check_modifiers(
+        guardian_sheet, cast_check.check_type, extra_traits=roll_traits
+    )
     check_result = _svc.perform_check(
         interposer,
         cast_check.check_type,
         target_difficulty=severity,
-        extra_modifiers=extra_modifiers,
+        extra_modifiers=extra_modifiers + breakdown.extra_modifiers_total,
+        fatigue_penalty=get_fatigue_penalty(
+            guardian_sheet, action.focused_category or ActionCategory.PHYSICAL
+        ),
         situation_ctx=situation_ctx,
-        extra_traits=cast_check.extra_traits,
+        extra_traits=roll_traits,
+        breakdown=breakdown,
     )
+    from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+
+    spend_contributing_conditions(breakdown)
 
     # #5124: the guardian's own cast roll earns what shielding the ward feeds.
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
@@ -959,7 +1062,9 @@ def _try_technique_interpose(
             force_move_to_position(protected, dest)
 
     if flavor == PROTECTIVE_FLAVOR_REDIRECT:
-        saved = amount_before - pre_payload.amount
+        # The destination mitigates the blow once by its own toughness, so it is sent the saved
+        # share as it was before the ward's toughness took its part (#5424).
+        saved = pre_payload.before_mitigation(amount_before - pre_payload.amount)
         _resolve_technique_redirect(action, interposer, saved, damage_type=pre_payload.damage_type)
     return True
 
@@ -1026,7 +1131,9 @@ def _redirect_to_opponent(
     """Apply the saved damage to the declared chosen-enemy opponent and broadcast it."""
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
-    _svc.apply_damage_to_opponent(opponent, saved, bypass_pre_apply=True, damage_type=damage_type)
+    _svc.apply_damage_to_opponent(
+        opponent, saved, bypass_pre_apply=True, damage_type=damage_type, flat=True
+    )
     narration = f"{interposer_label} hurls the blow back — it slams into {opponent.name}!"
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
@@ -1039,6 +1146,8 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
     approach: str | None,
     extra_modifiers: int = 0,
     select_best_check_rating: bool = False,
+    target_difficulty: int | None = None,
+    style_fit: StyleFit | None = None,
 ) -> ChallengeResolutionResult | None:
     """Resolve *interposer*'s interpose attempt and apply the graded outcome.
 
@@ -1052,6 +1161,11 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
     passed ``True`` by :func:`_try_interpose` (the combat damage path). Default
     ``False`` preserves the plain first-match behavior for the scene-cover caller
     (``world.scenes.sudden_harm``), which passes ``approach=None`` unchanged.
+
+    *target_difficulty* (#5424, call 74) is the points the guard rolls against: the incoming
+    striker's level (``blow_difficulty_points``). ``None`` keeps the challenge's own band, which
+    is what a blow with no opponent behind it (a trap, a character's) gets. *style_fit* adds the
+    guard's combat style skill to the roll while it counts.
 
     Returns the :class:`~world.mechanics.types.ChallengeResolutionResult`, or
     ``None`` when no active Interpose challenge is bound to *protected* or
@@ -1076,6 +1190,8 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
         ),
         select_best_check_rating=select_best_check_rating,
         extra_modifiers=extra_modifiers,
+        target_difficulty=target_difficulty,
+        style_fit=style_fit,
     )
 
 
@@ -1100,6 +1216,7 @@ def _fire_rampart_retaliation(
         profile.signature_value,
         bypass_pre_apply=True,
         damage_type=profile.signature_damage_type,
+        flat=True,
     )
 
 

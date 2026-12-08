@@ -170,10 +170,11 @@ def _resolve_flee(
     focused_ally_target is this participant adds that coverer's Cover escape
     bonus (the maneuver effect catalog).
 
-    Graded outcome by success_level: PARTIAL (-1) or better escapes
-    (status → FLED); PARTIAL and below applies the selected pool consequence
-    (PARTIAL = escape at a cost; FAILURE/BOTCH = stays ACTIVE). Botch severity
-    is authored in the pool's BOTCH-tier entries, not special-cased here.
+    Graded outcome by success_level: Partial Success (0) or better escapes
+    (status → FLED); Partial Success and below applies the selected pool consequence
+    (Partial Success = escape at a cost; Failure and Critical Failure = stays ACTIVE,
+    #5424). Botch severity is authored in the pool's Critical Failure entries, not
+    special-cased here.
     """
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,

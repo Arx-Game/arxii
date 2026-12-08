@@ -100,7 +100,7 @@ describe('ActionResult', () => {
           power_parts: [
             { label: 'Technique', value: 18 },
             { label: 'Pull', value: 4 },
-            { label: 'Stoked Cruelty', value: 13 },
+            { label: 'Burned Cruelty', value: 13 },
           ],
           power_total: 35,
         },
@@ -126,7 +126,7 @@ describe('ActionResult', () => {
       expect(parts.map((part) => part.textContent)).toEqual([
         'Technique18',
         'Pull+4',
-        'Stoked Cruelty+13',
+        'Burned Cruelty+13',
       ]);
       expect(screen.getByTestId('containment-power-total')).toHaveTextContent('Power35');
       expect(screen.getByTestId('containment-pushed')).toHaveTextContent('You pushed the Abyss');

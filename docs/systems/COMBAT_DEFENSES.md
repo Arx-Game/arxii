@@ -1,48 +1,78 @@
 # Combat Defense Composition
 
 Three defense modes layer in the damage pipeline. They compose — they are not
-mutually exclusive. A character in plate with a force-field still rolls evasion
-first; evasion scales the amount, then barrier/DR/soak layer on top.
+mutually exclusive. A character in plate with a force-field still rolls a defense first: a
+Success or better avoids the hit (#5424), and a hit that lands meets the barrier pool and then
+her toughness.
 
-## Authored defense piercing (#4575)
+## Defense is the target's toughness (#5424)
 
-Damage profiles carry three independent authoring controls:
+A hit is mitigated once, by the target's toughness, and nothing else subtracts flat soak or
+resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 
-- `ignores_soak` skips NPC soak and PC worn armor and covenant/resonant soak.
-  Generic thread damage reduction always applies and cannot be bypassed by any
-  attack type; it is the character survivability baseline. Soak is removed down to zero; an unarmored
-  target takes no bonus damage. Armor skipped by the hit takes no absorption wear.
-- `resistance_shift` is a nonnegative point shift for this typed hit only:
-  `effective_resistance = current_resistance - resistance_shift`. A shift of 5
-  changes resistance 8 to 3, neutral 0 to vulnerability -5, and vulnerability -4
-  to -9. Untyped damage has no resistance to shift. The target's stored defenses
-  never change; lasting vulnerability is authored as a condition.
-- `bypasses_wards` on any effective profile bypasses the whole technique's
-  `barrier_strength` penetration contest, including its associated conditions and
-  other damage rows. Variant, active signature and eligible vow-added-effect profiles participate. The ward
-  is not consumed and ordinary offense/effect success gates still apply.
+- The attacker gathers a damage level: the level its own check rating reaches, the
+  technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
+  burned resonance, covenant and charge terms).
+- A hit has one damage level however many damage parts it has. The base, the boosts and the size
+  of every part count once (`DamageGatherer.levels`), the damage is read from that range once,
+  and each part takes the slice its own size earns. A part keeps its own damage type, so it meets
+  the toughness and resistance of that type alone. A hit of one part reads its own level.
+- An impact roll against the target's toughness sets the grade. The attack's grade is the
+  floor: a critical attack gives at least a Success, a Success gives at least a Partial
+  Success.
+- The damage is read inside the staff-set range for that level, at a fraction taken from the
+  impact roll, then cut by `mitigation_percent(damage_level - toughness)`.
+- A player character's toughness is its own level, worn armor, covenant terms and conditions.
+  An NPC's is its level, tier offset, the extra levels its creature template's resistance
+  profile gives against the damage type, its conditions and its soak. A vulnerability window
+  lowers it by a full level share.
+- Resistance and soak are toughness, the same way for every target (`toughness_level`). The
+  damage-type resistance a creature's conditions carry (a vulnerability is negative) and a
+  character's gift-thread resistance are points. `resistance_levels` turns them into a signed
+  share of a level at the holder's own level width (`points_to_level_share`), so the same
+  number counts for less against a higher level. An opponent's `soak_value` (and its boss phase's)
+  becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
+  damage afterwards.
 
-Defaults are false/0/false, preserving existing content. These controls do not skip
-reactive damage events, ramparts, position cover or lethality rules. The PC damage
-service accepts the same hit controls as the NPC service; this adds no new PvP
-technique-targeting route. Authored soak piercing keeps ordinary probing; the
-existing combo-only `bypass_soak` flag still suppresses combo probing.
+The three authored effect fields are read as levels (#5424). `ignores_soak` gives the hit no
+mitigation (`resolve_impact(..., ignores_toughness=True)`). `resistance_shift` takes that many
+points, read at the target's level width, off the target's toughness for the hit
+(`resistance_shift_levels`). `bypasses_wards` skips the barrier pool for the hit
+(`wards_bypassed`, a context variable `absorb_pool` reads). All three are wired in
+`TechniqueResolver._mitigated` and `apply_damage_to_opponent(bypass_wards=...)`.
+
+**A flat amount with no damage level goes through toughness too.** A damage-over-time tick, a
+reflected or redirected blow, a strike-back, a fall, a detonation, an interception and a combo
+rider each call the damage services with `flat=True` (the DoT tick for a player, a
+character's fall in `_apply_fall_impact` and a resolved trap or place harm in
+`apply_resolved_damage` call `mitigate_flat_damage` themselves). Exhaustion strain is not a
+blow but a cost the character pays, so `apply_exhaustion_damage` stays unmitigated. The amount becomes the level whose range holds it
+(`level_of_damage_amount`) and meets the target's `toughness_level` and mitigation
+(`mitigate_flat_damage`). Nothing is immune: the amount is mitigated, never refused. The
+player character's damage service still applies thread damage reduction, condition resistance
+and position cover, and worn armor wears when it stood in the way (`wear_armor_that_stood`).
 
 ## Damage pipeline
 
 ```
-NPC attack (ThreatPoolEntry.base_damage)
-  → [evasion check]        scales base_damage by multiplier         (#1994)
+NPC attack (damage level from the NPC's level and ThreatPoolEntry.attack_size, #5424)
+  → defense roll           Success or better avoids the hit; no conditions apply (#5424)
+  → toughness roll         the defender's own impact roll, capped by the NPC grade (#5424)
+  → barrier pool           absorbs, the defense roll sets the leak (#5424)
   → Rampart interception   position-covering barrier chips first      (#2209)
   → DAMAGE_PRE_APPLY       barrier absorb_pool, reflect, DEFEND halve (#1584)
                            (Guardian reactions also resolve here, after
                             the target's own DAMAGE_PRE_APPLY trigger band)
   → on-hit consequence     fires threat entry's on_hit_consequence_pool
   → thread DR              flat subtraction                           (#1175)
-  → damage-type resistance condition-sourced resistance modifier
-  → armor soak             flat subtraction, role-gated, by type      (#508/#1174/#5026)
+  → armor wear             the pieces that stood in the way wear      (#5424)
   → health
 ```
+
+Since #5424 the toughness mitigation is applied where the damage level is known (`resolve_impact`
+and `npc_blow_damage`, before the blow reaches these stages), so a player character's armor
+and resistance and an opponent's soak and resistance no longer subtract flat amounts here. The paragraph below describes
+which pieces count as covering a damage type, which toughness and the wear step still read.
 
 **Armor stands only against the damage types it covers (#5026, owner ruling, ADR-5026-B).**
 This holds on every hit in the game, player and NPC, Strike and technique, on both seams
@@ -54,8 +84,9 @@ role, facets, mantles, motif, covenant level) stands against every type. An ordi
 `soak_value` stops Physical only (its other protections are resistances); a walled opponent
 (`has_wall` in `world/combat/services/damage/soak.py`: Boss or Hero Killer tier, or any
 opponent with a probing threshold) keeps its soak against every type, and damage gets past
-that wall only the way it did before: probing, combos (`bypass_soak`, `wall_breaker_combo`)
-and the break bar's vulnerability window, which zeroes soak and resistance. `target_soak_of`
+that wall only the way it did before: probing, combos whose `bypass_soak` is set (they ignore
+toughness: `ignores_toughness`), `wall_breaker_combo` and the break bar's vulnerability window,
+which zeroes soak and lowers toughness by a level. `target_soak_of`
 reads the soak for the hit's own type, so a "target's soak" damage input agrees.
 
 ## A form's resistance is paid per blow (#5066 decision 18)
@@ -74,29 +105,36 @@ cast (it carries the cast technique as provenance but is not the technique's own
 `_is_technique_own_condition`): those stay flat and free. So do covenant role defenses and
 every thread's standing tier-0 bonus she is not pulling: they are her baseline, always there
 (maintainer, 2026-11-11), and nothing charges anima or rolls for them per blow. Damage-over-time ticks, hazards and battle damage read
-even the form flat, because only blows are cast (maintainer ruling 2026-11-11). NPC
-resistance is flat. Revisit note: if per-blow payment makes barrier and mitigation types too
+even the form flat, because only blows are cast (maintainer ruling 2026-11-11). The points a form's roll
+does not soften (`blow_form_shift`) are added to the blow's `resistance_shift`, so the form is
+part of the toughness the blow meets, for a blow of a damage level and a flat one alike. Revisit note: if per-blow payment makes barrier and mitigation types too
 weak against swarms, pay them by damage absorbed instead.
 
-## Evasion (check → multiplier)
+## The defense roll and the toughness roll (#5424)
 
-The PC rolls a defense check; the success level scales incoming damage.
+The PC rolls a defense check against an NPC blow (`resolve_npc_attack`,
+`world/combat/services/npc/player_defense.py`). An NPC never rolls.
 
 - **Sourced from:** `ThreatPoolEntry.defense_check_type` (nullable FK to
-  `CheckType`). When null, the attack applies flat `base_damage` with no
-  defense roll.
+  `CheckType`). When null, the attack has no defense roll and lands as a hit of its own
+  damage level.
 - **Default seed:** `Melee Defense` CheckType = `agility (1.00) + Melee Combat
   (1.00) + weapon specializations (owned-only)`. Seeded by
   `world.seeds.combat_checks.seed_combat_check_content()`.
-- **Multiplier mapping** (`world/combat/constants.py`):
-
-  | success_level | multiplier | effect |
-  |---|---|---|
-  | ≥ 2 | 0.0× | full dodge |
-  | 1 | 0.5× | partial dodge |
-  | 0 | 1.0× | hit |
-  | ≤ -1 | 1.5× | critical hit |
-
+- **Avoiding the hit.** A defense roll of Success or better (`DEFENSE_AVOIDS_HIT_LEVEL`) avoids
+  the hit: no damage and no conditions. The old multiplier thresholds are gone.
+- **A hit that lands.** Missing by one step counts as an NPC Success and missing by two or more
+  as an NPC crit (`npc_attack_grade`). That grade caps the defender's own toughness roll
+  (`toughness_ceiling` and `cap_check_outcome`): an NPC Success caps it at Success so it cannot
+  crit, and an NPC crit caps it at Partial Success so the damage level does not drop. A cap
+  never lifts a roll, so it never helps the defender the way a floor would. The roll is made
+  against the blow's damage level on the toughness lane, and its grade lowers the blow's damage
+  level by `impact_share`. The blow is then read inside its range at the middle (an NPC never
+  rolls) and mitigated by `mitigation_percent(damage level - toughness)` (`npc_blow`).
+- **Boosts on each roll.** Fight intensity (`intensity_defense_contribution`), the vow's role and
+  level bonuses, the round's pulls and, for toughness, worn armor are modifiers on the defense
+  roll and on the toughness roll (`roll_boost_contributions`); each counts once. NPC defense
+  never ramps with intensity.
 - **Modifier seam:** `resolve_npc_attack` routes the defense check through
   `collect_check_modifiers` — fashion, covenant-role, equipment, and condition
   modifiers all apply to defense, exactly as they do for offense.
@@ -105,8 +143,9 @@ The PC rolls a defense check; the success level scales incoming damage.
   scores the attacking `CombatOpponent.level` (and its aspect match against the
   defending PC's Path) against the roll, so a level-20 opponent's attack is
   structurally harder to evade than a level-2 opponent's identical attack, not just
-  bigger-hitting. Offense and penetration checks are opposed the same way, in the
-  reverse direction (the acting PC's roll is opposed by the *target's* level). See
+  bigger-hitting. Offense checks are opposed the same way, in the reverse direction (the
+  acting PC's roll is opposed by the *target's* level). The penetration check was removed
+  by #5424 (ADR-5424-B). See
   `docs/systems/checks.md`'s "Opposed checks" section for the shared helper and its
   deliberate exclusivity rule.
 
@@ -131,14 +170,19 @@ dodges by blinking on any gift. Each dodge is one use of that source
   may land; a roll that falls short of her planned landing dodges in place.
 - **With anything else** (trained ability, a condition, species, a distinction) it costs
   `MovementConfig.dodge_fatigue_cost` physical fatigue and its value is the bonus.
-- **A Phase Step ward** keeps its own payer rule (`_try_spend_reactive`, #2208).
+- **A Phase Step ward** keeps its own payer rule (`_try_spend_reactive`, #2208). Outside an NPC
+  attack (a trap, a fall, a blast with no attacker's roll) it no longer avoids the hit free: once
+  paid, the bearer rolls the melee defense check at the hazard's level
+  (`_hazard_defense_avoids`) and a Success or better avoids it (#5424).
 
 Two answers protect her. With `CombatParticipant.dodge_into_soulfray` off, a technique dodge that
 would overspend her anima or deepen her Soulfray does not go off and costs nothing; the Soulfray
 check-in on her turn asks her to set it (`world/combat/services/dodge_check_in.py`). And an
 automatic dodge is never lethal for a player who is not connected: the cast runs non-lethal.
 Each reaction she has already made this round takes `MovementConfig.reaction_difficulty_step`
-off the roll (`reaction_penalty`); there is no cap. The defense roll's "Dodge" line names the
+off the roll (`reaction_penalty`), and each anima-paid dodge after the first costs a rising extra
+step of its own anima: a Minor share of its base, then a Moderate one, then a Large one, up the
+size ladder (`ramp_surcharge`, #5424; clamped to the anima she has); there is no cap. The defense roll's "Dodge" line names the
 source, its roll, strength, anima and any Soulfray (`dodge_label`). With no MovementConfig row
 the field defaults apply.
 
@@ -168,11 +212,13 @@ web Your Turn "If you're attacked this round"). A landing must be a place one of
 sources reaches at its standing strength (`dodge_landing_options`, through `reach_for_strength`
 and `reachable_landings(current, reach, way=...)`: in place; a neighbouring place, two places or
 anywhere in the room; a blinking or phasing source crosses walls within reach, a flying one adds
-the air above an unroofed place). A dodge whose roll at least partly succeeds
-(`DEFENSE_REDUCED_THRESHOLD`) moves her there (`force_move_to_position`); otherwise she stays.
+the air above an unroofed place). A dodge whose defense roll avoids the hit
+(`DEFENSE_AVOIDS_HIT_LEVEL`) moves her there (`force_move_to_position`); otherwise she stays.
 With no landing she dodges in place, and an away player, who sets nothing, dodges in place too.
-Each round `begin_declaration_phase` turns dodging back on and clears the landing; the settings
-below stand for the whole fight.
+Whether to dodge is a stance held across the fight (#5424): `begin_declaration_phase` no longer
+turns dodging back on, and it clears only the landing and the count of reactions. The web panel
+asks for confirmation when she drops the stance in a lethal fight, and combat never pauses for
+it. The settings below stand for the whole fight.
 
 Beside it sit her standing dodge settings (`dodge_settings`, `DodgeSettingsAction` in
 `actions/definitions/dodge_settings.py`; telnet `combat dodgewith <technique>|default`,
@@ -182,7 +228,10 @@ fight (`dodge_technique`; unset falls back to her saved `CharacterTechnique.defa
 most one per character, then her strongest source), `dodge_into_soulfray`, and the auto-pull
 with its saved tier. The participant payload's `dodge_plan` carries all of it
 (`techniques` with each one's `cost_line`, `technique_id`, `into_soulfray`, `auto_pull`,
-`auto_pull_tier`, `soulfray_check_in`) and reaches its owner only.
+`auto_pull_tier`, `soulfray_check_in`) and reaches its owner only. `has_magic` is true when any of
+her sources is magic (`reactions.is_magic_source`, the same test `choose_dodge` uses when the
+magic switch is off); the panel shows "No magic in defense" and "Defend even into Soulfray"
+only then.
 
 **Area attacks.** `ThreatPoolEntry.covers_place` hits everyone in the target's place
 (`world/combat/services/npc/area_attacks.cover_place`, run before reach in
@@ -190,8 +239,8 @@ with its saved tier. The participant payload's `dodge_plan` carries all of it
 (`PendingOpponentAttack.covered_position`, copied to `CombatOpponentAction.covered_position`
 at maturation) and the encounter payload's `pending_attacks` names it, so the map tints the
 place and Your Turn warns whoever stands there. Only leaving escapes it: walking out on her
-turn, or a dodge whose landing is outside the place (that dodge, at least partly
-successful, takes no damage). With no landing outside, she does not dodge it (no cost) and
+turn, or a dodge whose landing is outside the place (that dodge, once its defense roll avoids
+the hit, takes no damage). With no landing outside, she does not dodge it (no cost) and
 takes the plain defense roll.
 
 **Guarding and catching.** Interpose and the Sent Flying catch count as reactions too, with
@@ -258,27 +307,32 @@ declared one (`_narrate_reaction_declined`, below).
 behavior before #4759). Until #4975 a character with no style fell back to the engaged
 vow's `CovenantRoleDefenseProfile`; that table is gone (ADR-4975).
 
-- **Armor share.** `apply_equipped_armor_soak` scales armor by the share once. The combat
-  style's share reaches ALL worn armor, both compatibility buckets.
-- **Evasion** defends through the automatic dodge below, unchanged. The dodge stays
-  capability-driven for every style (#4651 decision 2: movement reads capabilities, never
-  their source), so evasion's difference from the others is its lower armor share.
-- **Barrier.** While an NPC blow resolves against a barrier defender, `absorb_pool` rolls
-  `barrier_absorb_fraction` before it absorbs. The roll is the attack's own defence check
-  (the threat entry's `defense_check_type`, the same difficulty and gathered modifiers,
-  without the dodge bonus). On the defence ladder, 2 or more takes the whole blow, 1 takes
-  half, and anything lower takes none. The ward is paid either way. With no NPC blow, or for
-  any other style, the ward absorbs automatically as before.
-- **Mitigation** (stored `gear_soak`). Armor soaks as normal. When the attacker's level
-  beats the defender's `current_level` by more than `MovementConfig.mitigation_level_gap_cap`
-  (default 3), `mitigation_leak_percent` (default 50) of what the armor stopped leaks back
-  through (`mitigation_leak`).
+- **Armor share.** The combat style's share scales the best worn armor's toughness
+  (`_armor_toughness_levels`), and only pieces that cover the hit's damage type count (ADR-5026-B,
+  above). The share reaches ALL worn armor, both compatibility buckets.
+- **Evasion** defends through the automatic dodge, unchanged except for the rising anima cost
+  above. The dodge stays capability-driven for every style (#4651 decision 2: movement reads
+  capabilities, never their source), so evasion's difference from the others is its lower armor
+  share and the avoided hit: an avoided hit applies no conditions.
+- **Barrier.** A barrier defender's defense roll does not avoid the hit; it sets what leaks past
+  her pool. The pool's maximum is the barrier-pool lane at the barrier's level
+  (`barrier_pool_max`) and it refills `ConditionTemplate.barrier_refill_percent` of that each
+  round (`refill_barrier_pools`, called from `begin_declaration_phase`). A critical defense roll
+  deflects the blow free: no damage and no anima. Any other result lets the pool absorb what it
+  can hold, but a share of what it would absorb leaks, 30 percent on a Partial Success, 15 on a
+  Success and 60 on a failure (`BARRIER_LEAK_PERCENT_*`, `resolve_barrier_hit`). What gets past
+  the pool meets toughness. Anima is charged only when a blow reaches the pool, once per blow,
+  through `_try_spend_reactive`, which reads the participant's `dodge_into_soulfray` when she is
+  in a fight. A scattered attack lets the pool refill between blows; focused fire empties it.
+- **Mitigation** (stored `gear_soak`). The armor and vow toughness mitigates every hit that
+  lands, and a landed hit applies its conditions, which an evasion defender's avoided hit does
+  not. The old leak percent (`mitigation_leak`) is gone: armor is part of toughness.
 
-`resolve_npc_attack` hands the defense to the damage pipeline through the
-`npc_hit_defense` context variable (`NpcHitDefense`), entered beside `dodge_roll_active`.
-It is only set for a barrier or mitigation defender, and it applies only to that
-defender's own hit, never an interposer's. Journey:
-`src/integration_tests/test_defense_style_journeys.py`.
+`resolve_npc_attack` hands the barrier's answer to the damage pipeline through the
+`BARRIER_ANSWERED` context variable (`barrier_answered`), so `absorb_pool` does not absorb the
+same blow a second time, entered beside `dodge_roll_active`. Journeys:
+`src/integration_tests/test_defense_style_journeys.py` and
+`src/integration_tests/test_boss_fight_defense_journeys.py`.
 
 ## The healer's reactive save [BUILT & WIRED] (#4810)
 
@@ -307,8 +361,10 @@ buffer.
 - **Content seed:** `ensure_force_field_content()` in
   `world/magic/effect_palette_content.py` (Aegis Field).
 - **Scope:** SELF — the trigger filter fires when `payload.target == bearer`.
-- **Barrier defenders roll (#4809):** against an NPC blow, a barrier-style defender's ward
-  takes all, half or none of the blow by a defence check (see "Defense styles" above).
+- **Barrier defenders (#5424):** against an NPC blow the defense roll sets the leak and
+  `resolve_barrier_hit` runs the pool (see "Defense styles" above). `absorb_pool` still serves
+  every blow with no defense roll (a hazard) unless the blow was already answered or the
+  technique `bypasses_wards`.
 - **Cost:** flat `reactive_anima_cost` billed to the applier (ADR-0118 reactive-costs); an
   instance with `soulfray_consented` (#3573) pays into deficit through `deduct_anima` and
   accrues Soulfray on every fire, so a caster can hold a ward for an ally past zero anima
@@ -342,19 +398,16 @@ ward's `reactive_anima_cost` (a fizzle is narrated per the table above), and its
 counts as duel interference and probing as rampart retaliation does. A successful strike is
 not narrated (known gap). It is outside both reaction budgets.
 
-## Mitigation (armor soak + thread DR)
+## Mitigation (toughness + thread DR)
 
-Flat damage reduction applied after evasion and barrier.
-
+- **Toughness:** armor and the vow's toughness terms set the player's toughness
+  (`damage_level.toughness_level`), against which every blow's damage level is mitigated once.
+  Armor counts only against the damage types it covers (ADR-5026-B), scaled by the combat
+  style's `armor_share_tenths`. A duel mirror's blow counts the duelist's armor.
 - **Thread DR:** `apply_damage_reduction_from_threads`
-  (`world/magic/services/threads.py`). Subtracts a survivability baseline
-  derived from thread investment.
-- **Armor soak:** `apply_equipped_armor_soak(character, damage, damage_type)`
-  (`world/combat/services/`). Only pieces that cover the hit's type count (#5026, above). Role-gated — compatible covenant-role armor
-  adds on top; incompatible armor competes with a resonant pool via `max`.
-  The share comes from `defense_style_for(character)`: a `CombatStyle`'s
-  `armor_share_tenths` scales all worn armor; with no style, all armor counts. Which armor is
-  "compatible" is the style's too (#4975): a weapon or armor kind must be listed on the style
-  with the held vow, while clothing and jewelry always are. A mitigation defender's armor leaks part of what it stopped against an
-  attacker past the level gap (see "Defense styles" above).
-  See `docs/systems/covenants.md`'s "Defense styles + gear compatibility through the combat style" for detail.
+  (`world/magic/services/threads.py`). Subtracts a survivability baseline derived from thread
+  investment, after the toughness mitigation.
+- **Armor soak (retired as a live subtraction):** `apply_equipped_armor_soak` remains only for
+  its own tests; no live blow reads it for damage any more (#5424).
+  See `docs/systems/covenants.md`'s "Defense styles + gear compatibility through the combat
+  style" for detail.

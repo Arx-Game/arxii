@@ -26,7 +26,6 @@ from world.combat.defend_content import DEFEND_PASSIVE_NAME, ensure_defend_conte
 from world.conditions.factories import (
     ConditionModifierEffectFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     TreatmentTemplateFactory,
 )
 from world.magic.constants import (
@@ -61,6 +60,7 @@ from world.mechanics.factories import (
     ModifierTargetFactory,
     TeamDamagePercentTargetFactory,
 )
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -88,14 +88,14 @@ class TechniquePowerEvalValuatorTestCase(TestCase):
         # rank=0/min_points=0 puts EvalContext's default roller_points=25 and
         # target_difficulty=25 at the same rank -> rank_difference=0.
         CheckRankFactory(rank=0, min_points=0)
+        # The seeded level tables carry the damage and healing ranges and the impact shares.
+        seed_modifier_value_tables()
 
         cls.sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         cls.sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl1, min_roll=1, max_roll=50)
         ResultChartOutcomeFactory(chart=chart, outcome=cls.sl3, min_roll=51, max_roll=100)
-
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
 
     def setUp(self) -> None:
         # ResultChart._chart_cache is a process-level dict, not transaction-scoped.
@@ -128,7 +128,6 @@ class BotchImmunePricingTests(TestCase):
                 min_roll=low,
                 max_roll=high,
             )
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
 
     def setUp(self) -> None:
         ResultChart.clear_cache()
@@ -364,8 +363,8 @@ class TreatmentHealingTests(TechniquePowerEvalValuatorTestCase):
 
         report = evaluate_technique(technique, context, reference)
 
-        # Uncapped E[heal] = 0.5*mend_on_partial(sl1) + 0.5*mend_on_crit(sl3) = 1 + 5 = 6.
-        # Capped at reference.incoming_dpr = 5.0.
+        # Uncapped E[heal] is far above 5 (see the next test), so it is capped at
+        # reference.incoming_dpr = 5.0.
         heal_rows = [v for v in report.valuations if v.kind == _KIND_HEAL]
         self.assertEqual(len(heal_rows), 1)
         self.assertEqual(heal_rows[0].value, 5.0)
@@ -383,13 +382,17 @@ class TreatmentHealingTests(TechniquePowerEvalValuatorTestCase):
             minimum_success_level=1,
         )
         context = EvalContext()
-        reference = ReferenceFrame(outgoing_dpr=0.0, incoming_dpr=100.0, source_label="test")
+        reference = ReferenceFrame(outgoing_dpr=0.0, incoming_dpr=10_000.0, source_label="test")
 
         report = evaluate_technique(technique, context, reference)
 
         heal_rows = [v for v in report.valuations if v.kind == _KIND_HEAL]
         self.assertEqual(len(heal_rows), 1)
-        self.assertAlmostEqual(heal_rows[0].value, 6.0, places=6)
+        # A heal rides the cast roll (#5424): the caster's level 10 plus the share an impact
+        # grade adds (0.3 at SL 1, 1.0 at SL 3), read in the seeded healing range, which copies
+        # the damage range. SL 1 at level 10.3 is (443, 662), middle 552.5; SL 3 at level 11.0
+        # is (577, 864), middle 720.5; 50% each. The treatment's own mend amounts are not read.
+        self.assertAlmostEqual(heal_rows[0].value, 0.5 * 552.5 + 0.5 * 720.5, places=6)
 
 
 class MoraleValuationTests(TechniquePowerEvalValuatorTestCase):

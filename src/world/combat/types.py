@@ -199,6 +199,12 @@ class ActionOutcome:
         default_factory=list,
     )
     combo_used: ComboDefinition | None = None
+    # A finisher combo this action set up instead of firing: it landed, so it moves the
+    # actor's build-up forward in the round's post-pass (#5424).
+    combo_set_up: ComboDefinition | None = None
+    # The opponent a critical success landed on (#5424): the break bar counts a crit as a feed
+    # of its own. None when the attack roll was no crit.
+    crit_opponent_id: int | None = None
     damage_consequences: list[DamageConsequenceResult] = field(default_factory=list)
     participant_id: int | None = None
     effect_type_id: int | None = None
@@ -312,20 +318,8 @@ class CombatTechniqueResult:
     removed_conditions: list[RemovedConditionResult] = field(default_factory=list)
 
     @property
-    def declared_strain_commitment(self) -> int:
-        """Return the requested strain from the shared magic result."""
-        value = self.technique_use_result.declared_strain_commitment
-        return value if isinstance(value, int) else 0
-
-    @property
-    def effective_strain_commitment(self) -> int:
-        """Return the amount actually paid after a non-lethal clamp."""
-        value = self.technique_use_result.effective_strain_commitment
-        return value if isinstance(value, int) else 0
-
-    @property
     def strain_power_bonus(self) -> int:
-        """Return the one-time authored power bonus from strain."""
+        """Return the burn's power in the cast (its strain units, no curve)."""
         value = self.technique_use_result.strain_power_bonus
         return value if isinstance(value, int) else 0
 
@@ -355,8 +349,7 @@ class ClashContributionResult:
         check_outcome: The ``CheckOutcome`` that the contribution roll produced.
         progress_delta: Change in clash progress this contribution contributes,
             derived from ``outcome_to_delta``.
-        anima_committed: The raw strain commitment (anima poured in beyond the
-            effective-cost floor).
+        anima_committed: The anima the contribution's cast spent.
         was_overburn: ``True`` when ``technique_use_result.was_deficit`` is set —
             the cast dipped into negative anima.
         was_audere: ``True`` when the character was in Audere during the cast.
@@ -394,7 +387,6 @@ class ClashRoundResult:
         contributions: The persisted ``ClashContribution`` rows — one per PC
             contribution passed in.
         pc_delta_sum: The raw sum of all PC contribution deltas this round.
-        npc_delta: The NPC push magnitude (non-negative) passed in by the caller.
         progress_after: The updated ``clash.progress`` value after this round.
         resolution: The ``ClashResolutionResult`` when this round crossed a
             threshold and the clash resolved; ``None`` for a non-resolving round.
@@ -405,7 +397,6 @@ class ClashRoundResult:
     clash_round: ClashRound
     contributions: list[ClashContribution]
     pc_delta_sum: int
-    npc_delta: int
     progress_after: int
     resolution: ClashResolutionResult | None = None
 
@@ -456,8 +447,7 @@ class PreparedClashContribution:
         action_slot: ``ClashActionSlot`` value (``"FOCUSED"`` or
             ``"PASSIVE"``).
         technique: The ``Technique`` the PC is using for this contribution.
-        strain_commitment: Extra anima committed on top of the technique's
-            effective cost floor.
+        effort_level: Steps of effort the PC declared (#5424).
         npc_attack_affinity: The ``Affinity`` of the NPC's attack, or ``None`` for
             non-magical attacks. Nothing reads it since the clash tilt was removed (#5347).
     """
@@ -465,7 +455,7 @@ class PreparedClashContribution:
     character_sheet: CharacterSheet
     action_slot: str
     technique: Technique
-    strain_commitment: int
+    effort_level: int
     npc_attack_affinity: Affinity | None
 
 
@@ -549,9 +539,9 @@ class DramaticSurgeBeat:
 
 @dataclass(frozen=True)
 class WeaponContribution:
-    """Effective combat contribution of a character's equipped weapon."""
+    """Effective combat contribution of a character's equipped weapon: its damage type. Its
+    damage is its level, read by the damage level (#5424)."""
 
-    damage: int
     damage_type: DamageType | None
 
 

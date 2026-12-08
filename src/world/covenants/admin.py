@@ -205,13 +205,13 @@ class CovenantRiteAdmin(admin.ModelAdmin):
 
 @admin.register(CovenantRoleBonus)
 class CovenantRoleBonusAdmin(admin.ModelAdmin):
-    list_display = ("covenant_role", "modifier_target", "bonus_per_level")
+    list_display = ("covenant_role", "modifier_target", "bonus_per_level", "size")
     list_filter = ("covenant_role__covenant_type",)
 
 
 @admin.register(CovenantLevelBonus)
 class CovenantLevelBonusAdmin(admin.ModelAdmin):
-    list_display = ("modifier_target", "bonus_per_level")
+    list_display = ("modifier_target", "bonus_per_level", "size")
 
 
 @admin.register(SecondaryVowConfig)
@@ -568,7 +568,7 @@ class CombatStyleAdmin(admin.ModelAdmin):
     """
 
     list_display = ("name", "skill", "hit_stat", "defense_style", "armor_share_tenths")
-    list_filter = ("defense_style",)
+    list_filter = ("defense_style", "attack_shape")
     list_select_related = ("skill", "hit_stat")
     search_fields = ("name",)
     autocomplete_fields = ("skill", "hit_stat")
@@ -576,7 +576,7 @@ class CombatStyleAdmin(admin.ModelAdmin):
     inlines = (CombatStyleGearInline,)
     fieldsets = (
         (None, {"fields": ("name", "description")}),
-        ("Attack", {"fields": ("skill", "hit_stat")}),
+        ("Attack", {"fields": ("skill", "hit_stat", "attack_shape")}),
         ("Defense", {"fields": ("defense_style", "armor_share_tenths")}),
         ("Who learns it", {"fields": ("taught_by", "compatible_roles")}),
         CREDIT_FIELDSET,

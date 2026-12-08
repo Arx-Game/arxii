@@ -36,6 +36,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_npc_attack,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
@@ -50,7 +51,7 @@ def _equip_weapon(character, archetype: str) -> None:
     effective_weapon_damage (>0) matter to ``_select_equipped_weapon``; slot legality
     isn't the concern here."""
     template = ItemTemplateFactory(
-        gear_archetype=archetype, base_weapon_damage=5, max_durability=30
+        gear_archetype=archetype, base_weapon_damage=5, item_level=1, max_durability=30
     )
     inst = ItemInstanceFactory(template=template, durability=30)
     EquippedItemFactory(
@@ -69,7 +70,7 @@ class WindOffenseModifierTests(TestCase):
     def setUp(self) -> None:
         self.encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
         self.character = CharacterFactory(db_key="WindOffenseChar")
         self.sheet = CharacterSheetFactory(character=self.character)
@@ -215,14 +216,11 @@ class WindDefenseModifierTests(TestCase):
     """
 
     def setUp(self) -> None:
+        seed_damage_levels()
         self.encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        self.missile_entry = ThreatPoolEntryFactory(
-            pool=pool, base_damage=100, delivery=StrikeDelivery.MISSILE
-        )
-        self.melee_entry = ThreatPoolEntryFactory(
-            pool=pool, base_damage=100, delivery=StrikeDelivery.MELEE
-        )
+        self.missile_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MISSILE)
+        self.melee_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MELEE)
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
         self.sheet = CharacterSheetFactory()
         self.participant = CombatParticipantFactory(
@@ -284,14 +282,14 @@ class WindDefenseModifierTests(TestCase):
         self.assertEqual(captured["extra_modifiers"], 0)
 
     def test_flat_damage_entry_untouched_by_wind(self) -> None:
-        """A flat base_damage entry (no defense_check_type) is applied via
+        """A flat entry (no defense_check_type) is applied via
         apply_damage_to_participant directly — the wind seam lives only inside
         resolve_npc_attack's defense-check path, so felt_exposure is never
         consulted and the authored flat damage lands untouched (#1555)."""
         with patch(_FELT_EXPOSURE_PATH) as mock_felt:
             result = apply_damage_to_participant(
                 self.participant,
-                self.missile_entry.base_damage,
+                100,
                 damage_type=self.missile_entry.damage_type,
                 delivery=self.missile_entry.delivery,
             )

@@ -76,7 +76,7 @@ def _modifier_row(  # noqa: PLR0913 - cohesive per-row valuation params
     at_severity: int,
     duration_rounds: int,
     context: EvalContext,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     bands: list[de_valuation.MatchupBand],
 ) -> PayloadValuation | None:
     """The generic check-modifier shift row, if *template* carries qualifying effects."""
@@ -87,11 +87,9 @@ def _modifier_row(  # noqa: PLR0913 - cohesive per-row valuation params
     shifted_roll_modifier = context.roll_modifier + round(shift)
     shifted_context = replace(context, roll_modifier=shifted_roll_modifier)
     shifted_bands = de_valuation.matchup_bands(shifted_context)
-    base_de = de_valuation.reference_attack_de(
-        bands, effective_power=context.level, multiplier_cache=multiplier_cache
-    )
+    base_de = de_valuation.reference_attack_de(bands, level=context.level, share_cache=share_cache)
     shifted_de = de_valuation.reference_attack_de(
-        shifted_bands, effective_power=context.level, multiplier_cache=multiplier_cache
+        shifted_bands, level=context.level, share_cache=share_cache
     )
     delta = shifted_de - base_de
     value = delta * duration_rounds
@@ -184,14 +182,14 @@ def evaluate_condition(
     duration_rounds: int,
     reference: ReferenceFrame,
     context: EvalContext | None = None,
-    _multiplier_cache: dict[int, Decimal] | None = None,
+    _share_cache: dict[object, Decimal] | None = None,
     _bands: list[de_valuation.MatchupBand] | None = None,
 ) -> ConditionPowerReport:
     """Full DE report for one condition template at one severity/duration (#3390).
 
     ``context`` defaults to ``EvalContext()`` — its ``level``/``roll_modifier`` drive the
     synthetic reference-attack bands, same as the technique/capability evaluators'
-    default matchup. ``_multiplier_cache``/``_bands`` let
+    default matchup. ``_share_cache``/``_bands`` let
     ``evaluate_all_conditions_with_reference`` share one damage-multiplier cache and one
     matchup-band computation across every condition in a run; a standalone caller
     computes its own (fresh per call) when omitted.
@@ -202,8 +200,8 @@ def evaluate_condition(
     """
     if context is None:
         context = EvalContext()
-    if _multiplier_cache is None:
-        _multiplier_cache = {}
+    if _share_cache is None:
+        _share_cache = {}
     if _bands is None:
         _bands = de_valuation.matchup_bands(context)
 
@@ -219,7 +217,7 @@ def evaluate_condition(
         at_severity=at_severity,
         duration_rounds=duration_rounds,
         context=context,
-        multiplier_cache=_multiplier_cache,
+        share_cache=_share_cache,
         bands=_bands,
     )
     if modifier_row is not None:
@@ -300,7 +298,7 @@ def evaluate_all_conditions_with_reference(
 
     reference = de_valuation.compute_reference_frame(context)
 
-    multiplier_cache: dict[int, Decimal] = {}
+    share_cache: dict[object, Decimal] = {}
     bands = de_valuation.matchup_bands(context)
 
     templates = ConditionTemplate.objects.all()
@@ -311,7 +309,7 @@ def evaluate_all_conditions_with_reference(
             duration_rounds=duration_rounds,
             reference=reference,
             context=context,
-            _multiplier_cache=multiplier_cache,
+            _share_cache=share_cache,
             _bands=bands,
         )
         for template in templates

@@ -55,7 +55,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAuraFactory,
@@ -155,7 +155,7 @@ class _TheAbyssInACast(_BurningResonance):
     def burn_cast_line(self, thread, devotion: int, cruelty: int) -> str:
         return (
             f"cast {self.technique.name} pull={thread.name} "
-            f"stoke={self.devotion.name}:{devotion},{self.cruelty.name}:{cruelty}"
+            f"burn={self.devotion.name}:{devotion},{self.cruelty.name}:{cruelty}"
         )
 
 
@@ -167,12 +167,6 @@ class _TheFight(_TheAbyssInACast):
     def setUp(self) -> None:
         super().setUp()
         ClashConfigFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
@@ -180,7 +174,7 @@ class _TheFight(_TheAbyssInACast):
             risk_level=self.RISK,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,
@@ -236,6 +230,11 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
     """Verification 1: the preview shows what is safe, the Abyss adds power, and burning up to
     safe costs only the usual corruption."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.LETHAL
 
     def test_the_preview_names_safe_four_and_surplus_three_and_the_abyss_adds_power(self) -> None:
@@ -267,11 +266,11 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
         )
 
         self.declare_burn(ysmay, thread, self.two_part_burn(devotion=3, cruelty=3))
-        # A fight's burn resolves with the cast, once (#5347): nothing is stoked yet.
-        self.assertNotTold(ysmay, "You stoke")
+        # A fight's burn resolves with the cast, once (#5347): nothing is burned yet.
+        self.assertNotTold(ysmay, "You burn")
         self.resolve()
-        self.assertTold(ysmay, f"You stoke 3 of 3 {self.devotion.name} resonance.")
-        self.assertTold(ysmay, f"You stoke 3 of 3 {self.cruelty.name} resonance.")
+        self.assertTold(ysmay, f"You burn 3 of 3 {self.devotion.name} resonance.")
+        self.assertTold(ysmay, f"You burn 3 of 3 {self.cruelty.name} resonance.")
 
         self.assertNotTold(ysmay, "past the safe margin")
         # The Abyss she burned is 3 points and a Primal caster takes the light 10 percent of
@@ -396,6 +395,11 @@ class APastSafeBurnInAFight(_TheFight):
 
 
 class APastSafeBurnInALethalFight(APastSafeBurnInAFight):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.LETHAL
 
     def test_the_surplus_draws_a_mishap_and_moves_two_thread_points(self) -> None:
@@ -408,6 +412,11 @@ class APastSafeBurnInALethalFight(APastSafeBurnInAFight):
 
 
 class APastSafeBurnInAFightNobodyCanDieIn(APastSafeBurnInAFight):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.MODERATE
 
     def test_only_the_resonance_is_lost(self) -> None:
@@ -434,7 +443,7 @@ class TheCorruptionOfAChosenAbyssalSpend(_TheAbyssInACast):
         character, thread = self.abyss_caster(name, abyssal=abyssal)
         self.cast_with_outcome(
             character,
-            f"cast {self.technique.name} pull={thread.name} stoke={self.cruelty.name}:10",
+            f"cast {self.technique.name} pull={thread.name} burn={self.cruelty.name}:10",
             "Critical Success",
         )
         return self.corruption(character, self.cruelty)

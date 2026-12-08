@@ -159,12 +159,6 @@ class TestSceneActionRequest(TestCase):
         self.assertEqual(request.snapshot_target_difficulty, 26)
 
 
-class SceneActionRequestStrainFieldTests(TestCase):
-    def test_strain_commitment_field_exists(self) -> None:
-        field = SceneActionRequest._meta.get_field("strain_commitment")
-        self.assertEqual(field.default, 0)
-
-
 class InteractionStrainCommittedTests(TestCase):
     def test_strain_committed_field_exists(self) -> None:
         field = Interaction._meta.get_field("strain_committed")

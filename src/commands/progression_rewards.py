@@ -20,12 +20,13 @@ from actions.definitions.progression_rewards import (
 )
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_choice
 from world.progression.constants import NominationTargetType
 
 _NOMINATION_TYPES = {
-    "interaction": NominationTargetType.INTERACTION,
     "pose": NominationTargetType.INTERACTION,
     "journal": NominationTargetType.JOURNAL,
+    "interaction": NominationTargetType.INTERACTION,
 }
 
 # Argument-count constants (avoids PLR2004 magic-value comparisons).
@@ -149,10 +150,8 @@ class CmdNominate(ArxCommand):
         if len(parts) != _NOMINATION_TARGET_ARGC:
             msg = "Usage: nominate [remove] <pose|journal> <id>"
             raise CommandError(msg)
-        target_type = _NOMINATION_TYPES.get(parts[0].lower())
-        if target_type is None:
-            msg = "Target type must be one of: pose, journal."
-            raise CommandError(msg)
+        kind = parse_choice("target type", parts[0], list(_NOMINATION_TYPES))
+        target_type = _NOMINATION_TYPES[kind]
         try:
             return target_type, int(parts[1])
         except ValueError as exc:

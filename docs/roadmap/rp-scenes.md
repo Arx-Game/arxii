@@ -64,7 +64,7 @@ Two follow-ups from the #572 multi-target dispatch foundation:
     by `scene` and `status`); registered in scenes URL router as `action-targets`.
   - `SceneActionTargetSerializer` — flat read payload with `action_target_id`,
     `action_request_id`, `target_persona_id`, `initiator_name`, `scene`, `action_key`,
-    `technique_name`, `pose_text`, `strain_commitment`, `status`, `created_at`.
+    `technique_name`, `pose_text`, `status`, `created_at`.
   - `SceneActionTargetFilter` — `scene` + `status` django-filter FilterSet.
   - Frontend `ConsentPrompt` extended: polls `GET /api/action-targets/?scene={id}&status=pending`
     every 5 s alongside the primary-request queue; renders amber consent cards for pending

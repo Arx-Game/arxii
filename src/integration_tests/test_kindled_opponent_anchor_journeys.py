@@ -27,6 +27,7 @@ from world.combat.constants import SurgeTriggerKind
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatParticipant, CombatPullThread
 from world.combat.services import _sum_active_flat_bonuses
+from world.combat.test_helpers import seed_damage_levels
 from world.covenants.perks.constants import Situation
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -149,6 +150,11 @@ class PayingAPullWithTheBondedRage(_OpponentBonded):
     of 1); Wrath blazing reads the thread 20 levels higher (a multiplier of 2), so it lands as 6.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         sheet = self.brannoc.sheet_data
@@ -207,6 +213,11 @@ class PayingAPullWithTheBondedRage(_OpponentBonded):
 
 
 class GivingInToTheBondedRage(_OpponentBonded):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.give_in = FuryTierFactory(

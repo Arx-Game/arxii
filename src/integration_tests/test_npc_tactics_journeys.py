@@ -31,7 +31,10 @@ telnet ``position`` and ``combat await``.
   shot reaches the whole room); it leaves at once when a hop takes it out of a swordsman's
   reach; a broken bandit with nowhere farther to go is cornered and fights.
 
-Expected values come from the rows built here and the spec (#4576 slice 4): a mortal
+Expected values come from the rows built here, the seeded level tables (#5424) and the spec
+(#4576 slice 4). A level 1 mook's blow reads its damage range (10 to 15) at the level plus the
+attack's size, each end rounded, then its middle: a Slight bite (0.06 of a level) takes 10 to
+15, so 13 off a wall, and a Minor one (0.125 of a level) takes 11 to 16, so 14. A mortal
 has 1 hop a round; MELEE reaches the same or an adjacent position over an open edge and
 MISSILE anywhere in the room unless a roof or screen stops it; a group bashes when the
 wall's integrity is at most ``bash_rounds_limit`` (3) times its summed best melee chips;
@@ -67,7 +70,7 @@ from world.areas.positioning.services import (
     set_position_cover,
     strike_reaches,
 )
-from world.checks.constants import EffectTarget, EffectType
+from world.checks.constants import EffectTarget, EffectType, ModifierSize
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
@@ -97,11 +100,13 @@ from world.combat.models import (
     CombatParticipant,
     NpcTacticsConfig,
     PendingOpponentAttack,
+    ThreatPoolEntry,
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.companions.mount_content import MOUNTED_CONDITION_NAME, ensure_mount_conditions
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
 from world.magic.constants import TechniqueReach
@@ -134,6 +139,11 @@ FLEES = "{name} flees the fight."
 MOVES_TO = "{name} moves to {position}."
 WAITING_STRIKE = "{name} meets {mover} with a waiting strike."
 UNANSWERED = 10  # NpcTacticsConfig.unanswered_hit_morale's starting value
+MINOR_CHIP = 14  # what a Minor bite takes off a wall
+# A Slight bite a round later: the opponent's pressure has climbed a Slight share (0.06 of a
+# level) once, so the blow reads level 1.12, 11 to 16 rounded, and 14.
+SLIGHT_CHIP_ROUND_TWO = 14
+STRONG_WALL = 100  # more than the 81 a wolf and a brute chip in three rounds
 
 
 def _full_strength(*args: object, **kwargs: object) -> MagicMock:
@@ -156,7 +166,6 @@ class _TheField(JourneyCase):
             ensure_foundational_capabilities()
             ensure_fall_content()
         AerialPropertyFactory()
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=60, base_soak=0)
         self.room = self.make_room("The Field")
         self.encounter = CombatEncounterFactory(
@@ -197,7 +206,7 @@ class _TheField(JourneyCase):
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         CharacterTechniqueFactory(character=character.sheet_data, technique=technique)
         return technique
 
@@ -209,17 +218,17 @@ class _TheField(JourneyCase):
         tactics: str = CreatureTactics.CUNNING,
         hops: int = 1,
         traversal: str = CreatureTraversal.WALKS,
-        bite: int = 10,
+        bite: int | None = None,
         delivery: str = StrikeDelivery.MELEE,
         windup_rounds: int = 0,
         extra_entry: dict | None = None,
     ) -> CombatOpponent:
-        """An enemy spawned from its bestiary entry at ``at``, with one attack of ``bite``."""
+        """An enemy spawned from its bestiary entry at ``at``, with one attack of size ``bite``."""
         pool = ThreatPoolFactory(name=f"{name} attacks")
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} strike",
-            base_damage=bite,
+            attack_size=bite,
             delivery=delivery,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
@@ -301,19 +310,25 @@ class _TheField(JourneyCase):
 class AWallSplitsAPack(_TheField):
     """Scenario 1: West - Middle - East, Hobb at West, the pack at East, a wall at Middle-East."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.west, self.middle, self.east = self.places("West", "Middle", "East")
         self.hobb = self.fighter("Hobb", at=self.west)
-        self.grey = self.creature("Grey Wolf", at=self.east, hops=2, bite=4)
+        self.grey = self.creature("Grey Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
         self.brute = self.creature(
-            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
     def test_the_pack_batters_the_wall_down_in_one_round_and_is_on_hobb_the_next(self) -> None:
-        self.dun = self.creature("Dun Wolf", at=self.east, hops=2, bite=4)
-        # 4 + 4 + 9 = 17 a round against 12: well inside three rounds, so all three bash.
-        self.conjured_wall(self.middle, self.east, integrity=12)
+        self.dun = self.creature("Dun Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
+        # 13 + 13 + 14 = 40 a round against 30: well inside three rounds, so all three bash,
+        # and the wall holds until the last of them.
+        self.conjured_wall(self.middle, self.east, integrity=30)
 
         self.resolve()
 
@@ -344,8 +359,8 @@ class AWallSplitsAPack(_TheField):
         self.assertLess(self.health(self.hobb), FULL_HEALTH)
 
     def test_a_wall_too_strong_sends_a_wolf_round_while_the_brute_batters_it(self) -> None:
-        # The Grey Wolf and the Brute at the wall chip 4 + 9 = 13 a round: 39 in three
-        # rounds, short of 40. A way round runs East - Bank - Ford - West.
+        # The Grey Wolf and the Brute at the wall chip 13 + 14 = 27 a round: 81 in three
+        # rounds, short of 100. A way round runs East - Bank - Ford - West.
         bank, ford = (
             PositionFactory(room=self.room, name="Bank"),
             PositionFactory(room=self.room, name="Ford"),
@@ -353,7 +368,7 @@ class AWallSplitsAPack(_TheField):
         connect_positions(self.east, bank)
         connect_positions(bank, ford)
         connect_positions(ford, self.west)
-        self.conjured_wall(self.middle, self.east, integrity=40)
+        self.conjured_wall(self.middle, self.east, integrity=STRONG_WALL)
 
         self.resolve()
 
@@ -363,29 +378,34 @@ class AWallSplitsAPack(_TheField):
         self.assertFalse(self.shown_rows(self.hobb, "Grey Wolf batters"))
         # The brute batters it anyway, though it cannot bring it down in time.
         self.assertShownRow(self.hobb, BATTERS.format(name="Hulking Brute", barrier=BARRIER))
-        self.assertEqual(self.edge(self.middle, self.east).integrity, 40 - 9)
+        self.assertEqual(self.edge(self.middle, self.east).integrity, STRONG_WALL - MINOR_CHIP)
         self.assertEqual(self.where(self.brute), self.east)
 
 
 class AWallTooStrongWithNoWayRound(_TheField):
-    """West - Middle - East and a 40-strength wall at Middle-East, the only way to Hobb."""
+    """West - Middle - East and a 100-strength wall at Middle-East, the only way to Hobb."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
         self.west, self.middle, self.east = self.places("West", "Middle", "East")
         self.hobb = self.fighter("Hobb", at=self.west)
-        self.conjured_wall(self.middle, self.east, integrity=40)
+        self.conjured_wall(self.middle, self.east, integrity=STRONG_WALL)
 
     def test_a_cunning_wolf_waits_once_then_batters_the_wall_anyway(self) -> None:
-        # Alone it chips 4 a round: 12 in three rounds, far short of 40, and there is no
+        # Alone it chips 13 a round: 39 in three rounds, far short of 100, and there is no
         # way round. It judges the wall unbreakable and waits for an opening first.
-        wolf = self.creature("Grey Wolf", at=self.east, hops=2, bite=4)
+        wolf = self.creature("Grey Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
 
         self.resolve()
 
         self.assertEqual(self.plan(wolf).kind, OpponentMoveKind.WAIT)
         self.assertShownRow(self.hobb, WAITS.format(name="Grey Wolf"))
-        self.assertEqual(self.edge(self.middle, self.east).integrity, 40)
+        self.assertEqual(self.edge(self.middle, self.east).integrity, STRONG_WALL)
 
         self.next_round()
         self.resolve()
@@ -393,39 +413,46 @@ class AWallTooStrongWithNoWayRound(_TheField):
         # It cannot wait twice running, so it batters the wall it could not break in time.
         self.assertEqual(self.plan(wolf, 2).kind, OpponentMoveKind.BASH)
         self.assertShownRow(self.hobb, BATTERS.format(name="Grey Wolf", barrier=BARRIER))
-        self.assertEqual(self.edge(self.middle, self.east).integrity, 40 - 4)
+        self.assertEqual(
+            self.edge(self.middle, self.east).integrity, STRONG_WALL - SLIGHT_CHIP_ROUND_TWO
+        )
 
     def test_a_mindless_brute_batters_it_at_once(self) -> None:
         brute = self.creature(
-            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
         self.resolve()
 
         self.assertEqual(self.plan(brute).kind, OpponentMoveKind.BASH)
         self.assertFalse(self.shown_rows(self.hobb, "waits for an opening"))
-        self.assertEqual(self.edge(self.middle, self.east).integrity, 40 - 9)
+        self.assertEqual(self.edge(self.middle, self.east).integrity, STRONG_WALL - MINOR_CHIP)
 
 
 class TheFirstChoiceIsWalledOff(_TheField):
-    """Hall | Den - Lane - Field - Moor. Hobb holds the Hall, behind a 40-strength wall at
+    """Hall | Den - Lane - Field - Moor. Hobb holds the Hall, behind a 100-strength wall at
     Hall-Den with no other way in; Wren stands at the Moor, three open hops from the Den.
 
     Hobb is nearest through the wall (one hop), Wren nearest the long way (two hops to the
-    Field, beside her). One enemy chips 4 or 9 a round: 12 or 27 in three rounds, short of
-    40, so nobody could break it in time.
+    Field, beside her). One enemy chips 13 or 14 a round: 39 or 42 in three rounds, short of
+    100, so nobody could break it in time.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
         self.hall = PositionFactory(room=self.room, name="Hall")
         self.den, self.lane, self.field, self.moor = self.places("Den", "Lane", "Field", "Moor")
-        self.conjured_wall(self.hall, self.den, integrity=40)
+        self.conjured_wall(self.hall, self.den, integrity=STRONG_WALL)
         self.hobb = self.fighter("Hobb", at=self.hall)
         self.wren = self.fighter("Wren", at=self.moor)
 
     def test_a_cunning_wolf_goes_for_the_one_it_can_reach(self) -> None:
-        wolf = self.creature("Grey Wolf", at=self.den, bite=4)
+        wolf = self.creature("Grey Wolf", at=self.den, bite=ModifierSize.SLIGHT)
 
         self.resolve()
 
@@ -434,19 +461,23 @@ class TheFirstChoiceIsWalledOff(_TheField):
         self.assertEqual(self.where(wolf), self.lane)
         self.assertShownRow(self.wren, MOVES_TO.format(name="Grey Wolf", position="Lane"))
         self.assertFalse(self.shown_rows(self.hobb, "Grey Wolf batters"))
-        self.assertEqual(self.edge(self.hall, self.den).integrity, 40)
+        self.assertEqual(self.edge(self.hall, self.den).integrity, STRONG_WALL)
 
         self.next_round()
+        bite = npc_blow_damage(
+            wolf, ThreatPoolEntry.objects.get(pool=wolf.threat_pool), self.wren.sheet_data
+        )
         self.resolve()
 
-        # Beside her at the Field, it bites Wren; Hobb behind his wall is never touched.
+        # Beside her at the Field, it bites Wren for what its bite is worth to her; Hobb
+        # behind his wall is never touched.
         self.assertEqual(self.where(wolf), self.field)
-        self.assertEqual(self.health(self.wren), FULL_HEALTH - 4)
+        self.assertEqual(self.health(self.wren), FULL_HEALTH - bite)
         self.assertEqual(self.health(self.hobb), FULL_HEALTH)
 
     def test_a_mindless_brute_batters_the_wall_toward_its_first_choice(self) -> None:
         brute = self.creature(
-            "Hulking Brute", at=self.den, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.den, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
         self.resolve()
@@ -455,12 +486,17 @@ class TheFirstChoiceIsWalledOff(_TheField):
         self.assertEqual(self.plan(brute).kind, OpponentMoveKind.BASH)
         self.assertEqual(self.where(brute), self.den)
         self.assertShownRow(self.hobb, BATTERS.format(name="Hulking Brute", barrier=BARRIER))
-        self.assertEqual(self.edge(self.hall, self.den).integrity, 40 - 9)
+        self.assertEqual(self.edge(self.hall, self.den).integrity, STRONG_WALL - MINOR_CHIP)
         self.assertEqual(self.health(self.wren), FULL_HEALTH)
 
 
 class AnArcherThatCannotBeAnswered(_TheField):
     """Scenario 5: Lane - Yard - Field - Meadow - Moor, a roofed Barn off the Yard."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -545,6 +581,11 @@ class AnArcherThatCannotBeAnswered(_TheField):
 class BringingDownAFlier(_TheField):
     """A net that knocks fliers down is a cunning ogre's answer and never a construct's."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.lane, self.yard, self.field, self.meadow, self.moor = self.places(
@@ -562,7 +603,7 @@ class BringingDownAFlier(_TheField):
         pool = ConsequencePoolEntryFactory(consequence=grounds).pool
         return {
             "name": "Weighted Net",
-            "base_damage": 2,
+            "attack_size": ModifierSize.TINY,
             "delivery": StrikeDelivery.MISSILE,
             "on_hit_consequence_pool": pool,
             "weight": 1,
@@ -597,6 +638,11 @@ class BringingDownAFlier(_TheField):
 
 class ShutAwayBehindAWall(_TheField):
     """A Pen joined to the Yard only by a staff-built wall nothing can break."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -634,6 +680,11 @@ class ShutAwayBehindAWall(_TheField):
 class AWaitingWolfMeetsACharge(_TheField):
     """Yard - Ledge - Pen. The Pen's edge has a climb on it: a rider can charge across,
     a walking wolf cannot climb out."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -676,6 +727,11 @@ class AWaitingWolfMeetsACharge(_TheField):
 
 class AStandoffAtTheScreenedGate(_TheField):
     """Scenario 7: Lane - Gate - Yard - Hall - Tower; the Gate breaks line of sight."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -727,6 +783,11 @@ class AStandoffAtTheScreenedGate(_TheField):
 
 class ABrokenBandit(_TheField):
     """Lane - Gate - Yard - Hall - Tower; a bandit at the end of its nerve."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

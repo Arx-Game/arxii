@@ -689,7 +689,7 @@ is the focused pick and shows again with the next technique.
 
 ### `components/threads/PullBurnInput.tsx`, `SafeAbyssNotice.tsx` and `CastPowerPreview.tsx` (#5347)
 
-A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points). The word on screen is "stoke" (the heading "Stoke resonance" over rows named by resonance, and "Stoked <Resonance> +N"); code names keep "burn".
+A burn is a list of parts, one per resonance she holds (`BurnPoints`: resonance id to points). The word on screen is "burn" (the heading "Burn resonance" over rows named by resonance, and "Burned <Resonance> +N"), the same word the code names use.
 `PullBurnInput` shows a row per resonance with something left in balance after the pull is
 paid (`burnRows`), each with its own amount and cells to the one shared ceiling
 (`rowMaximum`), the corrupting row marked with the safe amount and its surplus hatched. The

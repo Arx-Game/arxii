@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase, tag
+from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -15,10 +15,9 @@ from world.checks.types import ExtraTraitTerm
 from world.combat import clash as clash_module
 from world.combat.clash import commit_to_clash, outcome_to_delta
 from world.combat.constants import RiskLevel
-from world.combat.factories import ClashConfigFactory, ClashFactory, StrainConfigFactory
+from world.combat.factories import ClashConfigFactory, ClashFactory
 from world.combat.types import ClashContributionResult
-from world.conditions.factories import SoulfrayTemplateFactory
-from world.magic.factories import CharacterAnimaFactory, SoulfrayConfigFactory, TechniqueFactory
+from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
 from world.mechanics.factories import CharacterEngagementFactory
 from world.skills.factories import SkillFactory
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
@@ -29,7 +28,6 @@ class CommitToClashTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         cls.success_outcome = CheckOutcomeFactory(name="commit_success", success_level=1)
@@ -68,7 +66,7 @@ class CommitToClashTests(TestCase):
     # -------------------------------------------------------------------------
 
     def test_basic_commit_writes_contribution_result(self) -> None:
-        """Zero strain commitment + plenty of anima → valid ClashContributionResult."""
+        """Plenty of anima → valid ClashContributionResult recording the anima the cast spent."""
         character_sheet, _anima = self._make_character_with_anima(current=20, maximum=20)
         technique = self._make_technique_with_template(anima_cost=3)
 
@@ -77,15 +75,15 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashContributionResult)
         self.assertIsNotNone(result.check_outcome)
-        self.assertEqual(result.anima_committed, 0)
+        self.assertEqual(
+            result.anima_committed, result.technique_use_result.anima_cost.effective_cost
+        )
         self.assertFalse(result.was_overburn)
         expected_delta = outcome_to_delta(
             check_outcome=self.success_outcome,
@@ -114,181 +112,14 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         term = ExtraTraitTerm(trait=skill, weight=Decimal("1.00"))
         self.assertEqual(capture.check_type, self.check_type)
         self.assertEqual(capture.extra_traits, (term,))
         self.assertEqual(tuple(collected.call_args.kwargs["extra_traits"]), (term,))
-
-    # -------------------------------------------------------------------------
-    # 2. Strain routes to power (not check modifier)
-    # -------------------------------------------------------------------------
-
-    def test_strain_anima_recorded_on_result(self) -> None:
-        """A positive strain commitment must be recorded on result.anima_committed.
-
-        Strain no longer raises the check modifier — it feeds power_intensity_bonus
-        so higher strain → higher power → higher progress_delta on a success.
-        """
-        character_sheet, _anima = self._make_character_with_anima(current=20, maximum=20)
-        technique = self._make_technique_with_template(anima_cost=3)
-
-        strain_n = 10
-
-        with force_check_outcome(self.success_outcome):
-            result = commit_to_clash(
-                character_sheet=character_sheet,
-                technique=technique,
-                clash=self.clash,
-                strain_commitment=strain_n,
-                action_slot="FOCUSED",
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        self.assertIsInstance(result, ClashContributionResult)
-        self.assertEqual(result.anima_committed, strain_n)
-        # The technique_use_result.anima_cost.effective_cost must reflect the strain on top
-        effective_cost = result.technique_use_result.anima_cost.effective_cost
-        # effective_cost >= strain_n (strain adds ON TOP of floor-0)
-        self.assertGreaterEqual(effective_cost, strain_n)
-
-    def test_higher_strain_yields_higher_power(self) -> None:
-        """Strain feeds power via power_intensity_bonus, so a higher strain_commitment
-        must produce a higher result.power on identical forced outcomes."""
-        character_sheet_lo, _anima_lo = self._make_character_with_anima(current=20, maximum=20)
-        technique_lo = self._make_technique_with_template(anima_cost=3)
-
-        character_sheet_hi, _anima_hi = self._make_character_with_anima(current=20, maximum=20)
-        technique_hi = self._make_technique_with_template(anima_cost=3)
-
-        with force_check_outcome(self.success_outcome):
-            result_lo = commit_to_clash(
-                character_sheet=character_sheet_lo,
-                technique=technique_lo,
-                clash=self.clash,
-                strain_commitment=0,
-                action_slot="FOCUSED",
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        with force_check_outcome(self.success_outcome):
-            result_hi = commit_to_clash(
-                character_sheet=character_sheet_hi,
-                technique=technique_hi,
-                clash=self.clash,
-                strain_commitment=10,
-                action_slot="FOCUSED",
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        self.assertGreater(
-            result_hi.power,
-            result_lo.power,
-            "Higher strain_commitment must yield higher power (via power_intensity_bonus)",
-        )
-
-    # -------------------------------------------------------------------------
-    # 2b. Check breakdown has NO Strain source; affinity tilt still threaded
-    # -------------------------------------------------------------------------
-
-    def test_strain_not_in_check_breakdown(self) -> None:
-        """Strain must NOT appear as a 'Strain' ModifierContribution in the check
-        breakdown — it has been moved to power_intensity_bonus instead."""
-        from unittest.mock import patch
-
-        from world.checks import services as checks_services
-        from world.checks.constants import ModifierSourceKind
-
-        character_sheet, _anima = self._make_character_with_anima(current=20, maximum=20)
-        technique = self._make_technique_with_template(anima_cost=3)
-
-        captured: dict = {}
-        real_collect = checks_services.collect_check_modifiers
-
-        def _spy_collect(sheet, check_type, **kwargs):
-            breakdown = real_collect(sheet, check_type, **kwargs)
-            captured["extra_contributions"] = kwargs.get("extra_contributions") or []
-            return breakdown
-
-        with (
-            force_check_outcome(self.success_outcome),
-            patch(
-                "world.checks.services.collect_check_modifiers",
-                side_effect=_spy_collect,
-            ),
-        ):
-            commit_to_clash(
-                character_sheet=character_sheet,
-                technique=technique,
-                clash=self.clash,
-                strain_commitment=10,
-                action_slot="FOCUSED",
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        # No STRAIN-kind contribution with source_label "Strain" must appear.
-        extras = captured["extra_contributions"]
-        strain_contribs = [
-            c
-            for c in extras
-            if c.source_kind == ModifierSourceKind.STRAIN and c.source_label == "Strain"
-        ]
-        self.assertEqual(
-            len(strain_contribs),
-            0,
-            "Strain must not appear in the check breakdown — it feeds power now",
-        )
-
-    # -------------------------------------------------------------------------
-    # 3. Overburn when strain exceeds anima pool
-    # -------------------------------------------------------------------------
-
-    @tag("postgres")  # Soulfray is progressive: apply_condition uses DISTINCT ON (PG-only)
-    def test_overburn_when_strain_exceeds_pool(self) -> None:
-        """Committing more strain than the anima pool → was_overburn=True and soulfray fires.
-
-        Overburn/soulfray is a lethal-encounter behavior: a non-lethal encounter
-        clamps the effective cost to available anima so it can never deficit. The
-        clash must therefore run in a LETHAL encounter for the overburn path to
-        fire (#1182 threads lethal=clash.encounter.is_lethal into use_technique).
-        """
-        # SoulfrayConfig and ConditionTemplate needed for the soulfray accumulation path.
-        SoulfrayConfigFactory(deficit_scale=5)
-        SoulfrayTemplateFactory()
-
-        lethal_clash = ClashFactory(encounter__risk_level=RiskLevel.LETHAL)
-        # Give the character very little anima
-        character_sheet, _anima = self._make_character_with_anima(current=2, maximum=10)
-        # Technique with minimal base cost so only the strain causes overburn
-        technique = self._make_technique_with_template(intensity=3, control=10, anima_cost=1)
-
-        with force_check_outcome(self.success_outcome):
-            result = commit_to_clash(
-                character_sheet=character_sheet,
-                technique=technique,
-                clash=lethal_clash,
-                strain_commitment=20,  # far exceeds current=2
-                action_slot="FOCUSED",
-                config_clash=self.config_clash,
-                config_strain=self.config_strain,
-            )
-
-        self.assertIsInstance(result, ClashContributionResult)
-        self.assertTrue(result.was_overburn, "Expected was_overburn=True on strain-induced deficit")
-        self.assertGreater(
-            result.soulfray_severity_accrued,
-            0,
-            "Expected soulfray severity > 0 when overburning",
-        )
 
     # -------------------------------------------------------------------------
     # 4. Missing action_template raises ValueError
@@ -304,10 +135,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
     # -------------------------------------------------------------------------
@@ -324,10 +153,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result.power, int)
@@ -343,10 +170,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsNotNone(result.power_ledger)
@@ -361,10 +186,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         expected = outcome_to_delta(
@@ -390,10 +213,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsNone(result.clash_interaction)
@@ -434,10 +255,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=self.clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertEqual(captured, [(get_magic_check_type(), [path_stat])])
@@ -470,10 +289,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsNotNone(result.clash_interaction)
@@ -507,10 +324,8 @@ class CommitToClashTests(TestCase):
                 character_sheet=character_sheet,
                 technique=technique,
                 clash=clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
         return result, price, stack
 
@@ -539,7 +354,6 @@ class CommitToClashLethalFlagTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         cls.success_outcome = CheckOutcomeFactory(name="lethal_flag_success", success_level=1)
@@ -566,10 +380,8 @@ class CommitToClashLethalFlagTests(TestCase):
                     character_sheet=sheet,
                     technique=technique,
                     clash=clash,
-                    strain_commitment=0,
                     action_slot="FOCUSED",
                     config_clash=self.config_clash,
-                    config_strain=self.config_strain,
                 )
         return spy.call_args.kwargs["lethal"]
 
@@ -590,7 +402,6 @@ class CommitToClashSituationContextTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         cls.success_outcome = CheckOutcomeFactory(name="situation_ctx_success", success_level=1)
@@ -622,10 +433,8 @@ class CommitToClashSituationContextTests(TestCase):
                     character_sheet=sheet,
                     technique=technique,
                     clash=clash,
-                    strain_commitment=0,
                     action_slot="FOCUSED",
                     config_clash=self.config_clash,
-                    config_strain=self.config_strain,
                 )
 
         captured_ctx = spy.call_args.kwargs["situation_ctx"]
@@ -648,10 +457,8 @@ class CommitToClashSituationContextTests(TestCase):
                     character_sheet=sheet,
                     technique=technique,
                     clash=clash,
-                    strain_commitment=0,
                     action_slot="FOCUSED",
                     config_clash=self.config_clash,
-                    config_strain=self.config_strain,
                 )
 
         self.assertIsNone(spy.call_args.kwargs["situation_ctx"])
@@ -669,7 +476,6 @@ class CommitToClashSituationalPerkTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         cls.success_outcome = CheckOutcomeFactory(name="clash_at_range_success", success_level=1)
@@ -746,10 +552,8 @@ class CommitToClashSituationalPerkTests(TestCase):
                 character_sheet=sheet,
                 technique=technique,
                 clash=clash,
-                strain_commitment=0,
                 action_slot="FOCUSED",
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
         return result.power
 

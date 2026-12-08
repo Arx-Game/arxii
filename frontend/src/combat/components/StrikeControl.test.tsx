@@ -50,7 +50,6 @@ function enchantment(overrides: Partial<PlayerAction> = {}): PlayerAction {
     ref: { backend: 'combat', technique_id: 40 },
     target_spec: null,
     enhancements: [],
-    strain: null,
     soulfray_warning: null,
     cast_preview: { intensity: 5, control: 5, effective_anima_cost: 4 },
     enchants_strike: true,

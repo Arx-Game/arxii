@@ -84,7 +84,7 @@ def _describe_treatment_outcome(
     helper_persona: Persona,
     target_persona: Persona,
     treatment: TreatmentTemplate,
-    target_effect: ConditionInstance | PendingAlteration,
+    target_effect: ConditionInstance | PendingAlteration | None,
     outcome: TreatmentOutcome,
 ) -> str:
     """Render a short IC description of what treatment produced."""
@@ -132,8 +132,13 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
             request.target_condition_template = instance.condition
             request.target_condition_name = instance.condition.name
             fields += ["target_condition_template", "target_condition_name"]
-        # The request being resolved keeps its status for its own resolution to set.
-        if request.pk != resolving and request.status in open_statuses:
+        # The request being resolved keeps its status for its own resolution to set. A request
+        # that names a wound outlives its condition: the wound can still be mended (#5436).
+        if (
+            request.pk != resolving
+            and request.target_wound_id is None
+            and request.status in open_statuses
+        ):
             if request.status == ActionRequestStatus.PENDING:
                 lapsed.append(request)
             request.status = ActionRequestStatus.EXPIRED
@@ -180,7 +185,7 @@ def _resolve_treatment_request(
     target_effect = action_request.target_condition_instance
     if target_effect is None:
         target_effect = action_request.target_pending_alteration
-        if target_effect is None:
+        if target_effect is None and action_request.target_wound_id is None:
             msg = "Treatment request has no target effect."
             raise ValueError(msg)
 
@@ -196,6 +201,7 @@ def _resolve_treatment_request(
             target_effect=target_effect,
             bond_thread=action_request.thread_used,
             mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
+            mend_wound_target=action_request.target_wound,
         )
     finally:
         _RESOLVING_TREATMENT_REQUEST.reset(token)
@@ -293,6 +299,7 @@ if TYPE_CHECKING:
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
+    from world.vitals.models import Wound
     from world.worship.types import InvocationChoice, InvocationRequest
 
 
@@ -778,32 +785,6 @@ def _refuse_closed_social_targets(
             raise ValidationError(not_receptive_refusal(target))
 
 
-def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
-    """Validate direct-service strain declarations, not only REST payloads."""
-    from django.core.exceptions import ValidationError  # noqa: PLC0415
-
-    if isinstance(strain_commitment, bool) or not isinstance(strain_commitment, int):
-        raise ValidationError({"strain_commitment": "Strain commitment must be an integer."})
-    if strain_commitment < 0:
-        raise ValidationError({"strain_commitment": "Strain commitment cannot be negative."})
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-
-    current = (
-        CharacterAnima.objects.filter(character=initiator_persona.character_sheet)
-        .values_list("current", flat=True)
-        .first()
-        or 0
-    )
-    if strain_commitment > current:
-        raise ValidationError(
-            {
-                "strain_commitment": (
-                    f"Strain commitment ({strain_commitment}) exceeds available anima ({current})."
-                )
-            }
-        )
-
-
 def _validated_aim_and_source(
     *,
     scene: Scene,
@@ -842,7 +823,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     effort_level: str = "medium",
     technique: Technique | None = None,
     ritual_id: int | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     delivery: str = "",
@@ -852,6 +832,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     treatment: TreatmentTemplate | None = None,
     target_condition_instance: ConditionInstance | None = None,
     target_pending_alteration: PendingAlteration | None = None,
+    target_wound: Wound | None = None,
     thread_used: Thread | None = None,
     boon: BoonAsk | None = None,
     invoke: InvocationChoice | None = None,
@@ -883,10 +864,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         ritual_id: Optional Ritual PK (execution_kind=SCENE_ACTION). When provided,
             snapshot fields (stat, skill, specialization, resonance, check_type,
             target_difficulty) are populated from the ritual's sidecar config.
-        strain_commitment: Optional non-negative scalar of self-strain the
-            initiator commits to this action. Persisted via the
-            CommittingDeclaration mixin and consumed downstream when the
-            interaction is recorded.
         fury_commitment: Optional FuryTier the initiator declares for this action.
         fury_resonance: the kindled Resonance she gives in to; its strength caps the tier.
         delivery: Explicit audience-routing override (#903). Blank defers to
@@ -905,6 +882,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             Set at creation — not after, via a post-hoc save — so it's already on the
             row before auto-resolve may fire for an NPC target (#2214).
         target_condition_instance: Optional ConditionInstance being treated.
+        target_wound: Optional Wound a mending treatment names (#5436).
         target_pending_alteration: Optional PendingAlteration being treated.
         thread_used: Optional bond Thread paying a treatment's cost.
         boon: Optional structured-ask payload (#2540, boon action only). Validated
@@ -953,7 +931,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             target's bucket holds none of (#2540 slice 3 honest unavailability —
             NOT a validation error; no row is created either way).
     """
-    _validate_direct_strain_commitment(initiator_persona, strain_commitment)
     aim, source_interaction = _validated_aim_and_source(
         scene=scene,
         initiator_persona=initiator_persona,
@@ -996,13 +973,13 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         effort_level=effort_level,
         status=ActionRequestStatus.PENDING,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         delivery=delivery,
         treatment=treatment,
         target_condition_instance=target_condition_instance,
         target_pending_alteration=target_pending_alteration,
+        target_wound=target_wound,
         thread_used=thread_used,
         invoke_being=invocation.being if invocation is not None else None,
         invoke_line=invocation.player_line if invocation is not None else "",
@@ -2003,7 +1980,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
                 fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus + context_bonus
             ),
             effort_level=effort_level,
-            strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
             fury_resonance=action_request.fury_resonance,
             extra_traits=technique_terms,
@@ -2099,7 +2075,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     result_interaction = _create_result_interaction(
         action_request=action_request,
         result=result,
-        strain_committed=action_request.strain_commitment,
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
@@ -2491,7 +2466,6 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     context: ResolutionContext,
     effort_modifier: int = 0,
     effort_level: str | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -2521,9 +2495,6 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             into start_action_resolution's own effort_level parameter so
             perform_check applies EFFORT_CHECK_MODIFIER exactly once and
             awards check-based development points (#3039) for it.
-        strain_commitment: Optional extra anima the caster commits beyond the
-            technique's baseline cost. Forwarded to use_technique so the cost
-            calculation accounts for the strain.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         extra_traits: Skill terms the action's main check adds (#4450), passed to
@@ -2595,13 +2566,12 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         fury=fury,
         resolve_fn=_resolve_fn,
         confirm_soulfray_risk=True,
-        strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,
         cast_pull=cast_pull,
         pull_target=context.target,
         # The pull's involved traits follow this action's roll, not her Path's magic check.
         cast_check=action_cast_check,
-        strain_power_enabled=False,
+        burn_power_enabled=False,
         # #4089: the Soulfray wheel is played by _create_result_interaction, after
         # this action's own wheels. Its only caller always reaches it.
         defer_soulfray_reveal=True,
@@ -2950,7 +2920,6 @@ def _create_result_interaction(
     *,
     action_request: SceneActionRequest,
     result: EnhancedSceneActionResult,
-    strain_committed: int = 0,
     target_persona: Persona | None = None,
     fury_committed: FuryTier | None = None,
 ) -> Interaction | None:
@@ -2959,8 +2928,6 @@ def _create_result_interaction(
     Args:
         action_request: The resolved SceneActionRequest.
         result: The resolution outcome (including optional technique result).
-        strain_committed: Strain the initiator actually committed; recorded on
-            the resulting Interaction for canonical audit.
         target_persona: Override the target persona for the interaction. When
             None, falls back to ``action_request.target_persona`` (the primary
             target). Pass explicitly when resolving an additional target so the
@@ -3004,7 +2971,6 @@ def _create_result_interaction(
         scene=action_request.scene,
         place=place,
         receivers=interaction_receivers,
-        strain_committed=strain_committed,
         fury_committed=fury_committed,
     )
     if target_personas:

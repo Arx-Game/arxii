@@ -139,7 +139,7 @@ class EngagementLifecycleWiringTests(TestCase):
         FleeConfig.objects.create(pk=1, check_type=CheckTypeFactory())
         declare_flee(participant)
 
-        # success_level=-2 is below FLEE_PARTIAL_SUCCESS_LEVEL (-1) → no escape.
+        # success_level=-2 is below FLEE_PARTIAL_SUCCESS_LEVEL (0) → no escape.
         failure = CheckOutcomeFactory(name="EngagementFleeFailure", success_level=-2)
         with force_check_outcome(failure):
             resolve_round(encounter)

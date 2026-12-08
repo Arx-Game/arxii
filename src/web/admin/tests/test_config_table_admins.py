@@ -169,8 +169,6 @@ CONFIG_TABLE_MODELS = (
     # world/companions/models.py
     "CompanionAbilityFunctionTag",
     # world/conditions/models.py
-    "DamageSuccessLevelMultiplier",
-    "PenetrationOutcomeFactor",
     "TreatmentTemplate",
     "ConditionStageOnEntry",
     # world/covenants/models.py

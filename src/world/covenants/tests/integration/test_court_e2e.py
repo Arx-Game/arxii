@@ -65,6 +65,7 @@ from world.combat.factories import (
 from world.combat.models import CombatPull
 from world.combat.pull_helpers import commit_combat_pull
 from world.combat.services import CombatTechniqueResolver, _sum_active_flat_bonuses
+from world.combat.test_helpers import seed_damage_levels
 from world.covenants.factories import make_court_with_mission, wire_court_role_powers_catalog
 from world.covenants.handlers import can_engage_membership
 from world.covenants.models import CharacterCovenantRole
@@ -113,6 +114,11 @@ def _set_primary_level(sheet: object, level: int) -> None:
 
 class CourtJourneyEndToEndTests(TestCase):
     """One cohesive journey across the Court feature on a single themed Court."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()

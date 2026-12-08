@@ -1,5 +1,26 @@
 # Combat — Status
 
+**Combat on levels (#5424, ADR-5424-B):** damage, healing, toughness, the barrier pool, clash
+difficulty and anima cost are all levels now. A hit is read once from the damage range at the
+attacker's level plus the technique's size, every boost and the impact grade's share, then cut by
+the mitigation the gap to the target's toughness picks. A hit with several damage parts has one
+level, and each part takes the slice of its range that its own size earns, so splitting a
+technique into parts never adds damage. The hit's one impact roll meets the target's toughness
+averaged across the parts' damage types, each weighted by its slice (`hit_toughness`): an 80
+percent fire and 20 percent physical hit against fire toughness 6 and physical toughness 4 is
+rolled against 5.6, whatever order the parts were authored in. Mitigation stays per part. A part
+that dealt nothing is left out of the Strike's parts line. Built: the damage level and impact roll
+(`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
+pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
+cast roll, and the anima cost multiplier. Migration `0108` first sets a default damage size (Large) on every damage row that had a
+budget and no size, then the removal migration (`0109`) drops the damage budget columns on every damage profile, `DamageSuccessLevelMultiplier`,
+`PenetrationOutcomeFactor`, the strain commitment, the strain anima curve, the movement
+mitigation leak and the clash push and cap columns, and `0110` seeds the placeholder level tables
+where they are empty. The numbers are placeholders: staff re-author the removed values (ADR-0237,
+deliberate discard signed off 2026-12-06). Still open: the flat pull, kindled, covenant bonus and
+item gear columns stay, because companion capacity, passive stat bonuses and non-combat targets
+still read them.
+
 **Defense piercing (#4575):** shared authored profiles can skip armor-like soak
 without bonus against zero soak, shift signed resistance toward vulnerability per
 hit, and bypass a ward for the whole technique including its conditions. NPC and
@@ -146,9 +167,11 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   > 0` technique, or a ritual whose `RitualCheckConfig.sustained_rounds > 0`, defers
   instead of resolving same-round: declaring rolls Concentration ONCE
   (`perform_check_with_modifiers`, so the 26 authored `ConditionCheckModifier` rows on
-  Concentration actually apply) to set an `absorption_budget = clamp(2 +
-  success_level, 0, 4)`, then telegraphs a `SustainedAction`. Every landing hit on the
-  sustaining participant adds a downgrade (`world/combat/tests/test_sustained_erosion.py`);
+  Concentration actually apply) to size a pool, then telegraphs a `SustainedAction`
+  (#5424: the pool is the barrier-pool lane value at the commitment's level, plus the
+  roll grade's `impact_share`, kept in `absorption_budget`; before #5424 it was `clamp(2 +
+  success_level, 0, 4)` hits). Every landing hit on the sustaining participant wears the
+  pool by its damage (`downgrades` holds the damage taken; `world/combat/tests/test_sustained_erosion.py`);
   at maturation the commitment either holds — a winding-up technique clones its declaring
   `CombatRoundAction` into the maturation round (resetting `from_entrance`/`maneuver`/
   `item_instance`, preserving `confirm_soulfray_risk` and the cast geometry FKs), a
@@ -193,15 +216,12 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (`focused_ally_target=None`) declaration could never actually fire (Django drops a `None`
   member of `field__in=[...]`) is fixed alongside the new catch seam's identical query shape.
 - Escalation → Audere offer → accept → real power change.
-- **Strain on ordinary casts (#3446).** The push-yourself anima overcommit is no longer
-  Clash-only: `declare_action` accepts and caps `strain_commitment` (the field
-  `CombatRoundAction` always inherited from `CommittingDeclaration` but nothing wrote),
-  round resolution forwards it into `use_technique`'s effective-cost/deficit math, telnet
-  `cast` gained `strain=<n>`, and the focused declaration card gained a strain slider
-  (the scene ActionPanel already had one for standalone casts). No migration — the
-  column already existed.
+- **Strain on ordinary casts (#3446), removed by #5424.** The push-yourself anima overcommit
+  (`strain_commitment`, telnet `cast ... strain=<n>`, the declaration card's strain slider) is
+  gone: a cast costs the technique's own anima at the multiplier its level gap picks
+  (ADR-5424), and migration `0109` drops the column.
 - **Burning resonance on a pull (#4736).** A focused cast or a clash contribution that declares
-  a thread pull may add `stoke=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
+  a thread pull may add `burn=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
   `{resonance_id, points}`; one part per resonance she holds since #5347). The burn is rolled,
   debited and valued when the action is declared, stored as `PullBurnPart` rows on `CombatPull`, and strains only that
   action at resolution (`use_technique(combat_burn_for=)`; clash passes `CLASH`, the round's cast
@@ -590,7 +610,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
 - **Healing rework: wound conditions wired + double-bounded HP mends (#2644, ADR-0161).**
   Closed the wound-tier's central audit gap: the permanent-wound pool now actually applies
   mechanical conditions (Lingering Ache / Crippling Wound / Bleeding Wound) instead of
-  effect-free narrative labels. `WoundDetails` stamps mend-cap provenance
+  effect-free narrative labels. `WoundDetails` (renamed `Wound` by #5436) stamps mend-cap provenance
   (`damage_taken`/`health_mended_total`) on every applied wound; `mend_wound()` bounds any HP
   restoration to `NEVER_TO_FULL_FRACTION` (0.75) of the causing damage, and
   `TreatmentAttempt`'s partial UniqueConstraint caps each wound to one tending per healer,
@@ -608,6 +628,24 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   the highest fraction any healer used on it. Vow added-effect treatments carry the same field.
   Journeys: `test_mending_a_wound_journeys.py` (two healers' casts, and the admin inline) and
   `FirstAidOnAWound` (first aid and a magical tending through `treat`).
+- **Fight healing: every point of fight damage lands in a wound a heal can mend (#5436,
+  ADR-5436).** Previously a hit below the major-wound size left no wound, so most of a fight's
+  damage could not be healed, a second blow of the same kind added to the first wound, and a
+  heal mended the first matching one. Now a wound is its own record (`Wound`, was
+  `WoundDetails`): each blow at or past the threshold is a major wound of its own, the rest of a
+  character's damage in a fight round collects in that round's minor wound
+  (`record_minor_damage`), and a heal names the wound it mends. The healable share of a wound is
+  75 percent of its size, falling 5 points for each round since the end of the round after it
+  landed, read from the wound's own fight and held at that fight's last round after it ends (the
+  share never grows back, so the rest of a wound is healed in a scene afterwards). A minor wound
+  of the current round heals next round. A cast with no wound named mends the open wound with
+  the most left. The web fight screen lists the ally's wounds under the heal's target and sends
+  `focused_wound_id`; the scene treat panel lists one row per wound and sends `target_wound_id`;
+  `GET /api/vitals/wounds/?participant=<combat participant id>` reads the list; telnet has `wounds <name>`
+  and `cast <technique> at <name> wound=<n>`, in a fight and in a scene cast. Journeys:
+  `test_fight_wounds_journeys.py`. Still later work: natural healing of a wound outside a fight
+  and a healer making it faster ("about a week might be right for most with help"), and a
+  really serious wound keeping its record after it heals.
 - **Aftermath digest (#3551).** `complete_encounter`'s last step delivers a private,
   per-participant summary of what the fight changed: a Narrator OUTCOME interaction
   (PERCEIVED_ONLY, pushed only to that character) plus a telnet `character.msg`, built
@@ -1071,7 +1109,7 @@ opposing-affinity / environmental rejection use "backfire" / "rejection" / "diss
   authors a `DefenseStyle` (GEAR_SOAK/EVASION/BARRIER) plus a
   `CovenantRoleDefenseProfile.gear_additive_tenths` fraction — `gear_additive_fraction(character)`
   (MAX fraction across engaged roles) scales the compatible bucket in
-  `apply_equipped_armor_soak`, once, so a vow whose defense style isn't gear can dial down how
+  `armor_soak._worn_soak`, once, so a vow whose defense style isn't gear can dial down how
   much armor stacks on top of it (#4975 moved both onto the character's `CombatStyle`: its
   defense style and `armor_share_tenths` scale all worn armor, and the profile table and
   `gear_additive_fraction` are gone, ADR-4975). `VowGearScaling` (the never-seeded per-archetype gear

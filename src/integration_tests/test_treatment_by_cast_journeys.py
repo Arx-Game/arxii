@@ -40,9 +40,11 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 TREATMENT_ANIMA = 5
 
@@ -54,6 +56,8 @@ class _AldoHealsIlseByCasting(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
@@ -89,7 +93,12 @@ class _AldoHealsIlseByCasting(JourneyCase):
         self.aldo = self.player("Aldo", anima=self.aldos_anima)
         grant_technique(self.aldo.sheet_data.primary_persona, self.technique)
         wound = ConditionInstanceFactory(target=self.ilse, condition=wound_condition, severity=1)
-        WoundDetails.objects.create(condition_instance=wound, damage_taken=20)
+        Wound.objects.create(
+            character_sheet=wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=20,
+        )
         self.watch(self.aldo, self.ilse)
 
     def player(self, name: str, *, anima: int):
@@ -164,6 +173,14 @@ class ACastShortOfAnimaThatTreats(_AldoHealsIlseByCasting):
 
 @tag("regression")
 class ATreatmentThatFailsItsRollInACast(_AldoHealsIlseByCasting):
+    def setUp(self) -> None:
+        super().setUp()
+        # A treatment that mends heals on the cast's own roll (#5424), so only one that eases a
+        # wound's severity and mends nothing still rolls a check of its own.
+        self.binding.mend_on_success = 0
+        self.binding.reduction_on_success = 1
+        self.binding.save()
+
     def test_aldo_and_ilse_are_both_told_the_treatment_failed(self) -> None:
         """Regression for #5363. The cast landed and the treatment's roll failed, and neither
         of them read a word about the treatment."""

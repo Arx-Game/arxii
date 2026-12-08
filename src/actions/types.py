@@ -318,14 +318,12 @@ class PlayerAction:
     prerequisite_met: bool = True
     prerequisite_reasons: list[str] = field(default_factory=list)
 
-    # Targeting / enhancement / strain descriptors for the frontend.
+    # Targeting / enhancement descriptors for the frontend.
     # ``target_spec=None`` means a self-action; otherwise it describes the
     # entity-type axis plus cardinality and filters. ``enhancements`` reuses
     # the existing ``AvailableEnhancement`` shape from scenes/action_availability.
-    # ``strain`` carries the per-character cap snapshot when applicable.
     target_spec: TargetSpec | None = None
     enhancements: tuple[AvailableEnhancement, ...] = ()
-    strain: StrainAvailability | None = None
 
     # Physical/social/mental arena (set from the technique for combat actions;
     # None when no backend supplies one yet — non-magical actions classify later).
@@ -385,6 +383,10 @@ class PlayerAction:
     # declared on its own; with the damage types its profiles add ("fire").
     enchants_strike: bool = False
     enchant_damage_types: tuple[str, ...] = ()
+
+    # #5436: a technique tagged Mend. Aimed at an ally, the combat screen lists the ally's
+    # wounds so the healer names the one it mends.
+    mends: bool = False
 
 
 class ActionInterrupted(Exception):
@@ -552,18 +554,6 @@ class TargetSpec:
     kind: TargetKind
     cardinality: TargetType
     filters: TargetFilters
-
-
-@dataclass(frozen=True)
-class StrainAvailability:
-    """Server-derived strain commitment preview for an available action."""
-
-    cap: int
-    default: int = 0
-    base_effective_cost: int = 0
-    conversion_base: int = 0
-    diminishing_step: int = 1
-    diminishing_floor: int = 0
 
 
 @dataclass(frozen=True)

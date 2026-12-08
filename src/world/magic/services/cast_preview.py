@@ -34,11 +34,11 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
-    from world.conditions.models import ConditionInstance
     from world.magic.models import Affinity, Resonance, Technique, Thread
     from world.magic.services.resonance_environment import ResonanceEnvironmentEffect
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration
+    from world.vitals.models import Wound
 
 _PERCENT = 100
 
@@ -89,7 +89,7 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
     named.extend(
         PowerPreviewLine(
             kind=PowerLineKind.BURN,
-            label=f"Stoked {part.resonance.name}",
+            label=f"Burned {part.resonance.name}",
             value=power,
             name=part.resonance.name,
         )
@@ -114,7 +114,7 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
 
 
 def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
-    """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Stoked Cruelty +10``.
+    """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Burned Cruelty +10``.
 
     One row for the technique, the pull and the kindled power (each summed over its lines),
     then one for each line the place added or took away, one for each resonance burned and one
@@ -134,7 +134,7 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
         parts.append(PowerPart("Kindled", total_of(PowerLineKind.KINDLED)))
     parts.extend(PowerPart(line.label, line.value) for line in by_kind.get(PowerLineKind.PLACE, []))
     parts.extend(
-        PowerPart(f"Stoked {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
+        PowerPart(f"Burned {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
     )
     parts.extend(
         PowerPart(f"{line.name} edge", line.value) for line in by_kind.get(PowerLineKind.EDGE, [])
@@ -142,8 +142,6 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
     return tuple(parts)
 
 
-#: A ward's row on a fight cast's power (#5347): what penetrating it did to the power.
-WARD_POWER_LABEL = "Ward"
 #: The pull's row on a cast's power.
 PULL_POWER_LABEL = "Pull"
 
@@ -152,7 +150,7 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
     """The rows a cast's outcome saves, from its own rows and the ledger the outcome ends on.
 
     A fight adds stages after the cast's own power: its round's pulls (``COMBAT_PULL``) join
-    the Pull row, and a ward (``PENETRATION``) is a "Ward" row of what penetrating it did.
+    the Pull row.
     The technique's row takes the rest of the ledger's total, so the rows always add up to the
     power the outcome used. Empty when the cast has no rows.
     """
@@ -165,15 +163,6 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
     pull_extra = sum(
         entry.amount for entry in ledger.entries if entry.stage == PowerStage.COMBAT_PULL
     )
-    before_ward = next(
-        (
-            ledger.entries[index - 1].running_total
-            for index, entry in enumerate(ledger.entries)
-            if entry.stage == PowerStage.PENETRATION and index > 0
-        ),
-        None,
-    )
-    ward = ledger.total - before_ward if before_ward is not None else 0
     _technique, *rest = parts
     rows: list[PowerPart] = []
     pull_seen = False
@@ -185,8 +174,6 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
             rows.append(part)
     if pull_extra and not pull_seen:
         rows.insert(0, PowerPart(PULL_POWER_LABEL, pull_extra))
-    if ward:
-        rows.append(PowerPart(WARD_POWER_LABEL, ward))
     rows = [row for row in rows if row.value]
     return [PowerPart("Technique", ledger.total - sum(row.value for row in rows)), *rows]
 
@@ -326,7 +313,7 @@ def _kindled_lines(
 def _edge_target(
     technique: Technique,
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
-    wound: ConditionInstance | None,
+    wound: Wound | None,
 ) -> tuple[Affinity | None, bool, int]:
     """What the cast's edge is measured against: the named wound for a heal, else the target."""
     if wound is not None and is_mend_technique(technique):
@@ -352,7 +339,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     *,
     cast_pull: CastPullDeclaration,
     target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the cast's target, any object
-    wound: ConditionInstance | None,
+    wound: Wound | None,
     encounter: CombatEncounter | None,
     pull_power: int,
 ) -> CastPowerPreview:
@@ -381,7 +368,6 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
         _calculate_technique_cost,
         _derive_power,
         _evaluate_cast_environment,
-        _strain_power_bonus,
     )
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
@@ -389,10 +375,9 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     character = sheet.character
     threads = tuple(cast_pull.threads)
     cast_resonance = cast_resonance_for(character, technique, None)
-    stats, _anima, _cost, effective_strain, plan = _calculate_technique_cost(
+    stats, _anima, _cost, plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=0,
         lethal=True,
         apply_variant=True,
         preferred_resonance=None,
@@ -426,7 +411,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
             runtime_intensity=stats.intensity,
             pull_costs=pull_costs,
         )
-        strain_bonus = _strain_power_bonus(effective_strain + burn.strain_units, None, True)
+        strain_bonus = burn.strain_units
         channeled = stats.intensity + intensity_bonus + strain_bonus
         edge_parts = edge_parts_for_cast(
             cast_resonance=cast_resonance,

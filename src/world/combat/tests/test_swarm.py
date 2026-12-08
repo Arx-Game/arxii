@@ -18,6 +18,7 @@ from world.combat.services import (
     swarm_attack_count,
     swarm_kills,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -128,6 +129,10 @@ class SwarmResolutionTests(TestCase):
     PCs take damage.
     """
 
+    @classmethod
+    def setUpTestData(cls):
+        seed_damage_levels()
+
     def test_swarm_resolves_multiple_attacks_per_round(self):
         encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
@@ -135,7 +140,7 @@ class SwarmResolutionTests(TestCase):
         )
         pool = ThreatPoolFactory()
         # base_damage applied directly (no defense_check_type in resolve_round call).
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         swarm = SwarmOpponentFactory(
             encounter=encounter,
             swarm_count=30,

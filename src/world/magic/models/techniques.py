@@ -23,7 +23,11 @@ from actions.constants import ActionCategory, ActionTargetType
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.achievements.models import DiscoverableContent
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.contributors.models import CreditedContent
 from world.covenants.constants import RoleArchetype
 from world.locations.constants import STAT_CLAMPS, StatKey
@@ -677,7 +681,8 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
             "How much this technique adds to the hit roll of the Strike it is cast into "
             "(#5026), valued from the to-hit table at the level the technique roll reaches. "
             "Only a weapon technique (a damage profile that uses the equipped weapon) is "
-            "cast into a Strike. Blank: it adds nothing to hit. Paramount cannot be authored."
+            "cast into a Strike. Blank: it adds nothing to hit. Sizes above Major cannot be "
+            "authored."
         ),
     )
     description = models.TextField(
@@ -742,6 +747,17 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
         help_text=(
             "Per-round incremental-feedback pool for clashes opened by this technique. "
             "Null when no per-round feedback is authored."
+        ),
+    )
+    crit_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="crit_techniques",
+        help_text=(
+            "Consequences fired when an attack with this technique is a critical success "
+            "(#5424). Blank: none."
         ),
     )
 
@@ -852,10 +868,8 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
             raise ValidationError({"reach_hops": msg})
         validate_outcome_narration(self.hit_narration, "hit_narration")
         validate_outcome_narration(self.miss_narration, "miss_narration")
-        if self.strike_to_hit_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"strike_to_hit_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.strike_to_hit_size):
+            raise ValidationError({"strike_to_hit_size": VOW_ONLY_SIZE_REFUSAL})
         if self.is_ultimate and self.pk:
             in_pool = (
                 self.granted_by_path_gifts.exists()
@@ -1321,24 +1335,38 @@ class AbstractDamageProfile(SharedMemoryModel):
     )
     minimum_success_level = models.PositiveIntegerField(default=1)
 
-    base_damage = models.PositiveIntegerField(default=0)
-    damage_intensity_multiplier = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal(0),
+    damage_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this damage is, as a share of a level at the technique's level (#5424). "
+            "Blank deals no damage of its own: a row with no size and no equipped weapon "
+            "deals nothing."
+        ),
     )
-    damage_per_extra_sl = models.PositiveIntegerField(default=0)
     ignores_soak = models.BooleanField(
         default=False,
-        help_text="Skip armor-like soak for this profile, without bonus against zero soak.",
+        help_text=(
+            "Toughness takes nothing off this profile's hits: the share of the damage it "
+            "would have mitigated is not taken off (#5424)."
+        ),
     )
     resistance_shift = models.PositiveIntegerField(
         default=0,
-        help_text="Per-hit shift toward vulnerability on the signed damage-type resistance scale.",
+        help_text=(
+            "Points this profile's hit takes off the target's resistance to its damage type, "
+            "counted as a share of a level of toughness at the target's level (#5424). "
+            "Every hit counts, untyped ones as Physical."
+        ),
     )
     bypasses_wards = models.BooleanField(
         default=False,
-        help_text="Bypass the ward contest for the whole technique, including conditions.",
+        help_text=(
+            "This profile's damage skips the target's barrier pool and meets its toughness "
+            "(#5424). A barrier never stops a technique's conditions: they land the same "
+            "either way."
+        ),
     )
     uses_equipped_weapon = models.BooleanField(
         default=False,
@@ -1363,21 +1391,29 @@ class AbstractDamageProfile(SharedMemoryModel):
         ),
     )
 
-    def compute_damage_budget(
-        self,
-        *,
-        effective_power: int,
-        success_level: int,
-    ) -> int:
-        """Per-formula damage value before SL multiplier and soak."""
-        return _scale_by_power_and_sl(
-            self.base_damage,
-            self.damage_intensity_multiplier,
-            effective_power,
-            self.damage_per_extra_sl,
-            success_level,
-            self.minimum_success_level,
-        )
+    @property
+    def deals_damage(self) -> bool:
+        """Whether the row is authored to deal damage: it has a size or uses the weapon.
+
+        A row with neither is an empty row and deals nothing (#5424).
+        """
+        return self.damage_size is not None or self.uses_equipped_weapon
+
+    @property
+    def size_tenths(self) -> int:
+        """The row's size in tenths of a level (0 with no size): Large is 5, Full is 10.
+
+        The unit the technique builder prices a damage row in and the clash scaffold reads
+        an attack's strength in, so neither needs a flat damage number (#5424).
+        """
+        return (self.damage_size or 0) // 10
+
+    @property
+    def damage_size_label(self) -> str:
+        """The size this row deals, in words: its size, ``weapon`` or ``no damage``."""
+        if self.damage_size is not None:
+            return self.get_damage_size_display()
+        return "weapon" if self.uses_equipped_weapon else "no damage"
 
     class Meta:
         abstract = True
@@ -1801,8 +1837,8 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         help_text=(
             "How big this buff or debuff is for the level its cast resolves to (#4594). "
             "A technique that only buffs is Large; one that also does something else is "
-            "Minor or Moderate; narrow use is one step higher, up to Exceptional. Blank "
-            "keeps the condition's flat authored check modifiers. Paramount is reached "
+            "Minor or Moderate; narrow use is one step higher, up to Major. Blank "
+            "keeps the condition's flat authored check modifiers. Sizes above Major are reached "
             "only through a vow and cannot be authored here."
         ),
     )
@@ -1837,9 +1873,9 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         return f"{self.technique.name} → {self.condition.name} ({self.target_kind})"
 
     def clean(self) -> None:
-        """Refuse Paramount, and a Fortified condition.
+        """Refuse a size above Major, and a Fortified condition.
 
-        Only a vow's size step reaches Paramount (#4551 section 5.3). Fortified is earned
+        Only a vow's size step reaches a size above Major (#4551 section 5.3). Fortified is earned
         one level at a time, so no technique grants it (#3771).
         """
         super().clean()
@@ -1854,10 +1890,8 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
             ).exists()
         ):
             raise ValidationError({"condition": "A technique cannot grant a Fortified condition."})
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
 
 
 def validate_inert_removal_knobs(row: AbstractAppliedCondition) -> None:
@@ -2057,7 +2091,6 @@ class TechniqueDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
         on_delete=models.CASCADE,
         related_name="damage_profiles",
     )
-
     objects = NaturalKeyManager()
 
     class NaturalKeyConfig:
@@ -2084,7 +2117,7 @@ class TechniqueDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
 
     def __str__(self) -> str:
         type_str = self.damage_type.name if self.damage_type else "untyped"
-        return f"{self.technique.name} → {self.base_damage} {type_str}"
+        return f"{self.technique.name} → {self.damage_size_label} {type_str}"
 
 
 class TechniqueMoraleEffect(NaturalKeyMixin, AbstractMoraleEffect):

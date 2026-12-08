@@ -60,6 +60,7 @@ from world.combat.factories import (
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import CapabilityTypeFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -189,6 +190,11 @@ class _AttackRollPerkField(_ThrowingField):
 
 
 class AStrikeTakesTheBoostOnce(_AttackRollPerkField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_plain_strike_hit_roll_takes_it(self) -> None:
         added = self.added(self.throw)
 
@@ -218,12 +224,17 @@ class AStrikeTakesTheBoostOnce(_AttackRollPerkField):
 class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
     """Hobb casts a bolt at a blade beside him while the blade swings at him."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         with override_settings(SEED_SAMPLE_CONTENT=True):  # the movement capability
             ensure_foundational_capabilities()
         CharacterAnimaFactory(character=self.sheet, current=30, maximum=30)
-        CastPowerLevel.objects.create(min_power=0, level=1)
+        CastPowerLevel.objects.update_or_create(min_power=0, defaults={"level": 1})
         self.bolt_check = CheckTypeFactory(name="Bolt Cast")
         CheckTypeTraitFactory(check_type=self.bolt_check, trait=Trait.objects.get(name="strength"))
         self.bolt = TechniqueFactory(
@@ -242,7 +253,6 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Blade swing",
-            base_damage=1,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

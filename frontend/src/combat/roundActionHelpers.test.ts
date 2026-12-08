@@ -21,7 +21,6 @@ function entry(registryKey: string, description: string, met = true): PlayerActi
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 

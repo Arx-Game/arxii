@@ -59,7 +59,7 @@ def _pullable_threads(
 ) -> tuple[list[Thread], PullActionContext, CastCheck | None]:
     """Her threads, of any resonance, that relate to the dodge's cast and are not
     already working for her on the defence roll."""
-    from world.combat.pull_helpers import _with_style_skill, pull_action_context  # noqa: PLC0415
+    from world.combat.pull_helpers import pull_action_context, with_style_skill  # noqa: PLC0415
     from world.magic.models import Technique  # noqa: PLC0415
     from world.magic.services.magic_skills import (  # noqa: PLC0415
         involved_trait_ids,
@@ -84,7 +84,7 @@ def _pullable_threads(
     defense = PullActionContext(
         combat_encounter=participant.encounter,
         participant=participant,
-        involved_traits=_with_style_skill(sheet, involved_trait_ids(defense_check_type, ())),
+        involved_traits=with_style_skill(sheet, involved_trait_ids(defense_check_type, ())),
     )
     threads = [
         thread

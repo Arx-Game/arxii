@@ -20,6 +20,7 @@ from world.checks.services import (
     collect_check_modifiers,
     difficulty_points,
     difficulty_step_points,
+    perform_check,
     perform_check_with_modifiers,
 )
 from world.conditions.constants import ReactiveMoment, SpendNarration
@@ -45,6 +46,7 @@ from world.vitals.constants import (
     SURVIVABILITY_CHECK_CATEGORY,
     CharacterLifeState,
 )
+from world.vitals.exceptions import DeathCheckNotAuthored
 from world.vitals.types import DamageConsequenceResult, WakeResult
 
 if TYPE_CHECKING:
@@ -54,10 +56,11 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models.consequence_pools import ConsequencePool
+    from actions.round_context import RoundContext
     from world.battles.models import Battle
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType as CheckTypeHint, ConsequenceEffect
-    from world.checks.types import ModifierBreakdown, PendingResolution
+    from world.checks.types import CheckResult, ModifierBreakdown, PendingResolution
     from world.combat.models import CombatOpponent
     from world.conditions.models import (
         ConditionInstance,
@@ -69,7 +72,7 @@ if TYPE_CHECKING:
     from world.magic.models.affinity import Affinity
     from world.magic.types import ThreadSurvivabilitySaves
     from world.scenes.models import Interaction, Scene
-    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, WoundDetails
+    from world.vitals.models import CharacterVitals, VitalsConsequenceConfig, Wound
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +239,33 @@ def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
     )
 
 
+def death_check_level(character_sheet: CharacterSheet, difficulty_level: int | None) -> int:
+    """The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).
+
+    The vitals base is ``death_base_difficulty_level`` levels above the level of the scene the
+    character is in (``level_for_character_scene``).
+    """
+    if difficulty_level is not None:
+        return difficulty_level
+    cfg = get_vitals_consequence_config()
+    return level_for_character_scene(character_sheet.character) + cfg.death_base_difficulty_level
+
+
+def death_difficulty_points(level: int, *, health_pct: float | None = None) -> int:
+    """The points a death check at ``level`` rolls against (#5424).
+
+    A ``health_pct`` below zero adds the depth scaling from ``VitalsConsequenceConfig``, stepped
+    at the level the check sits on; ``None`` adds none, which is how a death check with no
+    health loss behind it (a Soulfray outcome) reads.
+    """
+    cfg = get_vitals_consequence_config()
+    points = difficulty_points(level)
+    if health_pct is not None and health_pct <= DEATH_HEALTH_THRESHOLD:
+        pct_below = int(abs(health_pct) * 100)
+        points += difficulty_step_points(pct_below * cfg.death_scaling_per_percent_tenths, level)
+    return points
+
+
 def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
     """Scale death check difficulty by depth of negative health.
 
@@ -248,11 +278,83 @@ def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
     if not _reaches_death(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
-    anchor = level + cfg.death_base_difficulty_level
-    pct_below = int(abs(health_pct) * 100)
-    return difficulty_points(anchor) + difficulty_step_points(
-        pct_below * cfg.death_scaling_per_percent_tenths, anchor
+    return death_difficulty_points(level + cfg.death_base_difficulty_level, health_pct=health_pct)
+
+
+def roll_death_check(
+    character_sheet: CharacterSheet,
+    *,
+    difficulty_level: int | None,
+    health_pct: float | None = None,
+    extra_modifiers: int = 0,
+) -> CheckResult:
+    """Roll the one death check every outcome that can lose a character goes through (#5424).
+
+    Combat's death tier and a Soulfray outcome that can lose the character both call this and
+    nothing else rolls the death check. ``difficulty_level`` is the level the check meets, and
+    ``None`` means the vitals base above the scene's level (``death_check_level``);
+    ``health_pct`` adds the depth scaling a lethal hit carries (see
+    ``death_difficulty_points``). The roller's modifiers are gathered here, the
+    conditions that counted are spent, and the gathered breakdown rides on the result.
+    ``extra_modifiers`` carries what the caller adds on top (thread saves, fatigue).
+
+    Raises ``DeathCheckNotAuthored`` when the Mortal Resolve check type is not authored.
+    """
+    check_type = _ensure_death_check_type()
+    if check_type is None:
+        raise DeathCheckNotAuthored
+    breakdown = collect_check_modifiers(character_sheet, check_type)
+    result = perform_check(
+        character_sheet.character,
+        check_type,
+        death_difficulty_points(
+            death_check_level(character_sheet, difficulty_level), health_pct=health_pct
+        ),
+        extra_modifiers + breakdown.extra_modifiers_total,
     )
+    spend_contributing_conditions(breakdown)
+    return result.with_breakdown(breakdown)
+
+
+def resolve_loss_check(
+    character_sheet: CharacterSheet,
+    *,
+    difficulty_level: int | None,
+    failure_pool: ConsequencePool | None,
+) -> bool:
+    """Resolve an outcome that can lose the character through the death check (#5424).
+
+    Rolls ``roll_death_check`` at ``difficulty_level`` with the character's thread death
+    saves, then draws from ``failure_pool`` with that roll: a coma she can be roused from at
+    one level, death at a worse one, and nothing at a passing one. A drawn row that can lose
+    the character is a certain death, applied or deferred by ``defer_or_apply_certain_death``.
+    With no pool, a roll below zero is the loss. Returns True when the character was lost.
+    A death check that is not authored skips the outcome, as combat's death tier does.
+    """
+    from world.magic.services import survivability_save_baselines  # noqa: PLC0415
+
+    try:
+        check_result = roll_death_check(
+            character_sheet,
+            difficulty_level=difficulty_level,
+            extra_modifiers=survivability_save_baselines(character_sheet.character).death,
+        )
+    except DeathCheckNotAuthored:
+        return False
+    if failure_pool is None:
+        lost = check_result.success_level < 0
+    else:
+        pending = resolve_vitals_consequence(
+            character_sheet,
+            check_result.check_type,
+            0,
+            failure_pool,
+            rolled=check_result,
+        )
+        lost = bool(pending.selected_consequence.character_loss)
+    if lost:
+        defer_or_apply_certain_death(character_sheet)
+    return lost
 
 
 def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> int:
@@ -572,46 +674,47 @@ def _wound_source_affinity(
     return entity_affinity(source_character)
 
 
-def _record_wound_details(
+def _record_major_wound(
     character_sheet: CharacterSheet,
-    wounds: list[ConditionTemplate],
+    templates: list[ConditionTemplate],
     damage_dealt: int,
     *,
     source_affinity: Affinity | None,
-) -> None:
-    """Stamp WoundDetails (mend-cap provenance) onto each applied wound instance (#2644).
+) -> Wound | None:
+    """Record the major wound one hit at or past the threshold makes (#5436).
 
-    Looks up the active instance apply_condition just created for each wound
-    template (synchronous — apply_resolution has already run by the time this
-    is called). Re-wounding an already-active wound (stacking/refresh reuses
-    the same ConditionInstance) accumulates the extra damage onto the same
-    WoundDetails row rather than minting a second one — a second grievous hit
-    on the same wound legitimately raises its total mend cap.
+    Every such hit is a wound of its own, whether or not its wound check applied a
+    condition: a second blow never adds to an earlier wound, so each goes stale on its
+    own schedule. ``templates`` are the wound conditions the check applied (empty when it
+    passed); the wound links to the active instance ``apply_condition`` just made for the
+    first of them (synchronous: ``apply_resolution`` has already run by now), or to no
+    condition. The wound is stamped with the fight and round it landed in, if any.
     """
-    if not wounds or damage_dealt <= 0:
-        return
+    if damage_dealt <= 0:
+        return None
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.constants import WoundKind  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
 
-    character = character_sheet.character
-    for template in wounds:
-        instance = get_active_conditions(character, condition=template).first()
-        if instance is None:
-            continue
-        details, created = WoundDetails.objects.get_or_create(
-            condition_instance=instance,
-            defaults={"damage_taken": damage_dealt, "source_affinity": source_affinity},
-        )
-        if created:
-            # A wound landing in a fight records its fight and round (#4810).
-            from world.combat.services.damage.damage import (  # noqa: PLC0415
-                stamp_combat_wound_origin,
-            )
+    instance = None
+    for template in templates:
+        instance = get_active_conditions(character_sheet.character, condition=template).first()
+        if instance is not None:
+            break
+    wound = Wound.objects.create(
+        character_sheet=character_sheet,
+        kind=WoundKind.MAJOR,
+        condition_instance=instance,
+        damage_taken=damage_dealt,
+        source_affinity=source_affinity,
+    )
+    # A wound landing in a fight records its fight and round (#4810).
+    from world.combat.services.damage.damage import (  # noqa: PLC0415
+        stamp_combat_wound_origin,
+    )
 
-            stamp_combat_wound_origin(details, character_sheet)
-        else:
-            details.damage_taken += damage_dealt
-            details.save(update_fields=["damage_taken"])
+    stamp_combat_wound_origin(wound, character_sheet)
+    return wound
 
 
 def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier input
@@ -643,12 +746,12 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     if wounds:
         result.wounds_applied.extend(wounds)
         result.modifier_breakdown = wound_breakdown
-        _record_wound_details(
-            character_sheet,
-            wounds,
-            damage_dealt,
-            source_affinity=_wound_source_affinity(damage_type, source_character),
-        )
+    _record_major_wound(
+        character_sheet,
+        wounds,
+        damage_dealt,
+        source_affinity=_wound_source_affinity(damage_type, source_character),
+    )
     _record_combat_outcome(
         character_sheet,
         wound_check_type,
@@ -660,34 +763,17 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     )
 
 
-def _rounds_since_wound(details: WoundDetails, target_sheet: CharacterSheet) -> int:
-    """Rounds since the wound landed, when this mend is in the fight it landed in.
-
-    Zero for a wound with no recorded round, and for a mend outside that fight
-    (another fight, or after it ended): the clock ticks between rounds of the
-    wound's own fight only (ratified decision 11 in #4759).
-    """
-    if details.created_round is None or details.created_encounter_id is None:
-        return 0
-    from world.combat.services.damage.damage import combat_wound_origin  # noqa: PLC0415
-
-    origin = combat_wound_origin(target_sheet)
-    if origin is None or origin.encounter.pk != details.created_encounter_id:
-        return 0
-    return max(0, origin.round_number - details.created_round)
-
-
 @transaction.atomic
 def mend_wound(
     healer_sheet: CharacterSheet,  # noqa: ARG001 - signature parity, see docstring
     target_sheet: CharacterSheet,
-    wound_instance: ConditionInstance,
+    wound: Wound,
     amount: int,
     cap_fraction: Decimal | None = None,
 ) -> int:
-    """Raise a wounded target's health, double-bounded (#2644 — the attrition invariant).
+    """Raise a wounded target's health by mending one wound, double-bounded (#2644).
 
-    ``healer_sheet`` is accepted but unused inside this function — kept for
+    ``healer_sheet`` is accepted but unused inside this function: kept for
     call-site parity with ``perform_treatment`` (helper, target, effect,
     amount) and reserved for future healer-side provenance/logging on this
     seam; it plays no role in either bound described below.
@@ -699,11 +785,12 @@ def mend_wound(
       exactly one tending per wound, ever (an incompetent healer cannot burn
       the wound's only chance for everyone else). It is enforced by
       ``TreatmentAttempt``'s partial UniqueConstraint on
-      ``(helper, target_condition_instance)`` where the template sets
+      ``(helper, target_wound)`` (or ``(helper, target_condition_instance)`` when no wound is
+      named) where the template sets
       ``once_per_wound_per_helper``, not by this function.
     - **Bound 2 (here): the mend fraction.** This mend may raise the total ever
       mended on *this* wound, across every healer who has ever tended it, to at
-      most ``cap_fraction x wound_details.damage_taken`` (#4600). The fraction
+      most ``cap_fraction x wound.damage_taken`` (#4600). The fraction
       is the mend's own: a healing technique authors it on its treatment row,
       and a mundane treatment (first aid) through the scene ``treat`` path
       passes ``FIRST_AID_MEND_FRACTION``. ``None`` means the ceiling, and a
@@ -712,40 +799,30 @@ def mend_wound(
       passes the highest fraction any mend on the wound used: a low mend after
       a high one finds no room. Nothing new is stored. The remainder is
       permanent attrition, by design.
-    - **The healing clock (#4810):** a mend in the fight the wound landed in
-      loses ``MovementConfig.wound_cap_shrink_per_round`` percent of its fraction for
-      each round since
-      ``WoundDetails.created_round``. A wound from another fight, or with no
-      recorded round, never shrinks.
+    - **The healing clock (#4810, #5436):** the fraction also loses
+      ``MovementConfig.wound_cap_shrink_per_round`` percent for each round since the end
+      of the round after the wound landed, read from the wound's own fight and held at
+      that fight's last round once it is over (``world.vitals.wounds.wound_share``). A
+      wound that did not land in a fight never shrinks.
 
     Also clamps to ``target_sheet.vitals.max_health``. Mends
-    ``min(amount, remaining_fraction_cap, room_to_max_health)`` — 0 is a legal,
+    ``min(amount, remaining_fraction_cap, room_to_max_health)``: 0 is a legal,
     non-error result (a wound already at its cap, or a target already at full
     health), never an exception.
 
     Raises:
-        NotAWoundError: ``wound_instance`` has no ``WoundDetails`` — it isn't a
-            wound (e.g. a plain debuff condition). Never callable outside the
-            treatment flow; this is not a general condition-severity API.
+        NotAWoundError: ``wound`` belongs to a different character than ``target_sheet``.
     """
     from world.vitals.exceptions import NotAWoundError  # noqa: PLC0415
+    from world.vitals.wounds import wound_share  # noqa: PLC0415
 
-    try:
-        details = wound_instance.wound_details
-    except (AttributeError, ObjectDoesNotExist) as exc:
-        raise NotAWoundError from exc
+    if wound.character_sheet_id != target_sheet.pk:
+        raise NotAWoundError
 
     fraction = NEVER_TO_FULL_FRACTION if cap_fraction is None else cap_fraction
-    fraction = min(fraction, NEVER_TO_FULL_FRACTION)
-    from world.combat.services.reactions import reaction_tuning  # noqa: PLC0415
-
-    shrink_per_round = Decimal(reaction_tuning().wound_cap_shrink_per_round) / 100
-    fraction = max(
-        Decimal(0),
-        fraction - shrink_per_round * _rounds_since_wound(details, target_sheet),
-    )
-    cap_total = int(fraction * details.damage_taken)
-    remaining_cap = max(0, cap_total - details.health_mended_total)
+    fraction = min(fraction, wound_share(wound))
+    cap_total = int(fraction * wound.damage_taken)
+    remaining_cap = max(0, cap_total - wound.health_mended_total)
     if remaining_cap <= 0 or amount <= 0:
         return 0
 
@@ -757,8 +834,8 @@ def mend_wound(
 
     vitals.health += mended
     vitals.save(update_fields=["health"])
-    details.health_mended_total += mended
-    details.save(update_fields=["health_mended_total"])
+    wound.health_mended_total += mended
+    wound.save(update_fields=["health_mended_total"])
     return mended
 
 
@@ -766,31 +843,40 @@ def _apply_death_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     *,
     character_sheet: CharacterSheet,
     result: DamageConsequenceResult,
-    death_check_type: CheckType,
-    death_difficulty: int,
+    health_pct: float,
     death_pool: ConsequencePool,
     extra_modifiers: int,
     combat_interaction_factory: Callable[[], Interaction] | None,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> bool:
-    """Resolve the death tier; return True if processing should stop (character dying)."""
-    death_breakdown = collect_check_modifiers(character_sheet, death_check_type)
+    """Resolve the death tier; return True if processing should stop (character dying).
+
+    The roll is ``roll_death_check`` at the vitals base above the scene's level plus the depth
+    scaling of ``health_pct``; the death pool is then drawn with that roll.
+    """
     interaction = _save_interaction(combat_interaction_factory)
+    check_result = roll_death_check(
+        character_sheet,
+        difficulty_level=None,
+        health_pct=health_pct,
+        extra_modifiers=extra_modifiers,
+    )
+    # ``roll_death_check`` always attaches the breakdown it gathered.
+    death_breakdown = cast("ModifierBreakdown", check_result.breakdown)
     pending = resolve_vitals_consequence(
         character_sheet,
-        death_check_type,
-        death_difficulty,
+        check_result.check_type,
+        0,
         death_pool,
-        extra_modifiers=extra_modifiers + death_breakdown.extra_modifiers_total,
         source_character=source_character,
         interaction=interaction,
+        rolled=check_result,
     )
-    spend_contributing_conditions(death_breakdown)
     result.modifier_breakdown = death_breakdown
     dying = _applied_bleed_out(pending)
     _record_combat_outcome(
         character_sheet,
-        death_check_type,
+        check_result.check_type,
         death_pool,
         pending,
         death_breakdown,
@@ -858,10 +944,16 @@ def _process_wound_tier(  # noqa: PLR0913
 ) -> None:
     """Resolve the permanent-wound tier of a damage event.
 
-    Skips when wound difficulty is non-positive, the pool is missing, or the
-    endurance CheckType is unauthored (seeding gap).
+    A hit below the major-wound threshold adds to the character's minor wound for the
+    round (#5436). A hit at or past it makes a major wound of its own. The wound check
+    is skipped when wound difficulty is non-positive, the pool is missing, or the
+    endurance CheckType is unauthored (seeding gap), and the hit still makes its major
+    wound, with no condition.
     """
+    from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
+
     if not _reaches_wound(damage_dealt, vitals.max_health):
+        record_minor_damage(character_sheet, damage_dealt)
         return
     wound_difficulty = calculate_wound_difficulty(
         damage=damage_dealt,
@@ -869,10 +961,16 @@ def _process_wound_tier(  # noqa: PLR0913
         level=level_for_character_scene(character_sheet.character),
     )
     wound_pool = _wound_pool(damage_type)
-    if wound_difficulty <= 0 or wound_pool is None:
-        return
-    endurance_check_type = _ensure_endurance_check_type()
-    if endurance_check_type is None:
+    endurance_check_type = (
+        _ensure_endurance_check_type() if wound_difficulty > 0 and wound_pool is not None else None
+    )
+    if endurance_check_type is None or wound_pool is None:
+        _record_major_wound(
+            character_sheet,
+            [],
+            damage_dealt,
+            source_affinity=_wound_source_affinity(damage_type, source_character),
+        )
         return
     _apply_wound_tier(
         character_sheet=character_sheet,
@@ -915,14 +1013,12 @@ def _process_death_tier(  # noqa: PLR0913
     death_pool = _death_pool(damage_type)
     if death_difficulty <= 0 or death_pool is None:
         return False
-    death_check_type = _ensure_death_check_type()
-    if death_check_type is None:
+    if _ensure_death_check_type() is None:
         return False
     return _apply_death_tier(
         character_sheet=character_sheet,
         result=result,
-        death_check_type=death_check_type,
-        death_difficulty=death_difficulty,
+        health_pct=raw_health_pct,
         death_pool=death_pool,
         extra_modifiers=extra_modifiers + saves.death,
         combat_interaction_factory=combat_interaction_factory,
@@ -2205,13 +2301,15 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
     extra_modifiers: int = 0,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
     interaction: Interaction | None = None,
+    rolled: CheckResult | None = None,
 ) -> PendingResolution:
     """Resolve one survivability consequence through the consequence-pool pipeline.
 
     Performs the check, selects a tier-matched + character-loss-filtered Consequence
     from the pool, and applies its effects. Returns the PendingResolution. ``interaction``
     is the row that reports the save: the wheel reaches everyone it reaches, and the
-    roller alone when it is None.
+    roller alone when it is None. ``rolled`` is a roll the caller already made (the death
+    check, rolled by ``roll_death_check``); nothing is rolled again.
 
     This is the seam Task 5 uses to route knockout/wound/death through pools.
     """
@@ -2234,6 +2332,7 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
         consequences,
         extra_modifiers=extra_modifiers,
         interaction=interaction,
+        rolled=rolled,
     )
     apply_resolution(
         pending,
@@ -2273,46 +2372,85 @@ def _apply_round_tick_damage(
     except (AttributeError, ObjectDoesNotExist):
         return
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.conditions.services import resolve_damage_type_resistance  # noqa: PLC0415
+
+    round_ctx = get_active_round_context(sheet)
+
+    # A tick is one hit however many damage types it carries (#5436): each entry lowers
+    # health, then the tick's total is judged once against the major-wound threshold. The
+    # largest entry's type routes the wound and death pools.
+    landed: list[tuple[DamageType, int]] = []
+    for damage_type, amount in result.damage_dealt:
+        if amount <= 0:
+            continue
+        effective = _apply_tick_entry_to_sheet(
+            target, sheet, vitals, round_ctx, damage_type, amount
+        )
+        if effective > 0:
+            landed.append((damage_type, effective))
+    if not landed:
+        return
+    process_damage_consequences(
+        character_sheet=sheet,
+        damage_dealt=sum(effective for _type, effective in landed),
+        damage_type=max(landed, key=lambda entry: entry[1])[0],
+    )
+
+
+def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it reads
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+    sheet: CharacterSheet,
+    vitals: CharacterVitals,
+    round_ctx: RoundContext | None,
+    damage_type: DamageType,
+    amount: int,
+) -> int:
+    """Lower a character's health by one (damage type, amount) entry of a round tick.
+
+    The entry is cut by the target's Succor cover (#1744), then by thread damage reduction
+    and toughness, before it lowers health. Returns the health taken (0 for an entry
+    reduced to nothing by cover or reduction). The caller runs the survivability pipeline
+    once on the tick's total.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
     from world.magic.services import (  # noqa: PLC0415
         apply_damage_reduction_from_threads,
         coherence_cache_scope,
     )
 
-    round_ctx = get_active_round_context(sheet)
-
-    for damage_type, amount in result.damage_dealt:
-        if amount <= 0:
-            continue
-        # Succor cover (#1744) — an ally's active shelter this round. Applied first,
-        # mirroring how INTERPOSE mitigates pre_payload.amount before any further
-        # reduction in the combat-attack path.
-        covered_amount = amount
-        if round_ctx is not None:
-            multiplier = round_ctx.get_cover_for(sheet, damage_type)
-            covered_amount = int(amount * multiplier)
-            if covered_amount <= 0:
-                continue
-        # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
-        # so DR + the three save baselines share one wardrobe walk (#1267).
-        with coherence_cache_scope():
-            effective = (
-                apply_damage_reduction_from_threads(target, covered_amount)
-                if hasattr(target, "threads")
-                else covered_amount
-            )
-            # Damage-type resistance (condition + gift-thread) via the shared seam (#1588).
-            # Closes the asymmetry where DoT damage (poison, burning) ignored resistance.
-            effective = resolve_damage_type_resistance(target, effective, damage_type)
-            if effective <= 0:
-                continue
-            vitals.health -= effective
-            vitals.save(update_fields=["health"])
-            process_damage_consequences(
-                character_sheet=target.sheet_data,
-                damage_dealt=effective,
-                damage_type=damage_type,
-            )
+    # Succor cover (#1744) — an ally's active shelter this round. Applied first,
+    # mirroring how INTERPOSE mitigates pre_payload.amount before any further
+    # reduction in the combat-attack path.
+    covered_amount = amount
+    if round_ctx is not None:
+        multiplier = round_ctx.get_cover_for(sheet, damage_type, amount)
+        covered_amount = int(amount * multiplier)
+        if covered_amount <= 0:
+            return 0
+    # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
+    # so DR + the three save baselines share one wardrobe walk (#1267).
+    with coherence_cache_scope():
+        effective = (
+            apply_damage_reduction_from_threads(target, covered_amount)
+            if hasattr(target, "threads")
+            else covered_amount
+        )
+        if effective <= 0:
+            return 0
+        # The tick is a flat amount (#5424): its level is read back from the damage ranges
+        # and the target's toughness mitigates it, as it does any hit. The target's
+        # damage-type resistance (condition and gift-thread) counts in that toughness.
+        fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
+        effective = mitigate_flat_damage(
+            effective,
+            sheet,
+            damage_type=resolved_damage_type(damage_type),
+            encounter=fight.encounter if fight is not None else None,
+        )
+        vitals.health -= effective
+        vitals.save(update_fields=["health"])
+        return effective
 
 
 def _apply_round_tick_damage_to_opponent(
@@ -2323,8 +2461,10 @@ def _apply_round_tick_damage_to_opponent(
 
     An NPC opponent's health lives on the CombatOpponent row (it may have a sheet, but
     hits and defeat read the row). Each (damage_type, amount) goes through
-    ``apply_damage_to_opponent``, which nets the damage-type resistance exactly once
-    and handles defeat. Like PC DoT, the tick skips armor soak (``bypass_soak``), the
+    ``apply_damage_to_opponent``, which handles defeat. The amount is flat, with no damage
+    level for the opponent's toughness to mitigate (#5424), so its level is read back from the
+    damage ranges and the tick meets the opponent's toughness (``flat=True``). Like PC DoT,
+    the tick skips the probing counter (``probes=False``), the
     DAMAGE_PRE_APPLY band (``bypass_pre_apply``) and condition-damage interactions
     (``skip_condition_interactions``): it is not a blow to intercept, and the PC tick
     runs none either.
@@ -2340,10 +2480,11 @@ def _apply_round_tick_damage_to_opponent(
         apply_damage_to_opponent(
             opponent,
             amount,
-            bypass_soak=True,
+            probes=False,
             bypass_pre_apply=True,
             skip_condition_interactions=True,
             damage_type=damage_type,
+            flat=True,
         )
         if opponent.status != OpponentStatus.ACTIVE:
             break

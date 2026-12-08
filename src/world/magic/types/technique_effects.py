@@ -36,7 +36,8 @@ class DamageEffectPayload(TypedDict):
 
     #: ``DamageType.name``, or ``None`` for untyped damage.
     damage_type: str | None
-    base_damage: int
+    #: The size the row deals in words (``Large``), ``weapon`` or ``no damage``.
+    damage_size_label: str
     uses_equipped_weapon: bool
     ignores_soak: bool
     resistance_shift: int

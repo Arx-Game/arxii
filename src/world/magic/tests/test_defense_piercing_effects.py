@@ -21,13 +21,12 @@ class DefensePiercingEffectTests(TestCase):
         TechniqueDamageProfileFactory(
             technique=technique,
             damage_type=DamageTypeFactory(name="fire"),
-            base_damage=20,
             ignores_soak=True,
             resistance_shift=5,
             bypasses_wards=True,
         )
         TechniqueDamageProfileFactory(
-            technique=technique, damage_type=DamageTypeFactory(name="cold"), base_damage=7
+            technique=technique, damage_type=DamageTypeFactory(name="cold")
         )
         TechniqueAppliedConditionFactory(
             technique=technique, condition=ConditionTemplateFactory(name="Bleeding")
@@ -40,21 +39,26 @@ class DefensePiercingEffectTests(TestCase):
             [(True, 5, True), (False, 0, False)],
         )
         self.assertIn(
-            "One fire hit ignores armor-like protection and shifts resistance 5 points "
-            "toward vulnerability.",
+            "One fire hit ignores armor and toughness and lowers the target's resistance by 5 "
+            "levels.",
             result["summary"],
         )
         self.assertNotIn("One cold hit", result["summary"])
         self.assertIn(
-            "The whole technique bypasses wards, including its conditions.", result["summary"]
+            "The technique bypasses wards and barriers, and so do the conditions it applies.",
+            result["summary"],
         )
         self.assertIn("Applies Bleeding.", result["summary"])
 
-    def test_untyped_shift_is_not_advertised_as_a_damage_bonus(self):
+    def test_untyped_shift_is_advertised_as_a_shift_in_levels(self):
+        """An untyped hit is Physical, so its resistance shift counts like any other (#5424)."""
         technique = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
         TechniqueDamageProfileFactory(technique=technique, damage_type=None, resistance_shift=5)
 
         result = summarize_technique_effects(technique)
 
-        self.assertNotIn("toward vulnerability", result["summary"])
+        self.assertIn(
+            "One hit lowers the target's resistance by 5 levels.",
+            result["summary"],
+        )
         self.assertNotIn("bypasses wards", result["summary"])

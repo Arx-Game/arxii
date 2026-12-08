@@ -37,6 +37,7 @@ past these evaluators.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import (
+        Clash,
         CombatEncounter,
         CombatOpponent,
         CombatParticipant,
@@ -1085,22 +1087,34 @@ def target_affinity(ctx: SituationContext, params: SituationParams) -> bool:
 def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> bool:
     """True when ``ctx.target`` carries a wound caused by ``params.affinity`` (#5347).
 
-    The wound's cause is the ``source_affinity`` stamped on its ``WoundDetails`` the moment
+    The wound's cause is the ``source_affinity`` stamped on its ``Wound`` the moment
     the wound was applied. This is what lets a healer's perk answer a wound by the affinity
     that made it. ``affinity`` is required; without it or without a target it never holds.
-    One query.
+    One query, plus the tuning row the healable share reads.
     """
     wanted = params.affinity
     if wanted is None or ctx.target is None:
         return False
 
-    from world.vitals.models import WoundDetails  # noqa: PLC0415
+    from world.vitals.models import Wound  # noqa: PLC0415
+    from world.vitals.wounds import healable_left, is_filling  # noqa: PLC0415
 
-    return WoundDetails.objects.filter(
-        condition_instance__target_id=ctx.target.character_id,
-        condition_instance__is_suppressed=False,
+    # The target still carries a wound while its condition is on and not suppressed, or while
+    # a heal can still reach it (#5436): a minor wound, or a major one whose check was passed,
+    # has no condition. A wound that is healed, or whose share has run out, is no longer one.
+    wounds = Wound.objects.filter(
+        character_sheet_id=ctx.target.character_id,
         source_affinity_id=wanted.pk,
-    ).exists()
+    ).select_related("condition_instance", "created_encounter")
+    for wound in wounds:
+        condition = wound.condition_instance
+        if condition is not None:
+            if not condition.is_suppressed:
+                return True
+            continue
+        if is_filling(wound) or healable_left(wound) > 0:
+            return True
+    return False
 
 
 @register(Situation.ENEMY_WINDUP_UNDERWAY)
@@ -1237,12 +1251,13 @@ def _ally_sent_flying_mate(
     )
 
 
-def _holder_sheet_ids_on_opponent(
+def holds_on_opponent(
     encounter: CombatEncounter,
     opponent: CombatOpponent,
-    subject_participant: CombatParticipant,
-) -> set[int]:
-    """Sheet ids of every PC holding *opponent* by any of the three hold shapes.
+    *,
+    except_clash: Clash | None = None,
+) -> Counter[int]:
+    """How many holds each PC has on *opponent*, by sheet id, across the three hold shapes.
 
     The shapes (#4759 slice 3 added the last two):
 
@@ -1253,11 +1268,13 @@ def _holder_sheet_ids_on_opponent(
       ObjectDB's pk, so the source's id IS the sheet id; an NPC source simply
       matches no covenant role later;
     - an ACTIVE LOCK/SUSTAINING ``Clash`` on the opponent (the PCs hold, the NPC
-      breaks; ESCAPING is the NPC holding a PC and does not count), through its
-      ``initiator`` or any ``ClashContribution`` to it.
+      breaks; ESCAPING is the NPC holding a PC and does not count), held by its
+      ``initiator`` and by everyone who made a ``ClashContribution`` to it. Each
+      such clash is one hold for each of them.
 
-    The subject is excluded from every shape. Four queries, fixed: one per
-    shape, the clash shape split into initiators and contributors.
+    ``except_clash`` leaves one clash out, so a PC rolling for it can count the holds she has
+    besides it (#5424: every extra hold raises the difficulty of keeping them all). Four
+    queries, fixed: one per shape, the clash shape split into initiators and contributors.
     """
     from world.combat.constants import (  # noqa: PLC0415
         ClashFlavor,
@@ -1268,18 +1285,15 @@ def _holder_sheet_ids_on_opponent(
     from world.combat.models import Clash, ClashContribution, EngagementLock  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
-    subject_sheet_id = subject_participant.character_sheet_id
-    sheet_ids: set[int] = set(
+    holds: Counter[int] = Counter(
         EngagementLock.objects.filter(
             encounter=encounter,
             opponent=opponent,
             status=EngagementLockStatus.ACTIVE,
-        )
-        .exclude(participant=subject_participant)
-        .values_list("participant__character_sheet_id", flat=True)
+        ).values_list("participant__character_sheet_id", flat=True)
     )
     if opponent.objectdb_id is not None:
-        sheet_ids.update(
+        holds.update(
             ConditionInstance.objects.filter(
                 target_id=opponent.objectdb_id,
                 condition__is_clash_lock=True,
@@ -1295,15 +1309,31 @@ def _holder_sheet_ids_on_opponent(
         lock_pc_role=LockPcRole.SUSTAINING,
         status=ClashStatus.ACTIVE,
     )
-    sheet_ids.update(
-        lock_clashes.filter(initiator__isnull=False).values_list("initiator_id", flat=True)
-    )
-    sheet_ids.update(
-        ClashContribution.objects.filter(clash_round__clash__in=lock_clashes).values_list(
-            "character_id", flat=True
-        )
-    )
-    sheet_ids.discard(subject_sheet_id)
+    if except_clash is not None:
+        lock_clashes = lock_clashes.exclude(pk=except_clash.pk)
+    holders_by_clash: dict[int, set[int]] = {}
+    for clash_id, initiator_id in lock_clashes.filter(initiator__isnull=False).values_list(
+        "pk", "initiator_id"
+    ):
+        holders_by_clash.setdefault(clash_id, set()).add(initiator_id)
+    for clash_id, character_id in ClashContribution.objects.filter(
+        clash_round__clash__in=lock_clashes
+    ).values_list("clash_round__clash_id", "character_id"):
+        holders_by_clash.setdefault(clash_id, set()).add(character_id)
+    for holders in holders_by_clash.values():
+        holds.update(holders)
+    return holds
+
+
+def _holder_sheet_ids_on_opponent(
+    encounter: CombatEncounter,
+    opponent: CombatOpponent,
+    subject_participant: CombatParticipant,
+) -> set[int]:
+    """Sheet ids of every PC holding *opponent* by any of the three hold shapes
+    (``holds_on_opponent``), the subject excluded."""
+    sheet_ids = set(holds_on_opponent(encounter, opponent))
+    sheet_ids.discard(subject_participant.character_sheet_id)
     return sheet_ids
 
 

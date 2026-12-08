@@ -3,7 +3,12 @@
 from django.db import models
 
 # Re-export from checks app for backwards compatibility
-from world.checks.constants import EffectTarget, EffectType, ModifierLane  # noqa: F401
+from world.checks.constants import (  # noqa: F401
+    EffectTarget,
+    EffectType,
+    ModifierLane,
+    ModifierSize,
+)
 
 # ModifierCategory name constants (must match fixture data)
 STAT_CATEGORY_NAME = "stat"
@@ -518,4 +523,13 @@ MANEUVER_EFFECT_DEFAULTS: dict[str, int] = {
     ManeuverEffectKey.INTENSITY_TO_HIT: 1,
     # Percent of the weapon's own damage a throw deals; a placeholder, tuned in the catalog.
     ManeuverEffectKey.STRIKE_THROWN_DAMAGE: 75,
+}
+
+# The size a maneuver effect carries when it is a share of a level and not a flat number
+# (#5424). Only the Charge reaches the level ladder so far: its to-hit is an attack term and
+# its damage a damage term. A placeholder, tuned in the catalog. An effect missing here keeps
+# its flat base value.
+MANEUVER_EFFECT_DEFAULT_SIZES: dict[str, int] = {
+    ManeuverEffectKey.CHARGE_TO_HIT: ModifierSize.MODERATE,
+    ManeuverEffectKey.CHARGE_DAMAGE: ModifierSize.MODERATE,
 }

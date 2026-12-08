@@ -102,9 +102,11 @@ from world.roster.models.choices import RosterType
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 CAST_URL = "/api/action-requests/cast/"
 CONDITIONS_URL = "/api/conditions/character/"
@@ -147,6 +149,8 @@ class _AHealerAndHerPatients(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         self.celestial, self.primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=EDGE_PERCENT)
@@ -218,8 +222,12 @@ class _AHealerAndHerPatients(JourneyCase):
         """A patient carrying a 20-damage wound whose source affinity is ``source``."""
         patient = self.player(name)
         wound = ConditionInstanceFactory(target=patient, condition=self.wound_condition, severity=1)
-        WoundDetails.objects.create(
-            condition_instance=wound, damage_taken=WOUND_DAMAGE, source_affinity=source
+        Wound.objects.create(
+            character_sheet=wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=WOUND_DAMAGE,
+            source_affinity=source,
         )
         return patient
 

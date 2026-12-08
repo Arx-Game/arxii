@@ -73,7 +73,6 @@ from world.combat.services.combos.combo_detection import (
 from world.combat.services.combos.combo_outcome import (
     _apply_combo_rider,
     _broadcast_combo_finisher_narration,
-    _damage_multiplier_for_success,
     _group_combo_outcomes,
     _process_combo_outcomes,
     _signature_clause_for,
@@ -157,10 +156,6 @@ from world.combat.services.damage.passive_techniques import (
 from world.combat.services.damage.probing import (
     increment_probing,
 )
-from world.combat.services.damage.soak import (
-    _effective_resistance_for_opponent,
-    _effective_soak_for_opponent,
-)
 from world.combat.services.damage.swarm import (
     _apply_swarm_damage,
     _zero_opponent_damage_result,
@@ -191,7 +186,6 @@ from world.combat.services.declarations.declaration_validation import (
     _supplied_target_kind,
     _validate_no_pending_sustained,
     _validate_passive_slot,
-    _validate_strain_commitment,
     _validate_target_kind_alignment,
     _validate_technique_reach,
 )
@@ -284,7 +278,6 @@ from world.combat.services.encounter.bonds import (
 )
 from world.combat.services.encounter.check_types import (
     get_concentration_check_type,
-    get_penetration_check_type,
 )
 from world.combat.services.encounter.companion_defeat import (
     _resolve_companion_defeats,
@@ -365,7 +358,6 @@ from world.combat.services.equipment.armor_soak import (
     _equipped_armor_soak_pieces,
     _resonant_armor_soak,
     _split_armor_soak_by_compatibility,
-    apply_equipped_armor_soak,
     effective_soak_from_armor,
 )
 from world.combat.services.equipment.combat_target_bonus import (
@@ -377,7 +369,6 @@ from world.combat.services.equipment.elevation import (
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     _select_equipped_weapon,
-    _weapon_augmented_budget,
     _wear_equipped_weapon,
     effective_weapon_profile,
 )
@@ -629,15 +620,12 @@ __all__ = [
     "_combo_passes_clash_prereqs",
     "_create_participant",
     "_create_pending_opponent_attack",
-    "_damage_multiplier_for_success",
     "_debit_ally_paid_upkeep",
     "_declare_windup_attack",
     "_dispatch_interpose_action",
     "_dissolve_graduated_bonds",
     "_drain_participant_upkeep",
     "_dual_dispatch_combat_narration",
-    "_effective_resistance_for_opponent",
-    "_effective_soak_for_opponent",
     "_emit_companion_fall",
     "_emit_death_gate",
     "_emit_encounter_completed",
@@ -775,11 +763,9 @@ __all__ = [
     "_validate_no_pending_sustained",
     "_validate_passive_slot",
     "_validate_redirect_declaration",
-    "_validate_strain_commitment",
     "_validate_target_kind_alignment",
     "_validate_technique_reach",
     "_vulnerability_intensity_bonus",
-    "_weapon_augmented_budget",
     "_wear_equipped_weapon",
     "_zero_opponent_damage_result",
     "accumulate_soulfray",
@@ -791,7 +777,6 @@ __all__ = [
     "advance_opponent",
     "apply_damage_to_opponent",
     "apply_damage_to_participant",
-    "apply_equipped_armor_soak",
     "apply_interpose_outcome",
     "apply_position_cover",
     "apply_rampart_interception",
@@ -840,7 +825,6 @@ __all__ = [
     "get_concentration_check_type",
     "get_flee_config",
     "get_or_create_threat_record",
-    "get_penetration_check_type",
     "get_resolution_order",
     "get_social_maneuver_config",
     "get_strain_config",

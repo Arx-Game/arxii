@@ -23,7 +23,7 @@ from world.combat.services.damage.interception import apply_rampart_interception
 from world.combat.services.damage.reactive_save import try_reactive_save
 from world.combat.services.declarations.cover import apply_position_cover
 from world.combat.services.encounter.death_gate import _emit_death_gate
-from world.combat.services.equipment.armor_soak import apply_equipped_armor_soak
+from world.combat.services.equipment.armor_soak import wear_armor_that_stood
 from world.combat.services.npc.sustained import _apply_sustained_erosion_rider
 from world.combat.types import ParticipantDamageResult, WoundCrossing
 from world.scenes.constants import RoundStatus
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
     from world.conditions.models import DamageType
-    from world.vitals.models import CharacterVitals, WoundDetails
+    from world.vitals.models import CharacterVitals, Wound
 
 
 @dataclass(frozen=True)
@@ -75,18 +75,19 @@ def combat_wound_origin(character_sheet: CharacterSheet) -> CombatWoundOrigin | 
     return CombatWoundOrigin(encounter=encounter, round_number=encounter.round_number)
 
 
-def stamp_combat_wound_origin(details: WoundDetails, character_sheet: CharacterSheet) -> None:
+def stamp_combat_wound_origin(details: Wound, character_sheet: CharacterSheet) -> None:
     """Stamp a new wound with the fight and round it landed in (#4810).
 
-    Called by ``world.vitals.services._record_wound_details`` when it mints a
-    ``WoundDetails`` row. Out of combat nothing is stamped, so that wound's healable
-    limit never shrinks. ``mend_wound`` reads these to shrink the limit per round.
+    Called by ``world.vitals.services._record_major_wound`` when it mints a
+    ``Wound`` row. Out of combat nothing is stamped, so that wound's healable
+    limit never shrinks. ``mend_wound`` reads these to shrink the limit per round. A wound
+    that lands before round 1 is stamped round 1 (#5436).
     """
     origin = combat_wound_origin(character_sheet)
     if origin is None:
         return
     details.created_encounter = origin.encounter
-    details.created_round = origin.round_number
+    details.created_round = max(1, origin.round_number)
     details.save(update_fields=["created_encounter", "created_round"])
 
 
@@ -268,7 +269,6 @@ def apply_damage_to_participant(  # noqa: PLR0913
     damage: int,
     *,
     force_death: bool = False,
-    ignores_soak: bool = False,
     resistance_shift: int = 0,
     bypass_pre_apply: bool = False,
     damage_type: DamageType | None = None,
@@ -278,13 +278,27 @@ def apply_damage_to_participant(  # noqa: PLR0913
     delivery: str = StrikeDelivery.MELEE,
     is_area: bool = False,
     execute_missing_health_multiplier: Decimal = Decimal(0),
+    flat: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
 
-    ignores_soak skips the complete equipped/resonant armor stage, including
-    armor wear. Thread damage reduction always applies, regardless of attack type.
-    resistance_shift subtracts points from signed typed resistance for this hit
-    only; untyped hits ignore the shift.
+    ``flat=True`` marks an amount with no damage level of its own (a reflected or redirected
+    blow, a fall): its level is read back from the damage ranges and the PC's toughness mitigates
+    it here (``mitigate_flat_damage``), before any interception.
+
+    Worn armor takes nothing off here any more (#5424): it is part of the defender's toughness,
+    which an attack's mitigation reads before the damage reaches this function. It still wears
+    under a hit that lands (``wear_armor_that_stood``). Thread damage
+    reduction always applies, regardless of attack type. Damage-type resistance counts in her
+    toughness (``toughness_level``), not here. ``resistance_shift`` takes points off that
+    resistance for a ``flat`` hit's mitigation only.
+
+    ``mitigation_ratio`` is how much larger the blow was before the toughness that already
+    mitigated it took its share (``ImpactResult.unmitigated_ratio``, 1 for none). A reflect,
+    an interpose or a companion's defence hands the blow to a second holder as it was before
+    that mitigation, so each holder's toughness mitigates it once (#5424). A ``flat`` hit works
+    the ratio out itself.
 
     Does NOT roll for knockout/death/wounds — only reports eligibility.
     The caller is responsible for acting on the result.
@@ -329,6 +343,26 @@ def apply_damage_to_participant(  # noqa: PLR0913
 
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
+    if flat:
+        from world.combat.services.damage.form_resistance import (  # noqa: PLC0415
+            blow_form_shift,
+        )
+        from world.combat.services.damage_level import (  # noqa: PLC0415
+            mitigate_flat_damage,
+            unmitigated_ratio,
+        )
+
+        # A form she cast on herself is paid and rolled on every blow it softens (#5066
+        # decision 18): its resistance counts in her toughness as far as this roll made it.
+        unmitigated = damage
+        damage = mitigate_flat_damage(
+            damage,
+            participant.character_sheet,
+            damage_type=damage_type,
+            encounter=participant.encounter,
+            resistance_shift=resistance_shift + blow_form_shift(participant, damage_type),
+        )
+        mitigation_ratio = unmitigated_ratio(unmitigated, damage)
 
     if not bypass_pre_apply:
         damage = apply_rampart_interception(
@@ -351,6 +385,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
         amount=damage,
         damage_type=damage_type,
         source=damage_source,
+        mitigation_ratio=mitigation_ratio,
     )
     if not bypass_pre_apply:
         early = _run_pre_apply_interceptors(participant, pre_payload, room, vitals)
@@ -377,38 +412,16 @@ def apply_damage_to_participant(  # noqa: PLR0913
     # Inlined here rather than a flow subscriber because the flow/event
     # system dispatches on FlowDefinition rows, not Python callables
     # (see Phase 13 Open Item 3). Reads handler caches; near-zero cost.
-    from world.conditions.services import resolve_damage_type_resistance  # noqa: PLC0415
     from world.magic.services import apply_damage_reduction_from_threads  # noqa: PLC0415
 
     # Thread DR is an unconditional survivability baseline, never armor to pierce.
     effective_damage = apply_damage_reduction_from_threads(character, effective_damage)
 
-    # Damage-type resistance (condition + gift-thread) via the shared seam (#1588).
-    # The species drawback's negative ConditionResistanceModifier (vulnerability) and
-    # the species-gift thread's positive RESISTANCE pull-effect net here. Untyped
-    # damage was resolved to Physical at entry. Mirrors the three non-combat damage
-    # seams that now call the same function.
-    # A fully absorbed hit stays absorbed; vulnerability must not recreate damage
-    # after the thread survivability baseline has reduced it to zero.
-    if effective_damage > 0:
-        # A form she cast on herself is paid and rolled on every blow it softens (#5066
-        # decision 18): its flat resistance gives way to what this blow's roll made of it.
-        from world.combat.services.damage.form_resistance import (  # noqa: PLC0415
-            cast_forms_for_blow,
-            resistance_shift_for,
-        )
-
-        form_shift = resistance_shift_for(cast_forms_for_blow(participant, damage_type))
-        effective_damage = resolve_damage_type_resistance(
-            character,
-            effective_damage,
-            damage_type,
-            resistance_shift=resistance_shift + form_shift,
-        )
+    # Damage-type resistance (condition and gift-thread) is part of her toughness (#5424): it
+    # counted in the mitigation her blow already met, so nothing more comes off here.
 
     # Deliberate ordering: the on-hit pool (knockback/trap) fires only for a hit that
-    # survives thread DR and resistance (#4742), so an incorporeal bearer who absorbs
-    # the blow is not shoved; a hit soaked by armor or cover below still knocks back.
+    # survives thread DR (#4742); a hit soaked by armor or cover below still knocks back.
     # The pool may apply its own damage to vitals.health BEFORE this hit's own
     # `vitals.health -= effective_damage` runs; both writes land on the same
     # idmapper-cached CharacterVitals, so the arithmetic composes in either order
@@ -416,11 +429,8 @@ def apply_damage_to_participant(  # noqa: PLR0913
     if on_hit_pool is not None and effective_damage > 0:
         _fire_on_hit_pool(character, source, on_hit_pool)
 
-    # Equipped-armor soak (issue #508). PCs have no authored soak field; worn
-    # armor is their only soak source, and absorbing pieces take durability wear.
-    # Armor stands only against the types it covers (#5026): Physical always.
-    if not ignores_soak:
-        effective_damage = apply_equipped_armor_soak(character, effective_damage, damage_type)
+    # Worn armor still wears under a hit (#508); what it stops is toughness now (#5424).
+    wear_armor_that_stood(character, effective_damage, damage_type)
 
     # Attack-cover from PositionShelter (applies_to_attacks=True rows, #2011).
     effective_damage = apply_position_cover(character, effective_damage, damage_type)
@@ -433,7 +443,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     health_before_pct = _health_fraction(health_before, vitals.max_health)
 
     # Condition-damage interactions (#2018). Final percentage multiplier on
-    # net damage, after resistance + armor soak. May consume/transform conditions.
+    # net damage, after resistance. May consume/transform conditions.
     interaction_result = None
     if effective_damage > 0:
         effective_damage, interaction_result = _apply_condition_damage_interactions(
@@ -490,7 +500,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
 
     # A sustained action's absorption budget is eroded by the FINAL applied
     # damage — after rampart interception, pre-apply interceptors, thread
-    # resistance, armor soak, position cover, condition interactions, and the
+    # resistance, position cover, condition interactions, and the
     # execute multiplier have all run. Placing this any earlier would erode on
     # damage that never actually landed (#2705).
     _apply_sustained_erosion_rider(participant, effective_damage)

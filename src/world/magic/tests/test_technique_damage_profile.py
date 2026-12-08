@@ -1,49 +1,9 @@
-"""Tests for TechniqueDamageProfile model and compute_damage_budget formula."""
-
-from decimal import Decimal
+"""Tests for the TechniqueDamageProfile model."""
 
 from django.db import IntegrityError, transaction
 from evennia.utils.test_resources import EvenniaTestCase
 
-
-class ComputeDamageBudgetTests(EvenniaTestCase):
-    def test_baseline(self):
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        p = TechniqueDamageProfileFactory(
-            base_damage=5,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
-        self.assertEqual(p.compute_damage_budget(effective_power=0, success_level=1), 5)
-        self.assertEqual(p.compute_damage_budget(effective_power=10, success_level=3), 5)
-
-    def test_intensity_scaling(self):
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        p = TechniqueDamageProfileFactory(
-            base_damage=2,
-            damage_intensity_multiplier=Decimal("1.5"),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
-        # 2 + floor(1.5 * 4) = 2 + 6 = 8
-        self.assertEqual(p.compute_damage_budget(effective_power=4, success_level=1), 8)
-
-    def test_sl_kicker(self):
-        from world.magic.factories import TechniqueDamageProfileFactory
-
-        p = TechniqueDamageProfileFactory(
-            base_damage=2,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=2,
-            minimum_success_level=1,
-        )
-        # SL=1: 2 + 0 = 2
-        self.assertEqual(p.compute_damage_budget(effective_power=0, success_level=1), 2)
-        # SL=3: 2 + 2*2 = 6
-        self.assertEqual(p.compute_damage_budget(effective_power=0, success_level=3), 6)
+from world.checks.constants import ModifierSize
 
 
 class UniqueConstraintTests(EvenniaTestCase):
@@ -97,7 +57,7 @@ class TechniqueFactoryDamageProfileSeedingTests(EvenniaTestCase):
         )
         tech = TechniqueFactory(effect_type=et)
         profile = TechniqueDamageProfile.objects.get(technique=tech)
-        self.assertEqual(profile.base_damage, 10)
+        self.assertEqual(profile.damage_size, ModifierSize.LARGE)
 
     def test_factory_skips_when_explicitly_disabled(self):
         from world.magic.factories import TechniqueFactory

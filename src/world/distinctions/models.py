@@ -29,7 +29,12 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.character_creation.constants import FinalTouchesPrompt
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    AUTHORABLE_SIZE_CEILING,
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.contributors.models import CreditedContent
 from world.distinctions.types import (
     DistinctionOrigin,
@@ -454,8 +459,8 @@ class DistinctionEffect(NaturalKeyMixin, CreditedContent, DerivedAmountMixin, Sh
             "rank-1 value's sign says bonus or penalty. Rank never multiplies a sized "
             "effect (#4660): a later rank takes its size from this effect's rank sizes "
             "(the highest authored rank at or below it), and with none authored every "
-            "rank uses this size. Blank keeps the flat authored per-rank value. Paramount "
-            "is reached only through a vow and cannot be authored here."
+            "rank uses this size. Blank keeps the flat authored per-rank value. Sizes above Major "
+            "are reached only through a vow and cannot be authored here."
         ),
     )
     description = models.TextField(
@@ -484,14 +489,12 @@ class DistinctionEffect(NaturalKeyMixin, CreditedContent, DerivedAmountMixin, Sh
         return f"{self.distinction.name}: {self.target.name}"
 
     def clean(self) -> None:
-        """Refuse Paramount (only a vow's size step reaches it, #4551 section 5.3) and a
+        """Refuse a size above Major (only a vow's size step reaches it, #4551 section 5.3) and a
         size on a maneuver effect target whose kind has no value lane (#4783 decision 9;
         damage, to-hit and partial protection have one since #4876)."""
         super().clean()
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
         if self.modifier_size is not None and self.takes_flat_amount_only:
             raise ValidationError({"modifier_size": MANEUVER_EFFECT_SIZE_REFUSAL})
         errors = self.clean_derived_amount(self.target if self.target_id else None)
@@ -583,7 +586,7 @@ class DistinctionEffectRankSize(NaturalKeyMixin, RelatedCacheClearingMixin, Shar
         choices=ModifierSize.choices,
         help_text=(
             "The effect's size from this rank up, until a higher rank names another. "
-            "Paramount is reached only through a vow and cannot be authored here."
+            "Sizes above Major are reached only through a vow and cannot be authored here."
         ),
     )
 
@@ -609,8 +612,8 @@ class DistinctionEffectRankSize(NaturalKeyMixin, RelatedCacheClearingMixin, Shar
                 name="distinction_effect_rank_size_rank_at_least_2",
             ),
             models.CheckConstraint(
-                condition=~models.Q(size=ModifierSize.PARAMOUNT),
-                name="distinction_effect_rank_size_not_paramount",
+                condition=models.Q(size__lte=AUTHORABLE_SIZE_CEILING),
+                name="distinction_effect_rank_size_authorable",
             ),
         ]
         verbose_name = "Distinction Effect Rank Size"
@@ -620,18 +623,18 @@ class DistinctionEffectRankSize(NaturalKeyMixin, RelatedCacheClearingMixin, Shar
         return f"{self.effect} rank {self.rank}: {self.get_size_display()}"
 
     def clean(self) -> None:
-        """Refuse rank 1, Paramount, a rank past the maximum, an unsized effect and a
+        """Refuse rank 1, a size above Major, a rank past the maximum, an unsized effect and a
         maneuver effect target whose kind has no value lane (#4783, #4876).
 
-        Rank 1 and Paramount are also database constraints; refusing them here gives staff
+        Rank 1 and a size above Major are also database constraints; refusing them here gives staff
         a sentence instead of the constraint's name.
         """
         super().clean()
         errors: dict[str, str] = {}
         if self.rank is not None and self.rank < 2:  # noqa: PLR2004 - rank 1 is modifier_size
             errors["rank"] = "Rank 1 is the effect's own size. Rank sizes start at rank 2."
-        if self.size == ModifierSize.PARAMOUNT:
-            errors["size"] = "Paramount is reached only through a vow's size step."
+        if is_vow_only_size(self.size):
+            errors["size"] = VOW_ONLY_SIZE_REFUSAL
         if self.effect_id is not None:
             effect = self.effect
             if effect.modifier_size is None:

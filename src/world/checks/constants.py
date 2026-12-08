@@ -169,6 +169,10 @@ class ModifierLane(models.TextChoices):
     the holder's vow thread's rung (the difference from the effect's unlock rung).
     ``THREAD_PERK_POINTS`` (#4458) is the perk points a thread earns at its level, one row per
     thread level; spent points are worked out from the holdings, never stored.
+    The damage, toughness, healing, barrier and health lanes (#5424) hold only
+    ``ModifierLevelBaseline`` rows, one per level, read at a fractional level through
+    ``world.checks.levels.value_at_level``: the damage and healing ranges, the toughness a
+    target resists with, the barrier pool and a health maximum.
     """
 
     CHECK = "check", "Check points"
@@ -189,6 +193,13 @@ class ModifierLane(models.TextChoices):
     VOW_EFFECT_DURATION = "vow_effect_duration", "Vow effect duration"
     VOW_EFFECT_DAMAGE = "vow_effect_damage", "Vow effect damage"
     THREAD_PERK_POINTS = "thread_perk_points", "Thread perk points"
+    DAMAGE_MIN = "damage_min", "Damage minimum"
+    DAMAGE_MAX = "damage_max", "Damage maximum"
+    TOUGHNESS = "toughness", "Toughness"
+    HEALING_MIN = "healing_min", "Healing minimum"
+    HEALING_MAX = "healing_max", "Healing maximum"
+    BARRIER_POOL = "barrier_pool", "Barrier pool"
+    HEALTH = "health", "Health"
 
 
 #: The lanes that value a sized modifier, so the only lanes that carry size fractions, value
@@ -210,20 +221,78 @@ LANES_READ_FROM_LEVEL_ZERO: frozenset[str] = frozenset({ModifierLane.THREAD_PERK
 
 
 class ModifierSize(models.IntegerChoices):
-    """How big a modifier is for its level (#4551 section 5.3, #4594).
+    """How big a modifier is for its level (#4551 section 5.3, #4594, #5424).
 
-    Ordered, so a vow's size step is ``size + 1``. A technique that only buffs is
-    Large; one that also does something else is Minor or Moderate; narrow use is one
-    step higher, up to Exceptional. Paramount is reached only through a vow step and
-    is never authored on a technique. "Exceptional" and "Paramount" are placeholder
-    names for the owner to rename.
+    The value is the nominal percent of one level's width, so the members are ordered
+    and a vow's size step reads the next anchor up (``step_up``). A technique that only
+    buffs is Large; one that also does something else is Minor or Moderate; narrow use is
+    one step higher, up to Major. Full and every size above it are reached only through a
+    vow step and are never authored (``AUTHORABLE_SIZE_CEILING``). The labels are
+    placeholder names for the owner to rename.
     """
 
-    MINOR = 1, "Minor"
-    MODERATE = 2, "Moderate"
-    LARGE = 3, "Large"
-    EXCEPTIONAL = 4, "Exceptional"
-    PARAMOUNT = 5, "Paramount"
+    TRACE = 1, "Trace"
+    TINY = 3, "Tiny"
+    SLIGHT = 6, "Slight"
+    MINOR = 12, "Minor"
+    SMALL = 18, "Small"
+    MODERATE = 25, "Moderate"
+    SIZABLE = 37, "Sizable"
+    LARGE = 50, "Large"
+    MAJOR = 75, "Major"
+    FULL = 100, "Full"
+    GREAT = 150, "Great"
+    HUGE = 200, "Huge"
+    MASSIVE = 300, "Massive"
+
+
+#: The largest size a staff author may set on a source; larger sizes are reached only through
+#: a vow's size step (#4551 section 5.3).
+AUTHORABLE_SIZE_CEILING: int = ModifierSize.MAJOR
+
+#: The sizes a vow's size step walks, smallest first. A step from a size between two anchors
+#: lands on the next anchor above it.
+VOW_STEP_ANCHORS: tuple[int, ...] = (
+    ModifierSize.MINOR,
+    ModifierSize.MODERATE,
+    ModifierSize.LARGE,
+    ModifierSize.MAJOR,
+    ModifierSize.FULL,
+    ModifierSize.GREAT,
+    ModifierSize.HUGE,
+    ModifierSize.MASSIVE,
+)
+
+
+def is_vow_only_size(size: int | None) -> bool:
+    """Whether ``size`` is above what staff may author, so only a vow's size step reaches it."""
+    return size is not None and size > AUTHORABLE_SIZE_CEILING
+
+
+#: The refusal staff read when they author a size above ``AUTHORABLE_SIZE_CEILING``.
+VOW_ONLY_SIZE_REFUSAL: str = (
+    f"A size above {ModifierSize(AUTHORABLE_SIZE_CEILING).label} is reached only through "
+    "a vow's size step."
+)
+
+
+def step_up(size: int) -> int | None:
+    """The next vow-step anchor above ``size``, or None when ``size`` is the top anchor."""
+    for anchor in VOW_STEP_ANCHORS:
+        if anchor > size:
+            return anchor
+    return None
+
+
+class LevelTarget(models.TextChoices):
+    """What a level term raises or lowers in the combat ladder (#5424)."""
+
+    ATTACK = "attack", "Attack"
+    DEFENSE = "defense", "Defense"
+    TOUGHNESS = "toughness", "Toughness"
+    DAMAGE = "damage", "Damage"
+    HEALING = "healing", "Healing"
+    BARRIER = "barrier", "Barrier"
 
 
 class ModifierDirection(models.TextChoices):

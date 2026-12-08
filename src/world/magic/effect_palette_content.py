@@ -273,7 +273,7 @@ def ensure_summon_content() -> None:
 
     Creates (get_or_create), in dependency order:
 
-    1. A ``ThreatPool`` ("Summoned Spirit") with one ``ThreatPoolEntry`` (base_damage,
+    1. A ``ThreatPool`` ("Summoned Spirit") with one ``ThreatPoolEntry`` (a level-only blow,
        damage_type) so the summon can attack. The pool is created FIRST so its pk can
        be embedded as a static parameter in the flow step.
     2. A ``FlowDefinition`` with a single ``CALL_SERVICE_FUNCTION`` step whose
@@ -303,7 +303,6 @@ def ensure_summon_content() -> None:
         defaults={
             "description": "A summoned spirit's basic attack.",
             "attack_category": ActionCategory.PHYSICAL,
-            "base_damage": 6,
             "damage_type": force_damage,
         },
     )

@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_choice
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -528,11 +529,7 @@ class CmdEvent(ArxCommand):
     def _parse_phase(self, value: str | None) -> str:
         from world.game_clock.constants import TimePhase  # noqa: PLC0415
 
-        token = (value or "").strip().lower()
-        if token in TimePhase.values:
-            return token
-        msg = "phase must be one of: day, dusk, night, dawn."
-        raise CommandError(msg)
+        return parse_choice("phase", value or "", TimePhase.values)
 
     # -- rendering -----------------------------------------------------------
 

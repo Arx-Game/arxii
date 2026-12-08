@@ -7,7 +7,7 @@ takes radiant damage through the existing round-tick ->
 process_damage_consequences -> abandonment peril pipeline — exactly like
 poison/Bleeding-Out. AFK-safety holds: crossing the knockout band routes through
 the guarded abandonment_environmental pool, never a raw death. Overwhelming
-radiant resistance (immunity-as-resistance) negates it.
+radiant resistance cuts it to the most the mitigation table takes off, never to nothing.
 
 The gating/mapping cases are covered by the unit tests in
 ``world/species/tests/`` (SQLite-runnable); this file holds only the
@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, tag
 
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.services import has_condition
 from world.species.factories import (
     ensure_sunlight_distinctions,
@@ -52,6 +53,7 @@ class SunlightExposureE2ETests(TestCase):
         from world.species.services import provision_species_gifts
         from world.vitals.factories import CharacterVitalsFactory
 
+        seed_damage_levels()  # a damage tick is mitigated by toughness, read off these (#5424)
         self.template = ensure_sunlight_exposure_content()
         self.bane, _allergy = ensure_sunlight_distinctions()
 
@@ -131,8 +133,14 @@ class SunlightExposureE2ETests(TestCase):
         tick_round_for_targets([self.vampire], timing="end")
         self.assertEqual(self._vitals().health, health_before)
 
-    def test_high_resistance_zeroes_damage(self) -> None:
-        """Overwhelming radiant resistance (immunity-as-resistance) negates the DoT."""
+    def test_high_resistance_never_zeroes_damage(self) -> None:
+        """Overwhelming radiant resistance is toughness far above the tick's level, so the
+        most the mitigation table takes off (80 percent) comes off, and a landed tick still
+        does damage: nothing is immune.
+
+        The tick is 10, level 1 on the seeded damage ranges. A resistance of 1000 points is
+        far past the table's last row, so 80 percent comes off and 2 lands (10 x 0.2).
+        """
         from world.conditions.factories import (
             ConditionResistanceModifierFactory,
             ensure_radiant_damage_type,
@@ -147,7 +155,7 @@ class SunlightExposureE2ETests(TestCase):
 
         health_before = self._vitals().health
         tick_round_for_targets([self.vampire], timing="end")
-        self.assertEqual(self._vitals().health, health_before)
+        self.assertEqual(self._vitals().health, health_before - 2)
 
     def test_ticks_through_real_scene_round_production_path(self) -> None:
         """Sunlight Exposure ticks through the REAL non-combat production path:

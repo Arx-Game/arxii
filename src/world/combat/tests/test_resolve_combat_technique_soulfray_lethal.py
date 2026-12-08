@@ -55,7 +55,7 @@ def _setup_lethal_combat_scenario():
         status=RoundStatus.RESOLVING, round_number=1, risk_level=RiskLevel.LETHAL
     )
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,

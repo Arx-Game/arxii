@@ -55,9 +55,16 @@ from world.magic.models import Technique, TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.modifier_values import seed_level_seam_tables
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+)
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 WOUND_DAMAGE = 20
 ILSE_HEALTH = 10
@@ -90,11 +97,15 @@ class TwoHealersTendOneWound(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
         check_type = CheckTypeFactory()
-        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        seed_check_resolution_tables()
+        self.stat = StatTraitFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=self.stat, weight=1)
         self.action_template = ActionTemplateFactory(check_type=check_type)
 
         wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
@@ -125,7 +136,12 @@ class TwoHealersTendOneWound(JourneyCase):
         self.wound = ConditionInstanceFactory(
             target=self.ilse, condition=wound_condition, severity=1
         )
-        WoundDetails.objects.create(condition_instance=self.wound, damage_taken=WOUND_DAMAGE)
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=self.wound,
+            damage_taken=WOUND_DAMAGE,
+        )
 
     # -- setup helpers ----------------------------------------------------------
 
@@ -154,6 +170,9 @@ class TwoHealersTendOneWound(JourneyCase):
         if knows is not None:
             grant_technique(sheet.primary_persona, knows)
         CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        # A heal reads its amount at the level of the cast roll (#5424). A stat of 30 puts it at
+        # level 2 or more, whose range starts above every cap here, so the fraction decides.
+        CharacterTraitValueFactory(character=sheet, trait=self.stat, value=30)
         CharacterVitals.objects.create(
             character_sheet=sheet, health=ILSE_HEALTH, max_health=100, base_max_health=100
         )
@@ -185,7 +204,7 @@ class TwoHealersTendOneWound(JourneyCase):
 
     def mended_on_the_wound(self) -> int:
         return (
-            WoundDetails.objects.filter(condition_instance=self.wound)
+            Wound.objects.filter(condition_instance=self.wound)
             .values_list("health_mended_total", flat=True)
             .get()
         )
@@ -228,6 +247,8 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         celestial, _primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=25)
@@ -261,7 +282,9 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         self.wound = ConditionInstanceFactory(
             target=self.ilse, condition=wound_condition, severity=1
         )
-        WoundDetails.objects.create(
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
             condition_instance=self.wound,
             damage_taken=WOUND_DAMAGE,
             source_affinity=self.abyssal,
@@ -340,7 +363,7 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         self.assertEqual(self.edges(second), [("Edge against an Abyssal wound", 5)])
         self.assertEqual(self.mended_by(self.aldo), 8)
         self.assertEqual(self.mended_by(self.sera), 6)
-        total = WoundDetails.objects.filter(condition_instance=self.wound)
+        total = Wound.objects.filter(condition_instance=self.wound)
         self.assertEqual(total.values_list("health_mended_total", flat=True).get(), 14)
         vitals = CharacterVitals.objects.filter(character_sheet=self.ilse.sheet_data)
         self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 14)

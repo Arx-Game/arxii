@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatParticipant, DramaticSurgeRecord
 from world.combat.services import _resolve_npc_action
+from world.combat.test_helpers import seed_damage_levels
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -37,6 +38,7 @@ from world.vitals.factories import CharacterVitalsFactory
 class NpcTauntEntryTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
         cls.encounter = CombatEncounterFactory(escalation_curve=cls.curve, round_number=1)
         cls.target = CombatParticipantFactory(
@@ -56,7 +58,7 @@ class NpcTauntEntryTests(TestCase):
         SurgeDegreeBandFactory(tuning=cls.tuning, outcome=cls.success, intensity=6)
 
     def _taunt_action(self, **entry_kwargs):
-        entry = ThreatPoolEntryFactory(base_damage=0, taunt_potency=14, **entry_kwargs)
+        entry = ThreatPoolEntryFactory(taunt_potency=14, **entry_kwargs)
         action = CombatOpponentActionFactory(
             opponent=self.opponent, threat_entry=entry, round_number=1
         )
@@ -112,7 +114,7 @@ class NpcTauntEntryTests(TestCase):
 
     def test_a_taunt_entry_aimed_at_an_opponent_is_skipped_entirely(self) -> None:
         victim = CombatOpponentFactory(encounter=self.encounter)
-        entry = ThreatPoolEntryFactory(base_damage=0, taunt_potency=14)
+        entry = ThreatPoolEntryFactory(taunt_potency=14)
         action = CombatOpponentActionFactory(
             opponent=self.opponent, threat_entry=entry, round_number=1
         )
@@ -123,7 +125,7 @@ class NpcTauntEntryTests(TestCase):
         self.assertEqual(DramaticSurgeRecord.objects.count(), 0)
 
     def test_ordinary_entry_still_deals_damage_and_never_surges(self) -> None:
-        entry = ThreatPoolEntryFactory(base_damage=5)
+        entry = ThreatPoolEntryFactory()
         action = CombatOpponentActionFactory(
             opponent=self.opponent, threat_entry=entry, round_number=1
         )

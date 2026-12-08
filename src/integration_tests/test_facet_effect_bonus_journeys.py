@@ -1,18 +1,21 @@
 """Journeys for a gear facet's bonus to a maneuver effect (#4815, slice 4 of #4783).
 
 Hobb charges the bandit as in the charge journeys (``_ChargeField``): every check is forced to
-Success, his technique does no damage of its own, and the bandit's lost health is the charge's
-own damage, 5 with no modifier anywhere.
+Success, his technique is a trace of damage, and the bandit's lost health is almost all the
+charge's own damage. The catalog's Charge damage is set to no points of its own, so the charge
+deals only what a modifier adds. A modifier's points are worked into a hit the same way
+whatever they are made of: each journey compares the charge with a modifier against a charge
+whose catalog base holds the same points by itself, 0 points when the modifier gives nothing.
 
 The owner ruled on 2026-11-01 that the facet itself names the effect it boosts, whatever the
 thread's resonance. Staff give the Wolf facet "+2 Charge: damage" on the Facet admin page. It
 counts while Hobb wears an item carrying Wolf and has a facet thread on Wolf, scaled like a
 facet passive: amount (tenths of the lane's 10 a rung) x item quality x attachment quality x each
 whole 10 levels of the thread. So at thread level 30 on plain quality the charge deals
-5 + 2 x 3 = 11; on an item
+2 x 3 = 6 points; on an item
 of quality 2.00 with an attachment of 1.50 at thread level 10 it deals
-5 + 2 x 2 x 1.5 x 1 = 11. Taking the item off, a thread on another facet, or no thread
-at all leaves it at 5.
+2 x 2 x 1.5 x 1 = 6 points. Taking the item off, a thread on another facet, or no thread
+at all adds no points.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from decimal import Decimal
 
 from django.urls import reverse
 
-from integration_tests.test_charge_effect_journeys import DAMAGE, _ChargeField
+from integration_tests.test_charge_effect_journeys import TO_HIT, _ChargeField
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     ItemFacetFactory,
@@ -40,6 +43,7 @@ from world.mechanics.models import ModifierCategory
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 BONUS = 2
+BONUS_POINTS_AT_LEVEL_30 = BONUS * 3
 
 
 class _WolfFangField(_ChargeField):
@@ -55,6 +59,24 @@ class _WolfFangField(_ChargeField):
             name="Charge: damage",
             scope_maneuver_effect=get_maneuver_effect(ManeuverEffectKey.CHARGE_DAMAGE),
         )
+        # The catalog's to-hit is a flat 10 points, and its damage holds no points of its own.
+        row = get_maneuver_effect(ManeuverEffectKey.CHARGE_TO_HIT)
+        row.size = None
+        row.base_value = TO_HIT
+        row.save()
+        self.set_flat_charge_damage(0)
+
+    def damage_of_flat_points(self, points: int) -> int:
+        """The damage a charge deals when its catalog base alone holds ``points``.
+
+        The round after is opened and the base put back to 0, so the next charge in the
+        journey deals only what a modifier adds.
+        """
+        self.set_flat_charge_damage(points)
+        _to_hit, damage = self.charge_and_resolve()
+        self.next_round()
+        self.set_flat_charge_damage(0)
+        return damage
 
     def wear(
         self,
@@ -104,22 +126,29 @@ class AFacetBoostsTheChargeItNames(_WolfFangField):
         )
 
     def test_a_worn_threaded_wolf_fang_adds_its_bonus_per_10_levels(self) -> None:
+        nothing = self.damage_of_flat_points(0)
+        six_points = self.damage_of_flat_points(BONUS_POINTS_AT_LEVEL_30)
         self.wear(self.wolf)
         self.thread_on(self.wolf, level=30)
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE + BONUS * 3)
+        self.assertGreater(six_points, nothing, "the bonus is worth a visible amount")
+        self.assertEqual(damage, six_points)
 
     def test_item_and_attachment_quality_scale_the_bonus(self) -> None:
+        nothing = self.damage_of_flat_points(0)
+        six_points = self.damage_of_flat_points(6)  # 2 x 2.00 x 1.50 x 1
         self.wear(self.wolf, item_quality="2.00", attachment_quality="1.50")
         self.thread_on(self.wolf, level=10)
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE + 6)  # 2 x 2.00 x 1.50 x 1
+        self.assertGreater(six_points, nothing)
+        self.assertEqual(damage, six_points)
 
     def test_taking_the_item_off_ends_the_bonus(self) -> None:
+        nothing = self.damage_of_flat_points(0)
         worn = self.wear(self.wolf)
         self.thread_on(self.wolf, level=30)
         worn.delete()
@@ -127,24 +156,26 @@ class AFacetBoostsTheChargeItNames(_WolfFangField):
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE)
+        self.assertEqual(damage, nothing)
 
     def test_a_thread_on_another_facet_gives_nothing(self) -> None:
         # He wears Wolf, but his thread is on Silk, and Silk boosts nothing.
+        nothing = self.damage_of_flat_points(0)
         self.wear(self.wolf)
         self.wear(self.silk, layer=EquipmentLayer.BASE)
         self.thread_on(self.silk, level=30)
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE)
+        self.assertEqual(damage, nothing)
 
     def test_a_worn_wolf_fang_with_no_thread_gives_nothing(self) -> None:
+        nothing = self.damage_of_flat_points(0)
         self.wear(self.wolf)
 
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE)
+        self.assertEqual(damage, nothing)
 
 
 class StaffAuthorTheBonusOnTheFacetPage(_WolfFangField):
@@ -173,11 +204,14 @@ class StaffAuthorTheBonusOnTheFacetPage(_WolfFangField):
         saved = FacetEffectBonus.objects.get(facet=self.wolf)
         self.assertEqual((saved.target_id, saved.amount_tenths), (self.charge_damage.pk, BONUS))
 
+        nothing = self.damage_of_flat_points(0)
+        four_points = self.damage_of_flat_points(BONUS * 2)
         self.wear(self.wolf)
         self.thread_on(self.wolf, level=20)
         _to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, DAMAGE + BONUS * 2)
+        self.assertGreater(four_points, nothing)
+        self.assertEqual(damage, four_points)
 
     def test_the_facet_page_refuses_a_target_that_is_not_a_maneuver_effect(self) -> None:
         strength = ModifierTargetFactory(

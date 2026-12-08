@@ -24,12 +24,12 @@ slot (PHYSICAL → ``passive-physical``, SOCIAL → ``passive-social``, MENTAL �
 
 ``CmdClashCommit`` (key ``clash``)
 ------------------------------------
-Commits a technique + optional strain to an active Clash during a DECLARING round.
+Commits a technique to an active Clash during a DECLARING round.
 Routes through the COMBAT backend, wiring the resolved ``Clash.pk`` as
 ``clash_id`` on the ``ActionRef``.  The dispatcher routes to
 ``_dispatch_clash_contribution`` which calls ``declare_clash_contribution``.
 
-Syntax: ``clash <opponent> with <technique> [strain=<n>]``
+Syntax: ``clash <opponent> with <technique> [effort=<n>]``
          ``[pull=<thread>[,…] [tier=N] [beseech=N]]``
 
 The optional pull keywords are parsed by the same mixin helpers used by
@@ -46,8 +46,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionCategory, CombatActionSlot
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_whole_number
 from commands.pull_parsing import (
     _BASE_KEYWORD,
     _EFFORT_PREFIX,
@@ -63,12 +65,13 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
     from world.magic.types.pull import CastPullDeclaration
 
-# Keyword prefix used to parse strain=<n> from clash command args.
-_STRAIN_PREFIX = "strain="
 # Keyword prefix used to parse position=<name> from cast command args (#2019).
 _POSITION_PREFIX = "position="
 # Keyword prefix used to parse variant=<resonance> from cast command args (#1619).
 _VARIANT_PREFIX = "variant="
+# Keyword prefix used to parse wound=<n> from cast command args (#5436): the heal's wound, by
+# its number in the `wounds <name>` listing.
+_WOUND_PREFIX = "wound="
 # Trailing consent keyword (#3573): a standalone "soulfray" token on `cast`/`declare`
 # pre-consents to hold a ward-bearing cast's protective condition alive past zero
 # anima via Soulfray, skipping the two-step "accept soulfray"/"decline soulfray"
@@ -85,8 +88,8 @@ _MIN_FORMS_WORTH_LISTING = 2
 _POSITION_PAIR_PREFIX = "position_a="
 # Usage hint for the clash command (shared across three error sites in _parse_args).
 _CLASH_USAGE = (
-    "Usage: clash <opponent> with <technique> [strain=<n>]"
-    " [pull=<thread>[,…] [tier=N] [beseech=N] [stoke=<resonance>:<n>[,…]]]"
+    "Usage: clash <opponent> with <technique> [effort=<n>]"
+    " [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]"
 )
 
 # Mapping from ActionCategory to the corresponding passive CombatActionSlot.
@@ -207,6 +210,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     Usage:
         cast
         cast <technique> [at <target>] [effort=<level>] [secondary] [base] [openly] [soulfray]
+        cast <technique> at <target> wound=<n>
         cast <technique> [at <target>] givein=<resonance>:<tier>
         declare <technique> [at <target>] [effort=<level>] [secondary] [base] [openly] [soulfray]
 
@@ -220,6 +224,9 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     level with ``effort=<level>`` (very_low/low/medium/high/extreme;
     defaults to medium).
 
+    Use ``wound=<n>`` with a healing technique to mend one wound of the target, by its number
+    in ``wounds <name>``; without it the heal mends the wound with the most left to heal.
+
     Use ``secondary`` to declare the technique as a passive action in its
     arena slot (the technique's action_category decides the slot).
 
@@ -228,8 +235,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     already imposes, never add concealment to an overt one.
 
     With a thread pull (``pull=<thread>[,…]``; the threads may be of any resonances,
-    each paid from its own), ``stoke=<resonance>:<n>[,<resonance>:<n>]`` stokes that much
-    of each resonance you hold on top of any ``strain=<n>`` to push harder.
+    each paid from its own), ``burn=<resonance>:<n>[,<resonance>:<n>]`` burns that much
+    of each resonance you hold to push harder.
 
     Use ``givein=<resonance>:<tier>`` to give in to a kindled resonance, surrendering
     control for intensity: the tier (by name or depth; write spaces as ``_``, as in
@@ -260,14 +267,12 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     _pull_thread_str: str | None = None
     _pull_tier: int = 1
     _beseech_bonus: int = 0
-    # Resonance burned with the pull when straining, ``(name, points)`` pairs (#4736,
+    # Resonance burned with the pull, ``(name, points)`` pairs (#4736,
     # #5347); empty means none.
     _burn: tuple[tuple[str, int], ...] = ()
     # Fury-related parsed state (None means no fury declared).
     _fury_str: str | None = None
     _give_in_str: str | None = None
-    # Strain (#3446): extra anima committed beyond the technique's base cost.
-    _strain: int = 0
     # Base-form opt-out (#1581 Task 8).
     _use_base_form: bool = False
     # Cast-concealment waiver (#2710 Task 6).
@@ -276,6 +281,8 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     _confirm_soulfray: bool = False
     # #1619: Variant resonance selection for multi-resonance characters.
     _variant_resonance_str: str | None = None
+    # #5436: the heal's wound, by its number in the target's `wounds` listing (1-based).
+    _wound_number: int | None = None
 
     # --------------------------------------------------------------------------
 
@@ -283,7 +290,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         """A secondary (passive-slot) declaration leaves the focused action as it was."""
         return not self._secondary
 
-    def _parse_args(self) -> None:  # noqa: PLR0915 - one strip step per cast keyword
+    def _parse_args(self) -> None:
         """Parse ``self.args`` once; cache technique name, optional target, effort, secondary.
 
         Also extracts optional pull=<thread>[,…], tier=<1-3>,
@@ -302,7 +309,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         if not raw:
             msg = (
                 "Usage: cast <technique> [at <target>] [effort=<level>] "
-                "[strain=<n>] [secondary] [base] [openly] [soulfray]"
+                "[secondary] [base] [openly] [soulfray]"
             )
             raise CommandError(msg)
 
@@ -312,17 +319,13 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # would be silently discarded.)
         # _extract_pull_keywords also validates the tier range and refuses resonance=.
         raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
-        # Strip stoke=<resonance>:<n> (#4736, #5347): resonance stoked with the pull when straining.
+        # Strip burn=<resonance>:<n> (#4736, #5347): resonance burned with the pull.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
         # Strip givein=<resonance>:<tier> if present (a single token).
         # Done before effort=/secondary/at parsing so the keywords are fully
         # order-independent and never swallowed into the technique/target name.
         raw, give_in_str, fury_str = self._extract_fury_keywords(raw)
-
-        # Strip strain=<n> if present (#3446) - the push-yourself anima
-        # overcommit, same keyword the clash grammar uses.
-        raw, strain = self._extract_strain_keyword(raw)
 
         # #2019: Strip position=<name> or position_a=<name>,position_b=<name>
         # keywords (order-independent). Resolved to PKs in resolve_action_args.
@@ -332,6 +335,10 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # value is a single token (resonance name). Resolved to a PK in
         # resolve_action_args.
         raw, variant_str = self._extract_variant_keyword(raw)
+
+        # #5436: Strip wound=<n> (order-independent); resolved against the target in
+        # resolve_action_args.
+        raw, wound_number = self._extract_wound_keyword(raw)
 
         # Strip off effort=<level> if present.  After pull keywords are removed,
         # only effort= and positional tokens remain, so a simple split is safe.
@@ -384,9 +391,11 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         self._burn = burn
         self._fury_str = fury_str
         self._give_in_str = give_in_str
-        self._strain = strain
-        self._position_str = position_str
-        self._variant_resonance_str = variant_str
+        self._position_str, self._variant_resonance_str, self._wound_number = (
+            position_str,
+            variant_str,
+            wound_number,
+        )
         self._parsed = True
 
     @staticmethod
@@ -439,26 +448,6 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
                 confirm_soulfray = True
                 changed = True
         return raw, secondary, use_base_form, cast_openly, confirm_soulfray
-
-    @staticmethod
-    def _extract_strain_keyword(raw: str) -> tuple[str, int]:
-        """Strip ``strain=<n>`` from *raw* (#3446). Order-independent, single token.
-
-        Returns ``(remainder, strain)`` with the keyword removed; ``strain`` is 0
-        when absent. Raises ``CommandError`` on a non-integer value.
-        """
-        strain = 0
-        kept: list[str] = []
-        for token in raw.split():
-            if token.lower().startswith(_STRAIN_PREFIX):
-                strain_str = token[len(_STRAIN_PREFIX) :]
-                if not strain_str.isdigit():
-                    msg = f"Invalid strain value '{strain_str}' - must be a non-negative integer."
-                    raise CommandError(msg)
-                strain = int(strain_str)
-            else:
-                kept.append(token)
-        return " ".join(kept), strain
 
     @staticmethod
     def _extract_fury_keywords(raw: str) -> tuple[str, str | None, str | None]:
@@ -532,6 +521,24 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             else:
                 kept.append(token)
         return " ".join(kept), variant_val
+
+    @staticmethod
+    def _extract_wound_keyword(raw: str) -> tuple[str, int | None]:
+        """Strip the ``wound=<n>`` token from *raw* (#5436).
+
+        Returns ``(remainder, number)``; the number is ``None`` when the keyword is absent.
+
+        Raises:
+            CommandError: If the value is not a whole number of 1 or more.
+        """
+        kept: list[str] = []
+        number: int | None = None
+        for token in raw.split():
+            if token.lower().startswith(_WOUND_PREFIX):
+                number = parse_whole_number("wound", token[len(_WOUND_PREFIX) :], minimum=1)
+            else:
+                kept.append(token)
+        return " ".join(kept), number
 
     def _resolve_variant_resonance(self) -> int | None:
         """Resolve ``variant=<resonance>`` into a Resonance PK (#1619).
@@ -1056,10 +1063,6 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # CombatRoundAction, where resolve_combat_technique consumes them.
         self._inject_fury_kwargs(kwargs)
 
-        # Strain (#3446): only inject when declared, matching use_base_form.
-        if self._strain > 0:
-            kwargs["strain_commitment"] = self._strain
-
         # Base-form / cast-concealment / soulfray-consent trailing keywords: only
         # inject when explicitly declared, to keep the defaults from polluting
         # kwargs unnecessarily.
@@ -1067,6 +1070,11 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
 
         if self._target_name:
             self._inject_target_kwargs(kwargs)
+
+        # #5436: wound=<n> names a wound on the target's `wounds` listing.
+        focused_wound_id = self._resolve_focused_wound_id(kwargs)
+        if focused_wound_id is not None:
+            kwargs["focused_wound_id"] = focused_wound_id
 
         # #2019: Resolve position= keyword into position_params for the cast.
         position_params = self._resolve_position_params()
@@ -1079,6 +1087,39 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             kwargs["preferred_resonance_id"] = preferred_resonance_id
 
         return kwargs
+
+    def _resolve_focused_wound_id(self, kwargs: dict[str, Any]) -> int | None:
+        """The pk of the wound ``wound=<n>`` names on the target's listing (#5436).
+
+        The target is the ally the cast was aimed at: in a fight the participant
+        (``focused_ally_target_id``), out of one the persona (``target_persona_id``). The number
+        is its place in ``wounds <name>``, which both read from ``listed_wounds_of``.
+
+        Returns ``None`` when no wound was named.
+
+        Raises:
+            CommandError: If a wound was named with no ally target, or the number is past the
+                end of the target's listing.
+        """
+        if self._wound_number is None:
+            return None
+
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.vitals.wounds import listed_wounds_of  # noqa: PLC0415
+
+        ally_id = kwargs.get("focused_ally_target_id")
+        persona_id = kwargs.get("target_persona_id")
+        if ally_id is not None:
+            sheet = CombatParticipant.objects.get(pk=ally_id).character_sheet
+        elif persona_id is not None:
+            sheet = Persona.objects.get(pk=persona_id).character_sheet
+        else:
+            raise CommandError(TARGET_MISSING_MESSAGE)
+        wounds = listed_wounds_of(sheet)
+        if self._wound_number > len(wounds):
+            raise CommandError(TARGET_INVALID_MESSAGE)
+        return wounds[self._wound_number - 1].pk
 
     def _inject_target_kwargs(self, kwargs: dict[str, Any]) -> None:
         """Resolve ``at <target>`` into the right kwarg based on combat context.
@@ -1145,17 +1186,16 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
     """Commit a technique to an active Clash during a DECLARING combat round.
 
     Usage:
-        clash <opponent> with <technique> [strain=<n>]
-            [pull=<thread>[,…] [tier=N] [beseech=N] [stoke=<resonance>:<n>[,…]]]
+        clash <opponent> with <technique> [effort=<n>]
+            [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]
 
-    ``stoke=<resonance>:<n>`` (with a pull) stokes resonance to push harder.
+    ``burn=<resonance>:<n>`` (with a pull) burns resonance to push harder.
+    ``effort=<n>`` puts n steps of effort into the roll, and into its anima cost.
 
     Identifies the active Clash against the named NPC opponent and declares a
     ClashContributionDeclaration via the COMBAT backend dispatcher.  The round
     resolves when all participants have declared; the clash post-pass then drives
     ``run_clash_round`` and writes ``ClashContribution`` audit rows.
-
-    ``strain=<n>`` commits extra anima beyond the technique's base cost (default 0).
 
     The optional pull keywords work identically to the cast command: when present,
     ``_dispatch_clash_contribution`` commits a ``CombatPull`` at declaration time so
@@ -1171,7 +1211,7 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
     _opponent_name: str | None = None
     _technique_name: str | None = None
-    _strain: int = 0
+    _effort: int = 0
     _parsed: bool = False
     # Pull-related parsed state (None means no pull declared).
     _pull_thread_str: str | None = None
@@ -1186,11 +1226,9 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         return False
 
     def _parse_args(self) -> None:
-        """Parse ``self.args`` once; cache opponent, technique, strain, and optional pull."""
+        """Parse ``self.args`` once; cache opponent, technique, and optional pull."""
         if self._parsed:
             return
-
-        import re  # noqa: PLC0415
 
         raw = (self.args or "").strip()
         if not raw:
@@ -1200,19 +1238,9 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         # _extract_pull_keywords also validates the tier range and refuses resonance=: a
         # burn names its own resonances (#5347).
         raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
-        # Strip stoke=<resonance>:<n> (#4736, #5347) before the strain= suffix split swallows it.
+        # Strip burn=<resonance>:<n> (#4736, #5347).
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
-
-        # Strip off strain=<n> suffix (case-insensitive).
-        strain = 0
-        if _STRAIN_PREFIX in raw.lower():
-            parts = re.split(re.escape(_STRAIN_PREFIX), raw, flags=re.IGNORECASE)
-            raw = parts[0].strip()
-            strain_str = parts[1].strip()
-            if not strain_str.isdigit():
-                msg = f"Invalid strain value '{strain_str}' — must be a non-negative integer."
-                raise CommandError(msg)
-            strain = int(strain_str)
+        raw, effort = self._extract_clash_effort(raw)
 
         # Split on " with " (case-insensitive) to separate opponent from technique.
         with_index = raw.lower().find(" with ")
@@ -1225,12 +1253,31 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         if not self._opponent_name or not self._technique_name:
             raise CommandError(_CLASH_USAGE)
 
-        self._strain = strain
+        self._effort = effort
         self._pull_thread_str = pull_thread_str
         self._pull_tier = pull_tier
         self._beseech_bonus = beseech_bonus
         self._burn = burn
         self._parsed = True
+
+    @staticmethod
+    def _extract_clash_effort(raw: str) -> tuple[str, int]:
+        """Strip ``effort=<n>`` from *raw*: the steps of effort put into the contribution.
+
+        Returns ``(remainder, steps)``; 0 when the keyword is absent.
+        """
+        from world.combat.clash import MAX_CLASH_EFFORT  # noqa: PLC0415
+
+        kept: list[str] = []
+        steps = 0
+        for token in raw.split():
+            if token.lower().startswith(_EFFORT_PREFIX):
+                steps = parse_whole_number(
+                    "effort", token[len(_EFFORT_PREFIX) :], maximum=MAX_CLASH_EFFORT
+                )
+            else:
+                kept.append(token)
+        return " ".join(kept), steps
 
     def _resolve_clash(self, participant: CombatParticipant) -> Any:
         """Return the active Clash for this participant's encounter against the named opponent.
@@ -1288,7 +1335,7 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         )
 
     def resolve_action_args(self) -> dict[str, Any]:
-        """Return ``technique_id``, ``strain_commitment``, and optional ``cast_pull``.
+        """Return ``technique_id`` and optional ``cast_pull``.
 
         When pull keywords were parsed, resolves a ``CastPullDeclaration`` and
         includes it as ``cast_pull`` — ``_dispatch_clash_contribution`` commits the
@@ -1296,10 +1343,9 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         """
         self._parse_args()
         technique_id = self._find_technique_id(self._technique_name or "")
-        kwargs: dict[str, Any] = {
-            "technique_id": technique_id,
-            "strain_commitment": self._strain,
-        }
+        kwargs: dict[str, Any] = {"technique_id": technique_id}
+        if self._effort:
+            kwargs["effort_level"] = self._effort
         cast_pull = self._resolve_cast_pull(
             self._pull_thread_str,
             self._pull_tier,

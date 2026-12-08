@@ -95,7 +95,6 @@ function makeAction(
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
     ...overrides,
   };
 }

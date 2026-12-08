@@ -20,6 +20,13 @@ class CharacterLifeState(models.TextChoices):
     DEAD = "dead", "Dead"
 
 
+class WoundKind(models.TextChoices):
+    """The two kinds of wound (#5436)."""
+
+    MAJOR = "major", "Major"
+    MINOR = "minor", "Minor"
+
+
 # ---------------------------------------------------------------------------
 # Derived wire-status strings
 # ---------------------------------------------------------------------------
@@ -140,6 +147,8 @@ POOL_SURROUNDED_TERMINAL_PVP: str = "surrounded_terminal_pvp"
 POOL_KNOCKOUT: str = "knockout"
 POOL_DEFAULT_DEATH: str = "default_death"
 POOL_DEFAULT_WOUND: str = "default_wound"
+# PLACEHOLDER name (#5424): staff rename it. The pool a failed Soulfray death check draws from.
+POOL_SOULFRAY_DEATH_FAILURE: str = "<placeholder> soulfray death failure"
 
 # ---------------------------------------------------------------------------
 # Bleeding Out stage authoring (#2287) — (stage_order, name, resist_difficulty_level,
@@ -189,7 +198,7 @@ WOUND_LINGERING_ACHE_NAME: str = "Lingering Ache"
 WOUND_CRIPPLING_NAME: str = "Crippling Wound"
 WOUND_BLEEDING_NAME: str = "Bleeding Wound"
 
-# The ceiling on the fraction of a wound's causing damage (WoundDetails.damage_taken)
+# The ceiling on the fraction of a wound's causing damage (Wound.damage_taken)
 # that can EVER be mended back across every healer who ever tends it. The
 # remainder is permanent attrition by design (heals are real but bounded; the
 # party is always net-weaker for having fought). Each mend brings its own

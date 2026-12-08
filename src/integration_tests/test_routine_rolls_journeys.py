@@ -28,7 +28,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from decimal import Decimal
 import re
 from typing import Any
 from unittest.mock import patch
@@ -51,7 +50,6 @@ from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.services import apply_condition
 from world.magic.services.fury import get_berserk_template
@@ -182,12 +180,6 @@ class _TheSteading(_TheFeed):
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
         ensure_maneuver_effects()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("2.00"), label="Double"
-        )
         strength = StatTraitFactory(name="strength")
         StatTraitFactory(name="agility")
         unarmed_skill = SkillTraitFactory(name="Unarmed Combat")
@@ -226,7 +218,11 @@ class _TheSteading(_TheFeed):
 
     @contextmanager
     def forced_rolls(self, *outcome_names: str) -> Iterator[None]:
-        """Each Strike roll lands at the next named success level (hit roll, then damage)."""
+        """Each Strike roll lands at the next named success level (hit roll, then impact roll).
+
+        The hit roll goes through the combat services' name for ``perform_check`` and the
+        impact roll through the check services' own, so both are patched.
+        """
         outcomes = [ensure_canonical_check_outcome(name) for name in outcome_names]
         rolled: list[object] = []
 
@@ -236,7 +232,10 @@ class _TheSteading(_TheFeed):
             with force_check_outcome(outcome):
                 return perform_check(character, check_type, *args, **kwargs)
 
-        with patch("world.combat.services.perform_check", side_effect=forced):
+        with (
+            patch("world.combat.services.perform_check", side_effect=forced),
+            patch("world.checks.services.perform_check", side_effect=forced),
+        ):
             yield
 
     def strike_and_resolve(self) -> None:

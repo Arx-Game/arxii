@@ -146,7 +146,7 @@ Gear compatibility governs two distinct seams:
 Compatible slot adds `role_bonus`; incompatible slot adds `max(0, role_bonus - gear_stat)`.
 Routes through `get_modifier_total` → `covenant_role_bonus`.
 
-**Armor soak** (`apply_equipped_armor_soak`, #1174): whole-character pool blend.
+**Armor soak** (`armor_soak._worn_soak`, #1174; read through `equipped_armor_soak` as part of the defender's toughness since #5424): whole-character pool blend.
 Worn armor is split into compatible vs incompatible buckets. The *resonant soak pool* =
 facet + `covenant_role_base_total` + covenant-level (`covenant_level_bonus`) + mantle +
 motif-style (role base × character level, summed once per character, not per slot). Final soak:
@@ -940,7 +940,7 @@ dropped), and `CharacterVowFocusPick` was removed. The combat style work stays. 
   situational perks and action scaling (action scaling was later removed by #4783, and vow stat
   scaling carries the `focus_pick` instead); `CharacterSheet.combat_style`;
   `SituationRequirementMixin.condition_property`; `StandoffApproach.target_condition` /
-  `ally_condition`; `ConditionTemplate.spares_source`; `WoundDetails.created_encounter` /
+  `ally_condition`; `ConditionTemplate.spares_source`; `WoundDetails.created_encounter` (now `Wound`, #5436) /
   `created_round`. `DefenseStyle.GEAR_SOAK` is labelled "Mitigation". Migration
   `0328_vow_focus_picks_and_combat_styles` (schema-only).
 - **Situations**: `TARGET_HAS_CONDITION_PROPERTY`, `ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`,

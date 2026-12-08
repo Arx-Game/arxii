@@ -36,7 +36,8 @@ from web.admin.tests.test_distinction_builder import (
     reachable_css,
     stylesheet_hrefs,
 )
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.checks.constants import ModifierSize
+from world.conditions.factories import DamageTypeFactory
 from world.contributors.factories import ContentContributorFactory
 from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import (
@@ -60,6 +61,7 @@ from world.magic.factories import (
     ThreadPerkHoldingFactory,
 )
 from world.magic.models.perks import ThreadPerk, ThreadPerkLimit
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.skills.factories import SkillFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -516,15 +518,15 @@ class VowPageRestoreTests(VowPageCase):
 
 
 def even_chart() -> None:
-    """A two-band chart (SL 1 and SL 3, half each) and a x1 multiplier, so DE is not zero."""
+    """A two-band chart (SL 1 and SL 3, half each) and the seeded level tables."""
     CheckRankFactory(rank=0, min_points=0)
+    seed_modifier_value_tables()
     chart = ResultChartFactory(rank_difference=0, name="Preview even")
     for success_level, low, high in ((1, 1, 50), (3, 51, 100)):
         outcome = CheckOutcomeFactory(
             name=f"Preview SL {success_level}", success_level=success_level
         )
         ResultChartOutcomeFactory(chart=chart, outcome=outcome, min_roll=low, max_roll=high)
-    DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.00"))
     ResultChart.clear_cache()
 
 
@@ -556,16 +558,18 @@ class VowPowerPreviewTests(VowPageCase):
         TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.STRIKE)
         return technique
 
-    def _peer(self, name: str, de: int, *, level: int = 3, function: str = "") -> None:
-        """A catalog technique whose baseline DE is ``de``: one flat damage row."""
+    def _peer(self, name: str, sizes: list[int], *, level: int = 3, function: str = "") -> None:
+        """A catalog technique with one damage row of each of ``sizes``: its baseline DE is the
+        sum of the rows, and the same sizes tie, because every row reads the same level tables.
+        """
         technique = TechniqueFactory(name=name, level=level, damage_profile=False)
-        TechniqueDamageProfileFactory(
-            technique=technique,
-            base_damage=de,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
-            minimum_success_level=1,
-        )
+        for size in sizes:
+            TechniqueDamageProfileFactory(
+                technique=technique,
+                damage_type=DamageTypeFactory(),
+                minimum_success_level=1,
+                damage_size=size,
+            )
         TechniqueFunctionTagFactory(
             technique=technique, function=function or TechniqueFunction.STRIKE
         )
@@ -582,7 +586,7 @@ class VowPowerPreviewTests(VowPageCase):
         effect = VowAddedEffectFactory(
             covenant_role=self.role, function=TechniqueFunction.STRIKE, unlock_thread_level=100
         )
-        VowAddedEffectDamageProfileFactory(effect=effect, base_damage=6)
+        VowAddedEffectDamageProfileFactory(effect=effect)
 
     def test_each_technique_is_priced_with_no_vow_the_base_and_each_pick(self) -> None:
         technique = self._ridden("Arc Lash")
@@ -593,7 +597,7 @@ class VowPowerPreviewTests(VowPageCase):
             focus_pick=self.halo,
             unlock_thread_level=110,
         )
-        VowAddedEffectDamageProfileFactory(effect=on_pick, base_damage=4)
+        VowAddedEffectDamageProfileFactory(effect=on_pick)
         body = self._get()
         self.assertIn("Power preview &middot; Fulmination</h2>", body)
         lines = _de_lines(body, "Arc Lash")
@@ -624,11 +628,12 @@ class VowPowerPreviewTests(VowPageCase):
     def test_the_catalog_rank_counts_same_level_same_function_peers(self) -> None:
         self._ridden("Arc Lash")
         self._base_damage()
-        best = max(_de_lines(self._get(), "Arc Lash").values())
-        self._peer("Rank above", best + 50)
-        self._peer("Rank below", 1)
-        self._peer("Rank other level", best + 60, level=4)
-        self._peer("Rank other job", best + 70, function=TechniqueFunction.BARRIER)
+        # Arc Lash's best line is its own Large row plus the base vow's Large row.
+        large, trace = ModifierSize.LARGE, ModifierSize.TRACE
+        self._peer("Rank above", [large] * 3)
+        self._peer("Rank below", [trace])
+        self._peer("Rank other level", [large] * 4, level=4)
+        self._peer("Rank other job", [large] * 5, function=TechniqueFunction.BARRIER)
         cache.clear()  # the catalog changed after the first evaluation was cached
         self.assertEqual(
             self._rank(self._get(), "Arc Lash"), "Catalog rank, level 3 strike techniques: 2nd of 3"
@@ -637,9 +642,9 @@ class VowPowerPreviewTests(VowPageCase):
     def test_a_tie_shares_the_better_rank(self) -> None:
         self._ridden("Arc Lash")
         self._base_damage()
-        best = max(_de_lines(self._get(), "Arc Lash").values())
-        self._peer("Rank above", best + 50)
-        self._peer("Rank tied", best)
+        # Arc Lash's best line is its own Large row plus the base vow's Large row: two rows.
+        self._peer("Rank above", [ModifierSize.LARGE] * 3)
+        self._peer("Rank tied", [ModifierSize.LARGE] * 2)
         cache.clear()
         self.assertEqual(
             self._rank(self._get(), "Arc Lash"), "Catalog rank, level 3 strike techniques: 2nd of 3"

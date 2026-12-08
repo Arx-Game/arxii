@@ -99,6 +99,7 @@ from world.combat.services import (
     resolve_round,
 )
 from world.combat.services.encounter.config import get_strain_config
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     UNCONSCIOUS_CONDITION_NAME,
@@ -118,7 +119,6 @@ from world.conditions.factories import (
     ConditionStageFactory,
     ConditionStruggleBandFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
     HarmConditionFactory,
     ReactiveConditionFactory,
@@ -297,6 +297,21 @@ def author_certain_charts() -> None:
             chart=chart, outcome=ensure_canonical_check_outcome(name), min_roll=1, max_roll=100
         )
     ResultChart.clear_cache()
+
+
+def seed_damage_tables_only() -> None:
+    """The damage, toughness, impact and mitigation tables, without the check ladder.
+
+    ``seed_damage_levels`` also writes the check lane's level baselines, which moves every
+    difficulty these journeys force to a chosen result (``force``), so a fight here seeds
+    only what a landed blow reads (#5424).
+    """
+    from evennia.utils.idmapper.models import flush_cache
+
+    from world.seeds.modifier_values import seed_level_seam_tables
+
+    seed_level_seam_tables()
+    flush_cache()
 
 
 @dataclass(frozen=True)
@@ -932,7 +947,7 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(PUSHED in told, forced, told)
                 if forced:
                     self.assertIn(PUSHED, cast["technique_result"]["containment_lines"])
-                    self.assertIn("Stoked Dread", self.power_rows(cast))
+                    self.assertIn("Burned Dread", self.power_rows(cast))
                 self.assertEqual(self.corruption(who) > 0, forced)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
@@ -1035,7 +1050,7 @@ class ResistingInBothStages(_AbyssalPlace):
             orrin, since, "Resist: Failure", FATIGUE, "Resist: Critical Failure", FATIGUE
         )
         told = "\n".join(self.heard(orrin, since))
-        for drawn_or_dealt in (FORCED, PUSHED, HARMED_BY, "stoke"):
+        for drawn_or_dealt in (FORCED, PUSHED, HARMED_BY, "burn"):
             self.assertNotIn(drawn_or_dealt, told)
 
     def test_a_caster_with_both_conditions_rolls_once_for_each_affinity(self) -> None:
@@ -1251,7 +1266,7 @@ class TheSecondStage(_AbyssalPlace):
         (value,) = [
             row["value"]
             for row in cast["technique_result"]["power_parts"]
-            if row["label"] == "Stoked Dread"
+            if row["label"] == "Burned Dread"
         ]
         return value
 
@@ -1281,10 +1296,10 @@ class TheSecondStage(_AbyssalPlace):
         told = self.heard(hollis, since)
         self.assertIn(FORCED, told)
         self.assertIn(PUSHED, told)
-        self.assertIn("Stoked Dread", self.power_rows(failed))
+        self.assertIn("Burned Dread", self.power_rows(failed))
         self.assertGreater(failed["power_ledger"]["total"], steady["power_ledger"]["total"])
         self.assertGreater(self.corruption(hollis), 0)
-        self.assertIn("You stoke 5 of 5 Dread resonance.", told)
+        self.assertIn("You burn 5 of 5 Dread resonance.", told)
         self.assertEqual(self.held_dread(hollis), 0)
 
     def test_a_critical_failure_forces_more(self) -> None:
@@ -1441,6 +1456,11 @@ class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
     """Verification 5 in a charged cellar: an automatic dodge and the automatic defensive pull
     roll nothing; a chosen move and a declared pull roll."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         AffinityInteraction.objects.clear_cache()
@@ -1573,6 +1593,11 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
 class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
     """Verification 5: a declared enchanted strike rolls the resist, and its technique roll
     takes the place penalty (assumption 16)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_tables_only()  # the landed strike is read off the level tables (#5424)
 
     def setUp(self) -> None:
         super().setUp()
@@ -1905,6 +1930,11 @@ class RallyingOutOfAFight(_GettingClearCase):
 class _PlaceFightCase(_GettingClearCase):
     """A fight in the Reliquary: Hollis, who knows Grave Lash, and Gristle to hit."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_tables_only()  # Gristle's blow is read off the level tables (#5424)
+
     def setUp(self) -> None:
         super().setUp()
         self.strike = TechniqueFactory(
@@ -1929,9 +1959,6 @@ class _PlaceFightCase(_GettingClearCase):
         SocialManeuverConfigFactory(
             rally_success_condition=ConditionTemplateFactory(name="Heartened")
         )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
 
     def fight(self, *fighters) -> None:
         self.encounter = CombatEncounterFactory(
@@ -1942,7 +1969,7 @@ class _PlaceFightCase(_GettingClearCase):
             pace_mode=PaceMode.MANUAL,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(
             encounter=self.encounter,
             name="Gristle",

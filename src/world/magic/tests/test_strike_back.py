@@ -24,6 +24,7 @@ from world.combat.factories import (
 )
 from world.combat.models import ThreatRecord
 from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -41,6 +42,11 @@ RETALIATING_PATH = "world.conditions.services.retaliating_instances"
 
 class _StrikeBackFixture(TestCase):
     """A knight and a caster in a fight with one brute; the caster wards the knight."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # a strike-back is flat: its level is read back (#5424)
 
     def setUp(self) -> None:
         self.room = create_object("typeclasses.rooms.Room", key="BriarRoom4584", nohome=True)
@@ -111,7 +117,7 @@ class StrikeBackHandlerTests(_StrikeBackFixture):
         strike_back(payload=self.payload, instance=self.inst)
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, 50 - 5)
+        self.assertLess(self.brute.health, 50)  # the strike lands, less what toughness takes
         self.assertEqual(self._caster_anima(), 10 - 2)
 
     def test_strike_back_lays_its_condition_with_the_caster_as_source(self) -> None:
@@ -126,7 +132,9 @@ class StrikeBackHandlerTests(_StrikeBackFixture):
         strike_back(payload=self.payload, instance=self.inst)
 
         record = ThreatRecord.objects.get(opponent=self.brute, participant=self.caster_seat)
-        self.assertEqual(record.threat_value, 5)
+        self.brute.refresh_from_db()
+        self.assertEqual(record.threat_value, 50 - self.brute.health)  # what actually landed
+        self.assertGreater(record.threat_value, 0)
 
     def test_a_self_cast_ward_bills_and_credits_the_bearer(self) -> None:
         self.inst.source_character = None
@@ -137,7 +145,9 @@ class StrikeBackHandlerTests(_StrikeBackFixture):
 
         self.assertEqual(CharacterAnima.objects.get(character=self.knight_sheet).current, 8)
         record = ThreatRecord.objects.get(opponent=self.brute, participant=self.knight_seat)
-        self.assertEqual(record.threat_value, 5)
+        self.brute.refresh_from_db()
+        self.assertEqual(record.threat_value, 50 - self.brute.health)
+        self.assertGreater(record.threat_value, 0)
 
     def test_strike_back_never_hits_a_player_character(self) -> None:
         payload = replace(self.payload, source=classify_source(self.caster_char))
@@ -204,7 +214,7 @@ class StrikeBackHandlerTests(_StrikeBackFixture):
         self.assertFalse(self._called_out_on_brute())
 
     def test_a_retaliation_that_defeats_the_npc_lays_no_condition(self) -> None:
-        self.brute.health = 3
+        self.brute.health = 1  # any landed hit, mitigated or not, defeats it
         self.brute.save(update_fields=["health"])
 
         strike_back(payload=self.payload, instance=self.inst)
@@ -234,7 +244,7 @@ class StrikeBackAtTheDamageSeamTests(_StrikeBackFixture):
         apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
-        self.assertEqual(self.brute.health, 50 - 4)
+        self.assertLess(self.brute.health, 50)
 
     def test_a_ward_with_no_damage_and_no_condition_does_nothing_and_charges_nothing(
         self,

@@ -5,8 +5,24 @@ The damage-consequence chain (`process_damage_consequences`): permanent-wound ch
 _Avoid_: damage pipeline, death system (for the whole chain)
 
 **Mend fraction** (#4600, ADR-0156):
-How far one mend may heal a wound, as a share of the damage the wound did (`WoundDetails.damage_taken`). A healing technique authors it on its treatment row (`TechniqueTreatment.mend_cap_fraction`, likewise `VowAddedEffectTreatment`); mundane first aid (a treatment with no technique, no resonance or anima cost and no bond, per `is_magical_treatment`) uses `FIRST_AID_MEND_FRACTION` (0.50) through the scene `treat` path; a magical treatment there keeps the ceiling. `NEVER_TO_FULL_FRACTION` (0.75) is the ceiling no fraction passes. Each mend reads the wound's running total, so a wound never heals past the highest fraction any healer used on it.
+How far one mend may heal a wound, as a share of the damage the wound did (`Wound.damage_taken`). A healing technique authors it on its treatment row (`TechniqueTreatment.mend_cap_fraction`, likewise `VowAddedEffectTreatment`); mundane first aid (a treatment with no technique, no resonance or anima cost and no bond, per `is_magical_treatment`) uses `FIRST_AID_MEND_FRACTION` (0.50) through the scene `treat` path; a magical treatment there keeps the ceiling. `NEVER_TO_FULL_FRACTION` (0.75) is the ceiling no fraction passes. Each mend reads the wound's running total, so a wound never heals past the highest fraction any healer used on it.
 _Avoid_: heal cap, heal percentage, mend limit (for the per-technique share)
+
+**Wound** (#5436, ADR-5436):
+One injury a heal can mend, its own record (`Wound`) with a size (`damage_taken`), a kind, the fight and round it landed in, and the running total mended on it (`health_mended_total`). It is not a condition: a major wound may link to a wound condition, a minor wound never does, and curing the condition leaves the wound. A heal names the wound it mends, and each healer gets one try on each wound.
+_Avoid_: wound condition (for the record), injury row, `WoundDetails` (its old name)
+
+**Minor wound** (#5436):
+The wound that collects one character's damage below the major-wound threshold in one round of one fight (`WoundKind.MINOR`; `record_minor_damage`). It is the player-facing "Round N injuries". It is still filling during its own round, so a heal reaches it from the next round on. Damage outside a fight makes none.
+_Avoid_: small wound, scratch, light wound
+
+**Major wound** (#5436):
+The wound one blow at or past the major-wound threshold makes (`WoundKind.MAJOR`), whether or not its wound check applied a condition. Each such blow is a wound of its own and never adds to an earlier one. A passed check still leaves the wound, with no condition.
+_Avoid_: permanent wound (the wound-check pool's older name)
+
+**Healable share** (#5436):
+The part of a wound a heal can still mend: `NEVER_TO_FULL_FRACTION` (0.75) of its size, less `wound_cap_shrink_per_round` (5) percentage points for each round since the end of the round after it landed, less what has already healed (`healable_left`). Read from the wound's own fight and held at that fight's last round afterwards, so it never grows back.
+_Avoid_: heal cap, mend cap (for the per-wound amount that is left)
 
 **Wake arc** (#2287):
 An unconscious character's recovery loop: one Endurance check per round (`attempt_wake`), difficulty scaled to injury and easing per round and with healing, with a guaranteed-wake deadline (`ConditionInstance.expires_at`) as the ceiling. The benign mirror of Bleeding Out's staged resists.
@@ -36,7 +52,8 @@ _Avoid_: death XP, legacy XP, inheritance
 A death that would otherwise be immediate but is held until a narratively appropriate
 moment ends, so the character keeps acting through the decisive beat instead of dying
 mid-action. Soulfray's `character_loss` consequence is the first (and currently only)
-source: under an active `death_deferred` condition (Audere, Audere Majora) it sets
+source: when its death check fails and the failure pool draws a death row (#5424), under an
+active `death_deferred` condition (Audere, Audere Majora) it sets
 `CharacterVitals.death_certain_pending` via `defer_or_apply_certain_death` instead of
 killing synchronously. Resolved by `apply_pending_certain_death` from the existing
 condition-expiry seam when the LAST deferring condition ends - ordinarily the

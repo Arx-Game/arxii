@@ -1,5 +1,6 @@
 """Tests for use_technique orchestrator."""
 
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -16,6 +17,7 @@ from world.magic.factories import (
     CharacterAnimaFactory,
     TechniqueFactory,
 )
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.services import use_technique
 from world.magic.services.techniques import get_runtime_technique_stats
 from world.magic.types import TechniqueUseResult
@@ -211,6 +213,8 @@ class UseTechniqueBasicTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        # One table row, so every gap reads it: the base cost of 8 is halved to 4.
+        AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("0.5"))
         cls.technique = TechniqueFactory(
             intensity=5,
             control=10,
@@ -239,9 +243,9 @@ class UseTechniqueBasicTests(TestCase):
         assert result.mishap is None
         mock_resolve.assert_called_once()
 
-        # Anima deducted: cost=8, control_delta=5, effective=3
+        # Anima deducted: base cost 8 times the table's 0.5 is 4.
         self.anima.refresh_from_db()
-        assert self.anima.current == 7  # 10 - 3
+        assert self.anima.current == 6  # 10 - 4
 
     def test_control_exceeds_intensity_no_mishap(self) -> None:
         """When control > intensity, no mishap rider fires."""
@@ -520,7 +524,6 @@ class PowerIntensityBonusTests(TestCase):
             character=self.character,
             technique=self.technique,
             resolve_fn=resolve,
-            strain_commitment=0,
             power_intensity_bonus=power_intensity_bonus,
         )
         return captured["power"], result

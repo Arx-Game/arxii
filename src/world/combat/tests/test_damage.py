@@ -29,8 +29,8 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
-    DamageSuccessLevelMultiplierFactory,
     UnconsciousConditionFactory,
 )
 from world.magic.factories import (
@@ -59,28 +59,6 @@ class ApplyDamageToOpponentTest(TestCase):
         self.assertTrue(result.health_damaged)
         self.assertFalse(result.defeated)
 
-    def test_damage_below_soak_still_probes(self) -> None:
-        opponent = BossOpponentFactory(health=500, max_health=500, soak_value=80)
-        result = apply_damage_to_opponent(opponent, 30)
-
-        opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 500)
-        self.assertEqual(result.damage_dealt, 0)
-        self.assertFalse(result.health_damaged)
-        self.assertTrue(result.probed)
-        self.assertEqual(result.probing_increment, 30)
-
-    def test_damage_above_soak_applies_and_probes(self) -> None:
-        opponent = BossOpponentFactory(health=500, max_health=500, soak_value=80)
-        result = apply_damage_to_opponent(opponent, 100)
-
-        opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 480)
-        self.assertEqual(result.damage_dealt, 20)
-        self.assertTrue(result.health_damaged)
-        self.assertTrue(result.probed)
-        self.assertEqual(result.probing_increment, 100)
-
     def test_zero_health_defeats_opponent(self) -> None:
         opponent = CombatOpponentFactory(health=10, max_health=50)
         result = apply_damage_to_opponent(opponent, 15)
@@ -90,10 +68,10 @@ class ApplyDamageToOpponentTest(TestCase):
         self.assertEqual(opponent.status, OpponentStatus.DEFEATED)
         self.assertTrue(result.defeated)
 
-    def test_combo_damage_bypasses_soak(self) -> None:
+    def test_a_hit_that_does_not_probe_leaves_the_counter(self) -> None:
         opponent = BossOpponentFactory(health=500, max_health=500, soak_value=80)
         probing_before = opponent.probing_current
-        result = apply_damage_to_opponent(opponent, 50, bypass_soak=True)
+        result = apply_damage_to_opponent(opponent, 50, probes=False)
 
         opponent.refresh_from_db()
         self.assertEqual(opponent.health, 450)
@@ -185,27 +163,19 @@ class KnockoutDeathProcessingTest(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def _setup_encounter(
         self,
         *,
         pc_health: int = 100,
-        npc_damage: int = 30,
     ) -> tuple:
         """Create encounter with 1 PC, 1 NPC, NPC targeting PC."""
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=npc_damage)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -254,7 +224,7 @@ class KnockoutDeathProcessingTest(TestCase):
     def test_no_knockout_without_check_type(self) -> None:
         """Without knockout check type, participant stays ALIVE even at low health."""
         # PC has 15 health, NPC deals 5 damage -> 10/100 = 10% < 20%
-        encounter, participant, _ = self._setup_encounter(pc_health=15, npc_damage=5)
+        encounter, participant, _ = self._setup_encounter(pc_health=15)
         result = resolve_round(encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=participant.character_sheet)
@@ -266,7 +236,7 @@ class KnockoutDeathProcessingTest(TestCase):
     def test_no_death_without_check_type(self) -> None:
         """Without death check type, participant stays ALIVE even at zero health."""
         # PC has 10 health, NPC deals 20 damage -> -10 <= 0
-        encounter, participant, _ = self._setup_encounter(pc_health=10, npc_damage=20)
+        encounter, participant, _ = self._setup_encounter(pc_health=10)
         result = resolve_round(encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=participant.character_sheet)
@@ -298,7 +268,7 @@ class KnockoutDeathProcessingTest(TestCase):
 
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -370,50 +340,13 @@ class KnockoutDeathProcessingTest(TestCase):
 
 
 class ApplyDamageToOpponentResistanceTests(EvenniaTestCase):
-    """Tests for resistance modifier in apply_damage_to_opponent."""
-
-    def test_resistance_modifier_reduces_damage(self) -> None:
-        from world.conditions.factories import (
-            ConditionResistanceModifierFactory,
-            ConditionTemplateFactory,
-            DamageTypeFactory,
-        )
-        from world.conditions.services import apply_condition
-
-        fire = DamageTypeFactory(name="Fire")
-        wet = ConditionTemplateFactory(name="Wet")
-        ConditionResistanceModifierFactory(condition=wet, damage_type=fire, modifier_value=10)
-
-        opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
-        apply_condition(opp.objectdb, wet)
-
-        result = apply_damage_to_opponent(opp, 15, damage_type=fire)
-        # 15 raw - 0 soak - 10 resistance = 5
-        self.assertEqual(result.damage_dealt, 5)
+    """An opponent takes no flat resistance off a hit (#5424): its conditions are part of its
+    toughness, which mitigates before the damage reaches apply_damage_to_opponent."""
 
     def test_no_resistance_when_damage_type_null(self) -> None:
         opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
         result = apply_damage_to_opponent(opp, 10, damage_type=None)
         self.assertEqual(result.damage_dealt, 10)
-
-    def test_negative_resistance_amplifies_damage(self) -> None:
-        from world.conditions.factories import (
-            ConditionResistanceModifierFactory,
-            ConditionTemplateFactory,
-            DamageTypeFactory,
-        )
-        from world.conditions.services import apply_condition
-
-        holy = DamageTypeFactory(name="Holy")
-        cursed = ConditionTemplateFactory(name="Cursed")
-        ConditionResistanceModifierFactory(condition=cursed, damage_type=holy, modifier_value=-5)
-
-        opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
-        apply_condition(opp.objectdb, cursed)
-
-        result = apply_damage_to_opponent(opp, 10, damage_type=holy)
-        # 10 raw - 0 soak - (-5) resistance = 15
-        self.assertEqual(result.damage_dealt, 15)
 
     def test_no_resistance_when_objectdb_null(self) -> None:
         from world.conditions.factories import DamageTypeFactory
@@ -424,43 +357,6 @@ class ApplyDamageToOpponentResistanceTests(EvenniaTestCase):
         opp.save(update_fields=["objectdb"])
         result = apply_damage_to_opponent(opp, 10, damage_type=fire)
         self.assertEqual(result.damage_dealt, 10)
-
-
-class ApplyDamageToParticipantResistanceTests(EvenniaTestCase):
-    """Tests for resistance modifier in apply_damage_to_participant."""
-
-    def test_resistance_modifier_reduces_damage(self) -> None:
-        from world.conditions.factories import (
-            ConditionResistanceModifierFactory,
-            ConditionTemplateFactory,
-            DamageTypeFactory,
-        )
-        from world.conditions.services import apply_condition
-
-        encounter = CombatEncounterFactory()
-        participant = CombatParticipantFactory(encounter=encounter)
-        # Move character into the room so DAMAGE_PRE_APPLY can fire (location-scoped)
-        participant.character_sheet.character.location = encounter.room
-        participant.character_sheet.character.save()
-
-        CharacterVitals.objects.get_or_create(
-            character_sheet=participant.character_sheet,
-            defaults={"health": 100, "max_health": 100},
-        )
-        vitals = CharacterVitals.objects.get(character_sheet=participant.character_sheet)
-        vitals.health = 100
-        vitals.max_health = 100
-        vitals.life_state = CharacterLifeState.ALIVE
-        vitals.save()
-
-        fire = DamageTypeFactory(name="Fire")
-        wet = ConditionTemplateFactory(name="Wet")
-        ConditionResistanceModifierFactory(condition=wet, damage_type=fire, modifier_value=8)
-        apply_condition(participant.character_sheet.character, wet)
-
-        result = apply_damage_to_participant(participant, 12, damage_type=fire)
-        # 12 - 8 resistance = 4 (no threads on test character, so thread reduction = 0)
-        self.assertEqual(result.damage_dealt, 4)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
@@ -476,17 +372,10 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         super().setUpTestData()
         cls.effect_attack = EffectTypeFactory(name="LazyNPCAttack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="LazyFull"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="LazyPartial"
-        )
+        seed_damage_levels()
 
     def _seed_knockout_pool(self):
         """Seed a knockout pool with an Unconscious-applying consequence.
@@ -511,11 +400,11 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
         cfg.save(update_fields=["knockout_pool"])
         return failure_outcome
 
-    def _setup_encounter(self, *, pc_health: int = 100, npc_damage: int = 5):
+    def _setup_encounter(self, *, pc_health: int = 100):
         """Create an encounter: 1 PC, 1 NPC (mook), NPC targeting PC."""
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=npc_damage)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -533,7 +422,7 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
         CharacterAnimaFactory(character=sheet, current=20, maximum=20)
         CharacterEngagementFactory(character=sheet)
         room = ObjectDBFactory(
-            db_key=f"LazyNPCRoom-{pc_health}-{npc_damage}",
+            db_key=f"LazyNPCRoom-{pc_health}",
             db_typeclass_path="typeclasses.rooms.Room",
         )
         sheet.character.location = room
@@ -580,7 +469,7 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
         # PC full health (100/100), NPC deals 5 damage → health 95/100.
         # wound_difficulty=0 (5 < 50% of 100), death_difficulty=0 (95>0),
         # knockout_difficulty=0 (95% > 20%). No tier fires.
-        encounter, _participant, _opponent = self._setup_encounter(pc_health=100, npc_damage=5)
+        encounter, _participant, _opponent = self._setup_encounter(pc_health=100)
 
         count_before = self._npc_action_interactions().count()
         resolve_round(encounter)
@@ -603,7 +492,7 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
 
         # PC at 10/100 health (10%), NPC deals 5 damage → health 5/100 (5%).
         # knockout_difficulty > 0, death_difficulty=0 (5>0), wound_difficulty=0 (5<50).
-        encounter, participant, _opponent = self._setup_encounter(pc_health=10, npc_damage=5)
+        encounter, participant, _opponent = self._setup_encounter(pc_health=10)
 
         count_before = self._npc_action_interactions().count()
 

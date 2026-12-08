@@ -22,13 +22,14 @@ from unittest.mock import patch
 
 from integration_tests.harness import JourneyCase
 from integration_tests.test_kindled_dig_deep_and_rally_journeys import _KindledField
-from integration_tests.test_strike_journeys import SWORD_DAMAGE, _StrikeField
+from integration_tests.test_strike_journeys import _StrikeField
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import OpponentStatus, ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import CombatParticipantFactory, SocialManeuverConfigFactory
 from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.perks.constants import Situation
@@ -319,6 +320,11 @@ class AStrikeIsRecordedNotPaid(_StrikeField):
     """Hobb's Wrath is kindled by a feeling he carries; a Strike writes the act down with Wrath
     as a suggestion and pays nothing, because a situation only suggests (#5327)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.watch(self.hobb)
@@ -355,6 +361,11 @@ class AnOutcomeNoActOfHersWasAimedAt(_StrikeField):
     nothing and leaves no act of his to mark, however kindled his Cruelty is.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.watch(self.hobb)
@@ -380,9 +391,7 @@ class AnOutcomeNoActOfHersWasAimedAt(_StrikeField):
             status=ParticipantStatus.ACTIVE,
         )
         begin_engagement(self.tomas, EngagementType.COMBAT, source=self.encounter)
-        self.sword = _equip_weapon(
-            self.tomas, archetype=GearArchetype.MELEE_ONE_HAND, damage=SWORD_DAMAGE
-        )
+        self.sword = _equip_weapon(self.tomas, archetype=GearArchetype.MELEE_ONE_HAND, damage=6)
 
     def test_a_captor_killed_by_someone_elses_strike_earns_the_kindled_bystander_nothing(
         self,

@@ -34,6 +34,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
@@ -200,6 +201,11 @@ class OnHitPoolKnockbackIntoTrapTest(TestCase):
 
 
 class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
@@ -213,7 +219,7 @@ class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
         character.save(update_fields=["db_location"])
 
         pool = ConsequencePoolFactory()
-        self.threat_entry = ThreatPoolEntryFactory(base_damage=10, on_hit_consequence_pool=pool)
+        self.threat_entry = ThreatPoolEntryFactory(on_hit_consequence_pool=pool)
         self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.opponent_action = CombatOpponentAction.objects.create(
             opponent=self.opponent,
@@ -244,6 +250,11 @@ class KnockbackViaResolveRoundTest(TestCase):
     PC to the expected Position.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
@@ -263,7 +274,7 @@ class KnockbackViaResolveRoundTest(TestCase):
         )
         ConsequencePoolEntryFactory(pool=knockback_pool, consequence=knockback_consequence)
         self.threat_entry = ThreatPoolEntryFactory(
-            pool=pool, base_damage=10, on_hit_consequence_pool=knockback_pool
+            pool=pool, on_hit_consequence_pool=knockback_pool
         )
 
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)

@@ -71,6 +71,7 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant, CombatRoundAction
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -236,7 +237,6 @@ class _TheCellar(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} shot",
-            base_damage=10,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
@@ -260,6 +260,11 @@ class _TheCellar(JourneyCase):
 
 
 class OnePowerTwoUses(_TheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.ondrelle = self.fighter("Ondrelle", at=self.doorway)

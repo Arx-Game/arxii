@@ -7,10 +7,12 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 import logging
+import math
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from core.table_cache import cached_table_rows
 from evennia_extensions.models import RoomProfile
 from flows.constants import EventName
 from flows.emit import emit_event
@@ -41,7 +43,6 @@ from world.magic.services.soulfray import (
     roll_containment,
     select_mishap_pool,
 )
-from world.magic.services.strain import strain_to_intensity
 from world.magic.services.surplus import (
     abyssal_affinity,
     burned_abyss_resonance,
@@ -87,6 +88,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import CastPullDeclaration, PowerPart, PullActionContext
     from world.magic.types.substance import SubstancePlan
     from world.mechanics.models import ModifierTarget
+    from world.vitals.models import Wound
 
 
 logger = logging.getLogger(__name__)
@@ -872,21 +874,47 @@ def get_runtime_caster_stats(character: ObjectDB) -> RuntimeTechniqueStats:
     )
 
 
+def anima_cost_multiplier(gap: int) -> Decimal:
+    """What a technique's base anima cost is multiplied by at ``gap`` levels of intensity over
+    control (#5424).
+
+    The ``AnimaCostMultiplier`` row at that gap. A gap past either end of the table reads the
+    nearest end row: the highest row at or below the gap, else the lowest row. Nothing is
+    interpolated. A table with no rows multiplies by 1 (the cost is the base), the way an
+    unauthored impact or mitigation table is neutral.
+    """
+    from world.magic.models.anima import AnimaCostMultiplier  # noqa: PLC0415
+
+    rows = cached_table_rows(
+        AnimaCostMultiplier,
+        "all",
+        lambda: AnimaCostMultiplier.objects.order_by("gap").values_list("gap", "multiplier"),
+    )
+    if not rows:
+        return Decimal(1)
+    at_or_below = [multiplier for row_gap, multiplier in rows if row_gap <= gap]
+    return Decimal(at_or_below[-1] if at_or_below else rows[0][1])
+
+
 def calculate_effective_anima_cost(  # noqa: PLR0913
     *,
     base_cost: int,
-    runtime_intensity: int,
-    runtime_control: int,
+    intensity_level: int,
+    control_level: int,
     current_anima: int,
-    strain_commitment: int = 0,
     lethal: bool = True,
+    cost_multiplier: Decimal = Decimal(1),
 ) -> AnimaCostResult:
-    """Calculate effective anima cost using the delta formula.
+    """Calculate effective anima cost: the base cost times the multiplier at the level gap.
 
-    effective_cost = max(base_cost - (control - intensity), 0) + max(strain_commitment, 0)
-
-    ``strain_commitment`` adds on top of the floored cost — the floor is the minimum
-    before strain; strain then raises the effective cost (and potential deficit) above it.
+    Intensity and control are levels (#5424). ``effective_cost = ceil(base_cost x
+    AnimaCostMultiplier(gap))`` where ``gap = intensity_level - control_level``. Each level of
+    intensity over control multiplies the cost upward and each level of control over intensity
+    cuts it, and the table's rows at very high control are 0, so such a cast is free. Every
+    technique keeps its own base price, so two techniques at one gap cost different amounts.
+    ``control_delta`` on the result is the gap read the other way round: control level minus
+    intensity level. ``cost_multiplier`` is a further factor a caller applies before the
+    rounding (a clash's effort, #5424); the default 1 changes nothing.
 
     deficit = max(effective_cost - current_anima, 0)
 
@@ -897,8 +925,9 @@ def calculate_effective_anima_cost(  # noqa: PLR0913
     (``AnimaCostResult.requested_cost``), and ``deduct_anima`` clamps the spend itself and
     reports the shortfall (#5397).
     """
-    control_delta = runtime_control - runtime_intensity
-    effective_cost = max(base_cost - control_delta, 0) + max(strain_commitment, 0)
+    control_delta = control_level - intensity_level
+    multiplier = anima_cost_multiplier(-control_delta) * cost_multiplier
+    effective_cost = math.ceil(Decimal(max(base_cost, 0)) * multiplier)
     if not lethal:
         effective_cost = min(effective_cost, current_anima)
     deficit = max(effective_cost - current_anima, 0)
@@ -1009,7 +1038,6 @@ def _apply_technique_fatigue_step(
     character: ObjectDB,
     technique: Technique,
     cost: AnimaCostResult,
-    strain_commitment: int,
 ) -> None:
     """Step 8b: accrue technique fatigue to the matching action-category pool.
 
@@ -1024,7 +1052,6 @@ def _apply_technique_fatigue_step(
         sheet,
         technique.action_category,
         cost.effective_cost,
-        strain_commitment,
         immune_to_fatigue_collapse=_character_has_fatigue_collapse_immune(character),
     )
 
@@ -1671,33 +1698,27 @@ def _cast_power_parts(
     )
 
 
-def _validate_strain_commitment(strain_commitment: int) -> None:
-    """Validate the public strain commitment argument."""
-    if isinstance(strain_commitment, bool) or not isinstance(strain_commitment, int):
-        raise ValueError(_STRAIN_INTEGER_ERROR)
-    if strain_commitment < 0:
-        raise ValueError(_STRAIN_NEGATIVE_ERROR)
-
-
 def _calculate_technique_cost(  # noqa: PLR0913
     *,
     character,
     technique,
-    strain_commitment: int,
     lethal: bool,
     apply_variant: bool,
     preferred_resonance,
     lines_cache=None,
+    cost_multiplier: Decimal = Decimal(1),
 ):
-    """Calculate runtime stats, anima cost, effective strain and the substance plan.
+    """Calculate runtime stats, anima cost and the substance plan.
+
+    ``cost_multiplier`` scales the whole cost, the call-up included, before rounding.
 
     ``lines_cache`` is passed through to ``plan_substance_call_up`` by a caller pricing many
     techniques for one character in one room.
 
     #5125: the cast's call-up of its gift's substance (only ever to Trace) is added to the
-    technique's own cost before control is taken off, so her spare control (control over
-    intensity beyond what the technique itself needs) covers it first. The card
-    (``_cast_preview``) and the charge read this one function, so they agree.
+    technique's own cost before the multiplier is applied, so her control over intensity cuts
+    both together. The plan is told the multiplier so the card shows what control takes off the
+    call-up. The card (``_cast_preview``) and the charge read this one function, so they agree.
     """
     from world.magic.services.substance import plan_substance_call_up  # noqa: PLC0415
 
@@ -1705,12 +1726,15 @@ def _calculate_technique_cost(  # noqa: PLR0913
         technique, character, apply_variant=apply_variant, preferred_resonance=preferred_resonance
     )
     base_stats = get_runtime_technique_stats(technique, character, apply_variant=False)
-    best_delta = max(stats.control - stats.intensity, base_stats.control - base_stats.intensity)
+    multiplier = cost_multiplier * min(
+        anima_cost_multiplier(stats.intensity - stats.control),
+        anima_cost_multiplier(base_stats.intensity - base_stats.control),
+    )
     plan = plan_substance_call_up(
         character=character,
         gift=technique.gift,
         room=character.location,
-        control_surplus=max(best_delta - technique.anima_cost, 0),
+        anima_multiplier=multiplier,
         to_trace_only=True,
         lines_cache=lines_cache,
     )
@@ -1719,21 +1743,21 @@ def _calculate_technique_cost(  # noqa: PLR0913
     anima_current = anima.current if anima is not None else 0
     runtime_cost = calculate_effective_anima_cost(
         base_cost=total_base_cost,
-        runtime_intensity=stats.intensity,
-        runtime_control=stats.control,
+        intensity_level=stats.intensity,
+        control_level=stats.control,
         current_anima=anima_current,
-        strain_commitment=0,
         lethal=True,
+        cost_multiplier=cost_multiplier,
     )
     base_cost = calculate_effective_anima_cost(
         base_cost=total_base_cost,
-        runtime_intensity=base_stats.intensity,
-        runtime_control=base_stats.control,
+        intensity_level=base_stats.intensity,
+        control_level=base_stats.control,
         current_anima=anima_current,
-        strain_commitment=0,
         lethal=True,
+        cost_multiplier=cost_multiplier,
     )
-    requested_cost = min(runtime_cost.effective_cost, base_cost.effective_cost) + strain_commitment
+    requested_cost = min(runtime_cost.effective_cost, base_cost.effective_cost)
     actual_cost = min(requested_cost, anima_current) if not lethal else requested_cost
     cost = AnimaCostResult(
         base_cost=total_base_cost,
@@ -1743,8 +1767,7 @@ def _calculate_technique_cost(  # noqa: PLR0913
         deficit=max(actual_cost - anima_current, 0),
         requested_cost=requested_cost,
     )
-    effective_strain = min(strain_commitment, actual_cost) if not lethal else strain_commitment
-    return stats, anima, cost, effective_strain, plan
+    return stats, anima, cost, plan
 
 
 def preview_technique_anima_cost(
@@ -1759,10 +1782,9 @@ def preview_technique_anima_cost(
     fight her control is higher and the cost is often 0 (#5066). Read by the move list and
     the dodge plan to show a movement power's per-use cost.
     """
-    _stats, _anima, cost, _strain, _plan = _calculate_technique_cost(
+    _stats, _anima, cost, _plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=0,
         lethal=lethal,
         apply_variant=True,
         preferred_resonance=None,
@@ -1770,11 +1792,10 @@ def preview_technique_anima_cost(
     return cost
 
 
-def soulfray_warning_for_cast(  # noqa: PLR0913
+def soulfray_warning_for_cast(
     character: ObjectDB,
     technique: Technique,
     *,
-    strain_commitment: int = 0,
     lethal: bool = True,
     apply_variant: bool = True,
     preferred_resonance: Resonance | None = None,
@@ -1787,10 +1808,9 @@ def soulfray_warning_for_cast(  # noqa: PLR0913
     """
     from world.magic.services import soulfray as soulfray_services  # noqa: PLC0415
 
-    _stats, anima, cost, _strain, _plan = _calculate_technique_cost(
+    _stats, anima, cost, _plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=strain_commitment,
         lethal=lethal,
         apply_variant=apply_variant,
         preferred_resonance=preferred_resonance,
@@ -1800,47 +1820,15 @@ def soulfray_warning_for_cast(  # noqa: PLR0913
     )
 
 
-def _strain_power_bonus(effective_strain: int, strain_config, strain_power_enabled: bool) -> int:
-    """Convert effective strain to power using the authored curve."""
-    if effective_strain <= 0:
-        return 0
-    if strain_config is None:
-        from world.combat.models import StrainConfig  # noqa: PLC0415
+def _burn_power(burn: BurnResult | None) -> int:
+    """The power a burn adds to the cast's own: its strain units, with no curve of their own.
 
-        try:
-            strain_config = StrainConfig.objects.cached_singleton()
-        except StrainConfig.DoesNotExist:
-            strain_config = None
-        if strain_config is None:
-            strain_config = StrainConfig(
-                conversion_base=10, diminishing_step=5, diminishing_floor=1
-            )
-    if not strain_power_enabled:
-        return 0
-    return strain_to_intensity(strain_commitment=effective_strain, config=strain_config)
-
-
-def _share_strain_with_engagement(*, sheet: CharacterSheet | None, strain_power_bonus: int) -> None:
-    """Feed a share of the cast's strain bonus into her engagement (#4736, #4672 d.15).
-
-    ``StrainConfig.engagement_share_percent`` of the strain bonus (floored) is added to
-    ``CharacterEngagement.intensity_modifier``. Out of an engagement nothing is added.
+    The strain units are the burned points valued at the resonance's affinity (#4736). They
+    name the burn's share of the cast in the power breakdown and the affinity edge. A burn
+    reaches damage once, as its level terms (``burn_level_terms``), never through this number
+    (#5424).
     """
-    if sheet is None or strain_power_bonus <= 0:
-        return
-    from world.combat.services.encounter.config import get_strain_config  # noqa: PLC0415
-    from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
-
-    share = strain_power_bonus * get_strain_config().engagement_share_percent // 100
-    if share <= 0:
-        return
-    with transaction.atomic():
-        # Locked so two casts resolving at once cannot both read the old modifier.
-        engagement = CharacterEngagement.objects.select_for_update().filter(character=sheet).first()
-        if engagement is None:
-            return
-        engagement.intensity_modifier += share
-        engagement.save(update_fields=["intensity_modifier"])
+    return burn.strain_units if burn is not None else 0
 
 
 def _resolve_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
@@ -1939,7 +1927,7 @@ def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
 ) -> tuple[BurnResult | None, tuple[Thread, ...]]:
     """A fight cast's burn, resolved once as the cast resolves (#4736, #5347).
 
-    The declaration recorded what she asked to stoke (``PullBurnPart`` rows) and paid only
+    The declaration recorded what she asked to burn (``PullBurnPart`` rows) and paid only
     the pull. Here, as a scene cast does, the parts she asked for and every forced part are
     resolved together: one ceiling, one strain roll. The forced parts come from the cast's
     one resist roll: the place's share, supplied by the place, plus a resonance Compulsion's
@@ -2124,6 +2112,7 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     strain_power_bonus: int,
     burn: BurnResult | None,
     cast_check: CastCheck | None,
+    chosen_wound: Wound | None = None,
 ) -> CastEdge | None:
     """What this cast's affinity edge is made of, or None when it has none (#5347).
 
@@ -2144,7 +2133,7 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
 
     # The target is read first: most casts have none with an affinity, and those return here
     # before the caster's sheet is looked up.
-    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target)
+    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target, chosen_wound)
     if target_affinity is None:
         return None
     sheet = _get_character_sheet(character)
@@ -2458,8 +2447,6 @@ def _complete_technique_cast(  # noqa: PLR0913
     stats,
     preparation,
     soulfray_warning,
-    declared_strain,
-    effective_strain,
     price_payment=None,
     defer_soulfray_reveal: bool = False,
     substance_plan: SubstancePlan | None = None,
@@ -2538,7 +2525,6 @@ def _complete_technique_cast(  # noqa: PLR0913
         character=character,
         technique=technique,
         cost=cost,
-        strain_commitment=effective_strain,
     )
     _apply_assume_alternate_self_effects(
         sheet=sheet,
@@ -2566,8 +2552,6 @@ def _complete_technique_cast(  # noqa: PLR0913
         was_mishap=mishap is not None,
         was_audere=_character_is_in_audere(character),
         resonance_involvements=resonance_involvements,
-        declared_strain_commitment=declared_strain,
-        effective_strain_commitment=effective_strain,
         strain_power_bonus=preparation.strain_power_bonus,
         price_paid=price_payment.price if price_payment is not None else None,
         runtime_intensity=stats.intensity,
@@ -2591,7 +2575,6 @@ def _complete_technique_cast(  # noqa: PLR0913
     from world.magic.audere_majora import maybe_create_audere_majora_offer  # noqa: PLC0415
 
     maybe_create_audere_majora_offer(character, stats.intensity, sheet=sheet)
-    _share_strain_with_engagement(sheet=sheet, strain_power_bonus=preparation.strain_power_bonus)
     _accrue_cast_corruption(sheet=sheet, technique_result=technique_result)
     _react_resonance_environment(
         sheet=sheet,
@@ -2703,7 +2686,6 @@ def use_technique(  # noqa: PLR0913
     confirm_soulfray_risk: bool = True,
     check_result: CheckResult | None = None,
     targets: list | None = None,
-    strain_commitment: int = 0,
     applicable_threads: Sequence[ApplicableThread] | None = None,
     cast_pull: CastPullDeclaration | None = None,
     pull_target: ObjectDB | None = None,
@@ -2713,8 +2695,8 @@ def use_technique(  # noqa: PLR0913
     preferred_resonance=None,
     situation_ctx: object | None = None,
     target_sheet: CharacterSheet | None = None,
-    strain_config: object | None = None,
-    strain_power_enabled: bool = True,
+    burn_power_enabled: bool = True,
+    cost_multiplier: Decimal = Decimal(1),
     defer_soulfray_reveal: bool = False,
     cast_check: CastCheck | None = None,
     combat_burn_for: str = "",
@@ -2724,6 +2706,7 @@ def use_technique(  # noqa: PLR0913
     prior_place_resists: Sequence[PlaceResist] = (),
     prior_worth_by_affinity: Mapping[int, int] | None = None,
     defer_place_lines: bool = False,
+    chosen_wound: Wound | None = None,
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
 
@@ -2731,18 +2714,28 @@ def use_technique(  # noqa: PLR0913
     the Abyss burned past the safe amount costs only the resonance. A scene cast with no
     encounter passes False even though it runs ``lethal=False``: that flag only guards death.
 
+    ``burn_power_enabled=False`` keeps a burn's strain units out of the cast's power: a scene
+    action's power comes from its own check, and the burn still counts as level terms.
+
+    ``cost_multiplier`` (default 1) scales the cast's anima cost before rounding, so the
+    Soulfray warning, the deficit and the spend all see it. A clash passes its effort here.
+
     ``fury`` (#4738) is the Fury declared with this cast. It surrenders (rolls and lands
     its trade on her engagement) only once the Soulfray gate has passed, and the runtime
     stats are re-read so this cast channels it; a ``TECHNIQUE_PRE_CAST`` cancel withdraws
     the trade; a cast that proceeds settles it (her message on commit, Berserk).
 
     Burning resonance (#4736): a non-combat ``cast_pull`` with burn parts is resolved
-    here (ceiling, strain check, reach) once the Soulfray gate passes, and its strain
-    units join the anima strain before the one curve. A combat burn is only recorded at
-    declaration with the round's pull; a combat caller names the action it resolves as
+    here (ceiling, strain check, reach) once the Soulfray gate passes. Its strain units are
+    the cast's burn power, and it reaches damage once, as level terms (#5424). A combat burn is
+    only recorded at declaration with the round's pull; a combat caller names the action it
+    resolves as
     ``combat_burn_for`` (``PullBurnAction``), and the burn declared for that action
     resolves here, once, with every forced part: one ceiling and one strain roll, as a
     scene cast's does (#5347).
+
+    ``chosen_wound`` (#5436) is the wound a heal was aimed at; a Mend cast reads its edge from
+    it, as the treatment mends it, else from the target's most healable wound.
 
     ``cast_check`` is the check this cast rolls, when the caller already holds it (#4450);
     a paid cast pull builds its involved traits from it. ``None`` re-resolves the caster's
@@ -2782,16 +2775,14 @@ def use_technique(  # noqa: PLR0913
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
 
     cast_resonance = cast_resonance_for(character, technique, preferred_resonance)
-    _validate_strain_commitment(strain_commitment)
-    stats, anima, cost, effective_strain, substance_plan = _calculate_technique_cost(
+    stats, anima, cost, substance_plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=strain_commitment,
         lethal=lethal,
         apply_variant=apply_variant,
         preferred_resonance=preferred_resonance,
+        cost_multiplier=cost_multiplier,
     )
-    strain_power_bonus = _strain_power_bonus(effective_strain, strain_config, strain_power_enabled)
     # The cost before a non-lethal clamp: a cast that costs more than she has starts Soulfray,
     # and the warning names the stage that shortfall would leave her in (#5397).
     soulfray_warning = get_soulfray_warning(
@@ -2805,22 +2796,16 @@ def use_technique(  # noqa: PLR0913
             soulfray_warning=soulfray_warning,
             confirmed=False,
             technique=technique,
-            declared_strain_commitment=strain_commitment,
-            effective_strain_commitment=effective_strain,
-            strain_power_bonus=strain_power_bonus,
         )
     if fury is not None and fury.surrender():
         # The trade is on her engagement now; this cast reads it like any later one.
-        stats, anima, cost, effective_strain, substance_plan = _calculate_technique_cost(
+        stats, anima, cost, substance_plan = _calculate_technique_cost(
             character=character,
             technique=technique,
-            strain_commitment=strain_commitment,
             lethal=lethal,
             apply_variant=apply_variant,
             preferred_resonance=preferred_resonance,
-        )
-        strain_power_bonus = _strain_power_bonus(
-            effective_strain, strain_config, strain_power_enabled
+            cost_multiplier=cost_multiplier,
         )
     # #4099: the ONE decision whether this cast pays the caster's price. Made here, at
     # resolution (combat calls use_technique when the round resolves, not when the
@@ -2854,11 +2839,7 @@ def use_technique(  # noqa: PLR0913
         cast_affinity_id=cast_affinity_id,
     )
     surplus_burn = burn_result
-    burn_units = surplus_burn.strain_units if surplus_burn is not None else 0
-    if burn_units > 0:
-        strain_power_bonus = _strain_power_bonus(
-            effective_strain + burn_units, strain_config, strain_power_enabled
-        )
+    strain_power_bonus = _burn_power(surplus_burn) if burn_power_enabled else 0
     rolled_worth = prior_worth_by_affinity or {}
     resonance_worth_percent = _cast_resonance_worth(
         character=character,
@@ -2880,6 +2861,7 @@ def use_technique(  # noqa: PLR0913
         strain_power_bonus=strain_power_bonus,
         burn=surplus_burn,
         cast_check=cast_check,
+        chosen_wound=chosen_wound,
     )
     preparation = _prepare_technique_cast(
         character=character,
@@ -2912,8 +2894,6 @@ def use_technique(  # noqa: PLR0913
                 anima_cost=cost,
                 confirmed=False,
                 technique=technique,
-                declared_strain_commitment=strain_commitment,
-                effective_strain_commitment=effective_strain,
                 strain_power_bonus=strain_power_bonus,
                 place_resists=place_resists,
             ),
@@ -2947,8 +2927,6 @@ def use_technique(  # noqa: PLR0913
         stats=stats,
         preparation=preparation,
         soulfray_warning=soulfray_warning,
-        declared_strain=strain_commitment,
-        effective_strain=effective_strain,
         price_payment=price_payment,
         defer_soulfray_reveal=defer_soulfray_reveal,
         substance_plan=substance_plan,

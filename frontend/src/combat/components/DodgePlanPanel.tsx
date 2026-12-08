@@ -8,11 +8,26 @@
  *
  * #5066: the technique answering her dodges, whether to keep dodging into Soulfray, and
  * an automatic defensive thread pull, all through the `dodge_settings` registry action.
+ *
+ * #5424: the stance is held across the fight, so turning magic off in defense in a lethal
+ * fight asks first. The off option stops only magic (techniques, the Phase Step ward, gear that
+ * costs anima); trained movement and plain gear keep moving her.
+ * Combat never pauses for a dodge, so this is the one place the question is asked.
  */
 
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Select,
   SelectContent,
@@ -35,6 +50,8 @@ export interface DodgePlanPanelProps {
   isLocked: boolean;
   dispatchAction: (params: DispatchActionRequest) => Promise<DispatchResult>;
   onDispatched?: () => void;
+  /** The fight can kill: dropping the held stance then asks for confirmation first. */
+  lethal?: boolean;
 }
 
 export function DodgePlanPanel({
@@ -43,6 +60,7 @@ export function DodgePlanPanel({
   isLocked,
   dispatchAction,
   onDispatched,
+  lethal = false,
 }: DodgePlanPanelProps) {
   const send = (kwargs: Record<string, unknown>) => {
     dispatchPlan(dodgeRequest(kwargs));
@@ -72,6 +90,7 @@ export function DodgePlanPanel({
           plan={plan}
           currentPositionId={currentPositionId}
           isLocked={isLocked}
+          lethal={lethal}
           send={send}
           sendSettings={(kwargs) => dispatchPlan(dodgeSettingsRequest(kwargs))}
         />
@@ -86,15 +105,18 @@ function DodgeSection({
   plan,
   currentPositionId,
   isLocked,
+  lethal,
   send,
   sendSettings,
 }: {
   plan: DodgePlan;
   currentPositionId: number | null;
   isLocked: boolean;
+  lethal: boolean;
   send: Send;
   sendSettings: Send;
 }) {
+  const [confirmingDrop, setConfirmingDrop] = useState(false);
   const elsewhere = plan.options.filter((option) => option.id !== currentPositionId);
   const inPlace = plan.enabled && plan.landing_id === null;
 
@@ -129,29 +151,54 @@ function DodgeSection({
           onClick={() => send({ position_id: option.id })}
         />
       ))}
-      <DodgeOption
-        label="Don't dodge"
-        chosen={!plan.enabled}
-        disabled={isLocked}
-        testId="dodge-off"
-        onClick={() => send({ dodge: false })}
-      />
+      {plan.has_magic && (
+        <DodgeOption
+          label="No magic in defense"
+          chosen={!plan.enabled}
+          disabled={isLocked}
+          testId="dodge-off"
+          onClick={() =>
+            lethal && plan.enabled ? setConfirmingDrop(true) : send({ dodge: false })
+          }
+        />
+      )}
+      <AlertDialog open={confirmingDrop} onOpenChange={setConfirmingDrop}>
+        <AlertDialogContent data-testid="dodge-drop-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Defend without magic in a deadly fight</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your magic won't help you defend until you turn it on again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep using magic</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="dodge-drop-confirm-action"
+              onClick={() => send({ dodge: false })}
+            >
+              Defend without magic
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <p className="text-xs text-muted-foreground" data-testid="dodge-cost">
         {plan.cost_line}
       </p>
       {plan.techniques.length > 0 && (
         <DodgeTechniquePicker plan={plan} isLocked={isLocked} sendSettings={sendSettings} />
       )}
-      <div className="flex items-center gap-2 text-sm">
-        <Switch
-          id="dodge-into-soulfray"
-          data-testid="dodge-into-soulfray"
-          checked={plan.into_soulfray}
-          disabled={isLocked}
-          onCheckedChange={(on) => sendSettings({ into_soulfray: on })}
-        />
-        <label htmlFor="dodge-into-soulfray">Dodge even into Soulfray</label>
-      </div>
+      {plan.has_magic && (
+        <div className="flex items-center gap-2 text-sm">
+          <Switch
+            id="dodge-into-soulfray"
+            data-testid="dodge-into-soulfray"
+            checked={plan.into_soulfray}
+            disabled={isLocked}
+            onCheckedChange={(on) => sendSettings({ into_soulfray: on })}
+          />
+          <label htmlFor="dodge-into-soulfray">Defend even into Soulfray</label>
+        </div>
+      )}
       <AutoPullControls plan={plan} isLocked={isLocked} sendSettings={sendSettings} />
     </div>
   );
