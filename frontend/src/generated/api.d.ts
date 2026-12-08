@@ -32714,7 +32714,8 @@ export interface components {
        * @description Core-identity covenant: the active DURANCE-type covenant role, if any (#1446).
        *
        *     Only one sworn under the face that has the roster page: a vow another face swore
-       *     would tie that face to this page (#5403).
+       *     would tie that face to this page (#5403). Which vow is engaged is what the body is
+       *     doing now, so only for the owner and staff does it decide which one is shown.
        *
        *     One indexed query per character; bounded by roster pagination in list context.
        */
@@ -40842,9 +40843,10 @@ export interface components {
     /**
      * @description * `items` - items
      *     * `objects` - objects
+     *     * `personas` - personas
      * @enum {string}
      */
-    MenuUseTargetKindEnum: 'items' | 'objects';
+    MenuUseTargetKindEnum: 'items' | 'objects' | 'personas';
     /**
      * @description * `machine` - Machine
      * @enum {string}

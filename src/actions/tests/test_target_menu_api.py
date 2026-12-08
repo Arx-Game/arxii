@@ -830,7 +830,10 @@ class TargetMenuAPITests(TestCase):
             for row in entry["candidates"]
             if row["kwargs"]
             == {
-                "use_target": {"kind": "objects", "target_id": self.other.pk},
+                "use_target": {
+                    "kind": "personas",
+                    "target_id": self.mask.pk,
+                },
                 "option_id": option.pk,
             }
         )

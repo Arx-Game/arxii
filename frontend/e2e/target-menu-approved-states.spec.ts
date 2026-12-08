@@ -795,7 +795,7 @@ test.describe('approved target-menu states (#4032)', () => {
         {
           key: '77',
           label: 'Nyx',
-          kwargs: { use_target: { kind: 'objects', target_id: 50 } },
+          kwargs: { use_target: { kind: 'personas', target_id: 50 } },
           available: true,
           reasons: [],
         },
@@ -886,7 +886,7 @@ test.describe('approved target-menu states (#4032)', () => {
         ref: { registry_key: 'use_item' },
         kwargs: {
           menu_target: { kind: 'items', target_id: USE_TARGET_ITEM_ID },
-          use_target: { kind: 'objects', target_id: 50 },
+          use_target: { kind: 'personas', target_id: 50 },
         },
       });
   });
