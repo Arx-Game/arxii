@@ -123,7 +123,10 @@ class SocialConsentPreferenceViewSet(viewsets.ModelViewSet):
         actor = _get_actor(request)
         # The Privacy page sends the tenure alone the first time, to get a row before it
         # sends the switch. The field has a model default, so the serializer does not
-        # require it and ``validated_data`` has no key for it then (#5439).
+        # require it and ``validated_data`` has no key for it then (#5439). The fallback is
+        # the model's default, and it is only ever written to a new row: ``tenure`` is
+        # one-to-one, so the serializer refuses a second create for a tenure with 400
+        # before this line, and a stale page cannot resume a character its player paused.
         allow_social_actions = serializer.validated_data.get("allow_social_actions", True)
         _dispatch_consent_action(
             actor,

@@ -338,6 +338,25 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         told = self.telnet(self.hobb, "flirt Galleron")
         self.assertEqual(told.strip(), NOT_RECEPTIVE_GALLERON)
 
+    def test_a_tenure_only_write_does_not_resume_a_paused_character(self) -> None:
+        """A stale page's first write must not undo a pause (#5439).
+
+        Hobb pauses his character in one tab. A second tab that loaded before the pause
+        still believes he has no settings row, and sends the tenure alone.
+        """
+        self.telnet(self.hobb, "consent off")
+
+        stale = self.api(self.account_of(self.hobb)).post(
+            "/api/consent/preferences/",
+            {"tenure": self._tenure_id(self.hobb)},
+            format="json",
+        )
+
+        # One row per tenure: the second create is refused and the pause stands.
+        self.assertEqual(stale.status_code, status.HTTP_400_BAD_REQUEST)
+        told = self.telnet(self.wat, "flirt Hobb")
+        self.assertEqual(told.strip(), "Hobb is not receptive.")
+
     # -- a GM-held NPC acting on a staff-held NPC -----------------------------------------
 
     def test_a_gm_held_npc_may_intimidate_a_staff_held_npc_that_closed_antagonism(self) -> None:
