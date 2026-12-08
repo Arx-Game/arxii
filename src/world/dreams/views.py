@@ -24,12 +24,14 @@ from world.dreams.services import (
     dreamwalk_candidates_for,
 )
 from world.roster.models import RosterEntry
+from world.scenes.name_search import worn_name, worn_persona_of_sheet
 from world.vitals.services import perceives_dreamside
 
 
 def _character_ref(sheet: CharacterSheet) -> dict[str, object]:
-    """The ``{id, name}`` shape every character reference in the payload uses."""
-    return {"id": sheet.pk, "name": sheet.display_ic()}
+    """The face shown, as every character reference in the payload names it (#5403)."""
+    face = worn_persona_of_sheet(sheet)
+    return {"persona_id": face.pk if face is not None else None, "name": worn_name(sheet)}
 
 
 class CharacterDreamStateView(APIView):

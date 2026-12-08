@@ -228,7 +228,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
         <h2 className="mb-2 text-lg font-semibold">Participants</h2>
         <div className="space-y-2" data-testid="participants-list">
           {session.participants.map((p) => (
-            <ParticipantRow key={p.character_sheet_id} participant={p} />
+            <ParticipantRow key={p.character_sheet_id ?? p.character_name} participant={p} />
           ))}
         </div>
         {/* Threshold status */}

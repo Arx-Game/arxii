@@ -47,9 +47,8 @@ function idleMutation(overrides: Record<string, unknown> = {}) {
 function baseSession(overrides: Partial<TradeSession> = {}): TradeSession {
   return {
     id: 1,
-    initiator_sheet: 100,
+    viewer_is_initiator: true,
     initiator_name: 'Alice',
-    counterparty_sheet: 200,
     counterparty_name: 'Bob',
     status: 'active',
     initiator_confirmed: false,
@@ -83,10 +82,10 @@ describe('TradePanel', () => {
 
   it('shows Accept for the invited party on a proposed trade', () => {
     vi.mocked(useTradeSession).mockReturnValue({
-      data: baseSession({ status: 'proposed' }),
+      data: baseSession({ status: 'proposed', viewer_is_initiator: false }),
     } as never);
 
-    // actorCharacterId=200 == counterparty_sheet -> the invited party.
+    // The invited party.
     render(<TradePanel sessionId={1} actorCharacterId={200} />);
     expect(screen.getByTestId('accept-trade-button')).toBeInTheDocument();
   });
@@ -102,7 +101,7 @@ describe('TradePanel', () => {
             id: 1,
             item_instance: 5,
             item_name: 'A Sword',
-            offered_by_sheet: 100,
+            offered_by_me: true,
             offered_by_name: 'Alice',
             staked_at: '2026-08-15T00:00:00Z',
           },
@@ -110,7 +109,7 @@ describe('TradePanel', () => {
       }),
     } as never);
 
-    // Viewer is the initiator (sheet 100).
+    // Viewer is the initiator.
     render(<TradePanel sessionId={1} actorCharacterId={100} />);
 
     expect(screen.getByTestId('trade-side-Your Offer')).toHaveTextContent('A Sword');

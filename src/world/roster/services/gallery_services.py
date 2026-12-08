@@ -111,15 +111,17 @@ class CloudinaryGalleryService:
 
     @staticmethod
     def generate_tenure_folder(tenure: RosterTenure) -> str:
-        """Generate a unique folder name for a tenure's media."""
-        if tenure.photo_folder:
-            return str(tenure.photo_folder)
+        """Generate a unique folder name for a tenure's media.
 
-        # Create folder name: character_pk/tenure_number_uuid for uniqueness
-        folder_name = (
-            f"char_{tenure.roster_entry.character_sheet_id}"
-            f"/{tenure.player_number}_{uuid.uuid4().hex[:8]}"
-        )
+        The name is part of every picture's public address, so it carries no number that
+        says whose it is: a mask's picture would otherwise name the character (#5403). A
+        folder made before that, ``char_<sheet id>/...``, is replaced for new uploads.
+        """
+        stored = str(tenure.photo_folder or "")
+        if stored and not stored.startswith("char_"):
+            return stored
+
+        folder_name = f"gallery/{uuid.uuid4().hex}"
         tenure.photo_folder = folder_name
         tenure.save()
         return folder_name

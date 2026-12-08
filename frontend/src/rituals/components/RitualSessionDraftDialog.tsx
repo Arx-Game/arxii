@@ -230,7 +230,7 @@ export function RitualSessionDraftDialog({
       {
         ritual_id: ritual.id,
         proposed_terms: proposedTerms,
-        invitee_ids: invitees.map((p) => p.id),
+        invitee_persona_ids: invitees.map((p) => p.id),
         session_kwargs: Object.keys(session_kwargs).length > 0 ? session_kwargs : undefined,
         session_references: sessionReferences,
       },

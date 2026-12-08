@@ -903,11 +903,14 @@ class PresentationEndorsementSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def to_representation(self, instance: PresentationEndorsement) -> dict:
-        """The presenter's character only for a viewer who may link the face (#5403)."""
+        """Each character only for a viewer who may link the face (#5403)."""
         data = super().to_representation(instance)
+        request = self.context.get("request")
         data["endorsee_sheet"] = sheet_id_for_request(
-            self.context.get("request"),
-            sheet_id=instance.endorsee_sheet_id,
-            face=instance.persona_snapshot,
+            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        )
+        # No face is recorded for a judge, so only the judge and staff learn who it was.
+        data["endorser_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorser_sheet_id, face=None
         )
         return data

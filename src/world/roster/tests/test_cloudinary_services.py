@@ -51,12 +51,12 @@ class TestCloudinaryGalleryService(TestCase):
 
     @patch("uuid.uuid4")
     def test_generate_tenure_folder_creates_new_folder(self, mock_uuid):
-        """Test that new folder is created and saved."""
+        """The new folder is saved and names nobody (#5403)."""
         mock_uuid.return_value.hex = "abcd1234abcd1234"  # Full hex string
 
         folder = CloudinaryGalleryService.generate_tenure_folder(self.tenure)
 
-        expected = f"char_{self.character.pk}/{self.tenure.player_number}_abcd1234"
+        expected = "gallery/abcd1234abcd1234"
         assert folder == expected
 
         # Verify it was saved to the tenure

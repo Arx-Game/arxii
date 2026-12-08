@@ -824,7 +824,7 @@ def _group_beat_view(
     n_active = instance.participants.count()
     ballot_states = tuple(
         GroupBallotState(
-            character_id=ballot.participant.character_id,
+            participant_id=ballot.participant_id,
             character_name=_party_name(instance, ballot.participant.character),
             picked_option_id=ballot.picked_option_id,
             voted_option_id=ballot.voted_option_id,
@@ -1018,7 +1018,7 @@ def _declared_supports_for(
     ).select_related("participant__character", "outcome")
     return tuple(
         SupportDeclarationView(
-            character_id=decl.participant.character_id,
+            participant_id=decl.participant_id,
             character_name=_party_name(instance, decl.participant.character),
             label=(
                 decl.pattern.name

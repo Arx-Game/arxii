@@ -55,6 +55,12 @@ class TradeSessionViewSet(viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = TradeSessionFilterSet
 
+    def get_serializer_context(self) -> dict[str, object]:
+        context = super().get_serializer_context()
+        sheet = _viewer_sheet(self.request)
+        context["viewer_sheet_id"] = None if sheet is None else sheet.pk
+        return context
+
     def get_queryset(self) -> QuerySet[TradeSession]:
         sheet = _viewer_sheet(self.request)
         if sheet is None:

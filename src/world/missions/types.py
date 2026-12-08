@@ -300,7 +300,7 @@ class ResolvedBeat:
 class GroupBallotState:
     """One participant's pick/vote in the group-vote window (#1036)."""
 
-    character_id: int
+    participant_id: int
     character_name: str
     picked_option_id: int | None
     voted_option_id: int | None
@@ -498,7 +498,7 @@ class SupportMove:
 class SupportDeclarationView:
     """One participant's declared support at a node, for journal/beat display."""
 
-    character_id: int
+    participant_id: int
     character_name: str
     label: str
     outcome_name: str | None

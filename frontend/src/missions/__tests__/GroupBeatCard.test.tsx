@@ -38,8 +38,13 @@ const PICK_BEAT: GroupBeatResult = {
       },
     ],
     ballots: [
-      { character_id: 1, character_name: 'Hero', picked_option_id: null, voted_option_id: null },
-      { character_id: 2, character_name: 'Companion', picked_option_id: 31, voted_option_id: null },
+      { participant_id: 1, character_name: 'Hero', picked_option_id: null, voted_option_id: null },
+      {
+        participant_id: 2,
+        character_name: 'Companion',
+        picked_option_id: 31,
+        voted_option_id: null,
+      },
     ],
     expires_at: null,
     is_paused: false,
@@ -54,8 +59,13 @@ const VOTE_BEAT: GroupBeatResult = {
     phase: 'vote',
     expires_at: new Date(Date.now() + 60_000).toISOString(),
     ballots: [
-      { character_id: 1, character_name: 'Hero', picked_option_id: 31, voted_option_id: null },
-      { character_id: 2, character_name: 'Companion', picked_option_id: 31, voted_option_id: null },
+      { participant_id: 1, character_name: 'Hero', picked_option_id: 31, voted_option_id: null },
+      {
+        participant_id: 2,
+        character_name: 'Companion',
+        picked_option_id: 31,
+        voted_option_id: null,
+      },
     ],
   },
   resolved: null,

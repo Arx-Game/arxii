@@ -35,7 +35,8 @@ from world.items.factories import (
     ItemInstanceFactory,
     ItemTemplateFactory,
 )
-from world.magic.factories import TechniqueFactory
+from world.magic.constants import ParticipationRule
+from world.magic.factories import RitualFactory, TechniqueFactory
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
@@ -212,6 +213,43 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         payload = self.api(self.account_of(self.bob)).get(url).json()
         row = next(row for row in payload["opponents"] if row["id"] == foe.pk)
         self.assertEqual((row["objectdb_id"], row["persona_id"]), (None, None))
+
+    def test_a_ritual_invitation_goes_to_the_face_and_its_page_carries_no_number(self) -> None:
+        ritual = RitualFactory(participation_rule=ParticipationRule.BILATERAL)
+        client = self.api(self.account_of(self.bob))
+        url = "/api/magic/rituals/sessions/"
+        by_number = client.post(
+            url, {"ritual_id": ritual.pk, "invitee_ids": [self.alice.pk]}, format="json"
+        )
+        nobody = client.post(
+            url, {"ritual_id": ritual.pk, "invitee_ids": [self.alice.pk + 999]}, format="json"
+        )
+        self.assertEqual(by_number.status_code, 400)
+        self.assertEqual(by_number.json(), nobody.json())
+        drafted = client.post(
+            url, {"ritual_id": ritual.pk, "invitee_persona_ids": [self.mask.pk]}, format="json"
+        )
+        self.assertEqual(drafted.status_code, 201, drafted.content)
+        page = client.get(f"{url}{drafted.json()['id']}/").json()
+        self.assertEqual(page["initiator_id"], self.bob.pk)
+        self.assertEqual(
+            {row["character_name"]: row["character_sheet_id"] for row in page["participants"]},
+            {"Bob": self.bob.pk, "Owl Mask": None},
+        )
+
+    def test_a_trade_with_the_face_says_whose_side_is_whose_without_a_number(self) -> None:
+        said = self.said_to_bob("propose_trade", target_persona_id=self.mask.pk)
+        self.assertTrue(said[0], said)
+        payload = self.api(self.account_of(self.bob)).get("/api/items/trade-sessions/").json()
+        (session,) = payload
+        self.assertTrue(session["viewer_is_initiator"])
+        self.assertEqual(session["counterparty_name"], "Owl Mask")
+        self.assertEqual([key for key in session if key.endswith("_sheet")], [])
+
+    def test_a_dream_is_not_walked_into_by_the_number(self) -> None:
+        with patch("world.vitals.services.perceives_dreamside", return_value=True):
+            by_number = self.said_to_bob("dreamwalk", target=self.alice.pk)
+        self.assertEqual(by_number, (False, "You cannot find that person in the dream."))
 
     def test_the_websocket_answers_it_like_a_number_nobody_has(self) -> None:
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")

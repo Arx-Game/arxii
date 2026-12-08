@@ -92,7 +92,7 @@ def _gm_ballots(instance: MissionInstance) -> tuple[GroupBallotState, ...]:
     )
     return tuple(
         GroupBallotState(
-            character_id=ballot.participant.character_id,
+            participant_id=ballot.participant_id,
             character_name=worn_name(ballot.participant.character),
             picked_option_id=ballot.picked_option_id,
             voted_option_id=ballot.voted_option_id,

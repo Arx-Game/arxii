@@ -3542,6 +3542,13 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
                     ritual=session.ritual, contributor_sheet=contributor_sheet, session=session
                 )
             else:
+                from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
+
+                victim = data["victim_sheet"]
+                # A character showing another face is not reached by their number (#5403).
+                actor = contributor_sheet.character
+                if character_for_web_ref(actor, object_id=victim.pk) is None:
+                    raise serializers.ValidationError({"victim_sheet_id": ["No such character."]})
                 ritual_pool.contribute_sacrifice(
                     ritual=session.ritual,
                     sacrificer_sheet=contributor_sheet,

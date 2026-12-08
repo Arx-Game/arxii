@@ -20,6 +20,7 @@ from rest_framework.exceptions import NotFound
 
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
+from actions.target_resolution import character_for_web_ref
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 
@@ -104,6 +105,7 @@ from world.magic.services.alterations import (
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
+from world.scenes.name_search import worn_persona_of_sheet
 from world.scenes.persona_display import sheet_id_for_request
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
@@ -2288,11 +2290,10 @@ class _EndorsementFacesMixin:
         data["endorsee_sheet"] = sheet_id_for_request(
             request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
         )
-        # No stored endorser face: a row from before it was recorded, shown as the badge does.
-        if instance.endorser_persona_id is not None:
-            data["endorser_sheet"] = sheet_id_for_request(
-                request, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
-            )
+        # A row from before the endorser's face was recorded names them to nobody else.
+        data["endorser_sheet"] = sheet_id_for_request(
+            request, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
+        )
         return data
 
 
@@ -3627,13 +3628,25 @@ class AcceptTeachingOfferResponseSerializer(serializers.Serializer):
 # =============================================================================
 
 
+def _shown_sheet_id(request: object, sheet: CharacterSheet | None) -> int | None:
+    """``sheet``'s id when the viewer may link the face it wears to it (#5403)."""
+    if sheet is None:
+        return None
+    return sheet_id_for_request(request, sheet_id=sheet.pk, face=worn_persona_of_sheet(sheet))
+
+
 class RitualSessionParticipantSummarySerializer(serializers.Serializer):
     """Brief participant row used inside list/detail session serializers."""
 
-    character_sheet_id = serializers.IntegerField(source="character_sheet.pk")
+    character_sheet_id = serializers.SerializerMethodField()
     character_name = serializers.SerializerMethodField()
     state = serializers.CharField()
     responded_at = serializers.DateTimeField(allow_null=True)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_character_sheet_id(self, obj: object) -> int | None:
+        """Null for a viewer who may not link the face shown to the character (#5403)."""
+        return _shown_sheet_id(self.context.get("request"), obj.character_sheet)
 
     def get_character_name(self, obj: object) -> str:
         """Return the presented persona name for the participant's sheet (#981)."""
@@ -3728,7 +3741,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
 
     ritual_name = serializers.CharField(source="ritual.name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
-    initiator_id = serializers.IntegerField(source="initiator.pk", read_only=True)
+    initiator_id = serializers.SerializerMethodField()
     initiator_name = serializers.SerializerMethodField()
     participants = RitualSessionParticipantSummarySerializer(
         source="participants_cached", many=True, read_only=True
@@ -3757,6 +3770,10 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             "anima_pool_total",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_initiator_id(self, obj: object) -> int | None:
+        return _shown_sheet_id(self.context.get("request"), obj.initiator)
 
     def get_initiator_name(self, obj: object) -> str:
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -3880,6 +3897,9 @@ class RitualSessionDraftSerializer(serializers.Serializer):
     invitee_ids = serializers.ListField(
         child=serializers.IntegerField(), required=False, default=list
     )
+    invitee_persona_ids = serializers.ListField(
+        child=serializers.IntegerField(), required=False, default=list
+    )
     session_references = serializers.ListField(
         child=serializers.DictField(), required=False, default=list
     )
@@ -3948,9 +3968,21 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         if expires_at <= timezone.now():
             raise serializers.ValidationError({"expires_at": _ERR_EXPIRES_AT_IN_PAST})
         # Remap field names to match draft_session keyword arguments.
+        invitees = attrs.pop("invitee_ids")
+        # A character showing another face is not invited by their own number, nor through a
+        # face they do not wear (#5403).
+        actor = initiator_sheet.character
+        if any(character_for_web_ref(actor, object_id=sheet.pk) is None for sheet in invitees):
+            raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
+        for persona_id in attrs.pop("invitee_persona_ids"):
+            character = character_for_web_ref(actor, persona_id=persona_id)
+            if character is None:
+                raise serializers.ValidationError({"invitee_ids": [_ERR_INVITEE_NOT_FOUND]})
+            if character.character_sheet not in invitees:
+                invitees.append(character.character_sheet)
         attrs["ritual"] = attrs.pop("ritual_id")
         attrs["initiator"] = initiator_sheet
-        attrs["invitee_sheets"] = attrs.pop("invitee_ids")
+        attrs["invitee_sheets"] = invitees
         return attrs
 
 

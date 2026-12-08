@@ -229,13 +229,16 @@ class DreamwalkAction(Action):
         # same-room short-circuit below). So resolve a plain pk ourselves,
         # mirroring ``_resolve_room()`` (definitions/locations.py:92-100)
         # rather than declaring ``objectdb_target_kwargs``.
+        # The web names a dreamer by the face shown. A number reaches a character only where
+        # it says nothing about who is under another face (#5403).
+        persona_id = kwargs.get("target_persona_id")
         target = kwargs.get("target")
-        if target is None:
+        if persona_id is None and target is None:
             return ActionResult(success=False, message="Dreamwalk to whom?")
-        if isinstance(target, int):
-            from evennia.objects.models import ObjectDB  # noqa: PLC0415
+        if persona_id is not None or isinstance(target, int):
+            from actions.target_resolution import character_for_web_ref  # noqa: PLC0415
 
-            target = ObjectDB.objects.filter(pk=target).first()
+            target = character_for_web_ref(actor, persona_id=persona_id, object_id=target)
             if target is None:
                 return ActionResult(
                     success=False, message="You cannot find that person in the dream."

@@ -6,9 +6,8 @@
  * `carried_items`) lets you stage anything you're holding; staging or
  * changing the coin amount resets both confirms server-side, so the panel
  * just re-renders off the next poll/invalidation rather than tracking that
- * itself. `TradeSession.initiator_sheet`/`counterparty_sheet` are
- * `CharacterSheet` ids, which share ObjectDB's pk 1:1 (CLAUDE.md) — so they
- * compare directly against `actorCharacterId` with no extra lookup.
+ * itself. The server says which side is the viewer's (`viewer_is_initiator`,
+ * `offered_by_me`) and sends no sheet id.
  */
 
 import { useState } from 'react';
@@ -113,10 +112,9 @@ export function TradePanel({ sessionId, actorCharacterId }: TradePanelProps) {
 
   if (!session) return null;
 
-  const viewerIsInitiator = session.initiator_sheet === actorCharacterId;
-  const mySheetId = viewerIsInitiator ? session.initiator_sheet : session.counterparty_sheet;
-  const myStakes = session.item_stakes.filter((s) => s.offered_by_sheet === mySheetId);
-  const theirStakes = session.item_stakes.filter((s) => s.offered_by_sheet !== mySheetId);
+  const viewerIsInitiator = session.viewer_is_initiator;
+  const myStakes = session.item_stakes.filter((s) => s.offered_by_me);
+  const theirStakes = session.item_stakes.filter((s) => !s.offered_by_me);
   const myCoppers = viewerIsInitiator ? session.initiator_coppers : session.counterparty_coppers;
   const theirCoppers = viewerIsInitiator ? session.counterparty_coppers : session.initiator_coppers;
   const myConfirmed = viewerIsInitiator

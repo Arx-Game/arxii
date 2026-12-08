@@ -35667,9 +35667,9 @@ export interface components {
      * @enum {string}
      */
     DrawModeEnum: 'menu' | 'pool';
-    /** @description A character referenced from the dream payload. */
+    /** @description A character referenced from the dream payload, by the face shown (#5403). */
     DreamCharacterRef: {
-      id: number;
+      persona_id: number | null;
       name: string;
     };
     /** @description The dreamspace room the character currently perceives. */
@@ -38260,7 +38260,7 @@ export interface components {
     GroupB77Enum: 'perception' | 'conflict' | 'scene' | 'social';
     /** @description Read-only mirror of :class:`world.missions.types.GroupBallotState` (#1036). */
     GroupBallotState: {
-      character_id: number;
+      participant_id: number;
       character_name: string;
       picked_option_id: number | null;
       voted_option_id: number | null;
@@ -52988,7 +52988,7 @@ export interface components {
       readonly id: number;
       readonly ritual_name: string;
       readonly participation_rule: string;
-      readonly initiator_id: number;
+      readonly initiator_id: number | null;
       readonly initiator_name: string;
       readonly proposed_terms: string;
       readonly session_kwargs: unknown;
@@ -53016,6 +53016,7 @@ export interface components {
         [key: string]: unknown;
       };
       invitee_ids?: number[];
+      invitee_persona_ids?: number[];
       session_references?: {
         [key: string]: unknown;
       }[];
@@ -53053,7 +53054,7 @@ export interface components {
     };
     /** @description Brief participant row used inside list/detail session serializers. */
     RitualSessionParticipantSummary: {
-      character_sheet_id: number;
+      readonly character_sheet_id: number | null;
       /** @description Return the presented persona name for the participant's sheet (#981). */
       readonly character_name: string;
       state: string;
@@ -57625,8 +57626,7 @@ export interface components {
       readonly id: number;
       readonly item_instance: number;
       readonly item_name: string;
-      /** @description Must equal session.initiator_sheet or session.counterparty_sheet. */
-      readonly offered_by_sheet: number;
+      readonly offered_by_me: boolean;
       /** @description The face that side trades as (#5403). */
       readonly offered_by_name: string;
       /** Format: date-time */
@@ -57634,12 +57634,9 @@ export interface components {
     };
     TradeSession: {
       readonly id: number;
-      /** @description The character who proposed the trade. */
-      readonly initiator_sheet: number;
+      readonly viewer_is_initiator: boolean;
       /** @description The face the proposer trades as (#5403). */
       readonly initiator_name: string;
-      /** @description The character invited to the trade. */
-      readonly counterparty_sheet: number;
       /** @description The face the invited party trades as (#5403). */
       readonly counterparty_name: string;
       readonly status: components['schemas']['TradeSessionStatusEnum'];

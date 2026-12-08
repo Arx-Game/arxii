@@ -130,7 +130,7 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
         ) : (
           <ul className="space-y-0.5 text-sm text-indigo-100">
             {coDreamers.map((dreamer) => (
-              <li key={dreamer.id}>{dreamer.name}</li>
+              <li key={dreamer.persona_id ?? dreamer.name}>{dreamer.name}</li>
             ))}
           </ul>
         )}
@@ -144,11 +144,11 @@ export function DreamspacePanel({ characterId, characterName }: DreamspacePanelP
           <div className="flex flex-wrap gap-1.5">
             {dreamwalkCandidates.map((candidate) => (
               <Button
-                key={candidate.id}
+                key={candidate.persona_id ?? candidate.name}
                 size="sm"
                 variant="outline"
                 className="border-indigo-700/50 text-indigo-100 hover:bg-indigo-900/40"
-                onClick={() => dispatch('dreamwalk', { target: candidate.id })}
+                onClick={() => dispatch('dreamwalk', { target_persona_id: candidate.persona_id })}
               >
                 <Wind className="mr-1 h-3 w-3" />
                 {candidate.name}

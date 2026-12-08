@@ -61393,15 +61393,17 @@ components:
         * `pool` - Pool
     DreamCharacterRef:
       type: object
-      description: A character referenced from the dream payload.
+      description: A character referenced from the dream payload, by the face shown
+        (#5403).
       properties:
-        id:
+        persona_id:
           type: integer
+          nullable: true
         name:
           type: string
       required:
-      - id
       - name
+      - persona_id
     DreamRoom:
       type: object
       description: The dreamspace room the character currently perceives.
@@ -66974,7 +66976,7 @@ components:
       description: Read-only mirror of :class:`world.missions.types.GroupBallotState`
         (#1036).
       properties:
-        character_id:
+        participant_id:
           type: integer
         character_name:
           type: string
@@ -66985,8 +66987,8 @@ components:
           type: integer
           nullable: true
       required:
-      - character_id
       - character_name
+      - participant_id
       - picked_option_id
       - voted_option_id
     GroupBeatResult:
@@ -94914,6 +94916,7 @@ components:
           readOnly: true
         initiator_id:
           type: integer
+          nullable: true
           readOnly: true
         initiator_name:
           type: string
@@ -94980,6 +94983,10 @@ components:
           type: object
           additionalProperties: {}
         invitee_ids:
+          type: array
+          items:
+            type: integer
+        invitee_persona_ids:
           type: array
           items:
             type: integer
@@ -95058,6 +95065,8 @@ components:
       properties:
         character_sheet_id:
           type: integer
+          nullable: true
+          readOnly: true
         character_name:
           type: string
           description: Return the presented persona name for the participant's sheet
@@ -104894,9 +104903,8 @@ components:
         item_name:
           type: string
           readOnly: true
-        offered_by_sheet:
-          type: integer
-          description: Must equal session.initiator_sheet or session.counterparty_sheet.
+        offered_by_me:
+          type: boolean
           readOnly: true
         offered_by_name:
           type: string
@@ -104910,8 +104918,8 @@ components:
       - id
       - item_instance
       - item_name
+      - offered_by_me
       - offered_by_name
-      - offered_by_sheet
       - staked_at
     TradeSession:
       type: object
@@ -104919,17 +104927,12 @@ components:
         id:
           type: integer
           readOnly: true
-        initiator_sheet:
-          type: integer
-          description: The character who proposed the trade.
+        viewer_is_initiator:
+          type: boolean
           readOnly: true
         initiator_name:
           type: string
           description: The face the proposer trades as (#5403).
-          readOnly: true
-        counterparty_sheet:
-          type: integer
-          description: The character invited to the trade.
           readOnly: true
         counterparty_name:
           type: string
@@ -104972,16 +104975,15 @@ components:
       - counterparty_confirmed
       - counterparty_coppers
       - counterparty_name
-      - counterparty_sheet
       - created_at
       - id
       - initiator_confirmed
       - initiator_coppers
       - initiator_name
-      - initiator_sheet
       - item_stakes
       - resolved_at
       - status
+      - viewer_is_initiator
     TradeSessionStatusEnum:
       enum:
       - proposed
