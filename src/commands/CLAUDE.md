@@ -766,6 +766,9 @@ actions, backends, and service functions.
 - **`endorse.py`**: `CmdPoses` (`poses`) and `CmdEndorse` (`endorse`) — telnet faces of
   `PoseEndorseAction`, `SceneEntryEndorseAction`, `StylePresentationEndorseAction`.
   `poses <char>` lists endorseable poses in the current scene.
+  **A typed name is a face (#5403).** `face_named_here` resolves it through `face_called`, and
+  `poses`, `endorse pose|entry|withdraw|accept|decline` and `react` read only that face's poses,
+  numbered per face. A face not worn now is reached by nobody who cannot know it.
   `endorse pose/entry/style <char> resonance=<name> [confirm]` dispatches to the
   appropriate action. Both derive the active scene from the caller's room via
   `get_active_scene` (#1340).
@@ -1587,6 +1590,8 @@ actions, backends, and service functions.
   both dispatch `DepositCovenantFundsAction`/`WithdrawCovenantFundsAction` the same way every
   other subverb dispatches its Action; `<amount>` is a positive integer coppers count, a
   non-numeric or missing amount raises a `Usage: ...` `CommandError`).
+  `kick`, `rank` and `transfer` act only on a vow the face named swore (`sworn_as`, #5403); a
+  name for another face of a member is answered "'<name>' is not a member of that covenant.".
   Supply the covenant name when the character belongs to more than one. Namespaced — not bare
   top-level keys — to avoid exit/channel/alias collisions; mirrors `CmdCombat`/`CmdDuel`.
   No business logic in the command. Covenant induction and banner-call rise are session-driven via

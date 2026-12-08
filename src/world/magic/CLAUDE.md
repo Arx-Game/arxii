@@ -1513,8 +1513,9 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   pick with `change_pose_endorsement` until settlement), and otherwise answers "Which resonance? This pose
   did not reach for one." The endorse action, `endorse pose <char> [#N] [confirm]` and
   `PoseEndorsementSerializer` accept a missing resonance for a reached pose only.
-- `create_scene_entry_endorsement(endorser_sheet, endorsee_sheet, scene, resonance)` -
-  Immediate-grant sibling with participation + alt checks.
+- `create_scene_entry_endorsement(endorser_sheet, endorsee_sheet, scene, resonance, *, face=None)` -
+  Immediate-grant sibling with participation + alt checks. With `face` (telnet passes the face
+  named, #5403) only an entry pose that face made counts.
 - `settle_weekly_pot(endorser_sheet)` - Settles all unsettled, accepted (not `awaiting_acceptance`)
   PoseEndorsement rows for one endorser. Distributes `ceil(weekly_pot_per_character / N)` resonance per endorsement.
   Idempotent.
@@ -1551,8 +1552,8 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
 
 **Telnet surfaces (`commands/endorse.py`, `commands/fashion.py` — #1340):**
 - `CmdPoses` (`poses <char>`) — lists endorseable poses in the current scene via
-  `get_endorseable_poses_in_scene()`; respects WHISPER receiver and VERY_PRIVATE
-  participation gates.
+  `get_endorseable_poses_in_scene()`, of the face the name names only (#5403); respects WHISPER
+  receiver and VERY_PRIVATE participation gates.
 - `CmdEndorse` (`endorse pose/entry/style <char> resonance=<name>`) — two-phase pose
   endorsement (preview → confirm) + one-shot entry/style; converges on the same
   `PoseEndorseAction` / `SceneEntryEndorseAction` / `StylePresentationEndorseAction`
@@ -1567,9 +1568,12 @@ Full reference: `docs/systems/magic.md` "A cast is worked in one resonance".
   Previously blanket-blocked.
 
 **New service:**
-- `get_endorseable_poses_in_scene(endorser_sheet, endorsee_sheet, scene) → list[tuple[int, Interaction]]` —
-  returns (stable-1-based-position, Interaction) pairs visible to the endorser.
-  Batches whisper-receiver check to avoid per-row queries.
+- `get_endorseable_poses_in_scene(endorser_sheet, face, scene) → list[tuple[int, Interaction]]` —
+  returns (stable-1-based-position, Interaction) pairs of one persona's poses visible to the
+  endorser, numbered per face (#5403). Batches whisper-receiver check to avoid per-row queries.
+  `visible_poses_of_faces(endorser_sheet, face_ids, scene)` is the same read over several faces
+  (a relationship tie's backfill). `waiting_picks_from(witness_face, poser_sheet, scene)` returns
+  the picks one witness face has waiting.
 
 **Related changes:**
 - `CharacterSheet.current_residence` FK to RoomProfile (narrative declaration; mechanical

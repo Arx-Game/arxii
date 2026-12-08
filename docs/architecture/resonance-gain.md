@@ -229,7 +229,8 @@ Validation at creation (in `create_scene_entry_endorsement` service):
   `joined_at` comparison — "hearing about a banger entrance secondhand"
   is legitimate, and we don't want to incentivize arriving late).
 - `endorsee_sheet` has an `Interaction` with `pose_kind=ENTRY`,
-  `scene=scene`, persona FK resolving to `endorsee_sheet`.
+  `scene=scene`, persona FK resolving to `endorsee_sheet`. When the endorser
+  named a face (`face=`, telnet, #5403), the entry must be that face's own.
 - Alt guard (account level).
 - Resonance is in endorsee's claimed list.
 - Pair+scene unique.
@@ -568,6 +569,8 @@ def create_scene_entry_endorsement(
     endorsee_sheet: CharacterSheet,
     scene: Scene,
     resonance: Resonance,
+    *,
+    face: Persona | None = None,
 ) -> SceneEntryEndorsement:
     """Validate, persist, and grant the flat scene-entry reward.
 

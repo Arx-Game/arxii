@@ -1,9 +1,9 @@
 """What an action must refuse once the face it was aimed at is no longer worn (#5403).
 
 Bob met Alice as the Grey Fox. She has taken the mask off. A look at the Fox already answers
-"You can't see them from here."; the other actions that take a persona id get the same
-answer from the one gate in ``Action.check_availability``, so none of them tells Bob that
-the Fox is whoever stands there now.
+"You can't see them from here."; the other actions that take a persona id are refused by the
+one gate in ``Action.check_availability``, with that line or with their own line for somebody
+elsewhere, so none of them tells Bob that the Fox is whoever stands there now.
 """
 
 from django.test import TestCase, tag
@@ -27,15 +27,10 @@ from world.tasking.models import OrgTask
 BY_TARGET_PERSONA_ID = (
     "look",
     "glance",
-    "identify",
-    "sense_mood",
-    "rally",
-    "challenge",
     "cast_technique",
     "persuade",
     "flirt",
     "intimidate",
-    "send_away",
     "scene_succor",
     "scene_interpose",
 )
@@ -44,12 +39,22 @@ BY_TARGET_PERSONA_ID = (
 # never says the person is in front of the asker under another face.
 ANSWERED_AS_ELSEWHERE = {
     "charm_asset": "They are not here.",
+    "challenge": "Challenge whom?",
+    "identify": "They aren't here.",
+    "rally": "They are not here.",
+    "send_away": "They are not here.",
+    "sense_mood": "You lack the empathy to read others.; They aren't here.",
     "invite_to_voyage": "You aren't on a voyage.",
     "org_invite": "You must be in the same room to invite someone.",
 }
 
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
-BY_TARGET = ("identify", "sense_mood", "rally", "challenge")
+BY_TARGET = {
+    "challenge": "You can only challenge someone in the same room.",
+    "identify": ANSWERED_AS_ELSEWHERE["identify"],
+    "rally": ANSWERED_AS_ELSEWHERE["rally"],
+    "sense_mood": ANSWERED_AS_ELSEWHERE["sense_mood"],
+}
 
 
 class OldFaceAcrossActionsTests(TestCase):
@@ -89,12 +94,12 @@ class OldFaceAcrossActionsTests(TestCase):
                 role_context="contact",
             )
             self.assertEqual((result.success, result.message), (False, said), key)
-        for key in BY_TARGET:
+        for key, said in BY_TARGET.items():
             result = get_action(key).run(actor, target=persona.pk)
-            self.assertEqual(result.message, LOOK_NOT_VISIBLE_MESSAGE, key)
+            self.assertEqual(result.message, said, key)
 
     def _assert_not_refused(self, actor, persona) -> None:
-        for key in BY_TARGET_PERSONA_ID:
+        for key in (*BY_TARGET_PERSONA_ID, *ANSWERED_AS_ELSEWHERE):
             gate = get_action(key).persona_not_worn_refusal(
                 actor, {"target_persona_id": persona.pk}
             )

@@ -738,7 +738,9 @@ They do not use the command system, dispatchers, or handlers.
   which the persona menu sends as a persona id) and, on a face not worn,
   refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
   availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
-  `run()`. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
+  `run()`. An action with its own line for somebody elsewhere (`identify`, `challenge`,
+  `sense_mood`, `rally`, `send_away`) overrides `Action.persona_not_worn_refusal` and answers with
+  that line, so the two cannot be told apart. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
   never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
   another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
   because a task acts on a face's standing and its mark need not be present. The organisation
@@ -1265,6 +1267,10 @@ Generic per-action event declarations (`intent_event`/`result_event` fields on
 instead of a per-action event name.
 
 ## Social Template Actions Return an Honest `ActionResult`
+
+A web dispatch of one drops the `PendingActionResolution` from the reply
+(`result_extraction.extract_dispatch_message_data`; it is not JSON), and a `target_persona_id`
+that reaches nobody here is refused by `_SocialTemplateAction.web_refusal` (#5403).
 
 `_SocialTemplateAction.execute()` (and subclasses like `EntranceAction`, in
 `definitions/social.py`) return a plain `ActionResult` (success/message/data)
