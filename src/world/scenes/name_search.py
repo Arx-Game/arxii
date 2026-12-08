@@ -58,6 +58,12 @@ def worn_persona(character: ObjectDB) -> Persona | None:
     return None if sheet is None else worn_persona_of_sheet(sheet)
 
 
+def shown_name(obj: ObjectDB) -> str:  # noqa: OBJECTDB_PARAM - a prop or a character
+    """What others see ``obj`` called: a character's worn face, else the object's key."""
+    face = worn_persona(obj)
+    return obj.db_key if face is None else face.name
+
+
 def finds_by_real_name(viewer: ObjectDB) -> bool:
     """Whether the viewer finds any character by real name: staff, or a GM acting as a GM.
 

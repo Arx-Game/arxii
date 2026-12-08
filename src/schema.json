@@ -59596,12 +59596,18 @@ components:
         object_id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         object_name:
           type: string
           readOnly: true
       required:
       - object_id
       - object_name
+      - persona_id
     DecorationTemplate:
       type: object
       description: An INTERIOR_DESIGN ProjectTemplate row from the admin-authored
@@ -90444,6 +90450,10 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        target_persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         is_ultimate:
           type: boolean
           readOnly: true
@@ -90485,6 +90495,7 @@ components:
       - ref
       - soulfray_warning
       - target_object_id
+      - target_persona_id
       - target_spec
       - volatile_object_options
     PlayerBoundary:
@@ -106995,6 +107006,11 @@ components:
         id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         name:
           type: string
           readOnly: true
@@ -107019,6 +107035,7 @@ components:
       - description
       - id
       - name
+      - persona_id
       - position_id
       - position_name
     VolatileObjectOption:
@@ -107026,11 +107043,17 @@ components:
       description: |-
         One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
 
-        The picker sends ``object_id`` back as ``volatile_object_target_id``.
+        The picker sends ``object_id`` back as ``volatile_object_target_id``, or, when it is
+        null, ``persona_id`` as ``volatile_object_target_persona_id`` (#5403).
       properties:
         object_id:
           type: integer
           readOnly: true
+          nullable: true
+        persona_id:
+          type: integer
+          readOnly: true
+          nullable: true
         object_name:
           type: string
           readOnly: true
@@ -107043,6 +107066,7 @@ components:
       required:
       - object_id
       - object_name
+      - persona_id
       - position_id
       - position_name
     Voyage:

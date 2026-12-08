@@ -203,17 +203,50 @@ def named_by_face(actor: ObjectDB, actions: list[PlayerAction]) -> list[PlayerAc
     return [_by_face(actor, action) for action in actions]
 
 
+def web_ids_of(
+    actor: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the viewer's body, or nobody
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - a prop or a character
+) -> tuple[int | None, int | None]:
+    """``(object_id, persona_id)`` for ``obj`` as a web client is sent them (#5403).
+
+    A thing has its object id. A character has the face it wears, and its object id only
+    when ``character_for_web_ref`` would take that number back from ``actor``.
+    """
+    face = worn_persona(obj)
+    if face is None:
+        return obj.pk, None
+    answers = face.persona_type == PersonaType.PRIMARY or (
+        actor is not None and _object_id_answers_for(actor, obj)
+    )
+    return (obj.pk if answers else None), face.pk
+
+
+def _options_by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
+    if not action.volatile_object_options:
+        return action
+    options = []
+    for option in action.volatile_object_options:
+        target = _object_with_id(option.object_id)
+        if target is not None:
+            object_id, persona_id = web_ids_of(actor, target)
+            option = replace(option, object_id=object_id, persona_id=persona_id)  # noqa: PLW2901
+        options.append(option)
+    return replace(action, volatile_object_options=tuple(options))
+
+
 def _by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
+    action = _options_by_face(actor, action)
     number = action.target_object_id
     if number is None or character_for_web_ref(actor, object_id=number) is not None:
         return action
     target = _object_with_id(number)
     if target is None:
         return action
+    face_id = worn_persona(target).pk
     ref = action.ref
     if ref.target_object_id is not None:
-        ref = replace(ref, target_object_id=None, target_persona_id=worn_persona(target).pk)
-    return replace(action, ref=ref, target_object_id=None)
+        ref = replace(ref, target_object_id=None, target_persona_id=face_id)
+    return replace(action, ref=ref, target_object_id=None, target_persona_id=face_id)
 
 
 def _in_front_of(actor: ObjectDB, target: ObjectDB) -> bool:

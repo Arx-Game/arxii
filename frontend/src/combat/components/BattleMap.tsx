@@ -57,6 +57,7 @@ import type { BattleOccupant } from '../battleMapPalette';
 import { AreaTelegraphLayer, type AreaTelegraph } from './AreaTelegraphLayer';
 import { CoverBadges, LabelChip, RouteLabel, Token } from './battleMapPieces';
 import { BattleMapFeatures } from './battleMapFeatures';
+import { volatileKey } from '../setOff';
 
 export type { BattleOccupant, CombatSide } from '../battleMapPalette';
 
@@ -67,7 +68,9 @@ export interface HeldPlace {
 
 /** A volatile object at a place (#4154): its name and staff-authored short description. */
 export interface VolatileSpot {
-  id: number;
+  /** Null for a character the viewer is sent only the face of (`persona_id`, #5403). */
+  id: number | null;
+  persona_id?: number | null;
   name: string;
   position_id: number | null;
   description: string;
@@ -185,7 +188,8 @@ function placeVolatileChips({
     } else {
       cursor = y + 17;
     }
-    placed.push({ id: object.id, full, text, y });
+    const id = volatileKey(object.id, object.persona_id) ?? 0;
+    placed.push({ id, full, text, y });
   }
   return placed;
 }

@@ -68,7 +68,9 @@ import {
   setOffDetail,
   setOffFailureLine,
   setOffLabel,
-  volatileObjectById,
+  volatileKey,
+  volatileObjectByKey,
+  volatileTargetKwarg,
   type SetOffAction,
 } from '../setOff';
 import { PendingAttacks } from '../components/PendingAttacks';
@@ -474,7 +476,9 @@ function focusedTargetKwargs(focusedContext: ActionContext): Record<string, numb
     };
   }
   // #4154: a cast at a volatile object names the object, never an opponent.
-  if (targetKind === 'volatile') return { volatile_object_target_id: targetId };
+  if (targetKind === 'volatile') {
+    return volatileTargetKwarg('volatile_object_target', targetId);
+  }
   return {};
 }
 
@@ -1490,8 +1494,11 @@ function GuardControl({
             ))}
             {(encounter?.volatile_objects ?? []).map((volatileObject) => (
               <SelectItem
-                key={`obj-${volatileObject.id}`}
-                value={`${GUARD_DESTINATION_OBJECT_PREFIX}${volatileObject.id}`}
+                key={`obj-${volatileKey(volatileObject.id, volatileObject.persona_id)}`}
+                value={`${GUARD_DESTINATION_OBJECT_PREFIX}${volatileKey(
+                  volatileObject.id,
+                  volatileObject.persona_id
+                )}`}
               >
                 {volatileObject.name}
                 {volatileObject.position_name != null ? ` (${volatileObject.position_name})` : ''}
@@ -2063,21 +2070,19 @@ function volatileTargetOptions(
   options: VolatileObjectOption[] | undefined,
   encounter: EncounterDetail | null
 ): TargetOption[] {
-  return [...(options ?? [])]
+  return (options ?? [])
+    .map((option) => ({ ...option, key: volatileKey(option.object_id, option.persona_id)! }))
     .sort((a, b) =>
-      compareVolatileNames(
-        { name: a.object_name, id: a.object_id },
-        { name: b.object_name, id: b.object_id }
-      )
+      compareVolatileNames({ name: a.object_name, id: a.key }, { name: b.object_name, id: b.key })
     )
     .map((option) => ({
-      id: option.object_id,
+      id: option.key,
       kind: 'volatile' as const,
       name: option.object_name,
       positionId: option.position_id,
       detail: setOffDetail(
         option.position_name,
-        volatileObjectById(encounter, option.object_id)?.caught_names ?? []
+        volatileObjectByKey(encounter, option.key)?.caught_names ?? []
       ),
     }));
 }
@@ -2125,9 +2130,12 @@ function declaredSetOffNameFor(
 ): string | null {
   const fromPayload = encounter?.declared_set_off?.object_name;
   if (fromPayload !== undefined && fromPayload !== null) return fromPayload;
-  const objectId = ownRoundAction?.volatile_object_target;
-  if (objectId === undefined || objectId === null) return null;
-  return volatileObjectById(encounter, objectId)?.name ?? null;
+  const key = volatileKey(
+    ownRoundAction?.volatile_object_target,
+    ownRoundAction?.volatile_object_target_persona_id
+  );
+  if (key === null) return null;
+  return volatileObjectByKey(encounter, key)?.name ?? null;
 }
 
 interface SetOffRowArgs {
@@ -2141,12 +2149,14 @@ interface SetOffRowArgs {
  * volatile object. Choosing one declares it as the round's action (#4154). */
 function buildSetOffRowPicks({ rows, encounter, blocked, onSetOff }: SetOffRowArgs): RowPick[] {
   return rows.map(({ action, object }) => {
-    // One row per application and object: the object's id keeps two objects' rows apart.
+    // One row per application and object: the object's key keeps two objects' rows apart.
+    const objectKey = volatileKey(object.id, object.persona_id);
+    const declared = encounter?.declared_set_off;
     const key = [
       action.ref.backend,
       action.ref.challenge_instance_id ?? action.ref.application_id ?? 0,
       action.ref.approach_id ?? 0,
-      object.id,
+      objectKey,
     ].join('-');
     return {
       key,
@@ -2154,7 +2164,8 @@ function buildSetOffRowPicks({ rows, encounter, blocked, onSetOff }: SetOffRowAr
       detail: setOffDetail(object.position_name, object.caught_names),
       meta: SET_OFF_META,
       // Read from the server's payload, so it holds through a refetch and a reload.
-      selected: encounter?.declared_set_off?.object_id === object.id,
+      selected:
+        declared != null && volatileKey(declared.object_id, declared.persona_id) === objectKey,
       disabled: blocked || !action.prerequisite_met,
       title: action.prerequisite_reasons.length > 0 ? action.prerequisite_reasons.join('; ') : '',
       onSelect: () => onSetOff(action, object.name),

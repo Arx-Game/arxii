@@ -23,7 +23,7 @@ from django.test import Client, override_settings, tag
 from django.urls import reverse
 from evennia import create_object
 
-from actions.constants import ActionBackend, ActionTargetType
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionBackend, ActionTargetType
 from actions.errors import ActionDispatchError
 from actions.factories import (
     ActionTemplateFactory,
@@ -110,6 +110,7 @@ from world.mechanics.models import (
 )
 from world.mechanics.services import volatile_object_property
 from world.scenes.constants import RoundStatus
+from world.scenes.models import Interaction, Persona
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import LegendEntry
 from world.traits.factories import (
@@ -1097,10 +1098,112 @@ class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
         with self.subTest("the setter's own declaration names the object"):
             self.assertEqual(
                 self.declared_set_off_seen_by(self.ysmay),
-                {"object_id": self.oil.pk, "object_name": "Spilled lamp oil"},
+                {"object_id": self.oil.pk, "persona_id": None, "object_name": "Spilled lamp oil"},
             )
         with self.subTest("another participant's declaration is not theirs to see"):
             self.assertIsNone(self.declared_set_off_seen_by(self.wren))
+
+
+@tag("regression")
+class AMaskedFighterSoakedInOil(_FireballAtTheOil):
+    """Regression for #5403. A masked fighter who could be set off was listed by number.
+
+    Wren wears a mask and is soaked in the lamp oil, so Wren can be set off too. Ysmay has
+    not seen through the mask: everything she is sent names the face, and only the face is
+    taken back.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.telnet(self.wren, "persona mask Owl Mask")
+        self.mask = Persona.objects.get(character_sheet=self.wren.sheet_data, name="Owl Mask")
+        ObjectProperty.objects.create(object=self.wren, property=self.volatile)
+
+    def encounter_payload(self) -> dict:
+        client = self.api(self.account_of(self.ysmay))
+        return client.get(f"/api/combat/{self.encounter.pk}/").data
+
+    def listed_actions(self) -> list[dict]:
+        client = self.api(self.account_of(self.ysmay))
+        url = f"/api/actions/characters/{self.ysmay.pk}/available/?page_size=100"
+        return client.get(url).data["results"]
+
+    def by_hand_at_the_mask(self) -> dict:
+        (listed,) = [
+            a
+            for a in self.listed_actions()
+            if a["display_name"] == "Set off the oil" and a["target_object_id"] != self.oil.pk
+        ]
+        return listed
+
+    def test_the_screen_names_the_face_and_no_number(self) -> None:
+        (row,) = [o for o in self.encounter_payload()["volatile_objects"] if o["id"] != self.oil.pk]
+        self.assertEqual(
+            (row["id"], row["persona_id"], row["name"]), (None, self.mask.pk, "Owl Mask")
+        )
+        options = [
+            (o["object_id"], o["persona_id"], o["object_name"])
+            for a in self.listed_actions()
+            for o in a["volatile_object_options"]
+            if o["object_id"] != self.oil.pk
+        ]
+        self.assertEqual(options, [(None, self.mask.pk, "Owl Mask")])
+        by_hand = self.by_hand_at_the_mask()
+        self.assertEqual(
+            (by_hand["target_object_id"], by_hand["target_persona_id"]), (None, self.mask.pk)
+        )
+
+    def test_a_number_is_answered_like_somebody_who_is_not_there(self) -> None:
+        refused = (False, CANNOT_SEE_THEM_MESSAGE)
+        cast = self.cast(self.fireball, volatile_object_target_id=self.wren.pk)
+        guard = self.web(self.ysmay, "combat_interpose", redirect_object_target_id=self.wren.pk)
+        for said in (cast, guard):
+            self.assertEqual((said.detail.success, said.detail.message), refused)
+        self.assertFalse(CombatRoundAction.objects.exists())
+
+    def test_a_cast_at_the_face_goes_off_and_the_room_reads_the_face(self) -> None:
+        self.cast(self.fireball, volatile_object_target_persona_id=self.mask.pk)
+        (declared,) = [
+            a
+            for a in self.encounter_payload()["current_round_actions"]
+            if a["participant"] == self.ysmay_in_fight.pk
+        ]
+        self.assertEqual(
+            (
+                declared["volatile_object_target"],
+                declared["volatile_object_target_persona_id"],
+            ),
+            (None, self.mask.pk),
+        )
+        self.watch(self.ysmay)
+        self.resolve_succeeding()
+        blast = f"{self.persona_of(self.ysmay)} sets off Owl Mask with Fireball: 1 enemy caught."
+        self.assertShownRow(self.ysmay, blast)
+        told = Interaction.objects.values_list("content", flat=True)
+        self.assertEqual([line for line in told if "Wren" in line], [])
+
+    def test_a_set_off_by_hand_is_declared_against_the_face(self) -> None:
+        by_hand = self.by_hand_at_the_mask()
+        ref = ActionRef(
+            backend=ActionBackend.WORLD_INTERACTION,
+            application_id=by_hand["ref"]["application_id"],
+            target_persona_id=by_hand["ref"]["target_persona_id"],
+        )
+        self.assertTrue(dispatch_player_action(self.ysmay, ref, {}).deferred)
+        self.assertEqual(
+            self.encounter_payload()["declared_set_off"],
+            {"object_id": None, "persona_id": self.mask.pk, "object_name": "Owl Mask"},
+        )
+        # Now minted as a challenge, the listed action still says which face it is aimed at.
+        again = self.by_hand_at_the_mask()
+        self.assertEqual(
+            (again["target_object_id"], again["target_persona_id"]), (None, self.mask.pk)
+        )
 
 
 class WhatTheBlastDoes(_OilOnTheLanding):

@@ -1135,7 +1135,10 @@ that takes a character declares how:
 
 An `ActionRef` aimed at a character under another face carries `target_persona_id`
 (`named_by_face` writes it, dispatch resolves it). `look_at_item` and the use menu take a persona
-id for another character's body.
+id for another character's body. `web_ids_of(actor, obj)` gives the `(object_id, persona_id)`
+pair for a payload that lists things and characters together. A fight's object targets
+(`volatile_object_target`, `redirect_object_target`) are read by combat declarations as well as
+registry actions, so `player_interface._fight_object_kwargs` checks them for every dispatch.
 
 **`objectdb_target_kwargs` does NOT auto-resolve on the REST dispatch path** (#2163,
 a real bug that shipped past all per-task tests because they mocked the dispatch

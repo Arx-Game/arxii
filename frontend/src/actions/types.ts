@@ -21,7 +21,8 @@ export interface ActionContext {
    * Selected target's PK. In combat this is the dispatch PK — a CombatOpponent
    * PK when targetKind is 'opponent', a CombatParticipant PK when 'ally' —
    * threaded to the dispatch as focused_opponent_target_id / focused_ally_target_id.
-   * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154).
+   * For 'volatile' it is the object's ObjectDB pk, sent as volatile_object_target_id (#4154),
+   * or a face's id made negative, sent as volatile_object_target_persona_id (#5403).
    */
   targetId?: number;
   /**

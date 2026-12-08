@@ -24,6 +24,7 @@ from world.checks.types import ResolutionContext
 from world.combat.constants import CombatAllegiance, OpponentStatus
 from world.combat.models import CombatEncounter, CombatOpponent
 from world.combat.types import OpponentDamageResult
+from world.scenes.name_search import shown_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -231,10 +232,12 @@ def drop_unreachable_object_actions(
 class VolatileCastTarget:
     """A volatile object a technique can be cast at: what a target picker row shows."""
 
-    object_id: int
+    object_id: int | None
     object_name: str
     position_id: int
     position_name: str
+    # The face a web client names instead, for a character it is sent no number for (#5403).
+    persona_id: int | None = None
 
 
 def volatile_objects_in_room(encounter: CombatEncounter) -> list[ObjectProperty]:
@@ -345,7 +348,7 @@ def volatile_cast_targets(
                 options.setdefault(technique.pk, []).append(
                     VolatileCastTarget(
                         object_id=row.object_id,
-                        object_name=row.object.db_key,
+                        object_name=shown_name(row.object),
                         position_id=spot.pk,
                         position_name=spot.name,
                     )
@@ -380,7 +383,7 @@ def refuse_unsettable_volatile_target(
     invalid = DeclarationRefusedError(
         invalid_msg,
         code=ActionDispatchError.VOLATILE_TARGET_INVALID,
-        user_message=f"{technique_name} cannot be used to set off {obj.db_key}.",
+        user_message=f"{technique_name} cannot be used to set off {shown_name(obj)}.",
     )
     if obj.db_location_id != participant.encounter.room_id:
         raise invalid
@@ -434,7 +437,7 @@ def volatile_target_name(action: CombatRoundAction) -> str | None:
     if action.volatile_object_target_id is None:
         return None
     try:
-        return action.volatile_object_target.db_key
+        return shown_name(action.volatile_object_target)
     except ObjectDoesNotExist:
         return None
 
@@ -677,14 +680,16 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
         _spend(obj_property)
 
     caught_phrase = _caught_phrase(len(caught))
+    # A character who can be set off is told of by the face worn (#5403).
+    object_name = shown_name(obj)
     if with_technique is None:
         narration = ATTRIBUTED_LINE.format(
-            persona=actor_label, object=obj.db_key, caught=caught_phrase
+            persona=actor_label, object=object_name, caught=caught_phrase
         )
     else:
         narration = ATTRIBUTED_TECHNIQUE_LINE.format(
             persona=actor_label,
-            object=obj.db_key,
+            object=object_name,
             technique=with_technique,
             caught=caught_phrase,
         )
@@ -694,7 +699,7 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
         encounter=encounter,
         narration=narration,
         audience=audience,
-        unattributed_narration=UNATTRIBUTED_LINE.format(object=obj.db_key, caught=caught_phrase),
+        unattributed_narration=UNATTRIBUTED_LINE.format(object=object_name, caught=caught_phrase),
     )
     for consequence in consequences:
         if consequence.label:

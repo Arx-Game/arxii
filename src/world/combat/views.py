@@ -1042,7 +1042,8 @@ class CombatEncounterViewSet(ModelViewSet):
         action_obj = self._current_round_action(participant, encounter)
         if not action_obj:
             return Response(None)
-        return Response(RoundActionSerializer(action_obj).data)
+        context = {"request": request}
+        return Response(RoundActionSerializer(action_obj, context=context).data)
 
     @extend_schema(responses={200: RoundComboSerializer(many=True)})
     @action(detail=True, methods=[HTTPMethod.GET], pagination_class=None, filter_backends=[])

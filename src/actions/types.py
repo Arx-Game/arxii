@@ -379,6 +379,9 @@ class PlayerAction:
     # the combat screen can tell a "Set off" action from any other by the volatile object it
     # names, whichever backend carries it. None for any action with no object.
     target_object_id: int | None = None
+    # Set for a web client in place of ``target_object_id`` when that number would say who is
+    # under a face (``actions.target_resolution.named_by_face``, #5403).
+    target_persona_id: int | None = None
 
     # #4098: a readied Audere ultimate (only ever a COMBAT action)
     is_ultimate: bool = False

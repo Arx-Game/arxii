@@ -11,6 +11,7 @@ from evennia.accounts.models import AccountDB
 from rest_framework import serializers
 
 from actions.serializers import SoulfrayWarningSerializer
+from actions.target_resolution import web_ids_of
 from world.areas.positioning.serializers import (
     HeldPositionSerializer,
     PositionAdjacencyItemSerializer,
@@ -53,6 +54,7 @@ from world.combat.models import (
     SustainedAction,
     ThreatPool,
 )
+from world.combat.services.detonation import volatile_target_of
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
     SCAR_EYE_ROWS_CONTEXT_KEY,
@@ -73,8 +75,14 @@ from world.magic.services.sight_reading import (
     mage_scar_ids,
     scars_the_eye_reads,
 )
+from world.relationships.reads import resolve_viewer_sheet
 from world.scenes.constants import RoundStatus
-from world.scenes.name_search import worn_name, worn_persona, worn_persona_of_sheet
+from world.scenes.name_search import (
+    shown_name,
+    worn_name,
+    worn_persona,
+    worn_persona_of_sheet,
+)
 from world.scenes.persona_display import sheet_id_for_request
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
@@ -247,10 +255,19 @@ def _audere_state(
 # ---------------------------------------------------------------------------
 
 
-def _shown_object_name(obj: ObjectDB) -> str:  # noqa: OBJECTDB_PARAM - a prop or a character
-    """What others see ``obj`` called: a character's worn face, else the object's name."""
-    face = worn_persona(obj)
-    return face.name if face is not None else obj.db_key
+def _web_target_ids(
+    context: dict[str, Any],
+    obj: ObjectDB,  # noqa: OBJECTDB_PARAM - a prop or a character
+) -> tuple[int | None, int | None]:
+    """``(object_id, persona_id)`` for ``obj`` as this viewer is sent them (#5403).
+
+    The one rule is ``web_ids_of``; the scene's GM and staff always get the object id.
+    """
+    sheet = resolve_viewer_sheet(context.get("request"))
+    object_id, persona_id = web_ids_of(None if sheet is None else sheet.character, obj)
+    if object_id is None and context.get("is_gm", False):
+        object_id = obj.pk
+    return object_id, persona_id
 
 
 def _square_payload(
@@ -1352,6 +1369,8 @@ class RoundActionSerializer(serializers.ModelSerializer):
     """Read serializer for declared actions."""
 
     participant_name = serializers.SerializerMethodField()
+    volatile_object_target = serializers.SerializerMethodField()
+    volatile_object_target_persona_id = serializers.SerializerMethodField()
 
     class Meta:
         model = CombatRoundAction
@@ -1380,8 +1399,10 @@ class RoundActionSerializer(serializers.ModelSerializer):
             "cast_destination",
             "cast_position_a",
             "cast_position_b",
-            # #4154: the volatile object a declared cast is aimed at (an ObjectDB pk).
+            # #4154: the volatile object a declared cast is aimed at (an ObjectDB pk), or the
+            # face when that number would say who is under it (#5403).
             "volatile_object_target",
+            "volatile_object_target_persona_id",
         ]
 
     # ---------------------------------------------------------------------------
@@ -1391,6 +1412,18 @@ class RoundActionSerializer(serializers.ModelSerializer):
     def get_participant_name(self, obj: CombatRoundAction) -> str:
         """The name of the face the declaring fighter wears (#5403)."""
         return worn_name(obj.participant.character_sheet)
+
+    def _volatile_target_ids(self, obj: CombatRoundAction) -> tuple[int | None, int | None]:
+        target = volatile_target_of(obj)
+        return (None, None) if target is None else _web_target_ids(self.context, target)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_volatile_object_target(self, obj: CombatRoundAction) -> int | None:
+        return self._volatile_target_ids(obj)[0]
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_volatile_object_target_persona_id(self, obj: CombatRoundAction) -> int | None:
+        return self._volatile_target_ids(obj)[1]
 
 
 class ClashContributorSerializer(serializers.Serializer):
@@ -1752,7 +1785,10 @@ class EncounterListSerializer(serializers.ModelSerializer):
 class VolatileObjectSerializer(serializers.Serializer):
     """A detonatable object in the encounter room, for the redirect destination picker (#2210)."""
 
-    id = serializers.IntegerField(read_only=True)
+    # Null for a character whose number would say who is under the face (#5403);
+    # ``persona_id``, set for every character, names that one.
+    id = serializers.IntegerField(read_only=True, allow_null=True)
+    persona_id = serializers.IntegerField(read_only=True, allow_null=True)
     name = serializers.CharField(read_only=True)
     position_id = serializers.IntegerField(read_only=True, allow_null=True)
     position_name = serializers.CharField(read_only=True, allow_null=True)
@@ -1766,7 +1802,8 @@ class VolatileObjectSerializer(serializers.Serializer):
 class DeclaredSetOffSerializer(serializers.Serializer):
     """The volatile object the viewer's own declared challenge is aimed at (#4154)."""
 
-    object_id = serializers.IntegerField(read_only=True)
+    object_id = serializers.IntegerField(read_only=True, allow_null=True)
+    persona_id = serializers.IntegerField(read_only=True, allow_null=True)
     object_name = serializers.CharField(read_only=True)
 
 
@@ -2310,7 +2347,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
 
         # Staff and GMs see all actions
         if request.user.is_staff or self.context.get("is_gm", False):
-            return RoundActionSerializer(actions, many=True).data  # type: ignore[return-value]
+            return RoundActionSerializer(actions, many=True, context=self.context).data  # type: ignore[return-value]
 
         # Participants see their covenant's actions.
         # For now (covenants not fully built), show own actions only.
@@ -2318,7 +2355,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         own_actions = actions.filter(
             participant__character_sheet__character_id__in=character_ids,
         )
-        return RoundActionSerializer(own_actions, many=True).data  # type: ignore[return-value]
+        return RoundActionSerializer(own_actions, many=True, context=self.context).data  # type: ignore[return-value]
 
     @extend_schema_field(SurgeBeatSerializer(many=True))
     def get_surge_beats(self, obj: CombatEncounter) -> list[dict[str, Any]]:
@@ -2636,7 +2673,12 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         if declaration is None:
             return None
         target = declaration.challenge_instance.target_object
-        return {"object_id": target.pk, "object_name": _shown_object_name(target)}
+        object_id, persona_id = _web_target_ids(self.context, target)
+        return {
+            "object_id": object_id,
+            "persona_id": persona_id,
+            "object_name": shown_name(target),
+        }
 
     @extend_schema_field(VolatileObjectSerializer(many=True))
     def get_volatile_objects(self, obj: CombatEncounter) -> list[dict[str, object]]:
@@ -2674,10 +2716,12 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         entries = []
         for row in rows:
             position = spots[row.pk]
+            object_id, persona_id = _web_target_ids(self.context, row.object)
             entries.append(
                 {
-                    "id": row.object_id,
-                    "name": _shown_object_name(row.object),
+                    "id": object_id,
+                    "persona_id": persona_id,
+                    "name": shown_name(row.object),
                     "position_id": position.pk if position is not None else None,
                     "position_name": position.name if position is not None else None,
                     "description": row.property.description,

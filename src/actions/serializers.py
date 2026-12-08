@@ -177,10 +177,12 @@ class TargetSpecSerializer(serializers.Serializer):
 class VolatileObjectOptionSerializer(serializers.Serializer):
     """One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
 
-    The picker sends ``object_id`` back as ``volatile_object_target_id``.
+    The picker sends ``object_id`` back as ``volatile_object_target_id``, or, when it is
+    null, ``persona_id`` as ``volatile_object_target_persona_id`` (#5403).
     """
 
-    object_id = serializers.IntegerField(read_only=True)
+    object_id = serializers.IntegerField(read_only=True, allow_null=True)
+    persona_id = serializers.IntegerField(read_only=True, allow_null=True)
     object_name = serializers.CharField(read_only=True)
     position_id = serializers.IntegerField(read_only=True)
     position_name = serializers.CharField(read_only=True)
@@ -230,6 +232,7 @@ class PlayerActionSerializer(serializers.Serializer):
     cast_preview = CastPreviewSerializer(read_only=True, allow_null=True)
     volatile_object_options = VolatileObjectOptionSerializer(many=True, read_only=True)
     target_object_id = serializers.IntegerField(read_only=True, allow_null=True)
+    target_persona_id = serializers.IntegerField(read_only=True, allow_null=True)
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)

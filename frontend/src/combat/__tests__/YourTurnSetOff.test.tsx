@@ -22,6 +22,7 @@ import type { EncounterDetail } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
 
 const OIL = 77;
+const MASK = 41;
 
 const NO_REF_FIELDS = {
   challenge_instance_id: null,
@@ -245,6 +246,46 @@ describe('YourTurn: Set off rows', () => {
     const { kwargs } = sentDispatches()[0];
     expect(kwargs).toMatchObject({ volatile_object_target_id: OIL });
     expect(kwargs).not.toHaveProperty('focused_opponent_target_id');
+  });
+
+  it('sends the face of a character it was sent no number for (regression #5403)', async () => {
+    const listed = encounterWith(['Hunter']);
+    const encounter: EncounterDetail = {
+      ...listed,
+      volatile_objects: [
+        { ...listed.volatile_objects[0], id: null, persona_id: MASK, name: 'Owl Mask' },
+      ],
+    };
+    const byHand = {
+      ...WORLD_INTERACTION_SET_OFF,
+      ref: { ...WORLD_INTERACTION_SET_OFF.ref, target_object_id: null, target_persona_id: MASK },
+      target_object_id: null,
+      target_persona_id: MASK,
+    } as unknown as PlayerAction;
+    const cast = {
+      ...FIREBALL,
+      volatile_object_options: [
+        {
+          object_id: null,
+          persona_id: MASK,
+          object_name: 'Owl Mask',
+          position_id: 5,
+          position_name: 'Landing',
+        },
+      ],
+    } as unknown as PlayerAction;
+    renderTurn([byHand, cast], encounter);
+
+    expect(await screen.findByRole('button', { name: /Set off Owl Mask/ })).toBeInTheDocument();
+    const [technique] = await screen.findAllByRole('button', { name: 'Fireball' });
+    await userEvent.click(technique);
+    await userEvent.click(await screen.findByTestId(`cast-set-off-${-MASK}`));
+    await userEvent.click(screen.getByTestId('submit-declarations-btn'));
+
+    await waitFor(() => expect(sentDispatches()).toHaveLength(1));
+    const { kwargs } = sentDispatches()[0];
+    expect(kwargs).toMatchObject({ volatile_object_target_persona_id: MASK });
+    expect(kwargs).not.toHaveProperty('volatile_object_target_id');
   });
 
   it('keeps the declared set-off pressed, and named, once the refetch swaps in the challenge', async () => {

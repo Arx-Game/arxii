@@ -289,6 +289,9 @@ def _web_dispatch_kwargs(
         if target is None:
             return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
         ref = dataclasses.replace(ref, target_object_id=target.pk, target_persona_id=None)
+    kwargs = _fight_object_kwargs(character, kwargs)
+    if kwargs is None:
+        return ref, {}, CANNOT_SEE_THEM_MESSAGE
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         return ref, kwargs, None
@@ -296,6 +299,30 @@ def _web_dispatch_kwargs(
     if checked is None:
         return ref, kwargs, CANNOT_SEE_THEM_MESSAGE
     return ref, checked, action_obj.web_refusal(character, checked)
+
+
+# The objects a fight declaration names by number, which may be a character (#5403). They are
+# read by combat declarations as well as registry actions, so no one action lists them.
+_FIGHT_OBJECT_KWARGS = ("volatile_object_target", "redirect_object_target")
+
+
+def _fight_object_kwargs(character: ObjectDB, kwargs: dict[str, Any]) -> dict[str, Any] | None:
+    """``kwargs`` with a fight's object targets checked, or None to refuse.
+
+    ``<name>_persona_id`` becomes the number of the character in front of the actor, and a
+    number under ``<name>_id`` must be one ``web_object_ref_passes``.
+    """
+    resolved = dict(kwargs)
+    for name in _FIGHT_OBJECT_KWARGS:
+        persona_id = resolved.pop(f"{name}_persona_id", None)
+        if persona_id is not None:
+            target = character_in_front_of(character, persona_id)
+            if target is None:
+                return None
+            resolved[f"{name}_id"] = target.pk
+        elif not web_object_ref_passes(character, resolved.get(f"{name}_id")):
+            return None
+    return resolved
 
 
 def _telnet_challenge_confirmation(

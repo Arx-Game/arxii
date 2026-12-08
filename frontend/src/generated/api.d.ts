@@ -34869,7 +34869,8 @@ export interface components {
     DeclaredRiskEnum: 'none' | 'low' | 'moderate' | 'high' | 'extreme';
     /** @description The volatile object the viewer's own declared challenge is aimed at (#4154). */
     DeclaredSetOff: {
-      readonly object_id: number;
+      readonly object_id: number | null;
+      readonly persona_id: number | null;
       readonly object_name: string;
     };
     /** @description An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog. */
@@ -50824,6 +50825,7 @@ export interface components {
       readonly cast_preview: components['schemas']['CastPreview'] | null;
       readonly volatile_object_options: components['schemas']['VolatileObjectOption'][];
       readonly target_object_id: number | null;
+      readonly target_persona_id: number | null;
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
@@ -58746,7 +58748,8 @@ export interface components {
     };
     /** @description A detonatable object in the encounter room, for the redirect destination picker (#2210). */
     VolatileObject: {
-      readonly id: number;
+      readonly id: number | null;
+      readonly persona_id: number | null;
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
@@ -58756,10 +58759,12 @@ export interface components {
     /**
      * @description One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
      *
-     *     The picker sends ``object_id`` back as ``volatile_object_target_id``.
+     *     The picker sends ``object_id`` back as ``volatile_object_target_id``, or, when it is
+     *     null, ``persona_id`` as ``volatile_object_target_persona_id`` (#5403).
      */
     VolatileObjectOption: {
-      readonly object_id: number;
+      readonly object_id: number | null;
+      readonly persona_id: number | null;
       readonly object_name: string;
       readonly position_id: number;
       readonly position_name: string;

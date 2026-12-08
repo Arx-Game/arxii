@@ -10692,13 +10692,19 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `registry_key: "combat_interpose"`, `actions/definitions/combat_maneuvers.py`), the
   same seam bespoke-verb-less maneuvers already use. **Redirect picker data (#2210):**
   `EncounterDetailSerializer.volatile_objects` — objects in the encounter room carrying
-  a detonatable `ObjectProperty` (`{id, name, position_id, position_name, description,
-  caught_names}` — since #4154 `description` is the property's short description and
+  a detonatable `ObjectProperty` (`{id, persona_id, name, position_id, position_name,
+  description, caught_names}` — since #4154 `description` is the property's short description and
   `caught_names` the presented names of the active enemies at its spot, read by
   `caught_by_detonation_at` in one extra query), one query with `select_related` across
   the Position OneToOne link and the property. `EncounterDetailSerializer.declared_set_off`
-  (#4154) is `{object_id, object_name}` for the viewer's own `RoundChallengeDeclaration`
-  this round, or null; `RoundActionSerializer` carries `volatile_object_target`.
+  (#4154) is `{object_id, persona_id, object_name}` for the viewer's own
+  `RoundChallengeDeclaration` this round, or null; `RoundActionSerializer` carries
+  `volatile_object_target` and `volatile_object_target_persona_id`. **A character who can be
+  set off (#5403)** is named by the face worn in every one of these and in the room lines: the
+  object id is null for a viewer it would tell who is under the face
+  (`target_resolution.web_ids_of`), and the web sends `volatile_object_target_persona_id` or
+  `redirect_object_target_persona_id` back. A number sent anyway is refused like somebody who
+  is not there.
 - **Web (#4154):** `YourTurn` lists "Set off" rows (`frontend/src/actions/SetOffRow.tsx`,
   `frontend/src/combat/setOff.ts`) for each volatile object, both as an action
   (`PlayerAction.target_object_id` names the object a challenge or world-interaction action is

@@ -223,11 +223,15 @@ export interface PlayerAction {
    * screen tells a "Set off" action from any other. Null or absent when it has no object.
    */
   target_object_id?: number | null;
+  /** The face that target wears, when the viewer is sent no number for it (#5403). */
+  target_persona_id?: number | null;
 }
 
 /** A volatile object a cast can be aimed at (#4154), from the technique's action. */
 export interface VolatileObjectOption {
-  object_id: number;
+  /** Null for a character the viewer is sent only the face of (`persona_id`, #5403). */
+  object_id: number | null;
+  persona_id?: number | null;
   object_name: string;
   position_id: number;
   position_name: string;
