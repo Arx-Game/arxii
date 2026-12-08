@@ -321,7 +321,7 @@ class MissionTemplateDetailSerializer(MissionTemplateSerializer):
             contract_holder = None
             for participant in instance.cached_participants:
                 if participant.is_contract_holder:
-                    face = run_face(instance, participant.character)
+                    face = run_face(instance, participant.character, participant)
                     contract_holder = face.name if face is not None else None
                     break
             rows.append(
@@ -956,6 +956,7 @@ class PendingMissionInviteSerializer(serializers.Serializer):
     invite_id = serializers.IntegerField()
     instance_id = serializers.IntegerField()
     template_name = serializers.CharField()
+    invited_as = serializers.CharField()
 
 
 class JournalEntrySerializer(serializers.Serializer):

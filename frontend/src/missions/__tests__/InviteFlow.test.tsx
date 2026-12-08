@@ -59,8 +59,8 @@ function withProviders(children: ReactNode) {
 }
 
 const INVITES: PendingMissionInvite[] = [
-  { invite_id: 10, instance_id: 7, template_name: 'The Merchant Debt' },
-  { invite_id: 11, instance_id: 9, template_name: 'Old Business' },
+  { invite_id: 10, instance_id: 7, template_name: 'The Merchant Debt', invited_as: 'Mara' },
+  { invite_id: 11, instance_id: 9, template_name: 'Old Business', invited_as: 'Owl Mask' },
 ];
 
 describe('InvitePicker', () => {
@@ -106,6 +106,8 @@ describe('PendingInvitesSection', () => {
   it('renders one row per invite with accept/decline buttons', () => {
     render(withProviders(<PendingInvitesSection invites={INVITES} />));
     expect(screen.getByTestId('invite-10')).toHaveTextContent('The Merchant Debt');
+    // Which face was invited (#5403).
+    expect(screen.getByTestId('invite-11')).toHaveTextContent('Owl Mask');
     expect(screen.getByTestId('invite-11')).toHaveTextContent('Old Business');
     expect(screen.getByTestId('invite-accept-10')).toBeInTheDocument();
     expect(screen.getByTestId('invite-decline-10')).toBeInTheDocument();

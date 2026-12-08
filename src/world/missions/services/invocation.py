@@ -54,7 +54,8 @@ def roll_mission_invocation(
         return invoke_favor(
             sheet,
             request.being,
-            actor_name=active_persona_for_sheet(sheet).name,
+            # The party is told the face the actor was invited as, if they were (#5403).
+            actor_name=(actor.persona or active_persona_for_sheet(sheet)).name,
             player_line=request.player_line,
             mission_instance=instance,
         )

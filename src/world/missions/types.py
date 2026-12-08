@@ -102,12 +102,13 @@ class JournalInvite:
     accept/decline without a separate endpoint. Persona-scoped (not
     per-instance) — mirrors the telnet ``_append_pending_invites`` query
     (commands/missions.py). ``template_name`` is the invited-to mission's
-    template name for display.
+    template name for display, ``invited_as`` the name of the face invited (#5403).
     """
 
     invite_id: int
     instance_id: int
     template_name: str
+    invited_as: str
 
 
 @dataclass(frozen=True)

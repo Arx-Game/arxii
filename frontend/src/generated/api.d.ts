@@ -50341,6 +50341,7 @@ export interface components {
       invite_id: number;
       instance_id: number;
       template_name: string;
+      invited_as: string;
     };
     /**
      * @description One open, not-yet-reacted-to window for the caller's active persona (#2987).

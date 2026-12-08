@@ -71,6 +71,7 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
         mission_settlement_context,
         priced_legend_value,
     )
+    from world.missions.services.renown_emission import invited_face  # noqa: PLC0415
     from world.missions.services.resolution import mission_level  # noqa: PLC0415
     from world.missions.services.rewards import link_mission_trophies  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -93,7 +94,11 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
         )
         return
 
-    persona = active_persona_for_sheet(sheet) or sheet.primary_persona
+    persona = (
+        invited_face(line.deed.instance, sheet)
+        or active_persona_for_sheet(sheet)
+        or sheet.primary_persona
+    )
     source_type, _created = LegendSourceType.objects.get_or_create(
         name=_MISSION_SOURCE_TYPE_NAME,
         defaults={"description": "Deeds done on contract — missions run and survived."},

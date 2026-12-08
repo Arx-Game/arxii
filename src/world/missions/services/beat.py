@@ -117,7 +117,7 @@ def on_mission_complete_for_beat(
 def _run_personas(instance: MissionInstance) -> list[Persona]:
     """The faces of the run's participants, for GROUP-scope legend pools (#5403)."""
     faces = (
-        run_face(instance, participant.character)
+        run_face(instance, participant.character, participant)
         for participant in instance.participants.select_related("character")
     )
     return [face for face in faces if face is not None]

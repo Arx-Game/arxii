@@ -291,16 +291,21 @@ def grant_captive_mission(template: MissionTemplate, character: ObjectDB) -> Mis
 def share_mission(
     instance: MissionInstance,
     other_character: ObjectDB,
+    *,
+    invited_as: Persona | None = None,
 ) -> MissionParticipant:
     """Add ``other_character`` as a non-holder participant to ``instance``.
 
     Design §10: sharees are full participants but never bear the
     contractual consequence — no cooldown row, no giver linkage.
+    ``invited_as`` is the face they were invited as, which they go by on the run (#5403).
     """
     return MissionParticipant.objects.create(
         instance=instance,
         character=other_character.sheet_data,
         is_contract_holder=False,
+        persona=invited_as,
+        face_name=invited_as.name if invited_as is not None else "",
     )
 
 
@@ -318,6 +323,7 @@ class InviteError(Exception):
 _ERR_NOT_ACTIVE = "That mission is not active."
 _ERR_NOT_HOLDER = "Only the contract holder may invite others."
 _ERR_ALREADY_PARTICIPANT = "They are already part of that mission."
+_ERR_ALREADY_INVITED = "You've already invited them."
 _ERR_ALREADY_RESPONDED = "You have already responded to that invitation."
 _ERR_RUN_NOT_ACTIVE = "That mission is no longer active."
 
@@ -330,14 +336,14 @@ def invite_to_mission(
     """Create a PENDING invite for ``invitee_persona`` to join ``instance``.
 
     Validates the inviter is the instance's contract holder and the run is
-    ACTIVE; rejects if the invitee is already a participant. Consent is opt-in
+    ACTIVE; rejects a face already on the run or already invited to it. Consent is opt-in
     participation (ADR-0024 — not a behavior-altering effect), mirroring
     ``EventInvitation``'s RSVP rather than the ``SceneActionRequest`` flow.
     """
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
     from world.missions.services.multiplayer import contract_holder  # noqa: PLC0415
-    from world.relationships.faces import presented_face  # noqa: PLC0415
+    from world.missions.services.renown_emission import run_face  # noqa: PLC0415
 
     if instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_NOT_ACTIVE)
@@ -345,16 +351,16 @@ def invite_to_mission(
     # Any face of the holder's (#5403): the invite is sent as the face they show.
     if holder.character_id != holder_persona.character_sheet_id:
         raise InviteError(_ERR_NOT_HOLDER)
-    # Said only of the face a participant shows: a refusal for any other face of theirs would
-    # tie that face to somebody in the run (#5403).
+    # Said only of the face a participant goes by on this run: a refusal for any other face
+    # of theirs would tie that face to somebody in the run (#5403).
     invitee = invitee_persona.character_sheet
-    if (
-        MissionParticipant.objects.filter(
-            instance=instance, character_id=invitee.character_id
-        ).exists()
-        and presented_face(invitee) == invitee_persona
-    ):
+    participant = MissionParticipant.objects.filter(
+        instance=instance, character_id=invitee.character_id
+    ).first()
+    if participant is not None and run_face(instance, invitee, participant) == invitee_persona:
         raise InviteError(_ERR_ALREADY_PARTICIPANT)
+    if MissionInvite.objects.filter(instance=instance, target_persona=invitee_persona).exists():
+        raise InviteError(_ERR_ALREADY_INVITED)
     return MissionInvite.objects.create(
         instance=instance,
         target_persona=invitee_persona,
@@ -369,8 +375,9 @@ def respond_to_mission_invite(
     """Resolve a PENDING invite. On ACCEPT, calls ``share_mission``.
 
     Raises ``InviteError`` if the run is no longer active or the invite was
-    already responded to. Returns the new ``MissionParticipant`` on accept;
-    ``None`` on decline.
+    already responded to, or on accepting a second invitation after joining on another
+    face's, which then stays unanswered (#5403). Returns the new ``MissionParticipant``
+    on accept; ``None`` on decline.
     """
     from django.utils import timezone  # noqa: PLC0415
 
@@ -381,14 +388,18 @@ def respond_to_mission_invite(
         raise InviteError(_ERR_ALREADY_RESPONDED)
     if invite.instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_RUN_NOT_ACTIVE)
+    accepted = decision == MissionInvite.Response.ACCEPTED
+    invitee_character = invite.target_persona.character_sheet.character
+    if (
+        accepted
+        and MissionParticipant.objects.filter(
+            instance=invite.instance, character_id=invitee_character.pk
+        ).exists()
+    ):
+        raise InviteError(_ERR_ALREADY_RESPONDED)
     invite.response = decision
     invite.responded_at = timezone.now()
     invite.save(update_fields=["response", "responded_at"])
-    if decision != MissionInvite.Response.ACCEPTED:
+    if not accepted:
         return None
-    invitee_character = invite.target_persona.character_sheet.character
-    # Somebody already in the run may have been invited under another face (#5403).
-    existing = MissionParticipant.objects.filter(
-        instance=invite.instance, character_id=invitee_character.pk
-    ).first()
-    return existing or share_mission(invite.instance, invitee_character)
+    return share_mission(invite.instance, invitee_character, invited_as=invite.target_persona)

@@ -145,9 +145,13 @@ _PLACEHOLDER_STORY_TEXT = (
 )
 
 
-def _party_name(instance: MissionInstance, sheet: CharacterSheet) -> str:
+def _party_name(instance: MissionInstance, participant: MissionParticipant) -> str:
     """What the party sees a member called: the face they go by on this run (#5403)."""
-    face = run_face(instance, sheet)
+    # An invited face that has since been removed keeps its name.
+    if participant.persona is None and participant.face_name:
+        return participant.face_name
+    sheet = participant.character
+    face = run_face(instance, sheet, participant)
     return face.name if face is not None else sheet.character.db_key
 
 
@@ -825,7 +829,7 @@ def _group_beat_view(
     ballot_states = tuple(
         GroupBallotState(
             participant_id=ballot.participant_id,
-            character_name=_party_name(instance, ballot.participant.character),
+            character_name=_party_name(instance, ballot.participant),
             picked_option_id=ballot.picked_option_id,
             voted_option_id=ballot.voted_option_id,
         )
@@ -1019,7 +1023,7 @@ def _declared_supports_for(
     return tuple(
         SupportDeclarationView(
             participant_id=decl.participant_id,
-            character_name=_party_name(instance, decl.participant.character),
+            character_name=_party_name(instance, decl.participant),
             label=(
                 decl.pattern.name
                 if decl.pattern_id

@@ -25,7 +25,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from world.missions.constants import RewardGroupRule
-from world.missions.models import MissionRenownAward
+from world.missions.models import MissionParticipant, MissionRenownAward
 from world.missions.services.legend_pricing import mission_settlement_context
 from world.scenes.name_search import worn_persona_of_sheet
 from world.societies.named_organizations import mission_reactions, named_organization_bases
@@ -245,23 +245,35 @@ def _resolve_holder_persona(
 
 
 def _resolve_participant_persona(participant: object) -> Persona:
-    """Each broadcast recipient is credited as the face they wear (#5403).
+    """Each broadcast recipient is credited as the face invited, else the one worn (#5403).
 
     Broadcast renown distribution doesn't carry per-participant persona
     choice the way ``accepted_as_persona`` does for the holder.
     """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    return active_persona_for_sheet(participant.character)
+    return participant.persona or active_persona_for_sheet(participant.character)
 
 
-def run_face(instance: MissionInstance, sheet: CharacterSheet) -> Persona | None:
+def invited_face(instance: MissionInstance, sheet: CharacterSheet) -> Persona | None:
+    """The face ``sheet`` was invited to this run as, or None for one not invited (#5403)."""
+    row = MissionParticipant.objects.filter(instance=instance, character_id=sheet.pk).first()
+    return None if row is None else row.persona
+
+
+def run_face(
+    instance: MissionInstance,
+    sheet: CharacterSheet,
+    participant: MissionParticipant | None = None,
+) -> Persona | None:
     """The face ``sheet`` goes by on this run (#5403).
 
-    The one who accepted the run keeps the face they accepted it as; everyone else goes by
-    the face they wear.
+    The one who accepted the run keeps the face they accepted it as, and somebody invited
+    keeps the face they were invited as; everyone else goes by the face they wear.
+    ``participant`` is their row when the caller holds it.
     """
     accepted = instance.accepted_as_persona
     if accepted is not None and accepted.character_sheet_id == sheet.pk:
         return accepted
-    return worn_persona_of_sheet(sheet)
+    invited = participant.persona if participant is not None else invited_face(instance, sheet)
+    return invited or worn_persona_of_sheet(sheet)

@@ -19,6 +19,19 @@ from integration_tests.harness import JourneyCase
 from world.magic.constants import ParticipationRule
 from world.magic.factories import RitualFactory
 from world.magic.models import Ritual, RitualSessionParticipant
+from world.missions.constants import ConflictMode, OptionKind, OptionSource
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionTemplateFactory,
+)
+from world.missions.models import (
+    MissionInstance,
+    MissionInvite,
+    MissionOption,
+    MissionParticipant,
+)
+from world.missions.services.run import staff_assign_mission
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
 
@@ -109,3 +122,88 @@ class ARiteInvitationIsForAFace(_TheLantern):
             character_sheet=self.alice.sheet_data,
         )
         self.assertEqual({row.persona_id for row in rows}, {self.mask.pk, self.alice_face.pk})
+
+
+def _a_job_for(holder: ObjectDB) -> tuple[MissionInstance, MissionOption]:
+    """A run ``holder`` holds, whose first decision the whole party votes on."""
+    template = MissionTemplateFactory(name="<a job>")
+    entry = MissionNodeFactory(
+        template=template, key="entry", is_entry=True, conflict_mode=ConflictMode.GROUP_VOTE
+    )
+    option = MissionOptionFactory(
+        node=entry,
+        option_kind=OptionKind.BRANCH,
+        source_kind=OptionSource.AUTHORED,
+        authored_ic_framing="<go on>",
+        branch_target=MissionNodeFactory(template=template, key="beyond"),
+    )
+    return staff_assign_mission(template, holder), option
+
+
+@tag("regression")
+class AJobInvitationKeepsTheFaceInvited(_TheLantern):
+    """Regression for #5403."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.job, self.option = _a_job_for(self.bob)
+        self.page = f"/api/missions/journal/{self.job.pk}/"
+
+    def invite(self, **invitee: int) -> Any:
+        return self.post(self.bob, f"{self.page}invite/", invitee)
+
+    def pending(self) -> list[dict[str, Any]]:
+        return self.get(self.alice, "/api/missions/journal/pending-invites/").json()
+
+    def accept(self, invite_id: int) -> Any:
+        body = {"invite_id": invite_id, "response": "accept"}
+        return self.post(self.alice, "/api/missions/journal/respond/", body)
+
+    def card(self) -> list[str]:
+        """The names on Bob's group card."""
+        ballots = self.get(self.bob, f"{self.page}group-beat/").json()["group_beat"]["ballots"]
+        return sorted(ballot["character_name"] for ballot in ballots)
+
+    def test_invited_by_her_own_name_she_joins_under_it(self) -> None:
+        """Regression for #5403."""
+        self.assertEqual(self.invite(invitee_character_id=self.alice.pk).status_code, 201)
+        (waiting,) = self.pending()
+        self.assertEqual(waiting["invited_as"], "Alice")
+        self.assertIn("<a job> (Alice)", self.telnet(self.alice, "mission"))
+        self.assertEqual(self.accept(waiting["invite_id"]).status_code, 200)
+        self.post(self.alice, f"{self.page}group-pick/", {"option_id": self.option.pk})
+        self.post(self.bob, f"{self.page}group-pick/", {"option_id": self.option.pk})
+        self.assertEqual(self.card(), ["Alice", "Bob"])
+        # "Already part of it" is said of the face on the card, and of no other.
+        again = self.invite(invitee_persona_id=self.alice_face.pk)
+        self.assertEqual(again.json(), ["They are already part of that mission."])
+        self.assertEqual(self.invite(invitee_persona_id=self.mask.pk).status_code, 201)
+
+    def test_she_joins_once_and_the_other_invitation_stays_unanswered(self) -> None:
+        """Regression for #5403."""
+        self.invite(invitee_character_id=self.alice.pk)
+        self.invite(invitee_persona_id=self.mask.pk)
+        by_face = {row["invited_as"]: row["invite_id"] for row in self.pending()}
+        self.assertEqual(sorted(by_face), ["Alice", "Owl Mask"])
+        self.assertEqual(self.accept(by_face["Owl Mask"]).status_code, 200)
+        self.assertEqual(self.accept(by_face["Alice"]).status_code, 400)
+        self.assertEqual([row["invited_as"] for row in self.pending()], ["Alice"])
+        self.assertEqual(MissionParticipant.objects.filter(instance=self.job).count(), 2)
+
+    def test_the_same_face_invited_twice_is_refused(self) -> None:
+        """Regression for #5403."""
+        self.assertEqual(self.invite(invitee_persona_id=self.mask.pk).status_code, 201)
+        again = self.invite(invitee_persona_id=self.mask.pk)
+        self.assertEqual((again.status_code, again.json()), (400, ["You've already invited them."]))
+        told = self.telnet(self.bob, f"mission invite {self.job.pk} Owl")
+        self.assertIn("You've already invited them.", told)
+
+    def test_telnet_invites_the_face_it_names(self) -> None:
+        """Regression for #5403."""
+        record_persona_discovery(self.mask, self.alice_face, self.bob.sheet_data)
+        self.telnet(self.bob, f"mission invite {self.job.pk} Alice")
+        self.telnet(self.bob, f"mission invite {self.job.pk} Owl")
+        invited = MissionInvite.objects.filter(instance=self.job)
+        self.assertEqual(
+            {invite.target_persona_id for invite in invited}, {self.alice_face.pk, self.mask.pk}
+        )

@@ -35,6 +35,7 @@ export function PendingInvitesSection({ invites }: PendingInvitesSectionProps) {
         >
           <div className="space-y-0.5">
             <p className="text-sm font-medium">{invite.template_name}</p>
+            <p className="text-xs text-muted-foreground">{invite.invited_as}</p>
             <Badge variant="outline">pending</Badge>
           </div>
           <div className="flex gap-2">
