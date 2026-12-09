@@ -330,16 +330,16 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
                   ))}
                 </dl>
               )}
+              {group.prose.map((w) => (
+                <div className="written" key={w.label}>
+                  <span className="written-label">{w.label}</span>
+                  <blockquote>
+                    “<span>{w.text}</span>”
+                  </blockquote>
+                </div>
+              ))}
+              {group.stage === Stage.FINAL_TOUCHES && personalEntries}
             </div>
-            {group.prose.map((w) => (
-              <div className="written" key={w.label}>
-                <span className="written-label">{w.label}</span>
-                <blockquote>
-                  “<span>{w.text}</span>”
-                </blockquote>
-              </div>
-            ))}
-            {group.stage === Stage.FINAL_TOUCHES && personalEntries}
           </section>
         ))}
 

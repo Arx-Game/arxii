@@ -448,7 +448,8 @@ describe('ReviewStage', () => {
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
     const onStageSelect = vi.fn();
     reviewSheet = sheetWith({
-      stats: { strength: 30, wits: 20 },
+      // In the payload's order, not the stage's: Review lists Strength first.
+      stats: { wits: 20, strength: 30 },
       skills: [
         skill(1, 'Melee', 'combat', 20, [{ id: 5, name: 'Swords', value: 10 }]),
         skill(2, 'Manifestation', 'magic', 10),
@@ -460,10 +461,12 @@ describe('ReviewStage', () => {
           {
             name: 'Ember Gift',
             description: '',
-            resonances: ['Wrath'],
+            resonances: [],
             techniques: [{ name: 'Kindle' } as never, { name: 'Flare' } as never],
           },
         ],
+        // A gift lists none before approval; the picks are the magic section's list.
+        resonances: [{ name: 'Wrath', balance: 0, lifetime_earned: 10 }],
       },
       appearance: {
         ...emptySheet.appearance,

@@ -10,7 +10,7 @@
 import type { CharacterSheetPayload } from '@/character_sheets/api';
 import type { DraftMarking } from './api';
 import { AXIS_DISPLAY_NAME } from './components/gift/glimpseParts';
-import { MAGIC_SKILL_CATEGORY } from './constants';
+import { MAGIC_SKILL_CATEGORY, STAT_CATEGORIES } from './constants';
 import {
   LIFE_STAGE_LABELS,
   resolveFamilyPath,
@@ -81,7 +81,8 @@ function giftRows(draft: CharacterDraft, sheet: ReviewSheet | undefined): Review
     { label: 'Tradition', value: draft.selected_tradition?.name },
     { label: 'Gift', value: gift?.name },
     { label: 'Techniques', value: joined((gift?.techniques ?? []).map((t) => t.name)) },
-    { label: 'Resonances', value: joined(gift?.resonances ?? []) },
+    // The resonances picked on the Gift stage; a gift's own list is empty before approval.
+    { label: 'Resonances', value: joined((sheet?.magic?.resonances ?? []).map((r) => r.name)) },
   ];
   if (sheet?.combat_style) rows.push({ label: 'Fighting style', value: sheet.combat_style.name });
   for (const skill of sheet?.skills ?? []) {
@@ -100,9 +101,16 @@ function giftRows(draft: CharacterDraft, sheet: ReviewSheet | undefined): Review
 }
 
 function attributeRows(sheet: ReviewSheet | undefined): ReviewRow[] {
-  const rows: ReviewRow[] = Object.entries(sheet?.stats ?? {}).map(([name, value]) => ({
+  // The payload's object order is not the stage's; list them as the Attributes stage does.
+  const stats: Record<string, number> = sheet?.stats ?? {};
+  const order: string[] = STAT_CATEGORIES.flatMap((c) => c.stats);
+  const names = [
+    ...order.filter((name) => name in stats),
+    ...Object.keys(stats).filter((name) => !order.includes(name)),
+  ];
+  const rows: ReviewRow[] = names.map((name) => ({
     label: capitalize(name),
-    value: String(value),
+    value: String(stats[name]),
   }));
   for (const skill of sheet?.skills ?? []) {
     if (skill.skill.category === MAGIC_SKILL_CATEGORY || skill.value <= 0) continue;
