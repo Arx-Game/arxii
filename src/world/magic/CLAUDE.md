@@ -1838,7 +1838,10 @@ either is absent.
 `ThreadPullEffect` evaluation.
 
 **API endpoints (`views.py`, `views_sineating.py`, `urls.py`; all under `/api/magic/`):**
-- `POST soul-tether/accept/` - `SoulTetherAcceptView`
+- There is no formation route of its own (#5479). A tether forms only through the two-person ritual
+  session: `POST rituals/sessions/`, the partner's `.../<id>/accept/`, then `.../<id>/fire/`
+  (`accept_soul_tether_via_session`; telnet `tether burden|bear` drafts the same session). A refused
+  formation answers `fire` with 400 and the `SoulTetherError` sentence.
 - `POST soul-tether/dissolve/` - `SoulTetherDissolveView`
 - `POST soul-tether/rescue/` - `SoulTetherRescueView`
 - `GET soul-tether/<relationship_id>/` - `SoulTetherDetailView`: Hollow, thread levels, stats, and the Mire

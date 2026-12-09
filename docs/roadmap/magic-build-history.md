@@ -1114,7 +1114,8 @@ What was built:
   requires the Sinner to hold before it can weave a RELATIONSHIP_CAPSTONE Thread.
 - **Relationship side:** `RelationshipCapstone.is_ritual_capstone` BooleanField +
   `RelationshipCapstone.ritual` FK (nullable) added to support capstone-gated ritual dispatch.
-- **API endpoints:** `POST /api/magic/soul-tether/accept/`,
+- **API endpoints:** `POST /api/magic/soul-tether/accept/` (removed by #5479: a tether forms only
+  through the two-person ritual session),
   `POST /api/magic/soul-tether/<id>/dissolve/`,
   `POST /api/magic/soul-tether/<id>/sineat/request/`,
   `POST /api/magic/soul-tether/<id>/sineat/respond/`,
