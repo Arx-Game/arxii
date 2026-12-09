@@ -93,6 +93,7 @@ excerpts from them are the rules and traps that apply when editing the files nam
   writing; combat's own writers (`world.combat.interaction_services`) skip that check
   deliberately - a resolved action's targets are already governed by the encounter's own
   targeting rules, and Battle scenes have no location for presence to test against.
+- **`Boon`** (#2540, `boon_models.py` + `boon_services.py`): the payload of a structured social ask. Its fields and kinds are in `REFERENCE.md`.
 
   **Slice 2 wired the full loop:** `create_action_request(boon=BoonAsk(...))`
   validates eligibility up front (`validate_boon_ask`, dial 1 — penniless-target money / unheld item /
@@ -103,7 +104,7 @@ excerpts from them are the rules and traps that apply when editing the files nam
   `currency.transfer`, VAULT_ITEM via the org vault's audited `withdraw_item_from_vault` with the
   target as authority and the asker as recipient, HELD_ITEM via a lean sheet-level hand-over —
   unequip → object move/dematerialize → holder switch → `OwnershipEvent(TRANSFERRED)` with the
-  scene's presented personas snapshotted, MATERIAL via the bucket spend/credit pair (see below) —
+  scene's presented personas snapshotted, MATERIAL via the bucket spend/credit pair (see `REFERENCE.md`) —
   and DEED RP-only; every kind fulfills) and charging
   the per-Boon **stacking** affection cost (`BOON_AFFECTION_COST` PLACEHOLDER, boon-keyed
   `AffectionShift` — serial asks wear out welcome; the hit never decays). **Fulfillment must NOT
@@ -119,7 +120,7 @@ excerpts from them are the rules and traps that apply when editing the files nam
   identity is story knowledge (a `Clue`/`CodexEntry` can already target a persona directly); this
   endpoint's legitimate case is narrowing a vague pointer to a concrete item IN PERSON, not
   answering "what does Persona X hold" from anywhere in the game. Named-item ask VALIDATION
-  (`character_has_item_pointer`, above) is unaffected — a boon ask itself already goes through the
+  (`character_has_item_pointer`, in `REFERENCE.md`) is unaffected — a boon ask itself already goes through the
   action-dispatch flow, which does **not** currently enforce that `target_persona` shares a scene
   with the asker (verified 2026-08-27 — a caller can still dispatch `create_action_request` at an
   out-of-scene persona; the FE candidate list narrows to `scene.participants` but nothing
