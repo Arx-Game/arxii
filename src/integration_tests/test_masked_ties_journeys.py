@@ -24,6 +24,7 @@ from world.magic.factories import (
     set_aura_split,
     wire_soul_tether_content,
 )
+from world.magic.models.sessions import RitualSession
 from world.magic.services.pull_modulation_relationship import holds_relationship_thread_toward
 from world.progression.services.random_scene import _get_relationship_persona_ids
 from world.relationships.factories import (
@@ -153,13 +154,21 @@ class MaskedTieJourneyTests(_StagCase):
         )
         CharacterThreadWeavingUnlockFactory(character=self.rook_sheet, unlock=unlock)
 
-        told = self.told("tether bear Stag resonance=Ruin")
+        invited = self.told("tether bear Stag resonance=Ruin")
+        self.assertIn("Stag", invited)
+        self.assertNotIn("Rook", invited)
+        pk = RitualSession.objects.get().pk
+        self.telnet(self.rook, f"ritual join {pk} role=sinner")
+        told = self.told(f"ritual fire {pk}")
         self.assertIn("Soul Tether formation failed.", told)
         self.assertNotIn("Rook", told)
         self.assertEqual(self.web_ties(), [])
-        # Once Wren knows the Stag is Rook, the same line binds them.
+        # Once Wren knows the Stag is Rook, an invitation by his own name binds them.
         record_persona_discovery(self.stag, self.own_face, self.wren_sheet)
-        self.assertIn("A Soul Tether forms", self.told("tether bear Stag resonance=Ruin"))
+        self.told("tether bear Rook resonance=Ruin")
+        pk = RitualSession.objects.latest("pk").pk
+        self.telnet(self.rook, f"ritual join {pk} role=sinner")
+        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
 
     def test_the_weekly_scene_list_does_not_learn_rook_from_a_tie_with_the_stag(self) -> None:
         self.told("relationship declare Stag=Friend")

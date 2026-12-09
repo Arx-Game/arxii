@@ -17066,23 +17066,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/magic/soul-tether/accept/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Validate and dispatch accept_soul_tether; return capstone PK. */
-    post: operations['magic_soul_tether_accept_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/magic/soul-tether/dissolve/': {
     parameters: {
       query?: never;
@@ -29463,23 +29446,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    /**
-     * @description Write serializer for forming a Soul Tether (Spec B §12).
-     *
-     *     ``actor_sheet_id`` identifies the character sheet of the requesting account.
-     *     ``partner_sheet_id`` identifies the partner's character sheet.
-     *     ``sinner_role`` determines which side (SINNER or SINEATER) the initiator holds.
-     *     ``resonance_id`` selects the resonance for the Sinner's Thread.
-     *     ``sineater_resonance_id`` optionally selects the resonance for the Sineater's own Thread
-     *     (#5177); without it the Sineater's strongest resonance of their main affinity is used.
-     */
-    AcceptSoulTetherRequest: {
-      actor_sheet_id: number;
-      partner_sheet_id: number;
-      sinner_role: components['schemas']['SinnerRoleEnum'];
-      resonance_id: number;
-      sineater_resonance_id?: number;
-    };
     /**
      * @description Serializer for accepting a ThreadWeavingTeachingOffer (Spec A §6.1).
      *
@@ -54201,12 +54167,6 @@ export interface components {
       readonly created_at: string;
     };
     /**
-     * @description * `SINNER` - SINNER
-     *     * `SINEATER` - SINEATER
-     * @enum {string}
-     */
-    SinnerRoleEnum: 'SINNER' | 'SINEATER';
-    /**
      * @description * `abstract` - No site
      *     * `land` - Land (outdoor rooms)
      *     * `building` - A building or ship
@@ -54429,9 +54389,6 @@ export interface components {
     SocietySearch: {
       id: number;
       name: string;
-    };
-    SoulTetherAcceptResponse: {
-      capstone_id: number;
     };
     /**
      * @description Read serializer for GET /api/magic/soul-tether/{relationship_id}/.
@@ -81415,29 +81372,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SoulTetherDetail'];
-        };
-      };
-    };
-  };
-  magic_soul_tether_accept_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AcceptSoulTetherRequest'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SoulTetherAcceptResponse'];
         };
       };
     };

@@ -50,7 +50,6 @@ from world.magic.views import (
     SceneEntryEndorsementViewSet,
     SettlingRiteView,
     SineatingPendingOfferViewSet,
-    SoulTetherAcceptView,
     SoulTetherDetailView,
     SoulTetherDissolveView,
     SoulTetherRescueView,
@@ -268,11 +267,6 @@ urlpatterns = [
         name="ritual-session-fire",
     ),
     # Spec B — Soul Tether endpoints (Phase 11)
-    path(
-        "soul-tether/accept/",
-        SoulTetherAcceptView.as_view(),
-        name="soul-tether-accept",
-    ),
     path(
         "soul-tether/dissolve/",
         SoulTetherDissolveView.as_view(),

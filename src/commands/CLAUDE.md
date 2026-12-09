@@ -498,7 +498,9 @@ actions, backends, and service functions.
   `_handle_draft` / `_handle_join` are generic — they call `get_adapter(ritual)` from
   `ritual_adapters.py` to translate flat `key=value` tokens into the typed structures the
   session services expect. Session subcommands call `draft_session` / `accept_session` /
-  `decline_session` / `fire_session` / `cancel_session` directly.
+  `decline_session` / `fire_session` / `cancel_session` directly. Drafting from a typed line is the
+  module function `draft_ritual_session`, which `tether burden|bear` also calls. `ritual fire` answers a
+  `RitualSessionError` or a `SoulTetherError` with its own sentence, and the session stays.
 - **`ritual_adapters.py`**: per-ritual draft/join adapter registry, keyed on
   `ritual.service_function_path`. Adapters translate the flat `key=value` tokens that
   `CmdRitual._handle_draft`/`_handle_join` parse into `DraftParse`/`JoinParse` dataclasses
@@ -946,8 +948,12 @@ actions, backends, and service functions.
   `DeclineSineatingAction`; `sineater brace <sinner> [sins=<n>]` answers a stage-advance bonus offer
   (it was `sineater mire` and its messages no longer say Mire; `sins=0` declines); `sineater rescue
   <sinner>` performs the rescue. `CmdTether` (`tether`): `tether burden|bear <partner> resonance=<name>`
-  forms the bond and `tether dissolve` ends it. `tether entreat` and `sineater consume` are gone. Typed in
-  `integration_tests/test_sineating_journeys.py`; formation, brace, rescue and dissolve by hand in
+  drafts the `accept_soul_tether` ritual session and invites the partner (`draft_ritual_session`, the
+  same function `ritual draft` uses); it forms nothing by itself (#5479). The partner types `ritual join
+  <id> role=sinner|sineater` and the one who asked types `ritual fire <id>`. `tether dissolve` ends the
+  bond. `tether entreat` and `sineater consume` are gone. Typed in
+  `integration_tests/test_sineating_journeys.py` and, for forming,
+  `integration_tests/test_soul_tether_consent_journeys.py`; brace, rescue and dissolve by hand in
   `commands/tests/test_soul_tether_e2e.py`.
 - **Reaching** (#5308; `reach.py`, `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
   names the resonance the pose reaches for, in her aura or not (matched without regard to case by

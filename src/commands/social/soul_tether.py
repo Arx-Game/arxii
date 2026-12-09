@@ -4,12 +4,16 @@ Direct-service seam: CmdTether and CmdSineater call the same service functions a
 web APIViews. All validation lives in the service layer; these commands only parse telnet
 text and surface user_message errors.
 
+A tether is never formed from one side (#5479): ``tether burden`` and ``tether bear`` draft
+the ``accept_soul_tether`` ritual session and invite the partner, who joins it.
+
 Sineating itself is a pose (``pose/entreat``, ``pose/sineat``, #5177), handled by the pose
 command and the Sineating actions, not here.
 
 Convergence:
   Telnet  CmdTether/CmdSineater  →  world.magic.services.soul_tether.*
-  Web     SoulTetherAcceptView / etc.  →  same services
+  Web     SoulTetherDissolveView / etc.  →  same services
+  Forming  both  →  world.magic.services.sessions (draft, accept, fire)
 """
 
 from __future__ import annotations
@@ -19,24 +23,23 @@ from typing import Any
 from actions.definitions.sineating import DeclineSineatingAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.ritual import draft_ritual_session, session_ritual_named
 from world.magic.constants import SoulTetherRole as _SoulTetherRoleDB, TargetKind
 from world.magic.exceptions import SoulTetherError
 from world.magic.models import Thread
-from world.magic.models.affinity import Resonance
 from world.magic.models.soul_tether import PendingStageAdvanceOffer, SineatingPendingOffer
 from world.magic.services.mire import mire_carried_by
 from world.magic.services.soul_tether import (
-    accept_soul_tether,
     dissolve_soul_tether,
     perform_soul_tether_rescue,
     resolve_stage_advance_prompt_from_db,
 )
-from world.magic.types.soul_tether import SoulTetherRole as _SoulTetherRoleEnum
 from world.relationships.models import CharacterRelationship
 from world.scenes.interaction_services import get_active_scene
 
+_TETHER_RITUAL = "accept_soul_tether"
+_ROLE_KWARG = "role"
 _RESONANCE_KWARG = "resonance"
-_SINEATER_RESONANCE_KWARG = "sineater_resonance"
 _SINS_KWARG = "sins"
 
 
@@ -121,6 +124,11 @@ class CmdTether(ArxCommand):
 
     ``burden`` - you are the Sinner; your partner becomes the Sineater.
     ``bear``    - you are the Sineater; your partner is the Sinner.
+
+    ``tether burden`` and ``tether bear`` each start the tether ritual and invite your partner.
+    Your partner finds the invitation with ``ritual sessions`` and accepts it with
+    ``ritual join <id> role=sinner|sineater``. Then you type ``ritual fire <id>`` to form the bond.
+
     ``dissolve``- sever the bond (specify partner if you have more than one).
 
     To ask your Sineater to take on your sins, pose it: ``pose/entreat <sineater>=<units>
@@ -158,35 +166,25 @@ class CmdTether(ArxCommand):
     # ------------------------------------------------------------------
 
     def _do_burden(self, args: str) -> None:
-        """Form the tether as the Sinner."""
-        self._form_tether(
+        """Ask a partner to form the tether, as the Sinner."""
+        self._invite_to_tether(
             args,
             verb="burden",
             usage="  tether burden <partner> resonance=<name> [sineater_resonance=<name>]",
-            sinner_role=_SoulTetherRoleEnum.SINNER,
-            success_fmt="The burden is bound. A Soul Tether forms between you and {partner}.",
+            role="sinner",
         )
 
     def _do_bear(self, args: str) -> None:
-        """Form the tether as the Sineater."""
-        self._form_tether(
+        """Ask a partner to form the tether, as the Sineater."""
+        self._invite_to_tether(
             args,
             verb="bear",
             usage="  tether bear <partner> resonance=<name> [sineater_resonance=<name>]",
-            sinner_role=_SoulTetherRoleEnum.SINEATER,
-            success_fmt="You bear the burden. A Soul Tether forms between you and {partner}.",
+            role="sineater",
         )
 
-    def _form_tether(
-        self,
-        args: str,
-        *,
-        verb: str,
-        usage: str,
-        sinner_role: _SoulTetherRoleEnum,
-        success_fmt: str,
-    ) -> None:
-        """Shared core for ``burden`` and ``bear`` — only role and messages differ."""
+    def _invite_to_tether(self, args: str, *, verb: str, usage: str, role: str) -> None:
+        """Shared core for ``burden`` and ``bear``: draft the ritual and invite the partner."""
         if not args.strip():
             msg = f"{verb.capitalize()} a partner to form a Soul Tether.\n{usage}"
             raise CommandError(msg)
@@ -194,42 +192,19 @@ class CmdTether(ArxCommand):
         kwargs = _parse_kwargs(rest)
 
         partner_char = self.search_or_raise(partner_name)
-        partner_sheet = _get_sheet(partner_char)
-        caller_sheet = _get_sheet(self.caller)
+        _get_sheet(partner_char)
+        _get_sheet(self.caller)
 
-        resonance_name = kwargs.get(_RESONANCE_KWARG, "").strip()
-        if not resonance_name:
+        if not kwargs.get(_RESONANCE_KWARG, "").strip():
             msg = "Specify a resonance: resonance=<name>."
             raise CommandError(msg)
 
-        resonance = Resonance.objects.filter(name__iexact=resonance_name).first()
-        if resonance is None:
-            msg = f"No resonance named '{resonance_name}'."
-            raise CommandError(msg)
-
-        sineater_resonance = None
-        sineater_resonance_name = kwargs.get(_SINEATER_RESONANCE_KWARG, "").strip()
-        if sineater_resonance_name:
-            sineater_resonance = Resonance.objects.filter(
-                name__iexact=sineater_resonance_name
-            ).first()
-            if sineater_resonance is None:
-                msg = f"No resonance named '{sineater_resonance_name}'."
-                raise CommandError(msg)
-
-        try:
-            accept_soul_tether(
-                initiator_sheet=caller_sheet,
-                partner_sheet=partner_sheet,
-                sinner_role=sinner_role,
-                resonance=resonance,
-                ritual_components=[],
-                sineater_resonance=sineater_resonance,
-            )
-        except SoulTetherError as exc:
-            raise CommandError(exc.user_message) from exc
-
-        self.msg(success_fmt.format(partner=partner_char.get_display_name(self.caller)))
+        draft_ritual_session(
+            self.caller,
+            session_ritual_named(_TETHER_RITUAL),
+            [(partner_char, partner_name)],
+            {**kwargs, _ROLE_KWARG: role},
+        )
 
     def _do_dissolve(self, args: str) -> None:
         """Sever the Soul Tether bond."""

@@ -2510,75 +2510,9 @@ class ResonanceGrantSerializer(serializers.ModelSerializer):
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
 _ERR_SOUL_TETHER_NOT_FOUND = "Soul Tether relationship not found."
 _ERR_RESONANCE_NOT_FOUND = "Resonance not found."
-_ERR_SELF_TETHER = "Cannot form a Soul Tether with yourself."
 _ERR_MAX_UNITS_POSITIVE = "max_units must be a positive integer."
 _ERR_UNITS_ACCEPTED_NON_NEGATIVE = "units_accepted must be zero or greater."
 _ERR_SCENE_NOT_FOUND = "Scene not found."
-
-
-class AcceptSoulTetherSerializer(serializers.Serializer):
-    """Write serializer for forming a Soul Tether (Spec B §12).
-
-    ``actor_sheet_id`` identifies the character sheet of the requesting account.
-    ``partner_sheet_id`` identifies the partner's character sheet.
-    ``sinner_role`` determines which side (SINNER or SINEATER) the initiator holds.
-    ``resonance_id`` selects the resonance for the Sinner's Thread.
-    ``sineater_resonance_id`` optionally selects the resonance for the Sineater's own Thread
-    (#5177); without it the Sineater's strongest resonance of their main affinity is used.
-    """
-
-    actor_sheet_id = serializers.IntegerField()
-    partner_sheet_id = serializers.IntegerField()
-    sinner_role = serializers.ChoiceField(choices=["SINNER", "SINEATER"])
-    resonance_id = serializers.IntegerField()
-    sineater_resonance_id = serializers.IntegerField(required=False)
-
-    def validate_actor_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve actor sheet with ownership check."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
-
-    def validate_partner_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve partner sheet (ownership NOT required — it's the other party)."""
-        return _resolve_sheet_pk(value)
-
-    def validate_resonance_id(self, value: int) -> "Resonance":
-        """Resolve resonance by PK."""
-        return _resolve_resonance_pk(value)
-
-    def validate_sineater_resonance_id(self, value: int) -> "Resonance":
-        """Resolve the Sineater's resonance by PK."""
-        return _resolve_resonance_pk(value)
-
-    def validate(self, attrs: dict) -> dict:
-        """Cross-field: actor cannot tether with themselves."""
-        actor = attrs.get("actor_sheet_id")
-        partner = attrs.get("partner_sheet_id")
-        if actor is not None and partner is not None and actor.pk == partner.pk:
-            raise serializers.ValidationError(_ERR_SELF_TETHER)
-        return attrs
-
-    def create(self, validated_data: dict) -> object:
-        """Delegate to accept_soul_tether; surface typed errors as 400."""
-        from world.magic.exceptions import SoulTetherError  # noqa: PLC0415
-        from world.magic.services.soul_tether import accept_soul_tether  # noqa: PLC0415
-        from world.magic.types.soul_tether import SoulTetherRole  # noqa: PLC0415
-
-        actor_sheet: CharacterSheet = validated_data["actor_sheet_id"]
-        partner_sheet: CharacterSheet = validated_data["partner_sheet_id"]
-        sinner_role = SoulTetherRole(validated_data["sinner_role"])
-        resonance: Resonance = validated_data["resonance_id"]
-        try:
-            return accept_soul_tether(
-                initiator_sheet=actor_sheet,
-                partner_sheet=partner_sheet,
-                sinner_role=sinner_role,
-                resonance=resonance,
-                ritual_components=[],
-                sineater_resonance=validated_data.get("sineater_resonance_id"),
-            )
-        except SoulTetherError as exc:
-            raise serializers.ValidationError(exc.user_message) from exc
 
 
 class SoulTetherDetailSerializer(serializers.Serializer):

@@ -6383,6 +6383,10 @@ Corruption a character carries comes down only through a Sineater, apart from sl
 full design is `docs/architecture/soul-tether.md`; the corruption side is `docs/architecture/corruption.md`
 §13; the app guide is `src/world/magic/CLAUDE.md`.
 
+- **Forming takes both people (#5479).** The only way is the `accept_soul_tether` ritual session: invite,
+  the partner accepts, then the first fires (`accept_soul_tether_via_session`). Telnet `tether burden|bear`
+  drafts that session; there is no direct REST route. A session whose inviter or invitee row is under a face
+  other than the primary one never forms a bond, worn or not.
 - **The Sineater's half of the bond.** Forming a tether weaves a `RELATIONSHIP_CAPSTONE` thread for the
   Sineater too, on a fresh ritual capstone of their OWN side each formation (`weave_tether_bond_thread`; `ensure_sineater_thread`
   for a tether from before, `default_sineater_resonance` when none is named; a sheet with no aura gets one,
