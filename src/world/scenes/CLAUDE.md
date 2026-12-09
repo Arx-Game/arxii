@@ -44,6 +44,17 @@ excerpts from them are the rules and traps that apply when editing the files nam
 
 ### `models.py`
 
+- **`Block`** (#1278): one player blocking another, persona-scoped by default (`blocker_persona` ↔
+  `blocked_persona`) with an `account_level` opt-in; keyed on `PlayerData` so it follows the person
+  across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
+  `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
+  Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
+  mute closes a social action to the sender through `social_action_closed_to_sender`
+  (`action_services.py`, #5412): the request service, `SocialConsentPrerequisite` and the persona
+  menu all ask it, and the sender reads the same neutral line as for a consent setting; the staff
+  flag a blocked request wrote is still written. The cron-clear
+  (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
+  Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has
   You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s
   own default stays persona-narrow (`account_level=False`, unchanged for internal/test callers), but
   the player-facing entry points (`CmdBlock`/`CmdMute`, `BlockViewSet.create`/`MuteViewSet.create`)
@@ -83,6 +94,18 @@ excerpts from them are the rules and traps that apply when editing the files nam
   deliberately - a resolved action's targets are already governed by the encounter's own
   targeting rules, and Battle scenes have no location for presence to test against.
 
+  **Slice 2 wired the full loop:** `create_action_request(boon=BoonAsk(...))`
+  validates eligibility up front (`validate_boon_ask`, dial 1 — penniless-target money / unheld item /
+  empty deed / vault-stub asks are rejected before any row exists) and persists the `Boon` row
+  BEFORE NPC auto-resolve, so the defender sees the ask pre-consent. The `boon` **resolver**
+  (`register_resolver`, imported by `world.scenes.apps.ready`) fires on both consent paths — NPC
+  auto-accept and piloted accept — fulfilling on success (`fulfill_boon`; MONEY via
+  `currency.transfer`, VAULT_ITEM via the org vault's audited `withdraw_item_from_vault` with the
+  target as authority and the asker as recipient, HELD_ITEM via a lean sheet-level hand-over —
+  unequip → object move/dematerialize → holder switch → `OwnershipEvent(TRANSFERRED)` with the
+  scene's presented personas snapshotted, MATERIAL via the bucket spend/credit pair (see below) —
+  and DEED RP-only; every kind fulfills) and charging
+  the per-Boon **stacking** affection cost (`BOON_AFFECTION_COST` PLACEHOLDER, boon-keyed
   `AffectionShift` — serial asks wear out welcome; the hit never decays). **Fulfillment must NOT
   ride `BoonAction.execute()`** (consent paths never call it — the Blackmail-mint asymmetry) nor a
   seeded `SHIFT_AFFECTION` effect (the consent path's `ResolutionContext` is sceneless).
@@ -96,6 +119,11 @@ excerpts from them are the rules and traps that apply when editing the files nam
   identity is story knowledge (a `Clue`/`CodexEntry` can already target a persona directly); this
   endpoint's legitimate case is narrowing a vague pointer to a concrete item IN PERSON, not
   answering "what does Persona X hold" from anywhere in the game. Named-item ask VALIDATION
+  (`character_has_item_pointer`, above) is unaffected — a boon ask itself already goes through the
+  action-dispatch flow, which does **not** currently enforce that `target_persona` shares a scene
+  with the asker (verified 2026-08-27 — a caller can still dispatch `create_action_request` at an
+  out-of-scene persona; the FE candidate list narrows to `scene.participants` but nothing
+  server-side blocks it — flagged, not fixed, per the ruling's scope).
 
 ### `interaction_services.py` -- outcome delivery (#3807)
 
@@ -146,6 +174,10 @@ excerpts from them are the rules and traps that apply when editing the files nam
 
 ### `round_services.py`
 
+- `resolve_scene_round(scene_round)`: Unconditional resolver — binds this round's Succor challenges
+  (`ensure_succor_challenges_for_round`, #1744), runs declared CHALLENGE actions in
+  initiative order, fires the end-round tick (which advances acute conditions — DoTs, bleed-out, plummet),
+  resolves any pending out-of-combat sudden-harm Interpose beats (`resolve_pending_interpose_harm`,
   #1316), then either advances to the next round or **auto-ends**. **Succor and Interpose
   declarations are excluded from `_resolve_scene_declarations`'s generic challenge-resolution sweep
   and its end-of-sweep delete** (#1744 bugfix, extended to Interpose in #1316) — a pending Succor
@@ -158,6 +190,7 @@ excerpts from them are the rules and traps that apply when editing the files nam
   `set_scene_round_mode`'s out-of-STRICT guard counts the current round's deferred declarations
   only for the same reason (#3657 tranche 5: counting every row on the round, a strict round
   that had seen one Succor or Interpose could never leave STRICT after a force-resolve). (a `start_reason==DANGER` round COMPLETES once
+  `_danger_persists` is False — no ACTIVE participant still carries an acute danger condition).
 
 ### `views.py`
 

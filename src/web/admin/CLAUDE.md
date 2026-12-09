@@ -19,9 +19,14 @@ the account on the spot (`link_contributor(user, name=user.username)`); a userna
 already another account's contributor refuses with that message. Rows that are not credited
 content (place names) stamp nothing.
 
-The import hub (`web/admin/import_hub/views.py`) lists every way authored content comes in, including:
-
-the JSON fixture upload (`admin_import_upload`, unchanged, labelled disaster recovery because its merge/replace can overwrite credited rows, ADR-0201) the private content-repo load (`admin_content_load`, empty databases only).
+**Purpose:** the header's **Import Data** button opens one page (`_import/` → `admin_import_hub`,
+`web/admin/import_hub/views.py`, `templates/admin/import_hub.html`; `staff_member_required`)
+listing every way authored content comes in, each with its own preview and confirm: the table
+pastes (superuser-only cards: distinctions, `admin_distinction_paste`; place names,
+`admin_place_name_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
+disaster recovery because its merge/replace can overwrite credited rows, ADR-0201), and the
+private content-repo load (`admin_content_load`, empty databases only). Game Setup's import
+links point at the hub.
 
 ### Load Conflict Resolution (#3017)
 
@@ -67,7 +72,12 @@ part of.
 
 ### Front page groups and folded blocks
 
-A new sub-package with an admin page must be added to a group: `test_every_block_on_the_front_page_has_a_group` fails until it is. no block may list one name twice, and the front page test fails for a fold that makes it so.
+A new sub-package with an admin page must
+  be added to a group: `test_every_block_on_the_front_page_has_a_group` fails until it is.
+
+Evennia's `comms` sits in Server and not in Communication
+because its `ChannelDB` is also titled "Channels": no block may list one name twice, and
+the front page test fails for a fold that makes it so.
 
 Folding is display only. `get_app_list` stamps every model with `model["domain"]` before
 any block is folded, and the export tick in `templates/admin/index.html` posts that domain,
@@ -97,13 +107,44 @@ check still makes a query.
 
 ### Row export and content session (#3018)
 
-Every "back to the change form" link/redirect (`content_export_row`'s refusals, the diff page's back-link, discard) goes through `_change_url`, which builds the target model's admin change-form URL **only when that model is in `admin.site._registry`** and returns `None` otherwise Every caller degrades `None` to `web/admin/authoring/links.py:workbench_editor_url` - an Authoring Workbench editor deep-link, which always resolves regardless of the admin registry.
+Every "back to the change form" link/redirect
+  (`content_export_row`'s refusals, the diff page's back-link, discard) goes
+  through `_change_url`, which builds the target model's admin change-form
+  URL **only when that model is in `admin.site._registry`** and returns
+  `None` otherwise - not every credited+exportable model has a registered
+  `ModelAdmin` (#3831 registered the config and catalog tables; what stays
+  unregistered is inline-only payload rows such as `checks.ConsequenceEffect`),
+  and building that URL for one used to raise
+  `NoReverseMatch` and 500 the diff page. Every caller degrades `None` to
+  `web/admin/authoring/links.py:workbench_editor_url` - an Authoring
+  Workbench editor deep-link, which always resolves regardless of the admin
+  registry.
 
 Git state, not a database table, is the source of truth: `ensure_session_branch` refuses to start a new row export while the working tree is already dirty, which is how at most one pending export exists at a time across browsers and operators.
 
 ### Authoring Workbench (#3019) and its links
 
-**credit and review stamping are separate actions**, so confirming review never silently overwrites an in-flight, unsaved edit. It links to the workbench PAGE with the row to open (`links.py:workbench_page_url`, `admin_authoring?model=&pk=`; the dashboard issues the editor `hx-get` on load), never to the editor fragment: served as a document the fragment has no htmx and "Save and credit" dropped the edit on production (#4155). Reviewer: `tools/agents/fragment-as-page-reviewer.md`. `links.py:admin_change_url` (`(model_label, pk) -> str | None`, promoted from `authoring.views._admin_change_url`) is the outward link the related-entries pane and the backlog queue both build - it returns `None`, never a dead link, for a credited model with no registered `ModelAdmin`.
+`authoring_editor_review` (POST) only
+  ever stamps `reviewed_by`/`reviewed_on` and never reads posted prose or a
+  posted name - **credit and review stamping are separate actions**, so
+  confirming review never silently overwrites an in-flight, unsaved edit.
+
+- **Change-form deep link** - `templatetags/authoring_tags.py:workbench_url`
+  + a superuser-only "Open in Authoring Workbench" object-tool `<li>` in
+  `change_form.html`, beside the #3018 export button, for credited models
+  with prose fields. It links to the workbench PAGE with the row to open
+  (`links.py:workbench_page_url`, `admin_authoring?model=&pk=`; the dashboard
+  issues the editor `hx-get` on load), never to the editor fragment: served as
+  a document the fragment has no htmx and "Save and credit" dropped the edit
+  on production (#4155). `authoring_editor` redirects a document navigation
+  (`Sec-Fetch-Dest: document`) to that page. The in-page `hx-get` links (queue,
+  related, mentions, reference) keep the fragment builder
+  `links.py:workbench_editor_url` (promoted from `content_row_export_views`).
+  Reviewer: `tools/agents/fragment-as-page-reviewer.md`. Its inverse lives beside it:
+  `links.py:admin_change_url` (`(model_label, pk) -> str | None`, promoted
+  from `authoring.views._admin_change_url`) is the outward link the
+  related-entries pane and the backlog queue both build - it returns `None`,
+  never a dead link, for a credited model with no registered `ModelAdmin`.
 
 ### Builder pages (Upbringing, Tradition Slate, Distinction, Vow, Power, Combo map, Kit view, Soulfray and the rest)
 
@@ -127,7 +168,11 @@ Tradition Slate (#3675):
 
 Thread perk admin pages (#4458):
 
-`world/magic/perk_admin_shared.py` holds the form, fieldsets and inlines both pages build on (`ThreadPerkAdminBase`), because admins never import other admins
+`world/magic/perk_admin_shared.py` holds
+the form, fieldsets and inlines both pages build on (`ThreadPerkAdminBase`), because admins never
+import other admins: the Thread perk page (`world.magic.admin.ThreadPerkAdmin`, every perk) and the
+Vow focus pick page (`world.covenants.admin.VowFocusPickAdmin`, the proxy, which fixes the thread kind
+to the covenant role and leaves the Thread kind field off).
 
 Combo map (#4891), `live.py` sources:
 
@@ -139,7 +184,16 @@ Function tags are read with one `values_list` (`function_tags_by_technique`), ne
 
 Soulfray Stage Builder (#4089), `live.checks`:
 
-warnings never block a save (authored content is never refused by its own checklist, spec C.6)
+- **Checks (`live.checks`)** - warnings never block a save (authored content is never
+  refused by its own checklist, spec C.6): every roll result draws something at this
+  stage, or names which ones draw nothing; some stage can kill across the whole ladder;
+  every stage has consequences; a stage reachable by a non-lethal cast that sits one
+  below a death stage (check its warning text says so); a pool also shared by another
+  stage (an edit here changes that stage too). The row table's own "Spin the wheel"
+  column carries the game-wide rule as its help text: a roll result spins the #924
+  outcome wheel when any of its options is ticked (`Consequence.theater`) or can kill
+  (`character_loss`) - the same rule every other check-outcome wheel in the game uses,
+  never a Soulfray-specific one (ADR-4089-B).
 
 Soulfray Stage Builder (#4089), row semantics:
 
@@ -147,4 +201,6 @@ A shared row (inherited from the parent pool) can only be reweighted or dropped 
 
 Volatile object kind builder (#4154), "A default challenge lists the property":
 
-The builder never removes an old `ChallengeTemplateProperty` link when an application's default template changes, because the template may be shared or the link may have been authored by hand
+The builder never removes an old `ChallengeTemplateProperty` link when an application's default template
+changes, because the template may be shared or the link may have been authored by hand; remove
+a stale one in the existing admin.

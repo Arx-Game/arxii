@@ -103,6 +103,11 @@ actions, backends, and service functions.
 The per-command descriptions (grammar, actions, flows, history) are in `REFERENCE.md`. These
 excerpts from them are the traps that apply to any command in this folder:
 
+- **`evennia_overrides/system.py`**: `CmdNoMatch` (#3856) — the `CMD_NOMATCH` system
+  command in `CharacterCmdSet`. Evennia's own no-match reply is an untyped `text`
+  frame the web client could not place, so it was silent there; this reproduces
+  Evennia's wording (near-miss suggestions via `string_suggestions`, double-quoted,
+  joined with "or") and sends it typed `error`. Telnet output is byte-identical. Also
   `CmdAccounts` (#3657 tranche 12): Evennia's staff `@accounts` listing without its
   `@account` alias. A cmdset merge treats two commands as the same one when any key or alias
   is shared, and the character cmdset outranks the account cmdset, so the alias swallowed the
@@ -110,6 +115,7 @@ excerpts from them are the traps that apply to any command in this folder:
   or `account email <address>` reached the Admin-locked listing and was told "Command
   'account' is not available". Staff type `@accounts` in full.
 
+  `CmdPage` takes its
   sender from the session's puppet, or from the caller when the caller is a character and
   no session is on the line (#3657: with no sender, the block and mute checks ran against
   nobody and a blocked player's page was delivered). Its quiet-mode checks key the
@@ -118,12 +124,24 @@ excerpts from them are the traps that apply to any command in this folder:
   `self.caller` (only a session with no puppet gives the account), and the check had compared
   the character's pk against account ids, so a hidden player's allow-list never let anyone
   through (#3657 tranche 5). Every player path of `page` is typed in
+  `integration_tests/test_faces_silences_and_the_floor_journeys.py`; `tests/test_cmd_page.py`
+  keeps only the web form descriptor.
 
+- **`duels.py`**: `CmdDuel` (`duel`, #1492) — the PC-vs-PC duel-lifecycle namespace. One command
+  routes a leading subverb (`duel challenge <name>` / `accept [id]` / `decline [id]` /
+  `withdraw [id]` / `risk`) to a REGISTRY `ActionRef` and dispatches through `dispatch_player_action` —
+  the same seam the web uses — reaching the already-built duel Actions in
   `actions/definitions/duels.py` (`challenge`/`accept`/`decline`/`withdraw`/`acknowledge_risk`). Bare
   `duel` prints a status hub (pending incoming/outgoing challenges + active-duel state). Namespaced —
   not bare keys — because `accept`/`decline` collide with `CmdAccept`/`CmdDeny`; mirrors `CmdCombat`'s
   subverb routing. `yield` (concede an active duel) stays on `combat yield` (#1453); the hub points to
+  it.
 
+- **`motif.py`**: `CmdMotif` (`motif`, #2030) — the player-facing Motif style-binding
+  namespace. One `DispatchCommand` routes a leading subverb to a REGISTRY `ActionRef`
+  and dispatches through `dispatch_player_action` — the same seam the web
+  `MotifStyleViewSet` uses — reaching the 3 Actions in
+  `actions/definitions/motif_style.py`. Bare `motif`/`motif list` lists the caller's
   current style bindings. Grammar: `motif bindstyle <style>=<resonance>`,
   `motif unbindstyle <style>`. Style/resonance lookup is exact-name matching
   (case-insensitive), since Evennia's partial/fuzzy search is broken on PostgreSQL.
@@ -139,7 +157,30 @@ excerpts from them are the traps that apply to any command in this folder:
   from `CharacterCmdSet` for the same reason. `CmdSet.remove` matches the key exactly, so
   the removal tuple must spell Evennia's key (`"@desc"`, not `"desc"`).
   The rest of the stock builder commands that wrote only Evennia's stores (#4338):
-
+  - `CmdName` (`@name`/`@rename`) renames through `write_name`: a character through
+    `rename_character` (key, primary persona name, particled-name aliases), a room through
+    `set_room_display_data(bypass_ownership=True)` (key and `longname`, which `where` and the
+    area path read), an item through `items.services.materialize.set_item_name`
+    (`custom_name`, which the inventory reads, and the game object's key, which `look`
+    reads), a companion through `companions.services.rename_companion` (`Companion.name`
+    and the key), anything else by key with an existing `longname` kept in step. Aliases
+    after `;` stay Evennia aliases; `*account` renames stay Evennia's.
+  - `CmdSetHome` (`@sethome`) on a character calls `set_primary_home` for the character's
+    active persona, so Evennia's `home`, `CharacterSheet.current_residence` and the tenancy's
+    `is_primary_home` agree; it refuses a room the persona has no tenancy standing in, so
+    staff grant the tenancy first. Any other object keeps Evennia's `home`.
+  - `CmdSetAttribute` (`@set`) sends `<obj>/desc` on a game object (view, set, clear and
+    `/edit`) to `read_description`/`write_description`; `set <obj>/desc = <text>` skips
+    Evennia's Python-literal parsing, so prose is stored as typed, and `desc` among several
+    attributes (`set rock/desc/weight = ...`) is refused rather than parsed. Every other
+    attribute, and any account, script or channel, is stock.
+  - `@spawn` and `@copy` are removed: they made objects without the `ObjectDisplayData` and
+    `RoomProfile` Arx reads, and nobody uses them. `@wipe`, `@cpattr` and `@mvattr` remain
+    stock and still act on Evennia's retired `desc` Attribute, not on the description `look`
+    shows; nobody ruled on them.
+  Every one of these, the line editor included, is typed through the handler by a staff
+  character in `integration_tests/test_keeping_a_house_journeys.py` (`DescribingTheHouse`,
+  #3657 tranche 13); the hand-built `tests/test_desc_command.py` and
   `tests/test_builder_stock_commands.py` are gone. Their "without permission" tests called
   `func()` past the `cmd:perm(Builder)` lock; a player typing `desc`, `@set` or `@name` is
   told the command is not available and never reaches the permission line inside.

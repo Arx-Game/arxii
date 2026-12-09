@@ -15,6 +15,17 @@ Reference detail for this folder (models, flows, history) is in `REFERENCE.md` b
   its client-hosted UI, so the backend fuses the `imbue` finisher into that
   one POST (performing the ceremony alone would only mint the pending effect).
 
+**Motif style bindings (#2030):**
+
+Wire contract: `MotifStyleViewSet` (`src/world/magic/views_motif_style.py`) —
+`list`/`bind`/`unbind` dispatch `ListMotifStylesAction` / `BindMotifStyleAction` /
+`UnbindMotifStyleAction` (`src/actions/definitions/motif_style.py`). These endpoints
+are plain views (no `@extend_schema` yet), so the generated schema records "No
+response body" for them — `MotifStyleBindingsResponse` / `BindMotifStyleRequest` /
+`UnbindMotifStyleRequest` in `types.ts` are hand-rolled to mirror the action `data`
+dicts instead. `GET /api/items/styles/` IS a generated `ReadOnlyModelViewSet`
+(`items` app), so `PaginatedStyleList`/`StyleCatalogEntry` are re-exported cleanly.
+
 **Cross-character scoping (#2030 review fix):** all three functions take a
 `characterId` and send it as the `X-Character-ID` header — same mechanism as
 `getPathIntent`/`putPathIntent` below. The backend (`MotifStyleViewSet`) resolves
@@ -23,6 +34,19 @@ active puppet, so viewing a non-puppeted alt's sheet reads/writes THAT alt's
 bindings, not the puppet's. Falls back to the active puppet when the header is
 omitted; a header naming an unowned character 404s rather than silently acting
 as the puppet.
+
+- `getMotifStyleBindings(characterId)` — GET `/api/magic/motif-styles/`
+  (`X-Character-ID` header) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
+- `bindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/bind/`
+  (`X-Character-ID` header), body `{ style_id, resonance_id }`. 400s (audacity cap
+  exceeded, unclaimed resonance, unknown style) carry a `{detail}` string via
+  `readErrorDetail`.
+- `unbindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/unbind/`
+  (`X-Character-ID` header), body `{ style_id }`. 400 (style not bound) carries a
+  `{detail}` string.
+- `getStyleCatalog()` — GET `/api/items/styles/` → `PaginatedStyleList`. Paginated
+  (page_size=50, `ItemTemplatePagination`); the bind form only fetches the first
+  page for the current catalog size — revisit if the catalog grows past 50 rows.
 
 ### `queries.ts`
 
@@ -36,30 +60,60 @@ Pull previews are user-driven and ephemeral; components should debounce calls ma
 The aura in words and as a halo. `aura.ts` is the one place an aura's figures become language
 (never a number to a player): `shareInWords(share, total)` (the backend `share_in_words`
 thresholds in `world/magic/services/drift.py`, so every surface reads alike), `auraSentence(shares)`
-
+("Mostly primal, a third abyssal."), `affinitySlug` and `haloGradient(segments)` (the
+conic gradient over the `--aura-*` tokens in `character_sheets/sheet.css`). `auraQueries.ts` holds
+`useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
+the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line`). The aura carries no Mire
+(#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the Soul Tether panel.
+The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a reflection.
 They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
 must also mock `@/magic/auraQueries`. `AuraHalo` replaces the old `AuraStrip`: props `shares`,
+optional `settled` (a dashed ring of who they are), `unsettled` and `unsettledLine` (restless halo,
+the Unsettled status and the ruled line in place of the split sentence), `size 'full' | 'mini'`,
+`sentence` and `children`; it imports `sheet.css` itself so the creation page gets the colours,
+and renders nothing without shares.
 
 ### `components/AffinityExplanation.tsx` (#5293)
 
+Wraps the sheet's `AuraHalo` (`SpellbookTab`) in a hover card that names each affinity the
+aura holds, with the description staff wrote on the Affinity row (`useAffinities` from
+`@/character-creation/queries`, `GET /api/magic/affinities/`). The trigger is an unstyled
+button around the halo, named by the halo's own words, so it opens on hover or keyboard
+focus. An affinity with a blank description is left out; with none left the halo is drawn
 bare, with no trigger. A test that mocks `@/character-creation/queries` wholesale and
 renders `SpellbookTab` must give it `useAffinities`.
 
 ### `components/CastResonancePicker.tsx` (#5231)
 
+Nothing is drawn
 with fewer than two options. Picking the default sends nothing (a worn alternate self's resonance is
 its own default entry and is not on the Gift's thread, so the server would refuse its id); picking
 any other sends `preferred_resonance_id`. It is separate from `TechniqueFormPicker`, which keeps choosing
+forms: picking a variant form moves the resonance picker to that form's resonance, a pick made after
+wins, and the base form leaves it alone.
 
 ### `components/threads/WeaveThreadWizard.tsx`
 
+Step 2: select anchor — for RELATIONSHIP_TRACK this is a "with
+whom" partner-then-type picker (#2159, #3957): partner choices come from one
+`@/relationships/api.listMyTies()` call, kept where the tie holds at least one UNENDED
+label whose `type` is among `ThreadHubSummary.weavable_relationship_type_ids`; a tie
+payload already carries its labels, so there is no per-partner detail fetch. Companion
+ties are dropped (no persona to weave with). Picking a partner reveals only that
 partner's qualifying types, still within step 2 (`renderRelationshipTrackStep2`), and the
 submitted `target_id` is a `RelationshipType` catalogue id, NOT a row on the tie. The
 tier minimum is deliberately not checked client-side — the server refuses with the
 sentence the player should read. The payload adds `target_persona_id` (the face the tie
+is with, the tie payload's own `target_persona`, #5403) for this kind only:
+`ThreadSerializer._resolve_partner_face` requires it
+server-side.
 
 ### `components/glimpse/GlimpseFlow.tsx` + `glimpseTypes.ts` (#2427; CG mount replaced #3675 fix round 1; one answer for each part #5292)
 
+**`AXIS_STEPS`** (exported; `GlimpseAxes` and the Gift stage's side panel reuse it) is the
+parts in the order they are asked, each a `GlimpseAxisStep` `{axis, label, multi, givesCard,
+lostInBlackout}`. Every `multi` is false (#5292): every part takes one answer, the sensory
+chips included. `givesCard` is true for Trigger, The Reflection, Tone and Consequence;
 `lostInBlackout` for The Reflection and Tone. It copies `GLIMPSE_AXIS_CONFIG` and
 `GLIMPSE_AXIS_ORDER` in `world.magic.constants`; change both together.
 
@@ -78,9 +132,11 @@ them declare which next-stage path they intend to pursue. Consumes `useNextPathO
 and `usePathIntent(characterId)`. Framed as **"Your Path"** in all player-facing copy — never
 "Audere Majora" (keep the transition name out of the UI). When `options` is empty the card
 renders a "nothing to choose yet" sentinel (`data-testid="path-options-empty"`); when no
+current path exists, the card renders nothing.
 
 ### The rite of settling and the open chance to atone (#4733, #5123, #5124)
 
+Words live in
 `riteText.ts`. Tests that mock `@/magic/queries` wholesale must add `useSettlingRite`,
 `useReflectionOptions`, `usePendingDriftConversionOffers` and `usePerformSettlingRite`
 (`SpellbookTab.test.tsx` does).

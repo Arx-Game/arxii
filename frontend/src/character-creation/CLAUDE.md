@@ -36,7 +36,7 @@ On a page that has distinction cards, anything that prints the draft's CG points
 
 ## The spread follows the window (#5144)
 
-Every stage shows the same record (owner ruling 2026-11-16, #5148: stage 3 "should appear identical to the other stages, and then just have the choices under it"). A stage that needs a list of its own in the panel does not replace the record: it gives `ChapterLeaf` `railSlot`, which keeps an empty `.rail-slot` at the foot of the `aside` To let a stage use the width, give it a layout that does (columns of entries, statistics side by side) and lift its cap; do not stretch a single column, which puts a row's name a screen-width from its controls.
+Every stage shows the same record (owner ruling 2026-11-16, #5148: stage 3 "should appear identical to the other stages, and then just have the choices under it"). A stage that needs a list of its own in the panel does not replace the record: it gives `ChapterLeaf` `railSlot`, which keeps an empty `.rail-slot` at the foot of the `aside`, and a component deep inside the stage reads `useChapterRail()` and portals its list into the element it returns (null where there is no slot, and the list then renders where it is written). The life page's choices do this. To let a stage use the width, give it a layout that does (columns of entries, statistics side by side) and lift its cap; do not stretch a single column, which puts a row's name a screen-width from its controls.
 
 ## An element drawn through a portal is outside `.interview` (#5148)
 

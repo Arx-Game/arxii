@@ -28,6 +28,14 @@ The magic system for Arx II. Power flows from identity and connection.
   reachable only by a Species/Tradition/Path grant. Blank `paths` = in-band for everyone (the
   open-to-all shape). **No seeder may create one.**
 
+- `Restriction` - Limitations that grant power bonuses (Touch Range, etc.), `kind` DESIGN.
+  A `kind=PRICE` row is a different thing wearing the same table: a cost a caster attaches
+  to their own hold (`CharacterTechnique.price`), offered in creation via
+  `creation_point_cost`, whose `power_bonus` is added to every cast as a power-ledger term
+  and whose `cast_narration` joins the cast narration (#4099, ADR-4099). A price may
+  consume carried items (`PriceComponentRequirement`, the sibling of
+  `RitualComponentRequirement`) and inflict `inflicted_condition` on every cast that pays
+  it; `price_paid_for_cast` (called once in `use_technique`) is the only decision, and a
   caster lacking a component casts without the price (no bonus, clause, condition or
   consumption). `TechniqueSerializer
   .restriction_ids` and the builder's `Restriction.objects.filter(...)` call sites scope to
@@ -118,10 +126,25 @@ check. Code names written before the ruling keep their spelling (`resolve_cast_c
   `get_character_anima_ritual(character)` to retrieve the anima ritual row.
 - **Editing the anima check (#5222)** — `change_anima_check(config, *, stat=None, skill=None)`
   (`services/anima.py`) is the only way to change a ritual's statistic or skill. The
-
+  ritual rolls the per-character check type, not the config's `stat`/`skill` columns, so the
+  service sets the columns and then rebuilds that check type through
+  `ensure_character_magic_check_type` and deletes its old STAT and SKILL `CheckTypeTrait` rows
+  (exactly one of each remains, the Arcana aspect and any other check type untouched). A config
+  whose check type has no `owner_sheet` (a staff-made ritual) gets its columns updated and
+  nothing else. It raises `AnimaCheckChangeError(user_message, field=)` for a Magic skill
+  (`magic_category_skills()`, as creation) or a non-STAT trait; `RitualPatchSerializer` turns it
+  into a 400 under `check_config`. `RitualCheckConfigPatchSerializer` takes no `check_type_id`:
   staff change check types in admin. Never write `config.stat`/`config.skill` directly for a
   character's ritual.
 
+- **Consequence-pool catalog (#1320)** — a technique's author (web builder or telnet
+  `technique set consequence_pool=<id>`; CG finalization does NOT expose this pick,
+  #2426) may pick a "flavor" from a curated catalog instead of the shared graded
+  pool. The catalog
+  is `ConsequencePool.objects.filter(parent=<base pool>)` — single-depth children
+  of the base pool seeded by `seeds_cast.ensure_technique_catalog_content()`. Each
+  catalog entry has its own `ActionTemplate` (same `check_type`/`pipeline`/
+  `target_type` as the shared template — only `consequence_pool` differs) so
   the flavor pick cannot affect the rolled check: **every** cast path (standalone,
   combat, clash, battle technique resolution in `world/battles/resolution.py`)
   resolves the check via `resolve_cast_check` (the shared "Magic Check" for a caster
@@ -136,7 +159,9 @@ check. Code names written before the ruling keep their spelling (`resolve_cast_c
 ### Substances and Primum (#5018, #5125, ADR-5018, ADR-5125)
 
 Full reference: `docs/systems/magic.md` "Substances and Primum". `Substance` is one shared list
-
+(`models/substance.py`); a major gift points at one (`Gift.substance`, null on a minor gift,
+`primum.gift_substance` walks the lineage), and places (`PlacePrimum`), creature kinds
+(`CreaturePrimum`), call-ups (`PrimumCallUp`), sightings (`PrimumSighting`, which also
 holds a sighted resonance, #3771) and items (`ItemSubstance`, in `world/items/`) all name it. Rules for code in this area:
 
 - **Compare rows, never names.** A rule reads a substance row and its `SubstanceRelation` rows
@@ -206,9 +231,19 @@ gate on which perks open at which thread depth.
 
 ### Thread System (Resonance Pivot Spec A)
 
+  **Relationship pull content (#2021):**
+  `ensure_relationship_pull_content()` seeds survivability-skewed rows for
+  `RELATIONSHIP_TRACK` — one 4-tier chain per **authored** resonance. `ThreadPullEffect`
+  is seeder-owned tuning data, not `CONTENT_MODELS` content, so covering the whole
+  catalog is free. Until #2967 it covered four names the seeder invented itself
+  (Light/Sanctity/Radiance/Dissolution) and which no player could hold, so a
+  relationship thread woven at a real resonance had no pull effects at all; those
+  invented rows are also how the lore corpus ended up with resonances masquerading as
   authored content (#2890). **No seeder may create a `Resonance`** — the canonical set
   is 24 resonances in 12 opposed pairs, authored in the content repo, and seeders
   resolve what they need by affinity via `world/magic/seeds_resonance.py`. Tier 0: VITAL_BONUS(DAMAGE_TAKEN_REDUCTION). Tier 1:
+  VITAL_BONUS(DEATH_SAVE). Tier 2: RESISTANCE (all damage types). Tier 3:
+  VITAL_BONUS(KNOCKOUT_RESIST).
 
 - **Thread caps (#4585).** `compute_level_cap(sheet)` = character level ×
   `PATH_LEVEL_CAP_MULTIPLIER` (10; never 0, since `get_character_path_level` returns at
@@ -245,6 +280,13 @@ gate on which perks open at which thread depth.
 **Pull perks by payer (#5123, ADR-5123-A).** `get_pull_effects_for_thread(thread, payer, ...)`
 (`services/pull_effects.py`) filters `ThreadPullEffect` on the PAYER, not on `thread.resonance`;
 `resolve_pull_effects(..., payers=)` and `thread_power_term` pass it. The thread level the payer's
+perks read is `thread_rows.payer_level_read(thread, payer)`: the leading resonance reads
+`thread.level`; another resonance with a nonzero row reads `max(0, level -
+DriftConfig.second_resonance_level_step)`, falling back to the leader's level when the lower
+level's `thread_level_multiplier` would beat the leader's (the curve is not monotonic below
+10); another resonance with no row, or a row at 0, gets `None` and no perks (the leading resonance
+always reads the thread's level, even at 0), but still pays an ordinary
+pull (the cost and the pull's plain benefit).
 
 ### Specialization Engine (ADR-0055 — #1578)
 
@@ -258,12 +300,17 @@ parent and a variant summarised as the base form under the variant's name. All f
 `cached_*` names are now declared on it; `cached_removed_conditions` is parent-only
 because no `TechniqueVariantRemovedCondition` model exists.
 
+**Resolver — `resolve_specialized_variant(*, entity, character)`**
+(`world/magic/specialization/services.py`): the single specialization resolver.
+`Technique` → `_ResolvedTechnique` value object (wraps parent + matching variant,
+exposing `name`/`intensity`/`control` with deltas; raw parent `Technique` when no variant
 matches). `CovenantRole` → the matching sub-role variant. Both paths read the active
 thread through the cached `character.threads` handler (the same cached queryset the
 passive bonuses read), never a fresh `Thread.objects.filter()`; a character with no
 `CharacterSheet` degrades gracefully (returns the parent entity / the Gift's `resonances` list). The
 GIFT-thread write-paths (`provision_latent_gift_thread`, `_weave_gift_thread`) call
 `character.threads.invalidate()` after mutation, mirroring the covenant-role
+invalidation contract.
 
 - `TargetKind.GIFT` + `Thread.target_gift` FK (PROTECT) — a thread anchored to a Gift. One
   active GIFT thread per `(owner, gift)`, holding every resonance the character put into the
@@ -285,8 +332,24 @@ GIFT-thread write-paths (`provision_latent_gift_thread`, `_weave_gift_thread`) c
   Traditions in `CombatStyle.taught_by`; every other Magic skill by every Tradition. It is not
   `favored_affinities`, which is a fit bonus and never decides who may teach. One rule module answers
   for creation, weekly training and courses: `services/tradition_teaching.py` (`tradition_teaches`,
-
+  `is_tradition_governed`, `is_outsider`, `build_teaching_context` -> `TeachingContext`, `training_verdict` ->
+  `TrainingVerdict.refusal`; value types in `types/tradition_teaching.py`). Build a `TeachingContext` once per
+  call chain and pass it down, never store it; it must hold every student and mentor sheet asked about,
+  their players and the student's lever when each is asked (`KeyError` otherwise, never "no Tradition" or
+  "no lever"); `build_outsider_context` is the one for callers that never ask `training_verdict`. A skill that
+  is both an affinity's and a style's follows the affinity's list. `tradition_teaches` and `is_tradition_governed`
+  read the same context, so the one-question and batch answers cannot differ. Her own character is never her
+  mentor, nor another character her player plays; a mentor who agreed and no longer qualifies gets one weekly line that names only the
+  persona she typed (`MENTOR_CANNOT_TEACH`), whatever the reason. A mentor must agree (#5326, ruled 2026-11-28):
+  naming a mentor only asks her (`training_asking_refusal` reads nothing about her), a mentor who has not agreed
+  counts as no mentor in `training_verdict(..., mentor_agreed=)`, and she reads which of her own facts fails when she
+  accepts (`mentor_acceptance_refusal`, `world/skills/mentoring.py`). The Tradition's state (self-taught, teachers gone, living) is
+  never read. A student whose own Tradition does not teach a governed skill is an outsider: her Academy
+  course sessions add `TraditionTeachingConfig.other_tradition_course_difficulty` (default 0), weekly mentoring
+  carries no penalty. The exception is the `self_teaching` lever (`world.mechanics.levers.self_teaching_granted`),
   a staff-authored distinction effect. Do not read the rule anywhere else; call the module. See
+  `docs/systems/magic.md`, "Which Traditions teach which skills"; Required content rows
+  `affinity-skills-taught`, `governed-skills-taught` and `courses-taught-by-their-tradition`.
 
 ### Resonance Gain Surfaces (Resonance Pivot Spec C)
 
@@ -319,6 +382,11 @@ GIFT-thread write-paths (`provision_latent_gift_thread`, `_weave_gift_thread`) c
   `waiting_trickles(sheet)` sums the rows. Any reader of "what a worn piece fed her" reads accrual rows plus
   legacy `OUTFIT_TRICKLE` grants.
 
+- **A pose can reach.** `pending_reach_from` before the pose posts, `record_pending_reach` after
+  (`services/reach.py`); an unheld resonance is a valid reach, and it pays only when another player
+  endorses the pose. Since #5327 only an authored choice pays at once, for every resonance, held or not,
+  and a Primal resonance she lacks is never paid: a Celestial or Abyssal one she has no row for is paid
+  only when she chose the deed (`kindled_resonances(include_named_unheld=True)`, set by
   `award_kindled_deeds` and the mission preview; the panel and casts never set it). "Chose" means a row on
   `CHOSEN_DEED_SITUATIONS`, today a mission option's theme. Every other row only suggests, a state she
   caused in her target included. The owner ruled on 2026-11-27 that gaining a resonance needs intent, and
@@ -340,6 +408,12 @@ GIFT-thread write-paths (`provision_latent_gift_thread`, `_weave_gift_thread`) c
   and `mire_for_sinner` read what is carried, with each resonance's stage and display name; the web shows
   it to the Sineater only (`SoulTetherDetailSerializer.mire`).
 
+`seed_relationship_track_thread_unlock()` (`world/seeds/game_content/magic.py`) resolves the
+paired RELATIONSHIP_TRACK `ThreadWeavingUnlock` + its "Sworn" `RelationshipType` (#3957) that
+`accept_soul_tether`'s `_validate_unlock` gates on — `ThreadWeavingUnlock.unlock_type` is a
+required FK, so both rows are needed to make Soul Tether formation reachable. The gate itself
+is coarse: any RELATIONSHIP_TRACK-kind unlock the Sinner holds satisfies it, since
+`ThreadWeavingUnlock` has no CAPSTONE-kind row to match against (the Sinner's specific
 `unlock_type` need not match anything on the tie). Both rows are
 content-repo-owned (#2698/#2973): resolved via `authored_or_sample`, never lazy-created
 against a real deploy; `accept_soul_tether` raises `NoSoulTetherUnlockError` cleanly when
@@ -359,6 +433,9 @@ A qualifying **Technique Entrance** (see "Technique Entrance" below) does not au
 Dramatic Moment; it surfaces a PENDING `GMPrompt` of kind `dramatic_moment` a GM later
 confirms or dismisses. Recognition stays a human-adjudicated nudge, never a mechanical
 auto-grant (ADR-0113). This kind has no `addressed_to` (it keeps the original scene
+GM/owner/staff gate), no narration and no `route_narratable_event` call; since #4101 a new
+suggestion is pushed live (`notify_gm_prompt`, on commit) to each scene GM who has not muted
+the group, with the same `gm_prompt` frame a narration prompt gets.
 
 ### Technique Entrance (#2183, ADR-0113)
 
@@ -368,6 +445,29 @@ drives every downstream consequence (flourish, disposition, the Dramatic Moment 
 above). See `docs/systems/magic.md`'s "Technique Entrance" section for the full deferral
 matrix table; the summary:
 
+- **Dispatch:** telnet `enter <technique>[=<target>]` (`CmdEnter`,
+  `commands/social/entrance_flourish.py`) and the web `EntranceTechniqueAttachment`
+  popover both reach `EntranceAction._execute_technique_entrance`
+  (`actions/definitions/social.py`) via `action.run()`. The web REST caller
+  (`SceneActionRequestViewSet._create_technique_entrance`,
+  `world/scenes/action_views.py`, #2183 Task 8 fold-in) dispatches the identical seam —
+  **not** the generic technique-as-`ActionEnhancement` consent path
+  `SceneActionRequestViewSet.create()` otherwise uses (that path has no
+  `ActionEnhancement` row for `"entrance"` and always 400ed before this fix).
+- **Deferral matrix** (why a success level isn't always known immediately): resolved
+  inline → full hooks now; hostile → seeds/feeds combat, flourish only, suggestion
+  deferred to combat round resolution (`from_entrance` marker, see
+  `docs/systems/INDEX.md`'s Combat section); PENDING consent/risk-gated →
+  `SceneActionRequest.originated_as_entrance` defers all hooks to
+  `resolve_accepted_cast`; soulfray gate unconfirmed → a `PendingCast` carrying an
+  `"entrance"` marker re-dispatches through the `"entrance"` REGISTRY action (not
+  `"cast_technique"`) on `accept soulfray` (`world/magic/offer_handlers.py`
+  `SoulfrayPendingHandler`).
+- **Shared hook helper:** `run_entrance_success_hooks(actor, scene, *, success_level,
+  target_persona_id, technique, interaction=None)` (`actions/definitions/social.py`) —
+  one signature, three call sites (declaration-time inline/hostile branches,
+  accept-time deferred hooks, combat round-resolution hook), no drift.
+
 ### Audere & Audere Majora (#873, #543)
 
 **Found by designation (#4739):** Audere and Audere Majora are the templates
@@ -376,9 +476,14 @@ matrix table; the summary:
 template is applied or removed). Nothing finds them by name; unset means no offer is made,
 nothing is applied, and the Required content dashboard lists it. The web client reads
 `ParticipantSerializer.audere_state` (`audere` | `audere_majora` | null), never a condition
+name.
 
+Staff set them on the Affinity admin page: Celestial's range
+is small (a Celestial-led character unsettles early by her own Abyssal acts), Primal and Abyssal keep the
 general value. Never call the range "room" or "headroom" (the glossary's term is "range before Unsettled").
 
+Unset designations skip the check and show on the Required content
+dashboard, which also flags a conflict condition with `break_free_mode` NONE or no
 `ConditionCheckModifier`. The penalty is the conflict condition's authored
 `ConditionCheckModifier`; never set `alters_behavior` for it (use `ConditionCategory.self_shakeable`).
 
@@ -391,6 +496,9 @@ override), and `archetypes` (M2M to `PhilosophicalArchetype`). Provides
 `as_renown_award_kwargs() -> dict`. When `risk == NONE`, `fire_renown_award` creates
 no `LegendEntry` — the invariant that gates deed creation.
 
+- `AudereMajoraThreshold` — one authored row per boundary level (5/10/15/20).
+  Inherits `RenownAwardConfig` (magnitude/risk/reach/archetypes). Additional fields:
+  gate thresholds (`minimum_intensity_tier`, `minimum_warp_stage`,
   `requires_active_audere`) + ceremony content + `deed_title` (public, non-spoiler
   CharField; blank → generic composed title). **`vision_text`/`manifestation_text`
   are spoiler-private: authored in the DB only; factories/tests use placeholders;
@@ -403,6 +511,12 @@ row per `(character, technique)`, at most one `readied=True` per character). An
 ultimate is a `Technique` with `is_ultimate=True`, never a `CharacterTechnique` -
 every ordinary cast surface reads `CharacterTechnique` and so excludes ultimates by
 construction. Attaches via `PathGiftGrant.ultimate_techniques` (owned, major gifts
+only), `WorshippedBeing.ultimate_techniques` / `CompanionArchetype.ultimate_techniques`
+(bond, active-bond-only), `AlternateSelf.ultimate_techniques` (#4731, bond:
+`UltimateSource.ALTERNATE_SELF` via `_alternate_self_pools`; choosing its card assumes the
+self), and `Gift.ultimate_techniques` (#4118: MINOR gifts only,
+`UltimateSource.GIFT` via `_gift_pools`; membership rules in `GiftAdminForm`, while
+`Gift.clean()` only rejects flipping a gift with ultimates to MAJOR).
 
 - **Reveal:** `services/ultimates.py`'s `ultimate_reveal_for(sheet)`
   derives the reveal fresh on every read, never an offer table - owned pools
@@ -416,6 +530,10 @@ construction. Attaches via `PathGiftGrant.ultimate_techniques` (owned, major gif
 
 ## Fall / Redemption: Asymmetric Resonance Conversion (#1583)
 
+  Conversions turn toward
+  the main-affinity resonance the offering is tied to, else (`fallback_conversion_target`, which the
+  preview's effect line also reads) the one with the largest open cap when the rite disowns the unsettling
+  resonance, else the largest main-affinity resonance held,
   through `convert_resonance_amount` as `DRIFT_CORRECTION`; nothing after the roll raises (an effect
   that cannot happen is a line saying so). The check type is NOT a `RitualCheckConfig` sidecar.
   Never match the rite, check or affinities by name. `rite_is_ready(config=None)` (one query,
@@ -497,6 +615,10 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
 
 ## Corruption impulses (#5177, ADR-5177)
 
+- **Display only.** `corruption_display_name(instance_or_template, stage_order, resonance=None)` names a
+  corruption condition "Intrusive Thoughts: <resonance>" from `intrusive_thoughts_stage` and "Compulsion:
+  <resonance>" from `compulsion_stage`; the condition serializers (`condition_display_name`, owner and
+  observer), `mire_carried_by`, telnet `resonances` and the Soul Tether panel use it. No template is renamed
   and it is never a lookup key. **This `Compulsion` is a name on a corruption condition; it is not the
   control-loss `Compulsion` model in `world/conditions/models.py`** (forbidden actions and resist bands on a
   condition template). The corruption Compulsion is a display name plus a penalty condition, and `refresh_impulses`

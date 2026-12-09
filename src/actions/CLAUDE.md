@@ -127,9 +127,12 @@ Consent is the one cause that removes an item without a reason, because a reason
   and `GuardAllyPrerequisite` above). This is the load-bearing rule behind ADR-4030: a menu is
   composed from prerequisites, never a parallel gate that can drift from `run()`.
 
-`target_resolution.resolve_persona_pk_to_character(persona_id)` is the one persona-to-character hop:
-
-each caller still runs its own perception/consent/presence checks afterward, so resolving never grants anything by itself.
+- **`target_resolution.py`**: `resolve_persona_pk_to_character(persona_id)`, the one
+  persona-to-character hop, since every web surface names a persona (which may be a mask) while
+  registry actions act on the character underneath. Shared by Look (`target_persona_id`),
+  Identify, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
+  still runs its own perception/consent/presence checks afterward, so resolving never grants
+  anything by itself.
 
 - **NPC-ness is the character's.** An action that needs "is this a PC" calls
   `world.roster.services.activity.is_player_character` / `is_story_npc`, never `db_account`
