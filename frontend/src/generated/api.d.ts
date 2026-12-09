@@ -3958,6 +3958,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/character-creation/drafts/{id}/review/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The whole character for the Review stage (#5203), at any point in creation.
+     *
+     *     The waiting sheet's payload (``build_waiting_sheet``), read by the draft's own
+     *     account before it is submitted. The queryset holds only the caller's drafts, so
+     *     anyone else gets 404.
+     */
+    get: operations['character_creation_drafts_review_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/character-creation/drafts/{id}/select-tradition/': {
     parameters: {
       query?: never;
@@ -35449,6 +35472,7 @@ export interface components {
       distinction_slug: string;
       category_slug: string;
       rank: number;
+      readonly max_rank: number;
       cost: number;
       notes: string;
       offer_ids?: unknown[];
@@ -64600,6 +64624,26 @@ export interface operations {
         content: {
           'application/json': components['schemas']['CharacterDraft'];
         };
+      };
+    };
+  };
+  character_creation_drafts_review_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

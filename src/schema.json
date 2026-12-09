@@ -6254,6 +6254,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterDraft'
           description: ''
+  /api/character-creation/drafts/{id}/review/:
+    get:
+      operationId: character_creation_drafts_review_retrieve
+      description: |-
+        The whole character for the Review stage (#5203), at any point in creation.
+
+        The waiting sheet's payload (``build_waiting_sheet``), read by the draft's own
+        account before it is submitted. The queryset holds only the caller's drafts, so
+        anyone else gets 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-creation
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/character-creation/drafts/{id}/select-tradition/:
     post:
       operationId: character_creation_drafts_select_tradition_create
@@ -61011,6 +61033,9 @@ components:
           type: string
         rank:
           type: integer
+        max_rank:
+          type: integer
+          readOnly: true
         cost:
           type: integer
         notes:
@@ -61032,6 +61057,7 @@ components:
       - distinction_id
       - distinction_name
       - distinction_slug
+      - max_rank
       - notes
       - rank
     DraftDistinctionSwapRequest:

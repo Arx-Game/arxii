@@ -332,7 +332,21 @@ character-creation/
     │                            #   four visibility keys in the one shape the server
     │                            #   stores (`VisibilityChoice.as_draft_keys`), so the
     │                            #   stage's change check compares like with like
-    ├── ReviewStage.tsx      # Stage 11: Review and submit. Each row of the record opens
+    ├── ReviewStage.tsx      # Stage 11: Review and submit. The whole character grouped
+    │                        #   by stage (#5203, `reviewGroups.ts`, from `useReviewSheet`:
+    │                        #   `GET .../drafts/{id}/review/`, the waiting sheet's payload
+    │                        #   at any point in creation, keyed under the waiting sheet's
+    │                        #   key so the same saves refresh it). Each group is a
+    │                        #   `section.review-group` named by its stage; its heading and
+    │                        #   each value open that stage. The kicker and the Lineage
+    │                        #   group print the surname (and the tarot card on a route
+    │                        #   with no family), never "Unknown". A held card shows "Rank
+    │                        #   N" only when its `max_rank` is above 1, and an arrival word
+    │                        #   only for bundled or carried. One list above Submit (and
+    │                        #   Resubmit), `unspentItems`, names unused CG, career, skill
+    │                        #   and goal points and technique picks, each a door to its
+    │                        #   stage; never a blank optional answer (owner ruling
+    │                        #   2026-12-09). Each row of the record opens
     │                        #   the stage that asks for its value: Age and Birthday open
     │                        #   Appearance (#5331; they opened Heritage, which asks
     │                        #   neither). There is no row for the route
@@ -347,13 +361,12 @@ character-creation/
     │                        #   links are "Review Sheet" (the waiting sheet) then "View
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
     │                        #   The `review_banner_submitted` copy key is no longer read.
-    │                        #   Under "What you carry" it lists the draft's likes, struggles
-    │                        #   and goals read-only (#5381): each entry's name, who can see
-    │                        #   it (`visibilityWord`, the visibility control's own words)
-    │                        #   and a goal's points, in the `stances` rows the cards use,
-    │                        #   headed by `ENTRY_LABELS`, with one "Edit in Final Touches"
-    │                        #   door. A row with no name is not listed, and with no entry
-    │                        #   nothing is drawn
+    │                        #   In the Final Touches group it lists the draft's likes,
+    │                        #   struggles and goals read-only (#5381): each entry's name,
+    │                        #   who can see it (`visibilityWord`, the visibility control's
+    │                        #   own words) and a goal's points, in the `stances` rows the
+    │                        #   cards use, headed by `ENTRY_LABELS`. A row with no name is
+    │                        #   not listed, and with no entry nothing is drawn
     ├── FinalizeForTableDialog.tsx # Player-GM direct-to-roster flow from ReviewStage (#3268)
     ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep; each
     │                        #   entry names the affinity skills it teaches ("Teaches Reflection
@@ -818,6 +831,10 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
 - `GET /api/character-creation/drafts/{id}/sheet/` - The waiting sheet (#5206): the draft's
   account and staff, while the application is submitted, in review or sent back; 404
   otherwise (`fetchWaitingSheet` returns null)
+- `GET /api/character-creation/drafts/{id}/review/` - The same payload at any point in
+  creation, for Review (#5203, `fetchReviewSheet`)
+- `DELETE /api/character-creation/drafts/{id}/` - Restart: withdraws a live application
+  first (#5203); the restart dialog says so when there is one
 - `GET /api/character-creation/drafts/{id}/beats/` - The life's beats as this draft meets
   them (#4124, #4395: each with its `allowance`); the `backgrounds` offers come through
   `GET /api/character-creation/drafts/{id}/offers/?chapter=backgrounds` (#4872: each offer

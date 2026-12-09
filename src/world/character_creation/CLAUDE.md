@@ -382,6 +382,9 @@ finalize writes (#5292): `asked_glimpse_tags`, `draft_glimpse_story` and
 `draft_glimpse_memory` from `glimpse.py`, with a Glimpse left for later stored as remembered. When finalize starts writing something a new character's sheet shows,
 mirror it in `sheet_preview.py`: `tests/test_waiting_sheet_parity.py` approves a full draft and
 compares the two payloads key by key, and fails on an in-game key it has not classified.
+`GET /api/character-creation/drafts/{id}/review/` (#5203) serves the same payload to the draft's
+own account at any point in creation, for the Review stage. A restart (`DELETE` on the draft)
+goes through `services.restart_draft`, which withdraws a live application before deleting.
 
 ### Not Yet Implemented marks (#5197)
 A Path, a Tradition or a Beginnings whose content is not written yet is never hidden and
