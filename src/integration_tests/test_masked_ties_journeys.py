@@ -163,8 +163,11 @@ class MaskedTieJourneyTests(_StagCase):
         self.assertIn("Soul Tether formation failed.", told)
         self.assertNotIn("Rook", told)
         self.assertEqual(self.web_ties(), [])
-        # Once Wren knows the Stag is Rook, the same session binds them.
+        # Once Wren knows the Stag is Rook, an invitation by his own name binds them.
         record_persona_discovery(self.stag, self.own_face, self.wren_sheet)
+        self.told("tether bear Rook resonance=Ruin")
+        pk = RitualSession.objects.latest("pk").pk
+        self.telnet(self.rook, f"ritual join {pk} role=sinner")
         self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
 
     def test_the_weekly_scene_list_does_not_learn_rook_from_a_tie_with_the_stag(self) -> None:

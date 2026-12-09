@@ -24,10 +24,12 @@ from world.magic.factories import (
 from world.magic.models.sessions import RitualSession
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
+from world.scenes.services import create_mask
 
 SESSIONS_URL = "/api/magic/rituals/sessions/"
 OLD_ACCEPT_URL = "/api/magic/soul-tether/accept/"
 NO_UNLOCK = "Sinner has not unlocked Relationship Capstone thread weaving yet."
+REFUSED = "Soul Tether formation failed."
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -179,3 +181,65 @@ class ARefusedBondSaysWhyWhenFired(_TwoWillingSouls):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.json(), {"detail": NO_UNLOCK})
         self.assertNoBond()
+
+
+@tag("regression")
+class AMaskNeverEndsUpTethered(_TwoWillingSouls):
+    """Regression for #5479.
+
+    An invitation made to or from a face that is not the character's own never becomes a
+    bond between the people, whether the mask stays on or comes off before the fire, and
+    both are refused in the same words.
+    """
+
+    def _mask(self, character, name: str) -> None:
+        create_mask(character.sheet_data, name=name)
+
+    def _unmask(self, character) -> None:
+        own = character.sheet_data.primary_persona.pk
+        self.web(character, "set_active_persona", persona_id=own)
+
+    def _invited_and_joined(self, partner_name: str) -> int:
+        self.telnet(self.ysmay, f"tether burden {partner_name} resonance=Ruin")
+        pk = self.session_pk()
+        self.telnet(self.corvin, f"ritual join {pk} role=sineater")
+        return pk
+
+    def _assert_refused(self, pk: int) -> None:
+        self.assertEqual(self.telnet(self.ysmay, f"ritual fire {pk}").strip(), REFUSED)
+        self.assertNoBond()
+
+    def test_the_invited_mask_stays_on(self) -> None:
+        self._mask(self.corvin, "Stag")
+
+        self._assert_refused(self._invited_and_joined("Stag"))
+
+    def test_the_invited_mask_comes_off(self) -> None:
+        self._mask(self.corvin, "Stag")
+        pk = self._invited_and_joined("Stag")
+        self._unmask(self.corvin)
+
+        self._assert_refused(pk)
+
+    def test_the_invited_mask_comes_off_before_a_web_fire(self) -> None:
+        self._mask(self.corvin, "Stag")
+        pk = self._invited_and_joined("Stag")
+        self._unmask(self.corvin)
+
+        response = self.ysmay_web.post(f"{SESSIONS_URL}{pk}/fire/")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
+        self.assertEqual(response.json(), {"detail": REFUSED})
+        self.assertNoBond()
+
+    def test_the_inviter_stays_masked(self) -> None:
+        self._mask(self.ysmay, "Fox")
+
+        self._assert_refused(self._invited_and_joined("Corvin"))
+
+    def test_the_inviter_unmasks_before_firing(self) -> None:
+        self._mask(self.ysmay, "Fox")
+        pk = self._invited_and_joined("Corvin")
+        self._unmask(self.ysmay)
+
+        self._assert_refused(pk)

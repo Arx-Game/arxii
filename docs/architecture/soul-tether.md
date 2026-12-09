@@ -615,7 +615,7 @@ The capstone row is the *narrative event* (writeup, scene linkage, both PCs comm
 ### 12.2 Prerequisites
 
 - Both characters have an active `CharacterRelationship`.
-- Both characters consent through the two-person ritual session (#5479): one invites (telnet `tether burden|bear`, `ritual draft`, or the web session draft), the partner accepts, and the first fires it. Nothing else calls `accept_soul_tether`, so no route forms a tether from one side. The gates below are read when the session fires.
+- Both characters consent through the two-person ritual session (#5479): one invites (telnet `tether burden|bear`, `ritual draft`, or the web session draft), the partner accepts, and the first fires it. Nothing else calls `accept_soul_tether`, so no route forms a tether from one side. The gates below are read when the session fires. A session with a participant row under a face other than the character's primary one (the inviter masked when asking, or the partner invited by a mask) never forms a bond, whether that face is still worn or not, and is refused with "Soul Tether formation failed."
 - Affinity gates met (§3.1, §3.2).
 - Each knows who the other's worn face is (#5403, ADR-5403-D). A tether binds the people, so its sides are between primary personas and hold whatever either wears; none is written for a face whose character the other does not know, and the refusal is the general "Soul Tether formation failed." Checked first.
 - The Sinner has purchased their `ThreadWeavingUnlock` for `RELATIONSHIP_CAPSTONE` and has Resonance available to weave their first Thread on the bond. (No requirement on Sineater: formation grants their thread.)

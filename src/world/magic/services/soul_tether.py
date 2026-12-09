@@ -1881,6 +1881,8 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
             participant lacks a valid soul_tether_role choice, or resonance_id
             is missing/invalid.
         BilateralRoleConflictError: If both participants chose the same role.
+        SoulTetherFormationError: Either participant was invited, or invited the other,
+            under a face that is not their own (#5479).
     """
     from world.magic.constants import ParticipantState  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
@@ -1896,6 +1898,11 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
     participants = list(session.participants.filter(state=ParticipantState.ACCEPTED))
     if len(participants) != _BILATERAL_PARTICIPANT_COUNT:
         raise RequiredReferenceMissingError
+    # The session is about the faces on its rows, and a tether is between the people. A row
+    # under another face never becomes a bond, worn or taken off since, so neither a bond nor
+    # the refusal says the two faces are one person (#5479).
+    if any(p.persona_id != p.character_sheet.primary_persona.pk for p in participants):
+        raise SoulTetherFormationError
 
     # 2. Map each participant's declared role to their CharacterSheet.
     role_to_sheet: dict[str, Any] = {}
