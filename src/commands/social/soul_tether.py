@@ -125,8 +125,10 @@ class CmdTether(ArxCommand):
     ``burden`` - you are the Sinner; your partner becomes the Sineater.
     ``bear``    - you are the Sineater; your partner is the Sinner.
 
-    Both draft the tether ritual and invite your partner. Your partner accepts with
-    ``ritual join <id> role=sinner|sineater``, and ``ritual fire <id>`` then forms the bond.
+    ``tether burden`` and ``tether bear`` each start the tether ritual and invite your partner.
+    Your partner finds the invitation with ``ritual sessions`` and accepts it with
+    ``ritual join <id> role=sinner|sineater``. Then you type ``ritual fire <id>`` to form the bond.
+
     ``dissolve``- sever the bond (specify partner if you have more than one).
 
     To ask your Sineater to take on your sins, pose it: ``pose/entreat <sineater>=<units>
