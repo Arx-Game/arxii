@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { useDraftApplication } from '../queries';
 
-const LIVE_STATUSES = ['submitted', 'in_review', 'revisions_requested'];
+const LIVE_STATUSES = new Set(['submitted', 'in_review', 'revisions_requested']);
 
 interface RestartDialogProps {
   open: boolean;
@@ -33,7 +33,7 @@ export function RestartDialog({
   onRestart,
 }: RestartDialogProps) {
   const { data: application, isFetched } = useDraftApplication(open ? draftId : undefined);
-  const live = application != null && LIVE_STATUSES.includes(application.status);
+  const live = application != null && LIVE_STATUSES.has(application.status);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-none">
