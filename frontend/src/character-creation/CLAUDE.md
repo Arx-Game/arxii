@@ -368,6 +368,9 @@ character-creation/
     │                        #   cards use, headed by `ENTRY_LABELS`. A row with no name is
     │                        #   not listed, and with no entry nothing is drawn
     ├── FinalizeForTableDialog.tsx # Player-GM direct-to-roster flow from ReviewStage (#3268)
+    ├── RestartDialog.tsx    # The question before "Restart character creation" (#5203): it
+    │                        #   asks for the application only while open, says a live one
+    │                        #   is withdrawn, and keeps Restart disabled until it knows
     ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep; each
     │                        #   entry names the affinity skills it teaches ("Teaches Reflection
     │                        #   and Heroism", from `taught_skill_names`, #5326)

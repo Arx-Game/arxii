@@ -6,14 +6,6 @@
 
 import { useRealmTheme } from '@/components/realm-theme-provider';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { useAccount } from '@/store/hooks';
 import { pageBackgroundStyle, usePageBackgrounds } from '@/hooks/usePageBackgrounds';
 import { AlertCircle } from 'lucide-react';
@@ -32,6 +24,7 @@ import {
   ReviewStage,
   StageErrorBoundary,
 } from './components';
+import { RestartDialog } from './components/RestartDialog';
 import { LineagePageTurn } from './components/lineage/LineagePageTurn';
 import {
   CHAPTERS,
@@ -49,7 +42,6 @@ import {
   useCreateDraft,
   useDeleteDraft,
   useDraft,
-  useDraftApplication,
   useUpdateDraft,
 } from './queries';
 import type { BeforeLeave } from './types';
@@ -70,15 +62,6 @@ export function CharacterCreationPage() {
   const deleteDraft = useDeleteDraft();
   const { setRealmTheme } = useRealmTheme();
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
-  // A restart withdraws a live application before the draft goes (#5203), and says so. The
-  // application is asked for only while the dialog is open: a draft never submitted has
-  // none, and every stage asking would answer 404 on every load.
-  const { data: application, isFetched: applicationKnown } = useDraftApplication(
-    restartDialogOpen ? draft?.id : undefined
-  );
-  const liveApplication =
-    application != null &&
-    ['submitted', 'in_review', 'revisions_requested'].includes(application.status);
 
   // Set realm theme from draft area, clear on unmount
   const selectedArea = draft?.selected_area;
@@ -317,37 +300,13 @@ export function CharacterCreationPage() {
         </div>
       </PointsHint.Provider>
 
-      <Dialog open={restartDialogOpen} onOpenChange={setRestartDialogOpen}>
-        <DialogContent className="rounded-none">
-          <DialogHeader>
-            <DialogTitle className="theme-heading">Restart character creation</DialogTitle>
-            <DialogDescription>
-              {liveApplication
-                ? 'This withdraws your application, deletes everything you have chosen so far ' +
-                  'and starts a fresh character. This cannot be undone.'
-                : 'This deletes everything you have chosen so far and starts a fresh character. ' +
-                  'This cannot be undone.'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="rounded-none"
-              onClick={() => setRestartDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              className="rounded-none"
-              onClick={handleRestart}
-              disabled={!applicationKnown || deleteDraft.isPending || createDraft.isPending}
-            >
-              {deleteDraft.isPending || createDraft.isPending ? 'Restarting…' : 'Restart'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RestartDialog
+        open={restartDialogOpen}
+        onOpenChange={setRestartDialogOpen}
+        draftId={draft?.id}
+        pending={deleteDraft.isPending || createDraft.isPending}
+        onRestart={handleRestart}
+      />
     </div>
   );
 }
