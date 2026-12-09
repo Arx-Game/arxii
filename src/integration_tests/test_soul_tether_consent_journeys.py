@@ -9,7 +9,9 @@ from __future__ import annotations
 from django.test import override_settings, tag
 from rest_framework import status
 
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import SoulTetherRole, TargetKind
 from world.magic.factories import (
     AffinityFactory,
@@ -24,6 +26,8 @@ from world.magic.factories import (
 from world.magic.models.sessions import RitualSession
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
+from world.roster.constants import NPCLoanStatus
+from world.roster.factories import NPCLoanFactory, RosterEntryFactory
 from world.scenes.services import create_mask
 
 SESSIONS_URL = "/api/magic/rituals/sessions/"
@@ -243,3 +247,72 @@ class AMaskNeverEndsUpTethered(_TwoWillingSouls):
         self._unmask(self.ysmay)
 
         self._assert_refused(pk)
+
+
+@tag("regression")
+class ATetherWithAnNpcNeedsThePlayerBehindIt(_TwoWillingSouls):
+    """Regression for #5479.
+
+    Vael is a story character on the roster with no tenure, so no account plays her. Only a
+    player behind her can type or send the join, so with nobody behind her the invitation
+    stays unanswered and the bond cannot form. A player who borrows her joins for her by telnet.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.vael = CharacterFactory(db_key="Vael", location=self.ysmay.location)
+        sheet = CharacterSheetFactory(character=self.vael)
+        self.vael_entry = RosterEntryFactory(character_sheet=sheet)
+        set_aura_split(
+            CharacterAuraFactory(character=sheet), celestial="10", primal="80", abyssal="10"
+        )
+        self.telnet(self.ysmay, "tether burden Vael resonance=Ruin")
+        self.pk = self.session_pk()
+
+    def _borrowed_by(self) -> None:
+        borrower = AccountFactory()
+        NPCLoanFactory(
+            roster_entry=self.vael_entry,
+            borrower=borrower,
+            offered_by=AccountFactory(),
+            status=NPCLoanStatus.ACTIVE,
+        )
+        self.vael.db_account = borrower
+        self.vael.save()
+
+    def test_nobody_playing_her_leaves_the_invitation_unanswered(self) -> None:
+        # Corvin's account is a stranger to Vael: the session is not even visible to it.
+        refused = self.corvin_web.post(
+            f"{SESSIONS_URL}{self.pk}/accept/",
+            {"participant_kwargs": {"soul_tether_role": "SINEATER"}},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, status.HTTP_404_NOT_FOUND, refused.content)
+
+        self.assertIn(
+            f"Session #{self.pk} cannot fire yet", self.telnet(self.ysmay, f"ritual fire {self.pk}")
+        )
+        fired = self.ysmay_web.post(f"{SESSIONS_URL}{self.pk}/fire/")
+        self.assertEqual(fired.status_code, status.HTTP_400_BAD_REQUEST, fired.content)
+        self.assertNoBond()
+
+    def test_her_borrower_joins_by_telnet(self) -> None:
+        self._borrowed_by()
+
+        self.assertIn(
+            "You have joined", self.telnet(self.vael, f"ritual join {self.pk} role=sineater")
+        )
+        self.assertIn("has been fired", self.telnet(self.ysmay, f"ritual fire {self.pk}"))
+
+        roles = dict(
+            CharacterRelationship.objects.filter(is_soul_tether=True).values_list(
+                "source_id", "soul_tether_role"
+            )
+        )
+        self.assertEqual(
+            roles,
+            {
+                self.sinner.pk: SoulTetherRole.SINNER,
+                self.vael.sheet_data.pk: SoulTetherRole.SINEATER,
+            },
+        )
