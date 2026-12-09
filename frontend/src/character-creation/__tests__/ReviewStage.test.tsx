@@ -11,8 +11,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
+import type { DraftMarking } from '../api';
 import { ReviewStage } from '../components/ReviewStage';
-import { Stage } from '../types';
+import type { ReviewSheet } from '../reviewGroups';
+import { Stage, type SkillPointBudget } from '../types';
 import { unreachableClasses } from './components/offers/classGuard';
 import {
   createMockDraft,
@@ -33,6 +35,10 @@ vi.mock('@/hooks/useDistinctions', () => ({
   useDraftDistinctions: () => ({ data: draftDistinctions }),
 }));
 
+let reviewSheet: ReviewSheet | undefined;
+let skillBudget: SkillPointBudget | undefined;
+let markings: DraftMarking[] = [];
+
 const submit = vi.fn();
 vi.mock('../queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../queries')>();
@@ -49,8 +55,15 @@ vi.mock('../queries', async (importOriginal) => {
     // rather than a fixed hook return (mockCompleteDraft's own remaining is 0,
     // so this changes nothing for the brief's verbatim assertions).
     useDraftCGPoints: () => ({ data: undefined }),
+    // The whole character the server builds (#5203); each test sets what it needs.
+    useReviewSheet: () => ({ data: reviewSheet }),
+    useSkillPointBudget: () => ({ data: skillBudget }),
   };
 });
+vi.mock('../api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api')>()),
+  listDraftMarkings: vi.fn(async () => markings),
+}));
 vi.mock('@/tables/queries', () => ({
   useTables: vi.fn(() => ({ data: { results: [] } })),
 }));
@@ -81,6 +94,84 @@ function makeGMTable(overrides: Partial<GMTable> = {}): GMTable {
   } as GMTable;
 }
 
+/** A whole character with nothing in it, as the server builds one for an empty draft. */
+const emptySheet: ReviewSheet = {
+  identity: {
+    name: '',
+    fullname: '',
+    concept: '',
+    quote: '',
+    age: null,
+    birthday: null,
+    chronological_age: null,
+    biological_age: null,
+    withered_years: null,
+    gender: null,
+    pronouns: { subject: '', object: '', possessive: '' },
+    species: null,
+    heritage: null,
+    beginnings: [],
+    family: null,
+    tarot_card: null,
+    origin: null,
+    path: null,
+    worship: null,
+    worship_sincere: null,
+    current_mood: null,
+    vacancy: null,
+  },
+  appearance: {
+    height_inches: null,
+    height_band: null,
+    build: null,
+    description: '',
+    form_traits: [],
+    striking_features: [],
+    unknown_lines: [],
+  },
+  stats: {},
+  skills: [],
+  magic: {
+    gifts: [],
+    motif: null,
+    magic_check: null,
+    anima_ritual: null,
+    aura: null,
+    resonances: [],
+    ultimates: [],
+  },
+  beats: [],
+  combat_style: null,
+  actor_sheet: { enemy_public_line: '', enemy: null, introductions: [] },
+};
+
+function sheetWith(over: Partial<ReviewSheet>): ReviewSheet {
+  return { ...emptySheet, ...over };
+}
+
+function skill(
+  id: number,
+  name: string,
+  category: string,
+  value: number,
+  specializations: { id: number; name: string; value: number }[] = []
+): ReviewSheet['skills'][number] {
+  return {
+    skill: { id, name, category },
+    value,
+    modifier: 0,
+    at_boundary: false,
+    specializations,
+  };
+}
+
+/** A complete draft with every pool spent: no goal points left over. */
+const spentDraft = createMockDraft({
+  ...mockCompleteDraft,
+  cg_points_remaining: 0,
+  goal_points: { total: 0, limit: 0 },
+});
+
 function renderReview(
   draft: typeof mockCompleteDraft,
   options: {
@@ -104,6 +195,9 @@ describe('ReviewStage', () => {
     submit.mockClear();
     mockNavigate.mockClear();
     draftDistinctions = [];
+    reviewSheet = undefined;
+    skillBudget = undefined;
+    markings = [];
     vi.mocked(useTables).mockReturnValue({
       data: { results: [] },
     } as unknown as ReturnType<typeof useTables>);
@@ -138,7 +232,7 @@ describe('ReviewStage', () => {
   });
 
   it('submits and closes the record on the night plate', async () => {
-    renderReview(mockCompleteDraft);
+    renderReview(spentDraft);
     await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
     expect(submit).toHaveBeenCalledWith({ draftId: mockCompleteDraft.id, submissionNotes: '' });
   });
@@ -152,40 +246,40 @@ describe('ReviewStage', () => {
     expect(onStageSelect).toHaveBeenCalledWith(Stage.ORIGIN);
   });
 
-  it('lists the draft distinction entries as a ledger of what you carry (#3675 fix round 3)', () => {
+  it('marks only the exception on a held card: a rank above one, a card not picked (#5203)', () => {
+    const card = (over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry => ({
+      distinction_id: 10,
+      distinction_name: 'Keen Senses',
+      distinction_slug: 'keen-senses',
+      category_slug: 'advantages',
+      rank: 1,
+      max_rank: 1,
+      cost: 2,
+      notes: '',
+      offer_ids: [201],
+      sources: ['Wonder'],
+      arrivals: ['choice'],
+      ...over,
+    });
     draftDistinctions = [
-      {
-        distinction_id: 10,
-        distinction_name: 'Keen Senses',
-        distinction_slug: 'keen-senses',
-        category_slug: 'advantages',
-        rank: 2,
-        cost: 4,
-        notes: '',
-        offer_ids: [201],
-        sources: ['Wonder'],
-        arrivals: ['choice'],
-      },
-      {
-        distinction_id: 11,
+      card({}),
+      card({ distinction_id: 11, distinction_name: 'Old Debts', rank: 2, max_rank: 3 }),
+      card({
+        distinction_id: 12,
         distinction_name: 'Orphaned Stances',
-        distinction_slug: 'orphaned-stances',
-        category_slug: 'drawbacks',
-        rank: 1,
-        cost: -30,
-        notes: '',
         offer_ids: ['state:TEACHERS_GONE'],
-        sources: ['No masters remain to teach it.'],
         arrivals: ['carried'],
-      },
+      }),
     ];
     renderReview(mockCompleteDraft);
     expect(screen.getByText('What you carry')).toBeInTheDocument();
-    expect(screen.getByText('Keen Senses')).toBeInTheDocument();
-    expect(screen.getByText('Rank 2')).toBeInTheDocument();
-    expect(screen.getByText('choice')).toBeInTheDocument();
-    expect(screen.getByText('Orphaned Stances')).toBeInTheDocument();
-    expect(screen.getByText('carried')).toBeInTheDocument();
+    const row = (name: string) => screen.getByText(name).closest('li')!.textContent;
+    // A one-rank card the player picked carries neither "Rank 1" nor "choice".
+    expect(row('Keen Senses')).toBe('Keen Senses');
+    expect(row('Old Debts')).toBe('Old DebtsRank 2');
+    expect(row('Orphaned Stances')).toBe('Orphaned Stancescarried');
+    expect(screen.queryByText('choice')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rank 1')).not.toBeInTheDocument();
   });
 
   it('the arrival words route through their own copy keys (#3675 final fix F5)', () => {
@@ -195,19 +289,20 @@ describe('ReviewStage', () => {
         distinction_name: 'Keen Senses',
         distinction_slug: 'keen-senses',
         category_slug: 'advantages',
-        rank: 2,
-        cost: 4,
+        rank: 1,
+        max_rank: 1,
+        cost: 0,
         notes: '',
         offer_ids: [201],
         sources: ['Wonder'],
-        arrivals: ['choice'],
+        arrivals: ['bundled'],
       },
     ];
     renderReview(mockCompleteDraft, {
-      explanations: { ...mockCGExplanations, review_arrival_choice: 'Choisi' },
+      explanations: { ...mockCGExplanations, review_arrival_bundled: 'Inclus' },
     });
-    expect(screen.getByText('Choisi')).toBeInTheDocument();
-    expect(screen.queryByText('choice')).not.toBeInTheDocument();
+    expect(screen.getByText('Inclus')).toBeInTheDocument();
+    expect(screen.queryByText('bundled')).not.toBeInTheDocument();
   });
 
   it('lists the likes, struggles and goals written on Final Touches, read-only (#5381)', async () => {
@@ -263,11 +358,11 @@ describe('ReviewStage', () => {
     expect(rows('Goals').map((row) => row.textContent)).toEqual([
       'Win the summer tourney10 ptsPrivate',
     ]);
-    // Nothing is edited here: the one door opens the stage that asks for them.
+    // Nothing is edited here: they sit in the Final Touches group, whose heading opens it.
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
-    // The Background, when written, has a door of the same name above; this is the last.
-    const doors = screen.getAllByRole('button', { name: 'Edit in Final Touches' });
-    await userEvent.click(doors[doors.length - 1]);
+    const group = screen.getByRole('region', { name: 'Final Touches' });
+    expect(within(group).getByRole('list', { name: 'Likes' })).toBeInTheDocument();
+    await userEvent.click(within(group).getByRole('button', { name: 'Final Touches' }));
     expect(onStageSelect).toHaveBeenCalledWith(Stage.FINAL_TOUCHES);
   });
 
@@ -278,7 +373,6 @@ describe('ReviewStage', () => {
     });
     expect(screen.queryByRole('list', { name: 'Likes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Goals' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit in Final Touches' })).not.toBeInTheDocument();
   });
 
   it('prints no distinctions ledger when the draft carries none', () => {
@@ -295,6 +389,7 @@ describe('ReviewStage', () => {
         distinction_slug: 'keen-senses',
         category_slug: 'advantages',
         rank: 1,
+        max_rank: 1,
         cost: 2,
         notes: '',
         offer_ids: [201],
@@ -324,21 +419,121 @@ describe('ReviewStage', () => {
       'written-label',
       'quiet-link',
       'record-frame',
-      'frame-ledger',
       'unwritten',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
 
-  it('shows "Unknown" as the family when the Upbringing takes the none path', () => {
-    const unknownFamilyDraft = createMockDraft({
+  it('names the surname and the tarot card on a route with no family, never "Unknown" (#5203)', () => {
+    const noFamily = createMockDraft({
       ...mockCompleteDraft,
       family: null,
       selected_origin_template: mockUpbringingUnknown,
       family_path: 'none',
+      surname: 'Cup',
     });
-    renderReview(unknownFamilyDraft);
-    expect(screen.getByRole('button', { name: 'Unknown' })).toBeInTheDocument();
+    reviewSheet = sheetWith({
+      identity: { ...emptySheet.identity, tarot_card: { id: 3, name: 'Two of Cups' } },
+    });
+    renderReview(noFamily);
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
+    const lineage = screen.getByRole('region', { name: 'Lineage' });
+    expect(within(lineage).getByText('Surname').closest('.row')!.textContent).toBe('SurnameCup');
+    expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
+      'Tarot cardTwo of Cups'
+    );
+    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+  });
+
+  it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
+    const onStageSelect = vi.fn();
+    reviewSheet = sheetWith({
+      stats: { strength: 30, wits: 20 },
+      skills: [
+        skill(1, 'Melee', 'combat', 20, [{ id: 5, name: 'Swords', value: 10 }]),
+        skill(2, 'Manifestation', 'magic', 10),
+        skill(3, 'Etiquette', 'social', 0),
+      ],
+      magic: {
+        ...emptySheet.magic!,
+        gifts: [
+          {
+            name: 'Ember Gift',
+            description: '',
+            resonances: ['Wrath'],
+            techniques: [{ name: 'Kindle' } as never, { name: 'Flare' } as never],
+          },
+        ],
+      },
+      appearance: {
+        ...emptySheet.appearance,
+        form_traits: [{ trait: 'Eye Color', value: 'Amber' }],
+        striking_features: [{ feature: 'Eye Color', qualities: ['Alluring'] }],
+      },
+      beats: [
+        {
+          beat_id: 1,
+          name: 'Schooling',
+          life_stage: 'youth',
+          prompt: '',
+          unknown: false,
+          line: '',
+          answers: ['Temple Ward'],
+        },
+      ],
+    });
+    markings = [{ id: 1, body_region: 'face', kind: 'scar', name: 'Seam', description: '' }];
+    renderReview(mockCompleteDraft, { onStageSelect });
+    // The markings arrive from their own request.
+    expect(await screen.findByText('Markings')).toBeInTheDocument();
+
+    const names = screen.getAllByRole('region').map((group) => group.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Origin',
+      'Heritage',
+      'Lineage',
+      'Path',
+      'Gift',
+      'Attributes & Skills',
+      'Appearance',
+      'Identity',
+      'Final Touches',
+    ]);
+    const rowsOf = (stage: string) =>
+      [...within(screen.getByRole('region', { name: stage })).queryAllByRole('term')].map(
+        (term) => `${term.textContent}: ${term.nextElementSibling!.textContent}`
+      );
+    expect(rowsOf('Attributes & Skills')).toEqual([
+      'Strength: 30',
+      'Wits: 20',
+      'Melee: 20',
+      'Melee: Swords: 10',
+    ]);
+    expect(rowsOf('Gift')).toEqual(
+      expect.arrayContaining([
+        'Gift: Ember Gift',
+        'Techniques: Kindle, Flare',
+        'Resonances: Wrath',
+        'Manifestation: 10',
+      ])
+    );
+    expect(rowsOf('Lineage')).toContain('Youth: Schooling: Temple Ward');
+    expect(rowsOf('Appearance')).toEqual(
+      expect.arrayContaining([
+        'Eye Color: Amber',
+        'Markings: Seam',
+        'Striking features: Eye Color (Alluring)',
+      ])
+    );
+    expect(rowsOf('Identity')).toEqual(
+      expect.arrayContaining(['Concept: A warrior seeking redemption.'])
+    );
+
+    const gift = screen.getByRole('region', { name: 'Gift' });
+    await userEvent.click(within(gift).getByRole('button', { name: 'Gift' }));
+    expect(onStageSelect).toHaveBeenLastCalledWith(Stage.GIFT);
+    await userEvent.click(within(gift).getByRole('button', { name: 'Ember Gift' }));
+    expect(onStageSelect).toHaveBeenLastCalledWith(Stage.GIFT);
   });
 
   it('prints no Upbringing row: the route comes with the beginning and is not a pick (#5331)', async () => {
@@ -363,93 +558,85 @@ describe('ReviewStage', () => {
     expect(onStageSelect).not.toHaveBeenCalledWith(Stage.HERITAGE);
   });
 
-  describe('unspent points ledger line', () => {
-    it('shows the ledger line when the draft has unspent CG points', () => {
-      const draftWithUnspent = createMockDraft({
-        ...mockCompleteDraft,
-        cg_points_remaining: 15,
-        cg_points_spent: 85,
-      });
-      renderReview(draftWithUnspent);
-      expect(screen.getByText(/15 CG points remain unspent/i)).toBeInTheDocument();
-    });
+  describe('what is left unspent, listed once above Submit (#5203)', () => {
+    const listed = () =>
+      within(screen.getByRole('list', { name: 'Unspent' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
 
-    it('does not show the ledger line when all CG points are spent', () => {
-      const draftAllSpent = createMockDraft({
-        ...mockCompleteDraft,
-        cg_points_remaining: 0,
-        cg_points_spent: 100,
-      });
-      renderReview(draftAllSpent);
-      expect(screen.queryByText(/points remain unspent/i)).toBeNull();
-    });
-  });
-
-  describe('unspent career points (#5202)', () => {
-    const unspentCareers = createMockDraft({ ...mockCompleteDraft, career_points_unspent: 2 });
-
-    it('names the career points the age holds but the picks leave unspent', () => {
-      renderReview(unspentCareers);
-      expect(screen.getByText(/2 career points unspent/i)).toBeInTheDocument();
-    });
-
-    it('says nothing when every career point is spent', () => {
-      renderReview(mockCompleteDraft);
-      expect(screen.queryByText(/career points? unspent/i)).toBeNull();
-    });
-
-    it('opens the submit dialog for unspent career points alone', async () => {
-      renderReview(unspentCareers, { account: mockPlayerAccount });
-      await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
-      expect(screen.getByRole('heading', { name: /unspent career points/i })).toBeInTheDocument();
-      expect(screen.getByText(/2 unspent career points/i)).toBeInTheDocument();
-      expect(screen.queryByText(/unspent CG points/i)).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
-      expect(submit).toHaveBeenCalled();
-    });
-
-    it('names both when CG points and career points are unspent', async () => {
-      const both = createMockDraft({
+    it('lists every pool the player could still spend, each opening its stage', async () => {
+      const onStageSelect = vi.fn();
+      skillBudget = {
+        id: 1,
+        path_points: 0,
+        free_points: 0,
+        total_points: 100,
+        points_per_tier: 10,
+        specialization_unlock_threshold: 30,
+        max_skill_value: 50,
+        max_specialization_value: 30,
+      };
+      const draft = createMockDraft({
         ...mockCompleteDraft,
         cg_points_remaining: 15,
         cg_points_spent: 85,
         career_points_unspent: 1,
+        starting_technique_picks: 3,
+        goal_points: { total: 30, limit: 30 },
+        draft_data: {
+          ...mockCompleteDraft.draft_data,
+          skills: { '1': 60 },
+          specializations: { '5': 10 },
+          selected_gift_id: 4,
+          selected_technique_ids: [7],
+          goals: [{ title: 'Win the tourney', description: '', points: 10 }],
+        },
       });
-      renderReview(both, { account: mockPlayerAccount });
-      await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
-      expect(screen.getByRole('heading', { name: /unspent points/i })).toBeInTheDocument();
-      expect(screen.getByText(/15 unspent CG points/i)).toBeInTheDocument();
-      expect(screen.getByText(/1 unspent career point\b/i)).toBeInTheDocument();
+      renderReview(draft, { onStageSelect });
+      expect(listed()).toEqual([
+        '15 CG points, which become 30 XP when the character is approved',
+        '1 career point',
+        '30 skill points',
+        '2 technique picks',
+        '20 goal points',
+      ]);
+      // The list stands above Submit.
+      const list = screen.getByRole('list', { name: 'Unspent' });
+      const door = screen.getByRole('button', { name: /submit for review/i });
+      expect(list.compareDocumentPosition(door) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: '30 skill points' }));
+      expect(onStageSelect).toHaveBeenLastCalledWith(Stage.ATTRIBUTES);
     });
-  });
 
-  describe('unspent points conversion dialog (unchanged behaviour)', () => {
-    it('shows the confirmation dialog when submitting with unspent points', async () => {
-      const draftWithUnspent = createMockDraft({
-        ...mockCompleteDraft,
-        cg_points_remaining: 15,
-        cg_points_spent: 85,
+    it('lists nothing when every pool is spent', () => {
+      renderReview(spentDraft);
+      expect(screen.queryByRole('list', { name: 'Unspent' })).not.toBeInTheDocument();
+    });
+
+    it('asks before a submit that leaves something unspent, naming the same things', async () => {
+      const draft = createMockDraft({
+        ...spentDraft,
+        career_points_unspent: 2,
       });
-      renderReview(draftWithUnspent, { account: mockPlayerAccount });
+      renderReview(draft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
-      expect(screen.getByRole('heading', { name: /unspent cg points/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go back/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /submit anyway/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Unspent' })).toBeInTheDocument();
+      expect(screen.getByText(/Left unspent: 2 career points\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
+      expect(submit).toHaveBeenCalled();
     });
 
-    it('does not show the dialog when all points are spent', async () => {
-      renderReview(mockCompleteDraft, { account: mockPlayerAccount });
+    it('does not ask when everything is spent', async () => {
+      renderReview(spentDraft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       expect(screen.queryByRole('button', { name: /submit anyway/i })).not.toBeInTheDocument();
+      expect(submit).toHaveBeenCalled();
     });
 
-    it('closes the dialog on Go Back without submitting', async () => {
-      const draftWithUnspent = createMockDraft({
-        ...mockCompleteDraft,
-        cg_points_remaining: 15,
-        cg_points_spent: 85,
+    it('closes the question on Go Back without submitting', async () => {
+      renderReview(createMockDraft({ ...spentDraft, cg_points_remaining: 15 }), {
+        account: mockPlayerAccount,
       });
-      renderReview(draftWithUnspent, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       await userEvent.click(await screen.findByRole('button', { name: /go back/i }));
       expect(screen.queryByRole('button', { name: /submit anyway/i })).not.toBeInTheDocument();

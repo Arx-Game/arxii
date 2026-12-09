@@ -70,6 +70,7 @@ import {
   updateDraft,
   updateTechnique,
   withdrawDraft,
+  fetchReviewSheet,
   fetchWaitingSheet,
 } from './api';
 import type { FinalizeForTablePayload } from './api';
@@ -250,6 +251,19 @@ export function useWaitingSheet(draftId: number | undefined) {
     queryKey: characterCreationKeys.waitingSheet(draftId ?? 0),
     queryFn: () => fetchWaitingSheet(draftId!),
     enabled: !!draftId,
+  });
+}
+
+/**
+ * The whole character for the Review stage (#5203), at any point in creation. Its key
+ * sits under the waiting sheet's, so every save that refreshes the waiting sheet
+ * refreshes it too; it is also fetched again each time Review opens.
+ */
+export function useReviewSheet(draftId: number) {
+  return useQuery({
+    queryKey: [...characterCreationKeys.waitingSheet(draftId), 'review'] as const,
+    queryFn: () => fetchReviewSheet(draftId),
+    staleTime: 0,
   });
 }
 

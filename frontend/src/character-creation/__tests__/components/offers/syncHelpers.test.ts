@@ -24,6 +24,7 @@ function entry(overrides: Partial<DraftDistinctionEntry>): DraftDistinctionEntry
     distinction_slug: 'test-distinction',
     category_slug: 'social',
     rank: 1,
+    max_rank: 1,
     cost: 5,
     notes: '',
     offer_ids: [],

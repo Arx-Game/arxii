@@ -49,6 +49,7 @@ import {
   useCreateDraft,
   useDeleteDraft,
   useDraft,
+  useDraftApplication,
   useUpdateDraft,
 } from './queries';
 import type { BeforeLeave } from './types';
@@ -69,6 +70,11 @@ export function CharacterCreationPage() {
   const deleteDraft = useDeleteDraft();
   const { setRealmTheme } = useRealmTheme();
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
+  // A restart withdraws a live application before the draft goes (#5203), and says so.
+  const { data: application } = useDraftApplication(draft?.id);
+  const liveApplication =
+    application != null &&
+    ['submitted', 'in_review', 'revisions_requested'].includes(application.status);
 
   // Set realm theme from draft area, clear on unmount
   const selectedArea = draft?.selected_area;
@@ -312,8 +318,11 @@ export function CharacterCreationPage() {
           <DialogHeader>
             <DialogTitle className="theme-heading">Restart character creation</DialogTitle>
             <DialogDescription>
-              This deletes everything you have chosen so far and starts a fresh character. This
-              cannot be undone.
+              {liveApplication
+                ? 'This withdraws your application, deletes everything you have chosen so far ' +
+                  'and starts a fresh character. This cannot be undone.'
+                : 'This deletes everything you have chosen so far and starts a fresh character. ' +
+                  'This cannot be undone.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
