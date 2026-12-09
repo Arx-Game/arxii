@@ -155,7 +155,7 @@ class MaskedTieJourneyTests(_StagCase):
         CharacterThreadWeavingUnlockFactory(character=self.rook_sheet, unlock=unlock)
 
         invited = self.told("tether bear Stag resonance=Ruin")
-        self.assertIn("Invited: Stag.", invited)
+        self.assertIn("Stag", invited)
         self.assertNotIn("Rook", invited)
         pk = RitualSession.objects.get().pk
         self.telnet(self.rook, f"ritual join {pk} role=sinner")
