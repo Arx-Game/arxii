@@ -382,9 +382,6 @@ describe('CharacterCreationPage', () => {
         queryClient,
         account: mockPlayerAccount,
       });
-      if (application) {
-        await waitFor(() => expect(getDraftApplication).toHaveBeenCalled());
-      }
       await userEvent.click(
         await screen.findByRole('button', { name: 'Restart character creation' })
       );
@@ -404,6 +401,10 @@ describe('CharacterCreationPage', () => {
 
     it('says nothing of an application when there is none', async () => {
       const dialog = await openRestart(null);
+      // Restart waits for the answer about the application.
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Restart' })).toBeEnabled()
+      );
       expect(dialog).toHaveTextContent(/^.*This deletes everything you have chosen so far/);
       expect(dialog).not.toHaveTextContent(/withdraws/);
     });

@@ -834,7 +834,8 @@ whether by Next, Back or the stage list. A refetch of the same stage does not sc
 - `GET /api/character-creation/drafts/{id}/review/` - The same payload at any point in
   creation, for Review (#5203, `fetchReviewSheet`)
 - `DELETE /api/character-creation/drafts/{id}/` - Restart: withdraws a live application
-  first (#5203); the restart dialog says so when there is one
+  first (#5203); the restart dialog says so when there is one. The page asks for the
+  application only while that dialog is open, and Restart waits for the answer
 - `GET /api/character-creation/drafts/{id}/beats/` - The life's beats as this draft meets
   them (#4124, #4395: each with its `allowance`); the `backgrounds` offers come through
   `GET /api/character-creation/drafts/{id}/offers/?chapter=backgrounds` (#4872: each offer

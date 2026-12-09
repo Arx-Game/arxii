@@ -70,8 +70,12 @@ export function CharacterCreationPage() {
   const deleteDraft = useDeleteDraft();
   const { setRealmTheme } = useRealmTheme();
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
-  // A restart withdraws a live application before the draft goes (#5203), and says so.
-  const { data: application } = useDraftApplication(draft?.id);
+  // A restart withdraws a live application before the draft goes (#5203), and says so. The
+  // application is asked for only while the dialog is open: a draft never submitted has
+  // none, and every stage asking would answer 404 on every load.
+  const { data: application, isFetched: applicationKnown } = useDraftApplication(
+    restartDialogOpen ? draft?.id : undefined
+  );
   const liveApplication =
     application != null &&
     ['submitted', 'in_review', 'revisions_requested'].includes(application.status);
@@ -337,7 +341,7 @@ export function CharacterCreationPage() {
               variant="destructive"
               className="rounded-none"
               onClick={handleRestart}
-              disabled={deleteDraft.isPending || createDraft.isPending}
+              disabled={!applicationKnown || deleteDraft.isPending || createDraft.isPending}
             >
               {deleteDraft.isPending || createDraft.isPending ? 'Restarting…' : 'Restart'}
             </Button>
