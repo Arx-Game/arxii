@@ -1,4 +1,5 @@
 # Magic Module
+
 Frontend for the magic system's Soul Tether, Thread, CharacterResonance,
 Thread Hub Summary, Thread mutations, and teaching offers surfaces.
 Implemented in Phase 3 of the Soul Tether UI (branch: soul-tether-ui);
@@ -1018,4 +1019,5 @@ sinner_name, rows: [{ resonance_name, amount, label }], total }]`, the Mire the 
   DissolveDialog; the Sineating row of the pose composer (#5177)
 
 ## Shared Hooks Outside This Module
+
 ## Common Gotchas

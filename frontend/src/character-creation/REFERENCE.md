@@ -7,7 +7,6 @@ repeated here in place. The system doc is `docs/systems/character_creation.md`.
 
 # Character Creation Frontend
 
-
 ## Structure
 
 ```
@@ -594,7 +593,6 @@ so a caller prints its own words for a group's key and wraps them in `HelpWord`.
 
 ## A card is a box picked by its name (#5206)
 
-
 ## The Glimpse's cards follow a save (#5292)
 
 A Glimpse answer or memory state gives and takes cards on the server with the draft
@@ -674,7 +672,6 @@ two rails stand at the same two edges whatever the stage holds.
 
 ## An element drawn through a portal is outside `.interview` (#5148)
 
-
 ## Striking features (#5283)
 
 `appearance/StrikingFeatures` is one block under the features and the markings: a heading,
@@ -712,14 +709,10 @@ and there are no tiers.
 A draft fixture needs `striking_features` and `striking_qualities`; `createMockDraft` gives
 no rows and the three qualities.
 
-
-
-
 The Gift stage's typed fields are the motif and the Glimpse story. The Resonance step
 stays open once the player picks in it this visit (`resonancePicked` in `GiftStage`): one
 feeling completes the step, with its second question and slider still to answer. The
 Anima Check step, which did the same for its ritual name, is gone (#5394).
-
 
 ## Key Features
 
