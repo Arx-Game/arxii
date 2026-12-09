@@ -190,6 +190,78 @@ def _tokenize_kv_with_trailing(tokens: list[str]) -> dict[str, str]:
     return kwargs
 
 
+def session_ritual_named(name: str) -> Ritual:
+    """The multi-participant ritual called *name* (any case), or ``CommandError``."""
+    from world.magic.constants import ParticipationRule, RitualExecutionKind  # noqa: PLC0415
+    from world.magic.models import Ritual  # noqa: PLC0415
+
+    ritual = Ritual.objects.filter(
+        name__iexact=name,
+        execution_kind__in=[RitualExecutionKind.SERVICE, RitualExecutionKind.FLOW],
+        participation_rule__in=[
+            ParticipationRule.FORMATION,
+            ParticipationRule.INDUCTION,
+            ParticipationRule.BILATERAL,
+        ],
+    ).first()
+    if ritual is None:
+        msg = (
+            f"No multi-participant ritual named '{name}' found. "
+            "(Single-actor rituals use 'ritual <name>' without 'draft'.)"
+        )
+        raise CommandError(msg)
+    return ritual
+
+
+def draft_ritual_session(
+    caller: Any, ritual: Ritual, invited: list[tuple[Any, str]], kwargs: dict[str, str]
+) -> None:
+    """Draft *ritual*'s session from a typed line, invite, and tell the caller.
+
+    The one telnet drafting path: ``ritual draft`` and ``tether burden|bear`` both come here.
+    *invited* pairs each character found with the name typed for it, and *kwargs* are the
+    ``key=value`` tokens the ritual's adapter reads.
+    """
+    from datetime import timedelta  # noqa: PLC0415
+
+    from django.utils import timezone  # noqa: PLC0415
+
+    from commands.ritual_adapters import get_adapter  # noqa: PLC0415
+    from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
+    from world.magic.services.sessions import draft_session  # noqa: PLC0415
+    from world.scenes.name_search import face_called, worn_persona  # noqa: PLC0415
+
+    # The invitation is for the face the name typed names (#5403).
+    faces = [(target, face_called(caller, target, typed)) for target, typed in invited]
+    parse = get_adapter(ritual).parse_draft(kwargs=kwargs, caller=caller)
+
+    try:
+        session = draft_session(
+            ritual=ritual,
+            initiator=caller.sheet_data,
+            proposed_terms="",
+            session_kwargs=parse.session_kwargs,
+            invitee_sheets=[],
+            invitee_faces=[face for _target, face in faces],
+            session_references=parse.session_references,
+            initiator_participant_kwargs=parse.initiator_participant_kwargs,
+            initiator_references=parse.initiator_references,
+            expires_at=timezone.now() + timedelta(hours=24),
+        )
+    except RitualSessionError as exc:
+        raise CommandError(exc.user_message) from exc
+
+    invite_list = ", ".join(
+        target.get_display_name(caller) if face == worn_persona(target) else face.name
+        for target, face in faces
+    )
+    caller.msg(
+        f"Ritual session #{session.pk} drafted: {ritual.name}. "
+        f"Invited: {invite_list}. "
+        f"Use 'ritual fire {session.pk}' once all have joined."
+    )
+
+
 class CmdRitual(ArxCommand):
     """Perform a magical ritual or manage a multi-participant ritual session.
 
@@ -440,22 +512,6 @@ class CmdRitual(ArxCommand):
 
     def _handle_draft(self, rest: str) -> None:
         """Draft a multi-participant session: ``draft <name> invite=<char>[,<char>]``."""
-        from datetime import timedelta  # noqa: PLC0415
-
-        from django.utils import timezone  # noqa: PLC0415
-
-        from commands.ritual_adapters import get_adapter  # noqa: PLC0415
-        from world.magic.constants import (  # noqa: PLC0415
-            ParticipationRule,
-            RitualExecutionKind,
-        )
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-        )
-        from world.magic.models import Ritual  # noqa: PLC0415
-        from world.magic.services.sessions import draft_session  # noqa: PLC0415
-        from world.scenes.name_search import face_called, worn_persona  # noqa: PLC0415
-
         name, invite_names, kwargs = _tokenize_draft_args(rest)
 
         usage = (
@@ -467,21 +523,7 @@ class CmdRitual(ArxCommand):
         if not invite_names:
             raise CommandError(usage)
 
-        ritual = Ritual.objects.filter(
-            name__iexact=name,
-            execution_kind__in=[RitualExecutionKind.SERVICE, RitualExecutionKind.FLOW],
-            participation_rule__in=[
-                ParticipationRule.FORMATION,
-                ParticipationRule.INDUCTION,
-                ParticipationRule.BILATERAL,
-            ],
-        ).first()
-        if ritual is None:
-            msg = (
-                f"No multi-participant ritual named '{name}' found. "
-                "(Single-actor rituals use 'ritual <name>' without 'draft'.)"
-            )
-            raise CommandError(msg)
+        ritual = session_ritual_named(name)
 
         invited = []
         for invite_name in invite_names:
@@ -492,37 +534,9 @@ class CmdRitual(ArxCommand):
             if target.character_sheet is None:
                 msg = f"'{invite_name}' has no character sheet."
                 raise CommandError(msg)
-            # The invitation is for the face the name typed names (#5403).
-            invited.append((target, face_called(self.caller, target, invite_name)))
+            invited.append((target, invite_name))
 
-        initiator_sheet = self.caller.sheet_data
-        parse = get_adapter(ritual).parse_draft(kwargs=kwargs, caller=self.caller)
-
-        try:
-            session = draft_session(
-                ritual=ritual,
-                initiator=initiator_sheet,
-                proposed_terms="",
-                session_kwargs=parse.session_kwargs,
-                invitee_sheets=[],
-                invitee_faces=[face for _target, face in invited],
-                session_references=parse.session_references,
-                initiator_participant_kwargs=parse.initiator_participant_kwargs,
-                initiator_references=parse.initiator_references,
-                expires_at=timezone.now() + timedelta(hours=24),
-            )
-        except RitualSessionError as exc:
-            raise CommandError(exc.user_message) from exc
-
-        invite_list = ", ".join(
-            target.get_display_name(self.caller) if face == worn_persona(target) else face.name
-            for target, face in invited
-        )
-        self.caller.msg(
-            f"Ritual session #{session.pk} drafted: {ritual.name}. "
-            f"Invited: {invite_list}. "
-            f"Use 'ritual fire {session.pk}' once all have joined."
-        )
+        draft_ritual_session(self.caller, ritual, invited, kwargs)
 
     def _handle_join(self, rest: str) -> None:
         """Accept a session invitation: ``join <id> [role=sinner|sineater]``."""
@@ -615,7 +629,11 @@ class CmdRitual(ArxCommand):
 
     def _handle_fire(self, rest: str) -> None:
         """Fire a session (initiator only): ``fire <id>``."""
-        from world.magic.exceptions import ThresholdNotMetError  # noqa: PLC0415
+        from world.magic.exceptions import (  # noqa: PLC0415
+            RitualSessionError,
+            SoulTetherError,
+            ThresholdNotMetError,
+        )
         from world.magic.models.sessions import RitualSession  # noqa: PLC0415
         from world.magic.services.sessions import fire_session  # noqa: PLC0415
 
@@ -634,6 +652,8 @@ class CmdRitual(ArxCommand):
             raise CommandError(msg) from None
         except ClassLevelAdvancementError as exc:
             raise CommandError(_advancement_error_message(exc)) from exc
+        except (RitualSessionError, SoulTetherError) as exc:
+            raise CommandError(exc.user_message) from exc
         self.caller.msg(f"Ritual session #{session_id} has been fired. The ritual is complete.")
 
     def _handle_cancel(self, rest: str) -> None:

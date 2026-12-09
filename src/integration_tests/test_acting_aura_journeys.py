@@ -48,6 +48,7 @@ from world.magic.constants import (
     TargetKind,
 )
 from world.magic.factories import (
+    AcceptSoulTetherRitualFactory,
     AffinityInteractionFactory,
     AuraPowerConfigFactory,
     CharacterAnimaFactory,
@@ -282,6 +283,28 @@ class DefilementReadsTheWornSelf(_ACaster):
         self.assertEqual(self.place_value(), 14)  # herself again: no further defilement
 
 
+def _tether_over_the_web(case, *, sinner, sineater, resonance):
+    """``sinner`` invites, ``sineater`` accepts and ``sinner`` fires; the fire's response."""
+    sinner_web = case.api(case.account_of(sinner))
+    drafted = sinner_web.post(
+        "/api/magic/rituals/sessions/",
+        {
+            "ritual_id": AcceptSoulTetherRitualFactory().pk,
+            "invitee_ids": [sineater.sheet_data.pk],
+            "session_kwargs": {"resonance_id": resonance.pk},
+            "initiator_participant_kwargs": {"soul_tether_role": "SINNER"},
+        },
+        format="json",
+    )
+    case.assertEqual(drafted.status_code, status.HTTP_201_CREATED, drafted.content)
+    url = f"/api/magic/rituals/sessions/{drafted.json()['id']}/"
+    accepted = case.api(case.account_of(sineater)).post(
+        f"{url}accept/", {"participant_kwargs": {"soul_tether_role": "SINEATER"}}, format="json"
+    )
+    case.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.content)
+    return sinner_web.post(f"{url}fire/")
+
+
 class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
     """Fall threshold, the sheet's aura display and the Soul Tether gate ignore the mask."""
 
@@ -318,17 +341,10 @@ class TheTrueAuraStillAnswersWhoSheIs(_AShifter):
     def test_the_soul_tether_gate_reads_her_true_aura_not_the_mask(self) -> None:
         # Her mask is Abyssal, but her true aura holds no Abyss, so the gate refuses her.
         set_aura_split(self.sheet.aura, celestial="100.00", primal="0.00", abyssal="0.00")
-        sineater = CharacterSheetFactory()
-        _true_aura(sineater, celestial="0.00", primal="80.00", abyssal="20.00")
-        response = self.api(self.account_of(self.ysmay)).post(
-            "/api/magic/soul-tether/accept/",
-            {
-                "actor_sheet_id": self.sheet.pk,
-                "partner_sheet_id": sineater.pk,
-                "sinner_role": "SINNER",
-                "resonance_id": ResonanceFactory().pk,
-            },
-            format="json",
+        corvin = self.make_player("Corvin", room=self.room)
+        _true_aura(corvin.sheet_data, celestial="0.00", primal="80.00", abyssal="20.00")
+        response = _tether_over_the_web(
+            self, sinner=self.ysmay, sineater=corvin, resonance=ResonanceFactory()
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
         self.assertIn(
@@ -361,23 +377,17 @@ class ASinnerNeedsOnlySomeAbyss(_AShifter):
             unlock_trait=None,
         )
         CharacterThreadWeavingUnlockFactory(character=self.sheet, unlock=unlock)
-        self.sineater = CharacterSheetFactory()
+        self.corvin = self.make_player("Corvin", room=self.room)
+        self.sineater = self.corvin.sheet_data
         _true_aura(self.sineater, celestial="0", primal="80", abyssal="20")
 
     def accept(self):
-        return self.api(self.account_of(self.ysmay)).post(
-            "/api/magic/soul-tether/accept/",
-            {
-                "actor_sheet_id": self.sheet.pk,
-                "partner_sheet_id": self.sineater.pk,
-                "sinner_role": "SINNER",
-                "resonance_id": self.ruin.pk,
-            },
-            format="json",
+        return _tether_over_the_web(
+            self, sinner=self.ysmay, sineater=self.corvin, resonance=self.ruin
         )
 
     def assertBonded(self, response) -> None:  # noqa: N802 - unittest style
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         self.assertTrue(
             CharacterRelationship.objects.filter(
                 source=self.sheet, target=self.sineater, is_soul_tether=True

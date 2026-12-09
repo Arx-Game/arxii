@@ -5,7 +5,8 @@ Proves CmdTether and CmdSineater converge on the same service seam as the
 8 web APIViews.
 
 Journey:
-  1. Sinner runs ``tether burden Sineater resonance=...``
+  1. Sinner runs ``tether burden Sineater resonance=...``, the Sineater joins the ritual
+     session and the Sinner fires it
      → CharacterRelationship.is_soul_tether=True + RELATIONSHIP_CAPSTONE Thread created
   2. Stage-advance offer seeded directly → Sineater runs ``sineater brace Sinner sins=2``
      → PendingStageAdvanceOffer row deleted, Strain added
@@ -34,6 +35,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 
+from commands.ritual import CmdRitual
 from commands.social.soul_tether import CmdSineater, CmdTether
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -50,6 +52,7 @@ from world.magic.factories import (
     with_corruption_at_stage,
 )
 from world.magic.models import Thread
+from world.magic.models.sessions import RitualSession
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
@@ -219,6 +222,9 @@ class SoulTetherJourneyTests(TestCase):
             self.sinner_char,
             (f"burden {self.sineater_char.db_key} resonance={self.resonance.name}"),
         )
+        session_pk = RitualSession.objects.get().pk
+        self._run(CmdRitual, self.sineater_char, f"join {session_pk} role=sineater")
+        self._run(CmdRitual, self.sinner_char, f"fire {session_pk}")
         rel = CharacterRelationship.objects.get(
             source=self.sinner_sheet,
             target=self.sineater_sheet,

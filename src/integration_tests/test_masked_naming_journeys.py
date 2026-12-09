@@ -69,6 +69,7 @@ from world.magic.factories import (
     wire_soul_tether_content,
 )
 from world.magic.models import PoseEndorsement, RecordedAct, StylePresentationEndorsement
+from world.magic.models.sessions import RitualSession
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
 from world.magic.services.kindling import award_scene_act
 from world.magic.tests.test_style_presentation import _make_worn_style_setup
@@ -232,14 +233,20 @@ class BearingTheMasksBurdenJourneyTests(_StagCase):
         scene = SceneFactory(room=self.room)
 
         # A tether binds two who know each other: none forms with a face she cannot place.
-        refused = self.told("tether bear Stag resonance=Hunger")
+        self.assertNamesOnlyTheMask(
+            self.told("tether bear Stag resonance=Hunger"), "tether bear, a stranger"
+        )
+        pk = RitualSession.objects.latest("pk").pk
+        self.telnet(self.rook, f"ritual join {pk} role=sinner")
+        refused = self.told(f"ritual fire {pk}")
         self.assertIn("Soul Tether formation failed.", refused)
-        self.assertNamesOnlyTheMask(refused, "tether bear, a stranger")
+        self.assertNamesOnlyTheMask(refused, "ritual fire, a stranger")
         # They bind while he is barefaced, and he puts the mask on again.
         self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
-        self.assertIn(
-            "A Soul Tether forms between you and", self.told("tether bear Rook resonance=Hunger")
-        )
+        self.told("tether bear Rook resonance=Hunger")
+        pk = RitualSession.objects.latest("pk").pk
+        self.telnet(self.rook, f"ritual join {pk} role=sinner")
+        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
 
         PendingStageAdvanceOffer.objects.create(

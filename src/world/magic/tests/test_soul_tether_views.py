@@ -1,7 +1,7 @@
 """API view tests for Soul Tether endpoints (Spec B Phase 11).
 
 Covers:
-    11.1  Accept view — happy path (201), invalid input (400), self-tether (400)
+    11.1  (the accept view is gone, #5479: a tether forms only through the ritual session)
     11.2  (the Sineating request and respond views are gone, #5177: a pose carries Sineating)
     11.3  Rescue view — happy path (200), gate failures (400)
     11.4  Dissolve view — happy path (204), not-a-tether (400)
@@ -98,110 +98,6 @@ def _make_eligible_pair_with_accounts(track=None):
     _grant_relationship_track_unlock(sinner_sheet, track)
     resonance = ResonanceFactory()
     return sinner_tenure, sineater_tenure, resonance
-
-
-# ---------------------------------------------------------------------------
-# 11.1  Accept view
-# ---------------------------------------------------------------------------
-
-
-@override_settings(SEED_SAMPLE_CONTENT=True)
-class SoulTetherAcceptViewTests(APITestCase):
-    """Tests for POST /api/magic/soul-tether/accept/."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        from world.relationships.factories import RelationshipTypeFactory
-
-        cls.track = RelationshipTypeFactory()
-        cls.sinner_tenure, cls.sineater_tenure, cls.resonance = _make_eligible_pair_with_accounts(
-            cls.track
-        )
-        cls.sinner_sheet = cls.sinner_tenure.roster_entry.character_sheet
-        cls.sineater_sheet = cls.sineater_tenure.roster_entry.character_sheet
-        cls.sinner_account = cls.sinner_tenure.player_data.account
-
-    def _post(self, data):
-        return self.client.post("/api/magic/soul-tether/accept/", data, format="json")
-
-    def _valid_payload(self):
-        return {
-            "actor_sheet_id": self.sinner_sheet.pk,
-            "partner_sheet_id": self.sineater_sheet.pk,
-            "sinner_role": "SINNER",
-            "resonance_id": self.resonance.pk,
-        }
-
-    def test_happy_path_creates_tether_returns_201(self) -> None:
-        """POST with valid payload creates a Soul Tether and returns 201 with capstone_id."""
-        from world.relationships.models import CharacterRelationship
-
-        self.client.force_authenticate(user=self.sinner_account)
-        response = self._post(self._valid_payload())
-        self.assertEqual(response.status_code, 201, response.content)
-        self.assertIn("capstone_id", response.data)
-        self.assertTrue(
-            CharacterRelationship.objects.filter(
-                source=self.sinner_sheet,
-                target=self.sineater_sheet,
-                is_soul_tether=True,
-            ).exists()
-        )
-
-    def test_unauthenticated_returns_403(self) -> None:
-        """Unauthenticated requests are rejected."""
-        response = self._post(self._valid_payload())
-        self.assertIn(response.status_code, (401, 403))
-
-    def test_wrong_owner_returns_400(self) -> None:
-        """actor_sheet_id not owned by the requesting account raises 400."""
-        sineater_account = self.sineater_tenure.player_data.account
-        self.client.force_authenticate(user=sineater_account)
-        payload = self._valid_payload()
-        # Sineater authenticates but tries to act as the sinner (wrong owner)
-        payload["actor_sheet_id"] = self.sinner_sheet.pk
-        response = self._post(payload)
-        self.assertEqual(response.status_code, 400, response.content)
-
-    def test_self_tether_returns_400(self) -> None:
-        """Actor cannot tether with themselves."""
-        self.client.force_authenticate(user=self.sinner_account)
-        payload = self._valid_payload()
-        payload["partner_sheet_id"] = self.sinner_sheet.pk
-        response = self._post(payload)
-        self.assertEqual(response.status_code, 400, response.content)
-
-    def test_invalid_resonance_id_returns_400(self) -> None:
-        """Non-existent resonance_id is rejected."""
-        self.client.force_authenticate(user=self.sinner_account)
-        payload = self._valid_payload()
-        payload["resonance_id"] = 999999
-        response = self._post(payload)
-        self.assertEqual(response.status_code, 400, response.content)
-
-    def test_invalid_sinner_role_returns_400(self) -> None:
-        """Unknown sinner_role is rejected."""
-        self.client.force_authenticate(user=self.sinner_account)
-        payload = self._valid_payload()
-        payload["sinner_role"] = "INVALID"
-        response = self._post(payload)
-        self.assertEqual(response.status_code, 400, response.content)
-
-    def test_duplicate_formation_returns_400(self) -> None:
-        """Attempting to form the same Soul Tether twice raises 400."""
-        from world.magic.services.soul_tether import accept_soul_tether
-        from world.magic.types.soul_tether import SoulTetherRole
-
-        accept_soul_tether(
-            initiator_sheet=self.sinner_sheet,
-            partner_sheet=self.sineater_sheet,
-            sinner_role=SoulTetherRole.SINNER,
-            resonance=self.resonance,
-            ritual_components=[],
-        )
-        self.client.force_authenticate(user=self.sinner_account)
-        response = self._post(self._valid_payload())
-        self.assertEqual(response.status_code, 400, response.content)
 
 
 # ---------------------------------------------------------------------------

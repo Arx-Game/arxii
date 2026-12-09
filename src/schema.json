@@ -26237,27 +26237,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/SoulTetherDetail'
           description: ''
-  /api/magic/soul-tether/accept/:
-    post:
-      operationId: magic_soul_tether_accept_create
-      description: Validate and dispatch accept_soul_tether; return capstone PK.
-      tags:
-      - magic
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptSoulTetherRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SoulTetherAcceptResponse'
-          description: ''
   /api/magic/soul-tether/dissolve/:
     post:
       operationId: magic_soul_tether_dissolve_create
@@ -47780,33 +47759,6 @@ paths:
           description: ''
 components:
   schemas:
-    AcceptSoulTetherRequest:
-      type: object
-      description: |-
-        Write serializer for forming a Soul Tether (Spec B §12).
-
-        ``actor_sheet_id`` identifies the character sheet of the requesting account.
-        ``partner_sheet_id`` identifies the partner's character sheet.
-        ``sinner_role`` determines which side (SINNER or SINEATER) the initiator holds.
-        ``resonance_id`` selects the resonance for the Sinner's Thread.
-        ``sineater_resonance_id`` optionally selects the resonance for the Sineater's own Thread
-        (#5177); without it the Sineater's strongest resonance of their main affinity is used.
-      properties:
-        actor_sheet_id:
-          type: integer
-        partner_sheet_id:
-          type: integer
-        sinner_role:
-          $ref: '#/components/schemas/SinnerRoleEnum'
-        resonance_id:
-          type: integer
-        sineater_resonance_id:
-          type: integer
-      required:
-      - actor_sheet_id
-      - partner_sheet_id
-      - resonance_id
-      - sinner_role
     AcceptTeachingOfferRequest:
       type: object
       description: |-
@@ -97542,14 +97494,6 @@ components:
       - sinner_persona_name
       - sinner_sheet_id
       - units_offered
-    SinnerRoleEnum:
-      enum:
-      - SINNER
-      - SINEATER
-      type: string
-      description: |-
-        * `SINNER` - SINNER
-        * `SINEATER` - SINEATER
     SiteKindEnum:
       enum:
       - abstract
@@ -98047,13 +97991,6 @@ components:
       required:
       - id
       - name
-    SoulTetherAcceptResponse:
-      type: object
-      properties:
-        capstone_id:
-          type: integer
-      required:
-      - capstone_id
     SoulTetherDetail:
       type: object
       description: |-

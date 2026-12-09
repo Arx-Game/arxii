@@ -132,7 +132,6 @@ from world.magic.permissions import (
     known_ritual_ids_for_request,
 )
 from world.magic.serializers import (
-    AcceptSoulTetherSerializer,
     AcceptTeachingOfferResponseSerializer,
     AcceptTeachingOfferSerializer,
     AcceptTechniqueOfferRequestSerializer,
@@ -2302,39 +2301,6 @@ class ResonanceGrantUndoViewSet(viewsets.GenericViewSet):
 # =============================================================================
 
 
-class SoulTetherAcceptView(APIView):
-    """Form a Soul Tether bond (Spec B §12).
-
-    POST /api/magic/soul-tether/accept/
-
-    Accepts ``{actor_sheet_id, partner_sheet_id, sinner_role, resonance_id}``.
-    Calls ``accept_soul_tether``; returns the RelationshipCapstone PK on success.
-    Service-level typed exceptions carry ``user_message`` and are mapped to HTTP 400
-    inside the serializer.
-    """
-
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(
-        request=AcceptSoulTetherSerializer,
-        responses={
-            201: inline_serializer(
-                name="SoulTetherAcceptResponse",
-                fields={"capstone_id": serializers.IntegerField()},
-            )
-        },
-    )
-    def post(self, request: Request) -> Response:
-        """Validate and dispatch accept_soul_tether; return capstone PK."""
-        serializer = AcceptSoulTetherSerializer(
-            data=request.data,
-            context={"request": request},
-        )
-        serializer.is_valid(raise_exception=True)
-        capstone = serializer.save()
-        return Response({"capstone_id": capstone.pk}, status=status.HTTP_201_CREATED)
-
-
 class SoulTetherDetailView(APIView):
     """View tether state (Spec B §18).
 
@@ -3568,14 +3534,17 @@ class RitualSessionViewSet(viewsets.ModelViewSet):
         """Initiator-only fire. Returns {result_kind, result_id} envelope."""
         from world.covenants.exceptions import CovenantError  # noqa: PLC0415
         from world.magic.constants import ParticipationRule  # noqa: PLC0415
-        from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
+        from world.magic.exceptions import (  # noqa: PLC0415
+            RitualSessionError,
+            SoulTetherError,
+        )
         from world.magic.services.sessions import fire_session  # noqa: PLC0415
 
         session = self.get_object()
         rule = session.ritual.participation_rule
         try:
             result = fire_session(session=session)
-        except RitualSessionError as exc:
+        except (RitualSessionError, SoulTetherError) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         except CovenantError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
