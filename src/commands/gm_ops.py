@@ -179,6 +179,9 @@ class CmdGMDashboard(ArxCommand):
                                                 (a rite in your scene: edit its text)
       gm standoff shake <group> <reason>        (one morale state down)
       gm standoff steady <group> <reason>       (one morale state up)
+
+    Each of these has its own help: gm table, gm trust, gm idle, gm shade, gm ransom,
+    gm grant item, gm grant distinction and gm technique.
     """
 
     key = "gm"
