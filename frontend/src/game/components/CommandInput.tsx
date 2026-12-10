@@ -527,13 +527,21 @@ export function CommandInput({
   // the bug #3760's final review caught in the fallback branch (v1 cleared,
   // v2 left `pending`, so the stranded banner re-rendered over an empty
   // textarea). One store, so there is nothing left to keep in agreement.
+  const { data: sceneDetail } = useQuery<SceneDetail>({
+    queryKey: sceneKeys.detail(sceneId ?? ''),
+    queryFn: () => fetchScene(sceneId!),
+    enabled: !!sceneId,
+  });
+  // A temporary scene keeps no log, so its drafts stay in memory (#5482).
+  const draftInMemoryOnly = sceneDetail?.is_ephemeral === true;
   const draftKey = useMemo<DraftKey>(
     () => ({
       accountId,
       personaId: personaId ?? 0,
       conversationKey: draftScope ?? `character:${character}`,
+      memoryOnly: draftInMemoryOnly,
     }),
-    [accountId, personaId, draftScope, character]
+    [accountId, personaId, draftScope, character, draftInMemoryOnly]
   );
   // Destructured rather than held as a `draftStore` object: the hook returns
   // a fresh object literal every render, so an effect or callback that
@@ -585,12 +593,6 @@ export function CommandInput({
     action: ActionAttachmentInfo;
     fields: AttachedActionFields;
   } | null>(null);
-
-  const { data: sceneDetail } = useQuery<SceneDetail>({
-    queryKey: sceneKeys.detail(sceneId ?? ''),
-    queryFn: () => fetchScene(sceneId!),
-    enabled: !!sceneId,
-  });
 
   // #3760 Task 11 — a `pending`/`unknown` draft hydrated from storage with
   // NO live send in flight means the tab was reopened (or navigated back to)
