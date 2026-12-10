@@ -56,17 +56,22 @@ stamp_dir="{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}"
 max_age_s=$(( {{ offbox_backup_stamp_max_age_hours }} * 3600 ))
 now_epoch="$(date +%s)"
 stale_jobs=()
-for pair in "arxii-backup.service:backup-ok" "arxii-offsite.service:offsite-ok"; do
+# Each pair is unit:stamp. The *-retention-ok stamps belong to the weekly and
+# monthly copy planner, which never fails its unit (so a planner problem never
+# reads as a lost dump); this is the only alert it raises.
+for pair in "arxii-backup.service:backup-ok" "arxii-backup.service:backup-retention-ok" \
+            "arxii-offsite.service:offsite-ok" "arxii-offsite.service:offsite-retention-ok"; do
   unit="${pair%%:*}"
-  stamp="${stamp_dir}/${pair##*:}"
+  stamp_name="${pair##*:}"
+  stamp="${stamp_dir}/${stamp_name}"
   [ -f "/etc/systemd/system/${unit}" ] || continue
   if [ ! -f "${stamp}" ]; then
-    stale_jobs+=("${unit} (no success stamp)")
+    stale_jobs+=("${stamp_name} (no success stamp)")
     continue
   fi
   age_s=$(( now_epoch - $(stat -c %Y "${stamp}") ))
   if [ "${age_s}" -gt "${max_age_s}" ]; then
-    stale_jobs+=("${unit} (last success $(( age_s / 3600 ))h ago)")
+    stale_jobs+=("${stamp_name} (last success $(( age_s / 3600 ))h ago)")
   fi
 done
 if [ "${{ '{#' }}stale_jobs[@]}" -gt 0 ]; then

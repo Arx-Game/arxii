@@ -665,8 +665,14 @@ chk   "the nightly backup runs the planner only after the dump and its latest li
 chk   "the offsite job runs the planner only after its copy to R2" \
   "[[ \$(line_no 'arxii-backup-retention sync' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) -gt \
       \$(line_no 's3 cp \"\\\$real\"' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) ]]"
-chk   "the heartbeat alerts on a stale backup success stamp" \
-  "grep -q 'backup-ok' infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2 && grep -q 'offsite-ok' infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2"
+chk   "the heartbeat alerts on a stale dump stamp and a stale retention stamp, in both jobs" \
+  "( for st in backup-ok backup-retention-ok offsite-ok offsite-retention-ok; do \
+     grep -q \"service:\${st}\\\"\" infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2 || exit 1; done )"
+chk   "both jobs bound the planner with timeout and record the dump before running it" \
+  "( for f in infra/ansible/roles/backups/templates/arxii-backup.sh.j2 \
+            infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2; do \
+     has_code 'if timeout [0-9]+h /usr/local/sbin/arxii-backup-retention sync' \"\$f\" || exit 1; \
+     [[ \$(line_no '-ok\"\$' \"\$f\") -lt \$(line_no 'arxii-backup-retention sync' \"\$f\") ]] || exit 1; done )"
 chk   "standup.sh applies R2 rules before it drops the Cloudflare token" \
   "[[ \$(line_no 'r2_backup_lifecycle.sh\" ' infra/scripts/standup.sh) -lt \
       \$(grep -nE '^ *unset .*CLOUDFLARE_API_TOKEN' infra/scripts/standup.sh | head -1 | cut -d: -f1) ]]"

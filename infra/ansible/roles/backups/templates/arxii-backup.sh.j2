@@ -27,14 +27,20 @@ aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "{{ backups_s3
 ls -1t "{{ backups_staging }}"/arxii-*.sql.gz | tail -n +2 | xargs -r rm -f
 ln -sf "$dump" "{{ backups_staging }}/latest.sql.gz"
 
+# #3152: tonight's dump is uploaded; record that before anything else runs.
+touch "{{ backups_stamp_dir }}/backup-ok"
+
 # #3152: keep the first dump of each week and month (weekly/, monthly/), then
-# check the newest dump is fresh and kept. Runs AFTER the dump, the local prune
-# and the latest.sql.gz link, so a failure here can never stop tonight's dump or
-# the offsite copy; it fails the unit, which alerts (OnFailure=). The planner only
-# ever adds objects.
-/usr/local/sbin/arxii-backup-retention sync \
+# check the newest dump is fresh and kept. The planner only ever adds objects.
+# Its failure must not look like a failed dump, so it does not fail this unit:
+# it leaves its own stamp stale, and the heartbeat alerts on that by name
+# within 36 hours (the expiry rules give 14 days). `timeout` stops a hung aws
+# call from holding the oneshot unit, and the offsite job queued behind it.
+if timeout 3h /usr/local/sbin/arxii-backup-retention sync \
     --endpoint "{{ backups_s3_endpoint }}" --region "{{ backups_region }}" \
     --bucket "{{ backups_bucket }}" \
-    --access-key-env BACKUP_WRITER_ACCESS_KEY --secret-key-env BACKUP_WRITER_SECRET_KEY
-
-touch "{{ backups_stamp_dir }}/backup-ok"
+    --access-key-env BACKUP_WRITER_ACCESS_KEY --secret-key-env BACKUP_WRITER_SECRET_KEY; then
+  touch "{{ backups_stamp_dir }}/backup-retention-ok"
+else
+  echo "arxii-backup: retention planner failed; the dump itself is uploaded" >&2
+fi
