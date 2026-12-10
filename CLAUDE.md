@@ -6,41 +6,17 @@ calls for it.** Full command reference: `docs/dev-commands.md`.
 
 ## Agent Communication
 
-**Questions in user-facing text must be unambiguous.** Any sentence you show the
-user that ends in `?` must either be issued through `AskUserQuestion` (the answer
-is required to proceed) or be restated as a statement when it's rhetorical
-self-direction (e.g. "Checking whether the skill expects a reviewer dispatch
-step." — not "Does the skill expect a reviewer dispatch step?"). When in doubt, no
-`?` in user-facing text outside `AskUserQuestion`.
-
-**Heavy replies to the owner are checked by a script before they are sent.** Pipe
-a reply through `python3 tools/hooks/prose_complexity.py -` when it carries a
-question or a decision or runs past a few sentences. The script takes under a
-second and costs no tokens. Rewrite each sentence it lists if a plainer version
-exists, and never chop one into fragments to lower its score. Short status lines,
-Fable-family sessions and subagents skip it. Text that lasts (issue titles and
-bodies, specs, PR bodies and demos) also goes to the `plain-prose-reviewer` agent
-(Haiku, `tools/agents/`) in every session. A Fable-family session runs it too. See
-`issue-to-merged-pr` Step 2 and `demoing-a-feature`. A
-PreToolUse hook runs the same script on every `gh issue`/`gh pr` create, edit or
-comment and shows its advice; it never blocks the command.
-
-**Write rules and claims as full sentences, and name things in words.** A heading,
-bullet or table cell that states a rule or a claim is a full sentence in which a
-person or thing does something. Do not use a clipped phrase that packs a clause,
-such as "a rule hinted at instead of stated", which leaves the reader to rebuild
-the missing subject and verb. Do not coin a label or code ("Ruling 1", "Slice A3")
-and then use it as shorthand: say what the thing is, or define the label where it
-is first used. Names, numbers and issue or PR numbers stay short. Do not hang a
-clause on a comma with a participle ("one catalog, bought with points a thread
-earns"): write the sentence in which something does something. Do not address
-the reader or the player where nobody else is in the picture ("Yours", "yours
-to spend"): name the state or the thing ("Owned"). Name a role by its role
-("player"), not by a possessive pronoun ("hers").
-
-**A title says what kind of change it is, and a change is told as before and
-now** ("Character creation fixes and cleanup"; "Previously X. Now Y."). Examples
-are in the `github-operations` skill, rules 8 and 9.
+**An issue, PR or spec is read by someone who was not in the session, so it
+tells the story.** It says what happened and where, why it matters to players or
+to the team, what fixing it would change, and it links every PR, thread and file
+it rests on. It never leans on shorthand, coined labels or context only the
+session had. A long body opens with an "At a glance" list and puts every other
+section in a `<details>` block with a one-line summary. Sentence-level checks
+belong to the tools: `python3 tools/hooks/prose_complexity.py` (also run by a
+PreToolUse hook on `gh issue`/`gh pr` writes), the `plain-prose-reviewer` agent
+for text that lasts, and the `github-operations` skill's rules for titles and
+for telling a change as before and now. A question to the owner goes through
+`AskUserQuestion`; elsewhere, user-facing text carries no `?`.
 
 ## Tool & Subagent Sequencing
 
@@ -293,6 +269,10 @@ trusted. So **a change is not complete until the docs that describe it change in
 same PR.** When you change behavior, architecture, a pipeline/flow, models, APIs, or
 service-function signatures, update the docs that describe them as part of the work:
 
+A change's description goes in the system doc (`docs/systems/`), never in a folder
+guide (a `CLAUDE.md` beside the code): a folder guide changes only when a rule for
+that folder changes.
+
 - **System doc + index** — update `docs/systems/<system>.md` and
   `docs/systems/INDEX.md` when you add/rename/remove models, services, enums,
   exceptions, or endpoints.
@@ -357,12 +337,10 @@ Sequential slices buy nothing and slow us down (owner rulings 2026-11-08 and
 2026-11-11). A gate inside the work, such as a demo the maintainer approves
 before one part is built, is a pause inside the same PR, not a reason to split.
 
-**Work with no decision left in it never waits on the maintainer.** When the
-approved spec or recorded rulings already say what a piece of remaining scope
-is, it is built in the same PR without a new approval. The work stops only at a
-real design fork, and there the agent interviews the maintainer with the concrete
-choice instead of filing a question and walking away (owner ruling 2026-10-31,
-after #4822 and #4823). Detail in `issue-to-merged-pr` Steps 2 and 9.
+**A stop costs the owner hours and the session its cache.** Stop only when the
+answer could change what the approved spec promises a player, remove something a
+design built, or touch what cannot be put back (production data, a public post).
+Otherwise choose, build, and say what you chose in the PR.
 
 **Ask before filing a new capability.** Sort every candidate filing first. A
 **bug** is something built that behaves wrongly, or an authored field or row
@@ -625,8 +603,8 @@ rule: see the `running-tests` skill.
   `ruff check <file>` on changed files.
 - **After editing TypeScript:** run `pnpm typecheck` and `pnpm lint` on changed files.
 - **Dead-code removal (careful — active development):** check for TODO/FIXME first;
-  stubs/empty implementations/unused imports may be intentional placeholders. When
-  in doubt, ASK before removing — only remove clearly obsolete code.
+  stubs/empty implementations/unused imports may be intentional placeholders. Only remove
+  clearly obsolete code.
 
 ## Completing a Unit of Work
 
