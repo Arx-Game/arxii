@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { frames, mockRestRoutes, reachReadySession, type Connection } from './support/gameHarness';
+import {
+  executeActionFrames,
+  frames,
+  mockRestRoutes,
+  reachReadySession,
+  type Connection,
+} from './support/gameHarness';
 
 // #4346 (ruled 2026-10-13): `/`, `+` and `@` mark a command; `@` and someone
 // present addresses them, and wins over a command of the same name; `@` and a
@@ -100,7 +106,7 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     expect(errors).toEqual([]);
   });
 
-  test('outside a scene: the pose command carries @Nyx and @@ for the server parser', async ({
+  test('outside a scene: the pose action carries @Nyx by name and reads the escapes', async ({
     page,
   }) => {
     await mockRestRoutes(page);
@@ -109,14 +115,21 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     const [connection] = await reachReadySession(page, { scene: false });
     connection.route.send(commandsFrame(PLAYER_NAMES));
 
+    // A pose outside a scene goes as the pose action with a request id (#5482), so the text
+    // is cleared only once the server answers; the escapes are read before it is sent.
+    const posedText = () => executeActionFrames(connection, 'pose').map((kwargs) => kwargs.text);
     await typeLine(page, '@Nyx waves.');
-    await expect.poll(() => sentText(connection)).toContain('pose @Nyx waves.');
+    await expect.poll(posedText).toContain('@Nyx waves.');
+    expect(executeActionFrames(connection, 'pose')[0]).toMatchObject({
+      target_names: ['Nyx'],
+      client_request_id: expect.any(String),
+    });
     await typeLine(page, '@@everyone gets a round.');
-    await expect.poll(() => sentText(connection)).toContain('pose @@everyone gets a round.');
+    await expect.poll(posedText).toContain('@everyone gets a round.');
     await typeLine(page, '+1 to that.');
-    await expect.poll(() => sentText(connection)).toContain('pose +1 to that.');
+    await expect.poll(posedText).toContain('+1 to that.');
     await typeLine(page, '++friend is a word.');
-    await expect.poll(() => sentText(connection)).toContain('pose +friend is a word.');
+    await expect.poll(posedText).toContain('+friend is a word.');
     await typeLine(page, '+friends');
     await expect.poll(() => sentText(connection)).toContain('+friends');
 

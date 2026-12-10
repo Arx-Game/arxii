@@ -20952,7 +20952,13 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET authorized conversation summaries for the play navigator. */
+    /**
+     * @description GET authorized conversation summaries for the play navigator.
+     *
+     *     A page is the newest 300 lines the viewer may read, grouped by conversation and listed
+     *     newest first; ``before`` pages back to older lines and ``after`` forward again (#5482).
+     *     A conversation that straddles a page edge shows on both pages with the lines each holds.
+     */
     get: operations['play_conversations_retrieve'];
     put?: never;
     post?: never;
