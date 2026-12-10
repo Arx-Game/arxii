@@ -231,7 +231,7 @@ class TheGmsWordsAreTheChartNames(JourneyCase):
         SituationDifficultyGuideFactory(
             situation_kind=kind, recommended_difficulty=DifficultyChoice.HARD
         )
-        told = self.telnet(self.ravenna, "setsituation find Chase")
+        told = self.telnet(self.ravenna, "stage situation find Chase")
         self.assertIn(": Tough.", told)
         self.assertNotIn(": Hard.", told)
 

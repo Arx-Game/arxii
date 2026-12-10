@@ -156,7 +156,7 @@ class TheWeeklyRunAndTheTraditionRule(_TeachingCase):
         )
         self.assertIn(
             f"You agree to teach {student.db_key} {skill.name}.",
-            self.telnet(mentor, "training accept 1"),
+            self.telnet(mentor, "train skill accept 1"),
         )
 
     def test_a_mentored_week_is_paid_and_a_stale_allocation_is_skipped_with_a_notice(self) -> None:
@@ -224,11 +224,11 @@ class TheWeeklyRunAndTheTraditionRule(_TeachingCase):
 
         self.assertIn(
             "Training allocation set for Villainy.",
-            self.telnet(self.mira, f"training add skill={self.villainy.pk} ap=2"),
+            self.telnet(self.mira, f"train skill add skill={self.villainy.pk} ap=2"),
         )
         self.assertIn(
             TEACHER_LINE.format(skill="Villainy"),
-            self.telnet(self.ysmay, f"training add skill={self.villainy.pk} ap=2"),
+            self.telnet(self.ysmay, f"train skill add skill={self.villainy.pk} ap=2"),
         )
         mira_ap = self.ap_of(self.mira)
 
@@ -361,7 +361,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
         )
         self.assertIn(f"Ysmay asks you to teach {self.pronoun} Villainy.", self.notices(self.hobb))
         self.assertIn(
-            "(mentor: Hobb, waiting for Hobb to agree)", self.telnet(self.ysmay, "training")
+            "(mentor: Hobb, waiting for Hobb to agree)", self.telnet(self.ysmay, "train skill")
         )
         ap_before = self.ap_of(self.ysmay)
 
@@ -378,15 +378,15 @@ class AMentorAnswersHerRequests(_TeachingCase):
             ],
         )
 
-        listed = self.telnet(self.hobb, "training requests")
+        listed = self.telnet(self.hobb, "train skill requests")
         self.assertIn("Asked to teach:", listed)
         self.assertIn(f"1. Ysmay asks Hobb to teach {self.pronoun} Villainy", listed)
         self.assertIn(
-            "You agree to teach Ysmay Villainy.", self.telnet(self.hobb, "training accept 1")
+            "You agree to teach Ysmay Villainy.", self.telnet(self.hobb, "train skill accept 1")
         )
         self.assertEqual(self.notices(self.ysmay)[-1], "Hobb agreed to teach you Villainy.")
-        self.assertIn("Hobb teaches Ysmay Villainy", self.telnet(self.hobb, "training requests"))
-        self.assertIn("(mentor: Hobb)", self.telnet(self.ysmay, "training"))
+        self.assertIn("Hobb teaches Ysmay Villainy", self.telnet(self.hobb, "train skill requests"))
+        self.assertIn("(mentor: Hobb)", self.telnet(self.ysmay, "train skill"))
 
         run_weekly_skill_cron()
 
@@ -398,7 +398,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
         self.telnet(self.ysmay, self.add)
 
         self.assertIn(
-            "You decline to teach Ysmay Villainy.", self.telnet(self.hobb, "training decline 1")
+            "You decline to teach Ysmay Villainy.", self.telnet(self.hobb, "train skill decline 1")
         )
 
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
@@ -406,13 +406,15 @@ class AMentorAnswersHerRequests(_TeachingCase):
         self.assertEqual(self.notices(self.ysmay), ["Hobb declined to teach you Villainy."])
         self.assertIn(
             "Nobody has asked you to teach, and you teach nobody.",
-            self.telnet(self.hobb, "training requests"),
+            self.telnet(self.hobb, "train skill requests"),
         )
-        self.telnet(self.ysmay, f"training update id={row.pk} mentor={self.persona_of(self.hobb)}")
-        self.telnet(self.hobb, "training accept 1")
+        self.telnet(
+            self.ysmay, f"train skill update id={row.pk} mentor={self.persona_of(self.hobb)}"
+        )
+        self.telnet(self.hobb, "train skill accept 1")
 
         self.assertIn(
-            "You stop teaching Ysmay Villainy.", self.telnet(self.hobb, "training stop Ysmay")
+            "You stop teaching Ysmay Villainy.", self.telnet(self.hobb, "train skill stop Ysmay")
         )
 
         row.refresh_from_db()
@@ -421,7 +423,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
         self.assertEqual(self.notices(self.ysmay)[-1], "Hobb stopped teaching you Villainy.")
         self.assertIn(
             "You are not teaching anyone called Ysmay.",
-            self.telnet(self.hobb, "training stop Ysmay"),
+            self.telnet(self.hobb, "train skill stop Ysmay"),
         )
 
     def test_nobody_else_may_answer_for_hobb(self) -> None:
@@ -431,11 +433,11 @@ class AMentorAnswersHerRequests(_TeachingCase):
         for character in (self.ysmay, pell):
             self.assertIn(
                 "Nobody has asked you to teach, and you teach nobody.",
-                self.telnet(character, "training requests"),
+                self.telnet(character, "train skill requests"),
             )
             self.assertIn(
                 "No request number 1. Type training requests to see them.",
-                self.telnet(character, "training accept 1"),
+                self.telnet(character, "train skill accept 1"),
             )
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
         self.assertIsNone(row.mentor_accepted_at)
@@ -476,11 +478,11 @@ class AGameMasterAnswersForAnNpc(_TeachingCase):
     def test_the_gm_reads_and_answers_the_requests_addressed_to_her_npc(self) -> None:
         self.ask_vey(self.ysmay, self.reflection)
 
-        listed = self.telnet(self.odalys, "training requests")
+        listed = self.telnet(self.odalys, "train skill requests")
 
         self.assertIn(f"1. Ysmay asks Magister Vey to teach {self.pronoun} Reflection", listed)
         self.assertIn(
-            "You agree to teach Ysmay Reflection.", self.telnet(self.odalys, "training accept 1")
+            "You agree to teach Ysmay Reflection.", self.telnet(self.odalys, "train skill accept 1")
         )
         self.assertIn("Magister Vey agreed to teach you Reflection.", self.notices(self.ysmay))
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
@@ -491,7 +493,7 @@ class AGameMasterAnswersForAnNpc(_TeachingCase):
         hold_rating(self.ysmay.sheet_data, self.villainy, 11)
         self.ask_vey(self.ysmay, self.villainy)
 
-        told = self.telnet(self.odalys, "training accept 1")
+        told = self.telnet(self.odalys, "train skill accept 1")
 
         self.assertEqual(told.strip(), "Magister Vey's Tradition does not teach Villainy.")
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
@@ -505,7 +507,7 @@ class AGameMasterAnswersForAnNpc(_TeachingCase):
         for character in (self.hobb, self.ysmay):
             self.assertIn(
                 "No request number 1. Type training requests to see them.",
-                self.telnet(character, "training accept 1"),
+                self.telnet(character, "train skill accept 1"),
             )
 
 
@@ -713,7 +715,8 @@ class StaffChoosingWhatATraditionTeaches(_TeachingCase):
             self.telnet(self.ysmay, line),
         )
         self.assertIn(
-            "Your Tradition does not teach Villainy.", self.telnet(self.hobb, "training accept 1")
+            "Your Tradition does not teach Villainy.",
+            self.telnet(self.hobb, "train skill accept 1"),
         )
         self.assertEqual(self.creation_list(self.ashen), ["Reflection"])
 
@@ -728,7 +731,7 @@ class StaffChoosingWhatATraditionTeaches(_TeachingCase):
         self.assertEqual(list(self.ashen.taught_skills.all()), [self.villainy])
 
         self.assertIn(
-            "You agree to teach Ysmay Villainy.", self.telnet(self.hobb, "training accept 1")
+            "You agree to teach Ysmay Villainy.", self.telnet(self.hobb, "train skill accept 1")
         )
         self.assertEqual(self.creation_list(self.ashen), ["Reflection", "Villainy"])
         self.assertEqual(self.creation_list(self.dawn), ["Heroism", "Reflection"])

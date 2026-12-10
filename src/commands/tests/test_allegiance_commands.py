@@ -1,4 +1,4 @@
-"""Tests for the telnet ``settle``/``sendaway``/``retain`` commands (#4091, tasks 8+12).
+"""Tests for the telnet ``sway settle``/``sway dismiss``/``sway retain`` commands (#4091).
 
 ``CmdSettle`` is a bare ``ConsentRequestCommand`` shell (no pose text, R7) —
 it opens the SAME ``create_action_request`` the web consent flow uses. These
@@ -101,7 +101,7 @@ class CmdSettleTests(TestCase):
         cmd = CmdSettle()
         cmd.caller = caller
         cmd.args = args
-        cmd.raw_string = f"settle {args}"
+        cmd.raw_string = f"sway settle {args}"
         caller.msg = MagicMock()
         cmd.func()
         return cmd
@@ -169,7 +169,7 @@ class CmdSettleTests(TestCase):
 
 
 class CmdSendAwayTests(TestCase):
-    """``sendaway <npc>`` reaches ``SendAwayAction`` (task 12, telnet parity)."""
+    """``sway dismiss <npc>`` reaches ``SendAwayAction`` (task 12, telnet parity)."""
 
     def setUp(self) -> None:
         self.room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
@@ -202,7 +202,7 @@ class CmdSendAwayTests(TestCase):
         cmd = CmdSendAway()
         cmd.caller = caller
         cmd.args = args
-        cmd.raw_string = f"sendaway {args}"
+        cmd.raw_string = f"sway dismiss {args}"
         caller.msg = MagicMock()
         cmd.func()
         return cmd
@@ -251,7 +251,7 @@ class CmdRetainTests(TestCase):
         cmd = CmdRetain()
         cmd.caller = caller
         cmd.args = args
-        cmd.raw_string = f"retain {args}"
+        cmd.raw_string = f"sway retain {args}"
         caller.msg = MagicMock()
         cmd.func()
         return cmd
@@ -270,7 +270,7 @@ class CmdRetainTests(TestCase):
 
 
 class CmdSendAwayNamelessTests(TestCase):
-    """``sendaway <mook>`` on a nameless WON_OVER combat opponent (task 12 fix round 1,
+    """``sway dismiss <mook>`` on a nameless WON_OVER combat opponent (task 12 fix round 1,
     ruling 5 -- telnet parity was only ever exercised against a named NPC)."""
 
     def setUp(self) -> None:
@@ -303,7 +303,7 @@ class CmdSendAwayNamelessTests(TestCase):
         cmd = CmdSendAway()
         cmd.caller = self.initiator_char
         cmd.args = self.opponent.name
-        cmd.raw_string = f"sendaway {self.opponent.name}"
+        cmd.raw_string = f"sway dismiss {self.opponent.name}"
         self.initiator_char.msg = MagicMock()
 
         with patch("world.scenes.narrator.narrate_room_outcome"):

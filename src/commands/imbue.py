@@ -1,6 +1,6 @@
 """Telnet ``imbue`` command — finisher for the Rite of Imbuing ceremony.
 
-Grammar: ``imbue thread=<name or id> amount=<n> [resonance=<name>]``
+Grammar: ``thread imbue thread=<name or id> amount=<n> [resonance=<name>]``
 
     A thread is named by its own name or its anchor's (a Gift thread by the Gift's name);
     ``threads`` lists the names.
@@ -35,19 +35,19 @@ class CmdImbue(ArxCommand):
     Must have performed ``ritual Rite of Imbuing`` first.
 
     Syntax:
-        ``imbue thread=<name or id> amount=<n> [resonance=<name>]``
+        ``thread imbue thread=<name or id> amount=<n> [resonance=<name>]``
 
     Example:
-        ``imbue thread=Ember of Endurance amount=5 resonance=Domination``
+        ``thread imbue thread=Ember of Endurance amount=5 resonance=Domination``
     """
 
-    key = "imbue"
+    key = "thread imbue"
     locks = "cmd:all()"
     action = ImbueAction()
 
     def resolve_action_args(self) -> dict[str, Any]:
-        """Parse ``imbue thread=<name or id> amount=<n>`` into action kwargs."""
-        args = self.require_args("Imbue what? (imbue thread=<name or id> amount=<n>)")
+        """Parse ``thread imbue thread=<name or id> amount=<n>`` into action kwargs."""
+        args = self.require_args("Imbue what? (thread imbue thread=<name or id> amount=<n>)")
         parsed = self._parse_kwargs(args)
 
         thread_val = parsed.get(_THREAD_KWARG, "").strip()

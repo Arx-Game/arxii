@@ -1,4 +1,4 @@
-"""Lab station telnet command — the ``station <subverb>`` namespace (#1234).
+"""Lab station telnet command — the ``lab <subverb>`` namespace (#1234).
 
 Mirrors ``CmdSanctum``'s subverb-routing shape. No business logic lives here —
 the command only parses telnet text and dispatches through
@@ -54,20 +54,20 @@ class CmdLabStation(DispatchCommand):
     """Interact with the Lab crafting station in your current room.
 
     Usage:
-        station                       - status hub
-        station install [level=<n>]   - start an install project (default level=1)
-        station upgrade level=<n>     - start an upgrade project to level <n>
-        station repair points=<n>     - pay coppers to restore durability
+        lab                       - status hub
+        lab install [level=<n>]   - start an install project (default level=1)
+        lab upgrade level=<n>     - start an upgrade project to level <n>
+        lab repair points=<n>     - pay coppers to restore durability
     """
 
-    key = "station"
+    key = "lab"
     locks = "cmd:all()"
 
     _subverb: str = ""
     _rest: str = ""
 
     def func(self) -> None:
-        """Route the leading subverb; bare ``station`` shows the status hub."""
+        """Route the leading subverb; bare ``lab`` shows the status hub."""
         raw = (self.args or "").strip()
         if not raw:
             self._show_status_hub()
@@ -77,7 +77,7 @@ class CmdLabStation(DispatchCommand):
         self._rest = parts[1].strip() if len(parts) > 1 else ""
         if self._subverb not in _SUBVERBS:
             options = ", ".join(sorted(set(_SUBVERBS)))
-            self.msg(f"Unknown station action '{self._subverb}'. Try: {options}.")
+            self.msg(f"Unknown lab action '{self._subverb}'. Try: {options}.")
             return
         super().func()  # resolve_action_ref + resolve_action_args + dispatch
 
@@ -97,14 +97,14 @@ class CmdLabStation(DispatchCommand):
         if self._subverb == _SUBVERB_REPAIR:
             points_raw = parsed.get(_POINTS_KWARG, "")
             if not points_raw or not points_raw.isdigit():
-                msg = "Usage: station repair points=<n>."
+                msg = "Usage: lab repair points=<n>."
                 raise CommandError(msg)
             return {"room_profile": room_profile, "restore_points": int(points_raw)}
 
         default_level = _DEFAULT_INSTALL_LEVEL if self._subverb == _SUBVERB_INSTALL else ""
         level_raw = parsed.get(_LEVEL_KWARG, default_level)
         if not level_raw or not level_raw.isdigit():
-            msg = f"Usage: station {self._subverb} level=<n>."
+            msg = f"Usage: lab {self._subverb} level=<n>."
             raise CommandError(msg)
         return {
             "room_profile": room_profile,

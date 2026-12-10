@@ -125,7 +125,7 @@ class TypedSwitchTests(TestCase):
         """``/persona`` reached the search as part of the name, so nobody was found."""
         _played("Linden", self.room)
 
-        replies = _typed(self.speaker, "+mute/persona Linden")
+        replies = _typed(self.speaker, "mute/persona Linden")
 
         owner = PlayerData.objects.get(account=self.speaker.account)
         mute = Mute.objects.get(owner=owner)
@@ -133,10 +133,10 @@ class TypedSwitchTests(TestCase):
         assert replies == ["Muted Linden (IC/OOC, this character only)."]
 
     def test_a_command_without_switches_keeps_the_slash(self) -> None:
-        """Dropping an unread switch would run the rest: ``+unmute/x Linden`` would unmute."""
+        """Dropping an unread switch would run the rest: ``mute lift/x Linden`` would unmute."""
         _played("Linden", self.room)
 
-        replies = _typed(self.speaker, "+unmute/x Linden")
+        replies = _typed(self.speaker, "mute lift/x Linden")
 
         # Said once, by the command's own error (#3657 tranche 8: Evennia's search used
         # to say it too, and this set hid the repeat).
@@ -166,7 +166,7 @@ def _own_sources(command_class: type) -> list[str]:
 
     Evennia's classes are left out, and so are the two bases, which define the parse
     rather than rely on it. A module helper counts when the class calls it by name:
-    ``+mute`` reads its switches in ``_account_scope_from_switches(self)``.
+    ``mute`` reads its switches in ``_account_scope_from_switches(self)``.
     """
     sources = []
     for klass in command_class.__mro__:

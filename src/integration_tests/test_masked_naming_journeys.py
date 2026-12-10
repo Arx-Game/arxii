@@ -186,17 +186,17 @@ class MaskedTargetNamingJourneyTests(_StagCase):
         self.assertNamesOnlyTheMask(self.told("duel"), "duel")
 
     def test_a_block_and_a_mute_keep_the_face_that_was_seen(self) -> None:
-        self.assertNamesOnlyTheMask(self.told("+block Stag=too loud"), "+block")
-        self.assertNamesOnlyTheMask(self.told("+blocklist"), "+blocklist")
+        self.assertNamesOnlyTheMask(self.told("block Stag=too loud"), "block")
+        self.assertNamesOnlyTheMask(self.told("block list"), "block list")
         # The mask comes off: the row made against it is still lifted by its name.
         own = self.rook_sheet.primary_persona
         self.web(self.rook, "set_active_persona", persona_id=own.pk)
-        self.assertNamesOnlyTheMask(self.told("+unblock Stag"), "+unblock")
+        self.assertNamesOnlyTheMask(self.told("block lift Stag"), "block lift")
 
     def test_an_introduction_names_the_mask(self) -> None:
         owner = active_persona_for_sheet(self.wren.sheet_data)
         NPCAssetFactory(promoter_persona=owner, asset_persona=PersonaFactory(name="Fingers"))
-        self.assertNamesOnlyTheMask(self.told("introduce Fingers=Stag"), "introduce")
+        self.assertNamesOnlyTheMask(self.told("asset introduce Fingers=Stag"), "asset introduce")
 
     def test_the_mask_mutters_and_speaks_under_its_own_name(self) -> None:
         self.telnet(self.rook, "mutter Wren=over here")
@@ -397,9 +397,9 @@ class TypedRealNameJourneyTests(_StagCase):
 
     def test_the_speaker_line_is_cleared_of_the_mask(self) -> None:
         """Regression for #5403. The Stag joined the line, and the Stag is who is skipped."""
-        self.telnet(self.wren, "line open")
-        self.telnet(self.rook, "line join")
-        self.assertNamesOnlyTheMask(self.told("line skip Stag"), "line skip")
+        self.telnet(self.wren, "queue open")
+        self.telnet(self.rook, "queue join")
+        self.assertNamesOnlyTheMask(self.told("queue skip Stag"), "queue skip")
         self.assertFalse(SpeakerQueueEntry.objects.filter(persona=self.stag).exists())
 
     def test_a_gm_command_answers_a_non_gm_as_for_nobody(self) -> None:
@@ -410,7 +410,7 @@ class TypedRealNameJourneyTests(_StagCase):
             "gm award {} xp=1",
             "gm condition {} condition=tester",
             "gm dramatic {} reason=tester",
-            "callcheck Perception={}",
+            "check call Perception={}",
         ):
             masked = self.told(line.format("Rook"))
             nobody = self.told(line.format("Zed"))
@@ -779,7 +779,7 @@ class OneFacesPosesJourneyTests(_StagCase):
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
 
     def test_the_masks_name_reaches_only_the_masks_poses(self) -> None:
-        listed = self.told("poses Stag")
+        listed = self.told("endorse poses Stag")
         self.assertIn("#1: nods antlered.", listed)
         self.assertNotIn("barefaced", listed)
         self.assertNotIn("#2", listed)
@@ -799,7 +799,7 @@ class OneFacesPosesJourneyTests(_StagCase):
 
     def test_the_real_name_reaches_only_the_bare_faces_poses(self) -> None:
         self.bare()
-        listed = self.told("poses Rook")
+        listed = self.told("endorse poses Rook")
         self.assertIn("#1: waves barefaced.", listed)
         self.assertNotIn("antlered", listed)
         self.assertNotIn("Stag", listed)
@@ -889,7 +889,7 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
     def test_an_introduction_goes_to_the_face_that_was_named(self) -> None:
         owner = active_persona_for_sheet(self.wren.sheet_data)
         NPCAssetFactory(promoter_persona=owner, asset_persona=PersonaFactory(name="Fingers"))
-        self.told("introduce Fingers=Stag")
+        self.told("asset introduce Fingers=Stag")
         introduced = NPCAsset.objects.exclude(promoter_persona=owner).get()
         self.assertEqual(introduced.promoter_persona_id, self.stag.pk)
 

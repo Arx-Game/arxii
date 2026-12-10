@@ -44,23 +44,23 @@ class CmdTrainLanguage(ArxCommand):
     """Invest a weekly session studying a language.
 
     Usage:
-      train_language <language>
-      train_language <language>=<teacher>
+      train language <language>
+      train language <language>=<teacher>
 
     A co-located, FLUENT teacher yields a bigger session than self-study.
     Only one session per language per game week.
     """
 
-    key = "train_language"
+    key = "train language"
     locks = "cmd:all()"
     action = TrainLanguageAction()
 
     def resolve_action_args(self) -> dict[str, Any]:
-        raw = self.require_args("Usage: train_language <language>[=<teacher>].")
+        raw = self.require_args("Usage: train language <language>[=<teacher>].")
         name_part, _sep, teacher_part = raw.partition("=")
         name = name_part.strip()
         if not name:
-            msg = "Usage: train_language <language>[=<teacher>]."
+            msg = "Usage: train language <language>[=<teacher>]."
             raise CommandError(msg)
 
         from world.species.models import Language  # noqa: PLC0415

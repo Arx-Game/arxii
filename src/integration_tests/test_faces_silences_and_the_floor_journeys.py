@@ -65,7 +65,7 @@ class WearingAnotherFace(JourneyCase):
         self.telnet(self.ysmay, "pose adjusts her veil.")
         self.assertTold(self.hobb, "The Grey Lady adjusts her veil.")
 
-        self.telnet(self.ysmay, "wear-face Ysmay")
+        self.telnet(self.ysmay, "persona Ysmay")
         self.telnet(self.ysmay, "pose smiles.")
         self.assertTold(self.hobb, "Ysmay smiles.")
 
@@ -177,18 +177,18 @@ class KeepingSomeoneOut(JourneyCase):
 
     def test_a_block_stops_his_pages_and_hides_his_poses(self) -> None:
         self.assertIn(
-            "Usage: +block <character>=<reason>  (a reason is required).",
-            self.telnet(self.ysmay, "+block Hobb"),
+            "Usage: block <character>=<reason>  (a reason is required).",
+            self.telnet(self.ysmay, "block Hobb"),
         )
         self.assertIn(
-            "You cannot block your own character.", self.telnet(self.ysmay, "+block Ysmay=Myself.")
+            "You cannot block your own character.", self.telnet(self.ysmay, "block Ysmay=Myself.")
         )
 
-        told = self.telnet(self.ysmay, "+block Hobb=He will not take no for an answer.")
+        told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         self.assertIn(
             "You have blocked Hobb (account). It can only be lifted after a cron cycle.", told
         )
-        told = strip_ansi(self.telnet(self.ysmay, "+blocklist"))
+        told = strip_ansi(self.telnet(self.ysmay, "block list"))
         self.assertIn("Blocked:\n  Hobb (all my characters)", told)
 
         told = self.telnet(self.hobb, "page Ysmay=Are you there?")
@@ -210,12 +210,12 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertEqual(self.feed_personas_for(self.bram, scene), ["Bram", "Hobb"])
         self.assertEqual(self.feed_personas_for(self.ysmay, scene), ["Bram"])
 
-        told = self.telnet(self.ysmay, "+unblock Hobb")
+        told = self.telnet(self.ysmay, "block lift Hobb")
         self.assertIn("Unblocking Hobb — it clears after the next cron cycle.", told)
         self.assertIn(
-            "Hobb (all my characters) - lifting", strip_ansi(self.telnet(self.ysmay, "+blocklist"))
+            "Hobb (all my characters) - lifting", strip_ansi(self.telnet(self.ysmay, "block list"))
         )
-        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "+unblock Bram"))
+        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "block lift Bram"))
 
         # The grace holds until the cron's own task runs an hour on; then his page lands.
         self.telnet(self.hobb, "page Ysmay=Still there?")
@@ -225,7 +225,7 @@ class KeepingSomeoneOut(JourneyCase):
             block_finalize_task()
         self.telnet(self.hobb, "page Ysmay=Now?")
         self.assertTold(self.ysmay, "Hobb pages: Now?")
-        self.assertIn("Blocked:\n  (none)", strip_ansi(self.telnet(self.ysmay, "+blocklist")))
+        self.assertIn("Blocked:\n  (none)", strip_ansi(self.telnet(self.ysmay, "block list")))
 
     def test_a_page_needs_a_played_character_and_respects_quiet_mode(self) -> None:
         self.assertIn("Usage: page <character>=<message>", self.telnet(self.hobb, "page Ysmay"))
@@ -242,13 +242,13 @@ class KeepingSomeoneOut(JourneyCase):
             "Character 'Wren' is not on the roster.", self.telnet(self.hobb, "page Wren=Anyone?")
         )
         self.assertIn(
-            "Only a rostered character can change visibility.", self.telnet(stranger, "hide")
+            "Only a rostered character can change visibility.", self.telnet(stranger, "offline")
         )
 
         # Hidden, she reads as offline to everyone but her allow-list, and can page
         # only them; the allow-list itself is a staff-set row.
         self.assertIn(
-            "You are now hidden, appearing offline.", strip_ansi(self.telnet(self.ysmay, "hide"))
+            "You are now hidden, appearing offline.", strip_ansi(self.telnet(self.ysmay, "offline"))
         )
         self.assertIn(
             "Character 'Ysmay' is not online.", self.telnet(self.hobb, "page Ysmay=Are you there?")
@@ -267,7 +267,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.telnet(self.ysmay, "page Bram=Good evening.")
         self.assertTold(self.bram, "Ysmay pages: Good evening.")
         self.assertIn(
-            "You are no longer hidden; you appear online again.", self.telnet(self.ysmay, "unhide")
+            "You are no longer hidden; you appear online again.", self.telnet(self.ysmay, "online")
         )
         self.telnet(self.hobb, "page Ysmay=There you are.")
         self.assertTold(self.ysmay, "Hobb pages: There you are.")
@@ -282,15 +282,15 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertFalse(self.ysmay.ndb.appear_afk)
 
     def test_a_block_on_one_face_can_be_widened_later(self) -> None:
-        told = self.telnet(self.ysmay, "+block/persona Hobb=Just this one.")
+        told = self.telnet(self.ysmay, "block/persona Hobb=Just this one.")
         self.assertIn("You have blocked Hobb (this character only).", told)
-        self.assertIn("Use +shareblock Hobb to extend it account-wide.", told)
-        self.assertNotIn("(all my characters)", strip_ansi(self.telnet(self.ysmay, "+blocklist")))
+        self.assertIn("Use block share Hobb to extend it account-wide.", told)
+        self.assertNotIn("(all my characters)", strip_ansi(self.telnet(self.ysmay, "block list")))
         self.assertIn(
-            "All of your characters now block Hobb.", self.telnet(self.ysmay, "+shareblock Hobb")
+            "All of your characters now block Hobb.", self.telnet(self.ysmay, "block share Hobb")
         )
-        self.assertIn("Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "+blocklist")))
-        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "+shareblock Bram"))
+        self.assertIn("Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "block list")))
+        self.assertIn("You have not blocked Bram.", self.telnet(self.ysmay, "block share Bram"))
 
 
 class TurningDownTheNoise(JourneyCase):
@@ -312,12 +312,12 @@ class TurningDownTheNoise(JourneyCase):
         return sorted((row["persona"]["name"], row["is_muted"]) for row in rows)
 
     def test_a_mute_quiets_him_for_her_alone(self) -> None:
-        self.assertIn("Usage: +mute <character>[=ic|ooc|both]", self.telnet(self.ysmay, "+mute"))
-        self.assertIn("Muted Hobb (IC/OOC, account).", self.telnet(self.ysmay, "+mute Hobb"))
+        self.assertIn("Usage: mute <character>[=ic|ooc|both]", self.telnet(self.ysmay, "mute"))
+        self.assertIn("Muted Hobb (IC/OOC, account).", self.telnet(self.ysmay, "mute Hobb"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, True, True))
         self.assertIn(
-            "Muted:\n  Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "+blocklist"))
+            "Muted:\n  Hobb (all my characters)", strip_ansi(self.telnet(self.ysmay, "block list"))
         )
 
         self.telnet(self.hobb, "ooc Anyone about?")
@@ -331,24 +331,24 @@ class TurningDownTheNoise(JourneyCase):
         self.assertEqual(self.feed_for(self.ysmay, scene), [("Bram", False), ("Hobb", True)])
         self.assertEqual(self.feed_for(self.bram, scene), [("Bram", False), ("Hobb", False)])
 
-        self.assertIn("Unmuted Hobb.", self.telnet(self.ysmay, "+unmute Hobb"))
+        self.assertIn("Unmuted Hobb.", self.telnet(self.ysmay, "mute lift Hobb"))
         self.assertFalse(Mute.objects.filter(owner__account=self.ysmay.db_account).exists())
         self.telnet(self.hobb, "ooc Still here.")
         self.assertTold(self.ysmay, "<OOC> Hobb says: Still here.")
 
     def test_a_mute_can_be_narrowed_to_one_channel_or_one_face(self) -> None:
-        self.assertIn("Muted Hobb (OOC, account).", self.telnet(self.ysmay, "+mute Hobb=ooc"))
+        self.assertIn("Muted Hobb (OOC, account).", self.telnet(self.ysmay, "mute Hobb=ooc"))
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (False, True, True))
         # A face-only mute is a fresh row; an account-wide one is never narrowed back.
-        self.telnet(self.ysmay, "+unmute Hobb")
+        self.telnet(self.ysmay, "mute lift Hobb")
         self.assertIn(
             "Muted Hobb (IC, this character only).",
-            self.telnet(self.ysmay, "+mute/persona Hobb=ic"),
+            self.telnet(self.ysmay, "mute/persona Hobb=ic"),
         )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
         self.assertEqual((mute.mute_ic, mute.mute_ooc, mute.account_level), (True, False, False))
-        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "+mute Nobody"))
+        self.assertIn("Could not find 'Nobody'.", self.telnet(self.ysmay, "mute Nobody"))
 
 
 class TakingTheFloor(JourneyCase):
@@ -364,44 +364,48 @@ class TakingTheFloor(JourneyCase):
     def test_the_floor_passes_in_order(self) -> None:
         self.assertIn(
             "There is no active speaker queue here. Use 'line open' to start one.",
-            self.telnet(self.hobb, "line"),
+            self.telnet(self.hobb, "queue"),
         )
-        self.assertIn("There is no active speaker queue here.", self.telnet(self.hobb, "line join"))
-        self.assertIn("A speaker queue is now open.", self.telnet(self.ysmay, "line open"))
-        self.assertIn("A speaker queue is already open here.", self.telnet(self.hobb, "line open"))
+        self.assertIn(
+            "There is no active speaker queue here.", self.telnet(self.hobb, "queue join")
+        )
+        self.assertIn("A speaker queue is now open.", self.telnet(self.ysmay, "queue open"))
+        self.assertIn("A speaker queue is already open here.", self.telnet(self.hobb, "queue open"))
         self.assertIn(
             "The speaker queue is open but empty. Use 'line join' to get in line.",
-            self.telnet(self.ysmay, "line status"),
+            self.telnet(self.ysmay, "queue status"),
         )
 
-        self.assertIn("You are now in line at position 1.", self.telnet(self.hobb, "line join"))
-        self.assertIn("You are already in line.", self.telnet(self.hobb, "line join"))
-        self.assertIn("You are now in line at position 2.", self.telnet(self.bram, "line join"))
-        told = self.telnet(self.ysmay, "line")
+        self.assertIn("You are now in line at position 1.", self.telnet(self.hobb, "queue join"))
+        self.assertIn("You are already in line.", self.telnet(self.hobb, "queue join"))
+        self.assertIn("You are now in line at position 2.", self.telnet(self.bram, "queue join"))
+        told = self.telnet(self.ysmay, "queue")
         self.assertIn("Speaker queue:\n > Hobb\n  2. Bram", told)
 
-        told = self.telnet(self.bram, "line next")
+        told = self.telnet(self.bram, "queue next")
         self.assertIn(
             "It is not your turn, and only the current speaker, the person who opened the "
             "queue, or a GM may advance it.",
             told,
         )
-        self.assertIn("The queue advances. Bram is now up.", self.telnet(self.hobb, "line next"))
-        self.assertIn("You are not in line.", self.telnet(self.hobb, "line leave"))
+        self.assertIn("The queue advances. Bram is now up.", self.telnet(self.hobb, "queue next"))
+        self.assertIn("You are not in line.", self.telnet(self.hobb, "queue leave"))
 
-        self.assertIn("You are now in line at position 2.", self.telnet(self.hobb, "line join"))
-        self.assertIn("Bram is skipped. Hobb is now up.", self.telnet(self.ysmay, "line skip Bram"))
-        self.assertIn("Skip whom?", self.telnet(self.ysmay, "line skip"))
-        self.assertIn("No one named 'Nobody' here.", self.telnet(self.ysmay, "line skip Nobody"))
-        self.assertIn("You leave the speaker queue.", self.telnet(self.hobb, "line leave"))
-        self.assertIn("The queue is now empty.", self.telnet(self.ysmay, "line next"))
+        self.assertIn("You are now in line at position 2.", self.telnet(self.hobb, "queue join"))
+        self.assertIn(
+            "Bram is skipped. Hobb is now up.", self.telnet(self.ysmay, "queue skip Bram")
+        )
+        self.assertIn("Skip whom?", self.telnet(self.ysmay, "queue skip"))
+        self.assertIn("No one named 'Nobody' here.", self.telnet(self.ysmay, "queue skip Nobody"))
+        self.assertIn("You leave the speaker queue.", self.telnet(self.hobb, "queue leave"))
+        self.assertIn("The queue is now empty.", self.telnet(self.ysmay, "queue next"))
 
         self.assertIn(
             "Only the person who opened the queue or a GM may close it.",
-            self.telnet(self.hobb, "line close"),
+            self.telnet(self.hobb, "queue close"),
         )
-        self.assertIn("The speaker queue is now closed.", self.telnet(self.ysmay, "line close"))
-        self.assertIn("Usage: line <subcommand>", self.telnet(self.ysmay, "line dance"))
+        self.assertIn("The speaker queue is now closed.", self.telnet(self.ysmay, "queue close"))
+        self.assertIn("Usage: line <subcommand>", self.telnet(self.ysmay, "queue dance"))
 
     def test_the_web_opens_and_joins_the_same_queue(self) -> None:
         result = self.web(self.ysmay, "open_speaker_queue")
@@ -409,7 +413,7 @@ class TakingTheFloor(JourneyCase):
         self.assertEqual(result.detail.message, "A speaker queue is now open.")
         result = self.web(self.hobb, "join_speaker_queue")
         self.assertEqual(result.detail.message, "You are now in line at position 1.")
-        self.assertIn("Speaker queue:\n > Hobb", self.telnet(self.bram, "line"))
+        self.assertIn("Speaker queue:\n > Hobb", self.telnet(self.bram, "queue"))
 
 
 class NarratingInPrivate(JourneyCase):
@@ -510,7 +514,7 @@ class KeepingAFriendsList(JourneyCase):
         self.assertEqual(self.friends_of(self.ysmay), 1)
 
     def test_someone_she_has_blocked_cannot_be_her_friend(self) -> None:
-        self.telnet(self.ysmay, "+block Hobb=He will not take no for an answer.")
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
         refusal = "That character is not available to add as a friend right now."
         told = self.telnet(self.ysmay, "friend Hobb")
         self.assertIn(refusal, told)

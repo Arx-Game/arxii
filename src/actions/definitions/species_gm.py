@@ -57,7 +57,7 @@ class ApplyShadeUndeathAction(Action):
 
         target_name = (kwargs.get("target_name") or "").strip()
         if not target_name:
-            return ActionResult(success=False, message="Usage: makeshade <character>")
+            return ActionResult(success=False, message="Usage: gm shade <character>")
         target = find_for_gm_tool(actor, target_name, global_search=True)
         if target is None:
             return ActionResult(success=False, message=f"No character called '{target_name}'.")

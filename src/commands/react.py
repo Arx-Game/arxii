@@ -43,7 +43,7 @@ class CmdReact(ArxCommand):
         react entrance <char> #N <resonance>
         react
 
-    Use ``poses <char>`` to see position numbers. Bare ``react`` shows open
+    Use ``endorse poses <char>`` to see position numbers. Bare ``react`` shows open
     reactable events in the current scene.
     """
 

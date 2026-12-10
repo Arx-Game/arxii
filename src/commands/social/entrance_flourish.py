@@ -97,12 +97,12 @@ class CmdEnter(ArxCommand):
     """Make a dramatic entrance into the scene.
 
     Usage:
-        enter
-        enter <technique>
-        enter <technique>=<target>
+        entry
+        entry <technique>
+        entry <technique>=<target>
     """
 
-    key = "enter"
+    key = "entry"
     locks = "cmd:all()"
     action = EntranceAction()
 
@@ -131,15 +131,15 @@ class CmdEnter(ArxCommand):
 class CmdFlourish(ArxCommand):
     """Broadcast a resonance from your pending entry-flourish offer.
 
-    Usage: flourish <resonance name or id>
+    Usage: entry flourish <resonance name or id>
     """
 
-    key = "flourish"
+    key = "entry flourish"
     locks = "cmd:all()"
     action = ResolveFlourishOfferAction()
 
     def resolve_action_args(self) -> dict:
-        arg = self.require_args("Flourish with which resonance? Usage: flourish <name or id>")
+        arg = self.require_args("Flourish with which resonance? Usage: entry flourish <name or id>")
         sheet = self.caller.sheet_data
         if sheet is None:
             msg = "You don't have a character sheet."

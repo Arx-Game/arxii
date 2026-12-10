@@ -1,4 +1,4 @@
-"""Tests for the telnet ``magescar`` command (#1490)."""
+"""Tests for the telnet ``scar`` command (#1490)."""
 
 from __future__ import annotations
 
@@ -266,7 +266,7 @@ class CmdMageScarFuncTests(TestCase):
         cmd = CmdMageScar()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"magescar {args}"
+        cmd.raw_string = f"scar {args}"
         return cmd
 
     def test_bare_command_lists_pending(self) -> None:
@@ -290,4 +290,4 @@ class CmdMageScarFuncTests(TestCase):
     def test_invalid_subcommand_reports_usage(self) -> None:
         self._cmd("frobnicate").func()
         call_text = self.character.msg.call_args[0][0]
-        assert "Usage: magescar [list|resolve <id> ...]" in call_text
+        assert "Usage: scar [list|resolve <id> ...]" in call_text

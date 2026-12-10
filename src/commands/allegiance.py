@@ -1,4 +1,4 @@
-"""Telnet verbs for after-fight allegiance choices (#4091): settle, sendaway, retain."""
+"""Telnet verbs for after-fight allegiance choices (#4091): the ``sway`` verbs."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ class CmdSettle(ConsentRequestCommand):
     """Settle a charm, turn or calm on an NPC. Anyone in the scene may try.
 
     Usage:
-        settle <character>
+        sway settle <character>
     """
 
-    key = "settle"
+    key = "sway settle"
     action_key = "settle"
     help_category = "Social"
 
@@ -35,10 +35,10 @@ class CmdSendAway(ArxCommand):
     """Send an NPC under your sway out of the scene.
 
     Usage:
-        sendaway <character>
+        sway dismiss <character>
     """
 
-    key = "sendaway"
+    key = "sway dismiss"
     locks = "cmd:all()"
     help_category = "Social"
     action = SendAwayAction()
@@ -68,10 +68,10 @@ class CmdRetain(ArxCommand):
     """Take a won-over NPC into service as a charm-acquired asset.
 
     Usage:
-        retain <character>=<informant|contact|personal_favor>
+        sway retain <character>=<informant|contact|personal_favor>
     """
 
-    key = "retain"
+    key = "sway retain"
     locks = "cmd:all()"
     help_category = "Social"
     action = CharmAssetAction()
@@ -79,7 +79,7 @@ class CmdRetain(ArxCommand):
     def resolve_action_args(self) -> dict[str, Any]:
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-        usage = "Usage: retain <character>=<informant|contact|personal_favor>"
+        usage = "Usage: sway retain <character>=<informant|contact|personal_favor>"
         raw = self.require_args(usage)
         if "=" not in raw:
             raise CommandError(usage)

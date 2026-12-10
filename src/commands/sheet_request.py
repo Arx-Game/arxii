@@ -1,7 +1,9 @@
-"""CmdSheetRequest — player + GM sheet-update request namespace (#2628).
+"""``sheet/request`` — player + GM sheet-update request section (#2628, #5406).
 
 Thin telnet face of ``SubmitSheetUpdateRequestAction`` /
-``ReviewSheetUpdateRequestAction``. Namespaced subverbs (mirrors CmdCovenant).
+``ReviewSheetUpdateRequestAction``. It is the ``request`` section of the ``sheet``
+command (``commands/account/sheet_sections.py`` calls ``run_sheet_request``); the
+subverbs are ``add``, ``remove``, ``cancel``, ``approve``, ``deny`` and ``list``.
 """
 
 from __future__ import annotations
@@ -12,10 +14,9 @@ from actions.definitions.distinctions import (
     ReviewSheetUpdateRequestAction,
     SubmitSheetUpdateRequestAction,
 )
-from commands.command import ArxCommand
 from world.distinctions.exceptions import SheetUpdateRequestError
 
-_USAGE = "Usage: sheetrequest <add|remove|cancel|approve|deny|list> ..."
+_USAGE = "Usage: sheet/request <add|remove|cancel|approve|deny|list> ..."
 
 _ADD = "add"
 _REMOVE = "remove"
@@ -25,31 +26,35 @@ _DENY = "deny"
 _LIST = "list"
 
 
-class CmdSheetRequest(ArxCommand):
-    """Submit or review sheet-update requests.
+class SheetRequestDesk:
+    """Runs one ``sheet/request`` line for a character and collects the lines it answers.
 
-    Players: submit add/remove requests with justification, cancel pending ones.
-    GMs: approve or deny pending requests from players at their table.
+    Submit or review sheet-update requests. Players submit add/remove requests with a
+    justification and cancel pending ones; GMs approve or deny pending requests from
+    players at their table.
 
     Usage:
-      sheetrequest                          - list your requests
-      sheetrequest add <slug>[,rank] justification=<text>
-      sheetrequest remove <slug> justification=<text>
-      sheetrequest cancel <id>
-      sheetrequest approve <id>
-      sheetrequest deny <id>
+      sheet/request                          - list your requests
+      sheet/request add <slug>[,rank] justification=<text>
+      sheet/request remove <slug> justification=<text>
+      sheet/request cancel <id>
+      sheet/request approve <id>
+      sheet/request deny <id>
     """
 
-    key = "sheetrequest"
-    aliases = ["sheetreq"]
-    locks = "cmd:all()"
-    help_category = "Character"
+    def __init__(self, caller: Any, args: str) -> None:
+        self.caller = caller
+        self.args = args
+        self.lines: list[str] = []
 
-    def func(self) -> None:
+    def msg(self, text: str) -> None:
+        self.lines.append(text)
+
+    def run(self) -> list[str]:
         raw = (self.args or "").strip()
         if not raw:
             self._list_requests()
-            return
+            return self.lines
 
         parts = raw.split(None, 1)
         subverb = parts[0].lower()
@@ -67,15 +72,16 @@ class CmdSheetRequest(ArxCommand):
             self._list_requests()
         else:
             self.msg(_USAGE)
+        return self.lines
 
     def _submit(self, kind: str, rest: str) -> None:
         if "=" not in rest:
-            self.msg(f"Usage: sheetrequest {kind} <slug> justification=<text>")
+            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
             return
 
         pre, justification = (p.strip() for p in rest.split("=", 1))
         if not pre or not justification:
-            self.msg(f"Usage: sheetrequest {kind} <slug> justification=<text>")
+            self.msg(f"Usage: sheet/request {kind} <slug> justification=<text>")
             return
 
         slug = pre
@@ -106,7 +112,7 @@ class CmdSheetRequest(ArxCommand):
         try:
             req_id = int(rest.strip())
         except ValueError:
-            self.msg("Usage: sheetrequest cancel <id>")
+            self.msg("Usage: sheet/request cancel <id>")
             return
 
         sheet = self.caller.character_sheet
@@ -131,7 +137,7 @@ class CmdSheetRequest(ArxCommand):
         try:
             req_id = int(rest.strip())
         except ValueError:
-            self.msg(f"Usage: sheetrequest {decision} <id>")
+            self.msg(f"Usage: sheet/request {decision} <id>")
             return
 
         result = ReviewSheetUpdateRequestAction().run(

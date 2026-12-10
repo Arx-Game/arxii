@@ -1,6 +1,6 @@
-"""Speaker queue telnet command — the ``line`` namespace (#2356).
+"""Speaker queue telnet command — the ``queue`` namespace (#2356).
 
-Bare ``line`` shows the current queue. Subverbs dispatch to the matching
+Bare ``queue`` shows the current queue. Subverbs dispatch to the matching
 Action via ``action.run()`` — the same seam the web ViewSet uses.
 """
 
@@ -11,15 +11,15 @@ from typing import Any
 from commands.command import ArxCommand
 
 _USAGE = (
-    "Usage: line <subcommand>\n"
-    "  line                      - show the queue\n"
-    "  line open                 - open a speaker queue in this room\n"
-    "  line close                - close the queue\n"
-    "  line join                 - get in line\n"
-    "  line leave                - leave the queue\n"
-    "  line next                 - yield your turn (advance)\n"
-    "  line skip <name>          - skip a specific persona (AFK escape)\n"
-    "  line status               - same as bare 'line'"
+    "Usage: queue <subcommand>\n"
+    "  queue                     - show the queue\n"
+    "  queue open                 - open a speaker queue in this room\n"
+    "  queue close                - close the queue\n"
+    "  queue join                 - get in line\n"
+    "  queue leave                - leave the queue\n"
+    "  queue next                 - yield your turn (advance)\n"
+    "  queue skip <name>          - skip a specific persona (AFK escape)\n"
+    "  queue status              - same as bare 'queue'"
 )
 
 
@@ -27,16 +27,16 @@ class CmdLine(ArxCommand):
     """Manage a speaker queue in your current room.
 
     Usage:
-        line
-        line open
-        line close
-        line join
-        line leave
-        line next
-        line skip <name>
+        queue
+        queue open
+        queue close
+        queue join
+        queue leave
+        queue next
+        queue skip <name>
     """
 
-    key = "line"
+    key = "queue"
     locks = "cmd:all()"
     action = None  # Routing is done in func().
 
@@ -102,12 +102,12 @@ class CmdLine(ArxCommand):
 
         queue = get_active_queue(room)
         if queue is None:
-            self.msg("There is no active speaker queue here. Use 'line open' to start one.")
+            self.msg("There is no active speaker queue here. Use 'queue open' to start one.")
             return
 
         entries = list(queue_entries(queue))
         if not entries:
-            self.msg("The speaker queue is open but empty. Use 'line join' to get in line.")
+            self.msg("The speaker queue is open but empty. Use 'queue join' to get in line.")
             return
 
         lines = ["Speaker queue:"]
@@ -115,5 +115,5 @@ class CmdLine(ArxCommand):
             marker = " >" if entry.position == 1 else f"  {entry.position}."
             lines.append(f"{marker} {entry.persona.name}")
         lines.append("")
-        lines.append("Use 'line join' to get in line, 'line next' to advance.")
+        lines.append("Use 'queue join' to get in line, 'queue next' to advance.")
         self.msg("\n".join(lines))

@@ -3,7 +3,7 @@
 One focused test: a player types ``ritual Rite of Imbuing`` and the CEREMONY
 ritual runs through the full telnet path
 (``CmdRitual.func()`` → ``resolve_action_args()`` → ``PerformRitualAction.run()``),
-creating a ``PendingRitualEffect`` that the ``imbue`` finisher command will later
+creating a ``PendingRitualEffect`` that the ``thread imbue`` finisher command will later
 consume.
 
 Note: Rite of Imbuing is CEREMONY-kind (not SERVICE). CmdRitual creates a

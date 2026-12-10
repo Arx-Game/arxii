@@ -243,7 +243,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     ``givein=Wrath:lose_yourself``) is how much control you surrender for the rest of the
     fight, how strongly the resonance is kindled sets the deepest tier you may take, and
     your control roll decides how much intensity it buys. The deepest tier is Berserk.
-    Bare ``combat`` lists the tiers, and ``resonances`` shows what is kindled.
+    Bare ``combat`` lists the tiers, and ``resonance kindled`` shows what is kindled.
 
     Use ``soulfray`` to consent up front to holding this cast's protective
     ward alive past zero anima by drawing on Soulfray, skipping the separate

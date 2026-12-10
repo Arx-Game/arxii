@@ -1,6 +1,6 @@
 """Journeys through a character's progression (#3657, tranche 12): ``journal``,
-``goal``, ``kudos``, ``nominate``, ``randomscene``, ``pathintent``, ``rest``,
-``training``, ``progression``, ``learn``, ``train``, ``tidings``, ``account`` and
+``goal``, ``kudos``, ``nominate``, ``rscene``, ``durance intent``, ``rest``,
+``train skill``, ``progression``, ``learn``, ``train technique``, ``tidings``, ``account`` and
 ``roster``.
 
 Ysmay writes, plans, earns and spends; Hobb is the other player it involves. Each
@@ -564,12 +564,12 @@ class ClaimingRewards(JourneyCase):
             first_time=True,
         )
         self.assertIn(
-            "You have no random-scene targets this week.", self.telnet(self.hobb, "randomscene")
+            "You have no random-scene targets this week.", self.telnet(self.hobb, "rscene")
         )
-        self.assertIn(f"[{target.pk}] slot 1: Hobb (open)", self.telnet(self.ysmay, "randomscene"))
+        self.assertIn(f"[{target.pk}] slot 1: Hobb (open)", self.telnet(self.ysmay, "rscene"))
         self.assertIn(
             "No shared RP evidence found for this claim.",
-            self.telnet(self.ysmay, f"randomscene claim {target.pk}"),
+            self.telnet(self.ysmay, f"rscene claim {target.pk}"),
         )
 
         # A scene the two of them both pose in is the evidence.
@@ -583,65 +583,53 @@ class ClaimingRewards(JourneyCase):
         self.assertTrue(target.claimed)
         self.assertGreater(xp_of(self, self.ysmay), 0)
         self.assertGreater(xp_of(self, self.hobb), 0)
-        self.assertIn(
-            f"[{target.pk}] slot 1: Hobb (claimed)", self.telnet(self.ysmay, "randomscene")
-        )
+        self.assertIn(f"[{target.pk}] slot 1: Hobb (claimed)", self.telnet(self.ysmay, "rscene"))
         self.assertIn(
             "This random scene target is already claimed.",
-            self.telnet(self.ysmay, f"randomscene claim {target.pk}"),
+            self.telnet(self.ysmay, f"rscene claim {target.pk}"),
         )
         self.assertIn(
             "Cannot reroll a claimed target.",
-            self.telnet(self.ysmay, f"randomscene reroll {target.pk}"),
+            self.telnet(self.ysmay, f"rscene reroll {target.pk}"),
         )
 
         second = RandomSceneTargetFactory(
             account=account, target_persona=bram.sheet_data.primary_persona, slot_number=2
         )
-        self.assertIn(
-            "Rerolled to Marrow.", self.telnet(self.ysmay, f"randomscene reroll {second.pk}")
-        )
+        self.assertIn("Rerolled to Marrow.", self.telnet(self.ysmay, f"rscene reroll {second.pk}"))
         second.refresh_from_db()
         self.assertEqual(second.target_persona.name, "Marrow")
         self.assertTrue(second.rerolled)
         self.assertIn(
             "Already used reroll this week.",
-            self.telnet(self.ysmay, f"randomscene reroll {second.pk}"),
+            self.telnet(self.ysmay, f"rscene reroll {second.pk}"),
         )
         self.assertIn(
             "Random scene target not found for this slot.",
-            self.telnet(self.ysmay, "randomscene claim 99999"),
+            self.telnet(self.ysmay, "rscene claim 99999"),
         )
-        self.assertIn("Target id must be a number.", self.telnet(self.ysmay, "randomscene claim x"))
-        self.assertIn(
-            "Usage: randomscene [claim|reroll] <id>", self.telnet(self.ysmay, "randomscene frob 1")
-        )
+        self.assertIn("Target id must be a number.", self.telnet(self.ysmay, "rscene claim x"))
+        self.assertIn("Usage: rscene [claim|reroll] <id>", self.telnet(self.ysmay, "rscene frob 1"))
 
     def test_a_path_is_declared_and_she_rests(self) -> None:
-        told = self.telnet(self.ysmay, "pathintent")
-        self.assertIn("Current path: (none)", told)
-        self.assertIn("(none available yet)", told)
         squire = PathFactory(name="Squire")
         champion = PathFactory(name="Champion")
         champion.parent_paths.add(squire)
         CharacterPathHistoryFactory(character=self.ysmay.sheet_data, path=squire)
-        told = self.telnet(self.ysmay, "pathintent")
-        self.assertIn("Current path: Squire", told)
-        self.assertIn(f"[{champion.pk}] Champion", told)
         self.assertIn(
             "You intend to walk the path of Champion.",
-            self.telnet(self.ysmay, f"pathintent {champion.pk}"),
+            self.telnet(self.ysmay, f"durance intent {champion.pk}"),
         )
         self.assertEqual(
             PathIntent.objects.get(character_sheet=self.ysmay.sheet_data).intended_path_id,
             champion.pk,
         )
-        self.assertIn("That is not a valid path.", self.telnet(self.ysmay, "pathintent 99999"))
+        self.assertIn("That is not a valid path.", self.telnet(self.ysmay, "durance intent 99999"))
         self.assertIn(
-            "Usage: pathintent <path_id> | pathintent clear",
-            self.telnet(self.ysmay, "pathintent abc"),
+            "Usage: durance intent <path name or id> | clear.",
+            self.telnet(self.ysmay, "durance intent"),
         )
-        self.assertIn("Path intent cleared.", self.telnet(self.ysmay, "pathintent clear"))
+        self.assertIn("Path intent cleared.", self.telnet(self.ysmay, "durance intent clear"))
         self.assertFalse(PathIntent.objects.filter(character_sheet=self.ysmay.sheet_data).exists())
 
         # Rest is for home, and it costs.
@@ -685,18 +673,20 @@ class TrainingAndUnlocking(JourneyCase):
         self.specialization = SpecializationFactory(name="Swords")
 
     def test_training_is_planned_within_the_weekly_budget(self) -> None:
-        told = self.telnet(self.ysmay, "training")
+        told = self.telnet(self.ysmay, "train skill")
         self.assertIn("Weekly training budget: 0/80 AP used (80 left)", told)
         self.assertIn("No training allocations set.", told)
 
         mentor = self.hobb.sheet_data.primary_persona
         self.assertIn(
             f"You ask Hobb to teach you {self.skill.name}. Your training waits until Hobb agrees.",
-            self.telnet(self.ysmay, f"training add skill={self.skill.pk} ap=20 mentor={mentor.pk}"),
+            self.telnet(
+                self.ysmay, f"train skill add skill={self.skill.pk} ap=20 mentor={mentor.pk}"
+            ),
         )
         self.assertIn(
             "Training allocation set for Swords.",
-            self.telnet(self.ysmay, f"training add spec={self.specialization.pk} ap=15"),
+            self.telnet(self.ysmay, f"train skill add spec={self.specialization.pk} ap=15"),
         )
         skill_row = TrainingAllocation.objects.get(
             character=self.ysmay.sheet_data, skill=self.skill
@@ -705,7 +695,7 @@ class TrainingAndUnlocking(JourneyCase):
             character=self.ysmay.sheet_data, specialization=self.specialization
         )
         self.assertEqual((skill_row.ap_amount, skill_row.mentor_id), (20, mentor.pk))
-        told = self.telnet(self.ysmay, "training list")
+        told = self.telnet(self.ysmay, "train skill list")
         self.assertIn("35/80 AP used (45 left)", told)
         self.assertIn(
             f"[{skill_row.pk}] {self.skill.name}: 20 AP (mentor: Hobb, waiting for Hobb to agree)",
@@ -715,36 +705,36 @@ class TrainingAndUnlocking(JourneyCase):
 
         self.assertIn(
             "Total allocated AP (85) would exceed weekly budget (80).",
-            self.telnet(self.ysmay, f"training add skill={self.skill.pk} ap=50"),
+            self.telnet(self.ysmay, f"train skill add skill={self.skill.pk} ap=50"),
         )
         self.assertIn(
             "Training allocation updated.",
-            self.telnet(self.ysmay, f"training update id={skill_row.pk} ap=30 mentor="),
+            self.telnet(self.ysmay, f"train skill update id={skill_row.pk} ap=30 mentor="),
         )
         skill_row.refresh_from_db()
         self.assertEqual((skill_row.ap_amount, skill_row.mentor_id), (30, None))
-        self.telnet(self.ysmay, f"training update id={skill_row.pk} mentor={mentor.pk}")
+        self.telnet(self.ysmay, f"train skill update id={skill_row.pk} mentor={mentor.pk}")
         skill_row.refresh_from_db()
         self.assertEqual(skill_row.mentor_id, mentor.pk)
 
         # Hobb's plan is his own.
         self.assertIn(
             "You can only update your own training allocations.",
-            self.telnet(self.hobb, f"training update id={skill_row.pk} ap=5"),
+            self.telnet(self.hobb, f"train skill update id={skill_row.pk} ap=5"),
         )
         self.assertIn(
             "You can only remove your own training allocations.",
-            self.telnet(self.hobb, f"training remove id={skill_row.pk}"),
+            self.telnet(self.hobb, f"train skill remove id={skill_row.pk}"),
         )
         self.assertIn(
             "Training allocation removed.",
-            self.telnet(self.ysmay, f"training remove id={spec_row.pk}"),
+            self.telnet(self.ysmay, f"train skill remove id={spec_row.pk}"),
         )
         self.assertFalse(TrainingAllocation.objects.filter(pk=spec_row.pk).exists())
         self.assertIn(
-            "No such training allocation.", self.telnet(self.ysmay, "training remove id=99999")
+            "No such training allocation.", self.telnet(self.ysmay, "train skill remove id=99999")
         )
-        self.assertIn("No such skill.", self.telnet(self.ysmay, "training add skill=99999 ap=5"))
+        self.assertIn("No such skill.", self.telnet(self.ysmay, "train skill add skill=99999 ap=5"))
         self.assertIn(
             "No such mentor.",
             self.telnet(
@@ -911,12 +901,12 @@ class TrainingAMagicSkill(JourneyCase):
         for skill in (self.villainy, self.occult, self.footwork):
             self.assertIn(
                 TEACHER_LINE.format(skill=skill.name),
-                self.telnet(self.ysmay, f"training add skill={skill.pk} ap=5"),
+                self.telnet(self.ysmay, f"train skill add skill={skill.pk} ap=5"),
             )
         # A specialization is judged on its parent skill, so it is never trained alone either.
         self.assertIn(
             TEACHER_LINE.format(skill="Villainy"),
-            self.telnet(self.ysmay, f"training add spec={self.sabotage.pk} ap=5"),
+            self.telnet(self.ysmay, f"train skill add spec={self.sabotage.pk} ap=5"),
         )
         self.assertEqual(self.allocations(), 0)
 
@@ -945,7 +935,7 @@ class TrainingAMagicSkill(JourneyCase):
                         self.ysmay, f"training update id={row.pk} mentor={self.persona_of(mentor)}"
                     ),
                 )
-            self.assertIn(refusal, self.telnet(mentor, "training accept 1"))
+            self.assertIn(refusal, self.telnet(mentor, "train skill accept 1"))
             # She is told nothing at all about whoever she asked.
             self.assertEqual(notices_to(self.ysmay), [])
             row.refresh_from_db()
@@ -959,7 +949,7 @@ class TrainingAMagicSkill(JourneyCase):
             ),
         )
         self.assertIn(
-            "You have no rating in Villainy.", self.telnet(self.mira, "training accept 1")
+            "You have no rating in Villainy.", self.telnet(self.mira, "train skill accept 1")
         )
 
         # Corvin teaches Villainy, so he can agree; every Tradition teaches Reflection and
@@ -968,7 +958,7 @@ class TrainingAMagicSkill(JourneyCase):
             self.ysmay, f"training update id={row.pk} mentor={self.persona_of(self.corvin)}"
         )
         self.assertIn(
-            "You agree to teach Ysmay Villainy.", self.telnet(self.corvin, "training accept 1")
+            "You agree to teach Ysmay Villainy.", self.telnet(self.corvin, "train skill accept 1")
         )
         for skill in (self.reflection, self.occult):
             self.assertIn(
@@ -980,7 +970,7 @@ class TrainingAMagicSkill(JourneyCase):
             )
             self.assertIn(
                 f"You agree to teach Ysmay {skill.name}.",
-                self.telnet(self.hobb, "training accept 1"),
+                self.telnet(self.hobb, "train skill accept 1"),
             )
         row.refresh_from_db()
         self.assertIsNotNone(row.mentor_accepted_at)
@@ -988,7 +978,7 @@ class TrainingAMagicSkill(JourneyCase):
         # Taking the mentor off an allocation is the same request as having none.
         self.assertIn(
             TEACHER_LINE.format(skill="Villainy"),
-            self.telnet(self.ysmay, f"training update id={row.pk} mentor="),
+            self.telnet(self.ysmay, f"train skill update id={row.pk} mentor="),
         )
         row.refresh_from_db()
         self.assertEqual(row.mentor_id, self.persona_of(self.corvin))
@@ -1050,14 +1040,14 @@ class TrainingAMagicSkill(JourneyCase):
             self.ysmay,
             f"training add skill={self.villainy.pk} ap=5 mentor={self.persona_of(self.corvin)}",
         )
-        self.telnet(self.corvin, "training accept 1")
+        self.telnet(self.corvin, "train skill accept 1")
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
         agreed_at = row.mentor_accepted_at
         self.assertIsNotNone(agreed_at)
 
         self.assertIn(
             "Training allocation updated.",
-            self.telnet(self.ysmay, f"training update id={row.pk} ap=3"),
+            self.telnet(self.ysmay, f"train skill update id={row.pk} ap=3"),
         )
         row.refresh_from_db()
         self.assertEqual((row.ap_amount, row.mentor_accepted_at), (3, agreed_at))
@@ -1207,32 +1197,40 @@ class LearningAGift(JourneyCase):
         )
 
         # The meter is hers to look at and to train against.
-        told = self.telnet(self.ysmay, "train")
+        told = self.telnet(self.ysmay, "train technique")
         self.assertIn("Your in-progress technique meters:", told)
         self.assertIn(
             f"Soulsight: 0/{meter.total_required} (teacher: {tenure_of(self.hobb).display_name})",
             told,
         )
-        self.assertIn("You aren't training any techniques.", self.telnet(self.hobb, "train"))
         self.assertIn(
-            "You must invest a positive amount of AP.", self.telnet(self.ysmay, "train soulsight=0")
+            "You aren't training any techniques.", self.telnet(self.hobb, "train technique")
+        )
+        self.assertIn(
+            "You must invest a positive amount of AP.",
+            self.telnet(self.ysmay, "train technique soulsight=0"),
         )
         self.assertIn(
             "Technique training is not configured on this server yet.",
-            self.telnet(self.ysmay, "train Soulsight=2"),
+            self.telnet(self.ysmay, "train technique Soulsight=2"),
         )
         ember = TechniqueFactory(name="Ember Lance")
         self.assertIn(
             "You aren't training that technique. Accept a teaching offer or an Academy TRAIN "
             "offer to start a meter first.",
-            self.telnet(self.ysmay, f"train {ember.name.lower()}"),
+            self.telnet(self.ysmay, f"train technique {ember.name.lower()}"),
         )
         self.assertIn(
-            "'abc' is not a valid AP amount.", self.telnet(self.ysmay, "train Soulsight=abc")
+            "'abc' is not a valid AP amount.",
+            self.telnet(self.ysmay, "train technique Soulsight=abc"),
         )
-        self.assertIn("Usage: train <technique>[=<ap>].", self.telnet(self.ysmay, "train =20"))
         self.assertIn(
-            "There is no technique called 'Nothing'.", self.telnet(self.ysmay, "train Nothing")
+            "Usage: train technique <technique>[=<ap>].",
+            self.telnet(self.ysmay, "train technique =20"),
+        )
+        self.assertIn(
+            "There is no technique called 'Nothing'.",
+            self.telnet(self.ysmay, "train technique Nothing"),
         )
 
         self.assertIn("Unknown gift_unlock_id.", self.telnet(self.ysmay, "learn gift 99999"))

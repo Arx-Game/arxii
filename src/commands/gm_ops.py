@@ -67,7 +67,7 @@ _USAGE_CLAIM = "Usage: gm claim <request-id>"
 _USAGE_CHECK = (
     "Usage: gm check [find <term>] | gm check <character> <check-type>=<band>"
     " [edge=<reason>|setback=<reason>]"
-    " (requires Senior GM+; use 'setsituation' for consequential checks)"
+    " (requires Senior GM+; use 'stage situation' for consequential checks)"
 )
 _USAGE_AWARD = (
     "Usage: gm award <character> xp=<amount> [reason=<text>]"
@@ -148,7 +148,7 @@ class CmdGMDashboard(ArxCommand):
       gm claim <request-id>
       gm check [find <term>]                    (requires Senior GM+)
       gm check <character> <check-type>=<band>  [edge=<reason>|setback=<reason>]
-        (requires Senior GM+; use 'setsituation' for consequential checks)
+        (requires Senior GM+; use 'stage situation' for consequential checks)
       gm award <character> xp=<amount> [reason=<text>]
       gm award <character> dev=<trait> amount=<n> [reason=<text>]
       gm award <character> hare=<organization> reason=<text>
@@ -931,7 +931,7 @@ class CmdGMIdle(ArxCommand):
       gm idle
     """
 
-    key = "gmidle"
+    key = "gm idle"
     aliases = ()
     locks = "cmd:perm(Admin)"
     help_category = "Staff"

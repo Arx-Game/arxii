@@ -887,32 +887,30 @@ class KeepingALabStation(JourneyCase):
         self.lab = ensure_lab_kind()
 
     def test_raising_and_repairing_the_station(self) -> None:
-        hub = self.telnet(self.ysmay, "station")
+        hub = self.telnet(self.ysmay, "lab")
         self.assertIn("Station actions", hub)
         self.assertIn("There is no Lab station here.", hub)
         self.assertIn(
-            "Unknown station action 'frobnicate'. Try: install, repair, upgrade.",
-            self.telnet(self.ysmay, "station frobnicate"),
+            "Unknown lab action 'frobnicate'. Try: install, repair, upgrade.",
+            self.telnet(self.ysmay, "lab frobnicate"),
         )
         self.assertIn(
-            "You don't have standing to build here.", self.telnet(self.hobb, "station install")
+            "You don't have standing to build here.", self.telnet(self.hobb, "lab install")
         )
         self.assertIn(
-            "Usage: station install level=<n>.",
-            self.telnet(self.ysmay, "station install level=two"),
+            "Usage: lab install level=<n>.",
+            self.telnet(self.ysmay, "lab install level=two"),
         )
-        self.assertIn(
-            "Usage: station upgrade level=<n>.", self.telnet(self.ysmay, "station upgrade")
-        )
+        self.assertIn("Usage: lab upgrade level=<n>.", self.telnet(self.ysmay, "lab upgrade"))
         self.assertIn(
             "Level 9 exceeds this feature kind's maximum of 5.",
-            self.telnet(self.ysmay, "station install level=9"),
+            self.telnet(self.ysmay, "lab install level=9"),
         )
         self.assertFalse(Project.objects.exists())
 
         self.assertIn(
             "A project to raise the Lab to level 1 begins.",
-            self.telnet(self.ysmay, "station install"),
+            self.telnet(self.ysmay, "lab install"),
         )
         project = Project.objects.get(kind=ProjectKind.ROOM_FEATURE_PROGRESSION)
         self.assertEqual(project.owner_persona_id, self.ysmay.sheet_data.primary_persona.pk)
@@ -927,18 +925,18 @@ class KeepingALabStation(JourneyCase):
         station = LabStationDetails.objects.create(
             feature_instance=instance, durability=3, max_durability=10
         )
-        self.assertIn("A Lab station stands here: L1, 3/10", self.telnet(self.ysmay, "station"))
-        self.assertIn("That would not be an upgrade.", self.telnet(self.ysmay, "station install"))
+        self.assertIn("A Lab station stands here: L1, 3/10", self.telnet(self.ysmay, "lab"))
+        self.assertIn("That would not be an upgrade.", self.telnet(self.ysmay, "lab install"))
         self.assertIn(
-            "That would not be an upgrade.", self.telnet(self.ysmay, "station upgrade level=1")
+            "That would not be an upgrade.", self.telnet(self.ysmay, "lab upgrade level=1")
         )
         self.assertIn(
             "Level 9 exceeds this feature kind's maximum of 5.",
-            self.telnet(self.ysmay, "station upgrade level=9"),
+            self.telnet(self.ysmay, "lab upgrade level=9"),
         )
         self.assertIn(
             "A project to raise the Lab to level 3 begins.",
-            self.telnet(self.ysmay, "station upgrade level=3"),
+            self.telnet(self.ysmay, "lab upgrade level=3"),
         )
         self.assertEqual(
             RoomFeatureProgressionDetails.objects.get(target_level=3).target_feature_kind_id,
@@ -946,57 +944,55 @@ class KeepingALabStation(JourneyCase):
         )
 
         # Repairs cost 15 coppers a point at level 1.
-        self.assertIn(
-            "Usage: station repair points=<n>.", self.telnet(self.ysmay, "station repair")
-        )
+        self.assertIn("Usage: lab repair points=<n>.", self.telnet(self.ysmay, "lab repair"))
         self.assertIn(
             "You don't have standing to build here.",
-            self.telnet(self.hobb, "station repair points=2"),
+            self.telnet(self.hobb, "lab repair points=2"),
         )
         self.assertIn(
-            "Insufficient funds: 0c on hand.", self.telnet(self.ysmay, "station repair points=2")
+            "Insufficient funds: 0c on hand.", self.telnet(self.ysmay, "lab repair points=2")
         )
         self.assertEqual(LabStationDetails.objects.get(pk=station.pk).durability, 3)
         fund(self.ysmay, 100)
         self.assertIn(
-            "You repair the Lab station: 7/10.", self.telnet(self.ysmay, "station repair points=4")
+            "You repair the Lab station: 7/10.", self.telnet(self.ysmay, "lab repair points=4")
         )
         self.assertEqual(purse_of(self.ysmay), 40)
-        self.assertIn("A Lab station stands here: L1, 7/10", self.telnet(self.ysmay, "station"))
+        self.assertIn("A Lab station stands here: L1, 7/10", self.telnet(self.ysmay, "lab"))
         # The deficit is three points, 45 coppers; the purse holds 40.
         self.assertIn(
-            "Insufficient funds: 4s on hand.", self.telnet(self.ysmay, "station repair points=50")
+            "Insufficient funds: 4s on hand.", self.telnet(self.ysmay, "lab repair points=50")
         )
         fund(self.ysmay, 5)
         self.assertIn(
             "You repair the Lab station: 10/10.",
-            self.telnet(self.ysmay, "station repair points=50"),
+            self.telnet(self.ysmay, "lab repair points=50"),
         )
         self.assertEqual(purse_of(self.ysmay), 0)
         self.assertIn(
-            "You repair the Lab station: 10/10.", self.telnet(self.ysmay, "station repair points=5")
+            "You repair the Lab station: 10/10.", self.telnet(self.ysmay, "lab repair points=5")
         )
 
         # Broken; and next door, where she holds no standing, she may build nothing.
         station.durability = 0
         station.save(update_fields=["durability"])
         self.assertIn(
-            "A Lab station stands here: L1, 0/10 (BROKEN)", self.telnet(self.ysmay, "station")
+            "A Lab station stands here: L1, 0/10 (BROKEN)", self.telnet(self.ysmay, "lab")
         )
         self.ysmay.move_to(self.make_room("The Cellar"), quiet=True)
         self.assertIn(
-            "You don't have standing to build here.", self.telnet(self.ysmay, "station install")
+            "You don't have standing to build here.", self.telnet(self.ysmay, "lab install")
         )
-        self.assertIn("There is no Lab station here.", self.telnet(self.ysmay, "station"))
+        self.assertIn("There is no Lab station here.", self.telnet(self.ysmay, "lab"))
 
     def test_one_feature_to_a_room(self) -> None:
         RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=RoomFeatureKindFactory())
         self.assertIn(
-            "This room already has a feature installed.", self.telnet(self.ysmay, "station install")
+            "This room already has a feature installed.", self.telnet(self.ysmay, "lab install")
         )
-        self.assertIn("There is no Lab station here.", self.telnet(self.ysmay, "station"))
+        self.assertIn("There is no Lab station here.", self.telnet(self.ysmay, "lab"))
         self.assertIn(
-            "There is no Lab station here.", self.telnet(self.ysmay, "station repair points=1")
+            "There is no Lab station here.", self.telnet(self.ysmay, "lab repair points=1")
         )
 
     def test_a_kind_raised_by_rite_and_the_web_s_own_sends(self) -> None:
@@ -1006,7 +1002,7 @@ class KeepingALabStation(JourneyCase):
         self.lab.save(update_fields=["install_mechanism"])
         self.assertIn(
             "This feature kind cannot be installed via a project.",
-            self.telnet(self.ysmay, "station install"),
+            self.telnet(self.ysmay, "lab install"),
         )
         self.assertFalse(Project.objects.exists())
         self.lab.install_mechanism = RoomFeatureInstallMechanism.PROJECT

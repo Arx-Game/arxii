@@ -1,7 +1,7 @@
 """Tavern games actions (#3292): the open/join/roll/leave seam.
 
 Thin REGISTRY wrappers over ``world.tavern_games.services``; shared by the
-web Place-bar game widget and the telnet ``game`` namespace. Every mutation
+web Place-bar game widget and the telnet ``wager`` namespace. Every mutation
 converges here, no business logic in the command or the viewset.
 """
 

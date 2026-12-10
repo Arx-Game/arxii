@@ -140,17 +140,17 @@ class LockingTheDoor(JourneyCase):
             self.assertIn(reply, self.telnet(self.hobb, line), line)
 
     def test_an_intruder_picks_or_breaks_a_locked_gate(self) -> None:
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "pick gate"))
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
+        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
         self.telnet(self.hobb, "lock gate")
 
         # Lockpicking is a check staff author; without it the attempt is refused.
         self.assertIn(
-            "Lockpicking isn't available right now.", self.telnet(self.ysmay, "pick gate")
+            "Lockpicking isn't available right now.", self.telnet(self.ysmay, "door pick gate")
         )
         self.assertTrue(self.gate.db.locked)
         CheckTypeFactory(name="Lockpicking")
-        told = self.telnet(self.ysmay, "pick gate")
+        told = self.telnet(self.ysmay, "door pick gate")
         self.assertTrue(
             "You pick the lock on gate." in told or "You fail to pick the lock on gate." in told,
             told,
@@ -167,20 +167,20 @@ class LockingTheDoor(JourneyCase):
         if picked:
             self.telnet(self.hobb, "lock gate")
         with force_check_outcome(CheckOutcomeFactory(name="Fumbled", success_level=-1)) as roll:
-            told = self.telnet(self.ysmay, "pick gate")
+            told = self.telnet(self.ysmay, "door pick gate")
         self.assertEqual(roll.check_type.name, "Lockpicking")
         self.assertIn("You fail to pick the lock on gate.", told)
         self.assertTrue(self.gate.db.locked)
         self.assertTold(self.hobb, "Ysmay fumbles with the lock on gate.")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
-            told = self.telnet(self.ysmay, "pick gate")
+            told = self.telnet(self.ysmay, "door pick gate")
         self.assertIn("You pick the lock on gate.", told)
         self.assertFalse(self.gate.db.locked)
         self.assertTold(self.hobb, "Ysmay picks the lock on gate.")
         self.assertEqual(LegendEntry.objects.filter(title="Lockpicking at gate").count(), 3)
 
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
         self.assertFalse(self.gate.db.locked)
         self.assertTold(
             self.hobb, "Ysmay breaks through gate! A loud crack echoes through the area."
@@ -209,13 +209,13 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.hobb, "gate")
         self.assertEqual(self.hobb.location, self.yard)
         self.telnet(self.hobb, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "pick gate"))
+        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door pick gate"))
 
         # Locked and barred: a pick clears the lock alone, and the bars still hold her.
         self.telnet(self.hobb, "lock gate")
         CheckTypeFactory(name="Lockpicking")
         with force_check_outcome(CheckOutcomeFactory(name="Picked", success_level=1)):
-            self.assertIn("You pick the lock on gate.", self.telnet(self.ysmay, "pick gate"))
+            self.assertIn("You pick the lock on gate.", self.telnet(self.ysmay, "door pick gate"))
         self.assertFalse(self.gate.db.locked)
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
@@ -225,18 +225,18 @@ class LockingTheDoor(JourneyCase):
         # One break clears the lock and wears the bars by one; each break wears the house
         # by a tier.
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
         self.assertFalse(self.gate.db.locked)
         bars.refresh_from_db()
         self.assertEqual((bars.level, bars.dissolved_at), (2, None))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.GOOD)
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
         bars.refresh_from_db()
         self.assertEqual((bars.level, bars.dissolved_at), (1, None))
         self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
         bars.refresh_from_db()
         self.assertIsNotNone(bars.dissolved_at)
         self.building.refresh_from_db()
@@ -244,13 +244,13 @@ class LockingTheDoor(JourneyCase):
         self.telnet(self.ysmay, "gate")
         self.assertEqual(self.ysmay.location, self.yard)
         self.telnet(self.ysmay, "back")
-        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("That exit isn't locked.", self.telnet(self.ysmay, "door break gate"))
         self.assertEqual(LegendEntry.objects.filter(title="Break-in at gate").count(), 3)
 
         # A decayed house can fall no further.
         set_condition_tier(self.building, ConditionTier.DECAYED)
         self.telnet(self.hobb, "lock gate")
-        self.assertIn("You break through gate!", self.telnet(self.ysmay, "break gate"))
+        self.assertIn("You break through gate!", self.telnet(self.ysmay, "door break gate"))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.DECAYED)
 

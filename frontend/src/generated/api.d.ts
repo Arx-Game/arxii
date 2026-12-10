@@ -11391,7 +11391,7 @@ export interface paths {
      *     POST ``/api/gm/demand-ransom/`` with ``{captivity_id, amount?}``. Creates a
      *     RANSOM project standing in the captive's cell that anyone may donate toward;
      *     the captive is freed the instant it is fully funded. The same
-     *     ``demand_ransom_project`` service backs the telnet ``demandransom`` command.
+     *     ``demand_ransom_project`` service backs the telnet ``gm ransom`` command.
      */
     post: operations['gm_demand_ransom_create'];
     delete?: never;
@@ -11409,7 +11409,7 @@ export interface paths {
     };
     /**
      * @description GET /api/gm/discovery/?q=&risk=: the catalog browse the web GM panel
-     *     and the beat form use (#3564). Same search as telnet ``setsituation find``;
+     *     and the beat form use (#3564). Same search as telnet ``stage situation find``;
      *     kinds above the caller's tier never appear. Read-only, never writes a pool.
      */
     get: operations['gm_discovery_retrieve'];
@@ -31420,7 +31420,7 @@ export interface components {
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
      *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     BlockCreate: {
@@ -31434,7 +31434,7 @@ export interface components {
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
      *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     BlockCreateRequest: {
@@ -42029,7 +42029,7 @@ export interface components {
      * @description Create/update a mute with IC/OOC scope.
      *
      *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     MuteCreate: {
@@ -42045,7 +42045,7 @@ export interface components {
      * @description Create/update a mute with IC/OOC scope.
      *
      *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     MuteCreateRequest: {

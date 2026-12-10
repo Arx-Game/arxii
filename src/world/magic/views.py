@@ -1841,7 +1841,7 @@ class RitualPerformView(APIView):
         return None
 
     def _run_imbue_finisher(self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> Response:
-        """Fuse the telnet ``imbue`` finisher onto a web-hosted Rite of Imbuing.
+        """Fuse the telnet ``thread imbue`` finisher onto a web-hosted Rite of Imbuing.
 
         The canonical rite is CEREMONY-kind: performing it only mints the
         PendingRitualEffect the telnet finisher consumes. The web is the
@@ -1920,7 +1920,7 @@ class RitualPerformView(APIView):
             )
 
         # The canonical Rite of Imbuing is CEREMONY-kind: performing it only
-        # mints the PendingRitualEffect the telnet ``imbue`` finisher consumes.
+        # mints the PendingRitualEffect the telnet ``thread imbue`` finisher consumes.
         # The web is the "specialized host UI" (Ritual.client_hosted) and sends
         # one POST — fuse the finisher here so thread/amount actually apply
         # (2026-07 audit: without this the pending effect was created and the

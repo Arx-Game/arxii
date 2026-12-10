@@ -632,19 +632,19 @@ class HandingThingsOver(JourneyCase):
 
     def test_a_gm_grants_a_keepsake(self) -> None:
         locket = ItemTemplateFactory(name="Silver Locket")
-        told = self.telnet(self.ravenna, "grant_item Ysmay=Silver Locket")
+        told = self.telnet(self.ravenna, "gm grant item Ysmay=Silver Locket")
         self.assertIn("Granted 'Silver Locket' to Ysmay.", told)
         self.assertTrue(
             ItemInstance.objects.filter(
                 template=locket, holder_character_sheet=sheet_of(self.ysmay)
             ).exists()
         )
-        usage = "Usage: grant_item <character>=<item template name>"
-        self.assertIn(usage, self.telnet(self.ravenna, "grant_item"))
-        self.assertIn(usage, self.telnet(self.ravenna, "grant_item Ysmay"))
+        usage = "Usage: gm grant item <character>=<item template name>"
+        self.assertIn(usage, self.telnet(self.ravenna, "gm grant item"))
+        self.assertIn(usage, self.telnet(self.ravenna, "gm grant item Ysmay"))
         self.assertIn(
             "No item template found named 'Nothing'.",
-            self.telnet(self.ravenna, "grant_item Ysmay=Nothing"),
+            self.telnet(self.ravenna, "gm grant item Ysmay=Nothing"),
         )
         # Once, and typed: the action's own line, not Evennia's bare one (tranche 10). The
         # frames are what the web composer receives for the typed line.
@@ -652,7 +652,7 @@ class HandingThingsOver(JourneyCase):
         first_frame = len(box.calls)
         self.assertEqual(
             NOT_HERE.format("Nobody"),
-            self.telnet(self.ravenna, "grant_item Nobody=Silver Locket").strip(),
+            self.telnet(self.ravenna, "gm grant item Nobody=Silver Locket").strip(),
         )
         self.assertEqual(
             box.calls[first_frame:], [(((NOT_HERE.format("Nobody"), {"type": "error"}),), {})]
@@ -662,21 +662,24 @@ class HandingThingsOver(JourneyCase):
         self.make_player("Twin", room=self.room)
         first_frame = len(box.calls)
         narrow = "More than one match for 'Twin' (please narrow target)."
-        self.assertEqual(narrow, self.telnet(self.ravenna, "grant_item Twin=Silver Locket").strip())
+        self.assertEqual(
+            narrow, self.telnet(self.ravenna, "gm grant item Twin=Silver Locket").strip()
+        )
         self.assertEqual(box.calls[first_frame:], [(((narrow, {"type": "error"}),), {})])
         self.assertEqual(ItemInstance.objects.filter(template=locket).count(), 1)
         ObjectDBFactory(db_key="Pebble", location=self.room)
         self.assertIn(
-            "That is not a character.", self.telnet(self.ravenna, "grant_item Pebble=Silver Locket")
+            "That is not a character.",
+            self.telnet(self.ravenna, "gm grant item Pebble=Silver Locket"),
         )
 
         self.assertIn(
-            "GM trust required.", self.telnet(self.hobb, "grant_item Ysmay=Silver Locket")
+            "GM trust required.", self.telnet(self.hobb, "gm grant item Ysmay=Silver Locket")
         )
         GMProfileFactory(account=self.account_of(self.hobb), level=GMLevel.STARTING)
         self.assertIn(
             "Requires Junior GM or higher.",
-            self.telnet(self.hobb, "grant_item Ysmay=Silver Locket"),
+            self.telnet(self.hobb, "gm grant item Ysmay=Silver Locket"),
         )
         self.assertEqual(ItemInstance.objects.filter(template=locket).count(), 1)
 
@@ -685,7 +688,8 @@ class HandingThingsOver(JourneyCase):
         account.is_staff = True
         account.save(update_fields=["is_staff"])
         self.assertIn(
-            "Granted 'Silver Locket' to Hobb.", self.telnet(dagny, "grant_item Hobb=Silver Locket")
+            "Granted 'Silver Locket' to Hobb.",
+            self.telnet(dagny, "gm grant item Hobb=Silver Locket"),
         )
 
 
