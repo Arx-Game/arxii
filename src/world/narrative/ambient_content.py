@@ -30,9 +30,12 @@ if TYPE_CHECKING:
 #: (#5403). The room's bystanders receive the line.
 SPECIES_FILTER_PATH = "character.item_data.shown_species.name"
 
-#: The template slot a line uses to name the arriver. Whether a line names her is read from the
-#: template's slots, never from the rendered text.
+#: The template slots that say who the arriver is: her name, and her deeds (which point at her).
+#: Pronoun slots do not identify her. Whether a line identifies her is read from the template's
+#: slots, never from the rendered text.
 NAME_SLOT = "{name}"
+DEEDS_SLOT = "{deeds}"
+IDENTIFYING_SLOTS = (NAME_SLOT, DEEDS_SLOT)
 
 
 def _compile_condition_leaf(condition: AmbientEmoteCondition) -> dict:
@@ -143,7 +146,7 @@ def _render_body(body: str, character: object) -> str:
     Static lines (no placeholders) pass through unchanged — zero overhead for
     existing #2471 lines.
     """
-    if NAME_SLOT not in body and "{deeds}" not in body:
+    if not _line_identifies_arriver(body):
         return body
     sheet = character.character_sheet
     if sheet is None:
@@ -159,12 +162,12 @@ def _render_body(body: str, character: object) -> str:
     name = persona.display_ic()
     deeds = persona.legend_murmur.deed_titles
     deeds_str = _format_deed_list(deeds)
-    return body.replace(NAME_SLOT, name).replace("{deeds}", deeds_str)
+    return body.replace(NAME_SLOT, name).replace(DEEDS_SLOT, deeds_str)
 
 
-def _line_names_arriver(body: str) -> bool:
-    """Whether a line's template uses the name slot, so rendering it names the arriver."""
-    return NAME_SLOT in body
+def _line_identifies_arriver(body: str) -> bool:
+    """Whether a line's template uses a slot that says who the arriver is (name or deeds)."""
+    return any(slot in body for slot in IDENTIFYING_SLOTS)
 
 
 # The arriver is a Character typeclass instance; is_sneaking takes the ObjectDB base.
@@ -179,10 +182,10 @@ def _deliver_line(
     category = (
         NarrativeCategory.RENOWN if _has_renown_condition(line) else NarrativeCategory.ATMOSPHERE
     )
-    # Arrivals announce but a sneaking arrival's name stays hidden (ADR-0228, #3288), so a line
-    # that names her is not delivered to the room. A line that names nobody still fires. The
-    # arriver's own line is addressed to her and is unaffected.
-    if _line_names_arriver(line.bystander_body) and is_sneaking(character):
+    # Arrivals announce but a sneaking arrival's identity stays hidden (ADR-0228, #3288), so a
+    # line that identifies her (name or deeds) is not delivered to the room. A line that does
+    # not still fires. The arriver's own line is addressed to her and is unaffected.
+    if _line_identifies_arriver(line.bystander_body) and is_sneaking(character):
         bystander_body = ""
     else:
         bystander_body = _render_body(line.bystander_body, character)
