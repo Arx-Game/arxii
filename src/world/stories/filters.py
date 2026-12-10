@@ -69,6 +69,9 @@ class StoryFilter(django_filters.FilterSet):
     # Primary table filtering — used by the Tables frontend to show stories at a table
     primary_table = django_filters.NumberFilter(field_name="primary_table_id")
 
+    # The organization the story is run on behalf of (#2731)
+    organization = django_filters.NumberFilter(field_name="organization_id")
+
     # Date range filtering
     created_after = django_filters.DateTimeFilter(
         field_name="created_at",

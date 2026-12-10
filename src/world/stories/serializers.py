@@ -305,6 +305,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "updated_at",
             "completed_at",
             "covenant",
+            "organization",
         ]
         read_only_fields = [
             "id",
@@ -376,6 +377,7 @@ class StoryCreateSerializer(serializers.ModelSerializer):
             "summary",
             "privacy",
             "scope",
+            "organization",
         ]
 
     # Title validation constants

@@ -72,12 +72,13 @@ class StoryProtectedSubjectInline(admin.TabularInline):
 
 @admin.register(Story)
 class StoryAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["character_sheet", "owners"]
+    autocomplete_fields = ["character_sheet", "owners", "organization"]
     list_display = [
         "title",
         "status",
         "privacy",
         "scope",
+        "organization",
         "impact_tier",
         "active_gms_count",
         "participants_count",
@@ -95,7 +96,7 @@ class StoryAdmin(admin.ModelAdmin):
         (
             "Character / Group Link",
             {
-                "fields": ("character_sheet",),
+                "fields": ("character_sheet", "organization"),
                 "classes": ("collapse",),
             },
         ),
