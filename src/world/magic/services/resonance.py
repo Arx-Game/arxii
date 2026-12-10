@@ -918,10 +918,11 @@ def _anchor_ambiently_active(
     arm here tests real state. Concretely: a pyromancer's fire-gift thread must not raise
     their ability to climb a wall.
 
-    ORGANIZATION deliberately returns False. Its rule ("tied to organization missions or
-    activities", ratified 2026-07-25) needs a marker ``PullActionContext`` does not carry;
-    shipping an arm that can never fire would be worse than omitting it. Tracked as a
-    needs-design question #2731.
+    ORGANIZATION is active while its owner is on the organization's business (#2731): in a
+    room it holds, with a person it has an opinion of, or on a mission or story given on its
+    behalf. The check reads her own state, so ``PullActionContext`` needs no field for it. It
+    is the same check the Court covenant engages on. The paid pull
+    (:func:`_anchor_in_action`) still counts an organization thread as always involved.
 
     ``gift_id_by_technique`` lets a batch caller (``build_applicable_threads``, which
     invokes this once per thread in a loop, or a caller sweeping many technique-contexts
@@ -956,10 +957,13 @@ def _anchor_ambiently_active(
         room_obj_id = thread.target_sanctum_details.feature_instance.room_profile.objectdb_id
         location = character.location
         return location is not None and location.pk == room_obj_id
-    if thread.target_kind == TargetKind.RELATIONSHIP_TRACK:
-        return _relationship_target_present(thread.target_relationship, character)
-    if thread.target_kind == TargetKind.RELATIONSHIP_CAPSTONE:
-        return _relationship_target_present(thread.target_capstone, character)
+    if thread.target_kind in (TargetKind.RELATIONSHIP_TRACK, TargetKind.RELATIONSHIP_CAPSTONE):
+        anchor = (
+            thread.target_relationship
+            if thread.target_kind == TargetKind.RELATIONSHIP_TRACK
+            else thread.target_capstone
+        )
+        return _relationship_target_present(anchor, character)
     if thread.target_kind == TargetKind.FACET:
         # Direct handler access (no ``sheet_data`` hop needed) — the equipment
         # handler hangs off the Character typeclass itself (#2708 verification;
@@ -967,6 +971,10 @@ def _anchor_ambiently_active(
         return bool(character.equipped_items.item_facets_for(thread.target_facet))
     if thread.target_kind == TargetKind.MANTLE:
         return _mantle_worn(thread.target_mantle, character)
+    if thread.target_kind == TargetKind.ORGANIZATION:
+        from world.societies.on_business import is_on_organization_business  # noqa: PLC0415
+
+        return is_on_organization_business(thread.owner, thread.target_organization)
     return False
 
 

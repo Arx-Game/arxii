@@ -1414,7 +1414,7 @@ def make_court_with_mission(
       ``NPCServiceOffer``.
     - An **ACTIVE** ``MissionInstance`` whose ``source_offer`` is that offer, with
       the servant as a ``MissionParticipant`` — so
-      ``has_active_court_mission(character_sheet=servant_sheet, covenant=covenant)``
+      ``is_on_organization_business(servant_sheet, covenant.organization)``
       is True.
 
     Returns a :class:`CourtSeed`.

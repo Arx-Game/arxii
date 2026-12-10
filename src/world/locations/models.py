@@ -6,6 +6,7 @@ See ``docs/plans/2026-05-09-location-stats-design.md`` for the full design.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -13,6 +14,7 @@ from django.utils import timezone
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.locations.constants import (
     HolderType,
     KeyType,
@@ -327,7 +329,7 @@ class LocationValueModifier(DiscriminatorMixin, SharedMemoryModel):
         return f"Modifier {self.stat_key}+{self.value} @ {target}"
 
 
-class LocationOwnership(DiscriminatorMixin, SharedMemoryModel):
+class LocationOwnership(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """Who holds the deed/title/claim of right to a location.
 
     Cascades through the area hierarchy via ``AreaClosure``: the
@@ -344,6 +346,11 @@ class LocationOwnership(DiscriminatorMixin, SharedMemoryModel):
     (you call ``objects.create()``), but for backfill/import scenarios
     pass ``acquired_at`` explicitly to control the audit timestamp.
     """
+
+    # The holding organization's ``cached_ownership_rows`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("holder_organization", "cached_ownership_rows")
+    ]
 
     DISCRIMINATOR_FIELD = "parent_type"
     DISCRIMINATOR_MAP = {
@@ -446,7 +453,7 @@ class LocationOwnership(DiscriminatorMixin, SharedMemoryModel):
         return f"Ownership of {target} by {holder_name} ({active})"
 
 
-class LocationTenancy(DiscriminatorMixin, SharedMemoryModel):
+class LocationTenancy(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """A granted, time-bound right to use a specific location.
 
     Does NOT cascade most-specific-wins. The ``current_tenants`` read
@@ -463,6 +470,11 @@ class LocationTenancy(DiscriminatorMixin, SharedMemoryModel):
     construction time, not save time. Pass it explicitly for backfill /
     historical import.
     """
+
+    # The renting organization's ``cached_tenancy_rows`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("tenant_organization", "cached_tenancy_rows")
+    ]
 
     DISCRIMINATOR_FIELD = "parent_type"
     DISCRIMINATOR_MAP = {

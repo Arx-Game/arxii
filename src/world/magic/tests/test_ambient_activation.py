@@ -41,7 +41,6 @@ from world.relationships.factories import (
 )
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
-from world.societies.factories import OrganizationFactory
 
 
 def _room() -> object:
@@ -301,19 +300,3 @@ class MantleArmTests(TestCase):
         thread, _sheet, character, _mantle = self._make_mantle_thread()
         ctx = PullActionContext()
         self.assertFalse(_anchor_ambiently_active(thread, ctx, character=character))
-
-
-class OrganizationArmTests(TestCase):
-    """ORGANIZATION always returns False — no marker exists yet to test real state (#2708)."""
-
-    def test_ambient_always_rejects_organization(self) -> None:
-        sheet = CharacterSheetFactory()
-        org = OrganizationFactory()
-        thread = ThreadFactory(
-            owner=sheet,
-            target_kind=TargetKind.ORGANIZATION,
-            target_organization=org,
-            target_trait=None,
-        )
-        ctx = PullActionContext()
-        self.assertFalse(_anchor_ambiently_active(thread, ctx, character=sheet.character))

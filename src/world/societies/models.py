@@ -23,11 +23,13 @@ from typing import Any, ClassVar
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import connection, models
+from django.utils import timezone
 from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.checks.constants import EffectType
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
@@ -584,6 +586,31 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
             )
 
             ensure_default_rank_ladder(self)
+
+    @PrunedCachedProperty
+    def cached_ownership_rows(self) -> list:
+        """The locations this organization owns now, loaded once (#2731). Cleared by any
+        ``LocationOwnership`` save or delete (``PopsParentRowsMixin``)."""
+        from world.locations.models import LocationOwnership  # noqa: PLC0415
+
+        return list(LocationOwnership.objects.filter(holder_organization=self, ended_at=None))
+
+    @PrunedCachedProperty
+    def cached_tenancy_rows(self) -> list:
+        """The locations this organization rents as tenant or trustee, with the end time
+        of each, loaded once (#2731). A guest key is not a tenancy and is left out. Rows
+        that had ended before the load are left out; one that ends later is compared in
+        memory by the reader. Cleared by any ``LocationTenancy`` save or delete."""
+        from world.locations.constants import LocationRole  # noqa: PLC0415
+        from world.locations.models import LocationTenancy  # noqa: PLC0415
+
+        now = timezone.now()
+        return list(
+            LocationTenancy.objects.filter(
+                tenant_organization=self,
+                kind__in=[LocationRole.TENANT, LocationRole.TRUSTEE],
+            ).filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
+        )
 
     @cached_property
     def gift_grants_handler(self):
@@ -1307,7 +1334,7 @@ class SocietyReputation(SharedMemoryModel):
         return ReputationTier.from_value(self.value)
 
 
-class OrganizationReputation(SharedMemoryModel):
+class OrganizationReputation(PopsParentRowsMixin, SharedMemoryModel):
     """
     Tracks a persona's reputation standing with an organization.
 
@@ -1318,6 +1345,11 @@ class OrganizationReputation(SharedMemoryModel):
     Only primary or established personas can have organization reputations.
     Temporary disguises cannot build reputation.
     """
+
+    # The persona's ``cached_organization_reputations`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("persona", "cached_organization_reputations")
+    ]
 
     persona = models.ForeignKey(
         PERSONA_MODEL,

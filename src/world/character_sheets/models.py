@@ -1160,6 +1160,27 @@ class CharacterSheet(SharedMemoryModel):
         )
 
     @PrunedCachedProperty
+    def cached_mission_participations(self) -> list:
+        """Every mission this character takes part in, with the run, the NPC offer it came
+        from and that offer's role joined in (#2731). Whether the run is still active is read
+        off the identity-mapped run, so it follows the run's own saves. Cleared by any
+        ``MissionParticipant`` save or delete (``PopsParentRowsMixin``)."""
+        from world.missions.models import MissionParticipant  # noqa: PLC0415
+
+        return list(
+            MissionParticipant.objects.filter(character=self).select_related(
+                "instance__source_offer__role"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_story_participations(self) -> list:
+        """Every story this character actively takes part in, with the story joined in
+        (#2731). Whether the story is active and which organization it runs for are read off
+        the identity-mapped story. Cleared by any ``StoryParticipation`` save or delete."""
+        return list(self.story_participations.filter(is_active=True).select_related("story"))
+
+    @PrunedCachedProperty
     def cached_battle_participations(self) -> list:
         """Every battle this character is enlisted in as ACTIVE, with the battle and its
         scene joined in (#5403). Cleared by any ``BattleParticipant`` save or delete."""
