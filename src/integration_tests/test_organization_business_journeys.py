@@ -1,0 +1,429 @@
+"""Journeys for #2731: an organization thread works free while she is on its business.
+
+Ysmay is a member of the Lantern Guild and has woven a thread onto it. She knows a climbing
+technique, so her climbing capability grows with her power, and the thread adds a tier-0
+bump to that power while the guild's business is hers. The owner's rulings of 2026-12-10:
+
+- "whenever you're in a place tied to an organization, fighting an organization's enemies, or
+  doing a mission/story on behalf of an organization"
+- "Functionally, this would be identical to a Covenant of the Court: doing something on behalf
+  of your master means it's on"
+- "anyone your organization has an opinion of, friend or foe, so 'helping organization's
+  allies' would also count. so anyone it cares about"
+
+One scenario is built once: the guild's hall (owned) and a street (nobody's), the guild's
+rival (Despised), its friend (Liked) and a stranger, and a Court with its own hall and a
+master who holds a regard of the guild's friend. Each test moves one piece inside its own
+savepoint. Expected values come from the rulings and the climbing curve the grant states
+(``value = base * 2 ** (sensitivity * power / power_per_doubling)``), never from the code's own
+output.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from django.urls import reverse
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
+
+from evennia_extensions.factories import AccountFactory
+from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+)
+from world.conditions.factories import CapabilityTypeFactory
+from world.covenants.constants import CovenantType
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantFactory,
+    CovenantRoleFactory,
+)
+from world.covenants.models import Covenant
+from world.locations.constants import HolderType, LocationParentType, LocationRole
+from world.locations.factories import LocationOwnershipFactory
+from world.locations.services import end_tenancy, grant_tenancy
+from world.magic.constants import EffectKind, TargetKind
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    ResonanceFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+    ThreadFactory,
+    ThreadPullEffectFactory,
+)
+from world.magic.models import CapabilityPowerConfig
+from world.magic.types.pull import PullActionContext
+from world.mechanics.services import get_capability_sources_for_character
+from world.missions.constants import MissionStatus
+from world.missions.factories import MissionInstanceFactory, MissionParticipantFactory
+from world.missions.models import MissionInstance
+from world.npc_services.factories import NpcRegardFactory, NPCRoleFactory, NPCServiceOfferFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.services import set_active_persona
+from world.societies.factories import OrganizationFactory, OrganizationReputationFactory
+from world.societies.models import Organization
+from world.stories.factories import StoryFactory, StoryParticipationFactory
+from world.stories.models import Story
+from world.stories.types import StoryStatus
+from world.vitals.models import CharacterVitals
+
+CLIMBING = "climbing"
+# The thread's tier-0 bump, 10 at thread level 10 (one bucket of ten levels), and the grant:
+# base 5, sensitivity 1, a doubling every 10 points of power, on a technique of intensity 10.
+BUMP = 10
+BASE = 5
+INTENSITY = 10
+PER_DOUBLING = 10
+ENGAGED = "You engage your covenant role."
+REFUSED = "No covenant members present to engage with."
+
+
+def climbing_at(power: int) -> int:
+    """The climbing capability the grant states at ``power``: base * 2 ** (power / doubling)."""
+    return round(BASE * 2 ** (Decimal(power) / PER_DOUBLING))
+
+
+class WorkingForTheGuild(JourneyCase):
+    """The Lantern Guild's member climbs a little better on the guild's business."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        guild = OrganizationFactory(name="Lantern Guild")
+        cls.guild_id = guild.pk
+        hall = cls.make_room("The Guild Hall")
+        street = cls.make_room("The Street")
+        LocationOwnershipFactory(
+            parent_type=LocationParentType.ROOM,
+            area=None,
+            room_profile=hall.room_profile,
+            holder_type=HolderType.ORGANIZATION,
+            holder_persona=None,
+            holder_organization=guild,
+        )
+        SceneFactory(room=street, is_active=True)
+        cls.hall_id, cls.street_id = hall.pk, street.pk
+
+        tavern = cls.make_room("The Tavern")
+        ysmay = cls.make_player("Ysmay", room=street)
+        rival = cls.make_player("Brask", room=tavern)
+        friend = cls.make_player("Dunmore", room=tavern)
+        stranger = cls.make_player("Wren", room=street)
+        for who in (ysmay, rival, friend, stranger):
+            CharacterVitals.objects.create(
+                character_sheet=who.sheet_data, health=50, max_health=50, base_max_health=50
+            )
+        # The guild's sworn enemy (Despised) and its friend (Liked); a stranger has no row.
+        OrganizationReputationFactory(
+            persona=rival.sheet_data.primary_persona, organization=guild, value=-600
+        )
+        OrganizationReputationFactory(
+            persona=friend.sheet_data.primary_persona, organization=guild, value=300
+        )
+
+        CapabilityPowerConfig.objects.create(pk=1, power_per_doubling=PER_DOUBLING)
+        technique = TechniqueFactory(intensity=INTENSITY, damage_profile=False)
+        TechniqueCapabilityGrantFactory(
+            technique=technique,
+            capability=CapabilityTypeFactory(name=CLIMBING),
+            base_value=BASE,
+            intensity_multiplier=Decimal("1.0"),
+        )
+        CharacterTechniqueFactory(character=ysmay.sheet_data, technique=technique)
+        resonance = ResonanceFactory()
+        ThreadFactory(
+            owner=ysmay.sheet_data,
+            resonance=resonance,
+            level=10,
+            target_kind=TargetKind.ORGANIZATION,
+            target_organization=guild,
+            target_trait=None,
+        )
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.ORGANIZATION,
+            resonance=resonance,
+            tier=0,
+            effect_kind=EffectKind.INTENSITY_BUMP,
+            intensity_bump_amount=BUMP,
+            flat_bonus_amount=None,
+        )
+
+        # The Court: its own hall, and a master who holds a regard of the guild's friend.
+        master = CharacterSheetFactory()
+        court = CovenantFactory(covenant_type=CovenantType.COURT, leader=master)
+        cls.court_id = court.pk
+        court_hall = cls.make_room("The Court Hall")
+        LocationOwnershipFactory(
+            parent_type=LocationParentType.ROOM,
+            area=None,
+            room_profile=court_hall.room_profile,
+            holder_type=HolderType.ORGANIZATION,
+            holder_persona=None,
+            holder_organization=court.organization,
+        )
+        cls.court_hall_id = court_hall.pk
+        CharacterCovenantRoleFactory(
+            covenant=court,
+            covenant_role=CovenantRoleFactory(covenant_type=CovenantType.COURT),
+            character_sheet=ysmay.sheet_data,
+        )
+        NpcRegardFactory(
+            holder_persona=master.primary_persona,
+            target_persona=friend.sheet_data.primary_persona,
+            value=600,
+        )
+        cls.ysmay_id, cls.rival_id = ysmay.pk, rival.pk
+        cls.friend_id, cls.stranger_id = friend.pk, stranger.pk
+        # Every row above is on the identity map; each test reads it again by key.
+        flush_cache()
+
+    # -- the scenario's pieces, found again by key -----------------------------------------
+
+    @property
+    def guild(self):
+        return Organization.objects.get(pk=self.guild_id)
+
+    @property
+    def court(self):
+        return Covenant.objects.get(pk=self.court_id)
+
+    def character(self, pk: int):
+        return ObjectDB.objects.get(pk=pk)
+
+    @property
+    def ysmay(self):
+        return self.character(self.ysmay_id)
+
+    def room(self, pk: int):
+        return self.character(pk)
+
+    def go(self, character, room) -> None:
+        self.assertTrue(character.move_to(room, quiet=True))
+
+    def climbing(self) -> int:
+        """The climbing capability on her sheet right now: the sweep her action list reads."""
+        sources = get_capability_sources_for_character(self.ysmay)
+        return next(s.value for s in sources if s.capability_name == CLIMBING)
+
+    @property
+    def unboosted(self) -> int:
+        free = self.ysmay.threads.context_free_power
+        return climbing_at(INTENSITY + free)
+
+    @property
+    def boosted(self) -> int:
+        free = self.ysmay.threads.context_free_power
+        return climbing_at(INTENSITY + free + BUMP)
+
+    def assertOn(self) -> None:  # noqa: N802
+        self.assertEqual(self.climbing(), self.boosted)
+
+    def assertOff(self) -> None:  # noqa: N802
+        self.assertEqual(self.climbing(), self.unboosted)
+
+    # -- journey 1: the hall and the street -----------------------------------------------
+
+    def test_the_hall_lends_strength_and_the_street_does_not(self) -> None:
+        self.assertGreater(self.boosted, self.unboosted)
+        self.assertOff()
+
+        self.go(self.ysmay, self.room(self.hall_id))
+        self.assertOn()
+
+        self.go(self.ysmay, self.room(self.street_id))
+        self.assertOff()
+
+    def test_a_shop_the_guild_leases_lends_strength_in_the_same_session(self) -> None:
+        shop = self.make_room("The Guild Shop")
+        self.go(self.ysmay, shop)
+        self.assertOff()
+
+        lease = grant_tenancy(
+            kind=LocationRole.TENANT,
+            room_profile=shop.room_profile,
+            tenant_organization=self.guild,
+        )
+        self.assertOn()
+
+        end_tenancy(lease)
+        self.assertOff()
+
+    def test_a_guest_key_the_guild_holds_is_no_tie_to_the_place(self) -> None:
+        annex = self.make_room("The Annex")
+        grant_tenancy(
+            kind=LocationRole.GUEST,
+            room_profile=annex.room_profile,
+            tenant_organization=self.guild,
+        )
+        self.go(self.ysmay, annex)
+
+        self.assertOff()
+
+    # -- journey 2: friend and foe --------------------------------------------------------
+
+    def test_the_guilds_enemy_and_friend_lend_strength_and_a_stranger_does_not(self) -> None:
+        street = self.room(self.street_id)
+        rival = self.character(self.rival_id)
+        friend = self.character(self.friend_id)
+        tavern = rival.location
+        self.assertOff()  # only a stranger shares her scene
+
+        self.go(rival, street)
+        self.assertOn()  # a sworn enemy, Despised
+        self.go(rival, tavern)
+        self.assertOff()
+
+        self.go(friend, street)
+        self.assertOn()  # an ally, Liked
+
+    def test_an_enemy_wearing_a_mask_counts_as_nobody_and_her_own_mask_changes_nothing(
+        self,
+    ) -> None:
+        rival = self.character(self.rival_id)
+        self.go(rival, self.room(self.street_id))
+        rival_sheet = rival.sheet_data
+        self.assertOn()  # the Despised enemy shows his own face
+
+        set_active_persona(
+            rival_sheet,
+            PersonaFactory(character_sheet=rival_sheet, persona_type=PersonaType.TEMPORARY),
+        )
+        self.assertOff()
+
+        set_active_persona(rival_sheet, rival_sheet.primary_persona)
+        ysmay_sheet = self.ysmay.sheet_data
+        set_active_persona(
+            ysmay_sheet,
+            PersonaFactory(character_sheet=ysmay_sheet, persona_type=PersonaType.TEMPORARY),
+        )
+        self.assertOn()  # the thread is hers, whatever face she wears
+
+    def test_fighting_the_guilds_enemy_lends_strength_without_a_shared_room(self) -> None:
+        street = self.room(self.street_id)
+        rival = self.character(self.rival_id)
+        self.assertOff()
+
+        encounter = CombatEncounterFactory(room=street)
+        CombatParticipantFactory(encounter=encounter, character_sheet=self.ysmay.sheet_data)
+        self.assertOff()  # alone in the fight
+
+        CombatOpponentFactory(encounter=encounter, persona=rival.sheet_data.primary_persona)
+        self.assertOn()
+
+    # -- journey 3: a mission or a story --------------------------------------------------
+
+    def guild_mission(self) -> MissionInstance:
+        offer = NPCServiceOfferFactory(role=NPCRoleFactory(faction_affiliation=self.guild))
+        mission = MissionInstanceFactory(status=MissionStatus.ACTIVE, source_offer=offer)
+        MissionParticipantFactory(instance=mission, character=self.ysmay.sheet_data)
+        return mission
+
+    def test_the_guilds_mission_lends_strength_until_it_ends(self) -> None:
+        mission = self.guild_mission()
+        self.assertOn()
+
+        mission.status = MissionStatus.COMPLETE
+        mission.save()
+        self.assertOff()
+
+    def test_a_mission_from_a_room_trigger_has_no_organization(self) -> None:
+        mission = MissionInstanceFactory(status=MissionStatus.ACTIVE, source_offer=None)
+        MissionParticipantFactory(instance=mission, character=self.ysmay.sheet_data)
+
+        self.assertOff()
+
+    def test_a_story_run_for_the_guild_lends_strength_while_it_is_active(self) -> None:
+        story = StoryFactory(organization=None)
+        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        self.assertOff()  # a story run for nobody
+
+        story.organization = self.guild
+        story.save()
+        self.assertOn()
+
+        story.status = StoryStatus.COMPLETED
+        story.save()
+        self.assertOff()
+
+    def test_a_story_set_back_to_nobody_stops_lending_strength(self) -> None:
+        story = StoryFactory(organization=self.guild)
+        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        self.assertOn()
+
+        story.organization = None
+        story.save()
+        self.assertOff()
+
+    # -- journey 4: a repeat read costs nothing -------------------------------------------
+
+    def assertSecondReadRunsNoQuery(self) -> None:  # noqa: N802
+        handler = self.ysmay.threads
+        ctx = PullActionContext()
+        handler.contextual_thread_power(ctx)  # the first read loads what it reads
+
+        with self.assertNumQueries(0):
+            self.assertEqual(handler.contextual_thread_power(ctx), BUMP)
+
+    def test_a_second_read_in_the_hall_runs_no_query(self) -> None:
+        self.go(self.ysmay, self.room(self.hall_id))
+
+        self.assertSecondReadRunsNoQuery()
+
+    def test_a_second_read_beside_the_enemy_runs_no_query(self) -> None:
+        self.go(self.character(self.rival_id), self.room(self.street_id))
+
+        self.assertSecondReadRunsNoQuery()
+
+    def test_a_second_read_on_a_mission_runs_no_query(self) -> None:
+        self.guild_mission()
+
+        self.assertSecondReadRunsNoQuery()
+
+    # -- journey 5: the Court servant, same rule ------------------------------------------
+
+    def test_the_court_servant_engages_in_the_courts_own_hall(self) -> None:
+        self.go(self.ysmay, self.room(self.court_hall_id))
+
+        self.assertIn(ENGAGED, self.telnet(self.ysmay, "covenant engage"))
+
+    def test_the_court_servant_is_refused_in_the_street_beside_a_stranger(self) -> None:
+        self.assertIn(REFUSED, self.telnet(self.ysmay, "covenant engage"))
+
+    def test_the_court_servant_engages_beside_a_person_the_masters_regard_names(self) -> None:
+        # Dunmore walks into the street scene; the master holds a regard of him.
+        self.go(self.character(self.friend_id), self.room(self.street_id))
+
+        self.assertIn(ENGAGED, self.telnet(self.ysmay, "covenant engage"))
+
+    def test_the_court_servant_engages_on_a_mission_from_the_court(self) -> None:
+        offer = NPCServiceOfferFactory(
+            role=NPCRoleFactory(faction_affiliation=self.court.organization)
+        )
+        mission = MissionInstanceFactory(status=MissionStatus.ACTIVE, source_offer=offer)
+        MissionParticipantFactory(instance=mission, character=self.ysmay.sheet_data)
+
+        self.assertIn(ENGAGED, self.telnet(self.ysmay, "covenant engage"))
+
+    # -- journey 6: who sets the link ------------------------------------------------------
+
+    def test_staff_set_the_organization_a_story_runs_for_and_a_player_cannot(self) -> None:
+        story = StoryFactory(organization=None)
+        url = reverse("story-detail", kwargs={"pk": story.pk})
+
+        refused = self.api(self.account_of(self.ysmay)).patch(
+            url, {"organization": self.guild.pk}, format="json"
+        )
+        self.assertEqual(refused.status_code, 403, refused.content)
+        self.assertIsNone(Story.objects.get(pk=story.pk).organization_id)
+
+        staff = AccountFactory(is_staff=True)
+        accepted = self.api(staff).patch(url, {"organization": self.guild.pk}, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.assertEqual(accepted.json()["organization"], self.guild.pk)
+        shown = self.api(staff).get(url)
+        self.assertEqual(shown.json()["organization"], self.guild.pk)
