@@ -8,7 +8,7 @@ import { test, expect, type Page } from '@playwright/test';
  * Hall" running there and the account as its GM. Runs with `--config e2e.backend.config.ts`.
  *
  * Calling shadow up costs one shared amount of anima and no resonance. Each step reads back
- * what the server kept: the card's cost comes from the server, and the call-up and the GM's
+ * what the server kept: the card's cost comes from the server, and the conjuring and the GM's
  * mark are read again after a fresh load.
  */
 
@@ -38,19 +38,19 @@ async function openCast(page: Page, id: number) {
   await page.goto(`/scenes/${id}`);
   await page.locator('button:has(svg.lucide-swords)').click();
   await page.getByRole('button', { name: /Cast/ }).click();
-  await expect(page.getByTestId('gift-call-up-row')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('gift-conjure-row')).toBeVisible({ timeout: 15000 });
 }
 
 test.describe.configure({ mode: 'serial' });
 
 test.describe('a gift substance in a social scene', () => {
-  test('the card shows the call-up and the power it brings', async ({ page }) => {
+  test('the card shows the conjuring and the power it brings', async ({ page }) => {
     await logIn(page);
     const id = await sceneId(page);
     await openCast(page, id);
 
-    const row = page.getByTestId('gift-call-up-row');
-    await expect(row.getByRole('button', { name: 'Call up shadow' })).toBeEnabled();
+    const row = page.getByTestId('gift-conjure-row');
+    await expect(row.getByRole('button', { name: 'Conjure shadow' })).toBeEnabled();
     await expect(row).toContainText(COST);
     await expect(row).toContainText(/Anima: \d+ · after: \d+/);
     await expect(row).not.toContainText(/resonance/i);
@@ -62,14 +62,14 @@ test.describe('a gift substance in a social scene', () => {
       .first()
       .click();
     const lines = page.getByTestId('surroundings-lines').last();
-    await expect(lines).toContainText('Calls up shadow', { timeout: 15000 });
+    await expect(lines).toContainText('Conjures shadow', { timeout: 15000 });
     await expect(lines).toContainText(COST);
     await expect(lines).toContainText('Shadow around you');
     await expect(lines).toContainText('Shadow adds');
     await expect(lines).toContainText(/\+\d+ power/);
     await expect(lines).not.toContainText(/resonance/i);
     await page.screenshot({
-      path: test.info().outputPath('01-cast-card-free-call-up.png'),
+      path: test.info().outputPath('01-cast-card-free-conjure.png'),
       fullPage: true,
     });
   });
@@ -113,18 +113,18 @@ test.describe('a gift substance in a social scene', () => {
     const called = page.waitForResponse(
       (r) => r.url().includes('/dispatch/') && r.request().method() === 'POST'
     );
-    await page.getByRole('button', { name: 'Call up shadow' }).click();
+    await page.getByRole('button', { name: 'Conjure shadow' }).click();
     const response = await called;
     expect(response.status()).toBe(200);
     expect(((await response.json()) as { message: string }).message).toMatch(
-      /^You call up shadow\. Cost: (free|\d+ anima)\.$/
+      /^You conjure shadow\. Cost: (free|\d+ anima)\.$/
     );
     await page.screenshot({
-      path: test.info().outputPath('03-called-up.png'),
+      path: test.info().outputPath('03-conjured.png'),
       fullPage: true,
     });
 
-    // Read it back from the server: the place now holds shadow, so a cast calls up nothing
+    // Read it back from the server: the place now holds shadow, so a cast conjures nothing
     // and its card lists the place as a source of power.
     await openCast(page, id);
     await page
@@ -134,6 +134,6 @@ test.describe('a gift substance in a social scene', () => {
       .click();
     const lines = page.getByTestId('surroundings-lines').last();
     await expect(lines).toContainText('Shadow around you', { timeout: 15000 });
-    await expect(lines).not.toContainText('Calls up shadow');
+    await expect(lines).not.toContainText('Conjures shadow');
   });
 });
