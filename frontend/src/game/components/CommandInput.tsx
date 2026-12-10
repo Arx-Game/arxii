@@ -117,6 +117,11 @@ const MAX_POSE_LENGTH = 10_000;
 // `send()` path rather than risk broadcasting room-wide.
 const EXECUTE_ACTION_SPEECH_MODES = new Set(['say', 'whisper', 'tt']);
 
+/** Said when a whisper names somebody this room does not hold; the text stays in the composer. */
+const WHISPER_TARGET_ABSENT = 'That person is not here to hear a whisper.';
+/** Said when table talk is sent from no table; the text stays in the composer. */
+const TABLE_TALK_NO_PLACE = 'You are not at a table. Take a seat first.';
+
 /** No command names yet (before the first `commands` frame): one stable empty list. */
 const NO_COMMAND_NAMES: readonly string[] = [];
 /** No room yet, or nobody in it: one stable empty list, so the selector does not re-render. */
@@ -1112,7 +1117,11 @@ export function CommandInput({
             submittingRef.current = false;
             return true;
           }
-          break;
+          // A name this room does not know has nobody to hear it. The text stays in the
+          // composer: it is never sent raw and cleared with no word back (#5482).
+          toast.error(WHISPER_TARGET_ABSENT);
+          submittingRef.current = false;
+          return true;
         }
 
         case 'tt': {
@@ -1137,7 +1146,10 @@ export function CommandInput({
             submittingRef.current = false;
             return true;
           }
-          break;
+          // Table talk with no table must not go to the whole room, and the text stays.
+          toast.error(TABLE_TALK_NO_PLACE);
+          submittingRef.current = false;
+          return true;
         }
       }
       return false;
@@ -1325,14 +1337,17 @@ export function CommandInput({
       return;
     }
 
-    function submitReflection(): boolean {
-      // A pose that reflects on something outside a scene (#5124) is a structured send like
-      // `tt`: the registry `pose` action takes the reflection, and the draft and the pick clear
-      // together on the matching ack (`handleActionResult`).
+    function submitSceneLessPose(): boolean {
+      // A pose outside a scene (the quiet room) is a structured send like `tt`: the registry
+      // `pose` action takes it with a request id, and the draft clears on the matching ack
+      // (`handleActionResult`), never before the server answers (#5482). A pose that reflects
+      // on something (#5124) or reaches for a resonance rides the same send, and its picks
+      // clear with the ack.
       const reachRequest = reachFields(reach);
-      if (isPose && (isReflecting(reflection) || reachRequest.reach_resonance_id !== undefined)) {
+      if (isPose) {
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
+        holdAttachedAction(clientRequestId);
         if (isReflecting(reflection)) reflectedSendRef.current = clientRequestId;
         if (reachRequest.reach_resonance_id !== undefined) reachedSendRef.current = clientRequestId;
         // The typed "@Name" targets travel by name, as on the scene pose, and stay in the text.
@@ -1349,7 +1364,7 @@ export function CommandInput({
       }
       return false;
     }
-    if (submitReflection()) return;
+    if (submitSceneLessPose()) return;
 
     // WebSocket path: existing behavior. Server-side auto-link will attach
     // any pending ACTION interactions when the POSE is created.
