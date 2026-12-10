@@ -16,7 +16,9 @@ back the old row.
 from __future__ import annotations
 
 from decimal import Decimal
+from fractions import Fraction
 
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -47,12 +49,9 @@ from world.magic.models import (
     ResonanceCheckAward,
     ThreadResonance,
 )
-from world.magic.services import accept_thread_weaving_unlock, compute_thread_weaving_xp_cost
+from world.magic.services import accept_thread_weaving_unlock
 from world.magic.services.gain import get_resonance_gain_config
-from world.magic.services.gift_acquisition import (
-    compute_gift_unlock_xp_cost,
-    spend_xp_on_gift_unlock,
-)
+from world.magic.services.gift_acquisition import spend_xp_on_gift_unlock
 from world.magic.services.resonance import spend_resonance_for_imbuing
 from world.magic.services.technique_training import TECHNIQUE_TRAINING_CHECK_TYPE_NAME
 from world.progression.factories import CharacterPathHistoryFactory
@@ -98,6 +97,7 @@ class _World:
             )
             for skill in cls.weaving_skills
         ]
+        flush_cache()
 
     # -- one example's staff tables, rewritten in place -------------------------------------
 
@@ -171,19 +171,36 @@ class ImbuingOnlyAddsOnTopOfOneForOne(_World, HypothesisTestCase):
         with force_every_check_outcome(self.outcomes[tier]):
             result = spend_resonance_for_imbuing(sheet, thread, self.resonance, amount)
 
+        # The rule in numbers: never fewer than the amount, and at most the amount plus the
+        # table's percent of it, with any part of a point dropped. The exact figure is in the
+        # journey (10 at 50 percent gains 15).
         paid = percent if tier != UNROWED else 0
-        expected = amount + amount * paid // 100
+        most = Fraction(amount * (100 + paid), 100)
         climbed = sum(dp_cost_for_step(level) for level in range(START_LEVEL, thread.level))
-        self.assertGreaterEqual(expected, amount)
-        self.assertEqual(result.developed_points_added, expected)
-        self.assertEqual(climbed + thread.developed_points, expected)
+        gained = climbed + thread.developed_points
+        self.assertGreaterEqual(result.developed_points_added, amount)
+        self.assertLessEqual(result.developed_points_added, most)
+        self.assertGreater(result.developed_points_added, most - 1)
+        self.assertEqual(gained, result.developed_points_added)
         # The bonus grows the thread and never the resonance row, which holds what was poured.
         row = ThreadResonance.objects.get(thread=thread, resonance=self.resonance)
         self.assertEqual(row.amount, amount)
 
 
 class XPIsTheUnlockPriceWhateverTheRollLandsOn(_World, HypothesisTestCase):
-    """ "xp price is an unlock and should be charged when something is unlocked" (#4456, rule 3)"""
+    """ "xp price is an unlock and should be charged when something is unlocked" (#4456, rule 3)
+
+    Both lessons are mapped to a skill here, so the roll happens on both branches."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        MagicActivitySkillFactory(
+            activity=MagicActivity.GIFT_LEARNING,
+            skill=MagicSkillFactory(name="Gift lore"),
+            weight=Decimal(1),
+        )
+        flush_cache()
 
     @settings(max_examples=40, deadline=None)
     @given(
@@ -213,16 +230,16 @@ class XPIsTheUnlockPriceWhateverTheRollLandsOn(_World, HypothesisTestCase):
                 offer = ThreadWeavingTeachingOfferFactory(
                     teacher=teacher, unlock=unlock, banked_ap=5
                 )
-                price = compute_thread_weaving_xp_cost(unlock, learner)
                 receipt = accept_thread_weaving_unlock(learner, offer).receipt
             else:
                 gift_unlock = GiftUnlockFactory(xp_cost=cost, out_of_path_multiplier=Decimal("2.0"))
                 gift_unlock.paths.add(mine)
-                price = compute_gift_unlock_xp_cost(gift_unlock, learner)
                 receipt = spend_xp_on_gift_unlock(
                     learner, gift_unlock, teacher=teacher if taught else None
                 ).receipt
 
+        # The price is the unlock's cost, doubled outside the learner's Path (multiplier 2.0).
+        price = cost if in_path else cost * 2
         self.assertEqual(self.spent(account) - before, price)
         self.assertEqual(receipt.xp_spent, price)
 

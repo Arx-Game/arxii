@@ -5409,7 +5409,9 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consequence=(
                 "A magical roll on that check type counts the Magic skill twice when the "
                 "magic skill settings add it too. The same holds for the bonus resonance "
-                "check (it adds the affinity's skill) and the settling rite's check."
+                "check (it adds the affinity's skill, in an imbue as in a gain), the "
+                "weaving and Gift lesson roll (it adds the skills mapped to the lesson to "
+                "the Technique Training check type) and the settling rite's check."
             ),
             probe=CustomProbe(fn=_probe_check_types_weight_no_magic_skill),
             admin_model="CheckType",

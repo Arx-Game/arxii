@@ -84,6 +84,8 @@ def award_lesson_bonus(
     teacher's rating over ``training_teacher_skill_divisor``. The tier's
     ``LessonOutcomeAward`` row sets the points (none when it has no row), split across the
     mapped skills by weight. The roll passes no effort level, so it develops nothing itself.
+    A mapped skill the check type also weights counts twice: that is staff's own doing, as in
+    technique training, and the Required content dashboard lists such check types.
     Points go through ``award_development_points``, so the learner's rate modifiers apply.
     ``label`` names the lesson on each ``DevelopmentTransaction``.
     """
