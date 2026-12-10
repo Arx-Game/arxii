@@ -155,8 +155,8 @@ verdict:
 <!-- evidence-challenge round=<R> verdict=<open|satisfied> -->
 ```
 
-`verdict=satisfied` only when every claim is `PROVEN` or the PR has no
-behavior claim. Any `OPEN` or `BLOCKED` item means `verdict=open`.
+`verdict=satisfied` only when every claim is `PROVEN` or `DISMISSED`, or the
+PR has no behavior claim. Any `OPEN` or `BLOCKED` item means `verdict=open`.
 
 Then, in plain words:
 
@@ -165,9 +165,10 @@ Then, in plain words:
 
 <One or two sentences: what this PR claims, and the overall state.>
 
-1. <✅ for PROVEN, ❌ for OPEN or BLOCKED> **<claim, in plain words>**: PROVEN | OPEN | BLOCKED
+1. <✅ for PROVEN, ➖ for DISMISSED, ❌ for OPEN or BLOCKED> **<claim, in plain words>**: PROVEN | DISMISSED | OPEN | BLOCKED
    <For OPEN: what evidence would prove it, in one or two sentences.
     For PROVEN: where the evidence is.
+    For DISMISSED: the answer's reason, in a few words.
     For BLOCKED: why, and what would close it.>
 2. ...
 
