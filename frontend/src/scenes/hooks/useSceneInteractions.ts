@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { createSelector } from '@reduxjs/toolkit';
 import { fetchInteractions } from '../queries';
 import { sceneFeedQueryKey } from '../sceneFeedCache';
 import type { Interaction } from '../types';
 import { useAppSelector } from '@/store/hooks';
 import type { InteractionWsMetadata, InteractionWsPayload } from '@/hooks/types';
-import { bodyTextOf, getNarrativeBody } from '@/game/narrativeRetention';
+import { bodyTextOf, getNarrativeBody, hasLostBody } from '@/game/narrativeRetention';
 import type { RootState } from '@/store/store';
 
 /** Convert a WebSocket interaction payload to the full Interaction shape for display. */
@@ -79,12 +79,26 @@ export function mergeFeedWithLive(
   live: (InteractionWsPayload | InteractionWsMetadata)[]
 ): Interaction[] {
   const restIds = new Set(rest.map((row) => row.id));
-  return [...rest, ...live.filter((frame) => !restIds.has(frame.id)).map(wsPayloadToInteraction)];
+  return [
+    ...rest,
+    ...live
+      .filter((frame) => !restIds.has(frame.id) && !hasLostBody(frame))
+      .map(wsPayloadToInteraction),
+  ];
 }
 
-// One shared object, so a session with no retention yet selects the same
-// reference every time instead of a fresh one that re-renders the reader.
-const NO_RETENTION = { retained: 0, evicted: 0, warning: false, gap: false, dropped: 0 };
+/**
+ * The live frames the feed cannot show yet: a stored scene's row whose text this tab let go and
+ * the REST pages do not hold. They are left out until the REST history brings them back (#5482),
+ * so the reader never shows a line without its text.
+ */
+export function framesToReload(
+  rest: Interaction[],
+  live: (InteractionWsPayload | InteractionWsMetadata)[]
+): number[] {
+  const restIds = new Set(rest.map((row) => row.id));
+  return live.filter((frame) => !restIds.has(frame.id) && hasLostBody(frame)).map((f) => f.id);
+}
 
 /**
  * Backfills a scene's interactions via REST (paginated, cursor-based) and
@@ -141,22 +155,32 @@ export function useSceneInteractions(sceneId: string | undefined, viewerKey?: st
     enabled: sceneId !== undefined,
   });
 
-  const allInteractions = useMemo(() => {
-    const restInteractions =
+  const restInteractions = useMemo(
+    () =>
       interactionsQuery.data?.pages.flatMap(
         (page) => (page as { results: Interaction[] }).results
-      ) ?? [];
-
-    return mergeFeedWithLive(restInteractions, wsInteractions);
-  }, [interactionsQuery.data?.pages, wsInteractions]);
-
-  const retention = useAppSelector(
-    (state) => state.game.sessions[activeCharacter ?? '']?.sceneRetention ?? NO_RETENTION
+      ) ?? [],
+    [interactionsQuery.data?.pages]
   );
+
+  const allInteractions = useMemo(
+    () => mergeFeedWithLive(restInteractions, wsInteractions),
+    [restInteractions, wsInteractions]
+  );
+
+  // A row whose text left the cache comes back from the scene's REST history: read the pages
+  // again once per set of such rows (#5482). Older ones page in through "Load earlier history".
+  const reloadKey = framesToReload(restInteractions, wsInteractions).join(',');
+  const { refetch, isFetching } = interactionsQuery;
+  const reloadedFor = useRef('');
+  useEffect(() => {
+    if (!reloadKey || isFetching || reloadedFor.current === reloadKey) return;
+    reloadedFor.current = reloadKey;
+    void refetch();
+  }, [reloadKey, isFetching, refetch]);
 
   return {
     allInteractions,
-    retention,
     hasNextPage: interactionsQuery.hasNextPage,
     fetchNextPage: interactionsQuery.fetchNextPage,
   };

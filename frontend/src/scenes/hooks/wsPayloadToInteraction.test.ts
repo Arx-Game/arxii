@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { InteractionWsPayload } from '@/hooks/types';
 import { poseCarryingAction } from '@/gm/npcs/pendingNpcResponse';
 import type { Interaction } from '@/scenes/types';
-import {
-  LINE_NOT_KEPT,
-  clearNarrativeBodyCache,
-  narrativeBodyCache,
-} from '@/game/narrativeRetention';
-import { mergeFeedWithLive, wsPayloadToInteraction } from './useSceneInteractions';
+import { clearNarrativeBodyCache, narrativeBodyCache } from '@/game/narrativeRetention';
+import { framesToReload, mergeFeedWithLive, wsPayloadToInteraction } from './useSceneInteractions';
 
 const payload: InteractionWsPayload = {
   id: 901,
@@ -23,13 +19,35 @@ const payload: InteractionWsPayload = {
   target_persona_ids: [],
 };
 
-describe('a live row whose text this tab dropped (#5482)', () => {
-  // Regression for #5482: the row read as an empty line, as if nothing had been said.
-  it('shows a note in place of the missing text', () => {
+describe('a live row whose text this tab let go (#5482)', () => {
+  const { content: _content, line: _line, ...metadata } = payload;
+  const lost = metadata as InteractionWsPayload;
+
+  // Regression for #5482: the row read as an empty line, as if nothing had been said. A stored
+  // scene's row comes back from its REST history instead, so no line shows without its text.
+  it('is left out of the feed and named for reloading while the REST pages lack it', () => {
     clearNarrativeBodyCache();
-    const { content: _content, line: _line, ...metadata } = payload;
-    const row = wsPayloadToInteraction(metadata as InteractionWsPayload);
-    expect(row.content).toBe(LINE_NOT_KEPT);
+    expect(mergeFeedWithLive([], [lost])).toEqual([]);
+    expect(framesToReload([], [lost])).toEqual([901]);
+  });
+
+  it('is read from the REST page once that holds it', () => {
+    clearNarrativeBodyCache();
+    const restRow = { ...wsPayloadToInteraction(payload), id: 901 };
+    const merged = mergeFeedWithLive([restRow], [lost]);
+    expect(merged.map((row) => row.content)).toEqual(['stops at the edge of the plaza.']);
+    expect(framesToReload([restRow], [lost])).toEqual([]);
+  });
+
+  // A temporary scene keeps no server log: its text stays in the tab.
+  it('is never lost for a temporary scene, whose cached text is kept', () => {
+    clearNarrativeBodyCache();
+    const temporary = { ...payload, id: -123456, scene_id: 9 };
+    narrativeBodyCache.put(temporary);
+    const { content: _c, line: _l, ...bare } = temporary;
+    const merged = mergeFeedWithLive([], [bare as InteractionWsPayload]);
+    expect(merged.map((row) => row.content)).toEqual(['stops at the edge of the plaza.']);
+    clearNarrativeBodyCache();
   });
 
   it('shows the cached text when the tab still holds it', () => {

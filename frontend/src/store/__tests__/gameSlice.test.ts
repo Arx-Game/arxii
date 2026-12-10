@@ -76,13 +76,6 @@ interface Session {
   room: RoomData | null;
   scene: SceneSummary | null;
   sceneInteractions: InteractionWsPayload[];
-  sceneRetention?: {
-    retained: number;
-    evicted: number;
-    warning: boolean;
-    gap: boolean;
-    dropped?: number;
-  };
   threadLastSeen: Record<string, number>;
   sceneBaselineId: number | null;
   activeThreadTab: string | null;
@@ -1732,19 +1725,19 @@ describe('hydrateActiveCharacter (#3412 reload survival)', () => {
   });
 });
 
-// Regression for #5482: the only warning came at the row cap, far after the text of the
-// oldest lines was already gone from the body cache.
-describe('the live-line retention notice (#5482)', () => {
+// Regression for #5482: past the row cap the oldest live rows left the window whatever they
+// were, so a temporary scene line, which exists nowhere but this tab, lost its text for good.
+describe('the live window of a scene keeps the lines only this tab holds (#5482)', () => {
   afterEach(() => clearNarrativeBodyCache());
 
-  function livePose(id: number): InteractionWsPayload {
+  function livePose(id: number, scene: number): InteractionWsPayload {
     return {
       id,
       persona: { id: 7, name: 'Hobb', thumbnail_url: '' },
       content: `line ${id}`,
       mode: 'pose',
-      timestamp: `2026-12-10T10:00:${String(id % 60).padStart(2, '0')}Z`,
-      scene_id: 4,
+      timestamp: `2026-12-10T10:00:${String(Math.abs(id) % 60).padStart(2, '0')}Z`,
+      scene_id: scene,
       place_id: null,
       place_name: null,
       receiver_persona_ids: [],
@@ -1752,37 +1745,29 @@ describe('the live-line retention notice (#5482)', () => {
     };
   }
 
-  function arrive(state: ReturnType<typeof reducer>, id: number) {
-    return reducer(
-      state,
-      addSceneInteraction({ character: 'TestCharacter', interaction: livePose(id) })
-    );
+  function arrive(state: ReturnType<typeof reducer>, interaction: InteractionWsPayload) {
+    return reducer(state, addSceneInteraction({ character: 'TestCharacter', interaction }));
   }
 
-  it('warns before the body cache drops any text', () => {
+  it('lets a stored scene row leave past the cap, for the scene history to give back', () => {
     clearNarrativeBodyCache();
     let state = createStateWithSession('TestCharacter', {});
-    for (let id = 1; id <= 401; id += 1) state = arrive(state, id);
+    for (let id = 1; id <= 2_005; id += 1) state = arrive(state, livePose(id, 4));
 
-    const retention = state.sessions['TestCharacter'].sceneRetention;
-    expect(retention?.warning).toBe(true);
-    expect(retention?.dropped).toBe(0);
+    const ids = state.sessions['TestCharacter'].sceneInteractions.map((row) => row.id);
+    expect(ids).toHaveLength(2_000);
+    expect(ids[0]).toBe(6);
   });
 
-  it('stays quiet while the cache is well inside its limits', () => {
+  it('keeps every temporary scene row, however many arrive', () => {
     clearNarrativeBodyCache();
     let state = createStateWithSession('TestCharacter', {});
-    for (let id = 1; id <= 20; id += 1) state = arrive(state, id);
+    for (let n = 1; n <= 2_005; n += 1) state = arrive(state, livePose(-n * 1_000, 9));
 
-    expect(state.sessions['TestCharacter'].sceneRetention?.warning).toBe(false);
-  });
-
-  it('counts the lines whose text was dropped', () => {
-    clearNarrativeBodyCache();
-    let state = createStateWithSession('TestCharacter', {});
-    for (let id = 1; id <= 505; id += 1) state = arrive(state, id);
-
-    expect(state.sessions['TestCharacter'].sceneRetention?.dropped).toBe(5);
-    expect(narrativeBodyCache.stats().evictions).toBe(5);
+    const rows = state.sessions['TestCharacter'].sceneInteractions;
+    expect(rows).toHaveLength(2_005);
+    expect(narrativeBodyCache.get(-1_000, livePose(-1_000, 9).timestamp, 9)?.content).toBe(
+      'line -1000'
+    );
   });
 });

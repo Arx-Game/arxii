@@ -2380,13 +2380,19 @@ selected) is unchanged.
 
 ### Retention of live lines (#5482)
 
-Redux keeps the metadata of up to 2,000 live lines and the text of up to 500 of them in
-`narrativeBodyCache` (20 MiB). A line whose text was dropped reads
-`LINE_NOT_KEPT` ("This line is no longer kept on this device.") in place of its text, through
-`bodyTextOf`, in the scene feed and the quiet room alike; it never renders blank. The reader's
-notice reads `sceneRetention.warning`, which now also rises at 80 percent of the BODY cache's own
-limits, so it appears before the first text goes, and `sceneRetention.dropped` (the cache's
-eviction count) switches it to the "no longer kept" notice.
+A line a player has seen never loses its text, and the reader shows no notice about memory
+(owner ruling 2026-12-10: "we should not be truncating text in scenes. Ever"). What may leave
+the tab is only what the server can give back (`isRefetchable` in
+`frontend/src/game/narrativeRetention.ts`: a row of a stored scene, with a positive id).
+
+- **Stored scene rows** are bounded: Redux keeps the metadata of up to 2,000 live rows, and
+  `narrativeBodyCache` the text of up to 500 of them (20 MiB), least recently read first. A row
+  whose text was let go (`hasLostBody`) is left out of the live rows, and `useSceneInteractions`
+  reads the scene's REST history again (once per set of such rows, `framesToReload`). The REST
+  pages hold it, with its text, and older ones page in through "Load earlier history".
+- **Temporary scene rows** (negative ids, no server log) and **quiet room rows** (no scene; the
+  live reader has no paged history behind them) are never evicted: their bodies are pinned in the
+  cache and their metadata stays in Redux, until the scene or room changes.
 
 ### Frontend draft-safety contract
 

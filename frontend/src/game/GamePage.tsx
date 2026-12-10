@@ -156,11 +156,10 @@ function sceneFeedProps(
     : never,
   hasNextPage: boolean,
   fetchNextPage: () => void,
-  retention?: { retained: number; evicted: number; warning: boolean; gap: boolean },
   later?: { hasLaterPage: boolean; fetchLaterPage: () => void }
 ): ComponentProps<typeof GameWindow>['sceneFeed'] {
   if (!sceneId) return undefined;
-  return { sceneId, interactions, hasNextPage, fetchNextPage, retention, ...later };
+  return { sceneId, interactions, hasNextPage, fetchNextPage, ...later };
 }
 
 /** How the composer labels the speaker, when a character is assumed. */
@@ -837,10 +836,7 @@ export function GamePage() {
   // conversation rail (#4129) and the center (the reader + composer). Called unconditionally — sceneId is simply
   // undefined with no active scene, which both hooks handle without firing
   // network calls or producing threads.
-  const { allInteractions, retention, hasNextPage, fetchNextPage } = useSceneInteractions(
-    sceneId,
-    active
-  );
+  const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, active);
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
   const threading = useThreading(allInteractions, roomName, {
@@ -1276,13 +1272,12 @@ export function GamePage() {
         referenceResults,
         referencePaging.hasEarlierPage,
         referencePaging.fetchEarlierPage,
-        undefined,
         {
           hasLaterPage: referencePaging.hasLaterPage,
           fetchLaterPage: referencePaging.fetchLaterPage,
         }
       )
-    : sceneFeedProps(sceneId, tabInteractions, hasNextPage, fetchNextPage, retention);
+    : sceneFeedProps(sceneId, tabInteractions, hasNextPage, fetchNextPage);
 
   const gameWindowProps: ComponentProps<typeof GameWindow> = {
     characters,

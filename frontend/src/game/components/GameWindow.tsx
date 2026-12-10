@@ -48,7 +48,6 @@ export interface GameWindowSceneFeed {
   /** A historical reference pages later as well as earlier; a live feed never does. */
   hasLaterPage?: boolean;
   fetchLaterPage?: () => void;
-  retention?: { retained: number; evicted: number; warning: boolean; gap: boolean };
 }
 
 interface GameWindowProps {

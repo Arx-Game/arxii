@@ -206,49 +206,6 @@ describe('ThreadedNarrativeReader', () => {
     document.documentElement.style.removeProperty('--play-prose-size');
   });
 
-  describe('the live-line notice (#5482)', () => {
-    function renderWith(retention: {
-      retained: number;
-      evicted: number;
-      warning: boolean;
-      gap: boolean;
-      dropped?: number;
-    }) {
-      render(
-        <ThreadedNarrativeReader
-          sceneId="1"
-          conversationKey="scene:1"
-          conversationRef="scene:1"
-          interactions={[interaction(1, 'root', 'thread-a')]}
-          fetchNextPage={vi.fn()}
-          retention={retention}
-        />
-      );
-    }
-
-    // Regression for #5482: the warning waited for the row cap, after text was already gone.
-    it('warns while the tab still holds every text', () => {
-      renderWith({ retained: 400, evicted: 0, warning: true, gap: false, dropped: 0 });
-      expect(screen.getByTestId('narrative-retention-warning')).toHaveTextContent(
-        'This tab is close to its limit. Older lines will soon lose their text here.'
-      );
-    });
-
-    it('says once lines have lost their text, in place of the warning', () => {
-      renderWith({ retained: 600, evicted: 0, warning: true, gap: false, dropped: 5 });
-      expect(screen.getByTestId('narrative-retention-dropped')).toHaveTextContent(
-        'Some older lines are no longer kept on this device.'
-      );
-      expect(screen.queryByTestId('narrative-retention-warning')).not.toBeInTheDocument();
-    });
-
-    it('shows no notice while the tab is well inside its limits', () => {
-      renderWith({ retained: 3, evicted: 0, warning: false, gap: false, dropped: 0 });
-      expect(screen.queryByTestId('narrative-retention-warning')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('narrative-retention-dropped')).not.toBeInTheDocument();
-    });
-  });
-
   it('keeps explicit threads collapsed and exposes keyboard accessible controls', async () => {
     const user = userEvent.setup();
     render(
