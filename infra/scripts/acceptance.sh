@@ -648,9 +648,19 @@ chk   "old versions of an expired dump stay recoverable for at least 30 days" \
 # not pinned here; what is pinned is that each one gates its rules.
 chk   "Linode expiry rules exist only while backup_retention_expiry_enabled is on" \
   "grep -qF 'for_each = var.retention_expiry_enabled ? var.retention_rules : {}' ${RET_TF}/main.tf"
-chk   "the R2 rules are replaced only when backup_retention_r2_enabled is true" \
-  "[[ \$(line_no 'enabled}\" != \"true\" \]\]' infra/scripts/r2_backup_lifecycle.sh) -lt \
-      \$(line_no 'cf_api PUT' infra/scripts/r2_backup_lifecycle.sh) ]]"
+chk   "with backup_retention_r2_enabled false, R2 is only ever sent the file minus its delete rules" \
+  "grep -qF 'select(has(\"deleteObjectsTransition\") | not)' infra/scripts/r2_backup_lifecycle.sh"
+chk   "R2 is sent jq's re-encoding of what was validated, never the raw file" \
+  "has_code 'cf_api PUT \"\\\$\\{url\\}\" <\\(jq -c' infra/scripts/r2_backup_lifecycle.sh && \
+   ! has_code 'cf_api PUT .*RULES_FILE' infra/scripts/r2_backup_lifecycle.sh"
+# main.tf is what the provider actually sends. A missing prefix there means the
+# whole bucket (monthly/ and arx1/ included), so its one rule block is pinned.
+chk   "the Linode rule takes its prefix from the validated variable" \
+  "has_code 'prefix += lifecycle_rule.value.prefix' ${RET_TF}/main.tf"
+chk   "the backups bucket has exactly one lifecycle_rule block (the gated dynamic one)" \
+  "[[ \$(nc ${RET_TF}/main.tf | grep -cE 'lifecycle_rule\"? *\\{|lifecycle_rule\" *\\{') -eq 1 ]]"
+chkno "no literal prefix is written in the object storage module" \
+  "nc ${RET_TF}/main.tf | grep -E 'prefix *= *\"'"
 chk   "the R2 rules file passes its own validator (db/ and weekly/ only, 14 days or more)" \
   "bash infra/scripts/r2_backup_lifecycle.sh --validate-only"
 chk   "the R2 rules file keeps the default multipart-abort rule (a PUT replaces every rule)" \
@@ -677,7 +687,8 @@ chk   "standup.sh applies R2 rules before it drops the Cloudflare token" \
   "[[ \$(line_no 'r2_backup_lifecycle.sh\" ' infra/scripts/standup.sh) -lt \
       \$(grep -nE '^ *unset .*CLOUDFLARE_API_TOKEN' infra/scripts/standup.sh | head -1 | cut -d: -f1) ]]"
 chk   "standup.sh refuses when the backups bucket is the Terraform state bucket" \
-  "grep -q 'TF_STATE_BUCKET}\" != \"\${TF_VAR_state_bucket_label' infra/scripts/standup.sh"
+  "grep -q 'TF_STATE_BUCKET}\" != \"\${backups_label}' infra/scripts/standup.sh && \
+   [[ \$(line_no 'TF_STATE_BUCKET}\" != ' infra/scripts/standup.sh) -lt \$(line_no '^main\\(\\)' infra/scripts/standup.sh) ]]"
 
 echo "== #3200 memory observability =="
 # The game slice carries the MemoryMax cap, so a leak is contained but SILENT:

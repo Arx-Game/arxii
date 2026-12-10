@@ -137,8 +137,18 @@ preflight() {
   # #3152: the backups bucket carries lifecycle rules that EXPIRE objects. The
   # Terraform variable for it is confusingly named state_bucket_label; if it
   # ever named the remote-state bucket, those rules would land on the state.
-  [[ "${TF_STATE_BUCKET}" != "${TF_VAR_state_bucket_label:-}" ]] \
-      || fail "TF_VAR_state_bucket_label (the BACKUPS bucket) equals TF_STATE_BUCKET" \
+  # The check must run BEFORE apply, so the label is read from where tofu will
+  # read it (env, else terraform.tfvars); if neither has it, refuse.
+  local backups_label="${TF_VAR_state_bucket_label:-}"
+  if [[ -z "${backups_label}" && -f "${TF_DIR}/terraform.tfvars" ]]; then
+    backups_label="$(sed -nE 's/^[[:space:]]*state_bucket_label[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' \
+      "${TF_DIR}/terraform.tfvars" | tail -1)"
+  fi
+  [[ -n "${backups_label}" ]] \
+      || fail "cannot tell which bucket is the BACKUPS bucket: set TF_VAR_state_bucket_label" \
+              "(or state_bucket_label in terraform.tfvars) so it can be checked against TF_STATE_BUCKET"
+  [[ "${TF_STATE_BUCKET}" != "${backups_label}" ]] \
+      || fail "state_bucket_label (the BACKUPS bucket) equals TF_STATE_BUCKET" \
               "(the Terraform state bucket); they must be different buckets"
   # The release ref (standup.yml's `ref` input -> app_deploy's app_ref). It
   # names the checkout on the box (/opt/arxii/releases/<ref>) as well as
@@ -263,8 +273,9 @@ main() {
   r2_offsite_bucket="$(jqr r2_offsite_bucket)"
   r2_s3_endpoint="$(jqr r2_s3_endpoint)"
   tls_telnet_port="$(jqr tls_telnet_port)"
-  local r2_retention_enabled
+  local r2_retention_enabled cloudflare_account_id
   r2_retention_enabled="$(jqr backup_retention_r2_enabled)"
+  cloudflare_account_id="$(jqr cloudflare_account_id)"
   # Non-sensitive lists — already valid YAML flow sequences.
   local cf_ipv4_cidrs_json cf_ipv6_cidrs_json ssh_admin_cidrs_json authorized_keys_json
   cf_ipv4_cidrs_json="$(jqc cloudflare_ipv4_cidrs)"
@@ -285,7 +296,7 @@ main() {
   # file only when backup_retention_r2_enabled is true in infra/terraform/prod.
   log "R2 backup retention rules (#3152)…"
   bash "${SCRIPT_DIR}/r2_backup_lifecycle.sh" "${r2_retention_enabled}" \
-    "${TF_VAR_cloudflare_account_id:-}" "${r2_offsite_bucket}"
+    "${cloudflare_account_id}" "${r2_offsite_bucket}"
 
   wait_for_tcp "${ip}" 22 "${SSH_WAIT_TIMEOUT_S}" "${SSH_WAIT_INTERVAL_S}"
 

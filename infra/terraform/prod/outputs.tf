@@ -50,6 +50,11 @@ output "tls_telnet_port" {
 output "authorized_keys" {
   value = var.authorized_keys # public keys — NOT sensitive
 }
+# Read by standup.sh for the R2 lifecycle API call (#3152); an account id is
+# not a secret, and this works whether it came from TF_VAR_* or a tfvars file.
+output "cloudflare_account_id" {
+  value = var.cloudflare_account_id
+}
 
 # Cloudflare's published IP ranges (data source already used by the firewall
 # module wiring above) — host_firewall mirrors the same allowlist.

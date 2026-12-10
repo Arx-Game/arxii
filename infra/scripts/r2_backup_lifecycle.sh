@@ -8,8 +8,10 @@
 #       Check infra/r2/backup-lifecycle.json offline. No network. (acceptance.sh)
 #   r2_backup_lifecycle.sh <enabled:true|false> <account_id> <bucket>
 #       Always: validate the file, then READ the bucket's current rules and log
-#       them. Only when <enabled> is true: replace the bucket's rules with the
-#       file, read them back, and fail unless they match the file.
+#       them. When <enabled> is true: replace the bucket's rules with the file,
+#       read them back, and fail unless they match the file. When <enabled> is
+#       false and the bucket still has a delete rule: replace the rules with the
+#       file's rules minus every delete rule (the emergency stop), read back.
 #
 # Why this is not in Terraform: the pinned Cloudflare provider (4.x) has no R2
 # lifecycle resource. Why it is not in the dashboard: one mistyped prefix there
@@ -29,26 +31,38 @@ log()  { printf '[r2-lifecycle] %s\n' "$*"; }
 fail() { printf '[r2-lifecycle] REFUSING: %s\n' "$*" >&2; exit 1; }
 
 # The only shape of rule set this script will ever send:
-#  - a delete rule names exactly db/ or weekly/ and is at least 14 days;
-#  - monthly/ and the empty prefix are never expired;
-#  - the empty prefix only ever aborts unfinished multipart uploads.
+#  - only the keys below exist (a misspelt or unknown key is refused, so R2
+#    can never be handed a rule this check did not read);
+#  - each rule either deletes (deleteObjectsTransition) or aborts unfinished
+#    uploads (abortMultipartUploadsTransition), never both, never neither;
+#  - a delete rule names exactly db/ or weekly/ and its age is a NUMBER of at
+#    least 14 days (jq orders strings and arrays above numbers, so the type
+#    test matters);
+#  - monthly/ and the empty prefix are never expired.
+# The body sent is jq's re-encoding of the file, so a duplicate JSON key cannot
+# make R2 read a value other than the one validated here.
 validate_rules_file() {
   [[ -f "${RULES_FILE}" ]] || fail "missing ${RULES_FILE}"
   jq -e --argjson min "${MIN_EXPIRY_SECONDS}" '
-    (.rules | type == "array" and length > 0)
+    def age_ok($floor): (keys == ["condition"])
+      and (.condition | keys == ["maxAge", "type"])
+      and (.condition.type == "Age")
+      and (.condition.maxAge | type == "number" and . >= $floor);
+    (keys == ["rules"])
+    and (.rules | type == "array" and length > 0)
     and all(.rules[];
-      (.id | type == "string" and length > 0)
+      (keys - ["id", "enabled", "conditions", "deleteObjectsTransition",
+               "abortMultipartUploadsTransition"] | length == 0)
+      and (.id | type == "string" and length > 0)
       and (.enabled == true)
+      and (.conditions | type == "object" and keys == ["prefix"])
       and (.conditions.prefix | type == "string")
+      and ([has("deleteObjectsTransition"), has("abortMultipartUploadsTransition")]
+           | map(select(.)) | length == 1)
       and (if has("deleteObjectsTransition") then
              (.conditions.prefix == "db/" or .conditions.prefix == "weekly/")
-             and .deleteObjectsTransition.condition.type == "Age"
-             and .deleteObjectsTransition.condition.maxAge >= $min
-           else true end)
-      and (if .conditions.prefix == "" then
-             (has("deleteObjectsTransition") | not)
-             and (has("storageClassTransitions") | not)
-           else true end)
+             and (.deleteObjectsTransition | age_ok($min))
+           else (.abortMultipartUploadsTransition | age_ok(86400)) end)
       and ((.conditions.prefix | startswith("monthly")) | not))
     and ([.rules[].id] | length == (unique | length))
   ' "${RULES_FILE}" >/dev/null \
@@ -69,7 +83,8 @@ normalize() {
 # file descriptor, never on the command line.
 cf_api() {
   local method="$1" url="$2" body="${3:-}"
-  local -a args=(-sS -X "${method}" -H "Content-Type: application/json" -w '\n%{http_code}')
+  local -a args=(-sS --max-time 60 -X "${method}" -H "Content-Type: application/json"
+                 -w '\n%{http_code}')
   [[ -n "${body}" ]] && args+=(--data-binary "@${body}")
   curl "${args[@]}" -K <(printf 'header = "Authorization: Bearer %s"\n' "${CLOUDFLARE_API_TOKEN}") "${url}"
 }
@@ -116,22 +131,29 @@ main() {
   log "current R2 lifecycle rules on ${bucket}:"
   describe <<<"${current}"
 
-  if [[ "${enabled}" != "true" ]]; then
-    log "backup_retention_r2_enabled is false: not changing R2 rules."
-    return 0
-  fi
-
   local wanted
-  wanted="$(jq '.rules' "${RULES_FILE}")"
-  if [[ "$(normalize <<<"${current}")" == "$(normalize <<<"${wanted}")" ]]; then
-    log "R2 rules already match ${RULES_FILE}; nothing to change."
+  if [[ "${enabled}" == "true" ]]; then
+    wanted="$(jq -c '.rules' "${RULES_FILE}")"
+  elif jq -e 'any(.[]; has("deleteObjectsTransition"))' <<<"${current}" >/dev/null; then
+    # Emergency stop, or the switch turned back off: never leave R2 deleting
+    # while the repo says retention is off. Removing a delete rule can only
+    # keep more, never lose anything.
+    log "backup_retention_r2_enabled is false but R2 still has delete rules: removing them."
+    wanted="$(jq -c '[.rules[] | select(has("deleteObjectsTransition") | not)]' "${RULES_FILE}")"
+  else
+    log "backup_retention_r2_enabled is false and R2 has no delete rule: not changing R2 rules."
     return 0
   fi
 
-  log "replacing R2 lifecycle rules on ${bucket} with ${RULES_FILE}:"
+  if [[ "$(normalize <<<"${current}")" == "$(normalize <<<"${wanted}")" ]]; then
+    log "R2 rules already match; nothing to change."
+    return 0
+  fi
+
+  log "replacing R2 lifecycle rules on ${bucket} with:"
   describe <<<"${wanted}"
   local response status
-  response="$(cf_api PUT "${url}" "${RULES_FILE}")"
+  response="$(cf_api PUT "${url}" <(jq -c '{rules: .}' <<<"${wanted}"))"
   status="$(tail -n1 <<<"${response}")"
   [[ "${status}" == "200" ]] || fail "PUT lifecycle answered HTTP ${status}: $(sed '$d' <<<"${response}" | jq -c '.errors // .' 2>/dev/null)"
 
@@ -140,9 +162,9 @@ main() {
   if [[ "$(normalize <<<"${after}")" != "$(normalize <<<"${wanted}")" ]]; then
     log "R2 now reports:"
     describe <<<"${after}"
-    fail "R2 lifecycle rules read back do NOT match ${RULES_FILE}; check the bucket by hand now"
+    fail "R2 lifecycle rules read back do NOT match what was sent; check the bucket by hand now"
   fi
-  log "R2 lifecycle rules applied and read back: they match ${RULES_FILE}."
+  log "R2 lifecycle rules applied and read back: they match."
 }
 
 main "$@"
