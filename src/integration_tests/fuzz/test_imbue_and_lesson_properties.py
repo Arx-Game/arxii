@@ -25,7 +25,8 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from evennia_extensions.factories import AccountFactory
 from world.action_points.factories import ActionPointPoolFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.models import CheckTypeTrait
 from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import PathFactory
 from world.magic.constants import MagicActivity
@@ -91,6 +92,10 @@ class _World:
             ResonanceCheckAwardFactory(outcome_tier=cls.outcomes[name], gain_bonus_percent=0)
             LessonOutcomeAwardFactory(outcome_tier=cls.outcomes[name], bonus_development_points=0)
         cls.weaving_skills = [MagicSkillFactory(name=f"Weave {n}") for n in "ABC"]
+        # The check type itself weights the first weaving skill (rewritten in place per example).
+        cls.own_weight_row = CheckTypeTraitFactory(
+            check_type=cls.training_check, trait=cls.weaving_skills[0], weight=Decimal(0)
+        )
         cls.weaving_rows = [
             MagicActivitySkillFactory(
                 activity=MagicActivity.THREAD_WEAVING, skill=skill, weight=Decimal(0)
@@ -309,3 +314,35 @@ class ALessonWithNoSkillMappedNeverRollsOrRefuses(_World, HypothesisTestCase):
         self.assertTrue(
             CharacterGiftUnlock.objects.filter(character=learner, unlock=unlock).exists()
         )
+
+
+class ALessonRollNeverAddsOneSkillTwice(_World, HypothesisTestCase):
+    """ "one roll never adds a skill twice" (the coordinator's ruling on #4456, magic CLAUDE.md)"""
+
+    @settings(max_examples=40, deadline=None)
+    @given(own=st.integers(0, 8), mapped=st.integers(1, 8))
+    def test_a_skill_the_check_type_weights_counts_once_at_the_larger_weight(
+        self, own: int, mapped: int
+    ) -> None:
+        row = CheckTypeTrait.objects.get(pk=self.own_weight_row.pk)
+        row.weight = Decimal(own) / 4
+        row.save()
+        self.set_lesson_points(dict(RANKED))
+        self.set_weaving_weights([mapped, 0, 0])
+        learner, _account = self.learner()
+        offer = ThreadWeavingTeachingOfferFactory(
+            teacher=self.teacher(), unlock=ThreadWeavingUnlockFactory(xp_cost=10), banked_ap=5
+        )
+
+        with force_every_check_outcome(self.outcomes["Success"]) as capture:
+            lesson = accept_thread_weaving_unlock(learner, offer)
+
+        (call,) = [c for c in capture.calls if c.check_type == self.training_check]
+        skill = self.weaving_skills[0]
+        added = sum((t.weight for t in call.extra_traits if t.trait.pk == skill.pk), Decimal(0))
+        # The roll weighs the skill once: the check type's own weight plus what is added on
+        # top is the larger of the two, and nothing is added when the check type's is larger.
+        self.assertEqual(Decimal(own) / 4 + added, max(Decimal(own), Decimal(mapped)) / 4)
+        self.assertGreaterEqual(added, 0)
+        # The points still go to the mapped skill, so a lesson pays it the whole tier's value.
+        self.assertEqual(lesson.bonus.total_points, RANKED["Success"])

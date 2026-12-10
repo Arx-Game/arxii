@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from world.checks.models import CheckType
 from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.services import compute_check_rating, difficulty_points, perform_check
+from world.checks.types import ExtraTraitTerm
 from world.magic.constants import MagicActivity
 from world.magic.models import LessonOutcomeAward
 from world.magic.services.gift_acquisition import get_gift_acquisition_config
@@ -32,7 +33,6 @@ from world.progression.types import DevelopmentSource, ProgressionReason
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import ExtraTraitTerm
     from world.roster.models import RosterTenure
 
 
@@ -54,6 +54,27 @@ def _split_points(
     ]
     shares[0] += points - sum(shares)
     return list(zip(ordered, shares, strict=True))
+
+
+def _roll_terms(
+    check_type: CheckType, terms: tuple[ExtraTraitTerm, ...]
+) -> tuple[ExtraTraitTerm, ...]:
+    """``terms`` less what ``check_type`` already weights, so no skill counts twice in the roll.
+
+    The roll adds a mapped skill on top of the check type's own rows. A skill the check type
+    also weights keeps the larger of the two weights: the extra term carries only the part of the
+    mapped weight above the check type's, and none when the check type's weight is as large.
+    The points still go to the mapped skills by their mapped weights, so this changes only the roll.
+    """
+    own: dict[int, Decimal] = {}
+    for trait_id, weight in check_type.traits.values_list("trait_id", "weight"):  # type: ignore[attr-defined]
+        own[trait_id] = own.get(trait_id, Decimal(0)) + weight
+    rolled = []
+    for term in terms:
+        extra = term.weight - own.get(term.trait.pk, Decimal(0))
+        if extra > 0:
+            rolled.append(ExtraTraitTerm(trait=term.trait, weight=extra))
+    return tuple(rolled)
 
 
 def _teacher_help(
@@ -84,8 +105,9 @@ def award_lesson_bonus(
     teacher's rating over ``training_teacher_skill_divisor``. The tier's
     ``LessonOutcomeAward`` row sets the points (none when it has no row), split across the
     mapped skills by weight. The roll passes no effort level, so it develops nothing itself.
-    A mapped skill the check type also weights counts twice: that is staff's own doing, as in
-    technique training, and the Required content dashboard lists such check types.
+    A mapped skill the check type also weights counts once, at the larger of the two weights
+    (``_roll_terms``); the Required content dashboard still lists such check types, because
+    that weight is then the check type's, not the mapping's.
     Points go through ``award_development_points``, so the learner's rate modifiers apply.
     ``label`` names the lesson on each ``DevelopmentTransaction``.
     """
@@ -96,15 +118,16 @@ def award_lesson_bonus(
     if check_type is None:
         return NO_LESSON_BONUS
 
+    roll_terms = _roll_terms(check_type, terms)
     config = get_gift_acquisition_config()
     difficulty = difficulty_points(config.lesson_difficulty_level) - _teacher_help(
-        teacher, check_type, terms, config.training_teacher_skill_divisor
+        teacher, check_type, roll_terms, config.training_teacher_skill_divisor
     )
     result = perform_check(
         learner.character,
         check_type=check_type,
         target_difficulty=max(0, difficulty),
-        extra_traits=terms,
+        extra_traits=roll_terms,
     )
     outcome = result.outcome
     if outcome is None:

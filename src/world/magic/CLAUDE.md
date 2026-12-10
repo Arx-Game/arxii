@@ -196,7 +196,8 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   bonus resonance check borrows the Path's stat (#5394).
 - **Lessons (#4456):** a weaving lesson's and a Gift unlock's skills are mapped like any
   activity (`THREAD_WEAVING`, `GIFT_LEARNING`). A lesson's roll sets bonus development points
-  after the unlock and never changes an XP price.
+  after the unlock and never changes an XP price. A mapped skill the check type also weights counts
+  once, at the larger weight (`_roll_terms` in `services/lesson_bonus.py`).
 - **Path stats (#5394):** `Path.stats` are set by staff in the Path admin, one per stage
   number, never by a migration or a seeder. The Required content row `path-stat-counts` lists
   an active Path whose count differs from its stage number.

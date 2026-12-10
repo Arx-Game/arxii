@@ -6016,7 +6016,9 @@ points across the mapped skills by weight: each skill's share rounded down, the 
 the leftover so the total is exact. Each share goes through `award_development_points` (source
 `TRAINING`, reason `SYSTEM_AWARD`, the lesson named in the description), so rate modifiers and the
 skill-cap notes apply. A teacher with no character gives no rating help. `lesson_bonus_clause(bonus)`
-builds the sentence a player reads, and "" when nothing was awarded.
+builds the sentence a player reads, and "" when nothing was awarded. A mapped skill the check type
+also weights counts once in the roll, at the larger of the two weights (`_roll_terms`), for the
+teacher's help as for the learner's roll; the points still go by the mapped weights.
 
 `AcceptThreadWeavingOfferAction` and `PurchaseGiftUnlockAction` append that sentence to their message and
 carry `bonus_development_points` in `data`. The web answers (`POST /api/magic/teaching-offers/{id}/accept/`
