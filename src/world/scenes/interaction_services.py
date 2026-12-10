@@ -2160,7 +2160,7 @@ def record_interaction(  # noqa: PLR0913 - all fields needed for interaction cre
         mode=mode,
         scene=scene,
         place=place,
-        room=room_profile_of(character.location) if scene is None else None,
+        room=room_profile_of(character.location) if scene is None and place is None else None,
         receivers=receivers,
         target_personas=target_personas,
         pose_kind=pose_kind,
@@ -2314,6 +2314,7 @@ def narrate_privately(
         content=text,
         mode=InteractionMode.WHISPER,
         scene=scene,
+        room=room_profile_of(character.location) if scene is None else None,
         receivers=[persona],
     )
     # ADR-0293 decision 3: this is a Narrator-authored system record, so its target

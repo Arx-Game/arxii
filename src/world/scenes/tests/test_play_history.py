@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.test import tag
 from django.utils import timezone
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
@@ -19,6 +20,7 @@ from world.scenes.factories import (
 )
 from world.scenes.interaction_services import create_interaction, record_interaction
 from world.scenes.models import Interaction
+from world.scenes.narrator import narrate_room_outcome
 
 
 def _character_in(room_profile, name):
@@ -37,6 +39,7 @@ class RoomConversationTests(APITestCase):
         cls.ysmay = _character_in(cls.lantern, "Ysmay")
         cls.hobb = _character_in(cls.street, "Hobb")
         cls.viewer = AccountFactory()
+        flush_cache()
 
     def _pose(self, character, text):
         row = record_interaction(character=character, content=text, mode=InteractionMode.POSE)
@@ -68,7 +71,19 @@ class RoomConversationTests(APITestCase):
 
         self.assertEqual(keys, {f"room:{self.lantern.pk}", f"room:{self.street.pk}"})
 
+    @tag("regression")
+    def test_a_narrator_line_in_a_quiet_room_joins_that_rooms_conversation(self) -> None:
+        """Regression for #5482. The narrator's outcome line in a room with no scene was
+        stored with no room, so it pooled with every other quiet room's."""
+        narrate_room_outcome(self.lantern.objectdb, "The lamps gutter low.")
+
+        keys = {row["ref"]["key"] for row in self._conversations()}
+
+        self.assertEqual(keys, {f"room:{self.lantern.pk}"})
+
+    @tag("regression")
     def test_a_room_conversation_opens_only_its_own_lines(self) -> None:
+        """Regression for #5482. Opening one room's conversation showed every room's talk."""
         self._pose(self.ysmay, "raises a glass to the rafters.")
         self._pose(self.hobb, "sweeps the cobbles clear.")
         self.client.force_authenticate(user=self.viewer)
@@ -80,7 +95,9 @@ class RoomConversationTests(APITestCase):
             ["sweeps the cobbles clear."],
         )
 
+    @tag("regression")
     def test_lines_from_before_rooms_were_recorded_stay_one_bucket(self) -> None:
+        """Regression for #5482. An older line with no room is named honestly, not as a room."""
         InteractionFactory(scene=None, content="An older line, kept before rooms were recorded.")
 
         rows = self._conversations()
@@ -112,6 +129,7 @@ class HistoryOrderTests(APITestCase):
         for scene, minutes in ((cls.oldest, 60), (cls.middle, 40), (cls.newest, 20)):
             _line(scene, minutes)
             _line(scene, minutes - 5)
+        flush_cache()
 
     def _page(self, **params):
         self.client.force_authenticate(user=self.viewer)
@@ -130,7 +148,9 @@ class HistoryOrderTests(APITestCase):
         self.assertIsNotNone(page["before"])
         self.assertIsNone(page["after"])
 
+    @tag("regression")
     def test_paging_back_reaches_older_conversations_and_forward_returns(self) -> None:
+        """Regression for #5482. History could not page back to older conversations."""
         with patch("world.scenes.play_views.CONVERSATION_PAGE_ROWS", 4):
             first = self._page()
             older = self._page(before=first["before"])
@@ -171,6 +191,7 @@ class HistoryTitleTests(APITestCase):
         entry = RosterEntryFactory(character_sheet=cls.viewer_sheet)
         RosterTenureFactory(player_data=PlayerDataFactory(account=cls.viewer), roster_entry=entry)
         cls.other_sheet = CharacterSheetFactory()
+        flush_cache()
 
     def _results(self, **params):
         self.client.force_authenticate(user=self.viewer)
@@ -195,7 +216,9 @@ class HistoryTitleTests(APITestCase):
         self.assertEqual(row["participants"], [self.other_sheet.primary_persona.name])
         self.assertEqual(row["excerpt"], "The lamps gutter as the door swings wide.")
 
+    @tag("regression")
     def test_a_whisper_is_titled_by_the_other_person(self) -> None:
+        """Regression for #5482. A whisper read "General conversation"."""
         create_interaction(
             persona=self.other_sheet.primary_persona,
             content="Meet me at the gate.",
@@ -210,7 +233,9 @@ class HistoryTitleTests(APITestCase):
             [f"Whisper with {self.other_sheet.primary_persona.name}"],
         )
 
+    @tag("regression")
     def test_a_scene_the_viewer_may_not_view_is_not_named(self) -> None:
+        """Regression for #5482. Real titles must not name a scene the reader may not see."""
         scene = SceneFactory(name="The Hidden Vault", privacy_mode="private")
         create_interaction(
             persona=self.other_sheet.primary_persona,
