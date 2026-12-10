@@ -24,16 +24,16 @@ guarded, units only or unguarded (`.mutation/<file>/report.md`, `changes.csv` an
 `--tier postgres` runs it locally against journeys, one function per run; it has no CI job,
 because one function takes 30 to 100 minutes on Postgres. A bug-fix
 test carries `@tag("regression")` and a docstring beginning `Regression for #<issue>.`
-ADR-4248 sets the rule: a unit test is written only as the failing-first evidence of a bug
-fix, and an existing unit test is removed only on mutation evidence, with the property or
-journey written first where the kept tests do not yet catch what it catches. The Primum power
+ADR-4248 sets the rule that a unit test is written only as the failing-first evidence of a bug
+fix. It also required a mutation run before an existing unit test was removed. ADR-5471
+replaced that requirement on 2026-12-08: a PR now removes a unit test by naming the journey or
+property test that asserts the same rule, and `just mutate` is an optional tool. The Primum power
 curve is the worked example: 11 of its 69 changes were caught only by four unit tests, the
 properties in `integration_tests/fuzz/test_primum_curve_fuzz.py` written from the docstrings
 brought that to 0, and the four tests were deleted. The `world.conditions` pilot ran four
 older service functions: the six conditions journey modules caught 23 of the 77 changes the
-unit tests catch, and the report is on #4248. Follow-ups are #5262 (a run of one function in
-under 5 minutes of CI), #5263 (a mutation report on the lines a PR changes) and #5264
-(retiring `world.conditions` unit tests on mutation evidence).
+unit tests catch, and the report is on #4248. Its three follow-ups (#5262, #5263 and #5264)
+were closed once ADR-5471 made mutation runs optional.
 
 ## Built (2026-10-15, #3657 tranche 0 — the three-layer test suite's tools)
 
