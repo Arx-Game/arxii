@@ -137,10 +137,8 @@ back from the creating command's own stdout.
   `migration-conflict-rebase` workflow renumbers them after main's tip, proves it,
   pushes and re-arms the queue (#4879, ADR-4879). Pull its commit. If it has not
   run and `max_migration.txt` is the only conflict, run `just
-  migration-rebase-like-bot`: the same transform under your own identity, so a
-  review report on the PR still carries forward (#5254). When it refuses (its PR
-  comment says why), fix the collision with `arx manage rebase_migration arxii`,
-  then refresh any visual review
+  migration-rebase-like-bot`: the same transform under your own identity
+  (#5254). When it refuses (its PR comment says why), fix the collision with `arx manage rebase_migration arxii`
   (leave `max_migration.txt`'s conflict markers IN - the tool reads them, and it
   renames YOUR side: it reads `MERGE_HEAD` to tell a merge from a rebase and
   swaps the sides itself, so never swap them by hand; a hand swap double-flips
@@ -396,16 +394,14 @@ or edited MUST be reviewed with the `reviewing-migrations` skill (or the
 unattended on every converge and CI only ever migrates an empty database, so the
 failures that matter are invisible to it.
 
-**Demo fidelity is the second worked example, equally non-optional: when an issue's
-spec carries a demo link, the `demo-fidelity-reviewer` agent MUST compare the built
-surface against that demo before the PR opens.** The demo *is* the approved design
-and no other gate ever reads it again. #3660 shipped an admin page with none of its
-demo's form rows, chips, submit row or rail and no rule for any of its own class
-hooks, past nineteen green tests. **And when the finding is about styling, the
-assertion is that a rule REACHES the page, never that a class name appears in the
-markup** — the first fix for that page emitted admin's exact markup and still
-rendered unstyled, because `admin/css/forms.css` is linked by `change_form.html`
-only and a page extending `base_site.html` has to link it itself (#3667).
+**Evidence shows that the built thing does what the spec says** (#5484). A
+side-by-side with the spec's demo is welcome, and the `demo-fidelity-reviewer`
+agent is an optional tool a builder may run, not a gate. **When the finding is
+about styling, the evidence is that a rule REACHES the page, never that a class
+name appears in the markup** — #3660's first fix emitted admin's exact markup and
+still rendered unstyled, because `admin/css/forms.css` is linked by
+`change_form.html` only and a page extending `base_site.html` has to link it
+itself (#3667).
 
 ## Database & Code Quality Invariants
 
@@ -572,8 +568,10 @@ operate the change through the interface a person or caller uses, against isolat
 data, and report in plain words what you did, expected, saw, and where the evidence
 is (`tools/skills/real-testing/`). An expected result never comes from the code's own
 output. A machine that cannot carry the pass gets `BLOCKED: resources`, never a
-pass. `evidence-challenge-reviewer` challenges every PR's claims; it is advisory and
-a maintainer approval overrides it, but its challenges get real answers.
+pass. `evidence-challenge-reviewer` challenges the claims in a PR's spec until it is
+satisfied (ADR-5484). It is advisory. Its challenges get real answers, and a request
+that makes no sense gets `DISMISSED: <reason>`. Once it is satisfied or the PR is
+approved, evidence work is finished and nothing is re-run for a new commit.
 
 **Three layers, not coverage** (#3657, ADR-3657): a journey per thing a player
 does, on the real seam (`integration_tests.harness.JourneyCase`: `telnet()`

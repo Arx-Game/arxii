@@ -48,3 +48,5 @@ them.
   keeps it to one.
 - **CI screenshots only.** They need a spec, a seed and a workflow edit per screen,
   and land in a zip artifact nobody opens. They stay the fallback on the small laptop.
+
+> Amended by ADR-5484: `just shot-post <PR>` now writes the images into the PR body under a `## Screenshots` heading, so nobody pastes the Markdown, and the review report this ADR mentions no longer exists.

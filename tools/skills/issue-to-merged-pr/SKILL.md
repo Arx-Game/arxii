@@ -114,7 +114,8 @@ Pick the phase from this table (rows top-to-bottom; first match wins):
 | `OPEN` | — | all success | none | **Idle** (enqueued: run `watch-merge.sh` in the background per Step 6; not yet enqueued: post status comment, exit — review is on human) |
 
 In every `OPEN` phase, also check the evidence challenge (Step 6a): an `open`
-verdict with rounds left gets an answer before the session exits.
+verdict gets an answer before the session exits, unless the PR is already
+satisfied or approved.
 
 If the branch exists but has no open PR, fall back to the **Pre-PR phases**
 table above (driven by the issue's labels) to decide between Design,
@@ -138,25 +139,6 @@ Await-approval, and Implementation.
   `pickup-issue.sh` + separate worktree-creation sequence. Skipping it is the #1
   cause of duplicate work (two sessions on the same issue because neither
   assigned it).
-- **`pickup-issue.sh` also auto-applies `review:evidence-required` to any issue
-  carrying the `frontend` label.** This was previously a manual, agent-discretion
-  label — the #3735/#3750 incident shipped a UI that didn't resemble its approved
-  spec despite a subagent visual reviewer being assigned, and the mechanical
-  `open-pr.sh`/`enqueue-pr.sh` evidence gate (Step 5 below) only fires when this
-  label is present. Nothing applied it automatically, so it depended on an agent
-  remembering to self-add it to its own issue — the same "agent must remember"
-  shape CLAUDE.md's Reviewer Agents section flags as the problem, not the fix.
-  Fixed at pickup time instead of left as a self-compulsion. Backend-only issues
-  still get it only by deliberate choice; extend the label check if a similar
-  recurring gap shows up there.
-  **Since #4125 the same label is applied when the issue body carries a demo
-  link** (`claude.ai/artifact/...` or `claude.ai/code/artifact/...`), and
-  `open-pr.sh`/`enqueue-pr.sh` read the body themselves, so a demo-backed issue
-  is gated even when it was picked up before the fix or never labelled. The
-  helper is `scripts/_evidence-helpers.sh` (`evidence_required`). #4098, #4099
-  and #4101 carried demos and no `frontend` label, and their demo-fidelity
-  reviews reached the PR with the screenshots "taken locally and not attached".
-
 - After `start-work.sh` succeeds, `cd` into the emitted `worktree_path`. **Do NOT
   use `EnterWorktree` or create another worktree** — `start-work.sh` already ran
   `git worktree add`. Using a native worktree tool on top of it recreates the
@@ -244,8 +226,8 @@ more low-cost, read-only demo directions or screenshot variants that show the
 meaningful tradeoffs. Let the stakeholder choose, reject, or amend one in chat;
 republish the artifact and record the ruling before writing the technical design.
 For nonvisual work use concrete traces, payloads, or state-transition walkthroughs
-instead. The later `demo-fidelity-reviewer` checks implementation fidelity against
-the approved direction; it does not replace this product conversation.
+instead. The optional `demo-fidelity-reviewer` can check implementation fidelity
+against the approved direction; it does not replace this product conversation.
 
 When the stakeholder conversation is complete, retain the marker with
 `state=complete`, run the validator, and then draft the technical spec. Keep the
@@ -447,13 +429,13 @@ On conflict (exit 4):
 are clean — it is not a separate phase requiring a fresh user request or
 re-invocation.** The only human-only gate before implementation is
 `spec:approved` (Phase 2); PR-opening, CI-watch, and CI-fix are one
-continuous run from there. A second, mechanical pre-PR gate is mandatory:
-`open-pr.sh` marks evidence-required PRs and validates a committed review evidence report against the reviewed code revision (the parent of the evidence commit) before
-it pushes or opens anything. Do not write a stopping instruction like "stop
+continuous run from there. Do not write a stopping instruction like "stop
 before opening a PR" into a dispatch to a sub-skill unless the user explicitly
 asked for that checkpoint.
 
-Before opening, dispatch the local reviewer required by the issue. For a design/demo issue, this is `demo-fidelity-reviewer`; it must render the application, inspect the screenshots with a vision-capable model, complete the visual checklist, and write the report. `open-pr.sh` blocks until that report names a reviewer and has a PASS verdict.
+For a design/demo issue you may run `demo-fidelity-reviewer` before opening. It
+is optional and writes no report; the evidence is that the built thing does what
+the spec says.
 
 ### Conditional implementation-quality review
 
@@ -472,7 +454,7 @@ do not convene a permanent council. Existing narrow reviewers take precedence:
 | A character's in-character data (a ritual, thread, aura, resonance, anima, technique) looked up through `db_account`, `author_account`, `account_id`, a tenure's account or `request.user`, or a helper that picks one of an account's several characters | `character-scope-reviewer` (#5280); live-presence questions go to `pc-npc-test-reviewer` |
 | Derived eligibility/safety classifier or hand-enumerated choice/visibility family | `derived-classifier-reviewer` or `enumerated-set-reviewer` |
 | Portal, websocket, telnet protocol, or Portal-read setting | `portal-code-deploy-reviewer` |
-| Approved visual/demo surface | `demo-fidelity-reviewer` |
+| Approved visual/demo surface | `demo-fidelity-reviewer` (optional) |
 | Any behavior claim | `evidence-challenge-reviewer` runs on the PR automatically (Step 6a); dispatch it locally first when you want the challenge before the PR opens |
 | New helper, class, option, wrapper, or abstraction | `lean-diff-reviewer` |
 | Auth, permissions, privileged writes, input/trust boundary, IC/OOC audience, private content, query/resource cost, recovery, or operational burden with no narrower trigger | `implementation-quality-reviewer` with exactly the selected lens and a focused prompt |
@@ -489,18 +471,14 @@ validated issue marker), plus `PR_BRAINSTORM_DEMO` and `PR_QUALITY_REVIEW` with 
 collaborative PRD or explicit lightweight non-applicability and selected/skipped
 reviewer dispositions. `open-pr.sh` rejects missing or placeholder values.
 
-Whichever delivery mechanism is used, the report must record the exact revision,
-build/environment, ordinary user interactions, fixture/live boundaries, visual
-screenshots when a design/demo exists, one verdict per mandatory criterion, and
-an empty unresolved-findings section. A green build or component-presence test
-is not acceptance evidence. **Every PR opened by `open-pr.sh` must close its
+A green build or component-presence test is not acceptance evidence. **Every PR opened by `open-pr.sh` must close its
 issue (`Closes #N`)**. There is no keep-open override: if this PR is only a
 partial step, file a child issue for the remaining scope and make this PR close
 the child. Genuinely separable remaining scope gets its own issue via
 `file-followup.sh` (below), and the PR must close the issue that precisely
 matches the work it delivers.
 
-**Screenshots and the evidence report never go on the branch (#5310).** The
+**Screenshots never go on the branch (#5310).** The
 `review-evidence-not-committed` CI job fails any PR with a tracked file under
 `docs/reviews/` or `.github/issue-evidence/`. Do it this way instead:
 
@@ -508,41 +486,23 @@ matches the work it delivers.
    worktree (the coordinator or shepherd runs it, never an implementer subagent).
    It runs this worktree's own server on ports 4100-4106 under the heavy-work lock.
    An HTML mock is never a screenshot of the change.
-2. **Post them**: `just shot-post <pr-or-issue> <png>...`. It pushes them to
+2. **Post them**: `just shot-post <pr> <png>...`. It pushes them to
    `refs/evidence/<n>/<stamp>`, which touches no branch and starts no CI, comments
-   with the images, and prints their Markdown.
-3. **Paste that Markdown into the PR body.** The `frontend-screenshot` job requires
-   an image in the body of any PR that changes non-test `frontend/src/**/*.tsx`,
-   unless a line says `No visual change: <reason>`.
-4. **When a report is required, post it as a PR comment** with the images linked as
-   `just shot-post` printed them, and point the PR body's `- Report:` line at that
-   comment URL (`PR_EVIDENCE_URL`). CI checks every screenshot link loads.
-5. Keep the report's `Reviewed revision` as the exact commit reviewed. The gate
-   carries the report across later commits that cannot change what a screen
-   renders: commits that touch only test files, documents or `.github/`; clean
-   main merges that it reproduces; and merges of main that renumber the
-   branch's migrations, whether the bot or a person made them, provided the
-   gate rebuilds the same tree from main (`just migration-rebase-like-bot` makes
-   that merge by hand under your own identity; `arx manage rebase_migration`
-   does not produce the same bytes, so a merge made with it needs a fresh
-   review). Test files are `src/integration_tests/`,
-   any `tests/` directory under `src/` or `tools/`, `frontend/e2e/`,
-   `frontend/src/test/`, frontend `*.test.ts` and `*.test.tsx` files, and
-   frontend `__tests__/` directories. Documents are `docs/` and any `*.md`
-   file. A commit that touches any other path is a change to application code
-   and needs a fresh review and an updated report. That includes
-   `src/world/seeds/`, factories modules and `conftest.py` files outside a
-   `tests/` directory, and a source file moved into a `tests/` directory.
-   A merge of main whose conflict resolution is anything beyond the migration
-   renumbering also needs a fresh review. Once that review is complete,
-   `scripts/sync-evidence-revision.sh <pr>` can point the report at the
-   reviewed HEAD; it does not perform the review itself.
+   with the images, and writes them into the PR body under a `## Screenshots`
+   heading. Nobody pastes Markdown by hand. The `frontend-screenshot` job
+   requires an image in the body of any PR that changes non-test
+   `frontend/src/**/*.tsx`, unless a line says `No visual change: <reason>`.
+3. **Order matters.** The evidence challenge starts when the PR opens or is
+   marked ready, and it should find the screenshots already in the body. Either
+   open the PR as a draft, run `just shot-post <PR>`, and then mark it ready; or
+   run `just shot-post <issue>` before opening (it only comments on an issue) and
+   put the Markdown it prints in `PR_SUMMARY`.
 
 See `references/evidence-screenshots-not-in-main.md` for the underlying
 technique.
 
 Compose the PR body's substitution values (summary, follow-ups, sync
-summary, evidence file).
+summary).
 
 **Trivial findings never get filed — fix now or drop, no exceptions**
 (CLAUDE.md "Fold In, Don't File"). This applies to task-review and
@@ -585,8 +545,6 @@ the result of their own action is never an open design question; the only thing
 that can genuinely be open is who else sees it (#3807). Then:
 
 ```bash
-gh issue comment <issue-N> --body-file <scratch-report-path>   # -> captures the comment URL
-PR_EVIDENCE_URL="<the comment URL above>" \
 PR_SUMMARY="..." PR_VERIFICATION="<the real-testing report>" \
 PR_RAN_OR_SKIPPED="ran" PR_SYNC_SUMMARY="..." \
   scripts/open-pr.sh <branch> <issue-N> <followup-1> <followup-2> ...
@@ -598,7 +556,7 @@ what you expected, what you saw, and where the evidence is, with `BLOCKED` and
 the reason for anything you could not run. Test names and counts are not a
 Verification section.
 
-The PR body links the committed report and uses `Closes #<issue>`. `open-pr.sh`
+The PR body uses `Closes #<issue>`. `open-pr.sh`
 rejects the former `PR_KEEP_OPEN` override; partial work must close a child
 issue instead of leaving its parent open. CI also rejects non-Dependabot PRs
 without an explicit closing issue reference. Dependabot pull requests are the deliberate exception because
@@ -639,8 +597,7 @@ agent has uncommitted work in the worktree.
 
 Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 - `OK` (exit 0): first settle the evidence challenge (Step 6a), then run
-  `scripts/enqueue-pr.sh <pr-N>`. It revalidates the committed
-  report against the reviewed code revision, refuses while an open code-scanning
+  `scripts/enqueue-pr.sh <pr-N>`. It refuses while an open code-scanning
   alert or unresolved review thread sits on the PR head ref (a token that cannot read
   the alerts makes it read the security bot's review threads instead, and it says so;
   #5329), refuses while SonarCloud
@@ -664,10 +621,9 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
     CI's `migration-conflict-rebase` workflow its few minutes (#4879): it fixes a
     PR whose only conflict is that file, pushes a merge commit, re-arms the queue and
     comments `<!-- migration-auto-rebase sha=... status=resolved -->`. Then
-    `git pull --ff-only`, refresh evidence only after reviewing material changes,
-    and re-arm the watcher. On `status=refused`, or for any other conflict: merge main
-    in (never rebase once evidence URLs are published),
-    refresh the evidence only after reviewing material changes, push, re-enqueue, re-arm the watcher.
+    `git pull --ff-only` and re-arm the watcher. On `status=refused`, or for any
+    other conflict: merge main in (never rebase once evidence URLs are published),
+    push, re-enqueue, re-arm the watcher. No evidence is redone for a merge of main.
   - `DROPPED` (exit 9): the queue ejected it or a check failed there. Read the checks,
     enter the CI-fix phase, re-enqueue, re-arm the watcher.
   - `NEEDS_ANSWER` (exit 10, #4834): the PR is armed or queued but held by an
@@ -675,11 +631,12 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
     on its analyzed head (#4850), so it will never merge on its own (the SonarCloud
     issue merges, but must not). A challenge whose unproven items are all `BLOCKED`
     does not trigger this (#4882): list them under `## Open evidence challenges` in
-    the PR body (Step 6a) and let the watcher keep waiting. For a SonarCloud issue, fix it as above and push. Read `read-pr-comments.sh <pr>`. For each bot or human thread, fix what it
+    the PR body (Step 6a) and let the watcher keep waiting. A satisfied challenge or
+    an approved PR never triggers it. For a SonarCloud issue, fix it as above and push. Read `read-pr-comments.sh <pr>`. For each bot or human thread, fix what it
     flags, push, reply on the thread, and resolve it (`gh api graphql` with
     `resolveReviewThread`). For an evidence challenge with `verdict=open`, answer it
-    with an `<!-- evidence-answer -->` comment: what was run, expected, seen, and the
-    commit (quote the CI run rather than re-running locally). Then re-run
+    with an `<!-- evidence-answer -->` comment: what was run, expected, seen, and where
+    the evidence is (quote the CI run rather than re-running locally). Then re-run
     `enqueue-pr.sh` (a push can disarm auto-merge) and re-arm the watcher.
   - `CLOSED` (exit 7): tell the user; exit.
   - `TIMEOUT` (exit 6, after 110 minutes by default), exit 1 (`gh` kept failing), or
@@ -707,11 +664,16 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 ### 6a. Evidence challenge
 
 `.github/workflows/evidence-challenge.yml` runs `evidence-challenge-reviewer`
-(Haiku 5.5) when the PR opens and after each answer, up to three rounds. It
-asks, claim by claim, where the evidence is that the change works. It is
-**advisory**: never a required check, and a maintainer approval overrides it
-(ADR-4246). You still owe it real answers. Start on it as soon as the first
-challenge appears; do not wait for CI to go green.
+(Haiku 5.5) when the PR opens (not as a draft) or is marked ready, and after each
+answer. It takes its claims from the spec and asks, claim by claim, whether the
+running program does what the spec said. It is **advisory**: never a required
+check (ADR-4246, ADR-5484). You still owe it real answers. Start on it as soon
+as the first challenge appears; do not wait for CI to go green.
+
+It runs until it is satisfied, with 8 rounds as the backstop. Once any
+challenge says `verdict=satisfied`, or a maintainer approves the PR, it never
+runs on that PR again. From then on evidence work is finished: a new commit or a
+merge of main reopens nothing, and nothing is re-run or re-posted.
 
 Read the challenges (only bot-authored comments with the marker count):
 
@@ -728,19 +690,25 @@ The newest one's first line is `<!-- evidence-challenge round=R verdict=V -->`.
 - **No challenge yet:** check `gh run list --workflow evidence-challenge.yml`.
   A skipped or failed run (a fork, an outage, quota) means there is nothing to
   answer; say so in the status comment and continue.
-- **`verdict=satisfied`:** nothing to do.
-- **`verdict=open`, round below 3:** for each `OPEN` item, do the check with
-  the `real-testing` skill. Post **one** PR comment that starts with
-  `<!-- evidence-answer -->` and answers each item: what you did, what you
-  expected, what you saw, and where the evidence is; `BLOCKED: <reason>` for
-  what you cannot run. That comment starts the next round. Keep watching CI
-  while it runs.
+- **`verdict=satisfied`, or the PR is approved:** nothing to do, and nothing
+  to redo later.
+- **`verdict=open`:** answer each `OPEN` item until the verdict is `satisfied`.
+  Do the check with the `real-testing` skill, or point to the screenshot, journey
+  test or `real-test.yml` run that already shows it. Post **one** PR comment that
+  starts with `<!-- evidence-answer -->` and answers each item: what you did,
+  what you expected, what you saw, and where the evidence is;
+  `BLOCKED: <reason>` for what you cannot run. That comment starts the next
+  round. Keep watching CI while it runs.
+- **An item that makes no sense** (it cannot be met, or proves nothing, such as an
+  unresolved review thread that only another PR could create): answer it with
+  `DISMISSED: <reason>`. The challenger closes it unless the spec or the PR body
+  explicitly promises that behavior.
 - **`verdict=open`, but every open item is `BLOCKED` and you have nothing
-  new:** do not post another answer to use up a round. Go straight to the
-  round-3 handling below.
-- **`verdict=open` on round 3:** enqueue anyway. Add a
+  new:** do not post another answer to use up a round. Enqueue anyway, and add a
   `## Open evidence challenges` section to the PR body (REST PATCH, as in
   Step 8) that lists each open item and your last answer, for the maintainer.
+- **Round 8 is still `open`:** the backstop. Handle it the same way, listing the
+  open items for the maintainer.
 
 Rules:
 
@@ -932,7 +900,6 @@ where it stopped, what the human should decide.
 | Open the PR | `scripts/open-pr.sh <branch> <issue> [followups...]` |
 | File a follow-up issue | `scripts/file-followup.sh <title> <body-path> [labels...]` |
 | Comment on an issue | `scripts/comment-on-issue.sh <issue> <body-path>` |
-| Re-point evidence at the checked revision | `scripts/sync-evidence-revision.sh <pr>` |
 | Watch CI | `scripts/watch-ci.sh <pr>` |
 | Enqueue for the merge queue | `scripts/enqueue-pr.sh <pr>` |
 | Wait for the merge, in the background | `scripts/watch-merge.sh <pr>` |

@@ -86,15 +86,14 @@ behavior.)
 ### issue-to-merged-pr
 
 Carries a GitHub issue through to a merged PR with minimal human gating:
-brainstorm/spec/plan, implementation, exact-HEAD review evidence, PR, CI watch
-and fix loop, and post-merge cleanup. Multi-invocation, GitHub-as-truth. A PR
-must name a tracked evidence report and close the issue it delivers; partial
+brainstorm/spec/plan, implementation, PR, evidence challenge, CI watch and fix
+loop, and post-merge cleanup. Multi-invocation, GitHub-as-truth. A PR must
+close the issue it delivers; partial
 work must close a child issue rather than silently leaving its parent open.
 Dependabot pull requests are the CI exception because dependency updates may
 not have repository issues. See
-[issue-to-merged-pr/README.md](issue-to-merged-pr/README.md),
-[the design doc](issue-to-merged-pr/references/design.md), and
-[the evidence template](../../tools/skills/issue-to-merged-pr/templates/review-evidence.md).
+[issue-to-merged-pr/README.md](issue-to-merged-pr/README.md)
+and [the design doc](issue-to-merged-pr/references/design.md).
 
 ### codebase-indexing
 
@@ -156,7 +155,7 @@ page, a migration against a production copy) and reporting what was seen, in pla
 words; unit tests alone are not proof. Checks the machine first and records
 `BLOCKED: resources` instead of a pass it cannot carry. Adapted from an MIT skill
 (see its `LICENSE`). Its report fills the PR's Verification section, which the
-`evidence-challenge-reviewer` agent challenges on every PR (ADR-4246).
+`evidence-challenge-reviewer` agent challenges until satisfied (ADR-4246, ADR-5484).
 
 ### domain-glossary-and-adr
 

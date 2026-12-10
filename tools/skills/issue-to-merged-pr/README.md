@@ -13,13 +13,12 @@ same workflow inside the devcontainer.
    to skip (chore, docs, dep-bump, typo fixes).
 3. **Implementation** — works through the plan.
 4. **Sync with main** — rebases, surfaces cross-issue overlap.
-5. **Push & PR** — validates a committed review-evidence report against the
-   exact HEAD, then opens a templated PR with durable evidence and links to
-   follow-up issues filed during implementation. Every workflow PR closes its
+5. **Push & PR** — opens a templated PR with its real-testing report and links
+   to follow-up issues filed during implementation. Every workflow PR closes its
    issue; partial work closes a child issue rather than using `Refs`. Dependabot
    PRs are exempt because automated dependency updates may lack issues.
-6. **CI watch** — polls per a smart cadence (~25 min cap), with the evidence
-   report revalidated before merge-queue enqueue.
+6. **CI watch** — polls per a smart cadence (~25 min cap), and answers the
+   evidence challenge until it is satisfied.
 7. **CI fix** — reads failure logs, fixes, pushes; bails after 3 same-check
    failures or 5 total pushes.
 8. **PR-comment phase** — on re-invocation, reads unread comments via a
@@ -88,7 +87,8 @@ cross-issue overlap detection, token scopes, distribution model.
 
 `just shot-post <issue-or-pr> <png>...` (`tools/shot_post.sh`, #5310) pushes the
 images to `refs/evidence/<n>/<stamp>`, which touches no branch, and comments with
-links by commit SHA. Take the PNGs from the running app with `just shot`. See
+links by commit SHA. On a PR number it also writes them into the PR body under a
+`## Screenshots` heading. Take the PNGs from the running app with `just shot`. See
 `references/evidence-screenshots-not-in-main.md`.
 
 ## Updating
@@ -96,6 +96,3 @@ links by commit SHA. Take the PNGs from the running app with `just shot`. See
 Edit files in this directory. In the devcontainer, the symlink picks up
 changes instantly — no copy step. On bare-metal, repeat the symlink (or
 re-copy on Windows).
-
-
-Ordinary PRs are not required to carry a review report. The `spec-evidence` GitHub Action skips them unless the PR body contains the generated `<!-- review-evidence-required -->` marker; evidence-required PRs fail when the report is missing or stale.

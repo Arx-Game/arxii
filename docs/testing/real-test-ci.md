@@ -101,8 +101,6 @@ asserts), because the agent that wrote the change did not produce it. To cite it
 in a PR comment or in an `<!-- evidence-answer -->`:
 
 - Link the run URL and the artifact URL (both are in the job summary).
-- Name the commit the run built (`GITHUB_SHA` is printed; on a PR it is the merge
-  commit, so also give the PR head SHA).
 - Say which spec and which step covers the claim and what the screenshot or trace
   shows. A green run only proves what its specs assert; a change in a surface no
   spec visits is still unproven, and the answer should say `BLOCKED` for that part.
