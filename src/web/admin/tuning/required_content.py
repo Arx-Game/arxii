@@ -2859,8 +2859,9 @@ def _probe_resonance_bonus_check() -> ProbeResult:
     """The resonance gain config names a bonus check type (#5308).
 
     Consumer: `world/magic/services/resonance_checks.py _roll_bonus_check()`, read by every
-    earned gain, pull and kindled cast. With `ResonanceGainConfig.bonus_check_type` unset it
-    rolls nothing: every gain pays its plain amount and every pull is worth 100 percent.
+    earned gain, pull, kindled cast and Rite of Imbuing. With `ResonanceGainConfig.bonus_check_type`
+    unset it rolls nothing: every gain pays its plain amount, every pull is worth 100 percent
+    and every imbue gives exactly one thread point for each resonance point.
     """
     from world.magic.services.gain import get_resonance_gain_config  # noqa: PLC0415
 
@@ -2877,8 +2878,8 @@ def _probe_resonance_check_awards() -> ProbeResult:
     """Every outcome tier has a resonance check award (#5308).
 
     Consumer: `world/magic/services/resonance_checks.py _award_for()`. A roll that lands on a
-    tier with no `ResonanceCheckAward` row adds nothing to a gain and leaves a pull worth 100
-    percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
+    tier with no `ResonanceCheckAward` row adds nothing to a gain or an imbue and leaves a pull
+    worth 100 percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
     Sineating probe uses. A tier above Critical Success needs no row (#5381): with none of
     its own it reads the nearest lower success tier's.
     """
@@ -2896,6 +2897,33 @@ def _probe_resonance_check_awards() -> ProbeResult:
             present=False,
             missing=missing,
             detail=f"No resonance check award for outcome(s): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_lesson_outcome_awards() -> ProbeResult:
+    """Every outcome tier has a lesson outcome award (#4456).
+
+    Consumer: `world/magic/services/lesson_bonus.py award_lesson_bonus()`. A lesson roll that
+    lands on a tier with no `LessonOutcomeAward` row awards no development points, so the probe
+    lists each `CheckOutcome` with no row, the same tier query the resonance award probe uses.
+    A tier above Critical Success needs no row: with none of its own it reads the nearest lower
+    success tier's.
+    """
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
+    from world.magic.models import LessonOutcomeAward  # noqa: PLC0415
+
+    missing = tuple(
+        tiers_needing_a_row()
+        .exclude(pk__in=LessonOutcomeAward.objects.values("outcome_tier_id"))
+        .order_by("success_level")
+        .values_list("name", flat=True)
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No lesson outcome award for outcome(s): {', '.join(missing)}.",
         )
     return ProbeResult(present=True)
 
@@ -4235,10 +4263,14 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="technique-training-check-type",
             label="Technique Training check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/technique_training.py resolve_training_check()",
+            consumer=(
+                "world/magic/services/technique_training.py resolve_training_check(), "
+                "world/magic/services/lesson_bonus.py award_lesson_bonus()"
+            ),
             consequence=(
                 "Training a technique crashes with CheckType.DoesNotExist instead "
-                "of rolling the Technique Training check."
+                "of rolling the Technique Training check, and a weaving lesson or a "
+                "taught Gift unlock rolls nothing and awards no development points."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(TECHNIQUE_TRAINING_CHECK_TYPE_NAME,)),
         ),
@@ -4880,9 +4912,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "ResonanceGainConfig.bonus_check_type"
             ),
             consequence=(
-                "Players' earned resonance pays its plain amount and every thread pull is "
-                "worth full strength: a trained villain, hero or mirror gains and pulls no "
-                "better than an untrained one, until staff set the check type."
+                "Players' earned resonance pays its plain amount, every thread pull is "
+                "worth full strength and every imbue gives one thread point for each "
+                "resonance point: a trained villain, hero or mirror gains, pulls and imbues "
+                "no better than an untrained one, until staff set the check type."
             ),
             probe=CustomProbe(fn=_probe_resonance_bonus_check),
             admin_model="ResonanceGainConfig",
@@ -4894,11 +4927,24 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consumer="world/magic/services/resonance_checks.py _award_for()",
             consequence=(
                 "A bonus check that lands on an outcome tier with no award adds nothing to "
-                "the player's gain and leaves their pull at full strength, so a good or bad "
-                "roll at that tier changes nothing."
+                "the player's gain or imbue and leaves their pull at full strength, so a good "
+                "or bad roll at that tier changes nothing."
             ),
             probe=CustomProbe(fn=_probe_resonance_check_awards),
             admin_model="ResonanceCheckAward",
+        ),
+        ContentDependency(
+            key="lesson-outcome-awards",
+            label="A lesson outcome award for every outcome tier",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/lesson_bonus.py award_lesson_bonus()",
+            consequence=(
+                "A weaving lesson or a taught Gift unlock whose roll lands on an outcome tier "
+                "with no award gives no development points, so a good or bad roll at that tier "
+                "changes nothing. The XP price is the same either way."
+            ),
+            probe=CustomProbe(fn=_probe_lesson_outcome_awards),
+            admin_model="LessonOutcomeAward",
         ),
         ContentDependency(
             key="affinity-skills",
