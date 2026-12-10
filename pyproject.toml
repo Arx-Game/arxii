@@ -140,6 +140,13 @@ external = ["STRING_LITERAL", "PREFETCH_STRING", "SHARED_MEMORY", "USE_FILTERSET
     "EM102",   # f-string in exception: the refusal text
 ]
 
+# Backup copy planner (#3152), run on the production box by the backup jobs: every
+# child process is a fixed argv without a shell (aws, uvx, gzip, found on PATH).
+"infra/ansible/roles/backups/files/arxii_backup_retention.py" = [
+    "S603",    # subprocess calls with a fixed argv, no shell
+    "S607",    # partial executable path for aws, uvx and gzip
+]
+
 # Test files can be more lenient
 "**/test_*.py" = [
     "S101",    # asserts are expected in tests

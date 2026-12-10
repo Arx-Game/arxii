@@ -1,6 +1,17 @@
 # PRIMARY backups bucket (Linode). Versioning IS implemented — the backstop
-# against accidental overwrite/delete via the on-box writer key. prevent_
-# destroy: this IS the plan's stateful set.
+# against accidental overwrite/delete via the on-box writer key. For db/ and
+# weekly/ that backstop lasts 30 days once retention is on (#3152): an old
+# version is deleted 30 days after it stops being current. monthly/ has no
+# rule, so its old versions are kept forever. prevent_destroy: this IS the
+# plan's stateful set.
+#
+# RETENTION (#3152): the lifecycle rules below are the ONLY thing that deletes
+# a dump. Terraform owns them alone: with versioning set, every refresh reads
+# the bucket's lifecycle back, so a rule added anywhere else is removed on the
+# next apply. One rule per prefix, each with an explicit id; a rule carries
+# expiration { days } and noncurrent_version_expiration and nothing else (S3
+# rejects expired_object_delete_marker beside days, which would fail the apply).
+# Rules exist only while versioning is on: without versioning an expiry is final.
 #
 # KNOWN GAP (tracked in #2236): Object Lock is NOT implemented. The pinned
 # linode provider (~> 2.20) exposes no Object Lock argument on this resource
@@ -18,6 +29,23 @@ resource "linode_object_storage_bucket" "backups" {
   label  = var.label
 
   versioning = true
+
+  dynamic "lifecycle_rule" {
+    for_each = var.retention_expiry_enabled ? var.retention_rules : {}
+    content {
+      id      = lifecycle_rule.key
+      prefix  = lifecycle_rule.value.prefix
+      enabled = true
+
+      expiration {
+        days = lifecycle_rule.value.days
+      }
+
+      noncurrent_version_expiration {
+        days = var.retention_noncurrent_days
+      }
+    }
+  }
 
   lifecycle {
     prevent_destroy = true

@@ -134,6 +134,10 @@ NEVER reach the box; standing credentials — see "Credential hygiene"):**
   module (#3205) it needs, beyond the DNS scopes: **Zone Settings: Edit** and
   **Bot Management: Edit** (scoped to the zone). Without them the tofu step
   fails on `cloudflare_zone_settings_override` / `cloudflare_bot_management`.
+  Since backup retention (#3152) it also needs **Workers R2 Storage: Edit**
+  (account-level), which lets the button read and set the R2 bucket's
+  lifecycle rules. Without it every press logs a warning while R2 retention is
+  off, and refuses once it is on.
 - `TF_STATE_S3_ACCESS_KEY`, `TF_STATE_S3_SECRET_KEY` — the Object Storage key
   for the remote-state bucket (created manually in bootstrap; scoped to that
   bucket only)
@@ -881,10 +885,176 @@ The GM/OOC rpevent logs are backup-only and never served. Full runbook
 (freeze, upload, export, serve, Linode teardown):
 `docs/operations/arx1-archival.md`; decision: ADR-0225.
 
+## Backup retention
+
+Decision: ADR-3152. Each backup bucket keeps:
+
+| Prefix | What is in it | Kept for |
+|---|---|---|
+| `db/arxii-<ts>.sql.gz` | every nightly dump, as before | 14 days |
+| `weekly/<GGGG-Www>/arxii-<ts>.sql.gz` | the first dump of each ISO week | 56 days |
+| `monthly/<YYYY-MM>/arxii-<ts>.sql.gz` | the first dump of each month | forever |
+| `arx1/`, `media/` | the Arx I archive, the media mirror | forever (no rule names them) |
+
+The nightly jobs make the weekly and monthly copies. `arxii-backup` copies
+inside Linode and `arxii-offsite` copies inside R2, each running
+`/usr/local/sbin/arxii-backup-retention sync` after its upload. The planner
+only adds objects, and it never writes to a key that exists. A run fails on a
+failed listing, a copy that does not land at its source's size, or a newest
+dump that is missing, older than 36 hours, or not yet kept for its week and
+month.
+
+Each job records its upload in a stamp in `/var/lib/arxii-backup/`
+(`backup-ok`, `offsite-ok`) and a successful planner run in a second stamp
+(`backup-retention-ok`, `offsite-retention-ok`). A planner failure does not
+fail the unit, so it never reads as a lost dump. The heartbeat alerts, naming
+the stamp, when any of the four is older than 36 hours. That also catches a
+timer that stopped firing, which `OnFailure=` cannot see. Every run also logs
+a verdict on whether expiry is safe. It reads one monthly copy back through
+`gzip -t` on any night it made copies, and a copy that fails is read again
+every night until it passes. A lifecycle rule that deletes outside `db/` and
+`weekly/` fails the run, so the stamp goes stale and the heartbeat alerts.
+
+The bucket lifecycle rules are the only thing that deletes a dump:
+
+- **Linode:** Terraform (`modules/object_storage`) expires `db/` after 14
+  days and `weekly/` after 56. An expired or overwritten dump stays as an old
+  version for 30 more days. A rule may only name `db/` or `weekly/`, so it
+  can never reach `monthly/`, `arx1/` or the rest of the bucket. Terraform
+  owns this bucket's rules alone, so a rule added in Cloud Manager is removed
+  by the next apply.
+- **R2:** `infra/r2/backup-lifecycle.json`, the same ages. R2 has no
+  versioning, so **an R2 expiry cannot be undone**. The pinned Cloudflare
+  provider cannot manage R2 lifecycle rules, so the button applies the file
+  through Cloudflare's API (`infra/scripts/r2_backup_lifecycle.sh`) and reads
+  it back. A PUT replaces every rule, which is why the file keeps R2's default
+  multipart-abort rule. **Never edit R2 lifecycle rules in the dashboard**: the
+  next press would replace them, and a mistyped prefix there could delete the
+  archive.
+
+### Switching expiry on
+
+Both switches are off in `infra/terraform/prod/variables.tf`, so today nothing
+expires. Turn them on in this order, each with a one-line PR that changes the
+variable's `default`:
+
+1. Merge, deploy, and let the nightly jobs run for at least two nights. The
+   first run copies one monthly dump for every month still in `db/` and a
+   weekly dump for every recent week.
+2. Run `just backup-retention-check linode` (read-only, needs `just
+   dev-reader-env` once) and `just backup-retention-check r2` (reads the latest
+   offsite run's verdict from the prod journal through the ops login). Both
+   must exit 0 and end in `safe to switch on expiry`. A `NOT SAFE` lists each
+   reason:
+   - a copy still to be made, or a month with no complete copy;
+   - a file under `db/` or `weekly/` that is not a nightly dump (an expiry
+     rule would delete it with no kept copy: move it under `monthly/` or
+     somewhere else first);
+   - a lifecycle rule that reaches past `db/` and `weekly/`;
+   - a monthly copy that fails `gzip -t`.
+
+   A month with no dump at all (the box was down all month) cannot be fixed
+   by the planner and needs a person to decide.
+3. Send a test alert (`sudo /usr/local/sbin/arxii-alert 'test alert'` as `arxadmin`) and
+   confirm it arrives, so the stale-backup alert is known to work.
+4. Rehearse the Linode rules (below), then set
+   `backup_retention_expiry_enabled = true` and press the button. The button
+   applies without a separate plan step, so read the apply in its log: it must
+   change only `module.object_storage.linode_object_storage_bucket.backups`,
+   adding the two `lifecycle_rule` blocks. Then run `just
+   backup-retention-check linode` again; it reads the bucket's rules back when
+   the key allows it, and refuses any rule outside `db/` and `weekly/`.
+5. At least 30 days later, run the R2 check again, set
+   `backup_retention_r2_enabled = true` and press the button. The deploy log
+   prints the rules it set and confirms it read them back.
+
+### Stopping expiry in an emergency
+
+Set the switch back to `false` and press the button.
+
+- **Linode:** with no rules left, the provider deletes the bucket's whole
+  lifecycle configuration. Nothing expires after that, and old versions are
+  kept until a rule exists again.
+- **R2:** the button sees delete rules on a bucket whose switch is off and
+  replaces them with the file's rules minus every delete rule (only the
+  multipart-abort rule stays), then reads that back. If the button itself
+  cannot run, deleting the two delete rules in the Cloudflare dashboard is the
+  one dashboard edit that is safe: it can only keep more.
+
+### Rehearsing the Linode rules
+
+Before step 4, prove the rules on a bucket that holds nothing real, in the
+same region as the production bucket. Create a scratch bucket in Cloud Manager
+with versioning on and a key scoped to it, and export that key as
+`SCRATCH_KEY` and `SCRATCH_SECRET`.
+
+1. Upload dumps the planner will recognise, at least one of them over 8 MB
+   (so the copy is a multipart copy, as production's will be). One dated last
+   month and one dated now are enough:
+   `db/arxii-<last month>T033000Z.sql.gz` and `db/arxii-<now>.sql.gz`.
+   Keep a local copy of each and its `sha256sum`.
+2. Add two canaries the rules must never touch: `arx1/canary.txt` and
+   `canary.txt` at the top of the bucket.
+3. Make the copies with the real planner, exactly as the nightly job does:
+   `python3 infra/ansible/roles/backups/files/arxii_backup_retention.py sync
+   --endpoint "$ENDPOINT" --region "$REGION" --bucket "$SCRATCH"
+   --access-key-env SCRATCH_KEY --secret-key-env SCRATCH_SECRET`.
+4. Apply the production rules with every age set to one day. Use the legacy
+   form with a top-level `Prefix`, because that is what the Linode provider
+   sends:
+
+```bash
+aws --endpoint-url "$ENDPOINT" s3api put-bucket-lifecycle --bucket "$SCRATCH" \
+  --lifecycle-configuration '{"Rules":[
+    {"ID":"expire-daily-dumps","Status":"Enabled","Prefix":"db/",
+     "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},
+    {"ID":"expire-weekly-dumps","Status":"Enabled","Prefix":"weekly/",
+     "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
+```
+
+5. Record `aws s3api list-object-versions --bucket "$SCRATCH"` once a day
+   until the `db/` sources' old versions are gone (three to four days). The
+   expected result: `db/` and `weekly/` objects gain a delete marker, then
+   their old versions go; the `monthly/` copies and both canaries are
+   untouched throughout.
+6. After the sources are gone, download each `monthly/` copy and compare its
+   `sha256sum` with the local original. A same-bucket copy can share storage
+   with its source, so this is the step that proves the kept copy stands on
+   its own.
+
+Delete the scratch bucket afterwards.
+
+### Recovering a dump
+
+- **A dump that is still current:** `restore.sh --key` restores any dump by
+  name, for example `--key monthly/2026-11/arxii-20261101T033012Z.sql.gz`.
+- **A Linode dump expired or deleted in the last 30 days:** expiry left a
+  delete marker on top of the dump, and the dump is still there as an old
+  version. Find its id with `aws s3api list-object-versions --bucket <bucket>
+  --prefix <key>` (the `Versions` entry, not the `DeleteMarkers` one), then
+  restore it directly: `restore.sh --i-understand-this-overwrites --key <key>
+  --version-id <id>`. That only reads the bucket (`s3api get-object`), works at
+  any size, and needs no read-write key. Do not delete the delete marker: an
+  `s3api delete-object --version-id` with the wrong id destroys the dump.
+- **An R2 dump that expired:** gone. Use the Linode copy, or the monthly copy.
+
+### Size
+
+A year of retention holds about 34 dumps per bucket: 14 daily, up to 8 weekly
+and 12 monthly. On Linode, up to 30 old versions also count against the bill.
+Each later year adds 12 monthly dumps. At a 50 GB compressed dump that is about
+1.7 TB on R2 (about $25 a month) and 2.5 TB on Linode in the first year, and
+600 GB more each year. **Revisit this design when a compressed dump passes
+10 GB, or a nightly dump takes longer than an hour.** At that size the
+answers are to thin old monthly dumps to one a year or move them to cheaper
+storage, and to replace nightly `pg_dump` with WAL archiving (pgBackRest or
+WAL-G), which `docs/operations/observability-baseline.md` already names as the
+deferred lever.
+
 ## Known gap: Object Lock
 
-Both backup copies (the Linode primary bucket and the Cloudflare R2 offsite bucket) have
-**versioning enabled but not Object Lock (immutability).** This is a known gap, not an oversight:
+The Linode primary bucket has **versioning enabled** and the Cloudflare R2 offsite bucket does
+not; neither has **Object Lock (immutability).** This is a known gap, not an oversight:
 
 - The Linode provider (pinned `~> 2.20`) exposes no Object Lock argument on
   `linode_object_storage_bucket` at all — there is nothing to wire without fabricating a resource

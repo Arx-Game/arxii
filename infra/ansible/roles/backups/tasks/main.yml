@@ -18,6 +18,39 @@
     group: root
     mode: "0700"
 
+- name: "Success-stamp dir (read by the heartbeat's freshness check, #3152)"
+  ansible.builtin.file:
+    path: "{{ backups_stamp_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Created with the install time if missing, left alone if present: a fresh
+# box gets a full 36 hours before the first missed night can alert.
+- name: Backup success stamps exist
+  ansible.builtin.file:
+    path: "{{ backups_stamp_dir }}/{{ item }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  loop:
+    - backup-ok
+    - backup-retention-ok
+
+# The weekly/monthly copy planner (#3152). Shared with roles/offsite_replication,
+# which runs it against the R2 bucket; this role runs before that one.
+- name: Install the backup retention planner
+  ansible.builtin.copy:
+    src: arxii_backup_retention.py
+    dest: /usr/local/sbin/arxii-backup-retention
+    owner: root
+    group: root
+    mode: "0750"
+
 - name: Install the backup script
   ansible.builtin.template:
     src: arxii-backup.sh.j2

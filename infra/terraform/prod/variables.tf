@@ -55,6 +55,9 @@ variable "ssh_admin_cidrs" {
   description = "OPERATOR DECISION (README checklist): SSH source allowlist; defaults open."
 }
 
+# Despite its name, this is the BACKUPS bucket, not the Terraform state bucket
+# (that one is TF_STATE_BUCKET, made by terraform/bootstrap). standup.sh's
+# preflight refuses to run if the two names are equal (#3152).
 variable "state_bucket_label" {
   type        = string
   description = "Primary backups bucket label (globally unique)."
@@ -79,4 +82,24 @@ variable "resend_records" {
     priority = optional(number)
   }))
   default = []
+}
+
+# Backup retention switches (#3152). Both OFF. Switch each on with a one-line
+# PR that changes its default, and only in this order:
+#   1. backup_retention_expiry_enabled: after `just backup-retention-check`
+#      passes against the Linode bucket.
+#   2. backup_retention_r2_enabled: at least 30 days after step 1, after the
+#      same check passes against the R2 bucket. R2 has no versioning, so an R2
+#      expiry cannot be undone; Linode's 30 days of old versions cover step 1.
+# See infra/README.md "Backup retention".
+variable "backup_retention_expiry_enabled" {
+  type        = bool
+  default     = false
+  description = "Apply the db/ and weekly/ expiry rules to the Linode backups bucket."
+}
+
+variable "backup_retention_r2_enabled" {
+  type        = bool
+  default     = false
+  description = "Have standup.sh apply infra/r2/backup-lifecycle.json to the R2 bucket."
 }

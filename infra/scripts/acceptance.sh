@@ -627,6 +627,70 @@ chk   "arxii-media-mirror.service carries OnFailure= alerting (same convention a
 chk   "offbox_alerting heartbeat watches arxii-media-mirror.service" \
   "grep -q 'arxii-media-mirror.service' infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2"
 
+echo "== #3152 backup retention: nothing expires the only copy =="
+# The lifecycle rules are the ONLY thing that deletes a dump. These checks pin
+# the shape that keeps the monthly/ archive and the rest of the bucket out of
+# their reach, and keep both switches off until a person turns them on.
+RET_TF=infra/terraform/modules/object_storage
+RET_PLANNER=infra/ansible/roles/backups/files/arxii_backup_retention.py
+RET_R2=infra/r2/backup-lifecycle.json
+chk   "Linode retention rules only accept the prefixes db/ and weekly/" \
+  "grep -qF 'contains([\"db/\", \"weekly/\"], r.prefix)' ${RET_TF}/variables.tf"
+chk   "Linode retention rule defaults name exactly db/ and weekly/" \
+  "[[ \"\$(nc ${RET_TF}/variables.tf | grep -oE 'prefix = \"[^\"]*\"' | sort | tr '\n' ' ')\" == 'prefix = \"db/\" prefix = \"weekly/\" ' ]]"
+chkno "no expiry rule anywhere names monthly/" \
+  "nc ${RET_TF}/variables.tf | grep -E 'prefix *= *\"monthly' || jq -e '[.rules[].conditions.prefix | select(startswith(\"monthly\"))] | length > 0' ${RET_R2}"
+chk   "the backups bucket keeps versioning on (lifecycle rules live only beside it)" \
+  "has_code 'versioning = true' ${RET_TF}/main.tf"
+chk   "old versions of an expired dump stay recoverable for at least 30 days" \
+  "grep -qF 'var.retention_noncurrent_days >= 30' ${RET_TF}/variables.tf"
+# The switches themselves are flipped by a one-line PR, so their values are
+# not pinned here; what is pinned is that each one gates its rules.
+chk   "Linode expiry rules exist only while backup_retention_expiry_enabled is on" \
+  "grep -qF 'for_each = var.retention_expiry_enabled ? var.retention_rules : {}' ${RET_TF}/main.tf"
+chk   "with backup_retention_r2_enabled false, R2 is only ever sent the file minus its delete rules" \
+  "grep -qF 'select(has(\"deleteObjectsTransition\") | not)' infra/scripts/r2_backup_lifecycle.sh"
+chk   "R2 is sent jq's re-encoding of what was validated, never the raw file" \
+  "has_code 'cf_api PUT \"\\\$\\{url\\}\" <\\(jq -c' infra/scripts/r2_backup_lifecycle.sh && \
+   ! has_code 'cf_api PUT .*RULES_FILE' infra/scripts/r2_backup_lifecycle.sh"
+# main.tf is what the provider actually sends. A missing prefix there means the
+# whole bucket (monthly/ and arx1/ included), so its one rule block is pinned.
+chk   "the Linode rule takes its prefix from the validated variable" \
+  "has_code 'prefix += lifecycle_rule.value.prefix' ${RET_TF}/main.tf"
+chk   "the backups bucket has exactly one lifecycle_rule block (the gated dynamic one)" \
+  "[[ \$(nc ${RET_TF}/main.tf | grep -cE 'lifecycle_rule\"? *\\{|lifecycle_rule\" *\\{') -eq 1 ]]"
+chkno "no literal prefix is written in the object storage module" \
+  "nc ${RET_TF}/main.tf | grep -E 'prefix *= *\"'"
+chk   "the R2 rules file passes its own validator (db/ and weekly/ only, 14 days or more)" \
+  "bash infra/scripts/r2_backup_lifecycle.sh --validate-only"
+chk   "the R2 rules file keeps the default multipart-abort rule (a PUT replaces every rule)" \
+  "jq -e '[.rules[] | select(.conditions.prefix == \"\" and has(\"abortMultipartUploadsTransition\"))] | length == 1' ${RET_R2}"
+chkno "the copy planner never deletes or removes an object" \
+  "grep -inE 's3 rm|s3 mv|delete-object|s3api delete|delete_object|\"rm\"|\"mv\"' ${RET_PLANNER}"
+chk   "the copy planner never overwrites an existing key (it reports a mismatch instead)" \
+  "grep -q 'not overwriting it' ${RET_PLANNER}"
+chk   "the nightly backup runs the planner only after the dump and its latest link" \
+  "[[ \$(line_no 'arxii-backup-retention sync' infra/ansible/roles/backups/templates/arxii-backup.sh.j2) -gt \
+      \$(line_no 'latest.sql.gz' infra/ansible/roles/backups/templates/arxii-backup.sh.j2) ]]"
+chk   "the offsite job runs the planner only after its copy to R2" \
+  "[[ \$(line_no 'arxii-backup-retention sync' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) -gt \
+      \$(line_no 's3 cp \"\\\$real\"' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) ]]"
+chk   "the heartbeat alerts on a stale dump stamp and a stale retention stamp, in both jobs" \
+  "( for st in backup-ok backup-retention-ok offsite-ok offsite-retention-ok; do \
+     grep -q \"service:\${st}\\\"\" infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2 || exit 1; done )"
+chk   "both jobs bound the planner with timeout and record the dump before running it" \
+  "( for f in infra/ansible/roles/backups/templates/arxii-backup.sh.j2 \
+            infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2; do \
+     has_code 'if timeout [0-9]+h /usr/local/sbin/arxii-backup-retention sync' \"\$f\" || exit 1; \
+     d=\$(line_no '[-]ok\"\$' \"\$f\"); r=\$(line_no 'arxii-backup-retention sync' \"\$f\"); \
+     [[ -n \"\$d\" && -n \"\$r\" && \$d -lt \$r ]] || exit 1; done )"
+chk   "standup.sh applies R2 rules before it drops the Cloudflare token" \
+  "[[ \$(line_no 'r2_backup_lifecycle.sh\" ' infra/scripts/standup.sh) -lt \
+      \$(grep -nE '^ *unset .*CLOUDFLARE_API_TOKEN' infra/scripts/standup.sh | head -1 | cut -d: -f1) ]]"
+chk   "standup.sh refuses when the backups bucket is the Terraform state bucket" \
+  "grep -q 'TF_STATE_BUCKET}\" != \"\${backups_label}' infra/scripts/standup.sh && \
+   [[ \$(line_no 'TF_STATE_BUCKET}\" != ' infra/scripts/standup.sh) -lt \$(line_no '^main\\(\\)' infra/scripts/standup.sh) ]]"
+
 echo "== #3200 memory observability =="
 # The game slice carries the MemoryMax cap, so a leak is contained but SILENT:
 # the kernel kills inside the slice, the watchdog restarts the service, and the

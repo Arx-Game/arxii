@@ -6,10 +6,14 @@ backups_bucket: "arxii-backups-REPLACE"      # = tofu output backups_bucket
 backups_region: us-east
 backups_s3_endpoint: "https://us-east.linodeobjects.com"
 backups_window: "03:30"                      # before the patch/reboot window
+# #3152: each nightly job touches a success stamp here when it finishes; the
+# heartbeat (roles/offbox_alerting) alerts when a stamp goes stale, which is
+# what catches a timer that silently stopped firing.
+backups_stamp_dir: /var/lib/arxii-backup
 # Creds (BACKUP_WRITER_ACCESS_KEY/SECRET) come from the env-injected
-# EnvironmentFile — never in repo. Pruning is meant to be the bucket's
-# server-side Object-Lock/lifecycle, NOT this client — but Object Lock is a
-# KNOWN GAP (#2236, pinned Linode provider exposes no such argument; see
-# infra/README.md "Known gap: Object Lock"). Until that lands, the writer
-# key's bucket-scoping (cannot reach any other bucket/account) is the actual
-# backstop against a stolen writer key.
+# EnvironmentFile — never in repo. This client never deletes from the bucket.
+# Retention (#3152) is the bucket's server-side lifecycle rules (Terraform,
+# modules/object_storage), which expire db/ and weekly/ by age; the planner
+# this role installs (arxii-backup-retention) only ever ADDS the weekly/ and
+# monthly/ copies those rules are measured against. Object Lock is still a
+# KNOWN GAP (#3410; see infra/README.md "Known gap: Object Lock").

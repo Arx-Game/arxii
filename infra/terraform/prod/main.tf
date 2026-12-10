@@ -53,6 +53,8 @@ module "object_storage" {
   source = "../modules/object_storage"
   region = var.region
   label  = var.state_bucket_label
+
+  retention_expiry_enabled = var.backup_retention_expiry_enabled
 }
 
 module "r2_offsite" {

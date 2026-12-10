@@ -440,6 +440,47 @@ pull-prod confirm="no":
 prod-migration-check *args:
     bash tools/prod_migration_check.sh {{args}}
 
+# Is it safe to switch on backup expiry (#3152)? Changes nothing.
+#   just backup-retention-check linode   lists the Linode backups bucket with the
+#       read-only dev_reader key (set up by `just dev-reader-env`), checks every
+#       month since the first dump has a monthly/ copy, and runs gzip -t on the
+#       newest monthly copy.
+#   just backup-retention-check r2       reads the offsite job's own verdict for
+#       the R2 bucket from the prod journal through the read-only ops login
+#       (`ssh arxii-prod`, docs/operations/ops-access.md). No R2 key is needed.
+# Both print "safe to switch on expiry" or "NOT SAFE"; infra/README.md
+# "Backup retention" says what to do next.
+backup-retention-check target="linode":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{target}}" in
+        linode)
+            : "${ARXII_DEV_READER_ACCESS_KEY:?run just dev-reader-env first}"
+            : "${ARXII_DEV_READER_SECRET_KEY:?run just dev-reader-env first}"
+            python3 infra/ansible/roles/backups/files/arxii_backup_retention.py check \
+                --endpoint "${ARXII_BACKUPS_S3_ENDPOINT:?run just dev-reader-env first}" \
+                --region "${ARXII_BACKUPS_REGION:?run just dev-reader-env first}" \
+                --bucket "${ARXII_BACKUPS_BUCKET:?run just dev-reader-env first}" \
+                --access-key-env ARXII_DEV_READER_ACCESS_KEY \
+                --secret-key-env ARXII_DEV_READER_SECRET_KEY ;;
+        r2)
+            # Only the LATEST planner run counts: everything after its last
+            # "run start" line. It passes only if that run ended "ok" and
+            # "safe"; a crash, a NOT SAFE or no run at all fails the recipe.
+            log="$(ssh arxii-prod journalctl -u arxii-offsite --since '3 days ago' --no-pager -o cat)"
+            last="$(awk '/arxii-backup-retention: run start/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' <<<"${log}")"
+            if ! grep -qF 'arxii-backup-retention: run start' <<<"${last}"; then
+                echo "backup-retention-check: no planner run in the offsite journal in 3 days" >&2
+                exit 1
+            fi
+            printf '%s\n' "${last}"
+            grep -q 'arxii-backup-retention: ok:' <<<"${last}" \
+                && grep -q '; safe to switch on expiry$' <<<"${last}" \
+                || { echo "backup-retention-check: the latest R2 run is NOT SAFE" >&2; exit 1; } ;;
+        *)  echo "backup-retention-check: use 'linode' or 'r2' (got '{{target}}')" >&2
+            exit 2 ;;
+    esac
+
 # --- Server ------------------------------------------------------------------
 
 start:

@@ -9,6 +9,10 @@ offbox_ping_interval: "*-*-* *:0/15:00"   # every 15 min
 # itself; Evennia's ssl.cert lives under GAME_DIR/server/, one level deeper.
 offbox_cert_path: "{{ ttc_game_dir | default('/opt/arxii/current/src') }}/server/ssl.cert"
 offbox_cert_warn_days: 10
+# #3152: alert when the nightly backup or offsite job has not finished
+# successfully for this long. The bucket lifecycle rules expire db/ after 14
+# days, so a timer that silently stops firing must be caught well before that.
+offbox_backup_stamp_max_age_hours: 36
 
 # Memory observability (#3200). Nothing on the box recorded memory before this.
 #
