@@ -218,11 +218,28 @@ class CmdGMDashboard(ArxCommand):
             }
             handler = handlers.get(first)
             if handler is None:
+                self._refuse_unreachable_subcommand(first)
                 self._render()
             else:
                 handler(rest)
         except CommandError as err:
             self.msg(str(err))
+
+    def _refuse_unreachable_subcommand(self, first: str) -> None:
+        """Refuse a ``gm <verb>`` that names a command this caller's lock hides.
+
+        ``gm idle`` is its own command, locked to staff. For anyone else the parser
+        drops it and the line lands here as the dashboard with the word ``idle``;
+        that must read as the refusal an unknown command gets, never as the
+        dashboard's usage line (#5406). Every sibling is judged by its own lock, so
+        no verb is named here.
+        """
+        for cmd in self.cmdset.commands if self.cmdset is not None else ():
+            words = cmd.key.split()
+            names_this_verb = words[:1] == [self.key] and words[1:2] == [first]
+            if names_this_verb and not cmd.access(self.caller, "cmd"):
+                msg = f"Command '{self.key} {first}' is not available."
+                raise CommandError(msg)
 
     def _claim(self, rest: str) -> None:
         """``gm claim <request-id>`` — claim an open group story request (#2119)."""

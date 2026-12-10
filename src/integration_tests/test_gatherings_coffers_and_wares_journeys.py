@@ -443,8 +443,8 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertIn(
             "You must have a GM profile to use this command.", self.telnet(tam, "gm dashboard")
         )
-        # Staff see which tables sit idle; a player's `gm idle` reaches only the gm usage.
-        self.assertIn("Usage: gm dashboard", self.telnet(tam, "gm idle"))
+        # Staff see which tables sit idle; a player has no such verb.
+        self.assertIn("is not available", self.telnet(tam, "gm idle"))
         marrow = self.make_player("Marrow", room=self.room)
         staff = self.account_of(marrow)
         staff.is_staff = True
