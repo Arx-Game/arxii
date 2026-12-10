@@ -179,6 +179,8 @@ class OnOrganizationBusiness(HypothesisTestCase):
     @example(Situation("owned", False, None, "none"))
     @example(Situation("none", True, -800, "none"))
     @example(Situation("none", False, None, "story"))
+    @example(Situation("none", False, None, "abandoned mission"))
+    @example(Situation("none", False, None, "mission without an offer"))
     # Nothing at all, and a guest key beside a stranger.
     @example(Situation("none", False, None, "none"))
     @example(Situation("guest key", True, 40, "none"))
@@ -278,6 +280,8 @@ class OneRuleForBoth(HypothesisTestCase):
     @given(situations())
     @example(Situation("owned", False, None, "none"))
     @example(Situation("none", True, 600, "mission"))
+    @example(Situation("none", False, None, "abandoned mission"))
+    @example(Situation("none", False, None, "mission without an offer"))
     @example(Situation("none", False, None, "none"))
     @settings(max_examples=30, deadline=None)
     def test_court_engagement_equals_the_free_boost(self, situation: Situation) -> None:

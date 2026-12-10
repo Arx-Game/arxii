@@ -409,6 +409,40 @@ class WorkingForTheGuild(JourneyCase):
 
         self.assertIn(ENGAGED, self.telnet(self.ysmay, "covenant engage"))
 
+    def engaged(self) -> bool:
+        from world.covenants.models import CharacterCovenantRole
+
+        return CharacterCovenantRole.objects.get(
+            character_sheet=self.ysmay.sheet_data, covenant_id=self.court_id
+        ).engaged
+
+    def test_the_court_servant_engages_by_herself_when_she_goes_on_the_courts_business(
+        self,
+    ) -> None:
+        from world.covenants.services import evaluate_scene_engagement
+
+        street = self.room(self.street_id)
+        evaluate_scene_engagement(character_sheet=self.ysmay.sheet_data, room=street)
+        self.assertFalse(self.engaged())  # a stranger's company is no business of the Court
+
+        offer = NPCServiceOfferFactory(
+            role=NPCRoleFactory(faction_affiliation=self.court.organization)
+        )
+        mission = MissionInstanceFactory(status=MissionStatus.ACTIVE, source_offer=offer)
+        MissionParticipantFactory(instance=mission, character=self.ysmay.sheet_data)
+        evaluate_scene_engagement(character_sheet=self.ysmay.sheet_data, room=street)
+
+        self.assertTrue(self.engaged())
+
+    def test_the_court_servant_engages_by_herself_on_walking_into_the_courts_hall(self) -> None:
+        from world.covenants.services import evaluate_scene_engagement
+
+        hall = self.room(self.court_hall_id)
+        self.go(self.ysmay, hall)
+        evaluate_scene_engagement(character_sheet=self.ysmay.sheet_data, room=hall)
+
+        self.assertTrue(self.engaged())
+
     # -- journey 6: who sets the link ------------------------------------------------------
 
     def test_staff_set_the_organization_a_story_runs_for_and_a_player_cannot(self) -> None:
