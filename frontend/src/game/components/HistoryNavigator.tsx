@@ -357,9 +357,11 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
             </div>
           );
         })}
-        {!conversations.isLoading && !conversations.data?.results.length && (
-          <p className="mt-2 text-sm text-muted-foreground">No earlier conversations.</p>
-        )}
+        {!conversations.isLoading &&
+          !conversations.isError &&
+          !conversations.data?.results.length && (
+            <p className="mt-2 text-sm text-muted-foreground">No earlier conversations.</p>
+          )}
         {conversations.data?.before && (
           <button
             type="button"
