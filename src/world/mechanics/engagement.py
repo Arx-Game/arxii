@@ -91,11 +91,11 @@ class CharacterEngagement(SharedMemoryModel):
             "the roll or band gave."
         ),
     )
-    last_called_up_round = models.PositiveIntegerField(
+    last_conjured_round = models.PositiveIntegerField(
         null=True,
         blank=True,
         help_text=(
-            "The combat round number in which this character last called up her gift's "
+            "The combat round number in which this character last conjured her gift's "
             "substance with no technique (#5018). Once a round, like dig deep, and kept "
             "separately from it."
         ),

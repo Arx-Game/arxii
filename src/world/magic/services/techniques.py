@@ -619,7 +619,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
 
     ``substance_lines`` (#5125): ``(label, power)`` per Primum source her gift's substance
-    draws on, after any call-up this cast makes, one ENVIRONMENT line each ("Surroundings:
+    draws on, after any conjuring this cast makes, one ENVIRONMENT line each ("Surroundings:
     fire"). Computed once in ``use_technique`` from the cast's ``SubstancePlan``.
 
     ``cast_resonance`` (#5231): the one resonance the cast is worked in, forwarded into
@@ -820,7 +820,7 @@ def _caster_stream_stats(
     Identity modifiers (CharacterModifier), process modifiers (her CharacterEngagement),
     the social safety bonus when she is not engaged, and the IntensityTier control
     modifier. A cast passes its technique's intensity and control as the base; the
-    no-technique call-up passes 0 and 0.
+    no-technique conjuring passes 0 and 0.
     """
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
     from world.mechanics.services import get_modifier_total  # noqa: PLC0415
@@ -864,10 +864,10 @@ def _caster_stream_stats(
 
 
 def get_runtime_caster_stats(character: ObjectDB) -> RuntimeTechniqueStats:
-    """Her own intensity and control with no technique (#5018): what prices a call-up.
+    """Her own intensity and control with no technique (#5018): what prices a conjuring.
 
     The same identity, engagement and social-safety streams a cast adds on top of its
-    technique, so outside a fight her control usually covers a small call-up.
+    technique, so outside a fight her control usually covers a small conjuring.
     """
     return _caster_stream_stats(
         character, _get_character_sheet(character), base_intensity=0, base_control=0
@@ -1710,17 +1710,17 @@ def _calculate_technique_cost(  # noqa: PLR0913
 ):
     """Calculate runtime stats, anima cost and the substance plan.
 
-    ``cost_multiplier`` scales the whole cost, the call-up included, before rounding.
+    ``cost_multiplier`` scales the whole cost, the conjuring included, before rounding.
 
-    ``lines_cache`` is passed through to ``plan_substance_call_up`` by a caller pricing many
+    ``lines_cache`` is passed through to ``plan_substance_conjuring`` by a caller pricing many
     techniques for one character in one room.
 
-    #5125: the cast's call-up of its gift's substance (only ever to Trace) is added to the
+    #5125: the cast's conjuring of its gift's substance (only ever to Trace) is added to the
     technique's own cost before the multiplier is applied, so her control over intensity cuts
     both together. The plan is told the multiplier so the card shows what control takes off the
-    call-up. The card (``_cast_preview``) and the charge read this one function, so they agree.
+    conjuring. The card (``_cast_preview``) and the charge read this one function, so they agree.
     """
-    from world.magic.services.substance import plan_substance_call_up  # noqa: PLC0415
+    from world.magic.services.substance import plan_substance_conjuring  # noqa: PLC0415
 
     stats = get_runtime_technique_stats(
         technique, character, apply_variant=apply_variant, preferred_resonance=preferred_resonance
@@ -1730,7 +1730,7 @@ def _calculate_technique_cost(  # noqa: PLR0913
         anima_cost_multiplier(stats.intensity - stats.control),
         anima_cost_multiplier(base_stats.intensity - base_stats.control),
     )
-    plan = plan_substance_call_up(
+    plan = plan_substance_conjuring(
         character=character,
         gift=technique.gift,
         room=character.location,
@@ -1738,7 +1738,7 @@ def _calculate_technique_cost(  # noqa: PLR0913
         to_trace_only=True,
         lines_cache=lines_cache,
     )
-    total_base_cost = technique.anima_cost + plan.call_up_anima
+    total_base_cost = technique.anima_cost + plan.conjure_anima
     anima = CharacterAnima.objects.filter(character_id=character.pk).first()
     anima_current = anima.current if anima is not None else 0
     runtime_cost = calculate_effective_anima_cost(
@@ -2457,15 +2457,15 @@ def _complete_technique_cast(  # noqa: PLR0913
     # The cost before a non-lethal clamp: deduct_anima clamps the spend itself and reports the
     # shortfall, which Soulfray counts (#5397).
     deficit = deduct_anima(character, cost.cost_before_clamp, lethal=lethal)
-    # #5125: the call-up's anima rode the one deduct above; now its call-up row and the
+    # #5125: the conjuring's anima rode the one deduct above; now its conjuring row and the
     # room's line, before the cast resolves.
-    substance_call_up = None
-    if substance_plan is not None and substance_plan.calls_up:
+    substance_conjuring = None
+    if substance_plan is not None and substance_plan.conjures:
         from world.magic.services.substance import apply_substance_plan  # noqa: PLC0415
 
-        call_up_sheet = _get_character_sheet(character)
-        if call_up_sheet is not None:
-            substance_call_up = apply_substance_plan(substance_plan, sheet=call_up_sheet)
+        conjure_sheet = _get_character_sheet(character)
+        if conjure_sheet is not None:
+            substance_conjuring = apply_substance_plan(substance_plan, sheet=conjure_sheet)
     # Unsettled (#4732, #5123): one focus roll per cast, on every cast path, before
     # resolve_fn gathers the cast's modifiers so a conflict it applies reaches this roll.
     from world.magic.services.drift import check_resonance_focus  # noqa: PLC0415
@@ -2555,7 +2555,7 @@ def _complete_technique_cast(  # noqa: PLR0913
         strain_power_bonus=preparation.strain_power_bonus,
         price_paid=price_payment.price if price_payment is not None else None,
         runtime_intensity=stats.intensity,
-        substance_call_up=substance_call_up,
+        substance_conjuring=substance_conjuring,
         focus=focus_outcome,
         worth_by_affinity=preparation.worth_by_affinity,
         safe=preparation.safe,

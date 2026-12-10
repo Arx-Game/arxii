@@ -43,7 +43,6 @@ from commands.conditions import (
     CmdBreathe,
     CmdNudge,
     CmdRally,
-    CmdRevealCondition,
     CmdTreatCondition,
     CmdWounds,
 )
@@ -122,7 +121,7 @@ from commands.form import CmdForm
 from commands.functionary import CmdFunctionary
 from commands.gemit import CmdGemit
 from commands.gift_learning import CmdLearn
-from commands.gift_substance import CmdCallUp
+from commands.gift_substance import CmdConjure
 from commands.gm_ops import CmdGMDashboard, CmdGMIdle
 from commands.gm_props import CmdStage
 from commands.gm_tables import CmdGMTable
@@ -381,7 +380,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdBreakFree,
             CmdBreathe,
             CmdNudge,
-            CmdRevealCondition,
             CmdRally,
             # #1487 - telnet consent preference management namespace.
             CmdConsent,
@@ -612,10 +610,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdLabStation,
             # #2177 — exit/room defense (bars/ward/alarm) install/upgrade/fund namespace.
             CmdDefense,
-            # #2503 — GM improv stage-prop namespace (conjure a prop / tag a property).
+            # #2503 — GM improv stage-prop namespace (create a prop / tag a property).
             CmdStage,
-            # #5018 - call up a gift's substance with no technique.
-            CmdCallUp,
+            # #5018 - conjure a gift's substance with no technique.
+            CmdConjure,
             # #4154 - set off a volatile object (a pool of oil) as the round's action.
             CmdSetOff,
             # #5125 - extract Primum from a lair or a slain creature (not field-food harvest).

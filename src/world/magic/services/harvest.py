@@ -2,7 +2,7 @@
 
 Harvestable Primum exists only where hostile monsters are: the stock a lair holds
 (``PlacePrimum``) and the Primum a slain creature carries (``CreaturePrimum``). Never an
-ordinary room condition and never a call-up. A character is offered Primum only where she
+ordinary room condition and never a conjuring. A character is offered Primum only where she
 perceives it. She rolls the harvest check with the harvest skill added; a thread on a gift
 whose substance this is adds a bonus. The rolled outcome picks what she takes and how many
 Primum items she receives (``HarvestOutcome``). A slain creature is harvested once, by one
@@ -145,7 +145,7 @@ def harvest_offers(
     for her own room, ``primum_steps``); omitted, they are read here.
 
     A lair's stock that still holds some, and each slain creature in the room not yet
-    harvested whose kind carries Primum. Never an ordinary room condition or a call-up.
+    harvested whose kind carries Primum. Never an ordinary room condition or a conjuring.
     """
     located = _room_and_profile(character)
     if located is None:

@@ -40,7 +40,7 @@ from world.magic.factories import (
     GiftFactory,
     HarvestOutcomeFactory,
     PlacePrimumFactory,
-    PrimumCallUpFactory,
+    PrimumConjuringFactory,
     PrimumSightingFactory,
     ResonanceFactory,
     SubstanceFactory,
@@ -260,7 +260,7 @@ class WhatIsOffered(_Lair):
         stranger = self.make_player("Odo", room=self.room)
         forge = self.make_room("The Forge")
         set_room_stat_modifier(forge.room_profile, StatKey.HEAT, source="builder", value=5)
-        PrimumCallUpFactory(
+        PrimumConjuringFactory(
             room_profile=forge.room_profile, substance=self.fire, caster=self.mira.sheet_data
         )
         self.mira.move_to(forge, quiet=True)

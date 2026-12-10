@@ -4450,7 +4450,7 @@ class ResonanceEnvironmentConfigForm(forms.ModelForm):
             "unmet_surroundings_penalty_pct",
             "substance_related_share_pct",
             "substance_power_cap",
-            "substance_call_up_anima",
+            "substance_conjure_anima",
             "harvest_check_type",
             "harvest_skill",
             "harvest_thread_bonus",
@@ -4503,7 +4503,7 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
     _PRIMUM_FIELDS = (
         "substance_related_share_pct",
         "substance_power_cap",
-        "substance_call_up_anima",
+        "substance_conjure_anima",
         "harvest_check_type",
         "harvest_skill",
         "harvest_thread_bonus",
