@@ -369,7 +369,13 @@ interface ThreadedNarrativeReaderProps {
   /** Only a historical reference has a later page; the live feed ends at now. */
   hasLaterPage?: boolean;
   fetchLaterPage?: () => void;
-  retention?: { retained: number; evicted: number; warning: boolean; gap: boolean };
+  retention?: {
+    retained: number;
+    evicted: number;
+    warning: boolean;
+    gap: boolean;
+    dropped?: number;
+  };
   onAvatarClick?: (persona: PoseUnitAvatarClickPersona) => void;
   onAddTarget?: (name: string) => void;
   onAttachAction?: (action: ActionAttachmentInfo) => void;
@@ -1341,13 +1347,23 @@ export function ThreadedNarrativeReader({
               : ' Use History search to recover retained poses.'}
           </div>
         )}
-        {retention?.warning && !retention.gap && (
+        {Boolean(retention?.dropped) && !retention?.gap && (
+          <div
+            className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm"
+            role="status"
+            data-testid="narrative-retention-dropped"
+          >
+            <strong>Some older lines are no longer kept on this device.</strong> They show a note
+            where their text was.
+          </div>
+        )}
+        {retention?.warning && !retention.gap && !retention.dropped && (
           <div
             className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm"
             role="status"
             data-testid="narrative-retention-warning"
           >
-            This tab is nearing its adjustable live-history memory budget.
+            This tab is close to its limit. Older lines will soon lose their text here.
           </div>
         )}
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

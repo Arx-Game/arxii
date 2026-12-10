@@ -6,7 +6,7 @@ import { sceneFeedQueryKey } from '../sceneFeedCache';
 import type { Interaction } from '../types';
 import { useAppSelector } from '@/store/hooks';
 import type { InteractionWsMetadata, InteractionWsPayload } from '@/hooks/types';
-import { getNarrativeBody } from '@/game/narrativeRetention';
+import { bodyTextOf, getNarrativeBody } from '@/game/narrativeRetention';
 import type { RootState } from '@/store/store';
 
 /** Convert a WebSocket interaction payload to the full Interaction shape for display. */
@@ -16,10 +16,12 @@ export function wsPayloadToInteraction(
   return {
     id: payload.id,
     persona: payload.persona,
-    content:
-      ('content' in payload ? payload.content : undefined) ??
-      getNarrativeBody(payload)?.content ??
-      '',
+    content: bodyTextOf({
+      id: payload.id,
+      timestamp: payload.timestamp,
+      scene_id: payload.scene_id,
+      content: 'content' in payload ? payload.content : undefined,
+    }),
     // The rendered sentence (#3858) travels with the row; metadata rows resolve
     // it from the bounded body cache and older payloads fall back to content.
     line: ('line' in payload ? payload.line : undefined) ?? getNarrativeBody(payload)?.line,
@@ -82,7 +84,7 @@ export function mergeFeedWithLive(
 
 // One shared object, so a session with no retention yet selects the same
 // reference every time instead of a fresh one that re-renders the reader.
-const NO_RETENTION = { retained: 0, evicted: 0, warning: false, gap: false };
+const NO_RETENTION = { retained: 0, evicted: 0, warning: false, gap: false, dropped: 0 };
 
 /**
  * Backfills a scene's interactions via REST (paginated, cursor-based) and

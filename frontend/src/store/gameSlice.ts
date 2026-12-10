@@ -12,7 +12,11 @@ import type {
   RoomStateObject,
   SceneSummary,
 } from '@/hooks/types';
-import { DEFAULT_NARRATIVE_RETENTION_LIMITS, narrativeBodyCache } from '@/game/narrativeRetention';
+import {
+  DEFAULT_NARRATIVE_RETENTION_LIMITS,
+  bodyCacheNotice,
+  narrativeBodyCache,
+} from '@/game/narrativeRetention';
 import type { MyRosterEntry } from '@/roster/types';
 import { isNewerThan } from '@/scenes/arrivalOrder';
 
@@ -74,7 +78,14 @@ export interface Session {
   scene: SceneSummary | null;
   sceneInteractions: InteractionWsPayload[];
   /** Bounded live-buffer state. A gap means the socket evicted rows that REST/history can recover. */
-  sceneRetention?: { retained: number; evicted: number; warning: boolean; gap: boolean };
+  sceneRetention?: {
+    retained: number;
+    evicted: number;
+    warning: boolean;
+    gap: boolean;
+    /** Lines whose text this tab dropped to stay within memory (#5482). */
+    dropped?: number;
+  };
   /** Structured scene-less interactions for the current room, kept in memory only. */
   ambientInteractions?: InteractionWsPayload[];
   /** Connection diagnostics are kept separate from authored/system story text. */
@@ -402,6 +413,13 @@ export const gameSlice = createSlice({
         if (ambient.some((item) => item.id === action.payload.interaction.id)) return;
         const { content: _content, line: _line, ...metadata } = action.payload.interaction;
         ambient.push(metadata as InteractionWsPayload);
+        // The quiet room's lines fill the same body cache as a scene's (#5482).
+        const bodies = bodyCacheNotice();
+        const retention = session.sceneRetention;
+        if (retention) {
+          retention.warning = retention.warning || bodies.warning;
+          retention.dropped = bodies.dropped;
+        }
         if (ambient.length > DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses) {
           session.ambientInteractions = ambient.slice(
             -DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses
@@ -622,11 +640,14 @@ export const gameSlice = createSlice({
             session.sceneInteractions = session.sceneInteractions.slice(drop);
             evicted += drop;
           }
+          const bodies = bodyCacheNotice();
           session.sceneRetention = {
             retained: session.sceneInteractions.length,
             evicted,
-            warning: session.sceneInteractions.length >= MAX_TEMPORARY_POSES * 0.8,
+            warning:
+              session.sceneInteractions.length >= MAX_TEMPORARY_POSES * 0.8 || bodies.warning,
             gap: evicted > 0,
+            dropped: bodies.dropped,
           };
         }
       },

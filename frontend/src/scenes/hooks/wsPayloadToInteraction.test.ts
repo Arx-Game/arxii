@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { InteractionWsPayload } from '@/hooks/types';
 import { poseCarryingAction } from '@/gm/npcs/pendingNpcResponse';
 import type { Interaction } from '@/scenes/types';
+import {
+  LINE_NOT_KEPT,
+  clearNarrativeBodyCache,
+  narrativeBodyCache,
+} from '@/game/narrativeRetention';
 import { mergeFeedWithLive, wsPayloadToInteraction } from './useSceneInteractions';
 
 const payload: InteractionWsPayload = {
@@ -17,6 +22,25 @@ const payload: InteractionWsPayload = {
   receiver_persona_ids: [],
   target_persona_ids: [],
 };
+
+describe('a live row whose text this tab dropped (#5482)', () => {
+  // Regression for #5482: the row read as an empty line, as if nothing had been said.
+  it('shows a note in place of the missing text', () => {
+    clearNarrativeBodyCache();
+    const { content: _content, line: _line, ...metadata } = payload;
+    const row = wsPayloadToInteraction(metadata as InteractionWsPayload);
+    expect(row.content).toBe(LINE_NOT_KEPT);
+  });
+
+  it('shows the cached text when the tab still holds it', () => {
+    clearNarrativeBodyCache();
+    narrativeBodyCache.put(payload);
+    const { content: _content, line: _line, ...metadata } = payload;
+    const row = wsPayloadToInteraction(metadata as InteractionWsPayload);
+    expect(row.content).toBe('stops at the edge of the plaza.');
+    clearNarrativeBodyCache();
+  });
+});
 
 describe('wsPayloadToInteraction (#3858)', () => {
   it('carries the rendered line beside the raw content', () => {

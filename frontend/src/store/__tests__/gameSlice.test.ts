@@ -28,6 +28,7 @@ import {
   setSessionRoom,
   setSessionScene,
   markThreadSeen,
+  addSceneInteraction,
   setActiveThreadTab,
   resetGame,
   hydrateActiveCharacter,
@@ -43,6 +44,7 @@ import type {
   SceneSummary,
 } from '@/hooks/types';
 import { GAME_MESSAGE_TYPE } from '@/hooks/types';
+import { clearNarrativeBodyCache, narrativeBodyCache } from '@/game/narrativeRetention';
 
 const reducer = gameSlice.reducer;
 
@@ -74,6 +76,13 @@ interface Session {
   room: RoomData | null;
   scene: SceneSummary | null;
   sceneInteractions: InteractionWsPayload[];
+  sceneRetention?: {
+    retained: number;
+    evicted: number;
+    warning: boolean;
+    gap: boolean;
+    dropped?: number;
+  };
   threadLastSeen: Record<string, number>;
   sceneBaselineId: number | null;
   activeThreadTab: string | null;
@@ -1720,5 +1729,60 @@ describe('hydrateActiveCharacter (#3412 reload survival)', () => {
       expect(result.sessions['Aria'].isConnected).toBe(true);
       expect(result.sessions['Aria'].unread).toBe(3);
     });
+  });
+});
+
+// Regression for #5482: the only warning came at the row cap, far after the text of the
+// oldest lines was already gone from the body cache.
+describe('the live-line retention notice (#5482)', () => {
+  afterEach(() => clearNarrativeBodyCache());
+
+  function livePose(id: number): InteractionWsPayload {
+    return {
+      id,
+      persona: { id: 7, name: 'Hobb', thumbnail_url: '' },
+      content: `line ${id}`,
+      mode: 'pose',
+      timestamp: `2026-12-10T10:00:${String(id % 60).padStart(2, '0')}Z`,
+      scene_id: 4,
+      place_id: null,
+      place_name: null,
+      receiver_persona_ids: [],
+      target_persona_ids: [],
+    };
+  }
+
+  function arrive(state: ReturnType<typeof reducer>, id: number) {
+    return reducer(
+      state,
+      addSceneInteraction({ character: 'TestCharacter', interaction: livePose(id) })
+    );
+  }
+
+  it('warns before the body cache drops any text', () => {
+    clearNarrativeBodyCache();
+    let state = createStateWithSession('TestCharacter', {});
+    for (let id = 1; id <= 401; id += 1) state = arrive(state, id);
+
+    const retention = state.sessions['TestCharacter'].sceneRetention;
+    expect(retention?.warning).toBe(true);
+    expect(retention?.dropped).toBe(0);
+  });
+
+  it('stays quiet while the cache is well inside its limits', () => {
+    clearNarrativeBodyCache();
+    let state = createStateWithSession('TestCharacter', {});
+    for (let id = 1; id <= 20; id += 1) state = arrive(state, id);
+
+    expect(state.sessions['TestCharacter'].sceneRetention?.warning).toBe(false);
+  });
+
+  it('counts the lines whose text was dropped', () => {
+    clearNarrativeBodyCache();
+    let state = createStateWithSession('TestCharacter', {});
+    for (let id = 1; id <= 505; id += 1) state = arrive(state, id);
+
+    expect(state.sessions['TestCharacter'].sceneRetention?.dropped).toBe(5);
+    expect(narrativeBodyCache.stats().evictions).toBe(5);
   });
 });

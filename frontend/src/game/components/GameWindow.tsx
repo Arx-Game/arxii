@@ -37,7 +37,7 @@ import { FeedChipStrip } from './FeedChipStrip';
 import { FeedBlockControlsContext, type FeedBlockControls } from '../feedBlockControls';
 import { AttentionBadge } from '@/game/components/AttentionBadge';
 import { loadConversationAnchor, usePlayPreferences } from '../playPreferences';
-import { getNarrativeBody } from '../narrativeRetention';
+import { bodyTextOf, getNarrativeBody } from '../narrativeRetention';
 
 /** The active scene's live feed, composed once by `GamePage` (#2156). */
 export interface GameWindowSceneFeed {
@@ -689,7 +689,7 @@ export function GameWindow({
     const items = ambientInteractions ?? activeSessionForFeed?.ambientInteractions ?? [];
     const hydrated = items.map((item) => ({
       ...item,
-      content: item.content || getNarrativeBody(item)?.content || '',
+      content: bodyTextOf(item),
       line: item.line || getNarrativeBody(item)?.line,
     }));
     const rolls = visibleRolls(
