@@ -313,16 +313,20 @@ def switch_on_problems(objects: Iterable[StoredObject], now: datetime) -> list[s
 
 def monthly_copy_to_test(objects: Iterable[StoredObject], now: datetime) -> StoredObject | None:
     """The monthly copy to read back: the newest one whose source is long gone."""
-    monthly = [o for o in objects if o.key.startswith(MONTHLY_PREFIX) and o.size > 0]
-    if not monthly:
+    # Only files named like a dump are kept copies; anything else in a monthly
+    # folder (a note, a placeholder) is not what a restore would use.
+    dated = [
+        (o, moment)
+        for o in objects
+        if o.key.startswith(MONTHLY_PREFIX)
+        and o.size > 0
+        and (moment := dump_time(o.key.rsplit("/", 1)[-1])) is not None
+    ]
+    if not dated:
         return None
     cutoff = now - timedelta(days=SOURCE_GONE_DAYS)
-    old = []
-    for obj in monthly:
-        moment = dump_time(obj.key.rsplit("/", 1)[-1])
-        if moment is not None and moment < cutoff:
-            old.append(obj)
-    return max(old or monthly, key=lambda o: o.key)
+    old = [o for o, moment in dated if moment < cutoff]
+    return max(old or [o for o, _ in dated], key=lambda o: o.key)
 
 
 # S3 lifecycle JSON field names (the legacy top-level Prefix, which the Linode

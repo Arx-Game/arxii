@@ -231,3 +231,6 @@ def test_the_monthly_copy_read_back_is_one_whose_source_is_long_gone():
     recent = StoredObject("monthly/2027-01/arxii-20270101T033000Z.sql.gz", 50)
     assert retention.monthly_copy_to_test([older, old, recent], NOW) == old
     assert retention.monthly_copy_to_test([recent], NOW) == recent
+    note = StoredObject("monthly/2027-01/placeholder.txt", 5)
+    assert retention.monthly_copy_to_test([recent, note], NOW) == recent
+    assert retention.monthly_copy_to_test([note], NOW) is None
