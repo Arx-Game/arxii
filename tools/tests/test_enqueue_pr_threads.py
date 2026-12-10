@@ -37,9 +37,7 @@ answer() {
 }
 case "$*" in
   "repo view"*) echo "Arx-Game/arxii" ;;
-  "pr view"*headRefName*) echo "feature-1" ;;
   "pr view"*body*) echo "Closes #7" ;;
-  "issue view"*) echo '{"labels":[],"body":""}' ;;
   "api repos/"*"/code-scanning/alerts"*) answer "$STUB_ALERTS" ;;
   "api graphql"*) answer "$STUB_BOT_THREADS" ;;
   "api repos/"*) echo "" ;;

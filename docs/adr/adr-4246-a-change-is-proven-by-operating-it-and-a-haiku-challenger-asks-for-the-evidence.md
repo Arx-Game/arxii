@@ -76,3 +76,5 @@ refuses to replace with any other name, forward / back / forward, row counts, cl
 on every exit path, under the shared heavy-command lock. The alternative rejected was
 documenting the recipe in the skills only, which is what produced the eight variants;
 `just pull-prod` stays the tool for refreshing `arxiidev`, and is not used for checks.
+
+> Amended by ADR-5484: the challenge runs until it is satisfied (8 rounds as the backstop) instead of three rounds, takes its claims from the spec, no longer requires evidence to name the PR's head commit, accepts `DISMISSED: <reason>`, and never runs again on a PR once it is satisfied or approved.

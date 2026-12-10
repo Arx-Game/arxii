@@ -59,6 +59,9 @@ NAME="${REPO##*/}"
 # An evidence challenge is open when the NEWEST challenge comment (any verdict) says
 # verdict=open and no evidence-answer comment comes after it. Both markers must open the
 # comment: the challenger's own text quotes the answer marker in its instructions.
+# A challenge never makes the PR wait again once any challenge comment said
+# verdict=satisfied or the PR is approved: the CI check stops challenging at the
+# same point, so a later "open" comment is stale and needs no answer.
 # A challenge whose unproven items are ALL `BLOCKED` (none `OPEN`) needs no answer:
 # the skill says not to spend a round on it but to list it in the PR body, so waking
 # the session for it only loops (#4882, a challenge blocked on secrets setup).
@@ -73,12 +76,18 @@ poll() {
       as $challenge
     | ([$comments[] | select(.value.body | test("^\\s*<!-- evidence-answer")) | .key]
        | max // -1) as $answered_at
+    | ([$comments[] | select(.value.body
+         | test("^\\s*<!-- evidence-challenge[^>]*verdict=satisfied"))] | length > 0)
+      as $satisfied
+    | (.reviewDecision == "APPROVED") as $approved
     | if .state == "MERGED" then "MERGED"
       elif .state == "CLOSED" then "CLOSED"
       elif .mergeStateStatus == "DIRTY" then "CONFLICTING"
       elif ($open_threads | length) > 0
         then "NEEDS_ANSWER \($open_threads | length) unresolved review thread(s)"
       elif $challenge != null
+           and ($satisfied | not)
+           and ($approved | not)
            and ($challenge.value.body | test("verdict=open"))
            and $challenge.key > $answered_at
            and (($challenge.value.body | test("\\*\\*: OPEN\\b"))

@@ -149,15 +149,13 @@ Closes #{{issue_number}}
 
 {{summary}}
 
+## Verification
+
+{{verification}}
+
 ## Follow-ups filed
 
 {{followup_list}}
-
-{{evidence_marker}}
-
-## Review evidence
-
-{{evidence_status}}
 
 ## Notes
 
@@ -168,13 +166,9 @@ Closes #{{issue_number}}
 <!-- last-addressed-comment: 0 -->
 ```
 
-For a `review:evidence-required` issue, `open-pr.sh` requires `PR_EVIDENCE_URL` (a
-GitHub comment holding the report, preferred) or `PR_EVIDENCE_FILE` (a committed
-report path), validates it against the reviewed code revision (the evidence commit
-parent), and writes the `{{evidence_status}}` block's `- Report:` line: the URL
-bare, the path backtick-wrapped. `tools/tests/test_open_pr_body.py` runs the script
-and checks both shapes against the validator. The reference is always
-`Closes #<issue>`. The old `PR_KEEP_OPEN=1` escape hatch is rejected. If a PR
+`open-pr.sh` requires `PR_VERIFICATION`, the plain real-testing report, and writes it
+under `## Verification`. No review report is required or carried forward (#5484).
+The reference is always `Closes #<issue>`. The old `PR_KEEP_OPEN=1` escape hatch is rejected. If a PR
 is only a partial step, the remaining work must be filed as a child issue and
 the PR must close that child; this preserves GitHub's automatic closure
 without falsely claiming the parent is complete.

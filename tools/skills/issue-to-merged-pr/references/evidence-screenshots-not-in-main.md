@@ -16,10 +16,13 @@ lock, and saves one full-page PNG per path (or runs a spec with `--spec`). See t
 `just shot-post` (`tools/shot_post.sh`) stores the PNGs on an orphan commit made with
 git plumbing and pushes it to `refs/evidence/<number>/<stamp>`. It checks every image
 link answers 200 with `image/png`, adds the images to its one comment on the PR (or
-issue), and prints the Markdown. **Paste that Markdown into the PR body**: the
-`frontend-screenshot` job in `spec-evidence.yml` requires an image this repository
-hosts in the body of any PR that changes non-test `frontend/src/**/*.tsx`, unless the
-body has a line `No visual change: <reason>`.
+issue), and prints the Markdown. On a PR number it also writes the images into the PR
+body under a `## Screenshots` heading, adding the section or replacing it, so nobody
+pastes by hand. The `frontend-screenshot` job in `spec-evidence.yml` requires an image
+this repository hosts in the body of any PR that changes non-test
+`frontend/src/**/*.tsx`, unless the body has a line `No visual change: <reason>`.
+Post them before the evidence challenge starts: open the PR as a draft, run
+`just shot-post <PR>`, then mark it ready.
 
 ## Why a ref, not the branch
 
@@ -45,31 +48,6 @@ over the whole repository for a commit with no common ancestor.
 
 The `review-evidence-not-committed` job stays: a file under `docs/reviews/` or
 `.github/issue-evidence/` on the branch still fails it.
-
-## The review report
-
-The demo-fidelity report (`# Review evidence ...`) goes in a PR comment (or an issue
-comment, before the PR exists), with its screenshots linked as `just shot-post`
-printed them. Point the PR body's `- Report:` line at that comment's URL
-(`PR_EVIDENCE_URL` for `open-pr.sh`). CI runs `validate_review_evidence.py
---check-urls`, so a screenshot link that does not load fails the check.
-
-Record the exact commit that was reviewed in the report. The evidence gate carries
-that report across later commits that cannot change what a screen renders: commits
-that touch only test files (`src/integration_tests/`, any `tests/` directory under
-`src/` or `tools/`, `frontend/e2e/`, `frontend/src/test/`, frontend `*.test.ts` and
-`*.test.tsx` files, frontend `__tests__/` directories), documents (`docs/` and any
-`*.md` file) or `.github/`. It also carries it across clean main merges the gate
-reproduces, and merges of main that renumber the branch's migrations, whether the
-migration bot or a person made them, when the gate rebuilds the identical tree from
-the trusted transformer. A person gets that tree by running
-`just migration-rebase-like-bot` when `max_migration.txt` is the only conflict; a
-merge made with `arx manage rebase_migration arxii` is not byte-identical to it and
-needs a fresh review. A commit that touches any other path changes application code
-and requires a fresh review and an updated report, as does a merge of main whose
-conflict resolution is anything beyond that renumbering. Changing the revision in a
-report is not a substitute for review. Retaking the screenshots is one `just shot`
-and one `just shot-post`.
 
 ## Why not a gist, GitHub's own image upload, or release assets
 

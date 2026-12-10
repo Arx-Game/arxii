@@ -90,7 +90,8 @@ phase from this table (rows top-to-bottom; first match wins):
 | `OPEN` | — | all success | none | **Idle** (post status comment, exit — review is on human) |
 
 In every `OPEN` phase, also check the evidence challenge (Step 6a): an `open`
-verdict with rounds left gets an answer before the session exits.
+verdict gets an answer before the session exits, unless the PR is already
+satisfied or approved.
 
 If the branch exists but has no open PR, fall back to the **Pre-PR phases**
 table above.
@@ -177,7 +178,7 @@ technical approval. Produce two or more low-cost, read-only demo directions or s
 show the meaningful tradeoffs, and let the stakeholder
 choose, reject, or amend one in chat. Republish the artifact and record the ruling
 before technical design. Use concrete traces, payloads, or state transitions for
-nonvisual work. `demo-fidelity-reviewer` later checks the built surface against the
+nonvisual work. The optional `demo-fidelity-reviewer` can check the built surface against the
 approved direction; it does not replace this product conversation.
 
 When the conversation is complete, retain the marker with `state=complete`, run
@@ -244,7 +245,7 @@ use `outcome-delivery-reviewer`; typeclass creation uses
 `typeclass-creation-reviewer`; derived domains use
 `derived-classifier-reviewer`; enumerated domains use `enumerated-set-reviewer`;
 Portal code uses `portal-code-deploy-reviewer`; approved visual work uses
-`demo-fidelity-reviewer`. Any behavior claim gets `evidence-challenge-reviewer`,
+`demo-fidelity-reviewer` (optional). Any behavior claim gets `evidence-challenge-reviewer`,
 which runs on the PR automatically (Step 6a); dispatch it locally first when you
 want the challenge before the PR opens.
 
@@ -289,24 +290,23 @@ conflicts, then continue (`git rebase --continue` / `git merge --continue`).
 ### 5. Push & open PR
 
 **PR creation is automatic — do not ask the operator for approval.** Once
-implementation is complete, tests pass, docs are updated, and the committed
-review evidence report validates against the reviewed code revision (the parent of the evidence commit), push the branch and open the PR.
-`open-pr.sh` is a hard pre-PR gate: it requires provenance, the ordinary user
-path, visual screenshots when a design/demo exists, one verdict per mandatory
-criterion, and no unresolved findings. A green build is not acceptance evidence.
-`open-pr.sh` requires every PR to close its issue (`Closes`). There is no
+implementation is complete, tests pass, and docs are updated, push the branch and open the PR.
+A green build is not acceptance evidence. `open-pr.sh` requires every PR to close its issue (`Closes`). There is no
 keep-open override: for partial work, file a child issue for the remaining
 scope and make this PR close that child instead of leaving the parent open.
 
-Before opening, dispatch the local reviewer required by the issue. For a design/demo issue, this is `demo-fidelity-reviewer`; it must render the application, inspect screenshots with a vision-capable model, complete the visual checklist, and write the report. `open-pr.sh` blocks until that report names a reviewer and has a PASS verdict. Set `PR_EVIDENCE_FILE` to a local report (a repository or scratch path), or set `PR_EVIDENCE_URL` to the GitHub issue/PR comment where the reviewer posted it. Compose the PR body's substitution
-values. For each deferred follow-up, call
+For a design/demo issue you may run `demo-fidelity-reviewer` before opening. It is
+optional and writes no report. Screenshots: take them with `just shot`, then run
+`just shot-post <PR>`, which writes them into the PR body. Open the PR as a draft,
+post them, and mark it ready, so the evidence challenge finds them.
+
+Compose the PR body's substitution values. For each deferred follow-up, call
 `scripts/file-followup.sh <title> <body-path> <labels...>` NOW (before opening
 the PR) and collect the issue numbers. **Before filing each follow-up, run the
 `verify-against-code` pass on its premise** — drop it if already built; file
 design-open items as `needs-design` questions, not asserted work.
 
 ```bash
-PR_EVIDENCE_FILE="a scratch review report" \
 PR_SUMMARY="..." PR_VERIFICATION="<the real-testing report>" \
 PR_RAN_OR_SKIPPED="ran" PR_SYNC_SUMMARY="..." \
   scripts/open-pr.sh <branch> <issue-N> <followup-1> <followup-2> ...
@@ -335,8 +335,7 @@ uncommitted work in the worktree.
 
 Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 - `OK` (exit 0): first settle the evidence challenge (Step 6a), then run
-  `scripts/enqueue-pr.sh <pr-N>`. It revalidates the
-  committed report against the reviewed code revision before arming auto-merge. Then post a
+  `scripts/enqueue-pr.sh <pr-N>`. It arms auto-merge. Then post a
   brief status comment and exit the session. **Do NOT re-sync or merge by
   hand** — the merge queue re-tests and merges once a human approves.
 - `FAIL <check-name>` (exit 5): enter the CI-fix phase.
@@ -345,11 +344,16 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 ### 6a. Evidence challenge
 
 `.github/workflows/evidence-challenge.yml` runs `evidence-challenge-reviewer`
-(Haiku 5.5) when the PR opens and after each answer, up to three rounds. It
-asks, claim by claim, where the evidence is that the change works. It is
-**advisory**: never a required check, and a maintainer approval overrides it
-(ADR-4246). You still owe it real answers. Start on it as soon as the first
-challenge appears; do not wait for CI to go green.
+(Haiku 5.5) when the PR opens (not as a draft) or is marked ready, and after each
+answer. It takes its claims from the spec and asks, claim by claim, whether the
+running program does what the spec said. It is **advisory**: never a required
+check (ADR-4246, ADR-5484). You still owe it real answers. Start on it as soon
+as the first challenge appears; do not wait for CI to go green.
+
+It runs until it is satisfied, with 8 rounds as the backstop. Once any
+challenge says `verdict=satisfied`, or a maintainer approves the PR, it never
+runs on that PR again. From then on evidence work is finished: a new commit or a
+merge of main reopens nothing, and nothing is re-run or re-posted.
 
 Read the challenges (only bot-authored comments with the marker count):
 
@@ -366,19 +370,25 @@ The newest one's first line is `<!-- evidence-challenge round=R verdict=V -->`.
 - **No challenge yet:** check `gh run list --workflow evidence-challenge.yml`.
   A skipped or failed run (a fork, an outage, quota) means there is nothing to
   answer; say so in the status comment and continue.
-- **`verdict=satisfied`:** nothing to do.
-- **`verdict=open`, round below 3:** for each `OPEN` item, do the check with
-  the `real-testing` skill. Post **one** PR comment that starts with
-  `<!-- evidence-answer -->` and answers each item: what you did, what you
-  expected, what you saw, and where the evidence is; `BLOCKED: <reason>` for
-  what you cannot run. That comment starts the next round. Keep watching CI
-  while it runs.
+- **`verdict=satisfied`, or the PR is approved:** nothing to do, and nothing
+  to redo later.
+- **`verdict=open`:** answer each `OPEN` item until the verdict is `satisfied`.
+  Do the check with the `real-testing` skill, or point to the screenshot, journey
+  test or `real-test.yml` run that already shows it. Post **one** PR comment that
+  starts with `<!-- evidence-answer -->` and answers each item: what you did,
+  what you expected, what you saw, and where the evidence is;
+  `BLOCKED: <reason>` for what you cannot run. That comment starts the next
+  round. Keep watching CI while it runs.
+- **An item that makes no sense** (it cannot be met, or proves nothing, such as an
+  unresolved review thread that only another PR could create): answer it with
+  `DISMISSED: <reason>`. The challenger closes it unless the spec or the PR body
+  explicitly promises that behavior.
 - **`verdict=open`, but every open item is `BLOCKED` and you have nothing
-  new:** do not post another answer to use up a round. Go straight to the
-  round-3 handling below.
-- **`verdict=open` on round 3:** enqueue anyway. Add a
+  new:** do not post another answer to use up a round. Enqueue anyway, and add a
   `## Open evidence challenges` section to the PR body (REST PATCH, as in
   Step 8) that lists each open item and your last answer, for the maintainer.
+- **Round 8 is still `open`:** the backstop. Handle it the same way, listing the
+  open items for the maintainer.
 
 Rules:
 
@@ -485,8 +495,8 @@ where it stopped, what the human should decide.
 ## Screenshots on an issue or PR
 
 Take them from the running app with `just shot` and post them with
-`just shot-post <issue-or-pr> <png>...`, which pushes them to `refs/evidence/` and
-touches no branch (#5310). The full procedure is in
+`just shot-post <issue-or-pr> <png>...`, which pushes them to `refs/evidence/`,
+touches no branch (#5310) and, on a PR number, writes them into the PR body. The full procedure is in
 `tools/skills/issue-to-merged-pr/references/evidence-screenshots-not-in-main.md`.
 
 ## Quick reference

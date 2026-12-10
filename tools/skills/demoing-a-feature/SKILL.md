@@ -119,18 +119,14 @@ recommendation first, and in the spec's Decisions section as pending.
    recommendation first. Expect the reviewer to answer in chat and to widen the
    scenarios; rebuild the page from the feedback and republish to the same URL,
    then fold the answers into the spec and wait for `spec:approved`.
-8. **Before opening the PR, check the built thing against the demo.** Dispatch
-   the `demo-fidelity-reviewer` agent (`tools/agents/`) with the issue number; it
-   reads the approved reference, renders the built surface, and uses a
-   vision-capable model to compare matching screenshots screen by screen. It
-   enumerates every visible element in a checklist. A mismatch is a `FAIL` with
-   concrete discrepancies, not an optional note; the implementer fixes it and
-   reruns the reviewer before opening the PR. `open-pr.sh` blocks until the
-   committed report names this reviewer and has a `PASS` verdict. This step is
-   not satisfied by reading your own templates or relying on CI. #3660 shipped
-   the Upbringing Builder with none of the demo's admin form rows, header chips,
-   submit row or right-hand rail, and none of its own class hooks defined;
-   nineteen tests passed and a human found it on production (#3667).
+8. **A side-by-side of the built thing and the demo is welcome, and optional.**
+   The evidence for the PR is that the built thing does what the spec says. The
+   `demo-fidelity-reviewer` agent (`tools/agents/`) is a tool a builder may run
+   for the comparison: it reads the approved reference, renders the built
+   surface and compares screens. It writes no report and gates nothing. #3660
+   shipped the Upbringing Builder with none of the demo's admin form rows,
+   header chips, submit row or right-hand rail, and none of its own class hooks
+   defined; nineteen tests passed and a human found it on production (#3667).
 
    Where a finding is a class hook with no rule, fold in the mechanical guard as
    well as the fix - a test that collects every class the surface's templates
@@ -158,7 +154,7 @@ line can carry; do not decide them silently either.
 | Screens with no "what is written" table | The last screen is the finalize row table; it feeds the ledger |
 | Marking pieces as existing, extended or new, or listing what already exists | Show only what the design adds or changes; the ledger of existing surfaces is in the spec |
 | Deferring forks to "later" in prose | A fork is a ruling or a `needs-design` line, never a promise |
-| Building from the spec text and never re-opening the demo | The demo is the approved design; run `demo-fidelity-reviewer` against it before the PR |
+| Building from the spec text and never re-opening the demo | The demo is the approved design; compare the built surface to it, with `demo-fidelity-reviewer` if useful |
 | Filing the demo's gaps as follow-up issues | Fold in or drop; file only separable scope with a stated reason |
 
 ## Trial record

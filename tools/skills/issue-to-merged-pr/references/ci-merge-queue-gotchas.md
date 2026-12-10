@@ -45,9 +45,7 @@ tip and proves the result: main's files untouched, each file's AST unchanged exc
 its `arxii` dependency, one graph leaf, no missing migrations. The workflow then
 pushes the merge, re-arms auto-merge if the queue dropped the PR for the conflict,
 and comments `<!-- migration-auto-rebase sha=<sha> status=resolved -->`. So
-`git pull --ff-only` before your next push. Review evidence retains its original
-revision across independently reproduced migration updates (#4990); it no longer
-needs a manual restatement. If you ran `migrate`
+`git pull --ff-only` before your next push. If you ran `migrate`
 on the branch, first migrate back to the base tip the comment names, because the old
 names are gone after the pull. It refuses, with a `status=refused` comment naming
 the reason, in these cases:
@@ -70,16 +68,13 @@ same transform yourself:** `just migration-rebase-like-bot` (it fetches main, th
 runs `uv run python tools/auto_rebase_migration.py --main-ref origin/main`). Run it
 from a clean tree on the PR's branch. It merges main in, renumbers the chain, updates
 the documents that name it, runs the same graph and lint checks, and commits the merge
-under your own git identity, then you push. Its commit is not the bot's by author, but
-the review-evidence check rebuilds the same tree and finds it identical, so a visual
-review report on the PR carries across the merge (#5254). It refuses in the same
-cases as the bot, and it makes no commit when it does.
+under your own git identity, then you push. Its commit is not the bot's by author. It
+refuses in the same cases as the bot, and it makes no commit when it does.
 
 **When the bot or `just migration-rebase-like-bot` refuses, the manual fix is
 `rebase_migration`, not hand-renumbering.** Its merge is not byte-identical to the
-transform's (on #5252 it left the dependency list in a different layout), so the
-review-evidence check will not carry a visual review across it: refresh the review
-after using it. django-linear-migrations (the thing that makes `max_migration.txt` conflict
+transform's (on #5252 it left the dependency list in a different layout).
+django-linear-migrations (the thing that makes `max_migration.txt` conflict
 loudly on purpose) ships the automation:
 
 **Leave the conflict markers IN `max_migration.txt`.** `rebase_migration` reads

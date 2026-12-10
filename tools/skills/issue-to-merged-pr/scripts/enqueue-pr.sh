@@ -27,15 +27,10 @@ PR="$1"
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck disable=SC1091
-source "$SCRIPT_DIR/_wt-helpers.sh"
-# shellcheck disable=SC1091
-source "$SCRIPT_DIR/_evidence-helpers.sh"
-# shellcheck disable=SC1091
 source "$SCRIPT_DIR/_sonar-helpers.sh"
 REPO_FULL=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 REPO_OWNER=${REPO_FULL%%/*}
 REPO_NAME=${REPO_FULL##*/}
-HEAD_REF=$(gh pr view "$PR" --json headRefName --jq .headRefName)
 PR_BODY=$(gh pr view "$PR" --json body --jq .body)
 LINKED_ISSUE=$(head -n 1 <<<"$PR_BODY" | grep -oE '^Closes #[0-9]+' | grep -oE '[0-9]+' | head -1 || true)
 if [[ -z "$LINKED_ISSUE" ]]; then
@@ -43,58 +38,6 @@ if [[ -z "$LINKED_ISSUE" ]]; then
   echo "For partial work, file a child issue and make this PR close the child." >&2
   exit 1
 fi
-ISSUE_METADATA=$(gh issue view "$LINKED_ISSUE" --json labels,body)
-ISSUE_LABELS=$(jq -r '[.labels[].name] | join("\n")' <<<"$ISSUE_METADATA")
-ISSUE_BODY_TEXT=$(jq -r '.body // ""' <<<"$ISSUE_METADATA")
-# The label, or a demo link in the spec (#4125): either gates the enqueue.
-if evidence_required "$ISSUE_LABELS" "$ISSUE_BODY_TEXT"; then
-  EVIDENCE_FILE="${PR_EVIDENCE_FILE:-}"
-  EVIDENCE_URL="${PR_EVIDENCE_URL:-}"
-  if [[ -z "$EVIDENCE_FILE" && -z "$EVIDENCE_URL" ]]; then
-    EVIDENCE_LINE=$(grep -E '^- Report: ' <<<"$PR_BODY" | head -1 || true)
-    EVIDENCE_REFERENCE="${EVIDENCE_LINE#- Report: }"
-    EVIDENCE_REFERENCE="${EVIDENCE_REFERENCE#\`}"
-    EVIDENCE_REFERENCE="${EVIDENCE_REFERENCE%\`}"
-    if [[ "$EVIDENCE_REFERENCE" == https://* ]]; then
-      EVIDENCE_URL="$EVIDENCE_REFERENCE"
-    else
-      EVIDENCE_FILE="$EVIDENCE_REFERENCE"
-    fi
-  fi
-  if [[ -z "$EVIDENCE_FILE" && -z "$EVIDENCE_URL" ]]; then
-    echo "ERROR: labeled issue #$LINKED_ISSUE requires a review evidence report." >&2
-    exit 1
-  fi
-  BRANCH_WT=$(wt_for_branch "$HEAD_REF")
-  if [[ -z "$BRANCH_WT" ]]; then
-    echo "ERROR: branch $HEAD_REF is not checked out; cannot validate its evidence report." >&2
-    exit 1
-  fi
-  if [[ -n "$EVIDENCE_URL" ]]; then
-    if [[ "$EVIDENCE_URL" != https://github.com/*/issues/*#issuecomment-* && "$EVIDENCE_URL" != https://github.com/*/pull/*#issuecomment-* ]]; then
-      echo "ERROR: evidence URL must be a GitHub issue or PR comment URL." >&2
-      exit 1
-    fi
-    COMMENT_ID="${EVIDENCE_URL##*#issuecomment-}"
-    EVIDENCE_TMP=$(mktemp)
-    REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
-    gh api "repos/$REPO/issues/comments/$COMMENT_ID" --jq .body > "$EVIDENCE_TMP"
-    uv run python "$BRANCH_WT/tools/validate_review_evidence.py" "$EVIDENCE_TMP"
-    uv run python "$BRANCH_WT/tools/review_evidence_revision.py" --repo "$BRANCH_WT" "$(git -C "$BRANCH_WT" rev-parse HEAD)" --report "$EVIDENCE_TMP"
-    rm -f "$EVIDENCE_TMP"
-  else
-    if [[ "$EVIDENCE_FILE" = /* || "$EVIDENCE_FILE" == *..* ]]; then
-      echo "ERROR: evidence report path must be repository-relative without '..'." >&2
-      exit 1
-    fi
-    uv run python "$BRANCH_WT/tools/validate_review_evidence.py" "$BRANCH_WT/$EVIDENCE_FILE"
-    uv run python "$BRANCH_WT/tools/review_evidence_revision.py" --repo "$BRANCH_WT" "$(git -C "$BRANCH_WT" rev-parse HEAD)" --report "$BRANCH_WT/$EVIDENCE_FILE"
-  fi
-
-else
-  echo "review evidence not required for issue #${LINKED_ISSUE:-unknown}"
-fi
-
 # GitHub Advanced Security findings do not fail a check, so a PR can be
 # all-green and still carry one. #3787 reached the point of enqueue with an
 # unresolved CodeQL "information exposure through an exception" finding that

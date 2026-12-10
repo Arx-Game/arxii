@@ -151,9 +151,12 @@ The coordinator or PR shepherd runs it, in the background (`run_in_background`),
 because a first run builds a database and the frontend and can pass ten minutes. An
 implementer subagent never runs it: a build or a lock wait outlasts its two minutes.
 Seed whatever state the screen needs into `rt_<issue>` first (the shell commands in
-Form B step 1, with `DATABASE_URL` pointing at it). `just shot-post` then puts the
-images on the PR without touching the branch, and prints Markdown for the PR body,
-which the `frontend-screenshot` check reads. A posted screenshot is public and permanent: the repo
+Form B step 1, with `DATABASE_URL` pointing at it). `just shot-post <PR>` then puts
+the images on the PR without touching the branch and writes them into the PR body
+under a `## Screenshots` heading, which the `frontend-screenshot` check reads. Post
+them before the evidence challenge starts: open the PR as a draft and mark it ready
+once they are up. A screenshot that `just shot-post` posted on the PR proves a
+visual claim. A posted screenshot is public and permanent: the repo
 is public and evidence refs are never deleted. Look at every PNG before posting it,
 and post only factory or seed data, never anything copied from the dev database.
 
@@ -257,8 +260,7 @@ on PRs touching `frontend/`, `src/web/`, or a `views.py`/`serializers.py`, when 
 PR has the `real-test` label, and on `workflow_dispatch`
 (`gh workflow run real-test.yml --ref <branch>`). It is advisory. Its run is
 acceptable evidence: cite the run URL and the artifact URL (both are in the job
-summary), the PR head commit it built, the spec that covers the claim, and what the
-screenshot or trace shows. It only proves what its specs assert; for a surface no
+summary), the spec that covers the claim, and what the screenshot or trace shows. It only proves what its specs assert; for a surface no
 spec visits, add a spec to `frontend/e2e/` and to the workflow's spec list, or
 record `BLOCKED` for that part. See `docs/testing/real-test-ci.md`.
 
@@ -345,8 +347,17 @@ support the claim. They never replace operating it.
 ## Answering an evidence challenge
 
 `.github/workflows/evidence-challenge.yml` runs `evidence-challenge-reviewer`
-on each PR. It posts a comment that starts with `<!-- evidence-challenge`
-and lists claims as `PROVEN`, `OPEN` or `BLOCKED`. For each `OPEN` item, do
-the check above and answer in one PR comment that starts with
-`<!-- evidence-answer -->`, in the format of section 7. If you cannot run it,
-say `BLOCKED` and why. Do not argue without evidence.
+on a PR when it opens or is marked ready. It takes its claims from the spec and
+posts a comment that starts with `<!-- evidence-challenge` and lists them as
+`PROVEN`, `OPEN` or `BLOCKED`. For each `OPEN` item, do the check above, or point
+to the screenshot, journey test or `real-test.yml` run that already shows it, and
+answer in one PR comment that starts with `<!-- evidence-answer -->`, in the
+format of section 7. If you cannot run it, say `BLOCKED` and why. If the item
+makes no sense (it cannot be met, or proves nothing), answer
+`DISMISSED: <reason>`; the challenger closes it unless the spec or the PR body
+promises that behavior. Do not argue without evidence.
+
+Rounds continue until the challenger is satisfied, with 8 as the backstop. Once
+it says `verdict=satisfied`, or a maintainer approves the PR, it never runs on
+that PR again and evidence work is finished: a new commit or a merge of main
+reopens nothing, and nothing is re-run or re-posted.

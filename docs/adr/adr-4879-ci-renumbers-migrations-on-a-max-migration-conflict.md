@@ -62,3 +62,5 @@ mechanical, so a person spending a turn on it is pure churn.
 - **Fixing every conflict.** A second conflicted file, an edited migration, or a branching
   set of migrations is a judgement call, and migrations are the riskiest change in the
   repo. Those stay with the author.
+
+> Amended by ADR-5484: the review-evidence report, and the check that carried it across a renumbering merge, are deleted, so the carry-forward reason in the 2026-11-21 amendment above (#5254) no longer applies. `just migration-rebase-like-bot` stays as the same transform under the caller's own identity.

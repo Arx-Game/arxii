@@ -333,9 +333,8 @@ migrate:
 # origin/main, renumber this branch's migrations after main's tip, update the docs
 # that name them, prove the result, and commit it under YOUR git identity. Use it
 # when max_migration.txt is the PR's only conflict and the bot has not run. Clean
-# tree, on the PR's branch. A review-evidence report on the PR is carried across the
-# merge, because the evidence check rebuilds the same tree. Where it refuses, use
-# `arx manage rebase_migration arxii` instead, and refresh any visual review.
+# tree, on the PR's branch. Where it refuses, use `arx manage rebase_migration
+# arxii` instead.
 #   just migration-rebase-like-bot
 migration-rebase-like-bot:
     git fetch origin main
@@ -544,7 +543,8 @@ shot *args:
     bash tools/shot.sh {{args}}
 
 # Put screenshots on a PR (or an issue) without touching any branch (#5310): pushes
-# them to refs/evidence/<n>/<stamp>, comments, and prints Markdown for the PR body.
+# them to refs/evidence/<n>/<stamp>, comments, and on a PR writes the images into the
+# body under "## Screenshots" (adds the section or replaces it).
 #   just shot-post 1234 frontend/test-results/shots/<stamp>/*.png
 shot-post *args:
     bash tools/shot_post.sh {{args}}

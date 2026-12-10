@@ -35,6 +35,7 @@ def _pr(  # noqa: PLR0913 - one switch per piece of PR state the watcher reads
     threads: list[bool] | None = None,
     comments: list[str] | None = None,
     head: str | None = None,
+    decision: str = "REVIEW_REQUIRED",
 ):
     pr = {
         "data": {
@@ -42,7 +43,7 @@ def _pr(  # noqa: PLR0913 - one switch per piece of PR state the watcher reads
                 "pullRequest": {
                     "state": state,
                     "mergeStateStatus": merge,
-                    "reviewDecision": "APPROVED",
+                    "reviewDecision": decision,
                     "autoMergeRequest": {"enabledAt": "x"} if armed else None,
                     "mergeQueueEntry": (
                         {"state": "AWAITING_CHECKS", "position": 2} if queue else None
@@ -204,6 +205,18 @@ class WatchMergeTests(unittest.TestCase):
     def test_a_resolved_challenge_keeps_waiting(self) -> None:
         result = _run([_pr(armed=True, comments=[_CHALLENGE, _ANSWER, _RESOLVED])], cap=0)
         self.assertEqual(result.returncode, 6, result.stderr)
+
+    def test_a_later_open_round_after_a_satisfied_one_keeps_waiting(self) -> None:
+        """Once any round was satisfied the challenge never makes the PR wait again."""
+        result = _run([_pr(armed=True, comments=[_CHALLENGE, _RESOLVED, _ONE_OPEN])], cap=0)
+        self.assertEqual(result.returncode, 6, result.stderr)
+        self.assertNotIn("evidence challenge open", result.stdout)
+
+    def test_an_approved_pr_with_an_open_challenge_keeps_waiting(self) -> None:
+        """An approved PR is past the challenge, so a stale open round needs no answer."""
+        result = _run([_pr(armed=True, decision="APPROVED", comments=[_CHALLENGE])], cap=0)
+        self.assertEqual(result.returncode, 6, result.stderr)
+        self.assertNotIn("evidence challenge open", result.stdout)
 
     def test_an_open_sonarcloud_issue_on_the_analyzed_head_needs_an_answer(self) -> None:
         result = _run(
