@@ -115,11 +115,11 @@ capability-value predicates (`_anchor_in_action` for paid pulls, `_anchor_ambien
 for free passive contribution) must be maintained in parallel — a new `TargetKind` arm
 added to one needs a deliberate decision about whether the other needs a matching arm,
 not an assumption that one mirrors the other. The `ORGANIZATION` ambient arm is
-deliberately deferred (`_anchor_ambiently_active` returns `False` for it) — its
-ratified rule ("tied to organization missions or activities") needs a marker
-`PullActionContext` does not carry yet; shipping an arm that can never fire would be
-worse than omitting it, so it's tracked as needs-design question #2731 rather than
-guessed at here.
+built (#2731): it is true while the character is on the organization's business
+(`world.societies.on_business.is_on_organization_business`; ADR-2731), read from the
+character's real state rather than a marker on `PullActionContext`. The paid pull
+`_anchor_in_action` is deliberately unchanged and still treats an organization thread as
+always involved, because a pull is paid for and the character chooses it.
 
 > Status: accepted · Source: issue #2708 (should technique/capability grants scale with
 > power); builds on ADR-0164 (capability value ladder + emergent blocking), ADR-0034

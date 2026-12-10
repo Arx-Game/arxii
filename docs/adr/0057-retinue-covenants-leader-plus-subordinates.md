@@ -57,10 +57,13 @@ enforced at join by the COURT arm of `assert_membership_level_allowed`
 `power_tier_for_level(servant) >= power_tier_for_level(leader)`.
 
 **Mission-driven engagement (new machinery):** The COURT arm of `can_engage_membership`
-(`world/covenants/handlers.py`) gates engagement on `has_active_court_mission(character_sheet,
-covenant)` (`world/covenants/court_missions.py`) — True iff the character participates in an ACTIVE
-`MissionInstance` whose `source_offer.role.faction_affiliation_id` matches
-`covenant.organization_id`. The mission (not co-presence) is the engagement gate. This is new
+(`world/covenants/handlers.py`) gates engagement on `is_on_organization_business(character_sheet,
+covenant.organization)` (`world/societies/on_business.py`, #2731, ADR-2731) — True while the
+servant is on the Court's business: in a place the Court holds, with a person the Court (or its
+leader's regard) has an opinion of, or on an active mission or story the Court commissioned.
+Until #2731 the gate was an active `MissionInstance` fronted by the Court alone
+(`court_missions.has_active_court_mission`, now removed). The business (not co-presence) is the
+engagement gate. This is new
 context-gate machinery, not a mirror of Battle covenants, whose engagement gate is simply
 `not is_dormant`.
 

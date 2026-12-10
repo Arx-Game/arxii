@@ -6040,8 +6040,8 @@ register as additional kinds.
   (`-1000`..`1000`) of a persona/Organization/Society, mirroring
   `LocationOwnership`'s discriminator pattern. Read via `get_regard(holder_persona,
   target)`. Deliberately separate from `NPCStanding` (see ADR-0085). Consumed by
-  Covenant of the Court's `has_regarded_target_present` engagement gate
-  (`world/covenants/court_missions.py`).
+  `is_on_organization_business`, which gates Covenant of the Court engagement and the
+  organization thread's free boost (`world/societies/on_business.py`, #2731).
 - **Regard buildup / toxic-bond family (#2039):** `NpcRegardEvent` — a per-event
   ledger on top of `NpcRegard`, mirroring justice's `HeatSource`/`PersonaHeat`
   shape. `record_npc_regard_event(*, holder_persona, target, amount, reason,
@@ -8969,11 +8969,11 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
       "Grant negotiation" section of `docs/systems/covenants.md` for the
       `beseech=` token / `_resolve_emergency_draw` seam
       (`world.combat.pull_helpers`).
-  - **Court engagement** (`world.covenants.court_missions`, #1589):
-    - `has_active_court_mission(*, character_sheet, covenant) -> bool` — True iff
-      the character participates in an ACTIVE `MissionInstance` whose
-      `source_offer.role.faction_affiliation_id == covenant.organization_id`. Single
-      `.exists()` query; lazy-imports `world.missions` to avoid circular deps.
+  - **Court engagement** (#1589, reworked #2731): the COURT arm of `can_engage_membership`
+    reads `world.societies.on_business.is_on_organization_business(character_sheet,
+    covenant.organization)`, the same check the organization thread's free boost reads
+    (a place, a person the organization has an opinion of, or a commissioned mission or
+    story). `court_missions.py` and `has_active_court_mission` are gone.
   - **Court gulf helper** (`world.covenants.power_tier`, #1589):
     - `power_tier_for_level(level: int) -> int` — maps levels 1–5 → tier 1,
       6–10 → tier 2, 11–15 → tier 3, etc. (`ceil(level / TIER_ONE_MAX_LEVEL)`).

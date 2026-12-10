@@ -437,6 +437,41 @@ seed, a staff adjustment) never ripple. `OrgPact` is not read (player diplomacy,
 play). The reason line reads "because {organization} ..." from the source event, and the GM "Why"
 shows the source change, its tier move and the relation's share.
 
+### On the organization's business (#2731, ADR-2731)
+
+`world.societies.on_business.is_on_organization_business(character_sheet, organization) -> bool`
+is the one test of whether a character is doing the organization's work. It is true when any
+one of three holds:
+
+- **Place.** She stands in a room the organization owns (`LocationOwnership`, active), or leases
+  as `TENANT` or `TRUSTEE` (a `GUEST` key does not count; a lease counts until its `ends_at`),
+  or in an area it holds (the area chain is walked up from her room). An override of the
+  area's holder on a more specific room is not modelled.
+- **People.** A person she is dealing with is one the organization has an opinion of. She is
+  dealing with the people who share her room's active scene and the active participants and
+  opponents of her running combat, each judged by the persona they show now (a temporary
+  mask counts as the mask). The organization has an opinion when its `OrganizationReputation`
+  for that persona is outside the Unknown band (-99..99), friend or foe, or when its head holds
+  a nonzero `NpcRegard` of that persona. Only a Court covenant has a head (its leader's primary
+  persona), so for any other organization only reputation counts.
+- **Commission.** An ACTIVE `MissionInstance` she takes part in whose `source_offer.role`
+  fronts the organization (`faction_affiliation`; a room-trigger run has no offer and counts for
+  no one), or an ACTIVE `Story` with `organization` set that she has an active
+  `StoryParticipation` in.
+
+Readers: `_anchor_ambiently_active`'s ORGANIZATION arm (`world.magic.services.resonance`, the free
+boost of an organization thread) and `can_engage_membership`'s COURT arm
+(`world.covenants.handlers`). Only the organization's own row counts: a thread on another
+organization stays off. Every read comes from a cached list on a parent row, cleared by its
+writers through `PopsParentRowsMixin` (ADR-0298), so a repeat read runs no query:
+`Organization.cached_ownership_rows` / `cached_tenancy_rows`
+(cleared by `LocationOwnership` / `LocationTenancy`), `Persona.cached_organization_reputations`
+(`OrganizationReputation`), `Persona.cached_active_regards_held` (`NpcRegard`),
+`CharacterSheet.cached_mission_participations` (`MissionParticipant`) and
+`CharacterSheet.cached_story_participations` (`StoryParticipation`). A mission's or story's
+status, and `Story.organization`, are read off the identity-mapped instance, which follows its
+own saves.
+
 ### LegendEntry
 
 ```python
