@@ -356,8 +356,21 @@ class StoryDetailSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: Story) -> dict[str, object]:
         """Gate GM-only authoring text for player-tier viewers (Task A3)."""
+        from world.stories.permissions import user_runs_story  # noqa: PLC0415
+
         data = super().to_representation(instance)
-        return _gm_text_gate(self, data, instance, str(instance.maturity))
+        data = _gm_text_gate(self, data, instance, str(instance.maturity))
+        # A covert organization is not named to the people who do not run the story (#2731):
+        # the world does not see its tie to a public story.
+        request = self.context.get("request")
+        organization = instance.organization
+        if (
+            organization is not None
+            and organization.is_covert
+            and (request is None or not user_runs_story(request.user, instance))
+        ):
+            data["organization"] = None
+        return data
 
 
 class StoryCreateSerializer(serializers.ModelSerializer):

@@ -67,9 +67,10 @@ from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.services import set_active_persona
 from world.societies.factories import OrganizationFactory, OrganizationReputationFactory
 from world.societies.models import Organization
+from world.stories.constants import StoryScope
 from world.stories.factories import StoryFactory, StoryParticipationFactory
 from world.stories.models import Story
-from world.stories.types import StoryStatus
+from world.stories.types import StoryPrivacy, StoryStatus
 from world.vitals.models import CharacterVitals
 
 CLIMBING = "climbing"
@@ -461,3 +462,22 @@ class WorkingForTheGuild(JourneyCase):
         self.assertEqual(accepted.json()["organization"], self.guild.pk)
         shown = self.api(staff).get(url)
         self.assertEqual(shown.json()["organization"], self.guild.pk)
+
+    def test_a_covert_organization_is_not_named_to_a_player_who_reads_the_story(self) -> None:
+        covert = OrganizationFactory(name="The Hollow Hand", is_covert=True)
+        story = StoryFactory(
+            organization=covert, privacy=StoryPrivacy.PUBLIC, scope=StoryScope.GLOBAL
+        )
+        url = reverse("story-detail", kwargs={"pk": story.pk})
+        listing = reverse("story-list")
+
+        seen = self.api(self.account_of(self.ysmay)).get(url)
+        self.assertEqual(seen.status_code, 200, seen.content)
+        self.assertIsNone(seen.json()["organization"])
+        searched = self.api(self.account_of(self.ysmay)).get(listing, {"organization": covert.pk})
+        self.assertEqual(searched.json()["results"], [])
+
+        staff = AccountFactory(is_staff=True)
+        self.assertEqual(self.api(staff).get(url).json()["organization"], covert.pk)
+        found = self.api(staff).get(listing, {"organization": covert.pk}).json()["results"]
+        self.assertEqual([row["id"] for row in found], [story.pk])

@@ -70,7 +70,7 @@ class StoryFilter(django_filters.FilterSet):
     primary_table = django_filters.NumberFilter(field_name="primary_table_id")
 
     # The organization the story is run on behalf of (#2731)
-    organization = django_filters.NumberFilter(field_name="organization_id")
+    organization = django_filters.NumberFilter(method="filter_organization")
 
     # Date range filtering
     created_after = django_filters.DateTimeFilter(
@@ -91,6 +91,16 @@ class StoryFilter(django_filters.FilterSet):
         return queryset.filter(
             models.Q(title__icontains=value) | models.Q(description__icontains=value),
         )
+
+    def filter_organization(
+        self, queryset: QuerySet[Story], name: str, value: int
+    ) -> QuerySet[Story]:
+        """Stories run on behalf of an organization; a covert one is searched by staff alone,
+        or the search would name the stories that run for it (#2731)."""
+        queryset = queryset.filter(organization_id=value)
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(organization__is_covert=False)
 
     def filter_owner(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
         """Filter by owner username.
