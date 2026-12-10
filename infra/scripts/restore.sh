@@ -33,12 +33,16 @@ set +x
 
 CONFIRMED=0
 SOURCE="linode"
+KEY=""
 
 usage() {
   cat <<'EOF'
-Usage: restore.sh --i-understand-this-overwrites [--source linode|r2]
+Usage: restore.sh --i-understand-this-overwrites [--source linode|r2] [--key KEY]
   --i-understand-this-overwrites   REQUIRED — restoring OVERWRITES live data.
   --source linode|r2               Which 3-2-1 copy (default: linode primary).
+  --key KEY                        Restore this object instead of the newest db/
+                                   dump: db/, weekly/<GGGG-Www>/ or
+                                   monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz (#3152).
 Without the explicit flag this refuses and changes nothing.
 EOF
 }
@@ -50,6 +54,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --i-understand-this-overwrites) CONFIRMED=1; shift ;;
     --source) SOURCE="${2:-}"; shift 2 ;;
+    --key) KEY="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
   esac
@@ -59,6 +64,11 @@ done
   || { usage; fail "explicit --i-understand-this-overwrites required (OVERWRITES live data)"; }
 [[ "${SOURCE}" == "linode" || "${SOURCE}" == "r2" ]] \
   || fail "--source must be 'linode' or 'r2' (got: ${SOURCE})"
+# A named key is checked here, before anything is stopped or dropped.
+if [[ -n "${KEY}" ]]; then
+  [[ "${KEY}" =~ ^(db/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
+    || fail "--key '${KEY}' is not a dump key (db/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
+fi
 
 # This standalone script is also copied onto an Ubuntu 24.04 rehearsal host
 # without lib.sh. Do not confuse a readable CA file with a patched package.
@@ -109,16 +119,21 @@ if [[ "${RESTORE_TARGET_HOST}" == "127.0.0.1" || "${RESTORE_TARGET_HOST}" == "lo
   service_was_active=1
 fi
 
-# Latest dump under db/ (lexicographic = chronological: arxii-<UTC ts>.sql.gz)
-latest="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
-  aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
-  s3 ls "s3://${bucket}/db/" | awk '{print $4}' | sort | tail -1)"
-[[ -n "${latest}" ]] || fail "no backup object found in s3://${bucket}/db/"
-log "restoring object: ${latest}"
+if [[ -n "${KEY}" ]]; then
+  object_key="${KEY}"
+else
+  # Latest dump under db/ (lexicographic = chronological: arxii-<UTC ts>.sql.gz)
+  latest="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
+    aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
+    s3 ls "s3://${bucket}/db/" | awk '{print $4}' | sort | tail -1)"
+  [[ -n "${latest}" ]] || fail "no backup object found in s3://${bucket}/db/ (name an older copy with --key)"
+  object_key="db/${latest}"
+fi
+log "restoring object: ${object_key}"
 
 AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
   aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
-  s3 cp "s3://${bucket}/db/${latest}" "${tmp}/dump.sql.gz"
+  s3 cp "s3://${bucket}/${object_key}" "${tmp}/dump.sql.gz"
 
 # The dump is plain-SQL (pg_dump default format — kept, NOT switched to
 # -Fc/custom format: the offsite chain and .sql.gz naming depend on it).
