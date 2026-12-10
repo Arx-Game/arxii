@@ -69,7 +69,7 @@ class SpendXpOnGiftUnlockTest(TestCase):
     @patch("world.magic.services.gift_acquisition.enforce_advancement_gate")
     def test_successful_spend(self, mock_gate):
         mock_gate.return_value = None
-        receipt = spend_xp_on_gift_unlock(self.sheet, self.unlock)
+        receipt = spend_xp_on_gift_unlock(self.sheet, self.unlock).receipt
         self.assertEqual(receipt.xp_spent, 10)
         self.assertEqual(receipt.character, self.sheet)
         self.assertEqual(receipt.unlock, self.unlock)

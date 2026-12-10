@@ -47806,8 +47806,14 @@ components:
           type: integer
         xp_spent:
           type: integer
+        message:
+          type: string
+        bonus_development_points:
+          type: integer
       required:
+      - bonus_development_points
       - id
+      - message
       - unlock_id
       - xp_spent
     AcceptTechniqueOfferRequestRequest:
@@ -92478,8 +92484,14 @@ components:
           type: integer
         receipt_id:
           type: integer
+        message:
+          type: string
+        bonus_development_points:
+          type: integer
       required:
+      - bonus_development_points
       - gift_unlock_id
+      - message
       - receipt_id
     PurchaseUnlockRequest:
       type: object

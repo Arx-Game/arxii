@@ -19,7 +19,7 @@ from django.db import transaction
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.modifier_values import level_baseline
-from world.magic.constants import AcquisitionOrigin, GiftKind, TargetKind
+from world.magic.constants import AcquisitionOrigin, GiftKind, MagicActivity, TargetKind
 from world.magic.exceptions import UltimateNotLearnable, XPInsufficient
 from world.magic.models import (
     CharacterGiftUnlock,
@@ -27,6 +27,7 @@ from world.magic.models import (
 )
 from world.magic.services.alterations import enforce_advancement_gate
 from world.magic.services.threads import thread_level_multiplier
+from world.magic.types.training import LessonPurchase
 from world.progression.exceptions import InsufficientXPError, NoAccountForCharacterError
 from world.progression.services.xp_ledger import spend_xp_for_character
 
@@ -82,7 +83,7 @@ def spend_xp_on_gift_unlock(
     unlock: GiftUnlock,
     *,
     teacher=None,
-) -> CharacterGiftUnlock:
+) -> LessonPurchase[CharacterGiftUnlock]:
     """Spend XP to purchase a GiftUnlock receipt (the gate, ADR-0053).
 
     Does NOT acquire the gift — acquisition is a separate step
@@ -94,8 +95,11 @@ def spend_xp_on_gift_unlock(
         unlock: The authored GiftUnlock to purchase.
         teacher: Optional RosterTenure that facilitated the purchase.
 
+    A taught unlock then rolls the lesson's check for bonus development points (#4456);
+    the roll never touches the XP price. An unlock bought with no teacher rolls nothing.
+
     Returns:
-        The new CharacterGiftUnlock receipt.
+        The new CharacterGiftUnlock receipt and the lesson's bonus.
 
     Raises:
         XPInsufficient: If the learner doesn't have enough XP.
@@ -113,12 +117,21 @@ def spend_xp_on_gift_unlock(
         msg = f"Need {xp_cost} XP to unlock {unlock.gift.name}, have {exc.available}."
         raise XPInsufficient(msg) from exc
 
-    return CharacterGiftUnlock.objects.create(
+    receipt = CharacterGiftUnlock.objects.create(
         character=learner,
         unlock=unlock,
         xp_spent=xp_cost,
         teacher=teacher,
     )
+    from world.magic.services.lesson_bonus import award_lesson_bonus  # noqa: PLC0415
+
+    bonus = award_lesson_bonus(
+        learner,
+        MagicActivity.GIFT_LEARNING,
+        teacher=teacher,
+        label=f"Gift lesson: {unlock.gift.name}",
+    )
+    return LessonPurchase(receipt=receipt, bonus=bonus)
 
 
 # ---------------------------------------------------------------------------

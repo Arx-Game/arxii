@@ -29488,6 +29488,8 @@ export interface components {
       id: number;
       unlock_id: number;
       xp_spent: number;
+      message: string;
+      bonus_development_points: number;
     };
     /** @description Request shape for POST /api/magic/technique-offers/accept/. */
     AcceptTechniqueOfferRequestRequest: {
@@ -51804,6 +51806,8 @@ export interface components {
     PurchaseGiftUnlockResponse: {
       gift_unlock_id: number;
       receipt_id: number;
+      message: string;
+      bonus_development_points: number;
     };
     /** @description Input serializer for purchasing a progression unlock. */
     PurchaseUnlockRequest: {
