@@ -104,7 +104,9 @@ class CmdReact(ArxCommand):
         poses = get_endorseable_poses_in_scene(actor_sheet, face, scene)
         pose_map = dict(poses)
         if not poses:
-            msg = f"No visible poses from {char_name} in this scene. Use 'poses {char_name}'."
+            msg = (
+                f"No visible poses from {char_name} in this scene. Use 'endorse poses {char_name}'."
+            )
             raise CommandError(msg)
         if pose_n not in pose_map:
             available = ", ".join(f"#{n}" for n, _ in poses)

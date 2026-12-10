@@ -151,7 +151,7 @@ class TheWeeklyRunAndTheTraditionRule(_TeachingCase):
             f"You ask {mentor.db_key} to teach you {skill.name}. Your training waits until "
             f"{mentor.db_key} agrees.",
             self.telnet(
-                student, f"training add skill={skill.pk} ap=2 mentor={self.persona_of(mentor)}"
+                student, f"train skill add skill={skill.pk} ap=2 mentor={self.persona_of(mentor)}"
             ),
         )
         self.assertIn(
@@ -202,7 +202,7 @@ class TheWeeklyRunAndTheTraditionRule(_TeachingCase):
     def test_a_week_before_the_mentor_agrees_pays_nothing_and_says_who_has_not(self) -> None:
         self.telnet(
             self.ysmay,
-            f"training add skill={self.villainy.pk} ap=2 mentor={self.persona_of(self.hobb)}",
+            f"train skill add skill={self.villainy.pk} ap=2 mentor={self.persona_of(self.hobb)}",
         )
         ap_before = self.ap_of(self.ysmay)
 
@@ -352,7 +352,8 @@ class AMentorAnswersHerRequests(_TeachingCase):
         hold_rating(self.ysmay.sheet_data, self.villainy, 11)
         hold_rating(self.hobb.sheet_data, self.villainy, 11)
         self.pronoun = self.ysmay.sheet_data.pronoun_object
-        self.add = f"training add skill={self.villainy.pk} ap=2 mentor={self.persona_of(self.hobb)}"
+        mentor_name = self.persona_of(self.hobb)
+        self.add = f"train skill add skill={self.villainy.pk} ap=2 mentor={mentor_name}"
 
     def test_a_player_mentor_is_asked_listed_and_agrees_and_the_week_pays(self) -> None:
         asked = self.telnet(self.ysmay, self.add)
@@ -436,7 +437,7 @@ class AMentorAnswersHerRequests(_TeachingCase):
                 self.telnet(character, "train skill requests"),
             )
             self.assertIn(
-                "No request number 1. Type training requests to see them.",
+                "No request number 1. Type train skill requests to see them.",
                 self.telnet(character, "train skill accept 1"),
             )
         row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
@@ -472,7 +473,7 @@ class AGameMasterAnswersForAnNpc(_TeachingCase):
     def ask_vey(self, student, skill) -> None:
         self.telnet(
             student,
-            f"training add skill={skill.pk} ap=2 mentor={self.persona_of(self.vey)}",
+            f"train skill add skill={skill.pk} ap=2 mentor={self.persona_of(self.vey)}",
         )
 
     def test_the_gm_reads_and_answers_the_requests_addressed_to_her_npc(self) -> None:
@@ -506,7 +507,7 @@ class AGameMasterAnswersForAnNpc(_TeachingCase):
 
         for character in (self.hobb, self.ysmay):
             self.assertIn(
-                "No request number 1. Type training requests to see them.",
+                "No request number 1. Type train skill requests to see them.",
                 self.telnet(character, "train skill accept 1"),
             )
 
@@ -522,7 +523,7 @@ class AMentorAnswersOverTheWeb(_TeachingCase):
         hold_rating(self.hobb.sheet_data, self.villainy, 11)
         self.pell = self.make_player("Pell", room=self.lantern)
         telnet_line = (
-            f"training add skill={self.villainy.pk} ap=2 mentor={self.persona_of(self.hobb)}"
+            f"train skill add skill={self.villainy.pk} ap=2 mentor={self.persona_of(self.hobb)}"
         )
         self.telnet(self.ysmay, telnet_line)
         self.row = TrainingAllocation.objects.get(character=self.ysmay.sheet_data)
@@ -707,7 +708,7 @@ class StaffChoosingWhatATraditionTeaches(_TeachingCase):
 
     def test_a_tick_opens_the_skill_to_mentors_and_to_creation(self) -> None:
         mentor = self.persona_of(self.hobb)
-        line = f"training add skill={self.villainy.pk} ap=2 mentor={mentor}"
+        line = f"train skill add skill={self.villainy.pk} ap=2 mentor={mentor}"
         # Asking checks nothing about Hobb, so Ysmay learns nothing about him; he is the one
         # told, when he answers, that his Tradition does not teach it.
         self.assertIn(
@@ -763,7 +764,7 @@ class StaffChoosingWhatATraditionTeaches(_TeachingCase):
         self.assertEqual(posted.status_code, 302, posted.content)
         self.assertEqual(DistinctionEffect.objects.get(distinction=prodigy).target, target)
 
-        line = f"training add skill={self.villainy.pk} ap=2"
+        line = f"train skill add skill={self.villainy.pk} ap=2"
         # Holding the distinction is what grants it: before she does, Mira needs a teacher.
         self.assertIn(TEACHER_LINE.format(skill="Villainy"), self.telnet(self.mira, line))
         grant_distinction(self.mira.sheet_data, prodigy, origin=DistinctionOrigin.GM_AWARD)

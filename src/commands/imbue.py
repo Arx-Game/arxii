@@ -1,4 +1,4 @@
-"""Telnet ``imbue`` command — finisher for the Rite of Imbuing ceremony.
+"""Telnet ``thread imbue`` command — finisher for the Rite of Imbuing ceremony.
 
 Grammar: ``thread imbue thread=<name or id> amount=<n> [resonance=<name>]``
 

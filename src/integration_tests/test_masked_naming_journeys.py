@@ -173,7 +173,7 @@ class MaskedTargetNamingJourneyTests(_StagCase):
         self.telnet(self.rook, "pose waves.")
         self.telnet(self.rook, "pose waves again.")
         for line in (
-            "poses Stag",
+            "endorse poses Stag",
             "relationship plus Stag",
             "relationship neg Stag",
             "mutter Stag=over here",

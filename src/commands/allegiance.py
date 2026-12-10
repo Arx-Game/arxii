@@ -10,7 +10,7 @@ from commands.command import ArxCommand
 from commands.consent import ConsentRequestCommand
 from commands.exceptions import CommandError
 
-# `retain <character>=<kind>` accepts either spelling of the hyphenated kind.
+# `sway retain <character>=<kind>` accepts either spelling of the hyphenated kind.
 _RETAIN_ROLE_CONTEXTS = {
     "informant": "informant",
     "contact": "contact",

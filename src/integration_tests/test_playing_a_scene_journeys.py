@@ -509,7 +509,7 @@ class ReactingToAPose(JourneyCase):
             self.telnet(self.ysmay, "react favorite Hobb #4"),
         )
         self.assertIn(
-            "No visible poses from Ysmay in this scene. Use 'poses Ysmay'.",
+            "No visible poses from Ysmay in this scene. Use 'endorse poses Ysmay'.",
             self.telnet(self.hobb, "react favorite Ysmay #1"),
         )
         self.assertIn(

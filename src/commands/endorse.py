@@ -68,7 +68,7 @@ class CmdPoses(ArxCommand):
 
         char_name = (self.args or "").strip()
         if not char_name:
-            msg = "Whose poses? (poses <character name>)"
+            msg = "Whose poses? (endorse poses <character name>)"
             raise CommandError(msg)
 
         face = face_named_here(self, char_name)
@@ -271,7 +271,7 @@ class CmdEndorse(ArxCommand):
         if not poses:
             msg = (
                 f"No endorseable poses from {char_name} visible to you in this scene. "
-                "Use 'poses <char>' to check."
+                "Use 'endorse poses <char>' to check."
             )
             raise CommandError(msg)
         if pose_n not in pose_map:

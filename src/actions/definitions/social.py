@@ -468,7 +468,7 @@ class EntranceAction(_SocialTemplateAction):
         entry_interaction_id: int | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        """Technique-driven combat entrance (#2183) — the ``enter <technique>`` path.
+        """Technique-driven combat entrance (#2183) — the ``entry <technique>`` path.
 
         Mirrors ``CastTechniqueAction.execute`` (scene/persona/technique/target
         resolution, soulfray ``PendingCast`` gating) but routes the outcome through
@@ -912,7 +912,9 @@ class SettleAction(_SocialTemplateAction):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
 
-        return _ActionResult(success=False, message="Settle someone from the scene: settle <name>.")
+        return _ActionResult(
+            success=False, message="Settle someone from the scene: sway settle <name>."
+        )
 
 
 @dataclass

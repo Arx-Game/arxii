@@ -363,7 +363,7 @@ class TakingTheFloor(JourneyCase):
 
     def test_the_floor_passes_in_order(self) -> None:
         self.assertIn(
-            "There is no active speaker queue here. Use 'line open' to start one.",
+            "There is no active speaker queue here. Use 'queue open' to start one.",
             self.telnet(self.hobb, "queue"),
         )
         self.assertIn(
@@ -372,7 +372,7 @@ class TakingTheFloor(JourneyCase):
         self.assertIn("A speaker queue is now open.", self.telnet(self.ysmay, "queue open"))
         self.assertIn("A speaker queue is already open here.", self.telnet(self.hobb, "queue open"))
         self.assertIn(
-            "The speaker queue is open but empty. Use 'line join' to get in line.",
+            "The speaker queue is open but empty. Use 'queue join' to get in line.",
             self.telnet(self.ysmay, "queue status"),
         )
 
