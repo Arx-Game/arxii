@@ -200,7 +200,7 @@ def load_ranks(
     """
     rows = cached_table_rows(
         CheckRank,
-        None,
+        "ordered-ranks",
         lambda: CheckRank.objects.order_by("rank").values_list("rank", "name"),
     )
     if not rows:

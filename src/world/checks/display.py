@@ -444,6 +444,19 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
         )
 
 
+def _validate_breakdown_inputs(
+    breakdown: ModifierBreakdown | None, skip_fashion: bool, gathering_inputs: tuple
+) -> None:
+    if breakdown is not None and (
+        skip_fashion or any(value is not None for value in gathering_inputs)
+    ):
+        msg = (
+            "scene, extra_contributions, skip_fashion and active_conditions only shape a "
+            "gathered breakdown"
+        )
+        raise ValueError(msg)
+
+
 def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card matches its roll
     character: ObjectDB,
     check_type: CheckType,
@@ -474,14 +487,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     the modifier lines and the hidden outcomes are read once for all of them.
     """
     gathering_inputs = (scene, extra_contributions, active_conditions)
-    if breakdown is not None and (
-        skip_fashion or any(value is not None for value in gathering_inputs)
-    ):
-        msg = (
-            "scene, extra_contributions, skip_fashion and active_conditions only shape a "
-            "gathered breakdown"
-        )
-        raise ValueError(msg)
+    _validate_breakdown_inputs(breakdown, skip_fashion, gathering_inputs)
     sheet = character.character_sheet
     # The roll of a character with no sheet adds every contribution's value as it stands.
     sheetless_points: int | None = None

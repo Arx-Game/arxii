@@ -779,6 +779,30 @@ def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
     return scene, interaction
 
 
+def _apply_crossing_faith_coupling(
+    character, offer: PendingAudereMajoraOffer | None
+) -> tuple[bool, str]:
+    """Apply the offered variant if its being can still pay for it."""
+    from world.conditions.services import apply_condition  # noqa: PLC0415
+    from world.worship.services import spend_worship_pool  # noqa: PLC0415
+
+    if offer is None or offer.faith_variant_id is None:
+        return False, ""
+    variant = offer.faith_variant
+    being = variant.being
+    if being.resonance_pool < variant.resonance_pool_cost:
+        return False, ""
+    for row in variant.condition_applications.select_related("condition"):
+        apply_condition(
+            target=character,
+            condition=row.condition,
+            severity=row.base_severity,
+            duration_rounds=row.base_duration_rounds,
+        )
+    spend_worship_pool(being, variant.resonance_pool_cost, reason="audere_faith_coupling")
+    return True, being.name
+
+
 def cross_threshold(
     sheet,
     threshold: AudereMajoraThreshold,
@@ -887,26 +911,7 @@ def cross_threshold(
     else:
         declaration_id = None
 
-    # Faith coupling bonus (#2360): apply variant conditions + spend pool at crossing.
-    faith_coupling_applied = False
-    faith_being_name = ""
-    if offer is not None and offer.faith_variant_id is not None:
-        variant = offer.faith_variant
-        being = variant.being
-        # Re-check pool (staleness guard — offer was created at cast time).
-        if being.resonance_pool >= variant.resonance_pool_cost:
-            from world.worship.services import spend_worship_pool  # noqa: PLC0415
-
-            for row in variant.condition_applications.select_related("condition"):
-                apply_condition(
-                    target=character,
-                    condition=row.condition,
-                    severity=row.base_severity,
-                    duration_rounds=row.base_duration_rounds,
-                )
-            spend_worship_pool(being, variant.resonance_pool_cost, reason="audere_faith_coupling")
-            faith_coupling_applied = True
-            faith_being_name = being.name
+    faith_coupling_applied, faith_being_name = _apply_crossing_faith_coupling(character, offer)
 
     return AudereMajoraCrossingResult(
         accepted=True,

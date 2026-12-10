@@ -49,8 +49,10 @@ from world.covenants.style_fit import style_fit_for_defense
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from world.areas.positioning.models import Position
     from world.checks.models import CheckType
     from world.checks.types import CheckResult
+    from world.combat.services.reactions import Dodge
     from world.scenes.models import Interaction
 
     PerformCheckFn = Callable[..., CheckResult]
@@ -180,6 +182,35 @@ def _with_wind_and_edge(
     return [*contributions, *extra]
 
 
+def _npc_attack_cancelled(
+    opponent_action: CombatOpponentAction, participant: CombatParticipant
+) -> bool:
+    character = participant.character_sheet.character
+    room = character.location
+    if room is None:
+        return False
+    payload = AttackPreResolvePayload(
+        attacker=opponent_action.opponent, targets=[character], weapon=None, action=opponent_action
+    )
+    return _svc.emit_event(EventName.ATTACK_PRE_RESOLVE, payload, location=room).was_cancelled()
+
+
+def _prepare_defense_dodge(
+    participant: CombatParticipant, check_type: CheckType, covered: Position | None
+) -> tuple[Dodge | None, int]:
+    dodge = choose_dodge(participant, covered_position=covered)
+    if dodge is None:
+        return None, 0
+    # Her saved defensive pull, the first time she is attacked this round (#5066).
+    auto_pull_for_defense(participant, dodge, check_type)
+    dodge = make_dodge(participant, dodge)
+    if dodge is None:
+        return None, 0
+    modifier = dodge.strength - reaction_penalty(participant)
+    record_dodge(participant)
+    return dodge, modifier
+
+
 def resolve_npc_attack(
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
@@ -218,34 +249,20 @@ def resolve_npc_attack(
         from world.checks.services import perform_check as perform_check_fn  # noqa: PLC0415
 
     character = participant.character_sheet.character
-    room = character.location
 
-    # --- ATTACK_PRE_RESOLVE (cancellable) ---
-    pre_payload = AttackPreResolvePayload(
-        attacker=opponent_action.opponent,
-        targets=[character],
-        weapon=None,
-        action=opponent_action,
-    )
-    if room is not None:
-        stack = _svc.emit_event(
-            EventName.ATTACK_PRE_RESOLVE,
-            pre_payload,
-            location=room,
+    if _npc_attack_cancelled(opponent_action, participant):
+        return DefenseResult(
+            success_level=0,
+            damage_multiplier=0.0,
+            final_damage=0,
+            damage_result=ParticipantDamageResult(
+                damage_dealt=0,
+                health_after=0,
+                knockout_eligible=False,
+                death_eligible=False,
+                permanent_wound_eligible=False,
+            ),
         )
-        if stack.was_cancelled():
-            return DefenseResult(
-                success_level=0,
-                damage_multiplier=0.0,
-                final_damage=0,
-                damage_result=ParticipantDamageResult(
-                    damage_dealt=0,
-                    health_after=0,
-                    knockout_eligible=False,
-                    death_eligible=False,
-                    permanent_wound_eligible=False,
-                ),
-            )
 
     # Route the defensive check through the shared modifier seam so it honors
     # every character-side source — fashion (perception-relative, scene-derived),
@@ -325,15 +342,7 @@ def resolve_npc_attack(
     # anima-paid dodge after the first costs more (#5424). A place-covering attack is escaped
     # only by landing outside it.
     covered = covered_place(opponent_action, participant)
-    dodge = choose_dodge(participant, covered_position=covered)
-    dodge_modifier = 0
-    if dodge is not None:
-        # Her saved defensive pull, the first time she is attacked this round (#5066).
-        auto_pull_for_defense(participant, dodge, check_type)
-        dodge = make_dodge(participant, dodge)
-    if dodge is not None:
-        dodge_modifier = dodge.strength - reaction_penalty(participant)
-        record_dodge(participant)
+    dodge, dodge_modifier = _prepare_defense_dodge(participant, check_type, covered)
     result: CheckResult = perform_check_fn(
         character,
         check_type,

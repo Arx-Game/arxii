@@ -10,6 +10,8 @@ from world.combat.types import ActionOutcome, CombatTechniqueResult, OpponentDam
 
 if TYPE_CHECKING:
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
+    from world.scenes.models import Interaction
 
 
 def _opponent_labels(outcome: ActionOutcome) -> dict[int, str] | None:
@@ -27,6 +29,16 @@ def _opponent_labels(outcome: ActionOutcome) -> dict[int, str] | None:
     if len(opponent_ids) < 2:  # noqa: PLR2004 - one opponent is the single-target line
         return None
     return dict(CombatOpponent.objects.filter(pk__in=opponent_ids).values_list("pk", "name"))
+
+
+def _conceal_cast_before_push(interaction: Interaction, audience: CastAudience) -> None:
+    """Keep concealed casts out of the room-wide push and scene-log reads."""
+    if audience.concealed:
+        from world.magic.services.cast_observation import (  # noqa: PLC0415
+            conceal_action_interaction,
+        )
+
+        conceal_action_interaction(interaction, audience)
 
 
 def _record_and_broadcast_pc_action(  # noqa: PLR0913
@@ -85,15 +97,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         cast_roll = _technique_check(combat_result) if combat_result is not None else None
         if cast_roll is not None:
             combat_roll_recorder(participant.character_sheet, cast_roll)(interaction)
-        if audience.concealed:
-            # Before push_interaction, which reads .visibility to decide whether to
-            # broadcast room-wide. Concealing after the push would leak the technique
-            # name live and hide it only on scene-log re-read.
-            from world.magic.services.cast_observation import (  # noqa: PLC0415
-                conceal_action_interaction,
-            )
-
-            conceal_action_interaction(interaction, audience)
+        _conceal_cast_before_push(interaction, audience)
         push_interaction(interaction)
         tell_recorded_rolls_to_non_web(
             interaction, location=participant.encounter.room, immediate=True

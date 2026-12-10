@@ -130,6 +130,37 @@ function WornPieces({ worn, beingName }: { worn: WornMeaning; beingName: string 
   );
 }
 
+function InvocationDifficulty({
+  selected,
+}: {
+  selected: NonNullable<ReturnType<typeof useInvocationOptions>['data']>['beings'][number] | null;
+}) {
+  return selected?.check_card ? (
+    <div className="space-y-2" data-testid="invocation-difficulty">
+      <CheckCard card={selected.check_card} />
+      {selected.eased_by.length > 0 ? (
+        <div className="space-y-1 text-sm" data-testid="invocation-eased-by">
+          <div>What eases this roll</div>
+          {selected.eased_by.map((ease) => (
+            <div
+              key={ease.label}
+              data-testid="invocation-ease"
+              className="flex justify-between gap-3"
+            >
+              <span>{ease.label}</span>
+              {ease.size === '' ? null : (
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  {ease.size} bonus
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+}
+
 function CallOnFavorPicker({
   entryId,
   onConfirm,
@@ -209,30 +240,7 @@ function CallOnFavorPicker({
               )}
             </RadioGroup>
           </div>
-          {selected?.check_card ? (
-            <div className="space-y-2" data-testid="invocation-difficulty">
-              <CheckCard card={selected.check_card} />
-              {selected.eased_by.length > 0 ? (
-                <div className="space-y-1 text-sm" data-testid="invocation-eased-by">
-                  <div>What eases this roll</div>
-                  {selected.eased_by.map((ease) => (
-                    <div
-                      key={ease.label}
-                      data-testid="invocation-ease"
-                      className="flex justify-between gap-3"
-                    >
-                      <span>{ease.label}</span>
-                      {ease.size === '' ? null : (
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                          {ease.size} bonus
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          <InvocationDifficulty selected={selected} />
           {selected?.worn ? (
             <WornPieces worn={selected.worn} beingName={selected.being_name} />
           ) : null}

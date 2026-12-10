@@ -214,7 +214,7 @@ def load_tier_table() -> TierTable:
     """Every ``LevelTier`` row, cached until written."""
     rows = cached_table_rows(
         LevelTier,
-        None,
+        "ordered-tiers",
         lambda: LevelTier.objects.order_by("start_level").values_list(
             "start_level", "bonus_points"
         ),

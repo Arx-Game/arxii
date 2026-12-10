@@ -31,7 +31,7 @@ Current scope (Tasks 2.1–5.1):
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -67,7 +67,12 @@ if TYPE_CHECKING:
     from world.areas.positioning.models import Rampart
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType, Consequence
-    from world.checks.types import ExtraTraitTerm, ModifierBreakdown, ModifierContribution
+    from world.checks.types import (
+        CheckResult,
+        ExtraTraitTerm,
+        ModifierBreakdown,
+        ModifierContribution,
+    )
     from world.combat.models import (
         Clash,
         CombatEncounter,
@@ -76,8 +81,9 @@ if TYPE_CHECKING:
         CombatParticipant,
         CombatRoundAction,
     )
-    from world.magic.models import Technique
+    from world.magic.models import Restriction, Technique
     from world.magic.types.magic_skills import CastCheck
+    from world.scenes.models import Interaction
 
 
 def can_clash(
@@ -322,6 +328,62 @@ def _style_roll_traits(
     return (*counted, *fit.extra_traits(check_type, counted=counted))
 
 
+@dataclass
+class _ClashRollCapture:
+    breakdown: ModifierBreakdown | None = None
+
+
+def _record_clash_contribution(  # noqa: PLR0913
+    participant: CombatParticipant | None,
+    clash: Clash,
+    technique: Technique,
+    price_paid: Restriction | None,
+    check_type: CheckType,
+    check_result: CheckResult,
+    check_outcome: CheckOutcome,
+    breakdown: ModifierBreakdown | None,
+) -> Interaction | None:
+    """Record and push the contribution when the caster has a combat participant."""
+    if participant is None:
+        return None
+
+    from world.checks.services import record_consequence_outcome  # noqa: PLC0415
+    from world.combat.interaction_services import (  # noqa: PLC0415
+        create_action_interaction,
+    )
+    from world.magic.narration import signature_clause  # noqa: PLC0415
+    from world.magic.services.technique_personalization import (  # noqa: PLC0415
+        paid_price_snippet,
+        technique_display_name,
+    )
+    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
+
+    display_name = technique_display_name(participant.character_sheet.character, technique)
+    price_clause_text = signature_clause(paid_price_snippet(price_paid))
+    summary_label = f"{display_name} → clash contribution"
+    if price_clause_text:
+        summary_label = f"{summary_label} {price_clause_text}"
+    interaction = create_action_interaction(
+        participant=participant, round_number=clash.started_round, summary_label=summary_label
+    )
+    if interaction is None:
+        return None
+    if breakdown is not None:
+        # A contribution rolls against the contest. The stored outcome has no rank gap.
+        record_consequence_outcome(
+            participant.character_sheet,
+            check_type,
+            None,
+            None,
+            breakdown,
+            combat_interaction=interaction,
+            summary=str(check_outcome.name)[:255],
+            check_result=replace(check_result, chart=None),
+        )
+    push_interaction(interaction)
+    return interaction
+
+
 def commit_to_clash(  # noqa: PLR0913, PLR0915
     *,
     character_sheet: CharacterSheet,
@@ -365,7 +427,6 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             not happen in v1; indicates a pipeline inconsistency).
     """
     from world.checks.services import collect_check_modifiers, perform_check  # noqa: PLC0415
-    from world.checks.types import CheckResult  # noqa: PLC0415
 
     # 0. Resolve the ObjectDB from the CharacterSheet for the magic pipeline.
     #    CharacterSheet.character is a OneToOneField to ObjectDB (primary_key=True).
@@ -437,7 +498,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     #    ledger-display and power-driven formula work.
     captured_power: int = 0
     captured_ledger: PowerLedger | None = None
-    captured_breakdown: ModifierBreakdown | None = None
+    roll_capture = _ClashRollCapture()
 
     # #2536 Task 5: build the check-side situational context once, shared by
     # resolve_fn's perform_check below and the use_technique threading further
@@ -458,7 +519,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     )
 
     def resolve_fn(*, power: int, ledger: PowerLedger, extra_modifiers: int = 0) -> object:
-        nonlocal captured_power, captured_ledger, captured_breakdown
+        nonlocal captured_power, captured_ledger
         # This round's committed pulls reach the contribution through the threads that
         # relate to it (#5067): their power bump on its power and ledger, their flat
         # bonus as a "Combat pull" line on its roll. extra_modifiers carries a
@@ -489,7 +550,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         )
         # Spent here: use_technique may stop before calling this closure.
         spend_contributing_conditions(breakdown)
-        captured_breakdown = breakdown
+        roll_capture.breakdown = breakdown
         return result
 
     # 4. Route through the full magic pipeline (anima cost, Soulfray, mishap,
@@ -566,58 +627,16 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         else 0
     )
 
-    # 9. Record the contribution on an ACTION-mode Interaction.
-    #    ``participant`` was already resolved in step 0b above (reused here so
-    #    commit_to_clash callers still don't need to thread it explicitly). When
-    #    the participant lookup fails (legacy fixtures, isolated unit tests that
-    #    do not wire a CombatParticipant), skip Interaction creation rather than
-    #    fail the whole pipeline.
-    from world.combat.interaction_services import (  # noqa: PLC0415
-        create_action_interaction,
+    recorded_interaction = _record_clash_contribution(
+        participant,
+        clash,
+        technique,
+        technique_use_result.price_paid,
+        check_type,
+        check_result,
+        check_outcome,
+        roll_capture.breakdown,
     )
-    from world.magic.narration import signature_clause  # noqa: PLC0415
-    from world.magic.services.technique_personalization import (  # noqa: PLC0415
-        paid_price_snippet,
-        technique_display_name,
-    )
-
-    recorded_interaction = None
-    if participant is not None:
-        # #4099: the caster's own display name + the clause of the price this
-        # contribution actually paid (use_technique's one decision), matching the
-        # combat outcome narration.
-        display_name = technique_display_name(objectdb, technique)
-        price_clause_text = signature_clause(paid_price_snippet(technique_use_result.price_paid))
-        clash_summary_label = f"{display_name} → clash contribution"
-        if price_clause_text:
-            clash_summary_label = f"{clash_summary_label} {price_clause_text}"
-        clash_interaction = create_action_interaction(
-            participant=participant,
-            round_number=clash.started_round,
-            summary_label=clash_summary_label,
-        )
-        if clash_interaction is not None:
-            from world.checks.services import record_consequence_outcome  # noqa: PLC0415
-            from world.scenes.interaction_services import (  # noqa: PLC0415
-                push_interaction,
-            )
-
-            if captured_breakdown is not None:
-                # The contribution's roll is read against the contest, not a difficulty
-                # of its own: the recorded result carries its outcome and no chart, so
-                # no rank gap is stored.
-                record_consequence_outcome(
-                    character_sheet,
-                    check_type,
-                    None,
-                    None,
-                    captured_breakdown,
-                    combat_interaction=clash_interaction,
-                    summary=str(check_outcome.name)[:255],
-                    check_result=replace(check_result, chart=None),
-                )
-            push_interaction(clash_interaction)
-            recorded_interaction = clash_interaction
 
     return ClashContributionResult(
         character=character_sheet,
