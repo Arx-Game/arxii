@@ -4,7 +4,12 @@ name: Evidence challenge
 # ADR-4246). It runs tools/agents/evidence-challenge-reviewer.md on Haiku 5.5
 # and posts one plain-language comment per round. The coding agent answers with
 # a PR comment that starts with `<!-- evidence-answer -->`, which runs the next
-# round, up to MAX_ROUNDS.
+# round. Rounds go on until the reviewer's verdict is `satisfied`; MAX_ROUNDS is
+# only a backstop, and what is still open then goes to the maintainer.
+#
+# ONCE SATISFIED OR APPROVED, IT NEVER RUNS AGAIN on that PR (#5484). A new
+# commit or a merge of main reopens nothing. The "Prepare round" step checks
+# for a `verdict=satisfied` comment and for an APPROVED review from a member.
 #
 # ADVISORY BY DESIGN: this workflow is never a required check and never posts
 # review threads (the ruleset requires resolved threads, so a thread would
@@ -15,7 +20,7 @@ name: Evidence challenge
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, ready_for_review]
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -30,7 +35,7 @@ permissions:
   issues: write
 
 env:
-  MAX_ROUNDS: "3"
+  MAX_ROUNDS: "8"
   REVIEWER: tools/agents/evidence-challenge-reviewer.md
 
 jobs:
@@ -76,7 +81,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          pr_json=$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,headRefName)
+          pr_json=$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository,reviews)
           if [ "$(jq -r .state <<<"$pr_json")" != "OPEN" ] \
             || [ "$(jq -r .isDraft <<<"$pr_json")" = "true" ] \
             || [ "$(jq -r .isCrossRepository <<<"$pr_json")" = "true" ]; then
@@ -85,11 +90,35 @@ jobs:
             exit 0
           fi
 
-          # Rounds already posted = bot comments that carry the challenge marker.
-          done_rounds=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+          # Approved: a maintainer's approval ends the challenge for good.
+          approvals=$(jq '[.reviews[] | select(.state == "APPROVED")
+            | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR"))] | length' \
+            <<<"$pr_json")
+          if [ "$approvals" -gt 0 ]; then
+            echo "PR #$PR is approved: the challenge is finished."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Bot comments that carry the challenge marker, one per round posted.
+          challenges=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
             --jq '[.[] | select(.user.type == "Bot")
-                       | select(.body | startswith("<!-- evidence-challenge "))] | length' \
-            | jq -s 'add // 0')
+                       | select(.body | startswith("<!-- evidence-challenge "))
+                       | {satisfied: (.body | split("\n")[0] | contains("verdict=satisfied"))}]' \
+            | jq -s 'add // []')
+          if [ "$(jq 'any(.[]; .satisfied)' <<<"$challenges")" = "true" ]; then
+            echo "PR #$PR has a satisfied verdict: the challenge is finished."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          done_rounds=$(jq length <<<"$challenges")
+          # Opening or marking ready starts round 1. Later rounds start only from an
+          # answer, so a draft toggle on a PR already in the loop adds nothing.
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$done_rounds" -gt 0 ]; then
+            echo "PR #$PR already has a challenge; only an answer runs the next round."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$done_rounds" -ge "$MAX_ROUNDS" ]; then
             echo "PR #$PR already had $done_rounds rounds: the maintainer decides."
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -99,20 +128,9 @@ jobs:
           last=no
           [ "$round" -eq "$MAX_ROUNDS" ] && last=yes
 
-          # Bootstrap only: before the reviewer exists on the default branch
-          # (the PR that adds it), read it from the PR head.
-          if [ ! -f "$REVIEWER" ]; then
-            echo "Reviewer not on the default branch yet; reading it from the PR head."
-            head_ref=$(jq -r .headRefName <<<"$pr_json")
-            gh api -H "Accept: application/vnd.github.raw" \
-              "repos/$REPO/contents/$REVIEWER?ref=$head_ref" > "$RUNNER_TEMP/reviewer.md"
-          else
-            cp "$REVIEWER" "$RUNNER_TEMP/reviewer.md"
-          fi
-
           {
             echo "prompt<<__EVIDENCE_PROMPT__"
-            cat "$RUNNER_TEMP/reviewer.md"
+            cat "$REVIEWER"
             echo
             echo "## Commands on this runner"
             echo

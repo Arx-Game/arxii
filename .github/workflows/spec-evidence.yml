@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  issues: read
 
 # A body edit re-runs every job; a newer edit or push replaces the run in flight.
 concurrency:
@@ -30,12 +29,11 @@ jobs:
             echo "::error::Review evidence must not be committed. Found forbidden evidence files:"
             echo "$tracked" | sed 's/^/::error::  /'
             cat <<'MSG'
-          Review evidence reports and their screenshots do not belong in a PR's
-          branch. Remove these files from the branch, then post the screenshots with
+          Screenshots and evidence notes do not belong in a PR's branch. Remove
+          these files from the branch, then post the screenshots with
           `just shot-post <pr> <png>...`: it pushes them to refs/evidence/<pr>/...,
-          which no branch and no workflow touches, and prints Markdown links that
-          keep loading. Post the report as a PR comment and point the PR body's
-          "- Report:" line at that comment's URL.
+          which no branch and no workflow touches, and writes links that keep
+          loading into the PR body.
           MSG
             exit 1
           fi
@@ -45,8 +43,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Require an explicit closing issue
         env:
           EVENT_PATH: ${{ github.event_path }}
@@ -110,77 +106,6 @@ jobs:
                   "GitHub closes only the first; put each Closes #N on its own line."
               )
           PY
-      - name: Validate labeled review evidence
-        env:
-          EVENT_PATH: ${{ github.event_path }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          readarray -t values < <(python3 - <<'PY'
-          import json
-          import os
-
-          from tools.validate_review_evidence import closing_issue_number
-
-          with open(os.environ["EVENT_PATH"], encoding="utf-8") as stream:
-              event = json.load(stream)
-          body = event["pull_request"].get("body") or ""
-          with open("/tmp/pr-body.md", "w", encoding="utf-8") as stream:
-              stream.write(body)
-          # Review evidence is opt-in through a label on the closing issue.
-          # The preceding step requires every non-Dependabot PR to provide that issue link.
-          # GitHub accepts terminal punctuation after a closing reference, such
-          # as "Closes #123.".
-          print(closing_issue_number(body) or "")
-          print(event["pull_request"]["head"]["sha"])
-          PY
-          )
-          issue_number="${values[0]}"
-          head_sha="${values[1]}"
-          if [[ -z "$issue_number" ]]; then
-              echo "review evidence not required: PR does not link an issue"
-              exit 0
-          fi
-          labels="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${issue_number}/labels" --paginate --jq '.[].name')"
-          if ! grep -qx "review:evidence-required" <<<"$labels"; then
-              echo "review evidence not required for issue #${issue_number}"
-              exit 0
-          fi
-          # Command substitution, not readarray: a refusal here must stop the step
-          # with its own message (#5310; readarray swallowed the exit and the step
-          # died on `report_values[0]: unbound variable`).
-          report_reference="$(python3 - <<'PY'
-          from tools.validate_review_evidence import REPORT_LINE
-
-          body = open("/tmp/pr-body.md", encoding="utf-8").read()
-          if "<!-- review-evidence-required -->" not in body:
-              raise SystemExit("labeled issue requires the review-evidence-required PR marker")
-          match = REPORT_LINE.search(body)
-          if not match:
-              raise SystemExit("labeled issue requires a review report link")
-          print(match.group(1) or match.group(2))
-          PY
-          )"
-          if [[ "$report_reference" == https://github.com/*#issuecomment-* ]]; then
-              comment_id="${report_reference##*#issuecomment-}"
-              gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" \
-                  --jq .body > /tmp/review-evidence.md
-              report_path=/tmp/review-evidence.md
-          else
-              report_path="$report_reference"
-          fi
-          # Validate the report first, then prove every update since its reviewed revision.
-          python3 tools/validate_review_evidence.py "$report_path" --pr-body /tmp/pr-body.md \
-              --check-urls "$GITHUB_REPOSITORY"
-          report_sha="$(python3 - "$report_path" <<'PY'
-          import sys
-          from tools.validate_review_evidence import _field
-
-          with open(sys.argv[1], encoding="utf-8") as stream:
-              print(_field(stream.readlines(), "Reviewed revision").strip("`"))
-          PY
-          )"
-          python3 tools/review_evidence_revision.py "$head_sha" --reviewed-revision "$report_sha"
   frontend-screenshot:
     name: frontend-screenshot
     runs-on: ubuntu-latest
