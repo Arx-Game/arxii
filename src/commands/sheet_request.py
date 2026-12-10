@@ -47,8 +47,9 @@ class SheetRequestDesk:
         self.args = args
         self.lines: list[str] = []
 
-    def msg(self, text: str) -> None:
-        self.lines.append(text)
+    def msg(self, text: str | None) -> None:
+        if text:
+            self.lines.append(text)
 
     def run(self) -> list[str]:
         raw = (self.args or "").strip()
