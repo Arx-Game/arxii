@@ -911,7 +911,7 @@ class PlaySearchView(APIView):
                 status=400,
             )
         try:
-            rows, page = _paged_rows(request, limit=30)
+            rows, page = _paged_rows(request, limit=30, newest_first=True)
         except PlayDateError as exc:
             return Response(
                 {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
@@ -924,7 +924,7 @@ class PlaySearchView(APIView):
         folded = query.casefold()
         names = ConversationNames(request, rows)
         results = []
-        for row in rows:
+        for row in reversed(rows):
             content = str(row.get("content") or "")
             if folded not in content.casefold():
                 continue

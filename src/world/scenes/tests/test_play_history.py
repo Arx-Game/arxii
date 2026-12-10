@@ -239,3 +239,25 @@ class HistoryTitleTests(APITestCase):
 
         self.assertIn("Someone Else's", everything)
         self.assertEqual(relevant, {"Mine"})
+
+
+class HistorySearchTests(APITestCase):
+    """A search hit is titled by its conversation and lists the newest match first."""
+
+    @tag("regression")
+    def test_hits_are_titled_by_their_conversation_newest_first(self) -> None:
+        """Regression for #5482. A hit was titled with the writer's name and the oldest
+        matches came first."""
+        viewer = AccountFactory()
+        older = SceneFactory(name="Older Hour")
+        newer = SceneFactory(name="Newer Hour")
+        _line(older, 50, "The caravan leaves at dawn.")
+        _line(newer, 10, "The caravan waits at the gate.")
+        self.client.force_authenticate(user=viewer)
+
+        response = self.client.get("/api/play/search/", {"q": "caravan", "all": 1, "kind": "room"})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            [row["title"] for row in response.json()["results"]], ["Newer Hour", "Older Hour"]
+        )
