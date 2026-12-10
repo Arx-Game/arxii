@@ -610,6 +610,7 @@ describe('GiftStage (folio)', () => {
         distinction_slug: 'tradition-training',
         category_slug: 'magic',
         rank: 1,
+        max_rank: 1,
         cost: 1,
         notes: '',
         offer_ids: [201],

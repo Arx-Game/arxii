@@ -3235,6 +3235,22 @@ def withdraw_draft(application: DraftApplication) -> None:
     )
 
 
+def restart_draft(draft: CharacterDraft) -> None:
+    """Delete ``draft`` so its player can start again, withdrawing a live application first.
+
+    The application outlives the draft (its ``draft`` link is set to null), so a draft
+    deleted while submitted, in review or sent back left an application in the staff queue
+    with no character behind it (#5203). A terminal application is left as it stands.
+    """
+    from world.character_creation.models import DraftApplication  # noqa: PLC0415
+
+    with transaction.atomic():
+        application = DraftApplication.objects.filter(draft=draft).first()
+        if application is not None and not application.is_terminal:
+            withdraw_draft(application)
+        draft.delete()
+
+
 # ── Staff Review Services ───────────────────────────────────────────────────
 
 

@@ -29,6 +29,7 @@ const saved: DraftDistinctionEntry[] = [
     distinction_slug: 'silver-tongue',
     category_slug: 'social',
     rank: 1,
+    max_rank: 1,
     cost: 10,
     notes: '',
     offer_ids: [101],

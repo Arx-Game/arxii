@@ -35,6 +35,7 @@ function entry(over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry {
     distinction_slug: 'spoiled',
     category_slug: 'background',
     rank: 1,
+    max_rank: 1,
     cost: -10,
     notes: '',
     offer_ids: [11],

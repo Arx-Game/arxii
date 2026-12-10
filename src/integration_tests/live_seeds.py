@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.channels.models import Channel
+    from world.character_creation.models import CharacterDraft
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckOutcome, CheckType
     from world.magic.models import KindledStrengthTier, RecordedAct, Resonance, Thread
@@ -7484,3 +7485,117 @@ def seed_check_levels_spec() -> CheckLevelsSeed:
         companion_archetype_id=world["companion"].pk,
         vitals_config_id=world["vitals"].pk,
     )
+
+
+@dataclass(frozen=True)
+class ReviewWholeCharacterSeed:
+    """What `frontend/e2e/evidence/review-whole-character-5203.spec.ts` reads back."""
+
+    draft_id: int
+    first_name: str
+    one_rank_card: str
+    ranked_card: str
+    carried_card: str
+
+
+def seed_review_whole_character_spec(
+    *, username: str, prefix: str = "Review"
+) -> ReviewWholeCharacterSeed:
+    """A complete draft standing on Review, for `review-whole-character-5203.spec.ts`.
+
+    Run once on a fresh `rt_` database (schema and *username*'s account already there); it
+    refuses any database whose name does not start with `rt_`. The draft is the one the
+    finalization journeys submit (a route with no family, so the surname is the tarot
+    card's), plus a Concept, a Quote, a Background, a like, a struggle, a goal of 10 of the
+    30 goal points, 20 points in one skill, and three held cards: a one-rank card picked by
+    choice, a card at rank 2 of 3, and a carried one. The goal points and most skill points
+    are left unspent, so Review lists them. The rows it builds are named from *prefix*, so a
+    second run on the same database passes a new one.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.character_creation.models import CharacterDraft  # noqa: PLC0415
+    from world.distinctions.factories import DistinctionFactory  # noqa: PLC0415
+    from world.distinctions.types import build_distinction_entry  # noqa: PLC0415
+
+    _require_throwaway_database()
+    with transaction.atomic():
+        account = AccountDB.objects.get(username=username)
+        CharacterDraft.objects.filter(account=account).delete()
+        draft = _review_seed_base_class()(account=account).build_draft(prefix)
+        one_rank = DistinctionFactory(
+            name="Steady Hands", slug="steady-hands", cost_per_rank=0, max_rank=1
+        )
+        ranked = DistinctionFactory(
+            name="Kitchen Friends", slug="kitchen-friends", cost_per_rank=0, max_rank=3
+        )
+        carried = DistinctionFactory(
+            name="Unschooled", slug="unschooled", cost_per_rank=0, max_rank=1
+        )
+        carried_entry = build_distinction_entry(carried)
+        carried_entry.update(offer_ids=["state:self_taught"], sources=["Self-taught"])
+        carried_entry["arrivals"] = ["carried"]
+        draft.draft_data["distinctions"] = [
+            build_distinction_entry(one_rank),
+            build_distinction_entry(ranked, rank=2),
+            carried_entry,
+        ]
+        draft.current_stage = CharacterDraft.Stage.REVIEW
+        draft.save()
+    return ReviewWholeCharacterSeed(
+        draft_id=draft.pk,
+        first_name="Mirelle",
+        one_rank_card=one_rank.name,
+        ranked_card=ranked.name,
+        carried_card=carried.name,
+    )
+
+
+def _review_seed_base_class() -> type:
+    """The finalization journeys' builder, bound to a plain object in place of a test case."""
+    from world.character_creation.tests.finalization_fixtures import (  # noqa: PLC0415
+        FinalizationTestMixin,
+    )
+
+    class ReviewSeedBase(FinalizationTestMixin):
+        def __init__(self, *, account: AccountDB) -> None:
+            self.account = account
+
+        def build_draft(self, prefix: str) -> CharacterDraft:
+            self._setup_finalization_base(self, prefix=prefix, height_min=60, height_max=72)
+            return self._create_base_draft(
+                first_name="Mirelle",
+                concept="A cup-bearer who listens at doors.",
+                quote="Pour, and they will talk.",
+                background="Raised in the kitchens under the Hall of Cups.",
+                skills={str(self.skill.pk): 20},
+                quirks=[
+                    _review_entry("like", "Overheard secrets"),
+                    _review_entry("struggle", "Spilling wine"),
+                ],
+                goals=[
+                    {
+                        **_review_visibility(),
+                        "title": "Serve at the high table",
+                        "description": "",
+                        "points": 10,
+                    }
+                ],
+            )
+
+    return ReviewSeedBase
+
+
+def _review_visibility() -> dict[str, object]:
+    """A private entry, in the four keys the draft stores."""
+    return {
+        "visibility": "private",
+        "is_shareable": False,
+        "public_reach": "",
+        "secret_level": None,
+    }
+
+
+def _review_entry(kind: str, name: str) -> dict[str, object]:
+    return {**_review_visibility(), "kind": kind, "name": name, "description": ""}

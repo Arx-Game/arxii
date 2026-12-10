@@ -901,6 +901,32 @@ key, because a staff-authored sentence cannot carry the character's name. The su
 links "Review Sheet" (the waiting sheet) and then "View Application" (the thread), and the
 revisions view puts "Review Sheet" beside Resubmit.
 
+**Review shows the whole character (#5203).** Before submitting, the Review stage reads the
+same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
+(the `review` action on `CharacterDraftViewSet`, `WaitingSheetSerializer`, the draft's own
+account only, 404 for anyone else). The page groups the answers by the stage that asks them
+(`frontend/src/character-creation/reviewGroups.ts`): Origin, Heritage, Lineage (the surname,
+the tarot card on a route with no family, and each beat of the life with its answers), Path,
+Gift (tradition, gift, techniques, resonances, fighting style, magic skills, the Glimpse's
+answers, the motif and the Glimpse story), Attributes & Skills (every statistic, every skill
+above 0 and its specializations), Appearance (age, birthday, height, build, every feature,
+the markings, the striking features and the description), Identity and Final Touches (the
+enemy, the background, the likes, struggles and goals). Each group's heading and each value
+opens its stage. A held card shows "Rank N" only when the card can take more than one rank
+(`max_rank` on the draft's card entries, read from the card), and its arrival word only when
+it came bundled or carried, never for a card the player picked. Above Submit, and above
+Resubmit, one list names what is left unspent that the player could still use: CG points
+(with the XP they become), career points, skill points, technique picks and goal points, each
+opening the stage that spends it. A pool a stage must spend in full is not listed, since it
+already stops Submit, and a blank optional answer is never listed (owner ruling 2026-12-09:
+"None of these"). The submit question names the same things.
+
+**Restarting a submitted character (#5203).** `DELETE /api/character-creation/drafts/{id}/`
+runs `services.restart_draft`: a submitted, in-review or sent-back application is withdrawn
+(`withdraw_draft`, which sets its expiry) before the draft is deleted. Before #5203 the
+delete left the application in the staff queue, still Submitted, with no draft behind it.
+The restart dialog says it withdraws the application when there is one.
+
 **The path suggestion lines.** The Path stage's "Paths set starting skill suggestions" note
 and the Skills section's opening (`path_skills_desc`) print only when the chosen path has
 `PathSkillSuggestion` rows. Production holds none yet, so the lines stay hidden until staff
@@ -1051,6 +1077,10 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `GET /api/character-creation/drafts/{id}/sheet/` - The waiting sheet (#5206): the draft laid
   out as the in-game sheet, for the draft's account and staff while the application is
   submitted, in review or sent back; 404 otherwise. See "The waiting sheet" above
+- `GET /api/character-creation/drafts/{id}/review/` - The same payload for the Review stage
+  at any point in creation, for the draft's own account (#5203)
+- `DELETE /api/character-creation/drafts/{id}/` - Restart: withdraws a live application, then
+  deletes the draft (`restart_draft`, #5203)
 - `POST /api/character-creation/drafts/{id}/application/comments/` - Add comment
 
 ### Staff Review

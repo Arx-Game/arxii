@@ -170,10 +170,23 @@ def _entries(draft: CharacterDraft) -> list[dict]:
     ``sources`` or ``arrivals``; the leaf iterates them, and the Lineage step crashed on
     ``offer_ids is not iterable`` for such a draft. Only the missing lists are filled; the
     rest of each entry is returned as stored.
+
+    Each entry also carries ``max_rank``, the most ranks its card can take (#5203), read
+    from the card itself and never stored: Review leaves the rank off a one-rank card.
     """
+    stored = draft.draft_data.get("distinctions", [])
+    cards = Distinction.objects.in_bulk([entry.get("distinction_id") for entry in stored])
     return [
-        {**{key: [] for key in _ENTRY_LISTS}, **entry}
-        for entry in draft.draft_data.get("distinctions", [])
+        {
+            **{key: [] for key in _ENTRY_LISTS},
+            **entry,
+            "max_rank": (
+                cards[entry["distinction_id"]].max_rank
+                if entry.get("distinction_id") in cards
+                else entry.get("rank", 1)
+            ),
+        }
+        for entry in stored
     ]
 
 

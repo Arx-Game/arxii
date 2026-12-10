@@ -163,6 +163,17 @@ deploy no longer matches (the memory state joined the line's natural key) and is
 again from the database afterwards. The eight Personality cards that sat only under
 Glimpse answers are offered nowhere until placed on Identity (#5208).
 
+## Built (2026-12-09, #5203: Review shows the whole character and what is left unspent)
+
+Review groups every stage's answers under the stage's name, each group and each value opening
+its stage, filled from the waiting sheet's builder through a new `review` action that answers
+at any point in creation. The name, the surname and the tarot card show where "Family:
+Unknown" stood. A card reads "Rank N" only when it can take more than one rank and names how
+it arrived only when it was not simply picked. One list above Submit names the unused CG,
+career, skill and goal points and technique picks (owner ruling 2026-12-09: points and picks
+only). Restarting a submitted character now withdraws its application and says so; before,
+the application stayed in the staff queue with no draft behind it.
+
 ## Built (2026-11-25, #5206: a player awaiting approval can read their character's sheet)
 
 A player whose character is submitted, in review, or sent back for revisions follows "Review

@@ -178,6 +178,16 @@ export async function fetchWaitingSheet(draftId: number): Promise<WaitingSheetPa
   return res.json();
 }
 
+/**
+ * GET /api/character-creation/drafts/{id}/review/ (#5203): the whole character for the
+ * Review stage, the waiting sheet's payload at any point in creation.
+ */
+export async function fetchReviewSheet(draftId: number): Promise<WaitingSheetPayload> {
+  const res = await apiFetch(`${BASE_URL}/drafts/${draftId}/review/`);
+  if (!res.ok) throw new Error('Failed to load the whole character');
+  return res.json();
+}
+
 export async function createDraft(): Promise<CharacterDraft> {
   const res = await apiFetch(`${BASE_URL}/drafts/`, {
     method: 'POST',

@@ -23,6 +23,7 @@ import { getDefaultStats, Stage } from '../types';
 import type { CharacterDraft, Stats } from '../types';
 import { SkillsSection } from './SkillsSection';
 import { cgRecord } from '../cgRecord';
+import { STAT_CATEGORIES } from '../constants';
 
 interface AttributesStageProps {
   draft: CharacterDraft;
@@ -39,15 +40,6 @@ function increaseTitleFor(atCap: boolean, out: boolean): string | undefined {
   if (out) return 'No points remain; lower another to raise this one';
   return undefined;
 }
-
-/** Stat categories. They carried a gloss each ("the body", "the company"); the owner had
- *  them removed as unnecessary (#5223, 2026-11-20). */
-const STAT_CATEGORIES: { label: string; stats: (keyof Stats)[] }[] = [
-  { label: 'Physical', stats: ['strength', 'agility', 'stamina'] },
-  { label: 'Social', stats: ['charm', 'presence', 'composure'] },
-  { label: 'Mental', stats: ['intellect', 'wits', 'stability'] },
-  { label: 'Meta', stats: ['luck', 'perception', 'willpower'] },
-];
 
 export function AttributesStage({ draft }: AttributesStageProps) {
   const updateDraft = useUpdateDraft();

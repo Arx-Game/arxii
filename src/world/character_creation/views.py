@@ -118,6 +118,7 @@ from world.character_creation.services import (
     get_accessible_starting_areas,
     request_revisions,
     require_draft_complete,
+    restart_draft,
     resubmit_draft,
     submit_draft_for_review,
     unsubmit_draft,
@@ -1075,6 +1076,10 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         Upbringing nests its Family Templates, each with its charter questions."""
         return _with_patron_rows(super().get_serializer_context())
 
+    def perform_destroy(self, instance: CharacterDraft) -> None:
+        """Restart: withdraw a live application, then delete the draft (#5203)."""
+        restart_draft(instance)
+
     def perform_update(self, serializer: BaseSerializer[Any]) -> None:
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
@@ -1165,6 +1170,17 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         if waiting_sheet_application(draft) is None:
             raise Http404
         return Response(WaitingSheetSerializer(draft).data)
+
+    @extend_schema(responses={200: WaitingSheetSerializer})
+    @action(detail=True, methods=[HTTPMethod.GET])
+    def review(self, request: Request, pk: int | None = None) -> Response:
+        """The whole character for the Review stage (#5203), at any point in creation.
+
+        The waiting sheet's payload (``build_waiting_sheet``), read by the draft's own
+        account before it is submitted. The queryset holds only the caller's drafts, so
+        anyone else gets 404.
+        """
+        return Response(WaitingSheetSerializer(self.get_object()).data)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def submit(self, request: Request, pk: int | None = None) -> Response:
