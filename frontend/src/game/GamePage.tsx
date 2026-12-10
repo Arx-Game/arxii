@@ -102,6 +102,7 @@ import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/action
 import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
+import { newestId } from '@/scenes/arrivalOrder';
 import type { PoseUnitAvatarClickPersona } from '@/scenes/components/PoseUnit';
 import { PersonaCardContext } from './persona-menu/PersonaCardContext';
 import type { ComposerMode } from './components/CommandInput';
@@ -351,11 +352,7 @@ function useSceneThreadStateSync({
 }: SceneThreadStateSyncArgs): void {
   useEffect(() => {
     if (!sceneId || !active || sceneBaselineId != null) return;
-    let maxId: number | undefined;
-    for (const interaction of allInteractions) {
-      const id = Number(interaction.id);
-      if (maxId === undefined || id > maxId) maxId = id;
-    }
+    const maxId = newestId(allInteractions.map((interaction) => Number(interaction.id)));
     dispatch(setSceneBaseline({ character: active, baselineId: maxId ?? 0 }));
   }, [sceneId, active, sceneBaselineId, allInteractions, dispatch]);
 
@@ -378,12 +375,11 @@ function useSceneThreadStateSync({
     if (isPageRowKey(seenKey)) {
       maxId = Date.now();
     } else {
-      for (const interaction of [...allInteractions, ...ambientInteractions]) {
-        if (getThreadKey(interaction) !== seenKey) continue;
-        const id = Number(interaction.id);
-        if (!Number.isFinite(id) || id <= 0) continue;
-        if (maxId === undefined || id > maxId) maxId = id;
-      }
+      maxId = newestId(
+        [...allInteractions, ...ambientInteractions]
+          .filter((interaction) => getThreadKey(interaction) === seenKey)
+          .map((interaction) => Number(interaction.id))
+      );
     }
     const timer = window.setTimeout(() => {
       if (maxId !== undefined && document.visibilityState !== 'hidden') {

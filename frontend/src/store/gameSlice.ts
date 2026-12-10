@@ -14,6 +14,7 @@ import type {
 } from '@/hooks/types';
 import { DEFAULT_NARRATIVE_RETENTION_LIMITS, narrativeBodyCache } from '@/game/narrativeRetention';
 import type { MyRosterEntry } from '@/roster/types';
+import { isNewerThan } from '@/scenes/arrivalOrder';
 
 export type RoomStateResyncStatus = 'idle' | 'pending' | 'success' | 'partial' | 'failure';
 
@@ -674,7 +675,7 @@ export const gameSlice = createSlice({
       const session = state.sessions[character];
       if (session) {
         const current = session.threadLastSeen[threadKey];
-        if (current === undefined || interactionId > current) {
+        if (current === undefined || isNewerThan(interactionId, current)) {
           session.threadLastSeen[threadKey] = interactionId;
         }
       }

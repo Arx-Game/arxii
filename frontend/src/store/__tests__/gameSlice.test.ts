@@ -1294,6 +1294,27 @@ describe('gameSlice', () => {
       expect(result.sessions['TestCharacter'].threadLastSeen.room).toBe(10);
     });
 
+    // Regression for #5482: a temporary line's id grows more negative as it gets newer.
+    it('raises the mark to a newer temporary line and never back to an older one', () => {
+      const older = -1_800_000_000_000_001;
+      const newer = -1_800_000_000_500_001;
+      const initialState = createStateWithSession('TestCharacter', {
+        threadLastSeen: { room: older },
+      });
+
+      const raised = reducer(
+        initialState,
+        markThreadSeen({ character: 'TestCharacter', threadKey: 'room', interactionId: newer })
+      );
+      expect(raised.sessions['TestCharacter'].threadLastSeen.room).toBe(newer);
+
+      const kept = reducer(
+        raised,
+        markThreadSeen({ character: 'TestCharacter', threadKey: 'room', interactionId: older })
+      );
+      expect(kept.sessions['TestCharacter'].threadLastSeen.room).toBe(newer);
+    });
+
     it('is idempotent — never lowers an existing last-seen value', () => {
       const initialState = createStateWithSession('TestCharacter', {
         threadLastSeen: { room: 10 },
