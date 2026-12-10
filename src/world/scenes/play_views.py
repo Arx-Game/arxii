@@ -40,11 +40,13 @@ from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.interaction_serializers import InteractionListSerializer
 from world.scenes.interaction_views import InteractionViewSet
 from world.scenes.models import Interaction, PoseSubmission
+from world.scenes.play_titles import ConversationNames, excerpt_of, participants_of
 from world.scenes.thread_services import thread_roots
 
 SEARCH_MIN_LENGTH = 2
 SEARCH_MAX_LENGTH = 200
 DATE_ONLY_LENGTH = 10
+CONVERSATION_PAGE_ROWS = 300
 TEMPORARY_AVAILABILITY = "temporary"
 RETAINED_AVAILABILITY = "retained"
 
@@ -288,11 +290,15 @@ def _queryset(
             | Q(receivers__persona_id=character_id)
         ).distinct()
     if str(query_params.get("relevant", "")).lower() in {"1", "true", "yes"}:
+        # The viewer's own history: what her faces wrote, were told or were named in, and
+        # every line of a scene she is part of, so a scene reads whole and its unread
+        # count is not cut down to the lines aimed at her.
         relevant_ids = get_account_personas(request)
         queryset = queryset.filter(
             Q(persona_id__in=relevant_ids)
             | Q(target_personas__id__in=relevant_ids)
             | Q(receivers__persona_id__in=relevant_ids)
+            | Q(scene__participations__account_id=request.user.pk)
         ).distinct()
     search_text = query_params.get("q")
     if search_text:
@@ -307,8 +313,14 @@ def _apply_page_cursor(
     request: Request,
     queryset: QuerySet,
     decoded: dict[str, Any] | None,
+    *,
+    newest_first: bool = False,
 ) -> tuple[QuerySet, tuple[str, int], bool]:
-    """Apply a validated page cursor and snapshot to an interaction queryset."""
+    """Apply a validated page cursor and snapshot to an interaction queryset.
+
+    With no cursor a page opens on the oldest rows, or on the newest when
+    ``newest_first`` is set (History, #5482). A ``before`` cursor always walks back.
+    """
     if decoded and not decoded.get("legacy"):
         expected_direction = "before" if request.query_params.get("before") else "after"
         if decoded.get("direction") != expected_direction:
@@ -326,6 +338,8 @@ def _apply_page_cursor(
         snap_dt = _datetime_param(snapshot[0], "snapshot")
         queryset = queryset.filter(timestamp__lte=snap_dt)
     if not decoded:
+        if newest_first:
+            return queryset.order_by("-timestamp", "-id"), snapshot, False
         return queryset.order_by("timestamp", "id"), snapshot, True
 
     key = decoded["key"]
@@ -352,18 +366,17 @@ def _page_cursor_links(
     rows: list[dict[str, Any]],
     snapshot: tuple[str, int],
     *,
-    has_more: bool,
-    decoded: dict[str, Any] | None,
+    has_before: bool,
+    has_after: bool,
 ) -> dict[str, str | None]:
     """Build the next and previous cursor links for a serialized page."""
     if not rows:
         return {"before": None, "after": None, "snapshot": _iso_snapshot(snapshot)}
     keys = [_row_key(row) for row in rows]
-    has_before = bool(decoded) or not request.query_params.get("before")
     links = {}
     for direction, key, available in (
         ("before", keys[0], has_before),
-        ("after", keys[-1], has_more),
+        ("after", keys[-1], has_after),
     ):
         links[direction] = (
             _encode_cursor(
@@ -381,7 +394,11 @@ def _page_cursor_links(
 
 
 def _paged_rows(
-    request: Request, *, limit: int, params: Mapping[str, str] | None = None
+    request: Request,
+    *,
+    limit: int,
+    params: Mapping[str, str] | None = None,
+    newest_first: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
     """Fetch and enrich only one database-bounded keyset page.
 
@@ -395,7 +412,9 @@ def _paged_rows(
     decoded = (
         _decode_cursor(token, request=request, query_params=request.query_params) if token else None
     )
-    queryset, snapshot, after = _apply_page_cursor(request, queryset, decoded)
+    queryset, snapshot, after = _apply_page_cursor(
+        request, queryset, decoded, newest_first=newest_first
+    )
     rows = list(queryset[: limit + 1])
     has_more = len(rows) > limit
     if has_more:
@@ -403,8 +422,14 @@ def _paged_rows(
     if not after:
         rows.reverse()
     serialized = list(InteractionListSerializer(rows, many=True, context=context).data)
+    has_before = bool(decoded) or not request.query_params.get("before")
+    has_after = has_more
+    if newest_first and not request.query_params.get("after"):
+        # A newest-first page reads back in time: `has_more` means older rows exist, and
+        # newer ones exist once a cursor was followed to get here (#5482).
+        has_before, has_after = has_more, bool(decoded)
     return serialized, _page_cursor_links(
-        request, serialized, snapshot, has_more=has_more, decoded=decoded
+        request, serialized, snapshot, has_before=has_before, has_after=has_after
     )
 
 
@@ -573,7 +598,12 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
 
 
 class PlayConversationsView(APIView):
-    """GET authorized conversation summaries for the play navigator."""
+    """GET authorized conversation summaries for the play navigator.
+
+    A page is the newest 300 lines the viewer may read, grouped by conversation and listed
+    newest first; ``before`` pages back to older lines and ``after`` forward again (#5482).
+    A conversation that straddles a page edge shows on both pages with the lines each holds.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -581,7 +611,7 @@ class PlayConversationsView(APIView):
         try:
             # Grouping is done only over a bounded interaction window. The
             # authorized/keyset query is sliced before serializer enrichment.
-            rows, page = _paged_rows(request, limit=300)
+            rows, page = _paged_rows(request, limit=CONVERSATION_PAGE_ROWS, newest_first=True)
         except PlayDateError as exc:
             return Response(
                 {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
@@ -601,6 +631,7 @@ class PlayConversationsView(APIView):
                 poses=list(_read_pairs_for_rows(rows)),
             )
         persona_ids = set(get_account_personas(request))
+        names = ConversationNames(request, rows)
         results = []
         for group in grouped.values():
             first, latest = group[0], group[-1]
@@ -610,7 +641,9 @@ class PlayConversationsView(APIView):
             results.append(
                 {
                     "ref": ref,
-                    "title": f"Scene {scene}" if scene is not None else "General conversation",
+                    "title": names.title(ref),
+                    "participants": participants_of(group),
+                    "excerpt": excerpt_of(latest.get("content")),
                     "availability": RETAINED_AVAILABILITY,
                     "canRead": True,
                     "canSend": False,
@@ -622,8 +655,8 @@ class PlayConversationsView(APIView):
                     "directUnread": direct_unread,
                 }
             )
-        results.sort(key=lambda item: _row_key(item))
-        return _summary_page(results, limit=30, request=request, page=page)
+        results.sort(key=_row_key, reverse=True)
+        return Response({"results": results, **page})
 
 
 class PlayPosesView(APIView):
@@ -889,6 +922,7 @@ class PlaySearchView(APIView):
         if conversation:
             rows = [row for row in rows if _conversation(row)["key"] == conversation]
         folded = query.casefold()
+        names = ConversationNames(request, rows)
         results = []
         for row in rows:
             content = str(row.get("content") or "")
@@ -896,11 +930,13 @@ class PlaySearchView(APIView):
                 continue
             start = max(0, content.casefold().find(folded) - 80)
             excerpt = content[start : start + 200]
+            ref = _conversation(row)
             results.append(
                 {
                     "pose": _ref(row),
-                    "conversation": _conversation(row),
-                    "title": row["persona"]["name"],
+                    "conversation": ref,
+                    "title": names.title(ref),
+                    "speaker": row["persona"]["name"],
                     "excerpt": excerpt,
                     "availability": RETAINED_AVAILABILITY,
                 }

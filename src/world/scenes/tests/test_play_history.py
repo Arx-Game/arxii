@@ -1,14 +1,24 @@
 """The History panel's conversation list (#5482): rooms outside a scene, newest first,
 real titles and the viewer's own conversations by default."""
 
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.test import tag
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import InteractionMode
-from world.scenes.factories import InteractionFactory
-from world.scenes.interaction_services import record_interaction
+from world.scenes.factories import (
+    InteractionFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
+from world.scenes.interaction_services import create_interaction, record_interaction
+from world.scenes.models import Interaction
 
 
 def _character_in(room_profile, name):
@@ -76,3 +86,156 @@ class RoomConversationTests(APITestCase):
         rows = self._conversations()
 
         self.assertEqual([row["ref"]["key"] for row in rows], ["room"])
+        self.assertEqual(rows[0]["title"], "Earlier talk outside a scene (room not recorded)")
+
+
+def _line(scene, minutes_ago, content="A line."):
+    """A line of ``scene`` written ``minutes_ago`` minutes ago (the clock is not ours to set)."""
+    row = InteractionFactory(scene=scene, content=content)
+    Interaction.objects.filter(pk=row.pk).update_with_reason(
+        reason="test fixture: back-date a line",
+        timestamp=timezone.now() - timedelta(minutes=minutes_ago),
+    )
+    Interaction.flush_cached_instance(row, force=True)
+    return row
+
+
+class HistoryOrderTests(APITestCase):
+    """History opens on the newest conversations and pages back to older ones."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.viewer = AccountFactory()
+        cls.oldest, cls.middle, cls.newest = (
+            SceneFactory(name=name) for name in ("Oldest Hour", "Middle Hour", "Newest Hour")
+        )
+        for scene, minutes in ((cls.oldest, 60), (cls.middle, 40), (cls.newest, 20)):
+            _line(scene, minutes)
+            _line(scene, minutes - 5)
+
+    def _page(self, **params):
+        self.client.force_authenticate(user=self.viewer)
+        response = self.client.get("/api/play/conversations/", params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    @tag("regression")
+    def test_the_first_page_holds_the_newest_conversations(self) -> None:
+        """Regression for #5482. History opened on the oldest slice of the window, so the
+        newest conversations were never on the first page."""
+        with patch("world.scenes.play_views.CONVERSATION_PAGE_ROWS", 4):
+            page = self._page()
+
+        self.assertEqual([row["title"] for row in page["results"]], ["Newest Hour", "Middle Hour"])
+        self.assertIsNotNone(page["before"])
+        self.assertIsNone(page["after"])
+
+    def test_paging_back_reaches_older_conversations_and_forward_returns(self) -> None:
+        with patch("world.scenes.play_views.CONVERSATION_PAGE_ROWS", 4):
+            first = self._page()
+            older = self._page(before=first["before"])
+            newer = self._page(after=older["after"])
+
+        self.assertEqual([row["title"] for row in older["results"]], ["Oldest Hour"])
+        self.assertIsNone(older["before"])
+        self.assertEqual(newer["results"][0]["title"], "Newest Hour")
+
+    @tag("regression")
+    def test_lines_sharing_one_instant_are_each_seen_once_across_pages(self) -> None:
+        """Regression for #5482. Paging back keeps the cursor's equal-timestamp tie-break."""
+        scene = SceneFactory(name="One Instant")
+        rows = [InteractionFactory(scene=scene) for _ in range(5)]
+        instant = timezone.now() - timedelta(days=2)
+        Interaction.objects.filter(pk__in=[row.pk for row in rows]).update_with_reason(
+            reason="test fixture: one shared instant", timestamp=instant
+        )
+        for row in rows:
+            Interaction.flush_cached_instance(row, force=True)
+
+        with patch("world.scenes.play_views.CONVERSATION_PAGE_ROWS", 3):
+            first = self._page(conversation=f"scene:{scene.pk}")
+            second = self._page(conversation=f"scene:{scene.pk}", before=first["before"])
+
+        self.assertEqual(first["results"][0]["unread"], 3)
+        self.assertEqual(second["results"][0]["unread"], 2)
+        self.assertIsNone(second["before"])
+
+
+class HistoryTitleTests(APITestCase):
+    """A conversation is named by what it is, with who spoke and what was last said."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.viewer = AccountFactory()
+        cls.viewer_sheet = CharacterSheetFactory()
+        entry = RosterEntryFactory(character_sheet=cls.viewer_sheet)
+        RosterTenureFactory(player_data=PlayerDataFactory(account=cls.viewer), roster_entry=entry)
+        cls.other_sheet = CharacterSheetFactory()
+
+    def _results(self, **params):
+        self.client.force_authenticate(user=self.viewer)
+        response = self.client.get("/api/play/conversations/", params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()["results"]
+
+    @tag("regression")
+    def test_a_scene_is_titled_by_its_name_with_who_spoke_and_the_last_line(self) -> None:
+        """Regression for #5482. A scene read "Scene 12"."""
+        scene = SceneFactory(name="The Lantern Hour")
+        create_interaction(
+            persona=self.other_sheet.primary_persona,
+            content="The lamps gutter as the door swings wide.",
+            mode=InteractionMode.POSE,
+            scene=scene,
+        )
+
+        row = next(r for r in self._results() if r["sceneId"] == str(scene.pk))
+
+        self.assertEqual(row["title"], "The Lantern Hour")
+        self.assertEqual(row["participants"], [self.other_sheet.primary_persona.name])
+        self.assertEqual(row["excerpt"], "The lamps gutter as the door swings wide.")
+
+    def test_a_whisper_is_titled_by_the_other_person(self) -> None:
+        create_interaction(
+            persona=self.other_sheet.primary_persona,
+            content="Meet me at the gate.",
+            mode=InteractionMode.WHISPER,
+            receivers=[self.viewer_sheet.primary_persona],
+        )
+
+        rows = [r for r in self._results() if r["ref"]["kind"] == "whisper"]
+
+        self.assertEqual(
+            [r["title"] for r in rows],
+            [f"Whisper with {self.other_sheet.primary_persona.name}"],
+        )
+
+    def test_a_scene_the_viewer_may_not_view_is_not_named(self) -> None:
+        scene = SceneFactory(name="The Hidden Vault", privacy_mode="private")
+        create_interaction(
+            persona=self.other_sheet.primary_persona,
+            content="Whispered to the viewer.",
+            mode=InteractionMode.WHISPER,
+            scene=scene,
+            receivers=[self.viewer_sheet.primary_persona],
+        )
+
+        titles = [r["title"] for r in self._results()]
+
+        self.assertNotIn("The Hidden Vault", titles)
+
+    @tag("regression")
+    def test_the_default_history_is_the_viewers_own_scenes(self) -> None:
+        """Regression for #5482. No control sent `relevant`, so History listed every public
+        scene; with it the viewer's own scenes remain, whole."""
+        mine = SceneFactory(name="Mine")
+        SceneParticipationFactory(scene=mine, account=self.viewer)
+        theirs = SceneFactory(name="Someone Else's")
+        for scene in (mine, theirs):
+            InteractionFactory(scene=scene, persona=self.other_sheet.primary_persona)
+
+        everything = {r["title"] for r in self._results()}
+        relevant = {r["title"] for r in self._results(relevant=1)}
+
+        self.assertIn("Someone Else's", everything)
+        self.assertEqual(relevant, {"Mine"})
