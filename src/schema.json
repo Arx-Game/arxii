@@ -87988,10 +87988,9 @@ components:
         organization:
           type: integer
           nullable: true
-          description: The organization this story is run on behalf of (#2731). While
-            the story is active, a participant counts as on that organization's business,
-            which turns on the free boost of her organization threads and engages
-            a Court vow. Null = a story run for nobody in particular.
+          description: The organization this story is run for. While the story is
+            active, its participants count as on that organization's business. Leave
+            blank for a story run for no one.
     PatchedStoryFeedbackRequest:
       type: object
       description: Serializer for story feedback
@@ -101016,10 +101015,9 @@ components:
         organization:
           type: integer
           nullable: true
-          description: The organization this story is run on behalf of (#2731). While
-            the story is active, a participant counts as on that organization's business,
-            which turns on the free boost of her organization threads and engages
-            a Court vow. Null = a story run for nobody in particular.
+          description: The organization this story is run for. While the story is
+            active, its participants count as on that organization's business. Leave
+            blank for a story run for no one.
       required:
       - description
       - title
@@ -101054,10 +101052,9 @@ components:
         organization:
           type: integer
           nullable: true
-          description: The organization this story is run on behalf of (#2731). While
-            the story is active, a participant counts as on that organization's business,
-            which turns on the free boost of her organization threads and engages
-            a Court vow. Null = a story run for nobody in particular.
+          description: The organization this story is run for. While the story is
+            active, its participants count as on that organization's business. Leave
+            blank for a story run for no one.
       required:
       - description
       - title
@@ -101158,10 +101155,9 @@ components:
         organization:
           type: integer
           nullable: true
-          description: The organization this story is run on behalf of (#2731). While
-            the story is active, a participant counts as on that organization's business,
-            which turns on the free boost of her organization threads and engages
-            a Court vow. Null = a story run for nobody in particular.
+          description: The organization this story is run for. While the story is
+            active, its participants count as on that organization's business. Leave
+            blank for a story run for no one.
       required:
       - active_gms
       - chapters_count
@@ -101225,10 +101221,9 @@ components:
         organization:
           type: integer
           nullable: true
-          description: The organization this story is run on behalf of (#2731). While
-            the story is active, a participant counts as on that organization's business,
-            which turns on the free boost of her organization threads and engages
-            a Court vow. Null = a story run for nobody in particular.
+          description: The organization this story is run for. While the story is
+            active, its participants count as on that organization's business. Leave
+            blank for a story run for no one.
       required:
       - description
       - title

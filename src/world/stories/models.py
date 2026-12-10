@@ -222,10 +222,9 @@ class Story(SharedMemoryModel):
         blank=True,
         related_name="stories_on_behalf",
         help_text=(
-            "The organization this story is run on behalf of (#2731). While the story is "
-            "active, a participant counts as on that organization's business, which turns "
-            "on the free boost of her organization threads and engages a Court vow. "
-            "Null = a story run for nobody in particular."
+            "The organization this story is run for. While the story is active, its "
+            "participants count as on that organization's business. Leave blank for a "
+            "story run for no one."
         ),
     )
 
