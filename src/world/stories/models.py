@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -7,6 +7,7 @@ from django.utils.functional import cached_property
 
 from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.battles.constants import BattleSideRole
 from world.character_sheets.types import LifecycleState
 from world.societies.constants import RenownRisk
@@ -214,6 +215,20 @@ class Story(SharedMemoryModel):
         ),
     )
 
+    organization = models.ForeignKey(
+        "arxii.Organization",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stories_on_behalf",
+        help_text=(
+            "The organization this story is run on behalf of (#2731). While the story is "
+            "active, a participant counts as on that organization's business, which turns "
+            "on the free boost of her organization threads and engages a Court vow. "
+            "Null = a story run for nobody in particular."
+        ),
+    )
+
     # Ownership and management
     owners = models.ManyToManyField(
         ACCOUNT_DB_MODEL,
@@ -295,8 +310,13 @@ class Story(SharedMemoryModel):
         return self.privacy != StoryPrivacy.PRIVATE
 
 
-class StoryParticipation(SharedMemoryModel):
+class StoryParticipation(PopsParentRowsMixin, SharedMemoryModel):
     """Tracks character participation in stories with trust and permission levels"""
+
+    # The sheet's ``cached_story_participations`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character", "cached_story_participations")
+    ]
 
     story = models.ForeignKey(
         Story,
