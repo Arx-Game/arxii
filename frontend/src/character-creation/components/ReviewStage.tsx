@@ -10,6 +10,7 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -31,6 +32,9 @@ import { visibilityWord } from '@/quirks/components/sheet/words';
 import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
 import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
+import { MARKINGS_QUERY_KEY } from './MarkingsEditor';
+import { listDraftMarkings } from '../api';
+import { reviewGroups, unspentItems } from '../reviewGroups';
 import { visibilityFromDraft } from './finaltouches/entryVisibility';
 import {
   useAddToRoster,
@@ -38,12 +42,14 @@ import {
   useDraftApplication,
   useDraftCGPoints,
   useResubmitDraft,
+  useReviewSheet,
+  useSkillPointBudget,
   useSubmitDraft,
   useUnsubmitDraft,
   useWithdrawDraft,
 } from '../queries';
 import type { ApplicationStatus, CharacterDraft } from '../types';
-import { resolveFamilyPath, Stage, STAGE_LABELS } from '../types';
+import { Stage, STAGE_LABELS } from '../types';
 import { draftFullName } from '../utils';
 
 /** How one distinction entry arrived, for the record ledger (#3675 fix round 3):
@@ -54,12 +60,14 @@ import { draftFullName } from '../utils';
 function arrivalWord(
   entry: DraftDistinctionEntry,
   copy: Record<string, string> | undefined
-): string {
+): string | null {
+  // A card the player simply picked carries no word (#5203): only the exception is
+  // marked, a card that came bundled with an answer or was carried in.
   const arrivals = entry.arrivals ?? [];
-  if (arrivals.includes('choice')) return copy?.review_arrival_choice ?? 'choice';
+  if (arrivals.includes('choice')) return null;
   if (arrivals.includes('bundled')) return copy?.review_arrival_bundled ?? 'bundled';
   if (arrivals.includes('carried')) return copy?.review_arrival_carried ?? 'carried';
-  return copy?.review_arrival_choice ?? 'choice';
+  return null;
 }
 
 /** One like, struggle or goal as Review lists it (#5381). */
@@ -128,14 +136,6 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
 
   const canSubmit = incompleteStages.length === 0;
   const draftData = draft.draft_data;
-  // The path resolved from the chosen Upbringing decides which name feeds the
-  // full-name preview and the Family row (#3617): a named family that hasn't
-  // been saved to a real Family row yet, the claimed family's name, or ''
-  // (spelled out as 'Unknown' below) on the none path.
-  const path = resolveFamilyPath(draft);
-  const familyName =
-    path === 'named' ? (draftData.new_family_name ?? '') : (draft.family?.name ?? '');
-  const familyDisplay = path === 'none' ? 'Unknown' : familyName;
   const fullName = draftFullName(draft, 'Unnamed Character');
   // The night plate and the status lines name the character by the first name alone.
   const plateName = draftData.first_name?.trim() || fullName;
@@ -145,20 +145,43 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
 
   const cgRemaining = cgPoints.data?.remaining ?? draft.cg_points_remaining;
   const conversionRate = cgPoints.data?.xp_conversion_rate ?? 2;
-  const bonusXP = cgRemaining * conversionRate;
-  const hasUnspentCgPoints = cgRemaining > 0;
-  // The career points the age holds that no career spends (#5202).
-  const careerUnspent = draft.career_points_unspent;
-  const careerPointsWord = `career point${careerUnspent === 1 ? '' : 's'}`;
-  const hasUnspentCareerPoints = careerUnspent > 0;
-  const hasUnspentPoints = hasUnspentCgPoints || hasUnspentCareerPoints;
-  let unspentTitle = 'Unspent CG Points';
-  if (hasUnspentCareerPoints) {
-    unspentTitle = hasUnspentCgPoints ? 'Unspent Points' : 'Unspent Career Points';
-  }
+  // Every stage's answers (#5203), named from the whole character the server builds.
+  const reviewSheet = useReviewSheet(draft.id);
+  const { data: markings = [] } = useQuery({
+    queryKey: MARKINGS_QUERY_KEY,
+    queryFn: listDraftMarkings,
+  });
+  const { data: skillBudget } = useSkillPointBudget();
+  const groups = reviewGroups(draft, reviewSheet.data, markings, copy);
+  const unspent = unspentItems(draft, cgRemaining, conversionRate, skillBudget);
+  const unspentList =
+    unspent.length > 0 ? (
+      <div className="field unspent" id="unspent">
+        <label>
+          <HelpWord>Unspent</HelpWord>
+        </label>
+        <ul aria-label="Unspent">
+          {unspent.map((item) => (
+            <li key={item.text}>
+              {item.stage !== undefined ? (
+                <button
+                  type="button"
+                  className="quiet-link"
+                  onClick={() => onStageSelect(item.stage!)}
+                >
+                  {item.text}
+                </button>
+              ) : (
+                item.text
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
 
   const handleSubmit = () => {
-    if (hasUnspentPoints) {
+    if (unspent.length > 0) {
       setShowConversionModal(true);
       return;
     }
@@ -187,33 +210,6 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     resubmit.mutate({ draftId: draft.id, comment: resubmitComment || undefined });
   };
 
-  const written: { label: string; text?: string; stage: Stage }[] = [
-    {
-      label: copy?.review_glimpse_label ?? 'What your character would speak of themselves',
-      text: draftData.glimpse_story,
-      stage: Stage.GIFT,
-    },
-    { label: 'Background', text: draftData.background, stage: Stage.FINAL_TOUCHES },
-    { label: 'Description', text: draftData.description, stage: Stage.APPEARANCE },
-  ];
-  const birthday =
-    draft.birthday_month && draft.birthday_day
-      ? `${draft.ic_month_names[draft.birthday_month - 1]} ${draft.birthday_day} (${draft.birthday_month}/${draft.birthday_day})`
-      : undefined;
-  const record: { label: string; value?: string; stage: Stage }[] = [
-    { label: 'Homeland', value: draft.selected_area?.name, stage: Stage.ORIGIN },
-    { label: 'Beginning', value: draft.selected_beginnings?.name, stage: Stage.HERITAGE },
-    { label: 'Species', value: draft.selected_species?.name, stage: Stage.HERITAGE },
-    { label: 'Gender', value: draft.selected_gender?.display_name, stage: Stage.HERITAGE },
-    // Age and birthday are asked on Appearance; each row opens the stage that asks it (#5331).
-    { label: 'Age', value: draft.age?.toString(), stage: Stage.APPEARANCE },
-    { label: 'Birthday', value: birthday, stage: Stage.APPEARANCE },
-    // No row for the route (`selected_origin_template`): it comes with the beginning since
-    // #4395, the player never picks it, and its name is staff's (#5331).
-    { label: 'Family', value: familyDisplay, stage: Stage.LINEAGE },
-    { label: 'Path', value: draft.selected_path?.name, stage: Stage.PATH },
-    { label: 'Tradition', value: draft.selected_tradition?.name, stage: Stage.GIFT },
-  ];
   // The likes, struggles and goals written on Final Touches (#5381), read-only: each
   // entry's name and who can see it, and a goal's points. A row with no name is one the
   // stage does not save.
@@ -235,7 +231,33 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         })),
     },
   ];
-  const hasPersonal = personal.some((group) => group.rows.length > 0);
+  const personalEntries = (
+    <>
+      {personal
+        .filter((group) => group.rows.length > 0)
+        .map((group) => (
+          <div className="field" key={group.kind}>
+            <label>{ENTRY_LABELS[group.kind].many}</label>
+            <ul className="stances" aria-label={ENTRY_LABELS[group.kind].many}>
+              {keyedPersonalRows(group.rows).map(({ key, row }) => (
+                <li key={key}>
+                  <div className="stance" aria-pressed="true" aria-disabled="true">
+                    <span className="dot sq" />
+                    <span>
+                      <b>{row.name}</b>
+                      {row.gloss && <span className="g">{row.gloss}</span>}
+                    </span>
+                    <span className="price">
+                      <span className="locked">{row.seenBy}</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+    </>
+  );
   const firstIncomplete = incompleteStages[0];
   const submitted = hasApplication && (appStatus === 'submitted' || appStatus === 'in_review');
 
@@ -270,58 +292,56 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       >
         <h2 className="plate-name">{fullName}</h2>
         <p className="plate-kicker">
-          {[draft.selected_beginnings?.name, familyDisplay, draft.selected_area?.name]
+          {[draft.selected_beginnings?.name, draft.surname, draft.selected_area?.name]
             .filter(Boolean)
             .join(' · ')}
         </p>
 
-        {written
-          .filter((w) => w.text)
-          .map((w) => (
-            <div className="written" key={w.label}>
-              <span className="written-label">{w.label}</span>
-              <blockquote>
-                “<span>{w.text}</span>”
-              </blockquote>
-              <button type="button" className="quiet-link" onClick={() => onStageSelect(w.stage)}>
-                Edit in {STAGE_LABELS[w.stage]}
-              </button>
+        {groups.map((group) => (
+          <section
+            className="review-group"
+            key={group.stage}
+            aria-label={STAGE_LABELS[group.stage]}
+          >
+            <div
+              className="record-frame"
+              style={{ ['--rows' as string]: Math.max(1, Math.ceil(group.rows.length / 2)) }}
+            >
+              <h2>
+                <button type="button" onClick={() => onStageSelect(group.stage)}>
+                  {STAGE_LABELS[group.stage]}
+                </button>
+              </h2>
+              {group.rows.length > 0 && (
+                <dl>
+                  {group.rows.map((r) => (
+                    <div className="row" key={r.label}>
+                      <dt>{r.label}</dt>
+                      <dd>
+                        {r.value ? (
+                          <button type="button" onClick={() => onStageSelect(group.stage)}>
+                            {r.value}
+                          </button>
+                        ) : (
+                          <span className="unwritten">not set</span>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {group.prose.map((w) => (
+                <div className="written" key={w.label}>
+                  <span className="written-label">{w.label}</span>
+                  <blockquote>
+                    “<span>{w.text}</span>”
+                  </blockquote>
+                </div>
+              ))}
+              {group.stage === Stage.FINAL_TOUCHES && personalEntries}
             </div>
-          ))}
-
-        <div
-          className="record-frame"
-          style={{ ['--rows' as string]: Math.ceil(record.length / 2) }}
-        >
-          <h2>{copy?.review_record_heading ?? 'Summary'}</h2>
-          <dl>
-            {record.map((r) => (
-              <div className="row" key={r.label}>
-                <dt>{r.label}</dt>
-                <dd>
-                  {r.value ? (
-                    <button type="button" onClick={() => onStageSelect(r.stage)}>
-                      {r.value}
-                    </button>
-                  ) : (
-                    <span className="unwritten">not set</span>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {hasUnspentCgPoints && (
-            <p className="frame-ledger">
-              {cgRemaining} CG points remain unspent; they convert to {bonusXP} XP when the
-              character is approved.
-            </p>
-          )}
-          {hasUnspentCareerPoints && (
-            <p className="frame-ledger">
-              {careerUnspent} {careerPointsWord} unspent.
-            </p>
-          )}
-        </div>
+          </section>
+        ))}
 
         {distinctionEntries.length > 0 && (
           <div className="field">
@@ -337,49 +357,18 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
                     <span className="dot sq" />
                     <span>
                       <b>{entry.distinction_name}</b>
-                      <span className="g">Rank {entry.rank}</span>
+                      {entry.max_rank > 1 && <span className="g">Rank {entry.rank}</span>}
                     </span>
-                    <span className="price">
-                      <span className="locked">{arrivalWord(entry, copy)}</span>
-                    </span>
+                    {arrivalWord(entry, copy) && (
+                      <span className="price">
+                        <span className="locked">{arrivalWord(entry, copy)}</span>
+                      </span>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           </div>
-        )}
-
-        {personal
-          .filter((group) => group.rows.length > 0)
-          .map((group) => (
-            <div className="field" key={group.kind}>
-              <label>{ENTRY_LABELS[group.kind].many}</label>
-              <ul className="stances" aria-label={ENTRY_LABELS[group.kind].many}>
-                {keyedPersonalRows(group.rows).map(({ key, row }) => (
-                  <li key={key}>
-                    <div className="stance" aria-pressed="true" aria-disabled="true">
-                      <span className="dot sq" />
-                      <span>
-                        <b>{row.name}</b>
-                        {row.gloss && <span className="g">{row.gloss}</span>}
-                      </span>
-                      <span className="price">
-                        <span className="locked">{row.seenBy}</span>
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        {hasPersonal && (
-          <button
-            type="button"
-            className="quiet-link"
-            onClick={() => onStageSelect(Stage.FINAL_TOUCHES)}
-          >
-            Edit in {STAGE_LABELS[Stage.FINAL_TOUCHES]}
-          </button>
         )}
 
         {!hasApplication && (
@@ -410,6 +399,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             addToRosterPending={addToRoster.isPending}
             hasGMTable={ownedGMTables.length > 0}
             onFinalizeForTable={() => setShowFinalizeForTable(true)}
+            unspent={unspentList}
           />
         )}
         {hasApplication && appStatus === 'revisions_requested' && (
@@ -427,6 +417,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
               resubmitPending={resubmit.isPending}
               onWithdraw={handleWithdraw}
               withdrawPending={withdraw.isPending}
+              unspent={unspentList}
             />
           </>
         )}
@@ -494,28 +485,14 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         </NightPlate>
       )}
 
-      {/* CG Points Conversion Confirmation Modal (unchanged) */}
+      {/* Asked before a submit that leaves something unspent (#5203: the same list). */}
       <Dialog open={showConversionModal} onOpenChange={setShowConversionModal}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{unspentTitle}</DialogTitle>
+            <DialogTitle>Unspent</DialogTitle>
             <DialogDescription>
-              {hasUnspentCgPoints && (
-                <>
-                  You have <strong>{cgRemaining} unspent CG points</strong> that will convert to{' '}
-                  <strong>{bonusXP} bonus XP</strong> locked to this character.{' '}
-                </>
-              )}
-              {hasUnspentCareerPoints && (
-                <>
-                  You have{' '}
-                  <strong>
-                    {careerUnspent} unspent {careerPointsWord}
-                  </strong>
-                  .{' '}
-                </>
-              )}
-              Are you sure you want to submit?
+              Left unspent: {unspent.map((item) => item.text).join('; ')}. Are you sure you want to
+              submit?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -587,6 +564,8 @@ interface NoApplicationActionsProps {
   /** Non-staff account owns at least one active GM-role table (#3268). */
   hasGMTable: boolean;
   onFinalizeForTable: () => void;
+  /** What is left unspent (#5203), listed once above Submit; null when nothing is. */
+  unspent: ReactNode;
 }
 
 function NoApplicationActions({
@@ -601,6 +580,7 @@ function NoApplicationActions({
   addToRosterPending,
   hasGMTable,
   onFinalizeForTable,
+  unspent,
 }: NoApplicationActionsProps) {
   return (
     <>
@@ -616,6 +596,7 @@ function NoApplicationActions({
         />
       </div>
 
+      {unspent}
       <div className="plate-door" id="door">
         {reason && (
           <span className="door-reason" id="door-reason">
@@ -709,6 +690,8 @@ interface RevisionsActionsProps {
   resubmitPending: boolean;
   onWithdraw: () => void;
   withdrawPending: boolean;
+  /** What is left unspent (#5203), listed once above Resubmit; null when nothing is. */
+  unspent: ReactNode;
 }
 
 function RevisionsActions({
@@ -718,6 +701,7 @@ function RevisionsActions({
   resubmitPending,
   onWithdraw,
   withdrawPending,
+  unspent,
 }: RevisionsActionsProps) {
   return (
     <>
@@ -733,6 +717,7 @@ function RevisionsActions({
         />
       </div>
 
+      {unspent}
       <div className="plate-door">
         <button type="button" className="btn" disabled={resubmitPending} onClick={onResubmit}>
           {resubmitPending ? 'Resubmitting…' : 'Resubmit for review'}

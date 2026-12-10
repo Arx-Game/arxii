@@ -6,14 +6,6 @@
 
 import { useRealmTheme } from '@/components/realm-theme-provider';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { useAccount } from '@/store/hooks';
 import { pageBackgroundStyle, usePageBackgrounds } from '@/hooks/usePageBackgrounds';
 import { AlertCircle } from 'lucide-react';
@@ -32,6 +24,7 @@ import {
   ReviewStage,
   StageErrorBoundary,
 } from './components';
+import { RestartDialog } from './components/RestartDialog';
 import { LineagePageTurn } from './components/lineage/LineagePageTurn';
 import {
   CHAPTERS,
@@ -307,34 +300,13 @@ export function CharacterCreationPage() {
         </div>
       </PointsHint.Provider>
 
-      <Dialog open={restartDialogOpen} onOpenChange={setRestartDialogOpen}>
-        <DialogContent className="rounded-none">
-          <DialogHeader>
-            <DialogTitle className="theme-heading">Restart character creation</DialogTitle>
-            <DialogDescription>
-              This deletes everything you have chosen so far and starts a fresh character. This
-              cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="rounded-none"
-              onClick={() => setRestartDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              className="rounded-none"
-              onClick={handleRestart}
-              disabled={deleteDraft.isPending || createDraft.isPending}
-            >
-              {deleteDraft.isPending || createDraft.isPending ? 'Restarting…' : 'Restart'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RestartDialog
+        open={restartDialogOpen}
+        onOpenChange={setRestartDialogOpen}
+        draftId={draft?.id}
+        pending={deleteDraft.isPending || createDraft.isPending}
+        onRestart={handleRestart}
+      />
     </div>
   );
 }

@@ -588,6 +588,10 @@ draft.draft_data["distinctions"] = [
 ]
 ```
 
+The draft distinctions API (the list and the sync answer) adds `max_rank` to each entry, read
+from the card and never stored, so Review prints a rank only on a card that can take more than
+one (#5203).
+
 `reconcile_offer_picks(draft)` is the only writer of that provenance: it runs after every
 draft PATCH (`CharacterDraftViewSet.perform_update`), after `select-tradition`, and once
 at the start of every finalize path (`_prepare_draft_entries`, shared by

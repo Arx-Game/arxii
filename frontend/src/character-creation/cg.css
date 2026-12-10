@@ -2346,6 +2346,41 @@
   color: var(--cg-accent);
   text-decoration-color: var(--cg-accent);
 }
+/* Review's groups, one per stage (#5203): each heading opens its stage */
+.interview .review-group {
+  margin-top: 1.4rem;
+}
+.interview .plate-kicker + .review-group {
+  margin-top: 2.6rem;
+}
+.interview .review-group .record-frame {
+  margin-top: 0;
+}
+.interview .record-frame h2 button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.interview .record-frame h2 button:hover {
+  color: var(--cg-accent);
+}
+.interview .unspent {
+  margin-top: 2rem;
+}
+.interview .unspent ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  list-style: disc;
+  color: var(--cg-muted);
+}
+.interview .unspent li + li {
+  margin-top: 0.25rem;
+}
 .interview .record-frame .frame-ledger {
   margin: 1.2rem 0 0;
   padding-top: 0.9rem;

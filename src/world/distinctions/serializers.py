@@ -382,6 +382,8 @@ class DraftDistinctionEntrySerializer(serializers.Serializer):
     distinction_slug = serializers.CharField()
     category_slug = serializers.CharField()
     rank = serializers.IntegerField()
+    # The most ranks the card can take (#5203), read from the card; never stored.
+    max_rank = serializers.IntegerField(read_only=True)
     cost = serializers.IntegerField()
     notes = serializers.CharField(allow_blank=True)
     offer_ids = serializers.ListField(default=list)

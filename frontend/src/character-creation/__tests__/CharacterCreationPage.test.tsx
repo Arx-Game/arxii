@@ -9,8 +9,10 @@
  */
 
 import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { distinctionKeys } from '@/hooks/useDistinctions';
+import { getDraftApplication } from '../api';
 import { CharacterCreationPage } from '../CharacterCreationPage';
 import { Stage } from '../types';
 import {
@@ -81,6 +83,12 @@ vi.mock('../api', () => ({
     xp_conversion_rate: 1,
     is_active: true,
   }),
+  // The page asks whether the draft has a live application (#5203: a restart withdraws
+  // it), and Review reads the whole character, the markings and the skill budget.
+  getDraftApplication: vi.fn().mockResolvedValue(null),
+  fetchReviewSheet: vi.fn().mockResolvedValue(null),
+  listDraftMarkings: vi.fn().mockResolvedValue([]),
+  getSkillPointBudget: vi.fn().mockResolvedValue(null),
 }));
 
 describe('CharacterCreationPage', () => {
@@ -357,6 +365,48 @@ describe('CharacterCreationPage', () => {
 
       expect(screen.queryByRole('button', { name: /^next:/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^back:/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Restarting (#5203)', () => {
+    async function openRestart(application: { status: string } | null) {
+      vi.mocked(getDraftApplication).mockResolvedValue(application as never);
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockCompleteDraft,
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Restart character creation' })
+      );
+      return screen.findByRole('dialog');
+    }
+
+    afterEach(() => {
+      vi.mocked(getDraftApplication).mockResolvedValue(null);
+    });
+
+    it('says a restart withdraws a submitted application before asking', async () => {
+      const dialog = await openRestart({ status: 'submitted' });
+      await waitFor(() =>
+        expect(dialog).toHaveTextContent(/This withdraws your application, deletes everything/)
+      );
+    });
+
+    it('says nothing of an application when there is none', async () => {
+      const dialog = await openRestart(null);
+      // Restart waits for the answer about the application.
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Restart' })).toBeEnabled()
+      );
+      expect(dialog).toHaveTextContent(/^.*This deletes everything you have chosen so far/);
+      expect(dialog).not.toHaveTextContent(/withdraws/);
     });
   });
 

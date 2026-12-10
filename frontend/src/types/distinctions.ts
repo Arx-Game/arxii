@@ -88,6 +88,8 @@ export interface DraftDistinctionEntry {
   distinction_slug: string;
   category_slug: string;
   rank: number;
+  /** The most ranks the card can take (#5203), read from the card by the server. */
+  max_rank: number;
   cost: number;
   notes: string;
   /**

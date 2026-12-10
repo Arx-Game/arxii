@@ -159,8 +159,12 @@ class LifePointsLiveSeedTests(APITestCase):
                 {name: offers[name]["cost_per_rank"] for name in names},
             )
             after = self.client.get(f"{base}/").json()
-            # The draft carries the same list, and its total moved by that list's prices.
-            self.assertEqual(after["draft_data"]["distinctions"], saved)
+            # The draft carries the same list, and its total moved by that list's prices. The
+            # answer adds each card's max_rank, read from the card and never stored (#5203).
+            stored = [
+                {key: value for key, value in entry.items() if key != "max_rank"} for entry in saved
+            ]
+            self.assertEqual(after["draft_data"]["distinctions"], stored)
             self.assertEqual(after["cg_points_spent"], before["cg_points_spent"] + moved)
             self.assertEqual(after["cg_points_remaining"], budget - after["cg_points_spent"])
             points = self.client.get(f"{base}/cg-points/").json()
