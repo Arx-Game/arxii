@@ -839,6 +839,938 @@ this function. `_auto_engage_court` in `services.py` auto-engages Court servants
 Battle covenants use `not is_dormant` as their gate. Before #2731 the Court's gate was an
 active Court mission alone (`court_missions.has_active_court_mission`, removed).
 
+### Continuous vow enforcement (#2051)
+
+`revalidate_engagements(*, character_sheet, room)` in `services.py` re-runs
+`can_engage_membership` for each engaged `CharacterCovenantRole`. On failure,
+`clear_engaged_membership` dims the vow (max health recompute + cache flush) and
+emits a notice: "Your vow dims — the covenant is not with you." COURT vows
+re-validate by their own arm (master's business stays lit); BATTLE re-checks
+dormancy only.
+
+Wired into two departure seams:
+- **`move_object`** (`flows/service_functions/movement.py`): captures the origin
+  room before the move, then revalidates the mover at the destination AND each
+  remaining origin-room occupant with an engaged covenant role (hot-path
+  short-circuit: skips occupants with no engaged role — no DB query).
+- **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
+  room's active-scene cache (the scene is no longer active) and revalidates
+  remaining occupants — Durance vows dim when the scene they were tied to ends.
+
+Auto-engage on next qualifying arrival already exists, so power relights the
+moment the covenant reunites.
+
+### Pull-cap enforcement (`world.magic.services.threads`)
+
+`compute_anchor_cap` delegates to `_bound_covenant_role_cap_by_court_grant` for
+`TargetKind.COVENANT_ROLE` threads on COURT covenants. This bounds the anchor cap by the
+servant's `granted_pull_cap` from the active `CourtPact`. No pact → cap 0 → the grant is the gate.
+
+### Grant negotiation (#1718)
+
+`granted_pull_cap` is no longer fixed at swearing-in. Two channels raise it:
+
+- **Formal petition** — a new `OfferKind.COURT_GRANT` offer (auto-provisioned per
+  Court via `world.covenants.court_grant.ensure_court_grant_role`, which is
+  `@transaction.atomic` with a `select_for_update()` re-fetch of the `Covenant`
+  row so two concurrent negotiation attempts for the same Court can't both pass
+  the "role not yet provisioned" check), riding the existing
+  `NPCServiceOffer`/effect-handler pipeline. The effect handler
+  (`world.npc_services.effects.raise_court_grant`) rolls a shared "Court Grant
+  Petition" check (eased by the master's `NPCStanding.affection`) and, on
+  success, raises the grant up to `court_grant_ceiling(...)` via
+  `raise_court_pact_grant`, which is strictly monotonic
+  (`CourtGrantNotMonotonicError` on any attempted decrease; raising to the
+  current cap is a harmless no-op).
+- **Emergency thread-bond draw** — not a standalone Action. It's an optional
+  `beseech=<n>` token on the existing `cast`/`clash` pull-declaration grammar
+  (`commands/combat.py`), resolved by the shared, combat-agnostic
+  `_resolve_emergency_draw(sheet, cast_pull)` helper
+  (`world.combat.pull_helpers`). That helper is called from both the in-combat
+  path (`commit_combat_pull`) and the non-combat immediate-cast path
+  (`world.magic.services.techniques._charge_cast_pull`), so the draw works
+  whether or not the master is in the scene. **Web (non-telnet) support does
+  not exist** — `world/scenes/action_serializers.py::_validate_cast_pull` →
+  `world.combat.pull_helpers.build_cast_pull_declaration` has no
+  `beseech_bonus` parameter; only the telnet grammar parses `beseech=`.
+  The requested bonus is clamped to `min(requested_bonus,
+  court_grant_ceiling(...) + CourtGrantConfig.emergency_draw_max_bonus)` — the
+  config field bounds how far the draw may exceed the ceiling, not the raw
+  bonus — for one pull only, never persisted to `Thread.level`, at the cost of
+  debt on any amount past the ceiling.
+
+`court_grant_ceiling(*, covenant, servant_sheet) -> int`
+(`world.covenants.court_grant`) = `base_headroom + affection // affection_divisor
++ completed_court_mission_count // mission_divisor - outstanding_debt(...)`,
+floored at 0, all tunable via the `CourtGrantConfig` singleton
+(`get_court_grant_config()`).
+
+Debt and the consecutive-failed-petition streak generalize onto `NPCStanding`
+(`world.npc_services`), not `CourtPact` — `NPCStanding.debt` /
+`debt_baseline_affection` / `debt_baseline_missions_completed` /
+`consecutive_failed_petitions`, plus the generic services
+`incur_npc_debt`/`outstanding_debt`/`record_petition_outcome`
+(`world.npc_services.services`) — so any future "petition an NPC" feature can
+reuse the same substrate. `consecutive_failed_petitions` crossing
+`CourtGrantConfig.petition_failure_escalation_threshold` fires
+`CourtGrantConfig.escalation_consequence_pool` (a standard `ConsequencePool`,
+same machinery as trap/clash/stakes resolution).
+
+Pull-effect scaling by thread level (`thread_level_multiplier`,
+`world.magic.services.threads`) was corrected alongside this feature: level 0
+keeps the old floor of `Decimal(1)`; levels 1–9 now ramp linearly from 0.1 to
+1.0 (`Decimal(level) / Decimal(10)`) instead of sitting flat at the old
+floor — levels 1–9 score *below* the old flat-1.0 floor, a deliberate
+tradeoff so a thread crossing the level-10 milestone doesn't score worse than
+level 9 did; level ≥ 10 is unchanged (`Decimal(level // 10)`).
+
+See ADR-0085 for why the debt/streak fields live on `NPCStanding` rather than `CourtPact`.
+
+### Directed-offer summonses — the master's wishes (#2050)
+
+A Court master (or any NPC role) can direct a mission offer at a *specific*
+servant via an `OfferSummons` (`world.npc_services.summons`). The servant sees
+the summons in their journal and can accept (delegating to `resolve_offer` →
+`issue_mission`, with court engagement + grant-ceiling credit flowing as today)
+or decline. Declining — or letting the summons lapse — drops affection
+(`SUMMONS_REFUSAL_AFFECTION_DELTA`) and bumps
+`NPCStanding.consecutive_refused_summons`; crossing
+`CourtGrantConfig.summons_refusal_escalation_threshold` fires the master's
+escalation pool via `apply_pool_deterministically` (the no-check precedent).
+Debt is never the price of disobedience — ADR-0102.
+
+Creation is GM/staff-driven (web API + mid-scene "Give mission" dialog). The
+expiry cron (`npc_services.summons_expiry`, 5-minute sweep) treats timeout as a
+refusal. See ADR-0102 for the full design.
+
+### Fealty ceremony
+
+`induct_member_via_session` (the ritual fire-handler) was extended for COURT covenants: after
+creating the `CharacterCovenantRole`, it calls `swear_court_pact` with `granted_pull_cap` read
+from `participant_kwargs` and emits a servant-spotlight narration alongside the induction message.
+
+### Exceptions (added in `world.covenants.exceptions`)
+
+- `CourtGulfViolationError` — servant's power tier is not strictly below the leader's.
+- `CourtPactExistsError` — an active pact already exists for `(covenant, servant_sheet)`.
+- `CourtGrantNotMonotonicError` — a grant raise would lower an existing `CourtPact.granted_pull_cap` (#1718).
+
+### Test coverage
+
+`src/world/covenants/tests/integration/test_court_e2e.py` — full E2E journey: create Court,
+induct servant (gulf enforced), swear pact, mission-driven engage, pull-cap bounded, and
+attrition persistence (last servant leaves → the Court persists, `dissolved_at` stays unset —
+#2992, ADR-0042 amendment removed the attrition auto-dissolve; only formation still enforces
+the two-founder floor).
+
+## Covenant Treasury (#2992)
+
+`src/world/covenants/treasury.py` — minimal wiring of the `OrganizationTreasury`
+(`world.currency`) that every Covenant's auto-created `Organization` already carries.
+Covenant treasury authority derives from `CharacterCovenantRole`, not
+`OrganizationMembership` — the societies-side generic-org membership services still
+refuse covenant orgs.
+
+### Services
+
+- **`covenant_treasury(covenant) -> OrganizationTreasury`** — the covenant's shared
+  purse; lazy-created on its backing `Organization` via
+  `world.currency.services.get_or_create_treasury`.
+- **`deposit_covenant_funds(*, membership, amount, reason="") -> CurrencyTransfer`** —
+  any ACTIVE member (core or minor) moves coppers from their purse into the covenant
+  treasury. Raises `NotAnActiveCovenantMemberError` for a departed membership,
+  `CovenantTreasuryTransferError` if the underlying `transfer()` rejects it (e.g.
+  insufficient funds).
+- **`withdraw_covenant_funds(*, membership, amount, reason="") -> CurrencyTransfer`** —
+  a spend-ranked active member draws coppers from the treasury into their purse.
+  Authority: `membership.rank.tier <= treasury.spend_rank_max` (rank 1 is top; default
+  `spend_rank_max=1` = the Founder tier only) — raises
+  `NotAuthorizedToSpendCovenantTreasuryError` otherwise. Piloted-only by construction
+  (action-driven, never automated).
+
+### Actions and dispatch
+
+`DepositCovenantFundsAction` (key `deposit_covenant_funds`) / `WithdrawCovenantFundsAction`
+(key `withdraw_covenant_funds`) — REGISTRY Actions in `actions/definitions/covenants.py`,
+thin wrappers over the treasury services above (not `world.covenants.services` — the
+treasury lives in its own module). Both actions share a `_resolve_actor_membership(actor,
+kwargs)` helper handling two call shapes: telnet passes a genuine `CharacterCovenantRole`
+instance under the `membership` kwarg (`isinstance()`-gated, so a bare id under that key
+from a malformed/forged web POST is never trusted as a resolved instance); the web dispatch
+path instead resolves the ACTOR'S OWN active membership from `kwargs["covenant_id"]` — a
+client can never name someone else's membership from the wire. Shared by telnet
+`CmdCovenant`'s `deposit`/`withdraw` subverbs (see "Telnet Surface" above) and the web
+`TreasuryPanel` (`frontend/src/covenants/components/TreasuryPanel.tsx`).
+
+### API and frontend
+
+`CharacterCovenantRoleSerializer` exposes `standing` on the membership payload;
+`CovenantSerializer.get_treasury_balance` exposes a member-gated `treasury_balance` field
+(non-members see `null`) via the shared `_resolve_viewer_membership` helper, which reads
+`Account.cached_covenant_memberships` (#3597), which holds only the selected (acting)
+character's active memberships, so `viewer_capabilities`, kick and rank authority and the
+treasury balance are the acting character's alone and a second character on the account in the
+same covenant lends nothing (#5288). The covenant list (`/api/covenants/covenants/`, and so
+its detail and `stand_down` actions) holds the acting character's covenants only, read off the
+same cache; staff see every covenant. The list endpoint passes its page aggregates
+and treasury balances to the serializer as explicit context. The frontend
+renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls; a rejected
+dispatch (e.g. a rank-unauthorized withdrawal) surfaces through `dispatchTreasuryResult`,
+which throws on `success === false` so the mutation's `onError` fires instead of silently
+clearing the input on a business-rule rejection.
+
+### Exceptions
+
+`CovenantTreasuryError` (base) → `NotAnActiveCovenantMemberError`,
+`NotAuthorizedToSpendCovenantTreasuryError`, `CovenantTreasuryTransferError` — see
+"Exceptions" below.
+
+## Target-state situations (#4759 slice 3) [BUILT & WIRED]
+
+Situations that read the state a target is in, so one character's condition or hold is
+another's trigger. All live in `world.covenants.perks.evaluators` and fire through
+`applicable_perks` like every other situation.
+
+- **"The target"** is `SituationContext.target`'s character when the action has a sheet-backed
+  target; otherwise, in combat, the opponent the subject declared as this round's focused
+  target (`_subject_focused_opponent`, the `TARGET_IS_BOSS` read). An NPC `CombatOpponent`
+  never fills `ctx.target`, so this fallback is what makes the situations work against mooks.
+- **"Carries a property"** means an active (unresolved, unsuppressed) `ConditionInstance` whose
+  template's `properties` OR whose current stage's `properties` include the row's
+  `condition_property`. Whoever laid the condition does not matter.
+- **`TARGET_HAS_CONDITION_PROPERTY`** - the target carries the property. `count_threshold`,
+  when set, is the minimum `effective_severity` (stage multiplier applied) of that condition.
+- **`ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`** - at least `count_threshold` (default 1)
+  distinct opponents near the subject carry the property. "Near" is `SURROUNDED`'s scope: an
+  ACTIVE opponent holding an ACTIVE `EngagementLock` on the subject. One query.
+- **`TARGET_LOW_HEALTH`** - the focused opponent's `health_percentage` (or, with none, a sheet
+  target's `CharacterVitals.health_percentage`) is below `threshold_percent`, default
+  `ALLY_LOW_HEALTH_FRACTION` (50%).
+- **`TARGET_DISTRACTED` / `TARGET_SWAYED_BY_ALLY`** (#5020) read the same "target" as above:
+  a distraction or charm laid on an NPC opponent's own body now counts, where before they read
+  only a sheet-backed `ctx.target` and so never saw a mook.
+- **`TARGET_FOCUSED_ELSEWHERE`** (#5020) - against a declared NPC opponent, reads that NPC's
+  own plan for the round (`_opponent_focused_elsewhere`): its `CombatOpponentAction` this round
+  has targets (players or other opponents) and the subject, the one striking, is not among
+  them; an attack that includes the subject does not count. With no attack row, an unmatured
+  `PendingOpponentAttack` aimed at another participant counts; a place-covering wind-up or no
+  plan at all does not. With no NPC opponent declared, an ally target's own
+  `CombatRoundAction` is read as before. Owner rulings on #5020; journey
+  `src/integration_tests/test_focused_elsewhere_perk_journeys.py`.
+- **`ENEMY_HELD_BY_ALLY`** now also counts two more hold shapes (`_holder_sheet_ids_on_opponent`):
+  an active clash-lock condition (`ConditionTemplate.is_clash_lock`) on the opponent whose
+  `source_character` is a covenant-mate, and an ACTIVE LOCK/SUSTAINING `Clash` on the opponent
+  that a mate started (`initiator`) or contributed to (`ClashContribution`). LOCK/ESCAPING
+  does not count: that is the enemy holding a PC. Mate scoping is unchanged (one batched
+  `CharacterCovenantRole` query over every candidate, subject excluded).
+
+## Vow added effects (#4581, ADR-4581-A) [BUILT & WIRED]
+
+A vow can add staff-authored effects to a technique cast: "when my ally casts a Weaken
+against a boss, once a fight, it also burns the target", "my own Hold also slows the held
+enemy", "a Cleanse cast near me also treats the wound". It is payload, the same shapes a
+technique carries itself, authored in plain Django admin. Slice 1 of #4573; the workbench,
+vow board, vow page and spellbook vow section are #4565 and do not exist yet.
+
+### Models (`world.covenants.models`, authored content registered in `CONTENT_MODELS` for export, except the treatment child)
+
+- **`VowAddedEffect`** (the header; `NaturalKeyMixin`, `SituationRequirementMixin`) -
+  `covenant_role` FK (anchor OR sub-role, CASCADE), `function`
+  (`magic.TechniqueFunction`), optional `gift` / `technique` FKs narrowing it (never both,
+  a DB `CheckConstraint`), `cast_context` (`VowEffectContext`: `ANY` / `IN_COMBAT` /
+  `OUT_OF_COMBAT`), `situation` (+ the mixin's four typed parameter columns, blank = none),
+  `beneficiary` (`PerkBeneficiary`: `SELF` / `COVENANT_ALLIES` / `WHOLE_GROUP`),
+  `frequency` (`VowEffectFrequency`: `EVERY_CAST` / `ONCE_PER_ROUND` / `ONCE_PER_FIGHT`),
+  `unlock_thread_level` plus `severity_tenths`, `duration_tenths`,
+  `damage_tenths`, and `upgrades` (self-FK, `RESTRICT`, `related_name=
+  "upgraded_by"`). Natural key is the nine scope fields; a `UniqueConstraint(nulls_distinct=
+  False)` holds it, and a second one holds "one upgrade per base per role"
+  (`covenant_role` + `upgrades`). `cached_effect_summary` (plain-words line, below) and four
+  `PrunedCachedProperty` payload lists: `cached_applied_conditions`,
+  `cached_removed_conditions`, `cached_treatments`, `cached_damage_profiles`.
+- **Four payload children**, each with `effect` FK (CASCADE), `RelatedCacheClearingMixin`
+  (`related_cache_fields = ["effect"]`, so a child save or delete clears the header's cached
+  list on a running server): `VowAddedEffectAppliedCondition` and
+  `VowAddedEffectRemovedCondition` (both on `magic.AbstractAppliedCondition`; the removal
+  child adds `remove_all_stacks` and `cure_power_multiplier`, which the shared removal seam
+  reads off every row), `VowAddedEffectTreatment` (`treatment_template`, `target_kind`,
+  `minimum_success_level`, `mend_cap_fraction`; mirrors `TechniqueTreatment`. The fraction,
+  #4600, is how far the vow's treatment may heal a wound, as a share of its damage: default
+  0.75, above 0 and below 1 by constraint, between 0.01 and `NEVER_TO_FULL_FRACTION` by its
+  field validators.
+  A vow's treatment rides a cast as its own tending, so it carries its own fraction rather than
+  borrowing the technique's), and `VowAddedEffectDamageProfile`
+  (on `magic.AbstractDamageProfile`; one row per damage type plus at most one untyped).
+  The header and the applied, removed and damage children are in `CONTENT_MODELS`; the
+  treatment child is not, because `TreatmentTemplate` has no natural key (the same reason
+  `magic.techniquetreatment` is absent).
+- **`VowAddedEffectFiring`** (`world.combat.models`, play state, no natural key) - the
+  combat ledger behind the two limits: `participant` FK (the HOLDER's `CombatParticipant`,
+  not necessarily the caster), `effect` FK, `round_number`; unique on the three. A
+  participant row is per encounter, so a new fight starts with an empty ledger.
+- **`Situation.TARGET_IS_BOSS`** (`perks/constants.py`, evaluator in `perks/evaluators.py`):
+  the opponent the SUBJECT declared as this round's focused target is a BOSS-tier
+  `CombatOpponent` (Elite and Hero Killer do not count). One query; False outside combat or
+  with no declared opponent. It lives in the shared registry, so a situational perk can use
+  it too.
+
+### Authoring rules (`clean()`)
+
+A header form validates before its inline rows exist in the admin, so a rule that reads a
+child lives on the child and reads `self.effect`.
+
+| Rule | Where | Error key |
+|---|---|---|
+| `ONCE_PER_ROUND` / `ONCE_PER_FIGHT` need `IN_COMBAT` (the limit is a fight's ledger) | header | `frequency` |
+| gift and technique both set | header (friendly twin of the DB check) | `technique` |
+| a narrowing `technique` must carry the row's `function` tag | header | `technique` |
+| `upgrades` names itself, a different `function`, or a row that is neither on this role at a lower `unlock_thread_level` nor on this role's `parent_role` | header | `upgrades` |
+| an `upgrades` row more limited than its base (`EVERY_CAST` < `ONCE_PER_ROUND` < `ONCE_PER_FIGHT`), which would leave a holder worse off for qualifying | header | `frequency` |
+| context set away from `IN_COMBAT` while saved damage children exist | header | `cast_context` |
+| a damage child on an effect whose `cast_context` is not `IN_COMBAT` | damage child | non-field |
+| removal knobs that mean nothing on a removal row (severity, duration, stack count) off their defaults (`validate_inert_removal_knobs`, shared with `TechniqueRemovedCondition`) | removed child | the knob field |
+| situation parameters the situation does not read, or that it requires (`SituationRequirementMixin.clean`) | header | the parameter field |
+
+An upgrade onto a parent-role row does not compare unlock levels.
+
+### Who holds a row, and which rows fire
+
+`world.covenants.added_effects` is the read seam. Holders are the ones situational perks use
+(`vow_holder_candidates`): the caster's own engaged vows (anchor role plus resolved sub-role;
+a secondary vow's anchor only) and every co-present covenant ally's vows. A row rides a cast
+when its `beneficiary` counts for that holder (`SELF` and `WHOLE_GROUP` on the caster's own
+vow, `COVENANT_ALLIES` and `WHOLE_GROUP` on an ally's).
+
+`vow_added_effects_for_cast(subject, technique, *, resolution, target) ->
+list[FiredVowEffect]` runs these steps in order:
+
+1. The technique's function tags (none: `[]`, no query).
+2. The holder candidates (none: `[]`, no query).
+3. One `VowAddedEffect` query with the four payload prefetches (none: `[]`).
+4. Per-holder gates: beneficiary, gift / technique narrowing, `cast_context`, the holder's
+   COVENANT_ROLE thread level on the vow's anchor role reaching `unlock_thread_level`
+   (`vow_holder_thread_levels`, one query), and the row's situation last
+   (`SituationCheck`, because it may query).
+5. **The upgrade rule**: a live row whose `upgrades` names another live row of the same
+   holder replaces it. A sub-role's row replaces its parent role's; a later-unlock row
+   replaces the earlier one. Every other row adds. An upgrade that fails a gate leaves its
+   base in place.
+6. **The frequency ledger**, in combat only: a `ONCE_PER_ROUND` row already in the ledger
+   for this round, or a `ONCE_PER_FIGHT` row in the ledger for this fight, is dropped. One
+   ledger query, and only when a live row is limited. This runs AFTER step 5, so a spent
+   once-per-fight upgrade still suppresses its base: the base never comes back because its
+   upgrade is used up.
+7. Dedupe on `(holder, row)`: one holder fires one row at most once per cast (anchor plus
+   resolved sub-role, primary plus secondary, a `WHOLE_GROUP` row seen from both sides). When
+   one holder reaches a row through both a primary and a secondary candidate, the primary
+   fires (no potency scaling), whatever order the candidates came in. Two different holders
+   of the same vow each fire it once.
+8. **Scaling**: each of `severity_tenths`, `duration_tenths` and `damage_tenths` is that many
+   tenths of what its own lane's baseline (`VOW_EFFECT_SEVERITY`, `VOW_EFFECT_DURATION`,
+   `VOW_EFFECT_DAMAGE`) gains between the rung of `unlock_thread_level` and the holder's vow
+   thread's rung (`thread_rung` steps of 10 thread levels, #5091, #5093). The seeded lanes gain 10 a
+   rung, so a column of 2 adds 2 a rung above the unlock. `vow_effect_bonuses` takes the three
+   lanes once (`load_vow_effect_lanes`) when a loop prices many effects.
+   A row from a SECONDARY vow has each bonus multiplied by
+   `SecondaryVowConfig.potency_tenths` and floor-divided by 10 (ADR-0159). The rule is
+   `vow_effect_bonuses(effect, thread_level, *, potency_tenths=None, lanes=None) -> VowEffectBonuses`,
+   shared with the technique power evaluator's vow term (#4930).
+
+`FiredVowEffect` (`world.covenants.types`) carries `effect`, `holder`, `is_secondary` and the
+three bonuses. Every cast in the game calls this, so the order keeps the common cast cheap: a
+technique with no function tag, or a caster with no engaged vow and no co-present holder,
+issues no `VowAddedEffect` query.
+
+The other seams in the module:
+
+- `apply_vow_effect_payloads(fired, *, technique, success_level, effective_power,
+  targets_by_kind, source_character, scene, soulfray_consented=False)` hands each fired row's
+  applied conditions, treatments and removed conditions to the technique payload seams in
+  `world.magic.services.condition_application` (the row-override and bonus kwargs, see
+  `docs/systems/magic.md`). It runs in two passes: every row's conditions and treatments,
+  then every row's removals. Both cast paths call it after the technique's own treatments and
+  before the technique's own removals, so every treatment in the cast runs before any
+  removal. SELF is always mapped to the caster. `technique` stays the provenance on
+  everything applied. A team-lane condition row ignores the severity and duration bonuses.
+  An applied condition whose category `alters_behavior` is a nudge (#5347, ADR-5347-C, which
+  partly supersedes ADR-4581-A): it is applied with the rest, then held for the patient when she is
+  another player character (`_hold_nudges`: `ConditionInstance.awaiting_consent` with `is_suppressed`
+  set until she answers `nudge accept` or `nudge decline`, `world/conditions/consent.py`). The heal and every
+  other row land at once, and an NPC or the caster herself gets the nudge at once, for the caster's own vow
+  rows and an ally's alike. Authoring no longer refuses such a condition.
+- `vow_damage_profiles(fired)` pairs each fired row's damage profiles with its
+  `damage_bonus`; combat's `_apply_damage` runs them through the same per-target loop as the
+  technique's and thread perk's profiles, the bonus added to the damage level right after the
+  weapon augment. A vow damage profile receives the caster's weapon augment and a CHARGE
+  maneuver's damage bonus exactly as a technique's or thread perk's profile does.
+- `record_vow_effect_firings(fired, *, encounter)` spends the limited rows: one
+  `CombatParticipant` query for the holders, one `bulk_create`; no query when no fired row is
+  limited.
+- `vow_added_effects_on_technique(sheet, technique)` is the static view for #4565's display:
+  the sheet's own engaged vows' rows that match the technique's function and narrowing, with
+  no cast-dependent filter (not unlock level, context, situation or frequency), and it does
+  NOT filter by `beneficiary`, so a display tells a row riding the sheet's own casts from one
+  riding its allies' by reading `beneficiary`. `vow_added_effects_on_techniques(sheet,
+  techniques, functions=None) -> dict[int, list[VowAddedEffect]]` (#4918) is the batched form
+  the single one calls: one effect query (role, pick, gift and technique joined, payloads
+  prefetched) for every technique, the function tags read fresh by
+  `function_tags_by_technique(techniques)` when not passed. **[BUILT & WIRED]** in the admin
+  kit view; the player-facing #4565 display still waits.
+- `effect_rides_technique(effect, technique, technique_functions) -> bool` and
+  `techniques_ridden_by(effect) -> QuerySet[Technique]` (#4880) are the one catalog match
+  between a row and the techniques it rides: the row's `function` among the technique's
+  function tags, then the gift or technique narrowing when set. The cast path's
+  `_live_rows` and the static view call the predicate; the vow page's "Techniques this vow
+  rides" rail reads `techniques_by_function(functions)` (one query, every catalog technique
+  per function tag) and narrows it with the predicate. `payload_prefetches()` is the four payload prefetches
+  shared by the cast path and the vow page's summary lines.
+
+### Where it runs
+
+- **Combat** (`CombatTechniqueResolver`): `_fired_vow_effects` reads the rows after the ward
+  check, so a ward-bounced cast computes nothing and spends nothing. The damage, then the
+  conditions / treatments / removals, then the ledger write all use the one `fired` list.
+- **Out of combat** (`world.scenes.cast_services._resolve_and_pose_cast`): the same read with
+  `resolution=None`, the payloads applied over the cast's own resolved targets. No ledger
+  write: no limited row can fire there, the rules above hold `ONCE_PER_ROUND` and
+  `ONCE_PER_FIGHT` to `IN_COMBAT`.
+- **Success gate, one rule for both paths:** vow rows apply only on casts at success level 1
+  or higher, and limited rows are spent only on such casts. A failed or partial cast
+  neither uses nor spends a row, a row authored at `minimum_success_level=0` never lands on a
+  sub-success cast, and a ward-bounced cast spends nothing; the holder keeps a limited row for
+  the next cast.
+- **NPC targets:** conditions go to the `ObjectDB` targets the resolvers already produce, so
+  a vow's enemy condition lands on an NPC opponent. `apply_technique_treatments` skips a
+  target with no `CharacterSheet` (an NPC opponent) instead of raising mid-round.
+
+### Known limits (stated, not hidden)
+
+- **AREA / FILTERED_GROUP casts:** vow damage reaches every resolved opponent, while the
+  row's `situation` is checked against the cast's primary target only (the limit situational
+  perks document at `_resolve_primary_target_sheet`).
+- **Out of combat, vow payload results are applied but not yet narrated in the pose.** The
+  vow's condition, treatment or removal lands; the cast pose does not mention it. A known
+  gap.
+- A treatment still raises for a sheetless CASTER; the vow seam passes a PC caster.
+- A once-per-round or once-per-fight limit is per holder, per row, tracked through the
+  holder's `CombatParticipant`.
+
+### Summary line and admin
+
+`summarize_vow_added_effect` (`world.covenants.added_effect_summary`) is built only from
+the row's own fields: enum labels, the names of the rows it points at, and the payload
+clauses a technique sentence uses (`render_payload_clauses`, see `docs/systems/magic.md`).
+`VowAddedEffect.cached_effect_summary` returns it, for example "From thread 3. On covenant
+allies' Weaken casts, in a fight, when Target Is a Boss, once a fight: Deals Fire damage."
+A bare row reads "... Adds nothing yet." `VowAddedEffectAdmin` is the authoring surface (the
+header with four inlines, `OneRowPerFormSet`, a read-only summary column and field); the
+`CovenantRole` admin carries a read-only `VowAddedEffectInline` listing each added effect's
+summary with a link to its own page.
+
+### The dividing line
+
+- **Specialties** (`CovenantRoleTechniqueSpecialty`, Layer 2) add cast power for matching
+  functions, and step a matching sized buff by `multiplier_tenths` of one size at the vow
+  thread's level (#4747). **Situational perks** (`VowSituationalPerk`, Layer 4) add a numeric bonus or
+  outcome guarantee with an announced line. A **vow added effect** adds payload: conditions,
+  strips, treatments or damage riding the cast. A numeric bonus with an announce line stays a
+  perk; a condition or damage rider is an added effect (a perk kind would carry six columns
+  only one kind reads, ADR-4581-A).
+- The five `CovenantRole` switches (`grants_insight`, `reveals_weakness`, `prepares_ground`,
+  `calls_out_windups`, `enhances_assessment`) stay code-owned riders and are untouched.
+- Consent folding in `world/magic/services/targeting.py` is untouched, and it still reads only the caster's own
+  technique and thread perk rows (signature rows before #4458). A vow row's behavior-altering condition is no longer refused at authoring (#5347,
+  ADR-5347-C); it is applied and held for the patient after the cast (`world/conditions/consent.py`).
+- The perk refactor behind this exposed `VowHolderCandidate`, `vow_holder_candidates`,
+  `vow_holder_thread_levels` and `SituationCheck` in `world.covenants.perks.services`.
+  `SituationCheck` owns the per-resolution situation-evaluation cache (keyed
+  `(situation, params, holder_pk)`); `_PerkResolver` now delegates to one.
+
+## Vow focus picks and combat styles (#4759, ADR-4759)
+
+Previously a vow member chose focus picks from her vow's catalog, paid from a budget per vow
+level, and changed one through the Rite of Re-swearing. Now a focus pick is a thread perk made
+for a vow (#4458, ADR-4458): she buys it with the perk points her vow thread earns, through the
+one perk service in `world.magic.services.perks`, and refunds it there. The pick budget, the
+pick levels 10, 20 and 30, the Rite of Re-swearing and the `vow` telnet command are removed. The
+catalog, the thread perk points, the buy and refund rules and the screens are documented in
+`docs/systems/magic.md` "Thread perks"; this section covers what stays covenant-side. A payload
+row whose `focus_pick` is set fires only for a holder whose perk is active [BUILT & WIRED] (see
+"Focus picks in play" below). Combat styles are [BUILT & WIRED] since slice 5 (#4809):
+`world.covenants.defense.defense_style_for` reads them (see "Combat style decides defense"
+under Combat Seams).
+
+### Models
+
+- **`VowFocusPick`** (`world.covenants.models`) is a proxy model over `ThreadPerk` that returns
+  only the perks whose `target_kind` is `COVENANT_ROLE` (`VowFocusPickManager`). It has no table of
+  its own. The Vow Builder and the vow readers keep this name (the proxy rule from #5015); its
+  `save()` sets the kind on create. The fields are `ThreadPerk`'s: the vow it belongs to is
+  `target_covenant_role` (PROTECT, `related_name="focus_picks"`), the level it opens at is
+  `min_thread_level` (any thread level, no longer 10, 20 or 30), plus `name` (unique across the
+  whole catalog), `description`, `value` (default 4, a placeholder point score until the
+  simulator sets it). Valid on anchor roles and sub-roles. The table was the pick table renamed
+  in place, so every primary key survived.
+- **`ThreadPerkLimit`** (`world.magic.models.perks`, natural key `(perk, kind)`) is the former
+  `VowFocusPickLimit`: `kind` (`FocusPickLimitKind`: `SELF`/`TARGET`/`SETTING`/`TIMING`/
+  `EXPOSURE`/`COST`), `frequency_tenths` (1 to 10, default 10), `reduction` (default 0),
+  `description`. One limit per kind per perk. `clean()` refuses a reduction on a frequency kind
+  and a frequency other than 10 on `EXPOSURE`/`COST`, so no authored number is ignored.
+- **`ThreadPerkConfig`** (singleton pk=1) is the former `VowFocusPickConfig`. Only
+  `refund_ap_cost` (default 3; 0 makes a refund free) remains: the action points a refund
+  takes (#4940).
+  `budget_per_level` was removed on purpose, because a budget per vow level has no meaning under
+  perk points. Lazy-created by `perks.thread_perk_config()`.
+- **`CharacterVowFocusPick`** (play state) is removed. A held pick is now a `ThreadPerkHolding`
+  on her vow thread (`COVENANT_ROLE` thread kind), so no covenant-side choice table remains.
+- **`focus_pick`** (nullable FK, RESTRICT) on `VowAddedEffect`, `VowSituationalPerk` and
+  `VowStatScaling` (#4783 moved it here from the removed `CovenantRoleActionScaling`) still
+  points at the same rows. Null is the base vow. Each `clean()` refuses a pick from another role
+  (`focus_pick_role_error`). `focus_pick` is in the `vow_added_effect_scope_unique` and
+  `vow_stat_scaling_unique_role_target` keys (NULLS NOT DISTINCT) and both natural keys, so a
+  picked row may repeat a base row's scope. `VowSituationalPerk.covenant_role` is nullable since
+  #4458: a row with no role belongs to its `focus_pick` alone, fires for that perk's holder on her
+  own rolls and scales by the level of the thread that holds the perk, and its natural key adds
+  `focus_pick`. `CovenantRoleTechniqueSpecialty` gets no link: the specialty is the vow's base
+  identity.
+- **`CombatStyle`** (NK `name`, `CreditedContent`, in `CONTENT_MODELS`) - `name`,
+  `description`, `defense_style` (`DefenseStyle`), `armor_share_tenths` (0 to 10, default 10).
+  A character's style is `CharacterSheet.combat_style` (nullable, PROTECT); it replaces the
+  vow's defense profile (ADR-4759, read by `defense_style_for` since #4809; the profile
+  table itself was dropped in #4975, ADR-4975).
+  Since #4884 (slice 2 of #4844) a style also has `skill` (nullable one-to-one to a
+  Magic-category `Skill`, PROTECT, one style per skill), `hit_stat` (nullable FK to a stat
+  `Trait`, PROTECT), `taught_by` (M2M `Tradition`, `related_name="combat_styles"`) and
+  `compatible_roles` (M2M `CovenantRole`, the vows it works with). **`CombatStyleGear`**
+  (NK `(style, gear_archetype)`, unique, in `CONTENT_MODELS`) lists the kinds it fights with:
+  weapon kinds (`WEAPON_ARCHETYPES`) are its attack profile, armor kinds
+  (`ARMOR_ARCHETYPES`) its defense profile; its choices are those two sets only
+  (`COMBAT_STYLE_GEAR_CHOICES`), never jewelry, clothing or other gear. The style admin page edits them all (gear kinds
+  as an inline). Required content (TUNING): a style with no skill, no hit stat or no weapon
+  kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
+  the style in character creation from the styles her Tradition teaches
+  (`CharacterDraft.selected_combat_style`, see `character_creation.md`), and
+  `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
+  magical activity) already adds.
+
+### Price and perk rules (`world.covenants.focus_picks`, `world.magic.services.perks`)
+
+`world.covenants.focus_picks` is now a small module over the one perk service. It holds
+`MIN_PICK_PRICE`, `pick_price` and `price_for` (re-exports of `MIN_PERK_COST`, `perk_cost` and
+`price_for`), `active_perk_ids_by_holder` and its older name `chosen_pick_ids_by_holder`,
+`holder_has_pick`, `choosable_role_ids` and `pick_effect_lines`. The helpers `vow_level`,
+`limit_line` and `limits_line`, the pick validator, the budget sums and the catalog types
+(`VowPickCatalog`, `VowPickLevel`, `VowPickEntry`, `ReswearResult`, `ReswearOptions`) were
+removed with the budget.
+
+- `pick_price(pick) -> int` - `max(1, floor(value x product(frequency_tenths / 10)) - sum(reduction))`.
+  The product runs over `SELF`/`TARGET`/`SETTING`/`TIMING` limits, the sum over
+  `EXPOSURE`/`COST`. Integer arithmetic; never stored. Value 4 with no limit is 4; with one
+  `TARGET` limit at 5 it is 2. The formula itself is `price_for(value, limits)`, which the
+  vow page (#4880) calls with the value and limits an unsaved edit would leave, to warn
+  holders before the save.
+- `active_perk_ids_by_holder(holder_ids) -> dict[int, set[int]]` - the perks each holder holds
+  and has active, keyed by CharacterSheet pk (also the owner of the thread that holds them),
+  in a constant number of queries (the rule is `perks.active_perk_ids_by_sheet`). A perk counts
+  only while it is held (never refunded) and active: its thread is not retired, the thread has
+  the resonance points the perk needs, and the perk it requires is active. A holder with no
+  active perk is absent.
+- `holder_has_pick(focus_pick_id, holder_id, chosen) -> bool` - True for a row with no pick
+  (the base vow), else only while the holder has that perk active.
+- `choosable_role_ids(membership) -> set[int]` - the roles whose catalogs a membership may
+  hold: the held role, its anchor, the sub-role she has grown into and that sub-role's anchor.
+- `pick_effect_lines(pick_ids) -> dict[int, list[str]]` - the plain-words line of every payload
+  row that names a pick (the vow page's payload summaries: `summarize_vow_added_effect`,
+  `summarize_situational_perk`, `summarize_stat_scaling` in `added_effect_summary.py`), in a
+  fixed number of queries. The perk list's effect chips reuse it
+  (`world.magic.services.perk_effects.perk_effect_lines`).
+
+A vow thread may buy a perk only while it is her primary vow (`PerkNeedsPrimaryVow`), and the
+vow's perk catalog is the perks whose `target_covenant_role` is the vow's role or its anchor
+(or grown sub-role). There is no un-choose and no re-choose rite: she refunds a perk
+(refused in a scene or a fight, costs `refund_ap_cost` action points) and buys another.
+
+### Focus picks in play (#4806, slice 2)
+
+Readers apply `holder_has_pick` per (holder, row), and each reads the active perks only when a
+row it fetched carries a pick, so a vow without picks costs no extra query:
+
+- `added_effects.vow_added_effects_for_cast` - a gate in `_live_rows`, next to the unlock
+  level. A pick row whose perk the holder does not have active is not live, so a base row it
+  `upgrades` stays for that holder. `vow_added_effects_on_technique` (the static view) lists a
+  pick row only for a sheet that holds the perk.
+- `perks.services._resolve_candidate_perks` - skips a pick perk for a holder who does not have
+  it active, so `applicable_perks` and `dormant_perk_firings` both respect picks. A
+  `VowSituationalPerk` with no role is fetched by its held perk and fires only for that perk's
+  holder.
+- `mechanics.services.vow_stat_scaling_bonus` - drops a pick `VowStatScaling` row the holder
+  does not have active before summing, on a stat target and on a maneuver-effect target alike (so
+  `effect_value` honours picks too).
+- `perks.sync_thread_perks` puts a perk's `condition_template` on the holder while the perk is
+  active, so a vow pick can grant a condition outright.
+
+The Sphinx catalog (`sphinx.py`) still lists every perk on a role, picked or not.
+
+### How a player buys a vow pick (#4458) [BUILT & WIRED]
+
+Previously she chose picks from the sheet's Covenant block (`VowPicksPanel`) and `vow pick`, and
+the imbue message said "Vow level 20: 4 pts of new picks." Now a vow thread is a thread like any
+other: its page (`ThreadDetailPage`) carries the `ThreadPerksPanel` with the buy, refund and edit
+dialogs, telnet has `threads perks <thread>` and `threads perk buy|refund|rename`, and the
+character sheet shows a read-only held perks list in its Ties section. The imbue message and the
+web imbue response say "New perks are open on this thread." when a new level opens a perk
+(`new_perks_open`). Joining a covenant announces nothing about picks. A vow thread earns perk
+points like any thread (`ModifierLane.THREAD_PERK_POINTS`), so a new member buys her first vow
+perk once staff have authored the points lane and the perk. The routes, actions and refusal
+rules are in `docs/systems/magic.md` "Thread perks". The removed surfaces are
+`GET /api/covenants/character-roles/vow-picks/`, `.../reswear-options/`, `ChooseVowFocusPickAction`
+(`choose_vow_focus_pick`), `VowPicksPanel`, `ReswearDialog`, `new_picks_lines`,
+`opened_pick_levels`, `picks_opened_by_imbuing` and `announce_open_vow_picks`.
+
+### The Rite of Re-swearing (#4940, slice 7 of #4844) - REMOVED in #4458
+
+Previously the only way to change a chosen pick was a staff-authored SERVICE `Ritual` that
+pointed at `world.covenants.focus_picks.reswear_vow_pick`, costing anima, components and
+`respec_ap_cost` action points, and refused during a fight. Now a player refunds the perk and buys
+another, the same way on every thread. The service function, `check_reswear`, `reswear_options`, the
+telnet `vow reswear` and the `reswear-ritual`, `reswear-ritual-single` and
+`reswear-ritual-web-payable` Required content rows are removed, and so is the whole `vow` telnet
+command (`CmdVow`). A `Ritual` row in the database that still names `reswear_vow_pick` can no
+longer be performed, and staff retire it.
+
+### Admin
+
+The `CovenantRole` admin carries a `VowFocusPickInline` with a read-only computed price. The
+`VowFocusPick` admin (the perks made for a vow) and the `ThreadPerk` admin (every perk) share one
+form, its fieldsets and its inlines from `world/magic/perk_admin_shared.py` (limits, cast payload,
+situational bonuses and requirement rows). `focus_pick` is an autocomplete on the added effect,
+situational perk and vow stat scaling admins, and `condition_property` on the situation and rung
+inlines and the added effect admin. `CombatStyle` and `ThreadPerkConfig` (`refund_ap_cost`) have
+their own admins; `combat_style` is on the CharacterSheet admin. `CharacterVowFocusPick` and its
+admin are removed.
+
+The vow page (`_vow_builder/<pk>/`, #4880, slice 2 of #4843) authors one vow's own fields,
+technique specialties, perks by the thread level each opens at (any level) and each perk's limits
+in one save, shows every payload row as one line with its stock admin form in the popup and the
+techniques the vow rides, and warns before a save that changes what live holders paid (points
+already paid stay spent). It refuses deleting a perk a thread holds or has held. It is opened from
+a "Vow page" column and object tool on `CovenantRole` and the Combat roles panel's vow picker. See
+`src/web/admin/CLAUDE.md` "Vow page".
+
+Five Required content flags (#4906, `web/admin/tuning/combat_role_flags.py`) list a vow with no
+picks to buy, a pick whose payload rows add nothing, conditions that are landed but never read or
+read but never landed, and a combat style nothing uses, each linked to the vow page or the
+condition's combo map, on the Missing combat content page (`_combat_content/`). The flags
+that named a holder over budget at a level and the Rite of Re-swearing rows are gone with the
+budget. Flags only; nothing is refused for them. Two more Required content probes cover thread perks
+(`thread-perk-points`, `thread-perks-that-do-nothing`; see `docs/systems/magic.md`).
+
+The kit view (#4918, `web/admin/kit_view/`, `_kit_view/<sheet_pk>/`) shows one real character's
+techniques with what its vows add (the batched static view, base lines then one group per held
+perk), the perks its threads hold with the points spent on them, and its path, gift, vow and
+combat style defense. Read only. See `src/web/admin/CLAUDE.md` "Kit view".
+
+## Enums / Constants
+
+- **`MentorBondAdjusted`** (`TextChoices` in `world.covenants.constants`) —
+  `MENTOR` / `SIDEKICK`: which party the encounter-scaling adjustment is applied to.
+- **`MembershipStanding`** (`TextChoices` in `world.covenants.constants`, #2992) —
+  `CORE` / `MINOR`: the durable membership tier. See "Minor covenant membership" above.
+- **`VowEffectContext`** / **`VowEffectFrequency`** (`TextChoices` in
+  `world.covenants.constants`, #4581) - where a vow added effect may fire (`ANY` /
+  `IN_COMBAT` / `OUT_OF_COMBAT`) and how often one holder may fire it (`EVERY_CAST` /
+  `ONCE_PER_ROUND` / `ONCE_PER_FIGHT`). See "Vow added effects" above.
+- **`FocusPickLimitKind`** (`TextChoices`, #4759) - `SELF` / `TARGET` / `SETTING` / `TIMING`
+  (priced by frequency) and `EXPOSURE` / `COST` (priced by a flat reduction), grouped by
+  `FOCUS_PICK_FREQUENCY_LIMIT_KINDS` / `FOCUS_PICK_REDUCTION_LIMIT_KINDS`. See "Vow focus
+  picks and combat styles" above.
+
+## Combat Seams
+
+### Role bonuses (#985)
+
+Since #5424 a covenant role bonus on a combat target is a level term, not flat points: a sized
+role or level bonus on attack, defense, toughness or damage reaches the roll through
+`collect_level_terms` (`world/mechanics/level_terms.py`) and `levels_to_points`, and the gear
+blend in `covenant_role_bonus` scales the term. `apply_equipped_armor_soak` and the flat armor
+soak it subtracted were retired: armor reaches a hit through the target's toughness level.
+
+In combat, the covenant role bonus reads the **bond-adjusted level** rather than the
+raw primary level: `_combat_target_bonus(sheet)` calls `bond_adjusted_level(sheet)` and
+passes the result as `level_override` through `get_modifier_total` →
+`equipment_walk_total` → `covenant_role_bonus`. A suppressed mentor's role bonus
+shrinks; an elevated sidekick's bonus grows.
+
+### Combat style decides defense (#4809, slice 5 of #4759)
+
+`world.covenants.defense`:
+
+- `defense_style_for(character) -> DefenseResolution` (`style`, `armor_share_tenths`). The
+  character's `CombatStyle` supplies both; a character with no style gets `(None, 10)`: no
+  defense style, all armor counts, the behavior before #4759. Since #4975 the vow's defense
+  profile is no longer a fallback (the table is gone, `from_combat_style` and
+  `engaged_primary_defense_profile` went with it).
+- `barrier_answered()` and `wards_bypassed()` (context managers over the `BARRIER_ANSWERED` and
+  `WARDS_BYPASSED` variables) tell `absorb_pool` that a defense roll already ran the barrier for
+  the blow, or that the technique's profile `bypasses_wards` (#5424). The `NpcHitDefense` context,
+  the barrier ward's own re-roll (`barrier_absorb_fraction`) and `mitigation_leak` are gone: the
+  defense roll sets the barrier's leak (`resolve_barrier_hit`) and armor is toughness.
+
+The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles".
+
+### Style skill and hit stat on the rolls (#4884, slice 2 of #4844)
+
+`world.covenants.style_fit`:
+
+- `style_fit_for_attack(character, weapon_archetype) -> StyleFit` (a Strike always names
+  its kind, bare hands being `UNARMED`; None is a technique cast with no weapon in hand,
+  which skips the weapon test and keeps only the vow test) and
+  `style_fit_for_defense(character) -> StyleFit` (every worn armor kind,
+  `worn_armor_kinds`). `StyleFit(style, lapse: StyleLapse | None, lapse_note)` with
+  `counts`, `hit_stat_name` and `extra_traits(check_type, counted)` (the style skill as an
+  `ExtraTraitTerm`, weight 1, while it counts, and never when the roll already counts that
+  trait through the check type's rows or another term, such as a technique skill that is
+  also a style's skill).
+- The bonus lapses on an attack when the weapon kind is not one of the style's weapon
+  kinds, on a defense when any worn armor kind is not one of its armor kinds, and on both
+  when a held vow (each engaged PRIMARY role; a sub-role counts by itself or its anchor) is
+  not in `compatible_roles`. No vow held never lapses. `StyleLapse` (WEAPON, ARMOR, VOW)
+  and `STYLE_LAPSE_GEAR_WORDS` live in `world.covenants.constants`.
+- A lapse drops the style skill only: the hit stat and the defense type still apply, and
+  the style's armor share is unchanged (owner rulings, 2026-11-01). No style, or a style
+  with no active skill, adds no style term and no lapse line.
+- `style_lists_vow(style, role)` is the vow test on its own (a sub-role counts by itself or
+  its anchor); `styles_listing_vow(role)` is its batched form, the pks of every style that
+  lists the vow in one query, read by the vow page's style module and the kit view's Style
+  row (`web/admin/authoring/combat_styles.py`, #4932).
+- Readers: `CombatTechniqueResolver.roll_check_with_breakdown` (the shared attack-roll
+  seam: Strike, technique, joust) adds the term; a Strike also hits with `hit_stat`
+  (`_stat_override`), a technique keeps its weapon's stat. `resolve_npc_attack` adds it to
+  the PC defense roll and to the toughness roll that meets a landed hit (#5424).
+  A combat cast's TRAIT thread pulls (`pull_helpers._with_style_skill`) see the style
+  skill's trait while it counts.
+- The Strike records the style at roll time on `ConsequenceOutcome` (`style_name`,
+  `style_skill_rating`, `style_lapse_note`, `stat_from_style`) and its hit-roll breakdown
+  shows "the style's hit stat" and a style row, "style skill" with the rating or struck
+  through (`RollLine.lapsed`) with the reason (`strike.style_roll_line`).
+- The PC defense roll (`world.combat.services.npc.defense_roll`): `resolve_npc_attack`,
+  handed the NPC action's `get_npc_action_interaction` factory, records one
+  `ConsequenceOutcome` for the defender on that Narrator ACTION interaction
+  (`record_defense_roll`), keeping `against_label` (the attacker), the defense skill rating,
+  the style fields and `armor_share_tenths` at roll time. `defense_roll_breakdowns` lays it
+  out ("Defense against <attacker>", defense skill, style skill or lapse, "Armor, N of 10",
+  then the result). `ConsequenceOutcome.combat_roll_kind` (`CombatRollKind`: HIT, DAMAGE,
+  DEFENSE, in `world.checks.constants`) says which roll a row is; both builders and the
+  bystander rule key on it, so they never claim each other's rows. A check constraint
+  (`consequence_outcome_style_snapshot_shape`) holds the style snapshot to no style, a
+  counted style (rating, no lapse) or a lapsed one (reason, no rating).
+  `combat_roll_breakdowns` (`world.checks.serializers`) serves both builders, defender and
+  staff only; any other viewer gets a combat roll row without its modifiers or their total,
+  and a defense row without its summary. An automatic dodge's bonus is recorded as a
+  "Dodge" contribution. The result line names the roll's outcome, then the damage
+  ("Partial Success, 8 damage"). A barrier's re-roll records no row. Every defended NPC
+  blow now mints the NPC action's interaction (before, only a survivability roll did), and
+  `create_npc_action_interaction` pushes it live, the way a PC's action row is.
+- Every combat roll row records `ConsequenceOutcome.combat_round` (the Strike and defense
+  recorders pass it; any other combat row reads it from the scene's encounter), and the
+  turn panel's Last Outcome card shows every roll of the newest round.
+
+### Defense styles + gear compatibility through the combat style (#2533, #4975, ADR-0149 Layer 3)
+
+#2533 gave each vow a defense profile and a `gear_additive_fraction`; slice 3 of #4844
+(#4975, ADR-4975) retired that table and `GearArchetypeCompatibility` in favor of the
+character's `CombatStyle`.
+
+`world.covenants.style_fit.style_gear_reach(character) -> StyleGearReach` reads the style's
+`CombatStyleGear` kinds and `compatible_roles` once (two queries with a style, none
+without) and answers `StyleGearReach.allows(role, archetype)` per piece. A kind outside
+`COMBAT_GEAR_ARCHETYPES` (weapon and armor kinds) is always compatible: clothing, jewelry
+and other kinds fit every style and vow (owner ruling 2026-11-02, no style can forbid
+them). A weapon or armor kind is compatible only when the style lists the kind AND lists
+the held vow in `compatible_roles` (a sub-role counts by its anchor); with no style none is.
+`style_gear_reach(character)` (`world.covenants.style_fit`) builds the reach (two queries
+for a styled character, none without a style) and `StyleGearReach.allows(role, archetype)`
+answers per piece; `covenant_role_bonus` and the armor split build it once per walk, and only
+when something is worn.
+
+`apply_equipped_armor_soak` (`world.combat.services`, #1174) splits worn armor into the
+compatible and incompatible buckets through that reach (PRIMARY vows only, #2641), then
+the style's `armor_share_tenths` scales BOTH buckets (a style is how they fight, whatever
+they wear), before the compatible-additive/incompatible-max blend:
+
+    compat_soak = compat_soak * armor_share_tenths // 10
+    incompat_soak = incompat_soak * armor_share_tenths // 10
+    soak = compat_soak + max(incompat_soak, resonant)
+
+With no style the share is 10 and no armor kind is compatible, so all armor competes with
+the resonant pool through `max`. The resonant pool and the incompatible-`max` branch are
+untouched. Durability still wears on every piece whose (scaled) soak contributes.
+
+Not built: a cap on how much mitigation worn sources give per style (additive-source
+tuning). It is an open idea with no commitment.
+
+### The Insight rider (#2645)
+
+The Know need's (scout/loremaster vows) once-per-fight ace. `InsightTableEntry`
+(NK `["name"]`, `covenants.insighttableentry` in `CONTENT_MODELS` — lore-repo
+content, never seeded in arxii) is a curated table of large, narrowly-scoped,
+ONE-ROUND effects: `prose` (announced reading, `{caster}`/`{target}`
+placeholders), `condition` FK → `conditions.ConditionTemplate` (PROTECT —
+author a one-round `default_duration_value` on the condition itself),
+`target_kind` (`InsightTargetKind`: SELF/ALLY/TEAM), `weight`
+(weighted-random draw), `is_active`. **Never instant-win** — enforced
+editorially by curation of the `condition` rows, not an engine check.
+
+`CovenantRole.grants_insight` (BooleanField) is the rider flag — an engaged
+role grants it, and a sub-role without its own grant rides an engaged
+parent's (mirrors every other role-scoped flag in this table).
+`CombatParticipant.insight_used` (`world.combat.models`) is the once-per-
+encounter stamp — a per-encounter row needs no reset machinery.
+
+`world.covenants.insight.maybe_produce_insight(caster_sheet, technique,
+resolution_participant) -> bool` is the rider service, hooked into
+`world.combat.services._resolve_pc_action` right after a focused technique
+cast resolves (`_maybe_produce_insight_for_cast`, best-effort/failure-
+isolated like the sibling `_maybe_suggest_entrance_dramatic_moment`). Fires
+when: the resolved technique counts as PERCEPTION (tagged, or it puts up a magical sight;
+`magic.services.technique_functions.functions_of`);
+the caster has an active engaged `CharacterCovenantRole` whose role (or that
+role's parent) has `grants_insight=True`; and the participant hasn't used
+their Insight this encounter. On success: draws a weighted-random active
+entry, resolves targets by `target_kind` (ALLY → the cast's declared
+`CombatRoundAction.focused_ally_target`, falling back to the caster; TEAM →
+every ACTIVE `CombatParticipant` in the encounter; SELF → the caster),
+applies the entry's condition via `conditions.services.apply_condition`
+(`source_character=caster`), announces the entry's prose on BOTH channels
+(`combat.interaction_services.broadcast_action_outcome` for the WS payload +
+a direct `encounter.room.msg_contents` call for telnet parity — mirrors
+`world.combat.escalation`'s room-wide surge narration), and stamps
+`insight_used=True`.
+
+Distinct in weight from the light "Look out!" callout (#2637): the callout
+is frequent/small/names-no-counter; the Insight is rare/large/specific. Not
+a `VowSituationalPerk` — the Insight is a single random draw gated by a
+boolean role flag, not the deterministic Layer 4 perk machinery above.
+
+### Encounter scaling (#1165)
+
+`compute_party_profile` (in `world/combat/scaling.py`) calls `effective_combat_level`
+per ACTIVE participant before averaging. Level-outlier distortion is absorbed into the
+bond math; the #566 invariant (difficulty keys off level and party size only, never
+threads/relationships/covenants/facets/fashion) is preserved.
+
+Graduation: when the adjusted party's real primary level re-enters the band,
+`effective_combat_level` returns the raw level and the bond is dissolved at
+`begin_declaration_phase`.
+
+## Exceptions (`world.covenants.exceptions`)
+
+- `CovenantRoleNeverHeldError` (Thread weave gate)
+- `CannotKickEqualOrHigherRankError`, `NotAuthorizedToKickError`, `CannotKickSelfError` (kick service)
+- `NotAuthorizedToManageRanksError`, `LastManagerRankError`, `CrossCovenantRankError`,
+  `IncompleteRankReorderError`, `CannotTransferToDepartedMemberError` (rank management)
+- `MentorBondError` (bond creation / cap enforcement)
+- `VowGateError` (membership level gate: `add_member` refused)
+- `MinorStandingRequiresSecondaryEngageError`, `MinorStandingDuranceOnlyError` (minor
+  covenant membership, #2992 — see "Minor covenant membership" above)
+- `CovenantTreasuryError` (base) → `NotAnActiveCovenantMemberError`,
+  `NotAuthorizedToSpendCovenantTreasuryError`, `CovenantTreasuryTransferError`
+  (covenant treasury, #2992 — see "Covenant Treasury" above)
+
+## API Endpoints
+
+- `GET /api/covenants/gear-compatibilities/` — **removed in #4975** with the table it listed
+- `GET /api/covenants/character-roles/` — read-only; a non-staff list shows the members of
+  the viewer's covenants and a retrieve is scoped to own currently-played sheets; exposes
+  nested `rank` + `viewer_capabilities`. `?covenant=` keeps one covenant's rows.
+  `?character_sheet=` returns only the rows whose payload would carry that number, so asking by
+  number never gathers a vow sworn under a face the viewer has not tied to the character
+  (#5403). `CharacterCovenantRoleSerializer` fields:
+  - `character_sheet` — null unless the viewer may link the sworn face to it (#5403). The
+    covenant `powers` read follows the same rule.
+  - `engaged`, `can_engage`, `engage_blocked_reason` — while the member shows a face other
+    than the sworn one, a viewer who may not link both reads them as for a member who is
+    elsewhere (#5403), because an engaged vow says where the member's body is.
+  - `covenant_role` — the **resolved (effective) sub-role** when the character's thread has
+    crossed a sub-role threshold; otherwise the stored parent role. Derive-on-read via
+    `resolve_effective_role`.
+  - `anchor_role` — the **stored parent (anchor) role** on the membership row, ignoring
+    sub-role resolution. Consumers that need to key on thread identity use this field.
+
+  Both `covenant_role` and `anchor_role` nest `technique_specialties` (#2443, Layer 2) —
+  the role's `CovenantRoleTechniqueSpecialty` rows, prefetched via
+  `Prefetch(..., to_attr="cached_technique_specialties")` on the ViewSet queryset. The
+  frontend's `specialtySummaryForMembership` (`CovenantDetailPage.tsx`) unions both,
+  with the resolved (`covenant_role`) row winning on a same-function collision.
+- `GET|POST /api/covenants/ranks/` — list / create ranks
+- `GET|PATCH|DELETE /api/covenants/ranks/{pk}/` — retrieve / update / delete
+- `POST /api/covenants/ranks/reorder/` — bulk tier reorder
+- `POST /api/covenants/ranks/{pk}/assign-member/` — assign member to rank
+- `POST /api/covenants/ranks/{pk}/transfer-top/` — move top rank to member
+- `GET /api/covenants/roles/sphinx/?role=<id-or-slug>` (#2640) — the Sphinx of Black
+  Quartz's verdict (`SphinxVerdictSerializer`) for the requesting account's own active
+  character against `role`. Self-character only; read-only; never gates.
+
+## Follow-ups
+
+- **Health scaling (#1256)** — `max_health` is not currently level-derived (it is
+  `base_max_health + thread_addend`); Path-level-driven health is deferred to #1256.
+- **Abyssal master/apprentice display labels** — the Mentor's Vow mechanic is flavor-neutral
+  in the model layer. Thematic display labels (e.g. "Abyssal master/apprentice") are a
+  future display-label layer with no model surface in v1.
+- **Graduation auto-dissolve** — `begin_declaration_phase` dissolves graduated bonds;
+  a separate async/background path for non-combat graduation is a follow-up.
+- **Court deferred items** — the convince-the-master economy, enemy-of-master substrate,
+  per-instance authored roles, and active capability surge were deliberately NOT built in #1589;
+  they are follow-up design items.
+- **Vow power, four-layer model (ADR-0149)** — #2529 shipped Layer 1 (the SWORD/SHIELD/
+  CROWN blend + always-on baseline power term); #2443 shipped **Layer 2**
+  (`CovenantRoleTechniqueSpecialty` + `covenant_role_specialty_power_term`, keyed on
+  the shared `magic.TechniqueFunction` vocabulary — see ADR-0149's 2026-07-20 amendment
+  and `docs/systems/magic.md`); #2533 shipped **Layer 3** (`DefenseStyle` vocabulary +
+  per-role `CovenantRoleDefenseProfile`, the `gear_additive_fraction` substitution rule
+  at the armor-soak seam, and `VowGearScaling`'s removal; #4975 later moved the profile and
+  the gear compatibility list onto the combat style — see "Combat Seams" above); and
+  #2536 slice 1 (ADR-0151) shipped the **Layer 4** machinery — the situation library +
+  registry, `VowSituationalPerk` authoring models, `POWER_BONUS`/`CHECK_BONUS` delivery, and
+  the dual-dispatch presentation contract (see "Layer 4: Situational Perks" above), whose
+  first perk set must give every `DefenseStyle` a distinct shine-situation (2026-07-20 niche
+  ruling); #2536 slice 2 (ADR-0152) shipped the **outcome-guarantee** resolution —
+  `floor_success_level` on `VowSituationalPerk`, the centralized `BOTCH_SUCCESS_LEVEL_MAX`
+  constant, multi-kind `applicable_perks`, and `TIER_FLOOR`/`BOTCH_IMMUNITY` wired into
+  `perform_check` (see "Outcome guarantees" above) — plus the covenant-mate reversal (ally
+  group-perks now scope on membership + co-presence, not the mate's own `engaged` flag);
+  #2536 slice 3 (ADR-0153) shipped the final **Layer 4** wave — three scope columns
+  (`mission_category`/`mission_template`/`battle_action_kind`) + `perk_scope_matches`, Court
+  (all six mission check sites) and Battle (warfare-roll) `situation_ctx` threading, five new
+  `Situation` values (`CHAMPION_DUEL`, `COMBAT_OPENED_FROM_PARLEY`, `AMBUSH_UNDERWAY`,
+  `ALLY_INTERCEPTED_FOR_ME`, `ATTACKER_AFFINITY`), the defense-side seam
+  (`SituationContext.attacker` + `resolve_npc_attack` threading), and dormant-vow messaging
+  (the "loud OFF state", ruling 2) — see "Court/Battle scoping + defense-side seam" and
+  "Dormant-vow messaging" above. **Layer 4 is complete; #2536 is closed.** #2623 (ADR-0154)
+  followed up with parameterized situation requirements: `SituationRequirementMixin`'s four
+  typed columns (`threshold_percent`/`count_threshold`/`affinity`/`origin_side`) on both
+  `VowSituationalPerkSituation` and `VowSituationalPerkRung`, the `SITUATION_PARAM_SPECS`
+  per-situation allowed/required contract, the Abyssal-only attacker-typing situation's rename
+  to `ATTACKER_AFFINITY` (now authorable against all three affinity rows), and
+  `CombatEncounter.initiated_by_pc_side` — the new initiator-side capture `origin_side`-
+  parameterized situations read (stamped `True` at CREATE by every PC-cast encounter path;
+  `False` is admin/GM-stampable in v1, honestly `NULL`-heavy until an NPC-initiated-encounter
+  service exists). All 14 pre-#2623 situation rows behave byte-identically (parameterless =
+  the parameterless default of each parameterized family). **#2646** followed up with a 15th
+  situation, `ON_CHOSEN_GROUND` — "the fight was won yesterday": a new `room_features
+  .PreparedGround` model (OneToOne `prepared_by` — one active prepared ground per character;
+  re-preparing elsewhere MOVES it, never stacks a second row) recorded by `world.covenants
+  .perks.services.record_ground_preparation_from_cast`, a RIDER (no new player verb) on an
+  out-of-combat standalone cast of a perception technique, gated on a new
+  `CovenantRole.prepares_ground` data-authored flag on an active engaged role and on the caster
+  NOT currently being an active `CombatParticipant` anywhere. `world.combat.chosen_ground
+  .compute_on_chosen_ground` stamps the new `CombatEncounter.on_chosen_ground` at CREATE time
+  (mirroring `is_champion_duel`'s shape exactly) in the three PC-vs-NPC encounter-creation seams
+  — `seed_or_feed_encounter_from_cast`, `create_lethal_duel`, `open_place_encounter` —
+  whenever the encounter's room holds a `PreparedGround` whose preparer is physically present;
+  `create_pvp_duel` deliberately never stamps it (PvP is never lethal).
+
 ## Integrates With
 
 - Magic (`COVENANT_ROLE` Thread anchor cap = `current_level × 10`, bounded for COURT roles by
