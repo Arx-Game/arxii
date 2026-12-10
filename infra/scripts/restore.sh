@@ -34,6 +34,7 @@ set +x
 CONFIRMED=0
 SOURCE="linode"
 KEY=""
+VERSION_ID=""
 
 usage() {
   cat <<'EOF'
@@ -43,6 +44,9 @@ Usage: restore.sh --i-understand-this-overwrites [--source linode|r2] [--key KEY
   --key KEY                        Restore this object instead of the newest db/
                                    dump: db/, weekly/<GGGG-Www>/ or
                                    monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz (#3152).
+  --version-id ID                  With --key on the linode source: restore this
+                                   old version of the key (a dump that expiry or
+                                   a delete hid behind a delete marker). Read-only.
 Without the explicit flag this refuses and changes nothing.
 EOF
 }
@@ -55,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --i-understand-this-overwrites) CONFIRMED=1; shift ;;
     --source) SOURCE="${2:-}"; shift 2 ;;
     --key) KEY="${2:-}"; [[ -n "${KEY}" ]] || fail "--key needs a dump key"; shift 2 ;;
+    --version-id) VERSION_ID="${2:-}"; [[ -n "${VERSION_ID}" ]] || fail "--version-id needs an id"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
   esac
@@ -68,6 +73,11 @@ done
 if [[ -n "${KEY}" ]]; then
   [[ "${KEY}" =~ ^(db/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
     || fail "--key '${KEY}' is not a dump key (db/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
+fi
+if [[ -n "${VERSION_ID}" ]]; then
+  [[ -n "${KEY}" ]] || fail "--version-id needs --key"
+  [[ "${SOURCE}" == "linode" ]] || fail "--version-id is for the linode source (R2 has no versions)"
+  [[ "${VERSION_ID}" =~ ^[A-Za-z0-9._+=/-]+$ ]] || fail "--version-id '${VERSION_ID}' has unexpected characters"
 fi
 
 # This standalone script is also copied onto an Ubuntu 24.04 rehearsal host
@@ -129,11 +139,18 @@ else
   [[ -n "${latest}" ]] || fail "no backup object found in s3://${bucket}/db/ (name an older copy with --key)"
   object_key="db/${latest}"
 fi
-log "restoring object: ${object_key}"
-
-AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
-  aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
-  s3 cp "s3://${bucket}/${object_key}" "${tmp}/dump.sql.gz"
+if [[ -n "${VERSION_ID}" ]]; then
+  log "restoring object: ${object_key} (version ${VERSION_ID})"
+  AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
+    aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
+    s3api get-object --bucket "${bucket}" --key "${object_key}" --version-id "${VERSION_ID}" \
+    "${tmp}/dump.sql.gz" >/dev/null
+else
+  log "restoring object: ${object_key}"
+  AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
+    aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
+    s3 cp "s3://${bucket}/${object_key}" "${tmp}/dump.sql.gz"
+fi
 
 # Prove the download is a whole gzip stream BEFORE the live database is
 # dropped: a truncated or corrupt copy must leave the current data in place.

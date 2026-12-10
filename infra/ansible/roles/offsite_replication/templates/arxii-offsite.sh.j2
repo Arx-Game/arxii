@@ -28,7 +28,8 @@ touch "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-ok"
 if timeout 3h /usr/local/sbin/arxii-backup-retention sync \
     --endpoint "{{ offsite_r2_endpoint }}" --region auto \
     --bucket "{{ offsite_r2_bucket }}" \
-    --access-key-env R2_ACCESS_KEY_ID --secret-key-env R2_SECRET_ACCESS_KEY; then
+    --access-key-env R2_ACCESS_KEY_ID --secret-key-env R2_SECRET_ACCESS_KEY \
+    --state-dir "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}"; then
   touch "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-retention-ok"
 else
   echo "arxii-offsite: retention planner failed; the offsite copy itself is uploaded" >&2

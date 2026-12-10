@@ -910,8 +910,10 @@ Each job records its upload in a stamp in `/var/lib/arxii-backup/`
 fail the unit, so it never reads as a lost dump. The heartbeat alerts, naming
 the stamp, when any of the four is older than 36 hours. That also catches a
 timer that stopped firing, which `OnFailure=` cannot see. Every run also logs
-a verdict on whether expiry is safe, and reads one monthly copy back through
-`gzip -t` on any night it made copies.
+a verdict on whether expiry is safe. It reads one monthly copy back through
+`gzip -t` on any night it made copies, and a copy that fails is read again
+every night until it passes. A lifecycle rule that deletes outside `db/` and
+`weekly/` fails the run, so the stamp goes stale and the heartbeat alerts.
 
 The bucket lifecycle rules are the only thing that deletes a dump:
 
@@ -1027,13 +1029,13 @@ Delete the scratch bucket afterwards.
 - **A dump that is still current:** `restore.sh --key` restores any dump by
   name, for example `--key monthly/2026-11/arxii-20261101T033012Z.sql.gz`.
 - **A Linode dump expired or deleted in the last 30 days:** expiry left a
-  delete marker on top of the dump, which is still there as an old version.
-  Find the marker with `aws s3api list-object-versions --bucket <bucket>
-  --prefix <key>` (the `DeleteMarkers` entry with `IsLatest: true`) and
-  remove only that marker: `aws s3api delete-object --bucket <bucket> --key
-  <key> --version-id <the marker's VersionId>`. The dump becomes current again,
-  at any size, and `restore.sh --key <key>` restores it. Do this with a
-  read-write key, and check the version id is the marker's, not the dump's.
+  delete marker on top of the dump, and the dump is still there as an old
+  version. Find its id with `aws s3api list-object-versions --bucket <bucket>
+  --prefix <key>` (the `Versions` entry, not the `DeleteMarkers` one), then
+  restore it directly: `restore.sh --i-understand-this-overwrites --key <key>
+  --version-id <id>`. That only reads the bucket (`s3api get-object`), works at
+  any size, and needs no read-write key. Do not delete the delete marker: an
+  `s3api delete-object --version-id` with the wrong id destroys the dump.
 - **An R2 dump that expired:** gone. Use the Linode copy, or the monthly copy.
 
 ### Size

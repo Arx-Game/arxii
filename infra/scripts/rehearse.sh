@@ -374,11 +374,20 @@ ssh_stage arxadmin \
 log "smoke tests: PASSED"
 
 log "triggering one backup run (arxii-backup.service)…"
+# #3152: the weekly/monthly planner no longer fails the unit (its failure must
+# not read as a lost dump), so success is proven by its stamp moving forward.
+retention_stamp=/var/lib/arxii-backup/backup-retention-ok
+stamp_before="$(ssh_stage arxadmin "stat -c %Y ${retention_stamp} 2>/dev/null || echo 0")"
 ssh_stage arxadmin "sudo systemctl start arxii-backup.service"
 if ssh_stage arxadmin "sudo systemctl is-failed --quiet arxii-backup.service"; then
   fail "arxii-backup.service failed — check journalctl on the stage box before it's destroyed"
 fi
 log "backup unit ran successfully."
+stamp_after="$(ssh_stage arxadmin "stat -c %Y ${retention_stamp} 2>/dev/null || echo 0")"
+[[ "${stamp_after}" -gt "${stamp_before}" ]] \
+  || fail "the backup retention planner did not succeed against the stage bucket" \
+          "(${retention_stamp} did not move) — check journalctl -u arxii-backup"
+log "backup retention planner ran successfully (weekly/monthly copies made)."
 
 log "verifying a backup object landed in the stage bucket (using the stage" \
   "writer key — proves the real backup->object-storage path, not just the" \

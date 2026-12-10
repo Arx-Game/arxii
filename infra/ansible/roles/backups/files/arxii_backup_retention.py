@@ -507,14 +507,41 @@ def _report_rules(bucket: Bucket) -> list[str]:
     return lifecycle_problems(rules)
 
 
-def _report_monthly_test(bucket: Bucket, objects: list[StoredObject], now: datetime) -> list[str]:
+def _report_monthly_test(
+    bucket: Bucket,
+    objects: list[StoredObject],
+    now: datetime,
+    *,
+    always: bool,
+    state_dir: str | None = None,
+) -> list[str]:
+    """Read monthly copies back through gzip -t.
+
+    A failure is remembered in ``state_dir`` and that copy is read again on
+    every later run until it passes, so one bad night cannot be followed by a
+    clean "ok" while the bad copy is still in the bucket.
+    """
+    marker = Path(state_dir) / f"readback-failed-{bucket.bucket}" if state_dir else None
+    remembered = marker.read_text().strip() if marker is not None and marker.exists() else ""
+    keys: list[str] = []
     target = monthly_copy_to_test(objects, now)
-    if target is None:
-        return []
-    if bucket.gzip_test(target.key):
-        _say(f"{target.key} passes gzip -t")
-        return []
-    return [f"{target.key} fails gzip -t"]
+    if target is not None and (always or remembered):
+        keys.append(target.key)
+    present = {o.key for o in objects}
+    if remembered and remembered in present and remembered not in keys:
+        keys.append(remembered)
+    failed = []
+    for key in keys:
+        if bucket.gzip_test(key):
+            _say(f"{key} passes gzip -t")
+        else:
+            failed.append(key)
+    if marker is not None:
+        if failed:
+            marker.write_text(failed[0] + "\n")
+        elif remembered:
+            marker.unlink(missing_ok=True)
+    return [f"{key} fails gzip -t" for key in failed]
 
 
 def _say_verdict(bucket_name: str, problems: list[str]) -> None:
@@ -545,15 +572,18 @@ def run_sync(args: argparse.Namespace) -> int:
     )
     problems += freshness_problems(after, now)
     # Read one monthly copy back on any run that made copies (so at least once
-    # a week), which proves each bucket's archive is readable, not just listed.
-    if the_plan.copies:
-        problems += _report_monthly_test(bucket, after, now)
+    # a week), and on every run while an earlier read-back is still failing.
+    problems += _report_monthly_test(
+        bucket, after, now, always=bool(the_plan.copies), state_dir=args.state_dir
+    )
+    # A rule that deletes outside db/ and weekly/ fails the run, so the
+    # retention stamp goes stale and the heartbeat alerts.
+    problems += _report_rules(bucket)
     for problem in problems:
         _say(f"PROBLEM: {problem}")
     # The same verdict the check command gives, logged every night, so the R2
     # bucket can be judged from this job's journal without an R2 read key.
     verdict = list(dict.fromkeys(problems + switch_on_problems(after, now)))
-    verdict += _report_rules(bucket)
     _say_verdict(args.bucket, verdict)
     if problems:
         return 1
@@ -573,7 +603,7 @@ def run_check(args: argparse.Namespace) -> int:
     for obj in monthly:
         _say(f"  {obj.key} {obj.size} bytes")
     problems = switch_on_problems(objects, now)
-    problems += _report_monthly_test(bucket, objects, now)
+    problems += _report_monthly_test(bucket, objects, now, always=True)
     problems += _report_rules(bucket)
     _say_verdict(args.bucket, problems)
     return 1 if problems else 0
@@ -587,6 +617,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--region", default=None)
     parser.add_argument("--access-key-env", required=True)
     parser.add_argument("--secret-key-env", required=True)
+    parser.add_argument(
+        "--state-dir",
+        default=None,
+        help="where sync remembers a failed read-back between nights",
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == SYNC_COMMAND:

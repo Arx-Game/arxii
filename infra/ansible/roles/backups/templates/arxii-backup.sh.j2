@@ -39,7 +39,8 @@ touch "{{ backups_stamp_dir }}/backup-ok"
 if timeout 3h /usr/local/sbin/arxii-backup-retention sync \
     --endpoint "{{ backups_s3_endpoint }}" --region "{{ backups_region }}" \
     --bucket "{{ backups_bucket }}" \
-    --access-key-env BACKUP_WRITER_ACCESS_KEY --secret-key-env BACKUP_WRITER_SECRET_KEY; then
+    --access-key-env BACKUP_WRITER_ACCESS_KEY --secret-key-env BACKUP_WRITER_SECRET_KEY \
+    --state-dir "{{ backups_stamp_dir }}"; then
   touch "{{ backups_stamp_dir }}/backup-retention-ok"
 else
   echo "arxii-backup: retention planner failed; the dump itself is uploaded" >&2

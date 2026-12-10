@@ -99,9 +99,15 @@ read_rules() {
 
 describe() {
   jq -r '.[] | "  \(.id): prefix \"\(.conditions.prefix)\" "
-    + (if .deleteObjectsTransition then "deletes after \(.deleteObjectsTransition.condition.maxAge / 86400) days"
-       elif .abortMultipartUploadsTransition then "aborts unfinished uploads after \(.abortMultipartUploadsTransition.condition.maxAge / 86400) days"
-       else "other" end)'
+    + (if .deleteObjectsTransition then
+         (.deleteObjectsTransition.condition as $c
+          | if ($c.maxAge | type) == "number" then "deletes after \($c.maxAge / 86400) days"
+            else "deletes on condition \($c | tojson)" end)
+       elif .abortMultipartUploadsTransition then
+         (.abortMultipartUploadsTransition.condition as $c
+          | if ($c.maxAge | type) == "number" then "aborts unfinished uploads after \($c.maxAge / 86400) days"
+            else "aborts on condition \($c | tojson)" end)
+       else "other: \(tojson)" end)'
 }
 
 main() {
