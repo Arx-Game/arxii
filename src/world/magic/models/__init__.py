@@ -323,7 +323,7 @@ from world.magic.models.threads import (
     ThreadXPLockedLevel,
 )
 from world.magic.models.touchstone_config import TouchstoneCastConfig
-from world.magic.models.training_outcome import TrainingOutcomeAward
+from world.magic.models.training_outcome import LessonOutcomeAward, TrainingOutcomeAward
 from world.magic.models.trickle import TrickleAccrual
 from world.magic.models.ultimates import KnownUltimate
 from world.magic.models.weaving import (
@@ -458,6 +458,7 @@ __all__ = [
     # known ultimates (#4098)
     "KnownUltimate",
     # power config (#637)
+    "LessonOutcomeAward",
     "LevelPowerConfig",
     # activity-to-skill table (#4450)
     "MagicActivitySkill",

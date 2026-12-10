@@ -5488,6 +5488,16 @@ class ResonanceCheckAwardFactory(factory.django.DjangoModelFactory):
     spend_worth_percent = 100
 
 
+class LessonOutcomeAwardFactory(factory.django.DjangoModelFactory):
+    """Bonus development points a lesson's roll awards at one roll result (#4456)."""
+
+    class Meta:
+        model = "arxii.LessonOutcomeAward"
+
+    outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    bonus_development_points = 0
+
+
 class ResonanceGainSourceStatFactory(factory.django.DjangoModelFactory):
     """The stat a kind of gain rolls when the act rolled none (#5308)."""
 
