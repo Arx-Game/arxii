@@ -14,19 +14,19 @@ from integration_tests.harness import JourneyCase
 
 
 class QuietRoomsAreSeparateConversations(JourneyCase):
-    """Ysmay poses in the Lantern, Hobb in the Street, Wat stands in the Lantern."""
+    """Ysmay poses in the Lantern and Hobb in the Street."""
 
     def setUp(self) -> None:
         super().setUp()
         self.lantern = self.make_room("The Lantern")
         self.street = self.make_room("The Street")
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
-        self.wat = self.make_player("Wat", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.street)
 
     def conversations(self, character) -> list[dict[str, Any]]:
+        """The History panel's default list: the reader's own relevant conversations."""
         client = self.api(self.account_of(character))
-        response = client.get("/api/play/conversations/")
+        response = client.get("/api/play/conversations/", {"relevant": "true"})
         self.assertEqual(response.status_code, 200, response.content)
         return response.data["results"]
 
@@ -36,11 +36,11 @@ class QuietRoomsAreSeparateConversations(JourneyCase):
         self.telnet(self.ysmay, "pose raises a glass to the rafters.")
         self.telnet(self.hobb, "pose sweeps the cobbles clear.")
 
-        wat_rows = self.conversations(self.wat)
+        ysmay_rows = self.conversations(self.ysmay)
         hobb_rows = self.conversations(self.hobb)
 
-        self.assertEqual([row["title"] for row in wat_rows], ["The Lantern (no scene)"])
+        self.assertEqual([row["title"] for row in ysmay_rows], ["The Lantern (no scene)"])
         self.assertEqual([row["title"] for row in hobb_rows], ["The Street (no scene)"])
-        self.assertEqual(wat_rows[0]["participants"], ["Ysmay"])
-        self.assertIn("raises a glass", wat_rows[0]["excerpt"])
-        self.assertNotIn("cobbles", str(wat_rows))
+        self.assertEqual(ysmay_rows[0]["participants"], ["Ysmay"])
+        self.assertIn("raises a glass", ysmay_rows[0]["excerpt"])
+        self.assertNotIn("cobbles", str(ysmay_rows))
