@@ -385,10 +385,22 @@ def run_sync(args: argparse.Namespace) -> int:
     problems += freshness_problems(after, now)
     for problem in problems:
         _say(f"PROBLEM: {problem}")
+    # The same verdict the check command gives, logged every night, so the R2
+    # bucket can be judged from this job's journal without an R2 read key.
+    # A missing month does not fail tonight's run: it is history, not tonight.
+    _say_verdict(args.bucket, missing_months(after, now))
     if problems:
         return 1
     _say(f"ok: {len(the_plan.copies)} copies made, newest dump fresh and kept")
     return 0
+
+
+def _say_verdict(bucket_name: str, missing: list[str]) -> None:
+    if missing:
+        _say(f"{bucket_name}: months with no complete monthly copy: {', '.join(missing)}")
+        _say(f"{bucket_name}: NOT SAFE to switch on expiry")
+    else:
+        _say(f"{bucket_name}: every month is kept; safe to switch on expiry")
 
 
 def run_check(args: argparse.Namespace) -> int:
@@ -419,9 +431,9 @@ def run_check(args: argparse.Namespace) -> int:
     for problem in problems:
         _say(f"PROBLEM: {problem}")
     if problems:
-        _say("NOT SAFE to switch on expiry for this bucket")
+        _say(f"{args.bucket}: NOT SAFE to switch on expiry")
         return 1
-    _say("every month is kept; safe to switch on expiry for this bucket")
+    _say_verdict(args.bucket, [])
     return 0
 
 

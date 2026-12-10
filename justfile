@@ -440,6 +440,36 @@ pull-prod confirm="no":
 prod-migration-check *args:
     bash tools/prod_migration_check.sh {{args}}
 
+# Is it safe to switch on backup expiry (#3152)? Changes nothing.
+#   just backup-retention-check linode   lists the Linode backups bucket with the
+#       read-only dev_reader key (set up by `just dev-reader-env`), checks every
+#       month since the first dump has a monthly/ copy, and runs gzip -t on the
+#       newest monthly copy.
+#   just backup-retention-check r2       reads the offsite job's own verdict for
+#       the R2 bucket from the prod journal through the read-only ops login
+#       (`ssh arxii-prod`, docs/operations/ops-access.md). No R2 key is needed.
+# Both print "safe to switch on expiry" or "NOT SAFE"; infra/README.md
+# "Backup retention" says what to do next.
+backup-retention-check target="linode":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{target}}" in
+        linode)
+            : "${ARXII_DEV_READER_ACCESS_KEY:?run just dev-reader-env first}"
+            : "${ARXII_DEV_READER_SECRET_KEY:?run just dev-reader-env first}"
+            python3 infra/ansible/roles/backups/files/arxii_backup_retention.py check \
+                --endpoint "${ARXII_BACKUPS_S3_ENDPOINT:?run just dev-reader-env first}" \
+                --region "${ARXII_BACKUPS_REGION:?run just dev-reader-env first}" \
+                --bucket "${ARXII_BACKUPS_BUCKET:?run just dev-reader-env first}" \
+                --access-key-env ARXII_DEV_READER_ACCESS_KEY \
+                --secret-key-env ARXII_DEV_READER_SECRET_KEY ;;
+        r2)
+            ssh arxii-prod journalctl -u arxii-offsite --since '3 days ago' --no-pager \
+                | grep -F 'arxii-backup-retention:' ;;
+        *)  echo "backup-retention-check: use 'linode' or 'r2' (got '{{target}}')" >&2
+            exit 2 ;;
+    esac
+
 # --- Server ------------------------------------------------------------------
 
 start:
