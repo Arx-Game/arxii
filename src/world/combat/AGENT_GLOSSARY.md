@@ -217,7 +217,7 @@ _Avoid_: absorption cap (that's `ABSORPTION_CAP_PER_MOMENT`, the unrelated per-l
 Reaction Economy budget above), damage threshold, HP.
 
 **Clash**:
-The reserved combat primitive for a multi-round contest in which two sides pour magical energy into overpowering each other (the "beam-struggle" trope) — the clash of wills. Modelled by `Clash` with a flavor discriminator (CLASH / LOCK / WARD / BREAK). The word "clash" is reserved for this feature and must not name any other concept.
+The reserved combat primitive for a multi-round contest against one NPC (the "beam-struggle" trope), the clash of wills. Modelled by `Clash` with a flavor discriminator (CLASH / LOCK / WARD / BREAK). Since #5424 (PR #5437) only the player characters roll: the NPC's side is the difficulty each roll is made against, and the meter moves by how well each roll did. ADR-5372 records that a clash is one case of the game's single progress bar (a two-way bar), which a later rebuild puts every such meter onto. The word "clash" is reserved for this feature and must not name any other concept.
 _Avoid_: contest, struggle, beam struggle, push (colloquial in code for Clash's tug-of-war progress — see `clash.py` — but ambiguous with Strain and Knockback; prefer "clash"); backfire / rejection / dissonance for unrelated opposing-resonance effects
 
 **Dramatic Surge**:
