@@ -5141,6 +5141,11 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   read-marking POST, is the exception — it doesn't gate reads at all, it privately records the
   calling account's own read state and is never serialized to any other viewer. See scenes.md's
   "Play API (narrative reader)" section.
+- **History titles and a scene-less line's room (#5482):** `world/scenes/play_titles.py`
+  (`ConversationNames`) gives each History row a real title, participants and excerpt through the
+  viewer's own scene access and masks; `Interaction.room` (FK `RoomProfile`, set by
+  `interaction_services.room_profile_of`) keeps conversations in different rooms apart. The
+  conversations list is newest first and pages back on the same signed cursor.
 - **Cross-device attention counting (#3774):** `account_attention(*, account, entries) ->
   AccountAttention` (`world/scenes/attention_services.py`) answers what is waiting for each of an
   account's characters, in five queries total, none per character/row; it deliberately never calls
