@@ -47,7 +47,8 @@ class CmdSetOff(DispatchCommand):
         # Only a volatile object is set off; any other object's actions are elsewhere.
         offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
         capability = wanted.strip().lower()
-        offered = [a for a in offered if self._capability_name(a).lower() == capability]
+        names = self._capability_names(offered)
+        offered = [a for a in offered if names[id(a)].lower() == capability]
         if not offered:
             msg = f"No available action applies {wanted.strip()} to {typed}."
             raise CommandError(msg)
@@ -58,19 +59,30 @@ class CmdSetOff(DispatchCommand):
         return offered[0].ref
 
     @staticmethod
-    def _capability_name(action: PlayerAction) -> str:
-        """The name of the capability the listed action applies to the object."""
+    def _capability_names(actions: list[PlayerAction]) -> dict[int, str]:
+        """The capability each listed action applies, by the action's ``id()``, in two queries."""
         from world.mechanics.models import Application, ChallengeApproach  # noqa: PLC0415
 
-        if action.backend == ActionBackend.CHALLENGE:
-            approach = ChallengeApproach.objects.select_related("application__capability").get(
-                pk=action.ref.approach_id
+        approach_ids = {a.ref.approach_id for a in actions if a.backend == ActionBackend.CHALLENGE}
+        application_ids = {
+            a.ref.application_id for a in actions if a.backend != ActionBackend.CHALLENGE
+        }
+        by_approach = dict(
+            ChallengeApproach.objects.filter(pk__in=approach_ids).values_list(
+                "pk", "application__capability__name"
             )
-            return approach.application.capability.name
-        application = Application.objects.select_related("capability").get(
-            pk=action.ref.application_id
         )
-        return application.capability.name
+        by_application = dict(
+            Application.objects.filter(pk__in=application_ids).values_list("pk", "capability__name")
+        )
+        return {
+            id(a): (
+                by_approach[a.ref.approach_id]
+                if a.backend == ActionBackend.CHALLENGE
+                else by_application[a.ref.application_id]
+            )
+            for a in actions
+        }
 
     def resolve_action_args(self) -> dict[str, Any]:
         return {}
