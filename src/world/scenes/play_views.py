@@ -30,13 +30,9 @@ from rest_framework.views import APIView
 
 from world.scenes.constants import (
     GENERAL_CONVERSATION_KEY,
-    KIND_CHANNEL,
     KIND_PLACE,
     KIND_ROOM,
-    KIND_SCENE_OOC,
     KIND_WHISPER,
-    OOC_MODES,
-    TABLETALK_MODE,
     WHISPER_MODE,
 )
 from world.scenes.interaction_filters import InteractionFilter
@@ -81,10 +77,8 @@ def _apply_conversation_bound(
     if conversation and conversation.startswith("place:"):
         return queryset.filter(place_id=conversation.removeprefix("place:"))
     if conversation == GENERAL_CONVERSATION_KEY:
-        return (
-            queryset.filter(scene__isnull=True, place__isnull=True)
-            .exclude(mode__in=set(OOC_MODES) | {TABLETALK_MODE})
-            .exclude(receivers__isnull=False, mode=WHISPER_MODE)
+        return queryset.filter(scene__isnull=True, place__isnull=True).exclude(
+            receivers__isnull=False, mode=WHISPER_MODE
         )
     if conversation and conversation.startswith("whisper:"):
         try:
@@ -232,60 +226,6 @@ def _decode_cursor(
     except (KeyError, IndexError, TypeError, ValueError):
         raise PlayCursorError from None
     return {"key": key, "snapshot": snapshot, "direction": payload["direction"]}
-
-
-def _cursor(row: dict[str, Any]) -> str:
-    """Encode the legacy `(timestamp, id)` boundary for old callers/tests."""
-    value = json.dumps(list(_row_key(row)), separators=(",", ":"))
-    return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
-
-
-def _page(results: list[dict[str, Any]], limit: int, request: Request) -> Response:
-    """Return a legacy in-memory page envelope.
-
-    New interaction endpoints use `_paged_rows`; this remains for summary
-    groups and compatibility with clients that supplied the original cursor.
-    """
-    before_token = request.query_params.get("before")
-    after_token = request.query_params.get("after")
-    start_index = max(0, len(results) - limit)
-    end_index = len(results)
-    if before_token or after_token:
-        token = before_token or after_token
-        if token is None:
-            return Response(
-                {"code": "invalid_cursor", "detail": "This history cursor is invalid."}, status=400
-            )
-        try:
-            decoded = _decode_cursor(token, request=request, query_params=request.query_params)
-            boundary = tuple(decoded["key"])
-        except PlayCursorError:
-            return Response(
-                {
-                    "code": "invalid_cursor",
-                    "detail": "This history cursor is invalid. Reload and try again.",
-                },
-                status=400,
-            )
-        keys = [_row_key(row) for row in results]
-        if after_token:
-            start_index = next(
-                (index for index, key in enumerate(keys) if key > boundary), len(results)
-            )
-        else:
-            end_index = next(
-                (index for index, key in enumerate(keys) if key >= boundary), len(results)
-            )
-            start_index = max(0, end_index - limit)
-    page = results[start_index : min(start_index + limit, end_index)]
-    return Response(
-        {
-            "results": page,
-            "before": _cursor(page[0]) if start_index > 0 and page else None,
-            "after": _cursor(page[-1]) if start_index + len(page) < end_index and page else None,
-            "snapshot": timezone.now().isoformat(),
-        }
-    )
 
 
 def _queryset(
@@ -583,10 +523,6 @@ def _conversation(row: dict[str, Any]) -> dict[str, str]:
     place = row.get("place")
     if place is not None:
         return {"kind": KIND_PLACE, "key": f"place:{place}"}
-    if mode in OOC_MODES:
-        return {"kind": KIND_SCENE_OOC, "key": mode}
-    if mode == TABLETALK_MODE:
-        return {"kind": KIND_CHANNEL, "key": "tt"}
     scene = row.get("scene")
     if scene is not None:
         return {"kind": KIND_ROOM, "key": f"scene:{scene}"}
@@ -607,9 +543,7 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     `_conversation()` can produce, so it walks the same branches: the general/
     no-scene room (`GENERAL_CONVERSATION_KEY`), a scene-attached conversation
     (`scene:<id>`), a place (`place:<id>`), a whisper (`whisper:<comma-joined
-    ids>`), the tabletalk channel (`TABLETALK_MODE`), and the forward-compatible
-    OOC modes (`OOC_MODES`) -- see the constants module for why the latter two
-    are dead branches today.
+    ids>`).
 
     `PlayReadView._mark_conversation_read` uses this to reject a caller-supplied
     ref that doesn't match ANY recognized shape (#3759 review finding C1) --
@@ -620,31 +554,7 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     """
     if ref == GENERAL_CONVERSATION_KEY:
         return True
-    if ref == TABLETALK_MODE:
-        return True
-    if ref in OOC_MODES:
-        return True
     return bool(_SCENE_REF_RE.match(ref) or _PLACE_REF_RE.match(ref) or _WHISPER_REF_RE.match(ref))
-
-
-def _rows(
-    request: Request, params: Mapping[str, str] | None = None
-) -> tuple[list[dict[str, Any]], list[Interaction]]:
-    """Return serialized rows, and the same materialized interactions.
-
-    Realizes the queryset exactly once (`list(queryset)`), then serializes that list -
-    never the original queryset, which would otherwise evaluate the DB query a second
-    time. Every caller here (PlayConversationsView, PlayPosesView, PlayContextView,
-    PlaySearchView, PlayThreadsView, PlayReadView) goes through this one function.
-
-    The reply parent chip needs nothing extra here: a row's thread IS its parent edge
-    (#3787), and `InteractionViewSet.get_queryset` already joins `thread` in, so
-    `get_reply_to` reads the anchor straight off each row.
-    """
-    queryset, context = _queryset(request, params)
-    interactions = list(queryset)
-    serialized = InteractionListSerializer(interactions, many=True, context=context).data
-    return list(serialized), interactions
 
 
 class PlayConversationsView(APIView):
@@ -987,7 +897,7 @@ def _thread_summaries(
     rows: list[dict[str, Any]],
     request: Request,
     read_pairs: set[tuple[int, datetime]],
-    page: dict[str, str | None] | None,
+    page: dict[str, str | None],
 ) -> Response:
     """Group visible interactions into paginated conversation exchanges."""
     persona_ids = set(get_account_personas(request))
@@ -1052,11 +962,7 @@ def _thread_summaries(
             int(item["firstVisible"]["id"]),
         )
     )
-    return (
-        _page(results, 20, request)
-        if page is None
-        else _summary_page(results, limit=20, request=request, page=page)
-    )
+    return _summary_page(results, limit=20, request=request, page=page)
 
 
 class PlayThreadsView(APIView):
@@ -1068,21 +974,14 @@ class PlayThreadsView(APIView):
         conversation = request.query_params.get("conversation")  # noqa: USE_FILTERSET
         if not conversation:
             return Response({"detail": "A conversation reference is required."}, status=400)
-        legacy_mock = _rows.__module__ != __name__
-        if legacy_mock:
-            rows, _ = _rows(request)
-            page = None
-        else:
-            try:
-                rows, page = _paged_rows(request, limit=300)
-            except PlayDateError as exc:
-                return Response(
-                    {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
-                )
-            except PlayCursorError as exc:
-                return Response(
-                    {"code": exc.code, "detail": exc.detail, "retry": "reload"}, status=400
-                )
+        try:
+            rows, page = _paged_rows(request, limit=300)
+        except PlayDateError as exc:
+            return Response(
+                {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
+            )
+        except PlayCursorError as exc:
+            return Response({"code": exc.code, "detail": exc.detail, "retry": "reload"}, status=400)
         rows = [row for row in rows if _conversation(row)["key"] == conversation]
         read_pairs: set[tuple[int, datetime]] = set()
         if request.user.is_authenticated and rows:

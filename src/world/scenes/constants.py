@@ -182,19 +182,12 @@ class SceneClockClosedReason(models.TextChoices):
 # filters a queryset to the same classification -- so both import these single
 # definitions rather than keeping independent copies of the literals they key on.
 #
-# `OOC_MODES` and `TABLETALK_MODE` do not correspond to any current
-# `InteractionMode` value (there is no "ooc"/"system"/"tt" mode yet -- that awaits
-# the not-yet-delivered #3299 OOC-channel backend). They are forward-compatible
-# scaffolding: harmless dead branches today, ready for when `InteractionMode`
-# gains real ooc/channel values.
+# Channel and OOC lines never enter `Interaction`: channels live in `ChannelMessage` (#5095)
+# and a table talk is a pose with a `place`, so neither has a conversation kind of its own.
 WHISPER_MODE = InteractionMode.WHISPER
-OOC_MODES = frozenset({"ooc", "system"})
-TABLETALK_MODE = "tt"
 
 KIND_WHISPER = "whisper"
 KIND_PLACE = "place"
-KIND_SCENE_OOC = "scene_ooc"
-KIND_CHANNEL = "channel"
 KIND_ROOM = "room"
 
 # The general/no-scene conversation's `kind` and `key` coincide by construction
