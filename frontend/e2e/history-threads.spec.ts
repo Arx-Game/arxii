@@ -24,16 +24,18 @@ import type { Interaction } from '@/scenes/types';
 // Three conversation rows, matching the approved demo's own examples
 // verbatim: a retained scene with reply threads, a retained whisper with
 // none, and a temporary scene. Order matters -- it is the on-screen order.
-// `after` is a real cursor (#3772 demo-fidelity review round 2), not null:
+// `before` is a real cursor (#3772 demo-fidelity review round 2, #5482), not null:
 // HistoryNavigator's own conversations pager is gated purely on
-// `conversations.data?.after` being truthy, regardless of result count, so
-// a non-null cursor is all that's needed for the top-level "Next page"
+// `conversations.data?.before` being truthy, regardless of result count, so
+// a non-null cursor is all that's needed for the top-level "Older conversations"
 // control to render -- no second page of rows required.
 const CONVERSATIONS = {
   results: [
     {
       ref: { kind: 'room', key: 'scene:412' },
       title: 'Scene 412',
+      participants: [],
+      excerpt: '',
       availability: 'retained',
       canRead: true,
       canSend: false,
@@ -45,6 +47,8 @@ const CONVERSATIONS = {
     {
       ref: { kind: 'whisper', key: 'whisper:3,9' },
       title: 'Whisper with two others',
+      participants: [],
+      excerpt: '',
       availability: 'retained',
       canRead: true,
       canSend: true,
@@ -56,6 +60,8 @@ const CONVERSATIONS = {
     {
       ref: { kind: 'room', key: 'scene:398' },
       title: 'Scene 398',
+      participants: [],
+      excerpt: '',
       availability: 'temporary',
       canRead: true,
       canSend: false,
@@ -65,8 +71,8 @@ const CONVERSATIONS = {
       directUnread: 0,
     },
   ],
-  before: null,
-  after: 'cursor-conversations-2',
+  before: 'cursor-conversations-2',
+  after: null,
   snapshot: '2026-06-14T12:00:00Z',
 };
 
@@ -265,7 +271,9 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   await expect(scene412Row.getByText('3 new · Retained')).toBeVisible();
   await expect(whisperRow.getByText('Retained', { exact: true })).toBeVisible();
   await expect(scene398Row.getByText('Temporary · not saved')).toBeVisible();
-  await expect(conversationList.getByRole('button', { name: /^next page$/i })).toBeVisible();
+  await expect(
+    conversationList.getByRole('button', { name: /^older conversations$/i })
+  ).toBeVisible();
   await page.screenshot({ path: '../docs/reviews/3772-screen1-collapsed.png', fullPage: false });
 
   // Screen 2: scene:412 expanded - all three thread rows, their pose counts
