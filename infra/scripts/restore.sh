@@ -54,7 +54,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --i-understand-this-overwrites) CONFIRMED=1; shift ;;
     --source) SOURCE="${2:-}"; shift 2 ;;
-    --key) KEY="${2:-}"; shift 2 ;;
+    --key) KEY="${2:-}"; [[ -n "${KEY}" ]] || fail "--key needs a dump key"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
   esac
@@ -134,6 +134,10 @@ log "restoring object: ${object_key}"
 AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
   aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
   s3 cp "s3://${bucket}/${object_key}" "${tmp}/dump.sql.gz"
+
+# Prove the download is a whole gzip stream BEFORE the live database is
+# dropped: a truncated or corrupt copy must leave the current data in place.
+gzip -t "${tmp}/dump.sql.gz" || fail "${object_key} fails gzip -t; nothing was dropped"
 
 # The dump is plain-SQL (pg_dump default format — kept, NOT switched to
 # -Fc/custom format: the offsite chain and .sql.gz naming depend on it).

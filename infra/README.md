@@ -899,12 +899,19 @@ Decision: ADR-3152. Each backup bucket keeps:
 The nightly jobs make the weekly and monthly copies. `arxii-backup` copies
 inside Linode and `arxii-offsite` copies inside R2, each running
 `/usr/local/sbin/arxii-backup-retention sync` after its upload. The planner
-only adds objects. It never writes to a key that exists, and it fails the unit
-(which alerts) on a failed listing, a copy that does not land at its source's
-size, or a newest dump that is missing, older than 36 hours, or not yet kept
-for its week and month. Each job touches a stamp in `/var/lib/arxii-backup/` as
-its last step, and the heartbeat alerts when a stamp is older than 36 hours.
-That catches a timer that stopped firing, which `OnFailure=` cannot see.
+only adds objects, and it never writes to a key that exists. A run fails on a
+failed listing, a copy that does not land at its source's size, or a newest
+dump that is missing, older than 36 hours, or not yet kept for its week and
+month.
+
+Each job records its upload in a stamp in `/var/lib/arxii-backup/`
+(`backup-ok`, `offsite-ok`) and a successful planner run in a second stamp
+(`backup-retention-ok`, `offsite-retention-ok`). A planner failure does not
+fail the unit, so it never reads as a lost dump. The heartbeat alerts, naming
+the stamp, when any of the four is older than 36 hours. That also catches a
+timer that stopped firing, which `OnFailure=` cannot see. Every run also logs
+a verdict on whether expiry is safe, and reads one monthly copy back through
+`gzip -t` on any night it made copies.
 
 The bucket lifecycle rules are the only thing that deletes a dump:
 
@@ -933,50 +940,100 @@ variable's `default`:
    first run copies one monthly dump for every month still in `db/` and a
    weekly dump for every recent week.
 2. Run `just backup-retention-check linode` (read-only, needs `just
-   dev-reader-env` once) and `just backup-retention-check r2` (reads the
-   offsite job's verdict from the prod journal through the ops login). Both must
-   end in `safe to switch on expiry`. A `NOT SAFE` lists the months with no
-   copy; a month with no dump at all (the box was down all month) cannot be
-   fixed by the planner and needs a person to decide.
+   dev-reader-env` once) and `just backup-retention-check r2` (reads the latest
+   offsite run's verdict from the prod journal through the ops login). Both
+   must exit 0 and end in `safe to switch on expiry`. A `NOT SAFE` lists each
+   reason:
+   - a copy still to be made, or a month with no complete copy;
+   - a file under `db/` or `weekly/` that is not a nightly dump (an expiry
+     rule would delete it with no kept copy: move it under `monthly/` or
+     somewhere else first);
+   - a lifecycle rule that reaches past `db/` and `weekly/`;
+   - a monthly copy that fails `gzip -t`.
+
+   A month with no dump at all (the box was down all month) cannot be fixed
+   by the planner and needs a person to decide.
 3. Send a test alert (`sudo /usr/local/sbin/arxii-alert 'test alert'` as `arxadmin`) and
    confirm it arrives, so the stale-backup alert is known to work.
 4. Rehearse the Linode rules (below), then set
-   `backup_retention_expiry_enabled = true` and press the button. Check that
-   `tofu plan` showed only the two rules being added to the backups bucket.
+   `backup_retention_expiry_enabled = true` and press the button. The button
+   applies without a separate plan step, so read the apply in its log: it must
+   change only `module.object_storage.linode_object_storage_bucket.backups`,
+   adding the two `lifecycle_rule` blocks. Then run `just
+   backup-retention-check linode` again; it reads the bucket's rules back when
+   the key allows it, and refuses any rule outside `db/` and `weekly/`.
 5. At least 30 days later, run the R2 check again, set
    `backup_retention_r2_enabled = true` and press the button. The deploy log
    prints the rules it set and confirms it read them back.
 
+### Stopping expiry in an emergency
+
+Set the switch back to `false` and press the button.
+
+- **Linode:** with no rules left, the provider deletes the bucket's whole
+  lifecycle configuration. Nothing expires after that, and old versions are
+  kept until a rule exists again.
+- **R2:** the button sees delete rules on a bucket whose switch is off and
+  replaces them with the file's rules minus every delete rule (only the
+  multipart-abort rule stays), then reads that back. If the button itself
+  cannot run, deleting the two delete rules in the Cloudflare dashboard is the
+  one dashboard edit that is safe: it can only keep more.
+
 ### Rehearsing the Linode rules
 
-Before step 4, prove the rules on a bucket that holds nothing real. Create a
-scratch bucket in Cloud Manager with versioning on and a key scoped to it. Put
-a few files under `db/`, `weekly/2026-W01/` and `monthly/2026-01/`. Then apply
-the production rules with every age set to one day:
+Before step 4, prove the rules on a bucket that holds nothing real, in the
+same region as the production bucket. Create a scratch bucket in Cloud Manager
+with versioning on and a key scoped to it, and export that key as
+`SCRATCH_KEY` and `SCRATCH_SECRET`.
+
+1. Upload dumps the planner will recognise, at least one of them over 8 MB
+   (so the copy is a multipart copy, as production's will be). One dated last
+   month and one dated now are enough:
+   `db/arxii-<last month>T033000Z.sql.gz` and `db/arxii-<now>.sql.gz`.
+   Keep a local copy of each and its `sha256sum`.
+2. Add two canaries the rules must never touch: `arx1/canary.txt` and
+   `canary.txt` at the top of the bucket.
+3. Make the copies with the real planner, exactly as the nightly job does:
+   `python3 infra/ansible/roles/backups/files/arxii_backup_retention.py sync
+   --endpoint "$ENDPOINT" --region "$REGION" --bucket "$SCRATCH"
+   --access-key-env SCRATCH_KEY --secret-key-env SCRATCH_SECRET`.
+4. Apply the production rules with every age set to one day. Use the legacy
+   form with a top-level `Prefix`, because that is what the Linode provider
+   sends:
 
 ```bash
-aws --endpoint-url "$ENDPOINT" s3api put-bucket-lifecycle-configuration --bucket "$SCRATCH" \
+aws --endpoint-url "$ENDPOINT" s3api put-bucket-lifecycle --bucket "$SCRATCH" \
   --lifecycle-configuration '{"Rules":[
-    {"ID":"expire-daily-dumps","Status":"Enabled","Filter":{"Prefix":"db/"},
+    {"ID":"expire-daily-dumps","Status":"Enabled","Prefix":"db/",
      "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}},
-    {"ID":"expire-weekly-dumps","Status":"Enabled","Filter":{"Prefix":"weekly/"},
+    {"ID":"expire-weekly-dumps","Status":"Enabled","Prefix":"weekly/",
      "Expiration":{"Days":1},"NoncurrentVersionExpiration":{"NoncurrentDays":1}}]}'
 ```
 
-Record `aws s3api list-object-versions --bucket "$SCRATCH"` once a day for
-three days. The expected result: `db/` and `weekly/` files gain a delete
-marker after a day and their old versions go a day later, while `monthly/`
-files are untouched throughout. Delete the scratch bucket afterwards.
+5. Record `aws s3api list-object-versions --bucket "$SCRATCH"` once a day
+   until the `db/` sources' old versions are gone (three to four days). The
+   expected result: `db/` and `weekly/` objects gain a delete marker, then
+   their old versions go; the `monthly/` copies and both canaries are
+   untouched throughout.
+6. After the sources are gone, download each `monthly/` copy and compare its
+   `sha256sum` with the local original. A same-bucket copy can share storage
+   with its source, so this is the step that proves the kept copy stands on
+   its own.
+
+Delete the scratch bucket afterwards.
 
 ### Recovering a dump
 
 - **A dump that is still current:** `restore.sh --key` restores any dump by
   name, for example `--key monthly/2026-11/arxii-20261101T033012Z.sql.gz`.
-- **A Linode dump expired or deleted in the last 30 days:** it is an old
-  version. Find it with `aws s3api list-object-versions --bucket <bucket>
-  --prefix db/arxii-<ts>`, then copy that version back to a current key:
-  `aws s3api copy-object --bucket <bucket> --key <key> --copy-source
-  '<bucket>/<key>?versionId=<id>'`. Then restore it with `--key`.
+- **A Linode dump expired or deleted in the last 30 days:** expiry left a
+  delete marker on top of the dump, which is still there as an old version.
+  Find the marker with `aws s3api list-object-versions --bucket <bucket>
+  --prefix <key>` (the `DeleteMarkers` entry with `IsLatest: true`) and
+  remove only that marker: `aws s3api delete-object --bucket <bucket> --key
+  <key> --version-id <the marker's VersionId>`. The dump becomes current again,
+  at any size, and `restore.sh --key <key>` restores it. Do this with a
+  read-write key, and check the version id is the marker's, not the dump's.
 - **An R2 dump that expired:** gone. Use the Linode copy, or the monthly copy.
 
 ### Size

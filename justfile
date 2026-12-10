@@ -464,8 +464,19 @@ backup-retention-check target="linode":
                 --access-key-env ARXII_DEV_READER_ACCESS_KEY \
                 --secret-key-env ARXII_DEV_READER_SECRET_KEY ;;
         r2)
-            ssh arxii-prod journalctl -u arxii-offsite --since '3 days ago' --no-pager \
-                | grep -F 'arxii-backup-retention:' ;;
+            # Only the LATEST planner run counts: everything after its last
+            # "run start" line. It passes only if that run ended "ok" and
+            # "safe"; a crash, a NOT SAFE or no run at all fails the recipe.
+            log="$(ssh arxii-prod journalctl -u arxii-offsite --since '3 days ago' --no-pager -o cat)"
+            last="$(awk '/arxii-backup-retention: run start/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' <<<"${log}")"
+            if ! grep -qF 'arxii-backup-retention: run start' <<<"${last}"; then
+                echo "backup-retention-check: no planner run in the offsite journal in 3 days" >&2
+                exit 1
+            fi
+            printf '%s\n' "${last}"
+            grep -q 'arxii-backup-retention: ok:' <<<"${last}" \
+                && grep -q '; safe to switch on expiry$' <<<"${last}" \
+                || { echo "backup-retention-check: the latest R2 run is NOT SAFE" >&2; exit 1; } ;;
         *)  echo "backup-retention-check: use 'linode' or 'r2' (got '{{target}}')" >&2
             exit 2 ;;
     esac
