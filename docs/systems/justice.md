@@ -310,9 +310,13 @@ up to `RESCUE_WINDOW_DAYS` earlier may no longer clear the wall by carry-out tim
 opt-in during the window); when it no longer clears, `sentence_kind` is updated to
 BANISHMENT and saved, and carry-out delegates to `_carry_out_banishment` so the
 record stays truthful about what actually happened. `_carry_out_execution` itself
-releases the captivity slot BEFORE flipping `CharacterSheet.lifecycle_state` to
-DEAD — ordering matters, `resolve_captivity` unconditionally flips lifecycle back to
-ALIVE as part of freeing the cell. `_carry_out_banishment` mints a permanent
+releases the captivity slot BEFORE killing the character — ordering matters,
+`resolve_captivity` unconditionally flips lifecycle back to ALIVE as part of freeing
+the cell. The kill goes through `world.vitals.services.mark_executed`, which routes
+through `_mark_dead` (the single death writer), so an executed character dies like any
+other: the vitals row reads DEAD with `died_at`, the sheet's `lifecycle_state` is set
+DEAD, the condolence is delivered, the estate settlement window opens and the kinsperson
+is flagged deceased. Execution never writes `lifecycle_state` directly. `_carry_out_banishment` mints a permanent
 `ExileDecree`, pins heat, ejects — mirrors `apply_exile`'s captivity-then-eject
 ordering for the same reason.
 
