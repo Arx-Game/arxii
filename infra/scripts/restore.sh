@@ -141,6 +141,11 @@ else
 fi
 if [[ -n "${VERSION_ID}" ]]; then
   log "restoring object: ${object_key} (version ${VERSION_ID})"
+  # AWS CLI v2 validates a response checksum by default, and S3-compatible
+  # stores do not all return the right one for an OLD version (a local S3
+  # stand-in returned the current version's). gzip -t below proves the file
+  # before anything is dropped, so validate only when the store requires it.
+  AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
   AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
     aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
     s3api get-object --bucket "${bucket}" --key "${object_key}" --version-id "${VERSION_ID}" \
