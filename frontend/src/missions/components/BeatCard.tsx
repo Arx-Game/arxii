@@ -72,6 +72,46 @@ interface BeatCardProps {
   roomKey: string;
 }
 
+function BeatResult({
+  result,
+  held,
+  onContinue,
+}: {
+  result: ResolvedBeat;
+  held: boolean;
+  onContinue: () => void;
+}) {
+  return (
+    <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
+      {result.invocation ? <FavorRoll invocation={result.invocation} held={held} /> : null}
+      {result.check_line ? (
+        <CheckLine
+          line={result.check_line}
+          who={result.check_line.roller_name || 'You'}
+          isMine={false}
+          held={held}
+        />
+      ) : null}
+      {held ? null : (
+        <>
+          {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
+          <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
+          {result.is_terminal ? (
+            <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
+              {result.epilogue || 'The story concludes.'}
+            </p>
+          ) : null}
+          <div className="flex justify-end">
+            <Button size="sm" variant="outline" onClick={onContinue}>
+              Continue
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const { data: beat, isLoading } = useBeat(instanceId, roomKey);
   const resolve = useResolveBeat();
@@ -85,35 +125,7 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const held = useResultHeld();
 
   if (result) {
-    return (
-      <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
-        {result.invocation ? <FavorRoll invocation={result.invocation} held={held} /> : null}
-        {result.check_line ? (
-          <CheckLine
-            line={result.check_line}
-            who={result.check_line.roller_name || 'You'}
-            isMine={false}
-            held={held}
-          />
-        ) : null}
-        {held ? null : (
-          <>
-            {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
-            <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
-            {result.is_terminal ? (
-              <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
-                {result.epilogue || 'The story concludes.'}
-              </p>
-            ) : null}
-            <div className="flex justify-end">
-              <Button size="sm" variant="outline" onClick={() => setResult(null)}>
-                Continue
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-    );
+    return <BeatResult result={result} held={held} onContinue={() => setResult(null)} />;
   }
 
   if (isLoading) {

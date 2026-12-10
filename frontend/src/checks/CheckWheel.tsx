@@ -349,6 +349,18 @@ interface WheelBodyProps {
   onStageChange: (done: boolean) => void;
 }
 
+function WheelDiscovery({ discovery }: { discovery: WheelBodyProps['payload']['discovery'] }) {
+  return discovery ? (
+    <div
+      data-testid="check-wheel-discovery"
+      className="flex flex-col gap-0.5 rounded-lg border border-yellow-600 bg-yellow-100 px-3 py-2 text-[13px] text-yellow-950 dark:bg-yellow-950/40 dark:text-yellow-200"
+    >
+      <b>{`Discovery · ${discovery.name}`}</b>
+      <span>{`First found by ${discovery.found_by}`}</span>
+    </div>
+  ) : null;
+}
+
 function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBodyProps) {
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
@@ -491,15 +503,7 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
             </span>
             {resultLabel ? <span className="text-base font-semibold">{resultLabel}</span> : null}
           </div>
-          {payload.discovery ? (
-            <div
-              data-testid="check-wheel-discovery"
-              className="flex flex-col gap-0.5 rounded-lg border border-yellow-600 bg-yellow-100 px-3 py-2 text-[13px] text-yellow-950 dark:bg-yellow-950/40 dark:text-yellow-200"
-            >
-              <b>{`Discovery · ${payload.discovery.name}`}</b>
-              <span>{`First found by ${payload.discovery.found_by}`}</span>
-            </div>
-          ) : null}
+          <WheelDiscovery discovery={payload.discovery} />
         </motion.div>
       ) : null}
     </div>

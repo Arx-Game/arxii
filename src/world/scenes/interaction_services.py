@@ -1269,6 +1269,20 @@ def _delivery_location(
     return location
 
 
+def _delivery_target_ids(
+    interaction: Interaction, target_persona_ids: list[int] | None
+) -> list[int]:
+    if target_persona_ids is not None:
+        return target_persona_ids
+    if interaction.is_unstored:
+        return [persona.pk for persona in interaction.cached_target_personas]
+    return list(
+        InteractionTargetPersona.objects.filter(interaction=interaction).values_list(
+            "persona_id", flat=True
+        )
+    )
+
+
 def push_interaction(
     interaction: Interaction,
     *,
@@ -1322,17 +1336,7 @@ def push_interaction(
     if not receiver_scoped and location is None:
         return
 
-    if target_persona_ids is None and interaction.is_unstored:
-        t_ids = [p.pk for p in interaction.cached_target_personas]
-    elif target_persona_ids is None:
-        targets = list(
-            InteractionTargetPersona.objects.filter(
-                interaction=interaction,
-            ).select_related("persona")
-        )
-        t_ids = [t.persona_id for t in targets]
-    else:
-        t_ids = target_persona_ids
+    t_ids = _delivery_target_ids(interaction, target_persona_ids)
 
     payload = _build_interaction_payload(
         interaction_id=interaction.pk,

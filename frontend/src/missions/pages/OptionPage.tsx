@@ -278,6 +278,19 @@ function missionLevelText(template: Pick<MissionTemplate, 'level_band_min' | 'le
   return `${Math.max(1, min)}, the bottom of the range ${min} to ${max}`;
 }
 
+function OptionMissionLevel({
+  template,
+}: {
+  template: Pick<MissionTemplate, 'level_band_min' | 'level_band_max'> | undefined;
+}) {
+  return template ? (
+    <div className="md:col-span-2" data-testid="option-mission-level">
+      <p className="text-sm font-medium leading-none">Mission level</p>
+      <p className="mt-1 text-sm">{missionLevelText(template)}</p>
+    </div>
+  ) : null;
+}
+
 function OptionEditor({
   option,
   template,
@@ -386,12 +399,7 @@ function OptionEditor({
         {/* An AUTHORED CHECK reads its difficulty word at the mission's level (#5405). */}
         {isCheck && draft.source_kind === 'authored' ? (
           <>
-            {template ? (
-              <div className="md:col-span-2" data-testid="option-mission-level">
-                <p className="text-sm font-medium leading-none">Mission level</p>
-                <p className="mt-1 text-sm">{missionLevelText(template)}</p>
-              </div>
-            ) : null}
+            <OptionMissionLevel template={template} />
             <div className="space-y-1 md:col-span-2">
               <p className="text-sm font-medium leading-none">Difficulty</p>
               <DifficultyWordPicker

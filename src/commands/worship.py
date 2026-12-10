@@ -226,6 +226,14 @@ def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> li
     return lines
 
 
+def _worn_piece_heading(piece_name: str, source: str, being: str, facet: str) -> str:
+    if source == InvocationPieceSource.KEEPSAKE:
+        return f"    Kept: {piece_name} (a keepsake of {being})"
+    if source == InvocationPieceSource.RELIC:
+        return f"    Relic: {piece_name} (a relic of {being})"
+    return f"    Worn: {piece_name} ({facet}, favored)"
+
+
 def _render_worn(option: InvocationOption) -> list[str]:
     """The worn pieces carrying a facet the being favors, for ``invoke <being>`` (#4520):
     each by name, what it means and whether it counts. It prints no ease or difficulty
@@ -235,12 +243,9 @@ def _render_worn(option: InvocationOption) -> list[str]:
         return []
     lines = []
     for piece in worn.pieces:
-        if piece.source == InvocationPieceSource.KEEPSAKE:
-            head = f"    Kept: {piece.item_name} (a keepsake of {option.being.name})"
-        elif piece.source == InvocationPieceSource.RELIC:
-            head = f"    Relic: {piece.item_name} (a relic of {option.being.name})"
-        else:
-            head = f"    Worn: {piece.item_name} ({piece.facet_name}, favored)"
+        head = _worn_piece_heading(
+            piece.item_name, piece.source, option.being.name, piece.facet_name
+        )
         if piece.counted:
             reasons = "; ".join(
                 MeaningSignalKind(signal.kind).label.lower()

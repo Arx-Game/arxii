@@ -65,6 +65,15 @@ def _resolve_position_by_name(room: object, name: str) -> Position | None:
     return None
 
 
+def _opponent_line_position(room: object | None, name: str) -> tuple[Position | None, str]:
+    if not name or room is None:
+        return None, ""
+    position = _resolve_position_by_name(room, name)
+    if position is None:
+        return None, f"position '{name}' not found; spawned without it"
+    return position, ""
+
+
 def spawn_opponent_lines(
     encounter: CombatEncounter,
     lines: Iterable[OpponentLine],
@@ -96,12 +105,7 @@ def spawn_opponent_lines(
         default_level = min(default_level, MAX_CHALLENGE_LEVEL)
     outcomes: list[dict[str, Any]] = []
     for line in lines:
-        position = None
-        note = ""
-        if line.position_name and room is not None:
-            position = _resolve_position_by_name(room, line.position_name)
-            if position is None:
-                note = f"position '{line.position_name}' not found; spawned without it"
+        position, note = _opponent_line_position(room, line.position_name)
         # A named NPC line stands one opponent: the NPC itself (#4373).
         persona = line_persona(line)
         spawn_count = 1 if persona is not None else line.count

@@ -411,6 +411,30 @@ function NarrationUnit({ interaction }: { interaction: Interaction }) {
   return null;
 }
 
+function OutcomeUnit({
+  interaction,
+  viewerPersonaIds,
+  resultHeld,
+}: {
+  interaction: Interaction;
+  viewerPersonaIds: ReturnType<typeof useViewerPersonaIds>;
+  resultHeld: boolean;
+}) {
+  if (interaction.check_lines.length === 0 && resultHeld) return null;
+  if (interaction.check_lines.length > 0) {
+    return (
+      <div className="my-1 pl-2" data-testid="pose-unit-outcome">
+        <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
+      </div>
+    );
+  }
+  return (
+    <div className="my-1 pl-2 text-sm italic text-muted-foreground" data-testid="pose-unit-outcome">
+      <FormattedContent content={interaction.content} />
+    </div>
+  );
+}
+
 export function PoseUnit({
   interaction,
   sceneId,
@@ -530,21 +554,12 @@ export function PoseUnit({
   // targetable character, so no avatar / context menu / target affordance.
   // -------------------------------------------------------------------------
   if (interaction.mode === 'outcome') {
-    if (interaction.check_lines.length === 0 && resultHeld) return null;
-    if (interaction.check_lines.length > 0) {
-      return (
-        <div className="my-1 pl-2" data-testid="pose-unit-outcome">
-          <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
-        </div>
-      );
-    }
     return (
-      <div
-        className="my-1 pl-2 text-sm italic text-muted-foreground"
-        data-testid="pose-unit-outcome"
-      >
-        <FormattedContent content={interaction.content} />
-      </div>
+      <OutcomeUnit
+        interaction={interaction}
+        viewerPersonaIds={viewerPersonaIds}
+        resultHeld={resultHeld}
+      />
     );
   }
 
