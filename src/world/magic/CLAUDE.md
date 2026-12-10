@@ -194,6 +194,9 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   passes both the `check_type` and `extra_traits` to the roll, and the `CastCheck` to its thread
   pull context. If it awards a kindled deed, it passes `extra_traits` to the award too, so the
   bonus resonance check borrows the Path's stat (#5394).
+- **Lessons (#4456):** a weaving lesson's and a Gift unlock's skills are mapped like any
+  activity (`THREAD_WEAVING`, `GIFT_LEARNING`). A lesson's roll sets bonus development points
+  after the unlock and never changes an XP price.
 - **Path stats (#5394):** `Path.stats` are set by staff in the Path admin, one per stage
   number, never by a migration or a seeder. The Required content row `path-stat-counts` lists
   an active Path whose count differs from its stage number.

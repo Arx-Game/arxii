@@ -130,7 +130,7 @@ def award_lesson_bonus(
 def lesson_bonus_clause(bonus: LessonBonus) -> str:
     """The plain sentence telling a player what their lesson's roll gave, or "".
 
-    "The lesson sinks in. Weaving gains 12 development points." One clause for each skill that
+    "Weaving gains 12 development points." One clause for each skill that
     gained, joined as a list. Empty when nothing was awarded, so a lesson with nothing
     configured reads exactly as it did.
     """
@@ -142,4 +142,4 @@ def lesson_bonus_clause(bonus: LessonBonus) -> str:
         for entry in bonus.skill_points
     ]
     joined = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
-    return f"The lesson sinks in. {joined}."
+    return f"{joined}."

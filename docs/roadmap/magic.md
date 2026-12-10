@@ -1092,7 +1092,7 @@ caster's personal Anima Check.
 - Check engine: `ExtraTraitTerm` and a keyword-only `extra_traits` on the roll functions
   (`docs/systems/checks.md`). Terms score like extra check type rows, develop once per trait per
   roll, and join the roll's involved traits.
-- Models: `MagicActivity` (23 kinds of roll), `MagicActivitySkill`, `Path.technique_skill`,
+- Models: `MagicActivity` (25 kinds of roll), `MagicActivitySkill`, `Path.technique_skill`,
   `Gift.technique_skill` (Minor Gifts only, DB constraint), `Technique.skill`,
   `ConditionCategory.adds_loss_of_self_skills`. Schema-only migrations, no placeholder rows.
 - `world/magic/services/magic_skills.py`: the technique skill order (technique override, then the
@@ -1110,11 +1110,29 @@ caster's personal Anima Check.
 *Changed since by #5394:* creation has no Anima Check at all, no magic check rolls the caster's
 personal check, and the terms of a magic check are the technique skill and the Path's stats.
 
-**Follow-ups, filed separately:** #4456 (fixed-value magic becomes checks that scale a cost or
-benefit by result tier), #4457 (Traditions train the magical skills; Orphans lack them, built as
+**Follow-ups, filed separately:** #4456 (built, see "Imbuing and lessons roll a check" below), #4457 (Traditions train the magical skills; Orphans lack them, built as
 slice 3 below), #4458 (resonance-flavoured options on threads in magical skills). **Open tuning
 question:** trained casters' results shift upward against today's difficulty bands; check after
 play.
+
+## Imbuing and lessons roll a check (#4456, ADR-4456, BUILT 2026-12-10)
+
+The two magical acts that gave one fixed result are checks now. **Built:**
+- Imbuing: the Rite of Imbuing rolls the bonus check from #5308 once, with the paying
+  resonance's affinity skill, and reads `ResonanceCheckAward.gain_bonus_percent`. The bonus only
+  adds (`amount * percent // 100` more development points on the thread; the resonance row keeps
+  the amount poured) and the action point cost stays flat. `roll_imbue_bonus`,
+  `ThreadImbueResult.bonus_developed_points` and `bonus_percent`.
+- Lessons: a weaving lesson and a taught Gift unlock keep their fixed XP price and roll afterwards.
+  `MagicActivity.THREAD_WEAVING` and `GIFT_LEARNING` map the skills; `LessonOutcomeAward` sets the
+  development points per outcome tier; `GiftAcquisitionConfig.lesson_difficulty_level` sets the
+  difficulty; the roll reuses the "Technique Training" check type and the same teacher help as
+  technique training. `award_lesson_bonus` (`services/lesson_bonus.py`). A lesson with no mapped
+  skill, or a Gift unlock with no teacher, rolls nothing.
+- Surfaces: the imbue result line reads the existing gain sentence; the lesson lines and the web
+  answers carry `bonus_development_points`, and the accept dialog shows the line as a toast.
+- Required content: `lesson-outcome-awards`. Nothing is seeded: until staff author the table rows and
+  map skills, every lesson and imbue behaves as before.
 
 ## Magical skills, slice 3: Traditions train them (#4457, ADR-4457-A, BUILT 2026-10-21)
 

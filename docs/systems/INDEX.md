@@ -85,7 +85,7 @@
   never changes the roll; mitigation and resistance stay per part. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
-  no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`
+  no skill is named in code. `MagicActivity` (25 kinds of roll, with `THREAD_WEAVING` and `GIFT_LEARNING` for lessons, #4456) plus `MagicActivitySkill`
   (`activity`, `skill`, `weight`) map a roll to skills; `TechniqueStyle.skill` (the casting
   style's skill: a Gift's own style, else the caster's Path style, via
   `world/magic/services/casting_style.py`, #5002) and `Technique.skill` (override) set a cast's
@@ -767,6 +767,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     "Soulfray" section.
   - Economy: `grant_resonance(character_sheet, resonance, amount, source, source_ref=None)`,
     `spend_resonance_for_imbuing(character_sheet, thread, resonance, amount) -> ThreadImbueResult`
+    (rolls the paying resonance's affinity skill through `roll_imbue_bonus` and adds a share of the
+    amount to the thread, #4456)
     (spends that held resonance and grows the thread's `ThreadResonance` row for it, #5123),
     `spend_resonance_for_pull(..., payers=None)` (low-level spend; called by the pull helpers; each
     thread pays from its payer, default its leading resonance),
@@ -870,8 +872,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     reachable via the legacy `POST /api/magic/threads/{id}/cross-xp-lock/` web action
     and via the shared Unlock Shop (`/api/progression/unlocks/purchase/` + telnet
     `progression unlock thread=<id> level=<n>`)
-  - ThreadWeaving acquisition: `compute_thread_weaving_xp_cost(character_sheet, unlock) -> int`,
-    `accept_thread_weaving_unlock(character_sheet, unlock, teacher=None)`
+  - ThreadWeaving acquisition: `compute_thread_weaving_xp_cost(unlock, learner) -> int`,
+    `accept_thread_weaving_unlock(learner, offer) -> LessonPurchase` (the unlock row and the lesson's
+    bonus, #4456). A weaving lesson and a taught Gift unlock (`spend_xp_on_gift_unlock`) keep their fixed
+    XP price and roll afterwards: `award_lesson_bonus(learner, activity, *, teacher, label)`
+    (`services/lesson_bonus.py`) awards development points to the skills staff mapped to
+    `THREAD_WEAVING` or `GIFT_LEARNING`, sized by `LessonOutcomeAward` per outcome tier and
+    `GiftAcquisitionConfig.lesson_difficulty_level`
   - Cap helpers: `compute_anchor_cap(thread) -> int` (FACET uses
     `lifetime_earned // DIVISOR`; COVENANT_ROLE uses `current_level × 10`; SANCTUM uses
     `sanctum.feature_instance.level × 10`; GIFT: the owner's level cap; ORGANIZATION: the

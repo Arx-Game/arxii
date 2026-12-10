@@ -307,7 +307,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
                 told = strip_ansi(self.telnet(self.ysmay, f"learn thread {offer.pk}"))
 
             self.assertIn(f"Learned to weave {offer.unlock} for {WEAVING_PRICE} XP.", told)
-            self.assertIn(f"The lesson sinks in. Weaving gains {points} development points.", told)
+            self.assertIn(f"Weaving gains {points} development points.", told)
             self.assertEqual(self.spent() - before, WEAVING_PRICE)
         transactions = DevelopmentTransaction.objects.filter(
             character_sheet=self.sheet, trait=self.skill("Weaving")
@@ -328,7 +328,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
         self.assertEqual(
             response.data["message"],
             f"Learned to weave {offer.unlock} for {WEAVING_PRICE} XP. "
-            "The lesson sinks in. Weaving gains 12 development points.",
+            "Weaving gains 12 development points.",
         )
         self.assertEqual(self.lesson_points("Weaving"), [12])
 
@@ -350,7 +350,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
             told = strip_ansi(self.telnet(self.ysmay, f"learn thread {offer.pk}"))
 
         self.assertIn(f"Learned to weave {offer.unlock} for {WEAVING_PRICE} XP.", told)
-        self.assertNotIn("The lesson sinks in", told)
+        self.assertNotIn("development points", told)
         self.assertEqual(self.spent() - before, WEAVING_PRICE)
         self.assertEqual(self.lesson_points("Weaving"), [])
 
@@ -362,7 +362,7 @@ class AWeavingLessonSetsBonusDevelopmentPoints(_Lessons):
             told = strip_ansi(self.telnet(self.ysmay, f"learn thread {offer.pk}"))
 
         self.assertIn(f"Learned to weave {offer.unlock} for {WEAVING_PRICE} XP.", told)
-        self.assertNotIn("The lesson sinks in", told)
+        self.assertNotIn("development points", told)
         self.assertEqual(self.spent() - before, WEAVING_PRICE)
         self.assertFalse([call for call in capture.calls if call.check_type.name == TRAINING_CHECK])
         self.assertEqual(self.lesson_points("Weaving"), [])
@@ -387,7 +387,7 @@ class ATaughtGiftUnlockFollowsTheSameRule(_Lessons):
         self.assertEqual(
             response.data["message"],
             f"Unlocked {unlock.gift.name} for {GIFT_PRICE} XP. "
-            "The lesson sinks in. Gift lore gains 12 development points.",
+            "Gift lore gains 12 development points.",
         )
         self.assertEqual(self.lesson_points("Gift lore"), [12])
         self.assertEqual(self.lesson_points("Weaving"), [])
