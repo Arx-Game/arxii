@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "expire-daily-dumps",
+      "enabled": true,
+      "conditions": { "prefix": "db/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 1209600 } }
+    },
+    {
+      "id": "expire-weekly-dumps",
+      "enabled": true,
+      "conditions": { "prefix": "weekly/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 4838400 } }
+    },
+    {
+      "id": "Default Multipart Abort Rule",
+      "enabled": true,
+      "conditions": { "prefix": "" },
+      "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 604800 } }
+    }
+  ]
+}
