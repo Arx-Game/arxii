@@ -7,6 +7,18 @@
   ansible.builtin.command: "{{ base_awscli_bin | default('/usr/local/bin/aws') }} --version"
   changed_when: false
 
+# The stamp dir and the retention planner come from roles/backups, which runs
+# first. Created with the install time if missing, left alone if present.
+- name: Offsite success stamp exists (#3152)
+  ansible.builtin.file:
+    path: "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-ok"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+
 - name: Install the offsite-replication script
   ansible.builtin.template:
     src: arxii-offsite.sh.j2

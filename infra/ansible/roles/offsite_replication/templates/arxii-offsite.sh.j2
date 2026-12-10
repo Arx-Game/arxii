@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Managed by Ansible (offsite_replication). Push the latest dump to the
 # INDEPENDENT R2 offsite copy using ONLY the separate R2 credential. NEVER
-# restores, NEVER deletes remote. Creds from EnvironmentFile (no echo).
+# restores, NEVER deletes remote (the bucket's lifecycle rules expire old
+# dumps, #3152). Creds from EnvironmentFile (no echo).
 set -euo pipefail
 set +x
 
@@ -14,3 +15,14 @@ AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID}" \
 AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY}" \
 aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "{{ offsite_r2_endpoint }}" --region auto \
     s3 cp "$real" "s3://{{ offsite_r2_bucket }}/${key}"
+
+# #3152: keep the first dump of each week and month inside R2 (server-side
+# copies), then check the newest R2 dump is fresh and kept. The planner only
+# ever adds objects; R2 has no versioning, so its expiry rules are applied
+# by the deploy button only after these copies are proven (infra/README.md).
+/usr/local/sbin/arxii-backup-retention sync \
+    --endpoint "{{ offsite_r2_endpoint }}" --region auto \
+    --bucket "{{ offsite_r2_bucket }}" \
+    --access-key-env R2_ACCESS_KEY_ID --secret-key-env R2_SECRET_ACCESS_KEY
+
+touch "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-ok"

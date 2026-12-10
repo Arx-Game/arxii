@@ -45,6 +45,35 @@ if [ "${{ '{#' }}failed_units[@]}" -gt 0 ]; then
   exit 0
 fi
 
+# Stale backups (#3152). `is-failed` above cannot see a timer that silently
+# stopped firing: nothing fails, nothing runs. Each job touches a success stamp
+# as its last step (roles/backups, roles/offsite_replication); alert when one is
+# older than the limit. The bucket lifecycle rules expire db/ after 14 days, so
+# this must fire long before then. A unit that is not installed (the offsite
+# job in rehearsal) is skipped; an installed unit with NO stamp is an alert,
+# because Ansible creates the stamp when it installs the unit.
+stamp_dir="{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}"
+max_age_s=$(( {{ offbox_backup_stamp_max_age_hours }} * 3600 ))
+now_epoch="$(date +%s)"
+stale_jobs=()
+for pair in "arxii-backup.service:backup-ok" "arxii-offsite.service:offsite-ok"; do
+  unit="${pair%%:*}"
+  stamp="${stamp_dir}/${pair##*:}"
+  [ -f "/etc/systemd/system/${unit}" ] || continue
+  if [ ! -f "${stamp}" ]; then
+    stale_jobs+=("${unit} (no success stamp)")
+    continue
+  fi
+  age_s=$(( now_epoch - $(stat -c %Y "${stamp}") ))
+  if [ "${age_s}" -gt "${max_age_s}" ]; then
+    stale_jobs+=("${unit} (last success $(( age_s / 3600 ))h ago)")
+  fi
+done
+if [ "${{ '{#' }}stale_jobs[@]}" -gt 0 ]; then
+  /usr/local/sbin/arxii-alert "backups not succeeding: ${stale_jobs[*]}"
+  exit 0
+fi
+
 # Memory (#3200). Checked BEFORE the cert window below: memory heading for an
 # OOM kill is more urgent than a cert expiring in {{ offbox_cert_warn_days }} days.
 #
