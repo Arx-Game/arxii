@@ -69,13 +69,13 @@ NO_LESSON_BONUS = LessonBonus(outcome_name="", skill_points=())
 
 
 @dataclass(frozen=True)
-class LessonPurchase[Receipt]:
+class LessonPurchase[Row]:
     """A lesson's unlock row and the bonus its roll awarded (#4456).
 
     Returned by accept_thread_weaving_unlock and spend_xp_on_gift_unlock.
     """
 
-    receipt: Receipt
+    receipt: Row
     bonus: LessonBonus
 
 
