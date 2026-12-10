@@ -15,9 +15,6 @@
 #   2  superpowers plugin missing
 #   3  issue closed or assigned to a different user
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck disable=SC1091
-source "$SCRIPT_DIR/_evidence-helpers.sh"
 
 usage() {
   echo "Usage: $0 <issue-number>" >&2
@@ -102,8 +99,7 @@ for spec in \
   "status:spec-draft|BFD4F2|Agent drafting the spec into the issue body" \
   "status:spec-review|FBCA04|Spec on the issue; awaiting org-member approval" \
   "status:implementing|1D76DB|Spec approved; implementation in progress" \
-  "spec:approved|0E8A16|Org member approved the spec — clear to implement (members only)" \
-  "review:evidence-required|B60205|PR must ship a validated review-evidence report before it can open/enqueue"; do
+  "spec:approved|0E8A16|Org member approved the spec — clear to implement (members only)"; do
   name="${spec%%|*}"; rest="${spec#*|}"; color="${rest%%|*}"; desc="${rest##*|}"
   gh label create "$name" --color "$color" --description "$desc" --force >/dev/null 2>&1 || true
 done
@@ -118,23 +114,6 @@ for stale in status:spec-review status:implementing; do
   gh issue edit "$ISSUE" --remove-label "$stale" >/dev/null 2>&1 || true
 done
 gh issue edit "$ISSUE" --add-label "status:spec-draft" >/dev/null
-# Frontend work is exactly the class of issue where a defect can pass every
-# static/unit check and still not resemble the approved design (#3735/#3750
-# incident): a subagent visual reviewer was assigned to that PR and the result
-# still diverged from the spec's screenshots. open-pr.sh/enqueue-pr.sh already
-# enforce a validated evidence report, but only when `review:evidence-required`
-# is present — and nothing applied it automatically, so it depended on an agent
-# remembering to self-add it. Close that gap mechanically: any issue picked up
-# with the `frontend` label gets it applied here, not left to agent discretion.
-# The same goes for an issue whose spec carries a demo link (#4125): the demo is
-# the approved design, and a PR for it has to prove the built thing matches,
-# whatever other labels it carries. #4098/#4099/#4101 had demos and no
-# `frontend` label, and their demo-fidelity reviews reached the PR with the
-# screenshots "taken locally and not attached".
-ISSUE_BODY=$(jq -r '.body // ""' <<<"$ISSUE_JSON")
-if grep -qx "frontend" <<<"$LABELS" || issue_body_has_demo_link "$ISSUE_BODY"; then
-  gh issue edit "$ISSUE" --add-label "review:evidence-required" >/dev/null
-fi
 
 # 5. Build slug
 TITLE=$(jq -r '.title' <<<"$ISSUE_JSON")

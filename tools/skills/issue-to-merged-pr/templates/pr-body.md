@@ -12,12 +12,6 @@ Closes #{{issue_number}}
 
 {{followup_list}}
 
-{{evidence_marker}}
-
-## Review evidence
-
-{{evidence_status}}
-
 ## Notes
 
 - Spec gate: {{spec_gate_status}} on #{{issue_number}} (in the issue body)

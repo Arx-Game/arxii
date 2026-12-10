@@ -2,7 +2,9 @@
 # shot_post.sh [--dry-run] <pr-or-issue-number> <png>...   (just shot-post, #5310)
 #
 # Posts screenshots of the running app to a PR (or an issue, before the PR exists)
-# without touching any branch:
+# without touching any branch. On a PR it also writes the images into the PR body
+# under "## Screenshots" (the section is added, or replaced when it exists); on an
+# issue it only comments:
 #   1. stores the PNGs as blobs on an orphan commit made with git plumbing (the
 #      worktree and the index are never touched);
 #   2. pushes that commit to refs/evidence/<number>/<stamp>. No workflow runs on
@@ -11,8 +13,10 @@
 #   3. checks every image URL answers 200 with image/png;
 #   4. adds the images to one comment on the PR (it updates its own earlier comment
 #      rather than posting a second one);
-#   5. prints the Markdown so the same images can go in the PR body, which the
-#      frontend-screenshot check in spec-evidence.yml reads.
+#   5. when the number is a PR, writes the same images into the PR body, which the
+#      frontend-screenshot check in spec-evidence.yml reads, and which the evidence
+#      challenge reads as its proof of a visual claim. The body is rewritten
+#      through the REST API, because `gh pr edit` fails on this repo.
 #
 # Never delete an evidence ref: a merged PR's screenshots are linked through it.
 #
@@ -26,6 +30,7 @@ if [[ "${1:-}" == "--dry-run" ]]; then
 fi
 if [[ $# -lt 2 ]]; then
   echo "Usage: just shot-post [--dry-run] <pr-or-issue-number> <png>..." >&2
+  echo "On a PR the images also go into the PR body under ## Screenshots; on an issue only a comment." >&2
   exit 1
 fi
 NUMBER="$1"
@@ -68,7 +73,7 @@ for name in "${names[@]}"; do
 done
 
 if [[ "$DRY_RUN" == 1 ]]; then
-  echo "dry run: would push $commit to $ref and post:" >&2
+  echo "dry run: would push $commit to $ref, comment, and (on a PR) write ## Screenshots in the body:" >&2
   printf '%s' "$markdown"
   exit 0
 fi
@@ -103,5 +108,36 @@ else
     --jq .html_url)"
 fi
 echo "posted: $url" >&2
-echo "Paste into the PR body (the frontend-screenshot check reads it):" >&2
+
+# On a PR, put the images in the body too, so the screenshot check and the
+# evidence challenge find them without reading comments. REST PATCH, never
+# `gh pr edit`.
+is_pr="$(gh api "repos/$repo/issues/$NUMBER" --jq '.pull_request != null')"
+if [[ "$is_pr" == "true" ]]; then
+  body_in="$(mktemp)"
+  body_out="$(mktemp)"
+  trap 'rm -f "$body_in" "$body_out"' EXIT
+  gh api "repos/$repo/pulls/$NUMBER" --jq '.body // ""' > "$body_in"
+  SHOTS_MARKDOWN="$markdown" python3 - "$body_in" "$body_out" <<'PY'
+import os
+import re
+import sys
+
+body = open(sys.argv[1], encoding="utf-8").read()
+section = "## Screenshots\n\n" + os.environ["SHOTS_MARKDOWN"].strip() + "\n\n"
+existing = re.search(r"^## Screenshots[ \t]*\n.*?(?=^## |^<!-- last-addressed-comment|\Z)", body, re.S | re.M)
+if existing:
+    body = body[: existing.start()] + section + body[existing.end() :]
+else:
+    tail = re.search(r"^<!-- last-addressed-comment", body, re.M)
+    at = tail.start() if tail else len(body)
+    head = body[:at].rstrip("\n")
+    body = head + ("\n\n" if head else "") + section + body[at:]
+open(sys.argv[2], "w", encoding="utf-8").write(body)
+PY
+  gh api -X PATCH "repos/$repo/pulls/$NUMBER" -F body=@"$body_out" --jq .html_url >&2
+  echo "PR #$NUMBER body now carries the images under ## Screenshots." >&2
+else
+  echo "#$NUMBER is an issue: images are in the comment only. Run just shot-post again with the PR number once it exists." >&2
+fi
 printf '%s' "$markdown"
