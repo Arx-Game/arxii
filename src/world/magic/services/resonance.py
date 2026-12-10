@@ -46,6 +46,7 @@ from world.magic.services.pull_effects import get_pull_effects_for_thread
 from world.magic.services.resonance_checks import (
     FULL_WORTH_PERCENT,
     act_stat,
+    gain_bonus_clause,
     roll_gain_bonus,
     roll_imbue_bonus,
     roll_spend_worth,
@@ -751,6 +752,8 @@ def spend_resonance_for_imbuing(
         # the bonus grows the thread, never the resonance row.
         bonus_percent = roll_imbue_bonus(character_sheet, resonance.affinity).percent
         bonus_points = amount * bonus_percent // 100
+        if not bonus_points:
+            bonus_percent = 0  # a share that rounds to no point is not reported as one
         cr.balance -= amount
         thread.developed_points += amount + bonus_points
         add_to_resonance_row(thread, resonance, amount)
@@ -803,6 +806,7 @@ def spend_resonance_for_imbuing(
         blocked_requirement_messages=blocked_requirement_messages,
         bonus_developed_points=bonus_points,
         bonus_percent=bonus_percent,
+        bonus_line=gain_bonus_clause(resonance.affinity, bonus_percent),
     )
 
 

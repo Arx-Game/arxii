@@ -43,6 +43,8 @@ class ThreadImbueResult:
     # developed_points_added is the total the thread gained, the amount plus this bonus.
     bonus_developed_points: int = 0
     bonus_percent: int = 0
+    # The sentence telling the player what the check added, "" when it added no point.
+    bonus_line: str = ""
 
 
 @dataclass(frozen=True)

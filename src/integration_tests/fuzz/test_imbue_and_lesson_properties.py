@@ -182,6 +182,8 @@ class ImbuingOnlyAddsOnTopOfOneForOne(_World, HypothesisTestCase):
         self.assertLessEqual(result.developed_points_added, most)
         self.assertGreater(result.developed_points_added, most - 1)
         self.assertEqual(gained, result.developed_points_added)
+        # The line promises a gain only when a whole point came of it.
+        self.assertEqual(bool(result.bonus_line), result.bonus_developed_points > 0)
         # The bonus grows the thread and never the resonance row, which holds what was poured.
         row = ThreadResonance.objects.get(thread=thread, resonance=self.resonance)
         self.assertEqual(row.amount, amount)

@@ -6079,9 +6079,11 @@ The bonus is `amount * percent // 100` (rounded down) added to `thread.developed
 amount. It only ever adds, since a result with no award row adds 0. The thread's row for the paying
 resonance records only the amount poured, never the bonus, and the bonus raises the level like any other
 development point (perk points follow levels). `ThreadImbueResult.developed_points_added` is the total
-the thread gained; `bonus_developed_points` and `bonus_percent` carry the share. `ImbueAction` puts
-`gain_bonus_clause(resonance.affinity, percent)` after the opening sentence, so a gain and an imbue read
-alike, and the web panel prints that message. With `bonus_check_type` unset nothing rolls and every
+the thread gained; `bonus_developed_points` and `bonus_percent` carry the share (the percent is 0 when
+the share rounds to no point), and `bonus_line` is `gain_bonus_clause(...)` for it. `ImbueAction` puts
+`bonus_line` after the opening sentence (and after the crossing-requirement message), and a service-kind
+rite of imbuing adds it to "You perform ...", so a gain and an imbue read alike, and the web panel prints
+that message. With `bonus_check_type` unset nothing rolls and every
 imbue gives one thread point per resonance point. The action point cost stays flat.
 
 **Three source sets** (`constants.py`; a total-classification test in `test_deed_classification.py`
