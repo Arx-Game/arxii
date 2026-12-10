@@ -112,7 +112,7 @@ class StagePropAction(Action):
         game_object = stage_prop(template, room)
         return ActionResult(
             success=True,
-            message=f"You conjure {game_object.db_key} into being.",
+            message=f"Created {game_object.db_key} in this room.",
             data={"object_id": game_object.pk},
         )
 
@@ -190,7 +190,7 @@ def _resolve_substance(value: object):
 class MarkSubstancePresentAction(Action):
     """GM improv (#5018, #5125): "is there fire here?" "Yes." Marks it present for the scene.
 
-    The mark is a scene ``PrimumCallUp`` raising the place to the first step (Trace), and it
+    The mark is a scene ``PrimumConjuring`` raising the place to the first step (Trace), and it
     clears when the scene ends, however it ends. No room line: the GM's own words are the
     answer.
     """

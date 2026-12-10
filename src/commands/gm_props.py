@@ -44,7 +44,7 @@ _USAGE = (
 
 
 class CmdStage(DispatchCommand):
-    """GM improv: conjure a prop, or tag an object with a property, mid-scene.
+    """GM improv: create a prop, or tag an object with a property, mid-scene.
 
     Usage:
         stage prop <item template name>
