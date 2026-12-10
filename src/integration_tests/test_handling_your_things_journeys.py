@@ -437,7 +437,7 @@ class UsingWhatSheCarries(JourneyCase):
             self.telnet(self.ysmay, "use Soothing Salve on Plain Rock"),
         )
         self.assertIn(
-            "You use Soothing Salve.", self.telnet(self.ysmay, "apply Soothing Salve on Hobb")
+            "You use Soothing Salve.", self.telnet(self.ysmay, "use Soothing Salve on Hobb")
         )
         self.assertTold(self.hobb, "Ysmay uses Soothing Salve.")
         self.assertTrue(has_condition(self.hobb, self.soothed))

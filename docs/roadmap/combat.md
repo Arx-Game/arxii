@@ -137,8 +137,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   object's spot or one step away (a cast uses the technique's reach, checked at declaration
   and at resolution). The blast catches only active enemies at the spot, never the setter's
   own side (the guardian redirect follows the same rule), the blast counts for spectacle
-  and the room line names the setter. A failed attempt sets nothing off. Telnet `setoff
-  <object>` and `cast <technique> at <object>`; the combat screen lists "Set off" rows and
+  and the room line names the setter. A failed attempt sets nothing off. Telnet `apply
+  <capability> to <object>` and `cast <technique> at <object>`; the combat screen lists "Set off" rows and
   draws volatile objects on the battle map; staff author a kind on the Volatile object
   kind builder page. Not built: equipment as a capability source (#4445, so a carried torch
   or crowbar cannot yet set an object off), hidden volatile objects revealed by a check,
@@ -324,7 +324,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   `encounter add` gained an optional trailing position token, closing telnet's last gap with
   the web `AddOpponentDialog`.
 - **Technique-driven combat entrance (#2183, ADR-0113).** A hostile technique cast made
-  as an entrance (`enter <technique>=<target>`) seeds/feeds the encounter exactly like a
+  as an entrance (`entry <technique>=<target>`) seeds/feeds the encounter exactly like a
   normal declared hostile cast, additionally stamping `CombatRoundAction.from_entrance`
   so round resolution can fire the GM-facing Dramatic Moment Suggestion check once the
   real success level is known (`_maybe_suggest_entrance_dramatic_moment`,
@@ -575,7 +575,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   Harvest button on a slain foe, and telnet reaches the same action as `extract fire from
   elemental`. Several creatures of one substance in a room add up when a Magesight check reads the
   room's Primum; a lair against a creature takes the larger. A creature's Primum never feeds a
-  cast: it matters only for sensing and harvesting. Calling up in a fight is unchanged (an
+  cast: it matters only for sensing and harvesting. Conjuring in a fight is unchanged (an
   immediate act once a round). Detail: `docs/systems/magic.md` "Substances and Primum".
 - **Combat offense standalone-cast flavor catalog (#1995).** A PHYSICAL technique's
   standalone cast (not a combat round) can pick a curated consequence-pool flavor

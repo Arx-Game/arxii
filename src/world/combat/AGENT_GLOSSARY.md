@@ -429,7 +429,7 @@ conditions (see its glossary). A charm or hold converted this way is what the la
 _Avoid_: frozen condition, leftover rounds
 
 **Summon**:
-An ALLY `CombatOpponent` conjured during combat by a technique. It has `allegiance=ALLY`,
+An ALLY `CombatOpponent` summoned during combat by a technique. It has `allegiance=ALLY`,
 `summoned_by` (FK → `CharacterSheet`), and `bond_expires_round`; it attacks ENEMY opponents
 via `CombatOpponentAction.opponent_targets`. "Summon" means this specific bonded ALLY; the
 general concept of a combat companion is "ally combatant".

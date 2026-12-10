@@ -159,7 +159,7 @@ class CmdUse(ArxCommand):
     """
 
     key = "use"
-    aliases: ClassVar[list[str]] = ["apply"]
+    aliases: ClassVar[list[str]] = []
     locks = _CMD_ALL_LOCK
     arg_regex = r"\s|$"
     action = UseItemAction()

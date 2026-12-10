@@ -345,7 +345,7 @@ invention).
 - **Proposal pipeline** — `ProposeCheckAction` routes a structured `CheckProposal`
   (`world.player_submissions`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff
   inbox; adoption (authoring the real `CheckType`) stays a separate manual act.
-- **Telnet** (`commands/scene_checks.py`): `check`/`callcheck`. **Web:**
+- **Telnet** (`commands/scene_checks.py`): `check`/`check call`. **Web:**
   `SelfCheckPanel`/`CheckCallPromptCard` + a `Call For Check` tab on
   `GMAdjudicationPanel`.
 
@@ -544,7 +544,7 @@ amendment to ADR-0124.
   `PropertyDetonation.amplify_percent` / 100. Any other source deals the pool's damage for
   the check's outcome tier. The blast faces the same devastating-action test as a cast, so
   spectacle credits the setter.
-- **Surfaces** - Telnet `setoff <object>`; "Set off" rows on the combat screen; volatile
+- **Surfaces** - Telnet `apply <capability> to <object>`; "Set off" rows on the combat screen; volatile
   objects drawn on the battle map; the staff Volatile object kind builder that edits a
   property, its detonation and its applications on one page and links each default
   challenge template to the property.

@@ -62,7 +62,7 @@ The central spine connecting every system in the game. Characters develop throug
   the outcome to a dev-point multiplier (botch/failure 0×, partial 0.5×, success
   1.0×, critical 1.5×; AP is always spent regardless of outcome). #2739 built the
   missing production caller: `TrainTechniqueAction` is the shared `action.run()`
-  seam telnet (`train <technique>[=<ap>]` / bare `train` for the meter list) and
+  seam telnet (`train technique <technique>[=<ap>]` / bare `train technique` for the meter list) and
   web (`GET`/`POST /api/magic/technique-progress/`) converge on, with a frontend
   meter panel (`TechniqueProgressPanel`, mounted in the character sheet's Spellbook
   tab) making the loop visible — progress bar/fraction, teacher-or-self-study,
@@ -306,7 +306,7 @@ in `honor_deed` checks life-state.
 - Scene completion no longer pays a vote bonus (#3738); `on_scene_finished` settles reaction windows only
 - **Telnet surface for progression rewards (#1348) — BUILT.** Seven REGISTRY / `target_type=SELF`
   Actions in `actions/definitions/progression_rewards.py` + four telnet commands
-  (`kudos`, `nominate` (ex `vote`, #3738), `randomscene`/`rscene`, `pathintent`) in `commands/progression_rewards.py`
+  (`kudos`, `nominate` (ex `vote`, #3738), `rscene`/`randomscene`; `pathintent` was removed in favor of `durance intent`, #5406) in `commands/progression_rewards.py`
   now share the same `action.run()` seam as the web views; closes the ADR-0001 "web bypasses
   actions" gap for kudos-claim, nominate, random-scene, and path-intent capabilities. New service
   module: `world.progression.services.path_intent` (`set_path_intent` / `clear_path_intent`);

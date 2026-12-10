@@ -1153,7 +1153,7 @@ Villainy.
 | `self_teaching_granted(sheet)` | `world/mechanics/levers.py` | The exception, below |
 
 **Refusals.** Each names the next step, nothing is saved, and the same line reaches the player over telnet
-(`training add`), the web action (`manage_training`) and the weekly run:
+(`train skill add`), the web action (`manage_training`) and the weekly run:
 
 - "{Skill} needs a teacher. Choose a mentor whose Tradition teaches it." (no mentor on a Magic skill)
 - "{Mentor} cannot teach you {Skill}. Choose a mentor whose Tradition teaches it and who has trained in it."
@@ -1191,7 +1191,7 @@ stays empty until she agrees, and a mentor who has not agreed counts as no mento
 `calculate_training_development` and in the weekly run. She answers as an account (the player of her character
 now, which for a lent NPC is the borrower and for a held NPC its holder; the creator of her roster entry when
 nobody plays her; staff; never the student's player) through `accept_mentoring`, `decline_mentoring` and
-`stop_mentoring` in `world/skills/mentoring.py`, reached by telnet `training requests|accept|decline|stop`, by
+`stop_mentoring` in `world/skills/mentoring.py`, reached by telnet `train skill requests|accept|decline|stop`, by
 `AnswerMentoringAction` and by the training viewset's `mentoring/`, `accept-mentoring/`, `decline-mentoring/` and
 `stop-mentoring/` routes. Accepting reads the mentor's own facts (`mentor_acceptance_refusal`) and tells her which
 one fails. See [skills.md](skills.md), "The mentor must agree".
@@ -1323,7 +1323,7 @@ stance sync, the draft detail, refused Magic points, finalize to the sheet, a sc
 cast rolling her Path's Magic skill at the floor beside a self-taught one's at 0) and
 `src/integration_tests/test_academy_skill_course_journeys.py` (enrolling, refusals that charge
 nothing, sessions per outcome, boundaries, the trainer menu over telnet and the web, the outsider line and
-roll, the Tradition refusals), `src/integration_tests/test_earning_your_keep_journeys.py` (`training add` on a
+roll, the Tradition refusals), `src/integration_tests/test_earning_your_keep_journeys.py` (`train skill add` on a
 Magic skill), `src/integration_tests/test_traditions_teach_journeys.py` (the weekly run, the prodigy, staff
 ticking skills in the admin) and `src/integration_tests/fuzz/test_traditions_teach_properties.py` (one property
 per rule); rows in `docs/testing/journeys.md`.
@@ -2616,7 +2616,7 @@ pull and anima was `anima_per_thread x (n - 1)`.
 
 **Telnet surface:** `cast`/`clash` accept `pull=<thread>[:<resonance>][,…] [tier=<1-3>]`
 parsed by the shared `_CombatCommandMixin` pull parser (a thread answers to its own name, its anchor's
-name, so a Gift thread to its Gift's name, or its number; `imbue thread=` resolves the same way); `:<resonance>` names the held resonance
+name, so a Gift thread to its Gift's name, or its number; `thread imbue thread=` resolves the same way); `:<resonance>` names the held resonance
 that pays for that thread (a bare thread is paid by its leading resonance; an unheld one is
 refused in words, nothing charged); `resonance=` is refused with the `burn=<resonance>:<points>`
 usage, since a burn names its own resonances (#5347). A pull on its own is `combat pull <tier>=<thread>[:<resonance>][,…]`. The pull rides the declaration;
@@ -3353,7 +3353,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   someone in trouble share one kind instead of adding as story.
 - **Panel.** `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) lists each
   held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}` plus, since
-  #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonances`. See the "Your resonances" row in the table below.
+  #5308, `waiting_trickle` (what her days piled up there for the next anima ritual); telnet `resonance kindled`. See the "Your resonances" row in the table below.
 - **Two ways to use it.** Drawing strength: a kindled payer reads the thread higher (below under the
   pull section); the character gives up no control. Giving in: Fury for any kindled resonance (the
   Fury section above). Dig deep and Rally name a resonance (table below). Emotion and control are
@@ -3808,7 +3808,7 @@ scar returns. Blank goes back to the scar's own (`worn_scar_spot`, `worn_scar_si
 body_region=None, sight_text=None)` (None keeps a value; raises `ScarLookRefused`),
 `scar_look_problems`, `scar_looks_for`; `resolve_pending_alteration(..., body_region="",
 sight_text="")`. The action is `set_scar_look` (`scar_id` is the `ConditionInstance` id). Telnet
-`magescar resolve ... [spot=<body_spot>]` takes the spot only. Admin: the alteration template
+`scar resolve ... [spot=<body_spot>]` takes the spot only. Admin: the alteration template
 page, the condition page's sight text, and an edit-only page for `CharacterScarLook`.
 
 **Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a reward scar:
@@ -4383,8 +4383,8 @@ on the web endpoint below. No player-facing string carries an em-dash.
   failure the same way rather than escaping as a traceback. On success, `data`
   carries `{technique_id, outcome_name, points_before, points_after,
   total_required, technique_acquired, self_study}`.
-- **Telnet** — `CmdTrain` (`commands/training.py`, key `train`). `train <technique>
-  [=<ap>]` resolves the technique by name and dispatches the action; bare `train`
+- **Telnet** — `CmdTrain` (`commands/training.py`, key `train technique`). `train technique <technique>
+  [=<ap>]` resolves the technique by name and dispatches the action; bare `train technique`
   lists the caller's open `TechniqueProgress` meters (name, progress/total,
   teacher-or-dash) with no dispatch — a read path, not an action.
 - **Web** — `TechniqueProgressViewSet` (`world/magic/views_technique_progress.py`,
@@ -4624,7 +4624,7 @@ the cast would add (the shortfall `requested_cost - current - glut`, through the
 severity and non-lethal bounds as the charge, on top of the severity she carries) and
 returns the stage that total reaches, with `SoulfrayWarning.anima_shortfall` and
 `shortfall_line`. `CastPreview.soulfray_warning` carries it on the scene cast card and the
-combat descriptor; the combat gate, the scene pre-flight, telnet and the gift call-up read
+combat descriptor; the combat gate, the scene pre-flight, telnet and the gift conjuring read
 the same function (`soulfray_warning_for_cast` prices a technique first). The web scene card
 adds an accept checkbox the Cast button waits on; the combat card reuses `SoulfrayAcceptGate`.
 Not yet covered: the blink movement list, round context, waiting strikes, the dodge check-in
@@ -5146,7 +5146,7 @@ technique is a limited form, a high-tier option on an ultimate is the full arriv
 | `TechniqueManifestOption` (`models/manifestation.py`) | [BUILT & WIRED] | Authored per-technique row: `technique`, then exactly one of `being` (`WorshippedBeing`) or `archetype` (`CompanionArchetype`) (check constraint `manifest_option_exactly_one_entity`; unique constraints `unique_manifest_option_being` and `unique_manifest_option_archetype`), plus `tier` (`OpponentTier`, default MOOK; a being's arrival size, ignored for an archetype) and `threat_pool` (nullable `ThreatPool`, #4076: what a being does each round on the caster's side; without one it arrives and never acts; ignored for an archetype). A technique with at least one option is a manifesting technique. Authored in the Technique admin through `TechniqueManifestOptionInline`. |
 | `CharacterManifestation` (`models/manifestation.py`) | [BUILT & WIRED] | Per-character choice: `character` (`CharacterSheet`), `technique`, `option`, nullable `companion` (for an archetype option, the character's own `Companion`). Unique per (character, technique). Keyed by (character, technique) rather than hung on `CharacterTechnique` because an ultimate has no `CharacterTechnique` row. Set by the player with the technique picker (#4341, below), or by staff in the admin (`CharacterManifestationAdmin`). |
 | The technique picker (`services/manifestation.py`, #4341) | [BUILT & WIRED] | `manifest_choices_for(sheet)` lists each manifesting technique she knows with every option and her current pick; an option whose bond does not hold is listed unavailable, with the reason. `set_character_manifestation(sheet, technique, option, companion=None)` writes the row (one per character and technique) or raises `ManifestChoiceError`; for an archetype option with no companion named, her first unreleased companion of that archetype goes. Action `manifest_set`; telnet `manifest` (list) and `manifest <technique>=<option>`; `GET /api/magic/manifest-choices/?character_sheet=<id>` (owner or staff); the Spellbook's `ManifestPickerPanel`. A being option holds for any active patronage, so a being pact's patron can be chosen. |
-| The "Your resonances" panel (`views_kindling.py`, `serializers_kindling.py`, #5124) | [BUILT & WIRED] | `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) runs `kindled_resonances(sheet)` once and lists each held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}`: the strength is the tier's own word, the reasons are player words, no numbers. Read by the frontend `KindledResonancesPanel` (scene tools in the scene sidebar; combat rail beside Dig deep) and by telnet `resonances` (`commands/kindled_resonances.py`, the same list as lines). |
+| The "Your resonances" panel (`views_kindling.py`, `serializers_kindling.py`, #5124) | [BUILT & WIRED] | `GET /api/magic/kindled-resonances/?character_sheet=<id>` (owner or staff) runs `kindled_resonances(sheet)` once and lists each held resonance as `{id, name, affinity_name, kindled, strength_name, reasons}`: the strength is the tier's own word, the reasons are player words, no numbers. Read by the frontend `KindledResonancesPanel` (scene tools in the scene sidebar; combat rail beside Dig deep) and by telnet `resonance kindled` (`commands/kindled_resonances.py`, the same list as lines). |
 | Dig deep, Rally and the GM name a resonance (`combat/dig_deep.py`, `combat/services/declarations/rally.py`, `services/kindling.py`, `actions/definitions/gm_props.py`, #5124) | [BUILT & WIRED] | `dig_deep(participant, resonance=None)` refuses a resonance she does not hold; a kindled one adds its tier's `dig_deep_scale_percent` to the surge's `intensity_scale` and is named in the surge cause, an unkindled one or none works as before. `declare_rally(participant, ally, resonance=None)` stores `CombatRoundAction.rally_resonance` (the ALLY must hold it; the rallier's picker reads `GET /api/combat/<id>/rally-resonances/?ally=<participant id>`, which runs `rally_resonance_choices` for the one picked ally and returns each `{id, name, kindled}`, never a strength; an active fighter may ask about another active fighter, and a PvP duel returns none; the polled encounter payload carries no kindling evaluation). `_resolve_tuned_rally` reads the ally's kindled tier before writing anything: a kindled resonance adds the same percent to the Rally surge's scale; since #3771 the Rally takes only the rallier's social action (`CombatRoundAction.rally_target`, see "Abyssal places" below); `record_rally_kindling` then writes one `Kindling(source=RALLY, encounter=, kindled_by=rallier)` at the `RallyKindlingStrength` for the roll outcome (no row for that outcome writes nothing; a repeat Rally on the same ally, resonance and fight raises the one row's strength and never lowers it; since #3771 a resonance already kindled by a situation or a GM gets the row too, because a Rally is its own kind of source and the kinds add). The row cascades with its encounter and stops counting when `completed_at` is set. A GM kindles by hand with the `stage_kindle` action (`KindleResonanceAction`, GM/owner/staff of the room's active scene; web Stage tab "Kindle" mode lists via `gm_list_kindling`, which reads only a character in the GM's room; telnet `stage kindle <character>=<resonance>[:<strength name or rank>]`), which writes `kindle_by_gm`'s one `Kindling(source=GM, scene=)` per character, resonance and scene. Web: `combat_dig_deep` / `combat_rally` take `resonance_id` (also on the REST `dig-deep` and `rally` posts); telnet `combat digdeep [<resonance>]`, `combat rally <ally>[=<resonance>]`. |
 | An authored choice pays at once and every other act is recorded for a mark (`services/kindling.py` `award_kindled_deeds`, `combat/services/techniques/kindled_deed.py`, #5124, #5327) | [BUILT & WIRED] | `award_kindled_deeds(sheet, *, act, outcome, resolution=None, mission=None)` (every act builder fills `KindlingAct.label` with the act in player words: the mission option's title, the technique's name "on <target>", "Struck <opponent>", the challenge a reaction answered; the grant stores it as `ResonanceGrant.deed_label` and `reflection.deed_what` reads it, falling back to `situation_reason(row)`, the row's `reason_text` or its theme's player text, never the situation's type name) runs `kindled_resonances(include_named_unheld=True)` with the act in context (the sheet's own live fight and mission when neither is given) and, for each resonance a chosen-deed row (`CHOSEN_DEED_SITUATIONS`, today `MISSION_THEME`) reached (`KindledResonance.chosen_tier`), takes `KindledDeedAward(outcome).amount x earn_percent // 100` of that row's strength and pays all of it at once as one `GainSource.KINDLED_DEED` grant through `grant_resonance(kindling_situation=<the chosen row>, ledger_out=)`, whether or not the resonance is in her aura and whatever its affinity, except a Primal one she lacks, which no row ever pays (#5327). One bonus check rolls per affinity paid. Every other situation, Primal included, pays nothing: when no chosen deed paid, the act is written down as a `RecordedAct` with a `RecordedActSuggestion` for each resonance a situation reached (`KindledResonance.fed_tier`), and her stale unmarked acts are pruned (`_record_act`). A missing award row, tier or a 0 share pays and records nothing; only player characters earn or record. The actor alone is told "You earned N <resonance>." (N is what the ledger recorded after the earn rate) after commit (a private `SYSTEM` narrative message). An act with no roll of its own (Cover, a taunt of a player character, using an item, an auto-succeeding mission approach) passes `lowest_success_outcome()`: the `CheckOutcome` with the lowest positive `success_level` (lowest pk on a tie). Wired after a PC's roll in: the scene action-request seam (`_resolve_standard_action` in `world/scenes/action_services.py` calls `_award_kindled_deeds_for_action` after `_resolve_action_against_persona` rolls the primary target, so a multi-target action earns once; `resolve_scene_action` in `actions/services.py` has no production caller), a treatment request (`_resolve_treatment_request`), and a standalone scene technique cast (`_resolve_and_pose_cast` in `world/scenes/cast_services.py`, the cast that resolves in the scene); the scene acts share `kindling.award_scene_act` (TECHNIQUE with a technique, else SOCIAL, and a beneficial technique on someone else aids); combat through `award_rolled` / `award_unrolled` (cast, Strike, Cover, Rally, Taunt, Demoralize, Parley, Joust, flee, use item (only when the item use succeeded), the PC's defense roll, technique Interpose, a lock-clash contribution that frees someone) and the shared reaction spine `mechanics/reactions.dispatch_capability_reaction` (Succor, mundane Interpose, scene Cover, catching a faller, all AID acts on the one answered for, with `aids` false when it is not a character); and a mission option that rolls a check (`missions/services/resolution.resolve_option`, grant and routing in one transaction, group and joint picks earn per roller). A pure outcome (a death, a condition tick) and a no-roll branch option earn nothing. `KINDLED_DEED` is in `DEED_GAIN_SOURCES`, so a main-affinity kindled deed in a live scene opens the chance to atone. A mission option shows what it would pay: `BeatOption.feeds` (`KindledFeed{resonance_name, strength_name, reason}`, the viewer's own check options only, the chosen-deed rows only, for every resonance the option's theme names whether or not it is in her aura, never an amount, read once per beat by `kindled_resonances_for_acts(include_named_unheld=True)`) is rendered by the web `OptionLabel` and the telnet `mission beat` list (PLACEHOLDER: a later task of #5327 words the line as "Pays you <resonance> at once"; today it still reads "Your <resonance> is kindled: <reason>"). |
 | Marking an act (`services/marking.py`, `services/gain_fatigue.py`, `services/undo.py`, `models/recorded_act.py`, #5327, ADR-5327) | [BUILT & WIRED] | `pending_mark_from`, `record_pending_mark`, `mark_base_amount`, `weekly_percent_paid`, `charge_gain_fatigue`, `gain_fatigue_payer`, `undo_resonance_grant`, `may_undo_grant`; `RecordedAct`, `RecordedActSuggestion`, `WeeklyMarkReturn`; `GainSource.MARKED_ACT`; `MarkError`, `ResonanceUndoError`. The "Recorded acts and marks" bullet under "Kindled resonances" carries the rules. Wired on `PoseAction`, the REST pose and the journal (`CreateJournalEntryAction`). Journeys: `src/integration_tests/test_attested_resonance_journeys.py` (PLACEHOLDER: written by a later task of #5327). |
@@ -5346,7 +5346,7 @@ is a last-resort override and stays null.
 
 A **Technique Entrance** is a "make an entrance" whose check IS a technique cast — the
 technique's own success level substitutes for the entrance's social check entirely (one
-roll, not two; see ADR-0113). Reached via telnet `enter <technique>[=<target>]`
+roll, not two; see ADR-0113). Reached via telnet `entry <technique>[=<target>]`
 (`commands/social/entrance_flourish.py`'s `CmdEnter`, dispatching `EntranceAction().run()`
 directly) or the web `EntranceTechniqueAttachment` popover
 (`frontend/src/scenes/components/`) attached to the entry pose in `CommandInput`, which
@@ -6086,7 +6086,7 @@ what ADR-5308 said of a resonance she did not hold, now true of every resonance:
 Primal, "Getting it based on 'is surrounded' doesn't really make sense to me." The game cannot read intent
 from a state, so intent is a choice the player declares: an authored choice, or a mark. The grant creates her
 `CharacterResonance` row and runs the aura recompute and the pledge and threshold hooks as for a held one.
-The "Your resonances" panel, telnet `resonances` and casts still read held resonances only.
+The "Your resonances" panel, telnet `resonance kindled` and casts still read held resonances only.
 `create_entry_flourish` no longer refuses an unheld resonance, `maybe_create_entry_flourish_offer`
 opens an offer for a character who holds none, and `EntryFlourishOfferStaleError` is gone; the flourish rolls with
 the stat staff set for `ENTRY_FLOURISH`. The web dialog lists every resonance, held ones first.
@@ -6113,7 +6113,7 @@ write `TrickleAccrual` rows (`character_sheet`, `resonance`, `amount`, `source` 
 exactly one of `room_profile` and `outfit_item_facet`, `accrued_at`, `harvested_at`) with the same amounts and
 matching rules as before and change no balance. `waiting_trickles(sheet) -> dict[int, int]` sums the rows with
 no `harvested_at`; it is the only reading of them, and feeds `waiting_trickle` on each row of
-`GET /api/magic/kindled-resonances/` and a "N waiting for your anima ritual" line in telnet `resonances`. A
+`GET /api/magic/kindled-resonances/` and a "N waiting for your anima ritual" line in telnet `resonance kindled`. A
 facet merge hands a dropped duplicate's accruals to the keeper. `harvest_trickles(sheet, bonus_for, *, ritual)`
 (`services/ritual_bond.py`) runs from `apply_ritual_bond` on every ritual, success or failure: it locks the
 sheet's waiting rows, sums them per resonance, writes one `TRICKLE_HARVEST` grant per resonance grown by the
@@ -6445,7 +6445,7 @@ full design is `docs/architecture/soul-tether.md`; the corruption side is `docs/
   chosen kindled deed, or since #5327 a mark of a gain in that resonance; never a grant from another player, a
   GM or a cron, nor succumbing, and not merely acting on it), which adds
   `compulsion_indulge_corruption` (`CorruptionSource.INDULGED`). `services/impulses.py`; shown on
-  `GET /api/magic/kindled-resonances/` (`impulses`) and telnet `resonances`.
+  `GET /api/magic/kindled-resonances/` (`impulses`) and telnet `resonance kindled`.
 - **Not changed:** the rescue, except presence by character, the fallen-Sineater refusal, its scene being
   found from where the two stand, and the Sineater's thread level reaching its budget.
 - **Removed:** `CharacterResonance.mire_lifetime`, `DriftConfig.mire_allowance_percent`,
@@ -6863,7 +6863,7 @@ state on a room and the tuning rows are config, so neither is exported.
   the room profile admin; editing the stock or refill restarts the refill clock.
 - `CreaturePrimum` (a kind of creature, on `CreatureTemplate`): the `amount` a slain one
   carries. `CombatOpponent.primum_harvested_at` stamps a slain creature once harvested.
-- `PrimumCallUp`: what a caster (or a scene's GM) called up. Transient.
+- `PrimumConjuring`: what a caster (or a scene's GM) conjured. Transient.
 - `PrimumSighting`: what a character has sensed in a room (a substance's Primum or a resonance's charge). Transient.
 - `ItemSubstance` (`world/items/primum_models.py`): the substance an item carries and the step
   it carries it at (see `docs/systems/items.md` "Crafting with Primum").
@@ -6883,7 +6883,7 @@ crashes a cast or a harvest: with no steps or curve a cast adds no power line, a
 harvest check, skill or Primum item template answers in one plain sentence.
 
 **What a cast reads** (`services/primum.py`, all reads). `place_amount(room, substance)` is the
-place's authored stock plus call-ups, floored at the first step (Trace) when the room's ordinary
+place's authored stock plus conjurings, floored at the first step (Trace) when the room's ordinary
 condition leans the substance's way (`ordinary_leans`; a reading on the other side counts for
 nothing). `step_for(amount)` names the step. `cast_points(character, gift, room)` returns one
 `SourcePoints` per source: the place's substances that count (own in full, related at
@@ -6891,7 +6891,7 @@ nothing). `step_for(amount)` names the step. `cast_points(character, gift, room)
 held in hand; an item in a bag does not count). Creatures in the room never feed a cast: a
 living or slain creature's Primum matters only for sensing and harvesting (see Perceiving
 Primum). `room_substance_amounts` reads the room's conditions for every substance at once
-(`locations.services.felt_readings`), and `plan_substance_call_up(lines_cache=)` lets a caller
+(`locations.services.felt_readings`), and `plan_substance_conjuring(lines_cache=)` lets a caller
 pricing a whole technique list read one gift's lines once. `points_to_power(total, curve, cap=)`
 interpolates the curve, mirrors it for a negative total and caps at `substance_power_cap`. Only
 a caster with a GIFT thread covering the gift is affected (`gift_thread_for`). The bonus still
@@ -6901,40 +6901,40 @@ across the sources, so `_add_environment_stage` (`techniques.py`) writes one ENV
 line per source, beside the unchanged resonance-environment line.
 
 **The card.** `surroundings_lines(plan)` gives the cast card, under its cost: an optional
-"Calls up fire" line, a "<Name> around you" heading, one line per source with its points, and
+"Conjures fire" line, a "<Name> around you" heading, one line per source with its points, and
 one total power line, then hint lines (`SurroundingsKind.HINT`): "The more fire around you,
 the less each extra source adds." when two or more sources add to the total, and "You can draw
 strength for your ice from the water here. You cannot move the water." when a perceived related
 substance is among the sources and nothing opposed or unperceived is (her own substance's lines
-do not count against it, since a cast calls her substance up to Trace). A source of another
+do not count against it, since a cast conjures her substance up to Trace). A source of another
 substance that the caster has not perceived is never
 named, on the card or on the ledger: an opposed one reads "Something here works against your
 ice" and a related one "Something here strengthens your ice" (`SourcePoints.hidden`). A caster
 always perceives her own gift's substance.
 
-**Calling up** (`services/substance.py`). `plan_substance_call_up(character=, gift=, room=,
+**Conjuring** (`services/substance.py`). `plan_substance_conjuring(character=, gift=, room=,
 control_surplus=, to_trace_only=, with_lines=, lines_cache=)` is the pure plan the card, the charge and the
-power lines read. A call-up raises the place by one `PrimumStep` for one shared anima cost
-(`substance_call_up_anima`, shifted by the place's affinity up to `substance_place_cap_pct`),
+power lines read. A conjuring raises the place by one `PrimumStep` for one shared anima cost
+(`substance_conjure_anima`, shifted by the place's affinity up to `substance_place_cap_pct`),
 with no resonance charge and no resonance refusal. A cast in a place with none of her substance
-calls it up automatically but only to Trace (`to_trace_only`); further steps come only from the
-call-up action. Her spare control covers that much of the anima, and nothing refuses or greys
-out a call-up for lack of anima: `deduct_anima` and the soulfray path take the overspend.
+conjures it automatically but only to Trace (`to_trace_only`); further steps come only from the
+conjure action. Her spare control covers that much of the anima, and nothing refuses or greys
+out a conjuring for lack of anima: `deduct_anima` and the soulfray path take the overspend.
 `apply_substance_plan` (from `_complete_technique_cast`, after the deduct) writes a
-`PrimumCallUp` and sends one generated room line, "<name> begins to manifest fire in the area."
+`PrimumConjuring` and sends one generated room line, "<name> begins to manifest fire in the area."
 (her presented name first). `clear_caster_substance` and `clear_sightings` run from
-`Character.at_post_move` and `_leave_the_grid`, so a call-up or sighting vanishes when she
+`Character.at_post_move` and `_leave_the_grid`, so a conjuring or sighting vanishes when she
 leaves, goes offline, or (for the GM mark) the scene ends.
 
-- **No technique** (`CallUpSubstanceAction`, key `call_up_substance`,
+- **No technique** (`ConjureSubstanceAction`, key `conjure_substance`,
   `actions/definitions/gift_substance.py`): priced by her own control alone, offered by
-  `call_up_offers` (the scene panel's `GET /api/action-requests/call-up-offers/`, a combat
-  participant's `call_up`, telnet `callup`). In a fight it is an immediate act once a round
-  (`CharacterEngagement.last_called_up_round`), never the round's declared action. Soulfray:
-  the first press with a cost returns `needs_soulfray_confirm`; `callup/confirm` goes ahead.
+  `conjure_offers` (the scene panel's `GET /api/action-requests/conjure-offers/`, a combat
+  participant's `conjure`, telnet `conjure`). In a fight it is an immediate act once a round
+  (`CharacterEngagement.last_conjured_round`), never the round's declared action. Soulfray:
+  the first press with a cost returns `needs_soulfray_confirm`; `conjure/confirm` goes ahead.
 - **GM mark** (`MarkSubstancePresentAction`, key `stage_substance`; telnet `stage
   present|absent <substance>`; the Stage tab's "Present here"; list `gm_list_substances`):
-  gated by `_account_can_gm_room`; writes a scene `PrimumCallUp` that raises the place to at
+  gated by `_account_can_gm_room`; writes a scene `PrimumConjuring` that raises the place to at
   least Trace (`mark_substance_present`); `Scene.finish_scene` calls
   `clear_scene_substance_marks`.
 - **Surroundings restriction** (`Restriction.surroundings_stat/min/max`, DESIGN only, with
@@ -6963,7 +6963,7 @@ counts besides harvesting it; it never feeds a cast.
 **Harvesting Primum** (`services/harvest.py`). `harvest_offers(character)` lists what she can
 extract where she stands: only Primum she perceives, only real sources (a lair that still holds
 some, a slain creature not yet harvested whose kind carries it), never an ordinary room
-condition or a call-up. `harvest(character, substance=, opponent=)` rolls
+condition or a conjuring. `harvest(character, substance=, opponent=)` rolls
 `harvest_check_type` with the `harvest_skill` (a Magic-category skill any character may use on
 any substance; left out of the roll's terms when the check type already weights it, so it
 counts once) plus a thread bonus of `harvest_thread_bonus x thread_level_multiplier(...)` for
@@ -6996,12 +6996,12 @@ unions a technique's ticked marks with its gift lineage's `Substance.property`, 
 technique of a major gift always carries it and staff cannot untick it. It is derived on read
 and stored nowhere. `Technique.has_property` and the clash seam read through it.
 
-**Spending Primum to raise a Gift thread or to call up a substance in a cast is [ABSENT]**
+**Spending Primum to raise a Gift thread or to conjure a substance in a cast is [ABSENT]**
 (owner ruling 2026-11-16: not alpha). In alpha harvested Primum is a crafting material and a
 material for making facets.
 
 Tuning on `ResonanceEnvironmentConfig`: `substance_related_share_pct`, `substance_power_cap`,
-`substance_call_up_anima`, `substance_place_cap_pct`, `harvest_check_type`, `harvest_skill`,
+`substance_conjure_anima`, `substance_place_cap_pct`, `harvest_check_type`, `harvest_skill`,
 `harvest_thread_bonus`, `unmet_surroundings_penalty_pct`. The four #5018 columns (the present
 share, the anima and resonance per measure, and the power at full strength) are gone
 (migration 0462).
@@ -7659,7 +7659,7 @@ client flow writes them directly.
 | `/technique-progress/` | GET | The acting character's own `TechniqueProgress` meters (`X-Character-ID` header, mirrors `MotifStyleViewSet`'s scoping) — bare array, not paginated |
 | `/technique-progress/{technique_id}/train/` | POST | Runs one training session via `TrainTechniqueAction`; body `{ap_to_invest?}`. `{technique_id}` is the `Technique` pk, not the meter's own pk — a technique with no meter fails 400 with the action's own message, never a 404 |
 
-Telnet parity: `train <technique> [=<ap>]` / bare `train` for the meter list (`CmdTrain`).
+Telnet parity: `train technique <technique> [=<ap>]` / bare `train technique` for the meter list (`CmdTrain`).
 
 ### Mage Scars (renamed from Magical Scars — §7.2 display-only)
 
