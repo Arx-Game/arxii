@@ -302,10 +302,10 @@ nothing to decide):
   scope**: list it in the spec's Scope section as a numbered build step and build
   it in the same PR, without a new spec approval. Never park one as a follow-up
   for the maintainer to pick up.
-- **Design question.** A real fork only the maintainer can call. It becomes a
-  **checkpoint**: the build pauses there and the agent interviews the maintainer
-  (Step 9), then carries on in the same PR. File a `needs-design` issue only when
-  the maintainer is not in the session to answer.
+- **Design question.** A fork whose answer could change what the spec promises
+  a player, remove something a design built, or touch what cannot be put back.
+  Only this kind stops the build (Step 9). Anything else, choose and say what you
+  chose in the PR.
 - **New capability.** Something nothing in the game promises yet: ask first,
   as below.
 
@@ -845,13 +845,10 @@ Then, without asking:
   validator passes it while #M is open with `spec:approved`). Tell the
   maintainer in one line what you are starting; they can stop it, but nothing
   waits for a reply.
-- **A checkpoint (a design question), whether met mid-build or after a merge:**
-  interview the maintainer. Show the concrete choice first (a demo, a trace, or
-  two options and how each plays), ask in a later turn with `AskUserQuestion`,
-  record the ruling on the issue, and carry on: the ruling turns it into a
-  decided build step in the same PR. If the maintainer is not in the session,
-  post the choice on the issue (a `needs-design` issue if it outlives this PR)
-  and exit; that is the only stop.
+- **A design question, met mid-build or after a merge:** show the concrete
+  choice (a demo, a trace, or two options and how each plays), ask with
+  `AskUserQuestion`, record the answer on the issue, and build it in the same PR.
+  If the maintainer is not in the session, post the choice on the issue and exit.
 - **Nothing remains:** close #M with a comment listing the slices and their
   PRs.
 
@@ -877,11 +874,8 @@ Load it when you hit one of these, not before.
 ## When to bail (stop and wait for human)
 
 - CI repeat-failure or thrash cap (see above).
-- Sync conflicts the agent can't auto-resolve confidently.
 - `start-work.sh` exits 3 (issue assigned to another user). Do NOT proceed; the
   issue is claimed — pick another.
-- During brainstorm, scope feels fundamentally different from the title —
-  post on the original issue suggesting a split, exit before opening any PR.
 - Any `gh` command fails with auth errors. Surface the error and the
   `gh auth status` output; the user needs to update their PAT.
 - A takeaway-capture post would contain a secret-pattern match (Layer 3

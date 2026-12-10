@@ -479,11 +479,8 @@ as Step 8's.
 ## When to bail (stop and wait for human)
 
 - CI repeat-failure or thrash cap.
-- Sync conflicts the agent can't auto-resolve confidently.
 - `start-work.sh` exits 3 (issue assigned to another user). Do NOT proceed; the
   issue is claimed — pick another.
-- During brainstorm, scope feels fundamentally different from the title — post
-  on the original issue suggesting a split, exit before opening any PR.
 - Any `gh` command fails with auth errors. Surface the error and `gh auth
   status` output.
 - A takeaway-capture post would contain a secret-pattern match. Abort the post,
