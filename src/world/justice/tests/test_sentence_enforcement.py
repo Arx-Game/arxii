@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -11,6 +11,7 @@ from world.captivity.factories import CaptivityFactory
 from world.captivity.services import resolve_captivity
 from world.character_sheets.types import LifecycleState
 from world.currency.services import get_or_create_purse
+from world.estates.models import EstateSettlement
 from world.justice.constants import (
     BRIG_DAYS_PER_WEIGHT,
     EXECUTION_MIN_FAILED_OUTS,
@@ -33,6 +34,8 @@ from world.room_features.constants import BRIG_CAPACITY_PER_LEVEL, RoomFeatureSe
 from world.room_features.factories import RoomFeatureKindFactory
 from world.room_features.models import BrigDetails, RoomFeatureInstance
 from world.roster.factories import RosterTenureFactory
+from world.vitals.constants import CharacterLifeState
+from world.vitals.factories import CharacterVitalsFactory
 
 
 class _SentenceCaseMixin(JusticeFixtureMixin):
@@ -196,6 +199,31 @@ class TerminalSentenceTests(_SentenceCaseMixin, TestCase):
         self.assertIsNotNone(sheet.lifecycle_state_at)
         self.assertEqual(captivity.status, CaptivityStatus.RELEASED)
         self.assertIsNotNone(case.terminal_carried_out_at)
+
+    @tag("regression")
+    def test_execution_goes_through_the_normal_death_path(self):
+        """Regression for the execution death-path bug (judicial execution skipped _mark_dead).
+
+        Execution used to write only ``CharacterSheet.lifecycle_state``, so the
+        vitals row stayed ALIVE and the estate settlement window never opened.
+        """
+        persona = self._pc_persona(opt_in=True)
+        sheet = persona.character_sheet
+        CharacterVitalsFactory(character_sheet=sheet, life_state=CharacterLifeState.ALIVE)
+        case = self._catastrophic_case(persona)
+        self._hold(case, sheet=sheet)
+        initiate_trial(case, persona, check_levels=[-3])
+        case.terminal_due_at = timezone.now() - timedelta(days=1)
+        case.save(update_fields=["terminal_due_at"])
+
+        sentence_sweep_tick()
+
+        sheet.refresh_from_db()
+        sheet.vitals.refresh_from_db()
+        self.assertEqual(sheet.lifecycle_state, LifecycleState.DEAD)
+        self.assertEqual(sheet.vitals.life_state, CharacterLifeState.DEAD)
+        self.assertIsNotNone(sheet.vitals.died_at)
+        self.assertTrue(EstateSettlement.objects.filter(character_sheet=sheet).exists())
 
     def test_stale_execution_downgrades_to_banishment_when_claimed_without_optin(self):
         # An NPC persona (no account) is sentenced to EXECUTION at trial time —

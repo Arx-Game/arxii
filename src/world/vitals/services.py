@@ -1369,6 +1369,28 @@ def mark_fed_to_death(victim_sheet: CharacterSheet) -> bool:
     return True
 
 
+def mark_executed(character_sheet: CharacterSheet) -> bool:
+    """Kill a character a justice sentence executed. Returns True on death.
+
+    The public seam for judicial execution (``world.justice.sentences``): the
+    lethal wall is the caller's gate (``terminal_kind_for``), so unlike
+    ``mark_fed_to_death`` this does not refuse a player character. Ensures a
+    vitals row exists (instantiated NPCs are provisioned lazily), zeroes
+    health, then routes through ``_mark_dead`` so the sheet's lifecycle state,
+    the condolence, estate settlement and kinship flags all run once. Returns
+    False when the character is already dead.
+    """
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    vitals, _created = CharacterVitals.objects.get_or_create(character_sheet=character_sheet)
+    if vitals.life_state == CharacterLifeState.DEAD:
+        return False
+    vitals.health = 0
+    vitals.save(update_fields=["health"])
+    _mark_dead(character_sheet)
+    return True
+
+
 def _mark_dead(character_sheet: CharacterSheet) -> None:
     """Stamp life_state=DEAD and died_at on the character's vitals row.
 
