@@ -204,6 +204,17 @@ runs at server start (`at_server_start`) and re-derives any room that still read
 `character.item_data.species.name` path. Distinction and resonance conditions still read the real
 character, a mask included.
 
+## Entry lines and a sneaking arrival (found under #5422)
+
+An entry line's bystander text may use the `{name}` slot (`ambient_content.NAME_SLOT`), which
+`_render_body` fills with the arriver's persona name. Arrivals announce but sneaking hides who
+(ADR-0228, #3288), so `_deliver_line` does not deliver a bystander line whose template uses the
+name slot while `world.stealth.services.is_sneaking(character)` holds. The check reads the
+template's slots, never the rendered text, and runs after the arrival's concealment re-roll, so a
+failed re-roll (the stance is stripped) delivers the named line as usual. A bystander line that
+names nobody still fires for a sneaking arrival, and the arriver's own line (`arriver_body`) is
+unaffected. Journey: `integration_tests/test_entry_line_sneak_journeys.py`.
+
 ## Ambient Room Texture (#2988)
 
 Two design-tenet promises off one substrate: roaming flavor for streets/markets/taverns
