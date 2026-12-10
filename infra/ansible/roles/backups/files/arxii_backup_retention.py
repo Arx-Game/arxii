@@ -278,6 +278,12 @@ class Bucket:
         if region:
             self.base += ["--region", region]
         self.env = env
+        # AWS CLI v2 copies object tags by default, which R2 does not support,
+        # so v2 is told not to. v1 (the uvx fallback) never copies tags and
+        # rejects the flag.
+        version = self._run(["--version"])
+        out = (version.stdout + version.stderr).decode(errors="replace")
+        self.copy_flags = ["--copy-props", "none"] if out.startswith("aws-cli/2") else []
 
     def _run(self, args: list[str]) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
@@ -331,8 +337,7 @@ class Bucket:
                 "s3",
                 "cp",
                 "--only-show-errors",
-                "--copy-props",
-                "none",
+                *self.copy_flags,
                 f"s3://{self.bucket}/{item.source}",
                 f"s3://{self.bucket}/{item.destination}",
             ]
@@ -412,7 +417,7 @@ def run_check(args: argparse.Namespace) -> int:
     missing = missing_months(objects, now)
     problems += [f"monthly/{m}/ holds no complete copy" for m in missing]
     problems += freshness_problems(objects, now)
-    monthly = sorted(o for o in objects if o.key.startswith(MONTHLY_PREFIX))
+    monthly = sorted((o for o in objects if o.key.startswith(MONTHLY_PREFIX)), key=lambda o: o.key)
     weekly = [o for o in objects if o.key.startswith(WEEKLY_PREFIX)]
     daily = [o for o in objects if o.key.startswith(DAILY_PREFIX)]
     _say(f"bucket {args.bucket}: {len(daily)} daily, {len(weekly)} weekly, {len(monthly)} monthly")
@@ -428,7 +433,7 @@ def run_check(args: argparse.Namespace) -> int:
                 problems.append(f"{newest_monthly.key} fails gzip -t")
             else:
                 _say(f"  {newest_monthly.key} passes gzip -t")
-    for problem in problems:
+    for problem in dict.fromkeys(problems):
         _say(f"PROBLEM: {problem}")
     if problems:
         _say(f"{args.bucket}: NOT SAFE to switch on expiry")
