@@ -68810,6 +68810,12 @@ components:
           type: integer
           nullable: true
           description: Sub-location where this interaction occurred
+        room:
+          type: integer
+          nullable: true
+          description: The room a scene-less line was written in (#5482), so conversations
+            in different rooms stay apart. Null for a line in a scene (the scene holds
+            it) and for lines written before this column existed.
         content:
           type: string
           description: |-
@@ -69368,6 +69374,12 @@ components:
           type: integer
           nullable: true
           description: Sub-location where this interaction occurred
+        room:
+          type: integer
+          nullable: true
+          description: The room a scene-less line was written in (#5482), so conversations
+            in different rooms stay apart. Null for a line in a scene (the scene holds
+            it) and for lines written before this column existed.
         content:
           type: string
           description: |-
@@ -69820,6 +69832,12 @@ components:
           type: integer
           nullable: true
           description: Sub-location where this interaction occurred
+        room:
+          type: integer
+          nullable: true
+          description: The room a scene-less line was written in (#5482), so conversations
+            in different rooms stay apart. Null for a line in a scene (the scene holds
+            it) and for lines written before this column existed.
         mode:
           allOf:
           - $ref: '#/components/schemas/Mode8baEnum'

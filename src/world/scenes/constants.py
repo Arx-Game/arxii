@@ -190,7 +190,7 @@ KIND_WHISPER = "whisper"
 KIND_PLACE = "place"
 KIND_ROOM = "room"
 
-# The general/no-scene conversation's `kind` and `key` coincide by construction
+# The general (no scene, no room recorded) conversation's `kind` and `key` coincide by construction
 # (see `_conversation()`'s room-fallback branch) -- this alias exists purely for
 # legibility at `_queryset`'s `conversation` comparison and `_conversation()`'s
 # own room-fallback return, both in `play_views.py`, so neither reads like a

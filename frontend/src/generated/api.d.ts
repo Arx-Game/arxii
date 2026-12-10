@@ -39063,6 +39063,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description Detail endpoint always returns full content (#2087 — opt-in backfill).
        *
@@ -39358,6 +39360,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The interaction's content, blanked when the persona is muted (#2087).
        *
@@ -39595,6 +39599,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The type of IC interaction
        *

@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
+    from evennia_extensions.models import RoomProfile
     from world.companions.models import Companion
     from world.magic.models import FuryTier, SceneEntryEndorsement
     from world.scenes.models import SceneRound
@@ -474,6 +475,16 @@ def _validate_interaction_targets(  # noqa: PLR0913
     )
 
 
+def room_profile_of(location: ObjectDB | None) -> RoomProfile | None:
+    """The RoomProfile of a location, or None when it has none (a room-less line)."""
+    if location is None:
+        return None
+    try:
+        return location.room_profile
+    except (AttributeError, ObjectDoesNotExist):
+        return None
+
+
 def create_interaction(  # noqa: PLR0913 - atomic creation requires all interaction fields
     *,
     persona: Persona,
@@ -481,6 +492,7 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
     mode: str,
     scene: Scene | None = None,
     place: Place | None = None,
+    room: RoomProfile | None = None,
     receivers: list[Persona] | None = None,
     target_personas: list[Persona] | None = None,
     strain_committed: int = 0,
@@ -512,6 +524,7 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
         mode: InteractionMode value (pose, emit, say, whisper, etc.).
         scene: Scene container if one was active.
         place: Sub-location where this interaction occurred.
+        room: The room a scene-less line was written in (#5482); ignored inside a scene.
         receivers: Explicit list of personas who should receive this.
         target_personas: Explicit IC targets for the interaction.
         strain_committed: Strain the initiator actually committed for this action.
@@ -545,6 +558,7 @@ def create_interaction(  # noqa: PLR0913 - atomic creation requires all interact
             mode=mode,
             scene=scene,
             place=place,
+            room=room if scene is None else None,
             strain_committed=strain_committed,
             strain_effective=strain_effective,
             strain_power_bonus=strain_power_bonus,
@@ -2146,6 +2160,7 @@ def record_interaction(  # noqa: PLR0913 - all fields needed for interaction cre
         mode=mode,
         scene=scene,
         place=place,
+        room=room_profile_of(character.location) if scene is None else None,
         receivers=receivers,
         target_personas=target_personas,
         pose_kind=pose_kind,

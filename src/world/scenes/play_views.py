@@ -76,8 +76,13 @@ def _apply_conversation_bound(
         return queryset.filter(scene_id=conversation.removeprefix("scene:"))
     if conversation and conversation.startswith("place:"):
         return queryset.filter(place_id=conversation.removeprefix("place:"))
+    if conversation and conversation.startswith("room:"):
+        return queryset.filter(
+            scene__isnull=True, place__isnull=True, room_id=conversation.removeprefix("room:")
+        ).exclude(receivers__isnull=False, mode=WHISPER_MODE)
     if conversation == GENERAL_CONVERSATION_KEY:
-        return queryset.filter(scene__isnull=True, place__isnull=True).exclude(
+        # Lines written before a room was recorded (#5482): they stay one honest bucket.
+        return queryset.filter(scene__isnull=True, place__isnull=True, room__isnull=True).exclude(
             receivers__isnull=False, mode=WHISPER_MODE
         )
     if conversation and conversation.startswith("whisper:"):
@@ -526,11 +531,15 @@ def _conversation(row: dict[str, Any]) -> dict[str, str]:
     scene = row.get("scene")
     if scene is not None:
         return {"kind": KIND_ROOM, "key": f"scene:{scene}"}
+    room = row.get("room")
+    if room is not None:
+        return {"kind": KIND_ROOM, "key": f"room:{room}"}
     return {"kind": KIND_ROOM, "key": GENERAL_CONVERSATION_KEY}
 
 
 _SCENE_REF_RE = re.compile(r"^scene:\d+$")
 _PLACE_REF_RE = re.compile(r"^place:\d+$")
+_ROOM_REF_RE = re.compile(r"^room:\d+$")
 _WHISPER_REF_RE = re.compile(r"^whisper:\d+(?:,\d+)*$")
 
 
@@ -541,7 +550,8 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     module comment already documents for `filter_kind`/`_conversation()` -- this
     is the third function that must recognize exactly the ref shapes
     `_conversation()` can produce, so it walks the same branches: the general/
-    no-scene room (`GENERAL_CONVERSATION_KEY`), a scene-attached conversation
+    no-scene, no-room bucket of older lines (`GENERAL_CONVERSATION_KEY`), a room
+    outside a scene (`room:<id>`), a scene-attached conversation
     (`scene:<id>`), a place (`place:<id>`), a whisper (`whisper:<comma-joined
     ids>`).
 
@@ -554,7 +564,12 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     """
     if ref == GENERAL_CONVERSATION_KEY:
         return True
-    return bool(_SCENE_REF_RE.match(ref) or _PLACE_REF_RE.match(ref) or _WHISPER_REF_RE.match(ref))
+    return bool(
+        _SCENE_REF_RE.match(ref)
+        or _PLACE_REF_RE.match(ref)
+        or _ROOM_REF_RE.match(ref)
+        or _WHISPER_REF_RE.match(ref)
+    )
 
 
 class PlayConversationsView(APIView):
