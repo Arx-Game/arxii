@@ -39,6 +39,10 @@ class ThreadImbueResult:
         "CROSSING_REQUIREMENT",
     ]
     blocked_requirement_messages: list[str] = field(default_factory=list)
+    # The bonus check's share on top of the one for one (#4456); both 0 when nothing rolled.
+    # developed_points_added is the total the thread gained, the amount plus this bonus.
+    bonus_developed_points: int = 0
+    bonus_percent: int = 0
 
 
 @dataclass(frozen=True)

@@ -21,6 +21,16 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.magic.models import Affinity
+
+
+def _imbued_opening(thread_name: str, affinity: Affinity, bonus_percent: int) -> str:
+    """The rite's opening sentence, with what the bonus check added when it added anything."""
+    from world.magic.services.resonance_checks import gain_bonus_clause  # noqa: PLC0415
+
+    opening = f"You complete the rite, imbuing {thread_name}."
+    bonus_clause = gain_bonus_clause(affinity, bonus_percent)
+    return f"{opening} {bonus_clause}" if bonus_clause else opening
 
 
 @dataclass
@@ -106,7 +116,7 @@ class ImbueAction(Action):
                 message += f" {perk_text}"
             return ActionResult(success=True, message=message, data=data)
 
-        message = f"You complete the rite, imbuing {thread_name}."
+        message = _imbued_opening(thread_name, resonance.affinity, result.bonus_percent)
         if rose:
             message += f" {thread_name} is now level {shown}."
         cap_refusal = {"LEVEL_CAP": LevelCapExceeded, "ANCHOR_CAP": AnchorCapExceeded}.get(
