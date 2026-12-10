@@ -152,3 +152,82 @@ def test_a_month_with_no_kept_copy_is_listed_as_missing():
     objects = apply(objects, retention.plan(objects, NOW))
 
     assert retention.missing_months(objects, NOW) == ["2026-11", "2026-12"]
+
+
+# Keys a person or a bug could leave under the expiring prefixes: none of them
+# is a dump the planner keeps a copy of.
+foreign_keys = st.lists(
+    st.sampled_from(
+        [
+            "db/manual-before-big-migration.sql.gz",
+            "db/2025/arxii-20250601T033000Z.sql.gz",
+            "db/arxii-20261399T033000Z.sql.gz",
+            "weekly/keep-this-forever.sql.gz",
+            "weekly/2026-W49/notes.txt",
+            "weekly/2026-W01/arxii-20260601T033000Z.sql.gz",
+        ]
+    ),
+    max_size=3,
+    unique=True,
+).map(lambda keys: [StoredObject(k, 10) for k in keys])
+
+
+@settings(max_examples=300, deadline=None)
+@given(dumps, foreign_keys, st.sampled_from(["none", "all", "monthly-and-newest-week"]))
+def test_safe_to_switch_on_means_every_expiring_object_has_its_kept_copy(
+    objects, foreign, copies_made
+):
+    """The spec's switch-on gate: nothing an expiry rule can delete lacks a kept copy.
+
+    "Safe" must imply that every object under db/ or weekly/ is a dump the
+    planner recognises, that no copy is still waiting to be made, and that
+    every month with a dump has a complete monthly copy.
+    """
+    # Tonight's dump is always present, or the freshness rule alone would
+    # make every generated bucket unsafe and the rest would go untested.
+    tonight = StoredObject(dump_key(NOW - timedelta(hours=2)), 100)
+    objects = [o for o in objects if o.key != tonight.key] + [tonight]
+    bucket = objects + foreign
+    the_plan = retention.plan(bucket, NOW)
+    if copies_made == "all":
+        bucket = apply(bucket, the_plan)
+    elif copies_made == "monthly-and-newest-week":
+        # Every month kept and tonight's week kept, older weeks still to copy.
+        newest = max(retention.dump_time(o.key.removeprefix("db/")) for o in objects)
+        latest_week = f"weekly/{retention.week_period(newest)}/"
+        made = [c for c in the_plan.copies if c.destination.startswith(("monthly/", latest_week))]
+        bucket = apply(bucket, retention.Plan(copies=tuple(made), problems=()))
+    if retention.switch_on_problems(bucket, NOW):
+        return
+    assert retention.plan(bucket, NOW).copies == ()
+    assert retention.unrecognised_keys(bucket) == []
+    for obj in bucket:
+        if not obj.key.startswith("db/"):
+            continue
+        moment = retention.dump_time(obj.key.removeprefix("db/"))
+        assert moment is not None
+        if obj.size > 0:
+            month = retention.month_period(moment)
+            assert any(o.key.startswith(f"monthly/{month}/") and o.size > 0 for o in bucket)
+
+
+def test_a_rule_that_deletes_outside_db_and_weekly_is_a_problem():
+    rules = [
+        {"ID": "expire-daily-dumps", "Prefix": "db/", "Expiration": {"Days": 14}},
+        {"ID": "w", "Filter": {"Prefix": "weekly/"}, "Expiration": {"Days": 56}},
+        {"ID": "abort", "Filter": {"Prefix": ""}, "AbortIncompleteMultipartUpload": {}},
+        {"ID": "bad-all", "Filter": {}, "Expiration": {"Days": 1}},
+        {"ID": "bad-monthly", "Filter": {"And": {"Prefix": "monthly/"}}, "Transitions": []},
+    ]
+    problems = retention.lifecycle_problems(rules)
+    assert len(problems) == 2
+    assert "'bad-all'" in problems[0]
+    assert "'bad-monthly'" in problems[1]
+
+
+def test_the_monthly_copy_read_back_is_one_whose_source_is_long_gone():
+    old = StoredObject("monthly/2026-10/arxii-20261001T033000Z.sql.gz", 50)
+    older = StoredObject("monthly/2026-09/arxii-20260901T033000Z.sql.gz", 50)
+    recent = StoredObject("monthly/2027-01/arxii-20270101T033000Z.sql.gz", 50)
+    assert retention.monthly_copy_to_test([older, old, recent], NOW) == old
+    assert retention.monthly_copy_to_test([recent], NOW) == recent

@@ -148,6 +148,7 @@ backups/
 # infra role of the same name — it is part of the deployment deliverable.
 !infra/ansible/roles/backups/
 !infra/ansible/roles/backups/**
+infra/ansible/roles/backups/**/__pycache__/
 
 # Generated OpenAPI schema (intermediate artifact for type generation)
 src/schema.json

@@ -37,7 +37,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 DAILY_PREFIX = "db/"
 WEEKLY_PREFIX = "weekly/"
@@ -49,6 +48,16 @@ WEEKLY_WINDOW_DAYS = 56
 MAX_NEWEST_AGE_HOURS = 36
 
 DUMP_NAME = re.compile(r"^arxii-(\d{8}T\d{6}Z)\.sql\.gz$")
+WEEK_FOLDER = re.compile(r"^\d{4}-W\d{2}$")
+# A monthly copy at least this old has outlived its db/ source and that
+# source's old Linode version (14 + 30 days), so reading it back proves the
+# copy stands on its own.
+SOURCE_GONE_DAYS = 45
+VERDICT_SAFE = "safe to switch on expiry"
+VERDICT_NOT_SAFE = "NOT SAFE to switch on expiry"
+RUN_START = "run start"
+# Prefixes an expiry rule may name; anything else on a delete rule is refused.
+EXPIRING_PREFIXES = (DAILY_PREFIX, WEEKLY_PREFIX)
 CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
 SYNC_COMMAND = "sync"
 CHECK_COMMAND = "check"
@@ -84,7 +93,10 @@ def dump_time(file_name: str) -> datetime | None:
     match = DUMP_NAME.match(file_name)
     if match is None:
         return None
-    return datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+    try:
+        return datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+    except ValueError:  # the right shape but an impossible date
+        return None
 
 
 def month_period(moment: datetime) -> str:
@@ -263,6 +275,95 @@ def missing_months(objects: Iterable[StoredObject], now: datetime) -> list[str]:
     return missing
 
 
+def unrecognised_keys(objects: Iterable[StoredObject]) -> list[str]:
+    """Keys an expiry rule would delete that are neither a dump nor a kept copy.
+
+    The planner keeps copies only of ``db/arxii-<ts>.sql.gz``. Anything else
+    under ``db/`` or ``weekly/`` (a hand-made dump, a subfolder) has no kept
+    copy, and the lifecycle rule would delete it all the same.
+    """
+    found = []
+    for obj in objects:
+        if obj.key.startswith(DAILY_PREFIX):
+            rest = obj.key[len(DAILY_PREFIX) :]
+            if "/" in rest or dump_time(rest) is None:
+                found.append(obj.key)
+        elif obj.key.startswith(WEEKLY_PREFIX):
+            period, _, file_name = obj.key[len(WEEKLY_PREFIX) :].partition("/")
+            moment = dump_time(file_name) if "/" not in file_name else None
+            if not WEEK_FOLDER.match(period) or moment is None or week_period(moment) != period:
+                found.append(obj.key)
+    return sorted(found)
+
+
+def switch_on_problems(objects: Iterable[StoredObject], now: datetime) -> list[str]:
+    """Everything that makes switching on expiry unsafe for this bucket today."""
+    objects = list(objects)
+    the_plan = plan(objects, now)
+    problems = list(the_plan.problems)
+    problems += [f"copy still to make: {c.destination}" for c in the_plan.copies]
+    problems += [f"monthly/{m}/ holds no complete copy" for m in missing_months(objects, now)]
+    problems += freshness_problems(objects, now)
+    problems += [
+        f"{key} is not a dump the planner keeps; an expiry rule would delete it"
+        for key in unrecognised_keys(objects)
+    ]
+    return list(dict.fromkeys(problems))
+
+
+def monthly_copy_to_test(objects: Iterable[StoredObject], now: datetime) -> StoredObject | None:
+    """The monthly copy to read back: the newest one whose source is long gone."""
+    monthly = [o for o in objects if o.key.startswith(MONTHLY_PREFIX) and o.size > 0]
+    if not monthly:
+        return None
+    cutoff = now - timedelta(days=SOURCE_GONE_DAYS)
+    old = []
+    for obj in monthly:
+        moment = dump_time(obj.key.rsplit("/", 1)[-1])
+        if moment is not None and moment < cutoff:
+            old.append(obj)
+    return max(old or monthly, key=lambda o: o.key)
+
+
+# S3 lifecycle JSON field names (the legacy top-level Prefix, which the Linode
+# provider sends, and the newer Filter forms).
+RULE_PREFIX = "Prefix"
+RULE_FILTER = "Filter"
+RULE_AND = "And"
+
+
+def _rule_prefix(rule: dict) -> str:
+    """The prefix a rule applies to; "" (the whole bucket) when it names none."""
+    if RULE_PREFIX in rule:
+        return rule[RULE_PREFIX] or ""
+    filt = rule.get(RULE_FILTER) or {}
+    if RULE_PREFIX in filt:
+        return filt[RULE_PREFIX] or ""
+    return (filt.get(RULE_AND) or {}).get(RULE_PREFIX) or ""
+
+
+def lifecycle_problems(rules: list[dict]) -> list[str]:
+    """Rules that delete or move objects outside db/ and weekly/."""
+    problems = []
+    for rule in rules:
+        deletes = any(
+            key in rule
+            for key in (
+                "Expiration",
+                "NoncurrentVersionExpiration",
+                "Transitions",
+                "NoncurrentVersionTransitions",
+            )
+        )
+        prefix = _rule_prefix(rule)
+        if deletes and prefix not in EXPIRING_PREFIXES:
+            problems.append(
+                f"lifecycle rule {rule.get('ID', '?')!r} deletes or moves objects under "
+                f"{prefix!r}, which is not db/ or weekly/"
+            )
+    return problems
+
+
 # --- I/O ------------------------------------------------------------------
 
 
@@ -347,14 +448,36 @@ class Bucket:
             msg = f"copy {item.source} -> {item.destination} failed: {stderr}"
             raise RuntimeError(msg)
 
-    def download(self, key: str, destination: Path) -> None:
+    def gzip_test(self, key: str) -> bool:
+        """Stream ``key`` through gzip -t without writing it to disk."""
+        with subprocess.Popen(
+            [*self.base, "s3", "cp", "--only-show-errors", f"s3://{self.bucket}/{key}", "-"],
+            env=self.env,
+            stdout=subprocess.PIPE,
+        ) as reader:
+            test = subprocess.run(["gzip", "-t"], stdin=reader.stdout, check=False)
+            if reader.stdout is not None:
+                reader.stdout.close()
+            reader.wait()
+        return reader.returncode == 0 and test.returncode == 0
+
+    def lifecycle_rules(self) -> list[dict] | None:
+        """The bucket's lifecycle rules, [] when it has none, None if unreadable."""
         result = self._run(
-            ["s3", "cp", "--only-show-errors", f"s3://{self.bucket}/{key}", str(destination)]
+            [
+                "s3api",
+                "get-bucket-lifecycle-configuration",
+                "--bucket",
+                self.bucket,
+                "--output",
+                "json",
+            ]
         )
         if result.returncode != 0:
-            stderr = result.stderr.decode(errors="replace").strip()
-            msg = f"download {key} failed: {stderr}"
-            raise RuntimeError(msg)
+            if b"NoSuchLifecycleConfiguration" in result.stderr:
+                return []
+            return None
+        return json.loads(result.stdout or b"{}").get("Rules", [])
 
 
 def _bucket_from_args(args: argparse.Namespace) -> Bucket:
@@ -372,7 +495,40 @@ def _say(message: str) -> None:
     print(f"arxii-backup-retention: {message}", flush=True)
 
 
+def _report_rules(bucket: Bucket) -> list[str]:
+    rules = bucket.lifecycle_rules()
+    if rules is None:
+        _say("could not read the lifecycle rules with this key (not counted as a problem)")
+        return []
+    if not rules:
+        _say("lifecycle rules: none")
+    for rule in rules:
+        _say(f"lifecycle rule {rule.get('ID', '?')!r} on prefix {_rule_prefix(rule)!r}")
+    return lifecycle_problems(rules)
+
+
+def _report_monthly_test(bucket: Bucket, objects: list[StoredObject], now: datetime) -> list[str]:
+    target = monthly_copy_to_test(objects, now)
+    if target is None:
+        return []
+    if bucket.gzip_test(target.key):
+        _say(f"{target.key} passes gzip -t")
+        return []
+    return [f"{target.key} fails gzip -t"]
+
+
+def _say_verdict(bucket_name: str, problems: list[str]) -> None:
+    for problem in problems:
+        _say(f"not yet safe: {problem}")
+    if problems:
+        _say(f"{bucket_name}: {VERDICT_NOT_SAFE}")
+    else:
+        _say(f"{bucket_name}: every month and week is kept; {VERDICT_SAFE}")
+
+
 def run_sync(args: argparse.Namespace) -> int:
+    """Nightly: make the missing copies, then check tonight's dump is kept."""
+    _say(RUN_START)
     bucket = _bucket_from_args(args)
     now = datetime.now(UTC)
     the_plan = plan(bucket.list_all(), now)
@@ -388,24 +544,21 @@ def run_sync(args: argparse.Namespace) -> int:
         if sizes.get(item.destination) != item.size
     )
     problems += freshness_problems(after, now)
+    # Read one monthly copy back on any run that made copies (so at least once
+    # a week), which proves each bucket's archive is readable, not just listed.
+    if the_plan.copies:
+        problems += _report_monthly_test(bucket, after, now)
     for problem in problems:
         _say(f"PROBLEM: {problem}")
     # The same verdict the check command gives, logged every night, so the R2
     # bucket can be judged from this job's journal without an R2 read key.
-    # A missing month does not fail tonight's run: it is history, not tonight.
-    _say_verdict(args.bucket, missing_months(after, now))
+    verdict = list(dict.fromkeys(problems + switch_on_problems(after, now)))
+    verdict += _report_rules(bucket)
+    _say_verdict(args.bucket, verdict)
     if problems:
         return 1
     _say(f"ok: {len(the_plan.copies)} copies made, newest dump fresh and kept")
     return 0
-
-
-def _say_verdict(bucket_name: str, missing: list[str]) -> None:
-    if missing:
-        _say(f"{bucket_name}: months with no complete monthly copy: {', '.join(missing)}")
-        _say(f"{bucket_name}: NOT SAFE to switch on expiry")
-    else:
-        _say(f"{bucket_name}: every month is kept; safe to switch on expiry")
 
 
 def run_check(args: argparse.Namespace) -> int:
@@ -413,33 +566,17 @@ def run_check(args: argparse.Namespace) -> int:
     bucket = _bucket_from_args(args)
     now = datetime.now(UTC)
     objects = bucket.list_all()
-    problems = list(plan(objects, now).problems)
-    missing = missing_months(objects, now)
-    problems += [f"monthly/{m}/ holds no complete copy" for m in missing]
-    problems += freshness_problems(objects, now)
     monthly = sorted((o for o in objects if o.key.startswith(MONTHLY_PREFIX)), key=lambda o: o.key)
     weekly = [o for o in objects if o.key.startswith(WEEKLY_PREFIX)]
     daily = [o for o in objects if o.key.startswith(DAILY_PREFIX)]
     _say(f"bucket {args.bucket}: {len(daily)} daily, {len(weekly)} weekly, {len(monthly)} monthly")
     for obj in monthly:
         _say(f"  {obj.key} {obj.size} bytes")
-    if monthly:
-        newest_monthly = max(monthly, key=lambda o: o.key)
-        with tempfile.TemporaryDirectory() as tmp:
-            local = Path(tmp) / "monthly.sql.gz"
-            bucket.download(newest_monthly.key, local)
-            test = subprocess.run(["gzip", "-t", str(local)], check=False)
-            if test.returncode != 0:
-                problems.append(f"{newest_monthly.key} fails gzip -t")
-            else:
-                _say(f"  {newest_monthly.key} passes gzip -t")
-    for problem in dict.fromkeys(problems):
-        _say(f"PROBLEM: {problem}")
-    if problems:
-        _say(f"{args.bucket}: NOT SAFE to switch on expiry")
-        return 1
-    _say_verdict(args.bucket, [])
-    return 0
+    problems = switch_on_problems(objects, now)
+    problems += _report_monthly_test(bucket, objects, now)
+    problems += _report_rules(bucket)
+    _say_verdict(args.bucket, problems)
+    return 1 if problems else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -451,9 +588,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--access-key-env", required=True)
     parser.add_argument("--secret-key-env", required=True)
     args = parser.parse_args(argv)
-    if args.command == SYNC_COMMAND:
-        return run_sync(args)
-    return run_check(args)
+    try:
+        if args.command == SYNC_COMMAND:
+            return run_sync(args)
+        return run_check(args)
+    except RuntimeError as exc:
+        # Printed with the prefix, so the journal reader sees the failure
+        # rather than an older night's verdict.
+        _say(f"FAILED: {exc}")
+        _say(f"{args.bucket}: {VERDICT_NOT_SAFE}")
+        return 1
 
 
 if __name__ == "__main__":
