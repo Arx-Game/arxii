@@ -134,8 +134,8 @@ class LockingTheDoor(JourneyCase):
         for line, reply in (
             ("lock", "Lock which exit?"),
             ("unlock", "Unlock which exit?"),
-            ("pick", "Pick which exit?"),
-            ("break", "Break which exit?"),
+            ("door pick", "Pick which exit?"),
+            ("door break", "Break which exit?"),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line), line)
 

@@ -560,7 +560,7 @@ class StudyingATongue(JourneyCase):
 
     def test_usage_and_an_unknown_tongue_are_named_back(self) -> None:
         self.assertIn(
-            "Usage: train_language <language>[=<teacher>].",
+            "Usage: train language <language>[=<teacher>].",
             self.telnet(self.ysmay, "train language"),
         )
         self.assertIn(NO_SUCH_TONGUE.format("Nope"), self.telnet(self.ysmay, "train language Nope"))

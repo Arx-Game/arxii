@@ -405,7 +405,7 @@ class TakingTheFloor(JourneyCase):
             self.telnet(self.hobb, "queue close"),
         )
         self.assertIn("The speaker queue is now closed.", self.telnet(self.ysmay, "queue close"))
-        self.assertIn("Usage: line <subcommand>", self.telnet(self.ysmay, "queue dance"))
+        self.assertIn("Usage: queue <subcommand>", self.telnet(self.ysmay, "queue dance"))
 
     def test_the_web_opens_and_joins_the_same_queue(self) -> None:
         result = self.web(self.ysmay, "open_speaker_queue")
