@@ -42384,6 +42384,10 @@ paths:
         schema:
           type: string
       - in: query
+        name: organization
+        schema:
+          type: integer
+      - in: query
         name: owner
         schema:
           type: string
@@ -87981,6 +87985,13 @@ components:
           description: 'For GROUP-scope stories: the covenant this storyline belongs
             to. Informational — not a credit gate. SET_NULL on covenant delete so
             an archived covenant doesn''t cascade-delete its stories.'
+        organization:
+          type: integer
+          nullable: true
+          description: The organization this story is run on behalf of (#2731). While
+            the story is active, a participant counts as on that organization's business,
+            which turns on the free boost of her organization threads and engages
+            a Court vow. Null = a story run for nobody in particular.
     PatchedStoryFeedbackRequest:
       type: object
       description: Serializer for story feedback
@@ -101002,6 +101013,13 @@ components:
             * `character` - Personal
             * `group` - Group
             * `global` - Global
+        organization:
+          type: integer
+          nullable: true
+          description: The organization this story is run on behalf of (#2731). While
+            the story is active, a participant counts as on that organization's business,
+            which turns on the free boost of her organization threads and engages
+            a Court vow. Null = a story run for nobody in particular.
       required:
       - description
       - title
@@ -101033,6 +101051,13 @@ components:
             * `character` - Personal
             * `group` - Group
             * `global` - Global
+        organization:
+          type: integer
+          nullable: true
+          description: The organization this story is run on behalf of (#2731). While
+            the story is active, a participant counts as on that organization's business,
+            which turns on the free boost of her organization threads and engages
+            a Court vow. Null = a story run for nobody in particular.
       required:
       - description
       - title
@@ -101130,6 +101155,13 @@ components:
           description: 'For GROUP-scope stories: the covenant this storyline belongs
             to. Informational — not a credit gate. SET_NULL on covenant delete so
             an archived covenant doesn''t cascade-delete its stories.'
+        organization:
+          type: integer
+          nullable: true
+          description: The organization this story is run on behalf of (#2731). While
+            the story is active, a participant counts as on that organization's business,
+            which turns on the free boost of her organization threads and engages
+            a Court vow. Null = a story run for nobody in particular.
       required:
       - active_gms
       - chapters_count
@@ -101190,6 +101222,13 @@ components:
           description: 'For GROUP-scope stories: the covenant this storyline belongs
             to. Informational — not a credit gate. SET_NULL on covenant delete so
             an archived covenant doesn''t cascade-delete its stories.'
+        organization:
+          type: integer
+          nullable: true
+          description: The organization this story is run on behalf of (#2731). While
+            the story is active, a participant counts as on that organization's business,
+            which turns on the free boost of her organization threads and engages
+            a Court vow. Null = a story run for nobody in particular.
       required:
       - description
       - title
