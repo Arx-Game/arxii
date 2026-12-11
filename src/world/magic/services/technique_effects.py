@@ -228,7 +228,8 @@ def render_technique_effect_sentence(  # noqa: PLR0913
     if shakes_morale:
         sentences.append("Shakes morale.")
     if grants:
-        sentences.append(f"{_join_phrases([row['name'] for row in grants])} when cast.")
+        granted = _join_phrases([row["name"] for row in grants])
+        sentences.append(f"{granted[:1].upper()}{granted[1:]} when cast.")
 
     if is_underspecified:
         sentences.append("Its effects are not yet catalogued.")

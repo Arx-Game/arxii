@@ -157,7 +157,7 @@ class TechniqueEffectSentenceTests(TestCase):
 
         self.assertIn("Deals shadow damage.", summary)
         # A capability grant is what one cast gives (ADR-5503).
-        self.assertIn("flight when cast.", summary)
+        self.assertIn("Flight when cast.", summary)
         # anima_cost of 0 is not worth a sentence.
         self.assertNotIn("anima", summary)
 
