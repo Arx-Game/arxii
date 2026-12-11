@@ -1835,7 +1835,7 @@ Built as one PR (the numbered steps of the spec were the build order; one schema
   themes should name a resonance, with a theme row each; a help-text description with good and bad examples
   for each resonance; and the `KindledDeedAward` and `earn_percent` tuning, which now size a mark. Tracked in
   an `authoring` issue.
-- **Not built (by design).** Gloat, taunt and mock social actions (their own issue), fatigue pools for
+- **Not built (by design).** Gloat and mock as separate social actions (the owner ruled they are one Taunt, built in #5328), fatigue pools for
   game-run monsters, code that detects cruelty or selflessness, any option that makes an action stronger for
   being cruel, and a claim for leftover shares.
 

@@ -12,7 +12,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | Registry | Surfaces | Named by no test |
 |---|---|---|
 | Actions (`actions.registry`) | 650 | 0 |
-| Commands (character + account cmdsets) | 281 | 46 |
+| Commands (character + account cmdsets) | 282 | 46 |
 | API routes (`urls.py` under `src/`) | 623 | 78 |
 | Frontend routes (`App.tsx`) | 137 | 57 |
 
@@ -172,7 +172,6 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `combat_revert` | `actions.definitions.combat_maneuvers.RevertComboAction` | combat / self | `frontend/src/combat/__tests__/YourTurn.test.tsx`, `src/actions/tests/test_base.py`, `src/actions/tests/test_combat_maneuvers.py` |
 | `combat_strike` | `actions.definitions.combat_maneuvers.StrikeAction` | combat / single | `frontend/e2e/thrown-and-enchanted-strike.spec.ts`, `frontend/e2e/thrown-strike-picker.spec.ts`, `frontend/src/combat/__tests__/YourTurn.test.tsx`, `src/actions/tests/test_base.py` (+11) |
 | `combat_succor` | `actions.definitions.combat_maneuvers.SuccorAction` | combat / single | `frontend/src/combat/__tests__/YourTurn.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/test_succor_effect_journeys.py`, `src/world/combat/tests/test_succor_e2e.py` |
-| `combat_taunt` | `actions.definitions.combat_maneuvers.TauntAction` | combat / single | `frontend/src/combat/__tests__/CombatantsList.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/test_taunt_targets_journeys.py` |
 | `combat_use` | `actions.definitions.combat_maneuvers.UseItemManeuverAction` | combat / single | `frontend/src/combat/__tests__/YourTurn.test.tsx`, `src/actions/tests/test_base.py`, `src/actions/tests/test_combat_maneuvers.py`, `src/commands/tests/test_combat_maneuvers_command.py` (+2) |
 | `commission_decoration` | `actions.definitions.locations.CommissionDecorationAction` | locations / self | `src/actions/tests/test_base.py` |
 | `commission_ship` | `actions.definitions.ships.CommissionShipAction` | ships / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_keeping_what_is_yours_journeys.py` |
@@ -615,6 +614,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `take_flight` | `actions.definitions.positioning.TakeFlightAction` | movement / self | `frontend/src/combat/__tests__/useAvailableActions.test.tsx`, `frontend/src/combat/components/MovementActions.test.tsx`, `frontend/src/combat/roundActionHelpers.test.ts`, `src/actions/tests/test_base.py` |
 | `take_out` | `actions.definitions.items.TakeOutAction` | items / single | `src/actions/tests/test_base.py`, `src/actions/tests/test_staged_give.py`, `src/actions/tests/test_target_menu_api.py`, `src/actions/tests/test_typed_takeout_steal.py` (+1) |
 | `take_position` | `actions.definitions.positioning.TakePositionAction` | movement / self | `frontend/src/combat/__tests__/useAvailableActions.test.tsx`, `frontend/src/combat/roundActionHelpers.test.ts`, `frontend/src/scenes/components/SceneTacticalMap.test.tsx`, `src/actions/tests/test_base.py` (+2) |
+| `taunt` | `actions.definitions.social.TauntAction` | social / single | `frontend/src/combat/__tests__/CombatantsList.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/fuzz/test_taunt_properties.py`, `src/integration_tests/test_taunt_journeys.py`, `src/integration_tests/test_taunt_targets_journeys.py` |
 | `tavern_game_join` | `actions.definitions.tavern_games.JoinGameAction` | scenes / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_tavern_games_actions.py` |
 | `tavern_game_leave` | `actions.definitions.tavern_games.LeaveGameAction` | scenes / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_tavern_games_actions.py` |
 | `tavern_game_open` | `actions.definitions.tavern_games.OpenGameAction` | scenes / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_tavern_games_actions.py` |
@@ -902,6 +902,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `steal` |  | `commands.currency.CmdSteal` | `frontend/src/inventory/components/__tests__/ItemFocusView.test.tsx`, `src/actions/tests/test_base.py`, `src/actions/tests/test_target_menu_api.py`, `src/actions/tests/test_typed_takeout_steal.py` (+3) |
 | `story` |  | `commands.story.CmdStory` | `frontend/src/world-builder/components/DigRoomDialog.test.tsx`, `frontend/src/world-builder/components/RoomDetailPanel.test.tsx`, `src/actions/tests/test_gm_npcs.py`, `src/integration_tests/game_content/tests/test_magic_seed.py` (+30) |
 | `strike` |  | `commands.combat_maneuvers.CmdStrike` | `frontend/e2e/thrown-strike-picker.spec.ts`, `frontend/src/checks/RollBreakdown.test.tsx`, `src/integration_tests/test_charged_rooms_journeys.py`, `src/integration_tests/test_combat_style_journeys.py` (+6) |
+| `taunt` |  | `commands.consent.CmdTaunt` | `src/commands/tests/test_consent_commands.py`, `src/integration_tests/test_taunt_journeys.py` |
 | `technique` |  | `commands.technique.CmdTechnique` | `frontend/e2e/thrown-strike-picker.spec.ts`, `src/actions/tests/test_get_player_actions_enhancements.py`, `src/actions/tests/test_technique_authoring_action.py`, `src/actions/tests/test_unified_player_actions.py` (+43) |
 | `tether` |  | `commands.social.soul_tether.CmdTether` | `src/commands/tests/test_soul_tether_e2e.py`, `src/commands/tests/test_tether_dispatch.py`, `src/integration_tests/test_masked_naming_journeys.py`, `src/integration_tests/test_masked_ties_journeys.py` (+1) |
 | `threads` | thread | `commands.threads.CmdThreads` | `frontend/e2e/evidence/thread-perks-4458.spec.ts`, `frontend/src/combat/__tests__/YourTurn.test.tsx`, `frontend/src/game/GamePage.test.tsx`, `frontend/src/game/components/CommandInput.test.tsx` (+14) |

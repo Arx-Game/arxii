@@ -110,8 +110,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `UpgradeComboAction`/`RevertComboAction`/`JoinEncounterAction`/`LeaveEncounterAction`/
   `RallyAction` (takes only the social action, #3771; the condition `rally` action declares it too
   whenever a fight is on for the helper or the target, joining an outside helper to the fight)/
-  `DemoralizeAction`/`TauntAction`/`ParleyAction`
-  (social maneuvers, #1590/#1591)/
+  `DemoralizeAction`/`ParleyAction`
+  (social maneuvers, #1590/#1591; Taunt is now the social `TauntAction`, key `taunt`, #5328)/
   `ChargeAction`/`JoustAction` (mounted, #1843)/`StrikeAction` (key `combat_strike`, #4858:
   wraps `declare_strike`; kwargs `opponent_id` and `weapon_id` (web) or `weapon_name` (telnet),
   neither meaning bare hands; telnet `strike <opp> [with <weapon>]` / `combat strike`, web
