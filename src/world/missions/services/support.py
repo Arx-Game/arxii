@@ -58,11 +58,12 @@ def _qualifier_passes(
     capability_id: int | None,
     qualifier_rule: dict,
     character: ObjectDB,
+    minimum_value: int = 1,
 ) -> bool:
     """Check whether a support move's qualifier passes for ``character``.
 
-    Capability leg: the character must hold the capability (>0 effective value
-    via ``get_effective_capability_value``) or know a technique she could cast for it
+    Capability leg: the character must hold the capability at ``minimum_value`` or more
+    (via ``get_effective_capability_value``, #5423) or know a technique she could cast for it
     (``castable_technique_sources``, #5503). Predicate leg: the sanctioned
     predicate tree evaluated via ``CharacterPredicateContext``. A move must
     have at least one leg (DB CHECK constraint enforces this at write time).
@@ -72,7 +73,7 @@ def _qualifier_passes(
     cap_ok = True
     if capability_id is not None:
         cap = CapabilityType.objects.get(pk=capability_id)
-        cap_ok = get_effective_capability_value(character.sheet_data, cap) > 0 or bool(
+        cap_ok = get_effective_capability_value(character.sheet_data, cap) >= minimum_value or bool(
             castable_technique_sources(character, cap.pk)
         )
 
@@ -118,7 +119,9 @@ def _gem_support_moves(
     moves: list[SupportMove] = []
     tables = load_difficulty_tables() if gems else None
     for gem in gems:
-        qualifies = _qualifier_passes(gem.capability_id, gem.qualifier_rule, character)
+        qualifies = _qualifier_passes(
+            gem.capability_id, gem.qualifier_rule, character, gem.minimum_value
+        )
         is_rumored = bool(gem.rumor_text)
         if not qualifies and not is_rumored:
             continue
@@ -168,7 +171,9 @@ def _pattern_support_moves(node: MissionNode, character: ObjectDB, level: int) -
         if not (ct_match or cat_match):
             continue
 
-        qualifies = _qualifier_passes(pattern.capability_id, pattern.qualifier_rule, character)
+        qualifies = _qualifier_passes(
+            pattern.capability_id, pattern.qualifier_rule, character, pattern.minimum_value
+        )
         is_rumored = bool(pattern.rumor_text)
         if not qualifies and not is_rumored:
             continue

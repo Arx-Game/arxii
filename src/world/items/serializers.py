@@ -626,12 +626,23 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
         return SilhouetteReadSerializer(silhouette).data
 
     def get_crafted_provenance(self, obj: ItemInstance) -> str | None:
-        """The crafted mechanical line + persona credits, or None (#2878)."""
+        """The crafted mechanical line + persona credits, or None (#2878).
+
+        The credits show only to someone they name (#5423). The viewer is ``viewer_sheet``
+        from the context, else the character carrying the piece: the inventory endpoints
+        show a player only her own items.
+        """
         from world.items.services.crafted_display import (  # noqa: PLC0415
             crafted_provenance_line,
         )
 
-        return crafted_provenance_line(obj)
+        viewer_sheet = self.context.get("viewer_sheet")
+        if viewer_sheet is None:
+            from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
+
+            holder = obj.game_object.db_location if obj.game_object is not None else None
+            viewer_sheet = resolve_actor_sheet(holder) if holder is not None else None
+        return crafted_provenance_line(obj, viewer_sheet)
 
     def get_is_currency_instrument(self, obj: ItemInstance) -> bool:
         """True iff ``obj`` is a minted coin (loose cache or grand coin, #1909).

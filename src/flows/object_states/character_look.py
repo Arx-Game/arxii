@@ -44,7 +44,8 @@ class CharacterLookParts:
     """Everything one look or glance at a character shows one viewer.
 
     A glance fills ``name``, ``box``, ``oddities`` and ``health`` alone. ``aura``, ``scars``
-    and ``perks`` are what a magical sight added to this one look.
+    and ``perks`` are what a magical sight added to this one look. ``findings`` are the
+    category lines of hidden things a sense caught, in the order a study numbers them (#5423).
     """
 
     name: str
@@ -61,6 +62,7 @@ class CharacterLookParts:
     aura: str = ""
     scars: list[SightScarLine] = field(default_factory=list)
     perks: list[PerkSightLine] = field(default_factory=list)
+    findings: list[str] = field(default_factory=list)
 
 
 def read_details(
@@ -119,6 +121,8 @@ def _sight_sections(parts: CharacterLookParts) -> list[str]:
         lines += _scar_section(parts.scars)
     if parts.perks:
         lines += _perk_section(parts.perks)
+    # Numbered, so telnet can name one: ``study <name> for <n>`` (#5423).
+    lines += [f"{number}. {text}" for number, text in enumerate(parts.findings, start=1)]
     return lines
 
 

@@ -1,9 +1,9 @@
 """Which ``TechniqueFunction`` values a technique counts as (#2443, #5403).
 
 Staff tag a technique's functions. One is also read off its applied conditions: a technique
-that applies a magical sight is a perception technique, tagged or not, so casting it is a
-perception cast for everything that answers one. Every reader of a technique's functions
-asks here.
+that applies a magical sight (a condition raising a sight capability, #5423) is a perception
+technique, tagged or not, so casting it is a perception cast for everything that answers one.
+Every reader of a technique's functions asks here.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from django.db.models import CharField, Q, Value
 
-from world.conditions.types import sight_condition_q, sight_grants
+from world.conditions.sight import is_sight, sight_condition_q
 from world.magic.constants import TechniqueFunction
 from world.magic.models.techniques import TechniqueAppliedCondition, TechniqueFunctionTag
 
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 def functions_of(technique: Technique) -> frozenset[str]:
     """The functions ``technique`` counts as, from its cached tags and applied conditions."""
     functions = {tag.function for tag in technique.cached_function_tags}
-    if any(sight_grants(row.condition) for row in technique.cached_condition_applications):
+    if any(is_sight(row.condition) for row in technique.cached_condition_applications):
         functions.add(TechniqueFunction.PERCEPTION)
     return frozenset(functions)
 

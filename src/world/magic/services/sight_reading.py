@@ -1,13 +1,13 @@
-"""What a viewer reads of a person's magic, by eye and by magical sight (#5403).
+"""What a viewer reads of a person's magic by eye, and the sight techniques she knows (#5403).
 
 A character is always read as presented now: the persona being worn, with any kit disguise
-on it. Nothing here rolls, writes or uses a sight up. The look calls these:
+on it. Nothing here rolls or writes. The look calls these:
 
 - ``scar_oddity_lines``: the Mage Scar lines the naked eye reads, for the Oddities heading.
 - ``scar_eye_lines``: each scar's filled eye line, for the observed-conditions list.
-- ``read_with_sight``: what the viewer's sights add to one look.
-- ``known_sight_techniques`` and ``active_sight_names``: the "Look with" buttons and the
-  status chips.
+- ``known_sight_techniques``: the "Study with" choices.
+
+What a sight capability adds to a look is read in ``world.forms.services.study`` (#5423).
 
 **The eye.** A scar reads its condition's ``observer_description``. It reads nothing when it
 marks no body or its condition is not visible to others. A persona's or kit's stated way of
@@ -18,10 +18,6 @@ clothing covers.
 
 **Whose text.** A character's own spot and sight text for a scar (``CharacterScarLook``)
 stand in for the scar's (``worn_scar_spot``, ``worn_scar_sight_text``).
-
-**A sight.** A grant reads when the best sight giving it did not fail. A sight no cast
-applied counts as ``SIGHT_UNCAST_SUCCESS_LEVEL``. Aura, scar detail and perks then read
-whole; true nature draws hidden details by the success level (``sight_reveal``).
 """
 
 from __future__ import annotations
@@ -33,14 +29,13 @@ from typing import TYPE_CHECKING
 
 from world.conditions.line_filler import fill_persona_line
 from world.conditions.services import active_condition_instances_by_sheet
-from world.conditions.sight import active_sight, cast_sights
-from world.conditions.types import ActiveSight, SightGrant, sight_grants
+from world.conditions.sight import is_sight
 from world.forms.models import ConcealmentLevel, HiddenFeature
 from world.forms.services.appearance import FaceRead, worn_overlay
-from world.forms.services.looks import glance_reveal, sight_reveal
+from world.forms.services.looks import glance_reveal
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal, OddityLine
 from world.items.services.appearance import covered_regions
-from world.magic.constants import SCAR_SHOWS_THROUGH_CLOTHING_TIER, SIGHT_UNCAST_SUCCESS_LEVEL
+from world.magic.constants import SCAR_SHOWS_THROUGH_CLOTHING_TIER
 from world.magic.models.alterations import MagicalAlterationTemplate
 from world.magic.models.techniques import (
     ConditionTargetKind,
@@ -52,9 +47,8 @@ from world.magic.services.alterations import (
     worn_scar_sight_text,
     worn_scar_spot,
 )
-from world.magic.services.drift import aura_in_words
-from world.magic.services.perks import persona_pronouns, shown_perk_text
-from world.magic.types.sight import SightRead, SightScarLine, SightTechnique
+from world.magic.services.perks import persona_pronouns
+from world.magic.types.sight import SightTechnique
 from world.scenes.models import Persona
 from world.scenes.services import active_persona_for_sheet
 
@@ -113,7 +107,7 @@ class _Mark:
         return OddityLine(self.key, self.eye_line, revealed=self.hidden or self.covered)
 
 
-def _filled(text: str, name: str, read_pronouns: Callable[[], PronounsData]) -> str:
+def filled_line(text: str, name: str, read_pronouns: Callable[[], PronounsData]) -> str:
     """``text`` filled for the persona; as typed when it cannot be filled or has no slot."""
     if "{" not in text and "}" not in text:
         return text.strip()
@@ -203,8 +197,8 @@ def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
             _Mark(
                 key=scar_detail_key(template.pk),
                 condition_id=instance.condition_id,
-                eye_line=_filled(condition.observer_description, persona.name, pronouns),
-                sight_line=_filled(
+                eye_line=filled_line(condition.observer_description, persona.name, pronouns),
+                sight_line=filled_line(
                     worn_scar_sight_text(looks.get(template.pk), condition),
                     persona.name,
                     pronouns,
@@ -416,94 +410,13 @@ def revealable_scar_keys(
     )
 
 
-def _level(instance: ConditionInstance) -> int:
-    level = instance.cast_success_level
-    return SIGHT_UNCAST_SUCCESS_LEVEL if level is None else level
-
-
-def _source(sight: ActiveSight, grant: SightGrant) -> ConditionInstance | None:
-    """The best sight up that reads ``grant``, or None when none does or its cast failed."""
-    giving = [i for i in sight.instances if grant in sight_grants(i.condition)]
-    best = max(giving, key=lambda i: (_level(i), -i.pk), default=None)
-    if best is None or _level(best) < 0:
-        return None
-    return best
-
-
-def reads_perks(sight: ActiveSight) -> bool:
-    """Whether a sight up reads the perks a persona shows."""
-    return _source(sight, SightGrant.PERKS) is not None
-
-
-def _reveal(sight: ActiveSight, viewer_sheet: CharacterSheet, face: FaceRead) -> AppearanceReveal:
-    source = _source(sight, SightGrant.TRUE_NATURE)
-    if source is None:
-        return glance_reveal(viewer_sheet, face.sheet, face=face)
-    return sight_reveal(
-        viewer_sheet,
-        face.sheet,
-        success_level=_level(source),
-        draw_seed=source.pk,
-        face=face,
-    )
-
-
-def read_with_sight(
-    viewer_sheet: CharacterSheet,
-    target_sheet: CharacterSheet,
-    *,
-    sight: ActiveSight | None = None,
-    face: FaceRead | None = None,
-) -> SightRead | None:
-    """What the sights up on the viewer add to a look at ``target_sheet``; None with none up.
-
-    Pass ``sight`` when ``active_sight`` was already read, and ``face`` to share one reading
-    of the target's face with the rest of the look. The caller has established that
-    the viewer can see the target, and calls ``consume_sight`` after it has rendered, and
-    only for a look the player chose at a character. A viewer with no cast sight up who
-    also makes a look roll calls this after the roll, so ``reveal`` includes it.
-    """
-    if sight is None:
-        sight = active_sight(viewer_sheet)
-    if not sight:
-        return None
-    face = face or FaceRead(target_sheet)
-    reveal = _reveal(sight, viewer_sheet, face)
-
-    aura = ""
-    if _source(sight, SightGrant.AURA) is not None:
-        words = aura_in_words(target_sheet.aura_or_none)
-        aura = f"{words}." if words else ""
-
-    scars: list[SightScarLine] = []
-    if _source(sight, SightGrant.SCAR_DETAIL) is not None:
-        scars = [
-            SightScarLine(eye_line=mark.eye_line, sight_line=mark.sight_line)
-            for mark in face.scar_marks
-            if not mark.kept_from(reveal) and (mark.eye_line or mark.sight_line)
-        ]
-
-    perks = []
-    persona = face.persona
-    if reads_perks(sight) and persona is not None:
-        perks = shown_perk_text(persona, persona.name, pronouns=face.pronouns).sight_lines
-
-    return SightRead(
-        reveal=reveal,
-        replaces_roll=bool(cast_sights(sight)),
-        aura=aura,
-        scars=scars,
-        perks=perks,
-    )
-
-
 def self_sight_rows() -> list[TechniqueAppliedCondition]:
     """Every authored row by which a technique puts a sight on its caster, from the catalog
     kept whole in the identity map (#5403)."""
     return [
         row
         for row in TechniqueAppliedCondition.objects.cached_all("condition")
-        if row.target_kind == ConditionTargetKind.SELF and sight_grants(row.condition)
+        if row.target_kind == ConditionTargetKind.SELF and is_sight(row.condition)
     ]
 
 
@@ -521,8 +434,3 @@ def known_sight_techniques(sheet: CharacterSheet) -> list[SightTechnique]:
         (SightTechnique(technique_id=row.technique_id, name=row.display_name) for row in known),
         key=lambda sight: (sight.name.lower(), sight.technique_id),
     )
-
-
-def active_sight_names(sheet: CharacterSheet) -> list[str]:
-    """The names of the sights up on ``sheet`` now."""
-    return sorted(instance.condition.name for instance in active_sight(sheet).instances)

@@ -131,6 +131,20 @@ class ConditionCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         ),
     )
 
+    # Which sight finds a hidden condition of this category (#5423). Blank: plain eyes and
+    # skill can find it. The category points at the capability, never the reverse (ADR-0010).
+    revealed_by = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revealed_categories",
+        help_text=(
+            "The capability a character studies with to find a hidden condition of this "
+            "category, such as aura sight. Blank: anyone can find it with plain eyes and skill."
+        ),
+    )
+
     objects = NaturalKeyManager()
 
     class NaturalKeyConfig:
@@ -284,21 +298,6 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     )
     # What a viewer with magical sight reads (#5403)
     sight_text = models.TextField(blank=True, default="", db_default="")
-
-    # === Sight grants (#5403) ===
-    # A condition with any of these on is a sight: it adds readings to its bearer's look.
-    sight_reads_aura = models.BooleanField(
-        default=False, db_default=False, verbose_name="Grants aura"
-    )
-    sight_reads_scars = models.BooleanField(
-        default=False, db_default=False, verbose_name="Grants scar detail"
-    )
-    sight_reads_perks = models.BooleanField(
-        default=False, db_default=False, verbose_name="Grants perks"
-    )
-    sight_reads_true_nature = models.BooleanField(
-        default=False, db_default=False, verbose_name="Grants true nature"
-    )
 
     # === Duration Settings ===
     default_duration_type = models.CharField(
@@ -454,8 +453,9 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         default=0,
         help_text=(
             "How hard it is for an observer to detect this condition on a target (0 = "
-            "obvious, higher = harder to detect). Drives the reveal_condition detection "
-            "check difficulty. Authored in tenths of one level's width."
+            "obvious, higher = harder to detect). Every full level of it conceals the "
+            "condition from a study by one success level. Authored in tenths of one level's "
+            "width."
         ),
     )
 
@@ -848,6 +848,14 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         """
         return list(self.conditiondamagedealtmodifier_set.all())
 
+    @PrunedCachedProperty
+    def cached_capability_effects(self) -> list[ConditionCapabilityEffect]:
+        """This condition's own capability effects, with their capabilities (#5423).
+
+        Writes clear it through ``ConditionCapabilityEffect.related_cache_fields``.
+        """
+        return list(self.conditioncapabilityeffect_set.select_related("capability"))
+
     @cached_property
     def reactive_handler(self) -> ConditionTemplateReactiveHandler:
         from world.conditions.handlers import ConditionTemplateReactiveHandler  # noqa: PLC0415
@@ -1066,6 +1074,14 @@ class ConditionStage(
         """
         return list(self.conditiondamagedealtmodifier_set.all())
 
+    @PrunedCachedProperty
+    def cached_capability_effects(self) -> list[ConditionCapabilityEffect]:
+        """This stage's capability effects, with their capabilities (#5423).
+
+        Writes clear it through ``ConditionCapabilityEffect.related_cache_fields``.
+        """
+        return list(self.conditioncapabilityeffect_set.select_related("capability"))
+
 
 class ConditionStageOnEntry(SharedMemoryModel):
     """Through model: conditions applied when a target enters a stage (Scope 6 §4.1)."""
@@ -1213,7 +1229,7 @@ class ConditionOrStageEffect(models.Model):
 # =============================================================================
 
 
-class ConditionCapabilityEffect(NaturalKeyMixin, ConditionOrStageEffect):
+class ConditionCapabilityEffect(NaturalKeyMixin, RelatedCacheClearingMixin, ConditionOrStageEffect):
     """
     Defines how a condition affects a capability.
 
@@ -1244,7 +1260,10 @@ class ConditionCapabilityEffect(NaturalKeyMixin, ConditionOrStageEffect):
         ),
     )
 
-    objects = NaturalKeyManager()
+    objects = OwnerCachedEffectManager()
+
+    # Clears the owner's cached_capability_effects on save and delete (#5423).
+    related_cache_fields: ClassVar[list[str]] = ["condition", "stage"]
 
     class NaturalKeyConfig:
         fields = ["condition", "stage", "capability"]
@@ -2040,7 +2059,7 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         help_text=(
             "Whether the bearer is IC-aware of this condition. Unaware bearers "
             "cannot self-initiate break-free. Obvious conditions default True; "
-            "subtle ones default False. Flipped by a successful reveal_condition check."
+            "subtle ones default False. Set when someone who studied it tells them."
         ),
     )
     pending_rally_bonus = models.PositiveSmallIntegerField(

@@ -2194,7 +2194,15 @@ class MissionAssistPattern(SharedMemoryModel):
         null=True,
         blank=True,
         related_name="assist_patterns",
-        help_text="Capability leg: the participant must hold this capability (>0 effective value).",
+        help_text=(
+            "Capability leg: the participant must hold this capability at the minimum value "
+            "or more."
+        ),
+    )
+    # The value the capability leg asks for (#5423). 1 is "above 0".
+    minimum_value = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="The least value of the capability that qualifies (1 means any at all).",
     )
     qualifier_rule = models.JSONField(
         default=dict,
@@ -2289,6 +2297,11 @@ class MissionNodeSupportOption(SharedMemoryModel):
         blank=True,
         related_name="+",
         help_text="Capability leg (optional when qualifier_rule covers it).",
+    )
+    # The value the capability leg asks for (#5423). 1 is "above 0".
+    minimum_value = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="The least value of the capability that qualifies (1 means any at all).",
     )
     qualifier_rule = models.JSONField(
         default=dict,

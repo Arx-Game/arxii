@@ -7,6 +7,11 @@ Y."). The ladders' names ARE the display grammar — no translation layer.
 
 Shared by the telnet appearance section and the web serializer field so the
 two surfaces can never drift.
+
+The credits are shown only to the people they name (#5423): the maker, the designer and the
+person the piece was made for, and staff. Anyone else learns them by studying the piece
+(``world.forms.services.study``), which reads ``credit_sentences``. Quality, form and accents
+are the piece's appearance and stay visible to everyone.
 """
 
 from __future__ import annotations
@@ -154,11 +159,40 @@ def _gone_sentence(instance: ItemInstance) -> str:
     return f"Gone: {note}." if note else "It is gone."
 
 
-def crafted_provenance_line(instance: ItemInstance) -> str | None:
+def is_credited(instance: ItemInstance, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether ``viewer_sheet`` is named by the piece's credits: its maker, its designer or
+    the person it was made for (#5423). Staff read every credit too."""
+    if viewer_sheet is None:
+        return False
+    from core_management.permissions import is_staff_observer  # noqa: PLC0415
+
+    maker, designer = _credit_personas(instance)
+    named = {
+        instance.crafter_character_sheet_id,
+        instance.designer_character_sheet_id,
+        *(
+            persona.character_sheet_id
+            for persona in (maker, designer, instance.dedicated_to_persona)
+            if persona is not None
+        ),
+    }
+    return viewer_sheet.pk in named or is_staff_observer(viewer_sheet.character)
+
+
+def credit_sentences(instance: ItemInstance) -> list[str]:
+    """The piece's credits: who made it, for whom, and who designed it (#2066, #4512)."""
+    maker, designer = _credit_personas(instance)
+    return _credit_sentences(instance, maker, designer)
+
+
+def crafted_provenance_line(
+    instance: ItemInstance, viewer_sheet: CharacterSheet | None = None
+) -> str | None:
     """The mechanical + credits line for a crafted piece, or None.
 
     None for items with no quality tier, no accents, and no credits —
-    found/spawned objects stay prose-only.
+    found/spawned objects stay prose-only. The credits are in the line only when
+    ``viewer_sheet`` is one of the people they name (``is_credited``, #5423).
     """
     sentences: list[str] = []
 
@@ -184,8 +218,8 @@ def crafted_provenance_line(instance: ItemInstance) -> str | None:
     # Credits (#2066 dual provenance, #4512): "Made by X for Y. Designed by Z. Facet work
     # by W." The designer is credited only when they wrote text; the maker's tie and the
     # fee are not shown. A piece worked from another item lists it, marked when it is gone.
-    maker, designer = _credit_personas(instance)
-    sentences.extend(_credit_sentences(instance, maker, designer))
+    if is_credited(instance, viewer_sheet):
+        sentences.extend(credit_sentences(instance))
     sentences.extend(_facet_work_and_lineage(instance))
     sentences.extend(_trophy_and_keepsake(instance))
     if instance.destroyed_at is not None:

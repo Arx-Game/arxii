@@ -16,7 +16,7 @@
  */
 
 import { useState } from 'react';
-import { Coins, Hand, Lock, Package, Sparkles, Trash2, Users, X, Zap } from 'lucide-react';
+import { Coins, Eye, Hand, Lock, Package, Sparkles, Trash2, Users, X, Zap } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
@@ -45,6 +45,7 @@ import type { ContainerAccessPolicy, ItemInstance, UseItemResult } from '../type
 import { useItemFacets, useQualityTiers, useRemoveItemFacet } from '../hooks/useItemFacets';
 import { useUseItem } from '../hooks/useUseItem';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
+import { useDispatchPlayerAction } from '@/combat/queries';
 import { AttachFacetDialog } from './AttachFacetDialog';
 import { ItemLifecycleControls } from './ItemLifecycleControls';
 import { KeepsakeSection } from './KeepsakeSection';
@@ -223,6 +224,22 @@ function ItemContent({
   // Use is only rendered when item.is_usable, and real renders always supply characterId.
   const useMutation = useUseItem(characterId ?? -1);
   const [useResult, setUseResult] = useState<UseItemResult | null>(null);
+  const { mutateAsync: dispatchStudy, isPending: isStudyPending } = useDispatchPlayerAction(
+    characterId ?? -1
+  );
+  const [studyNote, setStudyNote] = useState<string | null>(null);
+
+  // Study the thing for its credits and enchantments (#5423), on the one roll a scene gives.
+  function handleStudy() {
+    dispatchStudy({
+      ref: { backend: 'registry', registry_key: 'study_item' },
+      kwargs: { menu_target: { kind: 'items', target_id: item.id } },
+    })
+      .then((result) => setStudyNote(result.message ?? null))
+      .catch((err: unknown) => {
+        toast.error(err instanceof Error ? err.message : 'Failed to study the item.');
+      });
+  }
   const isConsumable = item.template?.is_consumable ?? false;
   const useDisabled = useMutation.isPending || (isConsumable && item.charges <= 0);
 
@@ -400,6 +417,15 @@ function ItemContent({
         {characterId !== undefined && <KeepsakeSection item={item} characterId={characterId} />}
       </div>
 
+      {studyNote && (
+        <div
+          data-testid="study-result"
+          className="mx-4 mb-2 whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-sm text-foreground"
+        >
+          {studyNote}
+        </div>
+      )}
+
       {useResult && (
         <div
           data-testid="use-result"
@@ -462,6 +488,12 @@ function ItemContent({
             <Button size="sm" variant="outline" onClick={() => onDeposit?.(item.id)}>
               <Coins className="mr-1.5 h-3.5 w-3.5" />
               Deposit
+            </Button>
+          )}
+          {characterId !== undefined && (
+            <Button size="sm" variant="outline" onClick={handleStudy} disabled={isStudyPending}>
+              <Eye className="mr-1.5 h-3.5 w-3.5" />
+              Study
             </Button>
           )}
           <Button size="sm" variant="outline" onClick={onAttachFacet}>

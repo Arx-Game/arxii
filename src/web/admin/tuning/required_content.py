@@ -3715,7 +3715,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
         FoundationalCapability,
     )
     from world.covenants.perks.constants import Situation  # noqa: PLC0415
-    from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.items.constants import (  # noqa: PLC0415
         ARMOR_SOAK_TARGET_NAME,
         FASHION_PRESENTATION_CHECK_TYPE_NAME,
@@ -4271,10 +4270,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="perception-check-type",
             label="Perception check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/forms/services/looks.py look_reveal()",
+            consumer="world/forms/services/looks.py roll_once()",
             consequence=(
-                "A look never sees through anything: nobody gets a roll against what a "
-                "character hides."
+                "A look or a study never sees through anything: nobody gets a roll against "
+                "what a character or a thing hides."
             ),
             probe=FilteredRowProbe(
                 label="CheckType",
@@ -4299,17 +4298,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 ),
                 absent_detail="No partial success or success has a chance above 0.",
             ),
-        ),
-        ContentDependency(
-            key="identification-check-type",
-            label="Identification check type",
-            tier=DependencyTier.REQUIRED,
-            consumer="world/forms/services/identification.py:501 attempt_identification()",
-            consequence=(
-                "Attempting to recognize a masked or disguised character crashes "
-                "with CheckType.DoesNotExist instead of rolling the check."
-            ),
-            probe=NamedRowsProbe(label="CheckType", names=(IDENTIFICATION_CHECK_TYPE_NAME,)),
         ),
         ContentDependency(
             key="magical-endurance-check-type",

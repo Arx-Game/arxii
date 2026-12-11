@@ -1,0 +1,702 @@
+"""Studying a person or a thing: what can be found, how well it reads, and who notices (#5423).
+
+One act, one roll. A viewer gets one roll against a face or a thing per scene, or per day
+where there is no scene (``world.forms.services.looks``). The look, every study and identify
+read that same stored roll.
+
+**Findings.** On a person: her aura, scar detail, perks and true nature (a sense reads these
+whole, in the look), a hidden condition (a curse, a compulsion, corruption), an enchantment
+on something she wears, her identity under a mask, and her mood. On a thing: its
+enchantments and its credits. Each finding has a kind (``StudyKind``), the sight capability
+it needs (or none: plain eyes and skill), how many success levels it is concealed by, and
+whether reading it is invasive.
+
+**Reading level.** The stored success level, raised by the viewer's capability for the kind
+(``sight_levels``), lowered by the finding's concealment. A finding reads at a level above 0.
+A required sight at 0 reads nothing of its kind, whatever the roll. A study that finds
+nothing reads the same as one that fails.
+
+**Noticing.** An ordinary look at a description alerts nobody. When the look's one roll is
+first made and it sees through something or a sense reads something, the target may notice
+(``target_may_notice``). An invasive study gets one more notice roll the first time each
+finding is studied this scene (``LookStudy``); ``discreet`` asks that roll at Hard, and the
+``study`` lever targets ease or harden it. Benign study (mood, credits, an item nobody wears)
+never sets off a notice roll.
+
+Findings never leave the server with an id or a name in them: the client gets a kind, a
+category line and an opaque handle (``FindingLine``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+import hashlib
+from typing import TYPE_CHECKING
+
+from django.utils import timezone
+
+from world.conditions.constants import SIGHT_CAPABILITY_NAMES
+from world.conditions.sight import is_up, sight_levels, sight_values
+from world.conditions.types import SightValues
+from world.forms.constants import StudyKind
+from world.forms.models import LookStudy
+from world.forms.services.looks import (
+    LookKey,
+    drawn_reveal,
+    face_roll_once,
+    item_look_key,
+    look_key,
+    roll_once,
+    sees_everything,
+    target_may_notice,
+)
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal, FindingLine, StudyResult
+from world.magic.types.sight import SightRead, SightScarLine
+from world.scenes.action_constants import DifficultyChoice
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.character_sheets.types import PronounsData
+    from world.conditions.models import ConditionInstance, ConditionTemplate
+    from world.forms.models import LookResult
+    from world.forms.services.appearance import FaceRead
+    from world.items.models import ItemInstance
+
+#: A finding reads at a reading level above this (a success).
+READS_ABOVE = 0
+
+#: The category line for a hidden condition on a person. PLACEHOLDER wording.
+HIDDEN_CONDITION_LINE = "Something is working on {object}."
+#: The category line for an enchantment on something a person wears. PLACEHOLDER wording.
+ENCHANTMENT_LINE = "An enchantment on something {subject} {wears}."
+#: What a study that found nothing, or failed, tells the studier. PLACEHOLDER wording.
+NOTHING_COMES_CLEAR = "Nothing more comes clear."
+#: What the target of an invasive study reads on noticing it; ``{what}`` is what drew it.
+STUDY_NOTICED_LINE = "{name}'s gaze settles on {what}."
+#: What the studier reads on telling the target of a compulsion she found.
+TOLD_THEM_LINE = "You tell them what you see working on them."
+#: The studier's answer when she has no Empathy to read a mood with.
+NO_EMPATHY_LINE = "You lack the empathy to read others."
+#: The answer for an identity study at a face that is her own.
+NO_MASK_LINE = "Their face is their own; there is no mask to see through."
+SETTLED_MOOD_LINE = "You sense that {name}'s feelings are settled."
+SENSED_MOOD_LINE = "You sense that {name} feels {mood}."
+
+#: What drew an invasive study's gaze, as the target reads it, by kind.
+_WHAT_DREW_IT = {
+    StudyKind.IDENTITY: "your face",
+    StudyKind.HIDDEN_CONDITION: "you",
+    StudyKind.ENCHANTMENT: "something you wear",
+}
+
+#: The specialization a mood study needs (#2994). Content: an unauthored one gates mood off.
+MOOD_SPECIALIZATION_NAME = "Empathy"
+
+#: Named questions a study asks of a person or a thing, as the client and telnet send them.
+PERSON_PURPOSES = (StudyKind.IDENTITY, StudyKind.MOOD)
+ITEM_PURPOSES = (StudyKind.CREDITS, StudyKind.ENCHANTMENT)
+
+#: The level a thing nobody holds is read at: difficulty never scales to the roller.
+_UNHELD_ITEM_LEVEL = 1
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One thing a viewer could find on a face or a thing. Server side only."""
+
+    kind: str
+    #: Names it to the server ("condition:12"); hashed into the client's handle.
+    key: str
+    #: The capability that must be above 0 to read it, or None for plain eyes and skill.
+    required: str | None
+    invasive: bool
+    #: The category line a look or a general study shows; blank for whole readings.
+    line: str = ""
+    instance: ConditionInstance | None = None
+    template: ConditionTemplate | None = None
+    #: Concealment in success levels, read only when the reading is needed.
+    concealment: Callable[[], int] = lambda: 0
+
+
+def handle_for(result: LookResult, key: str) -> str:
+    """The opaque handle the client names a finding by: stable for one stored roll."""
+    return hashlib.sha256(f"{result.pk}:{key}".encode()).hexdigest()[:16]
+
+
+def capability_value(sheet: CharacterSheet, sight: SightValues, name: str | None) -> int:
+    """The viewer's value on the capability ``name`` (a sight from ``sight``, any other read
+    whole); 0 when it is not authored."""
+    if name is None:
+        return 0
+    if name in SIGHT_CAPABILITY_NAMES:
+        return sight.value(name)
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+
+    capability = CapabilityType.objects.filter(name=name).first()
+    return 0 if capability is None else get_effective_capability_value(sheet, capability)
+
+
+def findable(sheet: CharacterSheet, sight: SightValues, finding: Finding) -> bool:
+    """A finding with no required capability is open to anyone; one that needs a capability
+    is closed to a viewer at 0 (rule 16: a sight at 0 reads nothing of its kind)."""
+    return finding.required is None or capability_value(sheet, sight, finding.required) > 0
+
+
+def reading_level(
+    result: LookResult, sheet: CharacterSheet, sight: SightValues, finding: Finding
+) -> int:
+    """The stored roll, raised by the viewer's capability for the finding, less its
+    concealment."""
+    raised = sight_levels(capability_value(sheet, sight, finding.required))
+    return result.success_level + raised - finding.concealment()
+
+
+def reads(result: LookResult, sheet: CharacterSheet, sight: SightValues, finding: Finding) -> bool:
+    """Whether the viewer reads ``finding`` on the stored roll ``result``."""
+    return findable(sheet, sight, finding) and (
+        reading_level(result, sheet, sight, finding) > READS_ABOVE
+    )
+
+
+# --- Concealment ------------------------------------------------------------------------------
+
+
+def condition_concealment(instance: ConditionInstance) -> int:
+    """How many success levels a hidden condition is concealed by (#5423).
+
+    Its subtlety (tenths of a level, ``subtlety_tenths``), plus how far its caster's
+    opposition on the condition's detection check sits above Normal at the bearer's level,
+    read as levels by ``difficulty_level_for_points``. A hold nobody else cast has only its
+    subtlety. PLACEHOLDER rule for tuning.
+    """
+    from world.checks.services import difficulty_level_for_points  # noqa: PLC0415
+    from world.conditions.services import caster_opposition  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+
+    template = instance.condition
+    levels = template.subtlety_tenths // 10
+    caster = instance.source_character
+    check_type = template.break_free_check_type or template.resist_check_type
+    if caster is None or check_type is None or caster.pk == instance.target_id:
+        return levels
+    points = caster_opposition(instance, check_type)
+    above = difficulty_level_for_points(points) - get_character_path_level(instance.target)
+    return levels + max(0, above)
+
+
+# --- Person findings --------------------------------------------------------------------------
+
+
+def _hidden_kind(instance: ConditionInstance) -> str | None:
+    """The kind of hidden thing ``instance`` is on its bearer, or None when it is not hidden."""
+    template = instance.condition
+    if template.is_visible_to_others:
+        return None
+    if instance.source_item_id is not None:
+        return StudyKind.ENCHANTMENT
+    category = template.category
+    if (
+        category.alters_behavior
+        or category.revealed_by_id is not None
+        or template.corruption_resonance_id is not None
+    ):
+        return StudyKind.HIDDEN_CONDITION
+    return None
+
+
+#: The subject pronoun that takes a plural verb ("they wear").
+_PLURAL_SUBJECT = "they"
+
+
+def _verb_for(subject: str) -> str:
+    return "wear" if subject.strip().lower() == _PLURAL_SUBJECT else "wears"
+
+
+def hidden_findings(target_sheet: CharacterSheet, pronouns: PronounsData) -> list[Finding]:
+    """The hidden conditions and worn enchantments on ``target_sheet`` now, oldest first."""
+    now = timezone.now()
+    findings: list[Finding] = []
+    instances = sorted(target_sheet.character.conditions.current(), key=lambda i: i.pk)
+    for instance in instances:
+        if not is_up(instance, now):
+            continue
+        kind = _hidden_kind(instance)
+        if kind is None:
+            continue
+        revealed_by = instance.condition.category.revealed_by
+        if kind == StudyKind.ENCHANTMENT:
+            line = ENCHANTMENT_LINE.format(
+                subject=pronouns["subject"], wears=_verb_for(pronouns["subject"])
+            )
+            key = f"enchantment:{instance.pk}"
+        else:
+            line = HIDDEN_CONDITION_LINE.format(object=pronouns["object"])
+            key = f"condition:{instance.pk}"
+        findings.append(
+            Finding(
+                kind=kind,
+                key=key,
+                required=revealed_by.name if revealed_by is not None else None,
+                invasive=True,
+                line=line,
+                instance=instance,
+                template=instance.condition,
+                concealment=lambda instance=instance: condition_concealment(instance),
+            )
+        )
+    return findings
+
+
+# --- The look ---------------------------------------------------------------------------------
+
+
+def _aura_words(target_sheet: CharacterSheet) -> str:
+    from world.magic.services.drift import aura_in_words  # noqa: PLC0415
+
+    words = aura_in_words(target_sheet.aura_or_none)
+    return f"{words}." if words else ""
+
+
+def _scar_lines(face: FaceRead, reveal: AppearanceReveal) -> list[SightScarLine]:
+    return [
+        SightScarLine(eye_line=mark.eye_line, sight_line=mark.sight_line)
+        for mark in face.scar_marks
+        if not mark.kept_from(reveal) and (mark.eye_line or mark.sight_line)
+    ]
+
+
+def _perk_lines(face: FaceRead) -> list:
+    from world.magic.services.perks import shown_perk_text  # noqa: PLC0415
+
+    persona = face.persona
+    if persona is None:
+        return []
+    return shown_perk_text(persona, persona.name, pronouns=face.pronouns).sight_lines
+
+
+def _everything_read(sight: SightValues, face: FaceRead) -> SightRead:
+    """Her own look, or staff's: every detail, and every sense she has up reads whole."""
+    from world.forms.services.looks import SEES_EVERYTHING  # noqa: PLC0415
+
+    return SightRead(
+        reveal=SEES_EVERYTHING,
+        aura=_aura_words(face.sheet) if sight.aura_sight > 0 else "",
+        scars=_scar_lines(face, SEES_EVERYTHING) if sight.scar_sight > 0 else [],
+        perks=_perk_lines(face) if sight.perk_sight > 0 else [],
+    )
+
+
+def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
+    """What a look the player chose shows of ``face``, and what her senses read (#5423).
+
+    Rolls once, the first time anything here needs a roll: a detail the face hides, or
+    something a sense she has up could read (an aura with something in it, a scar with a
+    line, a perk she shows, a hidden thing on her). With nothing to read there is no roll
+    and no row. True sight raises the roll for the hidden details; each other sense raises
+    it for its own reading, and the target's aura veil lowers the aura's. When the roll is
+    made here and it shows anything, the target may notice (rule 29, 29a).
+    """
+    target_sheet = face.sheet
+    sight = sight_values(viewer_sheet)
+    if sees_everything(viewer_sheet, target_sheet):
+        return _everything_read(sight, face)
+    if face.persona is None:
+        return SightRead(reveal=NOTHING_REVEALED)
+
+    revealable = face.revealable_keys
+    aura = _aura_words(target_sheet) if sight.aura_sight > 0 else ""
+    scars_up = sight.scar_sight > 0 and any(m.eye_line or m.sight_line for m in face.scar_marks)
+    perks = _perk_lines(face) if sight.perk_sight > 0 else []
+    hidden = (
+        [
+            f
+            for f in hidden_findings(target_sheet, face.pronouns)
+            if findable(viewer_sheet, sight, f)
+        ]
+        if sight.senses
+        else []
+    )
+    if not (revealable or aura or scars_up or perks or hidden):
+        return SightRead(reveal=NOTHING_REVEALED)
+
+    key = look_key(viewer_sheet, target_sheet)
+    if key is None:
+        return SightRead(reveal=NOTHING_REVEALED)
+    result, created = face_roll_once(key, target_sheet)
+    if result is None:
+        return SightRead(reveal=NOTHING_REVEALED)
+
+    level = result.success_level
+    reveal = (
+        drawn_reveal(result, revealable, level + sight_levels(sight.true_sight))
+        if revealable
+        else NOTHING_REVEALED
+    )
+    if aura:
+        veil = sight_levels(sight_values(target_sheet).aura_veil)
+        if level + sight_levels(sight.aura_sight) - veil <= READS_ABOVE:
+            aura = ""
+    scars = (
+        _scar_lines(face, reveal)
+        if scars_up and level + sight_levels(sight.scar_sight) > READS_ABOVE
+        else []
+    )
+    if perks and level + sight_levels(sight.perk_sight) <= READS_ABOVE:
+        perks = []
+    findings = [
+        FindingLine(kind=f.kind, handle=handle_for(result, f.key), text=f.line)
+        for f in hidden
+        if reads(result, viewer_sheet, sight, f)
+    ]
+    if created and (reveal.keys or aura or scars or perks or findings):
+        target_may_notice(key, target_sheet)
+    return SightRead(reveal=reveal, aura=aura, scars=scars, perks=perks, findings=findings)
+
+
+# --- Studying a person ------------------------------------------------------------------------
+
+
+def _first_study(result: LookResult, key: str) -> bool:
+    """Record that ``key`` was studied on ``result``; True the first time this scene."""
+    _row, created = LookStudy.objects.get_or_create(look_result=result, key=key)
+    return created
+
+
+def _notice_study(
+    key: LookKey,
+    target_sheet: CharacterSheet,
+    *,
+    kind: str,
+    discreet: bool,
+) -> None:
+    """The target's roll to notice an invasive study (rule 28). Harder when discreet."""
+    from world.mechanics.constants import (  # noqa: PLC0415
+        STUDY_CATEGORY_NAME,
+        STUDY_DISCREET_TARGET_NAME,
+        STUDY_SENSE_TARGET_NAME,
+    )
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    ease = lever_total(target_sheet, STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME) - lever_total(
+        key.viewer, STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME
+    )
+    line = STUDY_NOTICED_LINE.replace("{what}", _WHAT_DREW_IT.get(kind, "you"))
+    target_may_notice(
+        key,
+        target_sheet,
+        line=line,
+        word=DifficultyChoice.HARD if discreet else DifficultyChoice.NORMAL,
+        ease=ease,
+    )
+
+
+def _filled_sight_text(template: ConditionTemplate, face: FaceRead) -> str:
+    from world.magic.services.sight_reading import filled_line  # noqa: PLC0415
+
+    persona = face.persona
+    name = persona.name if persona is not None else ""
+    return filled_line(template.sight_text, name, lambda: face.pronouns)
+
+
+def _finding_answer(finding: Finding, face: FaceRead) -> str:
+    """What a successful study of a hidden condition or an enchantment reads."""
+    template = finding.template
+    if template is None:
+        return NOTHING_COMES_CLEAR
+    text = _filled_sight_text(template, face)
+    return f"{template.name}: {text}" if text else f"{template.name}."
+
+
+def _tell_target(finding: Finding) -> bool:
+    """Make the bearer aware of a behaviour-altering condition the study found (#2706)."""
+    instance = finding.instance
+    if instance is None or not instance.condition.category.alters_behavior:
+        return False
+    if not instance.is_aware:
+        instance.is_aware = True
+        instance.save(update_fields=["is_aware"])
+    return True
+
+
+def study_person(  # noqa: PLR0913 - one entry point for every study of a person
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    *,
+    purpose: str = "",
+    guess: str | None = None,
+    discreet: bool = False,
+    tell: bool = False,
+) -> StudyResult:
+    """Study ``target_sheet`` for ``purpose`` (#5423).
+
+    ``purpose`` is blank for a general study, which lists the category of each hidden thing
+    the viewer can find, by plain eyes or her senses; ``identity`` or ``mood`` for a named
+    question; or a finding's handle from a look or a general study. The caller has
+    established that the viewer can see the target.
+    """
+    from world.forms.services.appearance import FaceRead  # noqa: PLC0415
+
+    face = FaceRead(target_sheet)
+    if purpose == StudyKind.IDENTITY:
+        return _study_identity(viewer_sheet, target_sheet, guess=guess, discreet=discreet)
+    if purpose == StudyKind.MOOD:
+        return _study_mood(viewer_sheet, target_sheet, face)
+
+    key = look_key(viewer_sheet, target_sheet)
+    if key is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    sight = sight_values(viewer_sheet)
+    hidden = [
+        f for f in hidden_findings(target_sheet, face.pronouns) if findable(viewer_sheet, sight, f)
+    ]
+    result, created = face_roll_once(key, target_sheet)
+    if result is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+
+    if not purpose:
+        lines = [
+            FindingLine(kind=f.kind, handle=handle_for(result, f.key), text=f.line)
+            for f in hidden
+            if reads(result, viewer_sheet, sight, f)
+        ]
+        return _listed(key, target_sheet, lines, first_roll=created)
+
+    finding = _named_finding(result, viewer_sheet, sight, hidden, purpose)
+    if finding is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    if _first_study(result, finding.key) and finding.invasive:
+        _notice_study(key, target_sheet, kind=finding.kind, discreet=discreet)
+    if not reads(result, viewer_sheet, sight, finding):
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    message = _finding_answer(finding, face)
+    if tell and _tell_target(finding):
+        message = f"{message}\n{TOLD_THEM_LINE}"
+    return StudyResult(success=True, message=message)
+
+
+def _listed(
+    key: LookKey, target_sheet: CharacterSheet, lines: list[FindingLine], *, first_roll: bool
+) -> StudyResult:
+    """A general study's answer: the category line of each thing found, numbered as a look
+    numbers them. The roll made here and finding something may be noticed, as a look's is."""
+    if not lines:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    if first_roll:
+        target_may_notice(key, target_sheet)
+    numbered = [f"{number}. {line.text}" for number, line in enumerate(lines, start=1)]
+    return StudyResult(success=True, message="\n".join(numbered), findings=lines)
+
+
+def _named_finding(
+    result: LookResult,
+    viewer_sheet: CharacterSheet,
+    sight: SightValues,
+    hidden: list[Finding],
+    purpose: str,
+) -> Finding | None:
+    """The finding ``purpose`` names: its handle (the web), its number among the lines the
+    viewer reads (telnet, ``study <name> for 2``), or the name of the worn piece an
+    enchantment is on (telnet, ``study <name> for charm``)."""
+    by_handle = next((f for f in hidden if handle_for(result, f.key) == purpose), None)
+    if by_handle is not None:
+        return by_handle
+    readable = [f for f in hidden if reads(result, viewer_sheet, sight, f)]
+    text = purpose.strip().lower()
+    if text.isdigit():
+        index = int(text) - 1
+        return readable[index] if 0 <= index < len(readable) else None
+    for finding in hidden:
+        item = finding.instance.source_item if finding.instance is not None else None
+        if item is not None and text and text in item.display_name.lower():
+            return finding
+    return None
+
+
+def _study_identity(
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    *,
+    guess: str | None,
+    discreet: bool,
+) -> StudyResult:
+    """Who is under the face (#1107): Identify, as a purpose of study, on the one roll."""
+    from world.forms.services.identification import (  # noqa: PLC0415
+        attempt_identification,
+        is_masked_from,
+    )
+    from world.forms.types import IdentificationOutcome  # noqa: PLC0415
+
+    if not is_masked_from(viewer_sheet, target_sheet):
+        return StudyResult(success=False, message=NO_MASK_LINE)
+    key = look_key(viewer_sheet, target_sheet)
+    if key is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    result, _created = face_roll_once(key, target_sheet)
+    first = result is not None and _first_study(result, f"identity:{key.persona.pk}")
+    outcome = attempt_identification(
+        viewer_sheet.character, target_sheet.character, guess_name=guess, first_study=first
+    )
+    if first:
+        _notice_study(key, target_sheet, kind=StudyKind.IDENTITY, discreet=discreet)
+    return StudyResult(
+        success=outcome.outcome == IdentificationOutcome.SUCCESS,
+        message=outcome.player_message,
+    )
+
+
+def _empathy_value(viewer_sheet: CharacterSheet) -> int:
+    from world.skills.models import CharacterSpecializationValue  # noqa: PLC0415
+
+    row = (
+        CharacterSpecializationValue.objects.filter(
+            character=viewer_sheet,
+            specialization__name__iexact=MOOD_SPECIALIZATION_NAME,
+            value__gte=1,
+        )
+        .order_by("-value")
+        .first()
+    )
+    return row.value if row is not None else 0
+
+
+def can_read_mood(viewer_sheet: CharacterSheet) -> bool:
+    """Whether the viewer holds the Empathy specialization mood needs (#2994)."""
+    return _empathy_value(viewer_sheet) > 0
+
+
+def _study_mood(
+    viewer_sheet: CharacterSheet, target_sheet: CharacterSheet, face: FaceRead
+) -> StudyResult:
+    """The target's declared mood (#2994): benign, read on the one roll, raised by Empathy."""
+    empathy = _empathy_value(viewer_sheet)
+    if empathy <= 0:
+        return StudyResult(success=False, message=NO_EMPATHY_LINE)
+    key = look_key(viewer_sheet, target_sheet)
+    if key is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    result, _created = face_roll_once(key, target_sheet)
+    if result is None or result.success_level + sight_levels(empathy) <= READS_ABOVE:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    persona = face.persona
+    name = persona.name if persona is not None else target_sheet.character.key
+    mood = target_sheet.current_mood
+    if mood is None:
+        return StudyResult(success=True, message=SETTLED_MOOD_LINE.format(name=name))
+    return StudyResult(
+        success=True, message=SENSED_MOOD_LINE.format(name=name, mood=mood.name.lower())
+    )
+
+
+# --- Studying a thing -------------------------------------------------------------------------
+
+
+def _item_wearer_sheet(item: ItemInstance) -> CharacterSheet | None:
+    """The character wearing or carrying ``item``, or None when nobody holds it."""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    game_object = item.game_object
+    holder = game_object.db_location if game_object is not None else None
+    if holder is None:
+        return None
+    try:
+        return holder.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return None
+
+
+def _is_worn(item: ItemInstance) -> bool:
+    return item.equipped_slots.exists()
+
+
+def item_findings(item: ItemInstance, viewer_sheet: CharacterSheet) -> list[Finding]:
+    """What a study can find on ``item``: each enchantment it gives its wearer, and its
+    credits when the viewer is not one of the people they name."""
+    from world.items.services.crafted_display import credit_sentences, is_credited  # noqa: PLC0415
+
+    wearer = _item_wearer_sheet(item)
+    invasive = wearer is not None and wearer.pk != viewer_sheet.pk and _is_worn(item)
+    findings = []
+    for row in item.worn_conditions.select_related("condition__category__revealed_by"):
+        template = row.condition
+        revealed_by = template.category.revealed_by
+        findings.append(
+            Finding(
+                kind=StudyKind.ENCHANTMENT,
+                key=f"item-enchantment:{row.pk}",
+                required=revealed_by.name if revealed_by is not None else None,
+                invasive=invasive,
+                template=template,
+                concealment=lambda template=template: template.subtlety_tenths // 10,
+            )
+        )
+    if credit_sentences(item) and not is_credited(item, viewer_sheet):
+        findings.append(
+            Finding(kind=StudyKind.CREDITS, key="credits", required=None, invasive=False)
+        )
+    return findings
+
+
+def _item_level(item: ItemInstance) -> int:
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+
+    wearer = _item_wearer_sheet(item)
+    return _UNHELD_ITEM_LEVEL if wearer is None else get_character_path_level(wearer.character)
+
+
+def study_item(
+    viewer_sheet: CharacterSheet,
+    item: ItemInstance,
+    *,
+    purpose: str = "",
+    discreet: bool = False,
+) -> StudyResult:
+    """Study ``item`` for its credits, its enchantments, or both when ``purpose`` is blank.
+
+    The caller has established that the viewer can see the item. An enchantment on a piece
+    someone else is wearing is invasive: its wearer may notice, once per scene.
+    """
+    from world.items.services.crafted_display import credit_sentences  # noqa: PLC0415
+
+    sight = sight_values(viewer_sheet)
+    wanted = [
+        f
+        for f in item_findings(item, viewer_sheet)
+        if (not purpose or f.kind == purpose) and findable(viewer_sheet, sight, f)
+    ]
+    if not wanted:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    key = item_look_key(viewer_sheet, item)
+    result, _created = roll_once(key, level=_item_level(item))
+    if result is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    wearer = _item_wearer_sheet(item)
+    answers = []
+    for finding in wanted:
+        first = _first_study(result, finding.key)
+        if first and finding.invasive and wearer is not None:
+            _notice_wearer(viewer_sheet, wearer, discreet=discreet)
+        if not reads(result, viewer_sheet, sight, finding):
+            continue
+        if finding.kind == StudyKind.CREDITS:
+            answers.append(" ".join(credit_sentences(item)))
+        elif finding.template is not None:
+            text = finding.template.sight_text.strip()
+            name = finding.template.name
+            answers.append(f"{name}: {text}" if text else f"{name}.")
+    if not answers:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    return StudyResult(success=True, message="\n".join(answers))
+
+
+def _notice_wearer(viewer_sheet: CharacterSheet, wearer: CharacterSheet, *, discreet: bool) -> None:
+    """The wearer's roll to notice a study of an enchantment on something she wears."""
+    key = look_key(viewer_sheet, wearer)
+    if key is None:
+        return
+    _notice_study(key, wearer, kind=StudyKind.ENCHANTMENT, discreet=discreet)

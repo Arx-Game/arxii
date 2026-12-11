@@ -5,7 +5,6 @@ Dataclasses and type definitions for the conditions service layer.
 """
 
 from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from django.db import models
@@ -78,64 +77,31 @@ class PlaceCastScope:
 CastApplied = set[tuple[int, int]]
 
 
-class SightGrant(StrEnum):
-    """One thing a magical sight reads on a look (#5403). The set is fixed by code."""
-
-    AURA = "aura"
-    SCAR_DETAIL = "scar_detail"
-    PERKS = "perks"
-    TRUE_NATURE = "true_nature"
-
-
-def sight_grants(template: "ConditionTemplate") -> tuple[SightGrant, ...]:
-    """The grants ``template`` gives. A condition with any grant is a sight (#5403)."""
-    flags = (
-        (SightGrant.AURA, template.sight_reads_aura),
-        (SightGrant.SCAR_DETAIL, template.sight_reads_scars),
-        (SightGrant.PERKS, template.sight_reads_perks),
-        (SightGrant.TRUE_NATURE, template.sight_reads_true_nature),
-    )
-    return tuple(grant for grant, granted in flags if granted)
-
-
-def sight_condition_q(prefix: str = "") -> models.Q:
-    """``sight_grants`` as a filter: conditions with any grant, ``prefix`` leading to them."""
-    return (
-        models.Q(**{f"{prefix}sight_reads_aura": True})
-        | models.Q(**{f"{prefix}sight_reads_scars": True})
-        | models.Q(**{f"{prefix}sight_reads_perks": True})
-        | models.Q(**{f"{prefix}sight_reads_true_nature": True})
-    )
-
-
 @dataclass(frozen=True)
-class SightReading:
-    """One grant a bearer holds now, with the success of the cast behind it (#5403).
+class SightValues:
+    """One character's sight capabilities now, on the capability ladder (#5423).
 
-    ``success_level`` is None when no cast applied the condition.
+    Each is the capability's value from its innate baseline, the conditions up on her and
+    her thread grants. 0 reads nothing of that kind. False when every value is 0.
     """
 
-    grant: SightGrant
-    success_level: int | None
+    aura_sight: int = 0
+    scar_sight: int = 0
+    perk_sight: int = 0
+    true_sight: int = 0
+    aura_veil: int = 0
 
+    def value(self, name: str) -> int:
+        """The value of the sight capability called ``name``; 0 for any other name."""
+        return int(getattr(self, name, 0) or 0)
 
-@dataclass(frozen=True)
-class ActiveSight:
-    """Every sight up on one character (#5403). False when no sight is up.
-
-    ``readings`` holds one entry per grant, at the best success level among the sights
-    that give it. ``instances`` are the sight conditions the readings come from.
-    """
-
-    readings: tuple[SightReading, ...] = ()
-    instances: tuple["ConditionInstance", ...] = ()
+    @property
+    def senses(self) -> bool:
+        """Whether any sense that reads is up (the veil hides; it reads nothing)."""
+        return any((self.aura_sight, self.scar_sight, self.perk_sight, self.true_sight))
 
     def __bool__(self) -> bool:
-        return bool(self.instances)
-
-    def reading(self, grant: SightGrant) -> SightReading | None:
-        """The reading for ``grant``, or None when no sight up gives it."""
-        return next((r for r in self.readings if r.grant == grant), None)
+        return self.senses or self.aura_veil > 0
 
 
 class AdvancementOutcome(models.TextChoices):

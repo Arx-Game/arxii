@@ -99,6 +99,9 @@ from world.mechanics.constants import (
     SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
     SOCIAL_DEFENSE_TIER_TARGET_NAME,
     SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
+    STUDY_CATEGORY_NAME,
+    STUDY_DISCREET_TARGET_NAME,
+    STUDY_SENSE_TARGET_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
     TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
@@ -163,6 +166,13 @@ def _build_readings() -> dict[tuple[str, str], LeverReading]:
         ),
         (DISGUISE_SIGHT_CATEGORY_NAME, _MAGICAL_SIGHT): LeverReading(
             "to see through magical disguises", ReadsAs.NUMBER
+        ),
+        # Studying someone (#5423), read in ``world.forms.services.study``.
+        (STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME): LeverReading(
+            "to study someone without being noticed", ReadsAs.NUMBER
+        ),
+        (STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME): LeverReading(
+            "to notice being studied", ReadsAs.NUMBER
         ),
         (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
             "Can train magic skills without a mentor", ReadsAs.YES_OR_NO

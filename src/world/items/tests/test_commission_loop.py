@@ -205,7 +205,8 @@ class CommissionTests(_CommissionCase):
         self.coat.refresh_from_db()
         self.assertEqual(self.coat.custom_name, "Highwind Coat")
         self.assertEqual(self.coat.designer_character_sheet, self.linnet)
-        line = crafted_provenance_line(self.coat)
+        # The designer reads her own credits (#5423).
+        line = crafted_provenance_line(self.coat, self.linnet)
         self.assertIn("Made by", line)
         self.assertIn("Designed by", line)
         self.assertIn(f"Facet work by {self.corwen.primary_persona.name}.", line)
@@ -286,7 +287,7 @@ class CommissionTests(_CommissionCase):
         self.assertEqual(self.coat.custom_name, "Highwind Coat")
         self.assertEqual(get_or_create_purse(self.linnet).balance, 500 - fee)
         self.assertFalse(MarketSale.objects.filter(item_instance=self.coat).exists())
-        self.assertNotIn("Facet work", crafted_provenance_line(self.coat))
+        self.assertNotIn("Facet work", crafted_provenance_line(self.coat, self.linnet))
 
 
 class GoneNoteTests(_CommissionCase):

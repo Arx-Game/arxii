@@ -1,17 +1,17 @@
-"""The one-time look roll and the stored rolls it shares with identify (#5403).
+"""The one roll per scene a viewer makes against a face or a thing (#5403, #5423).
 
 A viewer gets one roll against a face per scene, or per day where there is no scene. A face
-is the persona being worn and any kit disguise on it. ``LookResult`` keeps the success level;
-which details a success shows is drawn from that row, so reading it again gives the same
-answer.
+is the persona being worn and any kit disguise on it. A thing is an item instance. The look,
+every study and identify read the same ``LookResult``: which details a success shows is
+drawn from that row, so reading it again gives the same answer.
 
 For whoever shows a character to someone (look, glance, the sheet), pass the returned
 ``AppearanceReveal`` to ``resolve_appearance``. Pass them the ``FaceRead`` the render
 composes from, so the face is read once:
 
-- ``look_reveal`` for a look the player chose: rolls once, when there is something to reveal.
+- ``world.forms.services.study.read_look`` for a look the player chose: rolls once, when
+  there is something to reveal or a sense to read with.
 - ``glance_reveal`` for every other read: never rolls and writes nothing.
-- ``sight_reveal`` for the look a cast sight answers: no roll and nothing stored.
 
 The caller has already established that the viewer can see the target.
 
@@ -32,17 +32,18 @@ from django.utils import timezone
 from core_management.permissions import is_staff_observer
 from evennia_extensions.cached_property import pop_cached_rows
 from world.checks.perception_services import perception_check_type, resolve_perception_check
-from world.forms.constants import LookResultKind
 from world.forms.models import CharacterForm, LookOutcomeAward, LookResult
 from world.forms.services.appearance import FaceRead
 from world.forms.services.identification import disguise_sight_ease, presented_disguise_kind
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 from world.progression.services.skill_development import get_character_path_level
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import scene_for_character
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
+    from world.items.models import ItemInstance
     from world.scenes.models import Persona, Scene
 
 #: What the target privately reads on noticing a look that saw through (call 86). ``name`` is
@@ -55,46 +56,49 @@ SEES_EVERYTHING = AppearanceReveal(everything=True)
 
 @dataclass(frozen=True)
 class LookKey:
-    """What one stored roll is for: a viewer, a face as presented, and this scene or day."""
+    """What one stored roll is for: a viewer, a face as presented or a thing, and this
+    scene or day. Exactly one of ``persona`` and ``item`` is set."""
 
     viewer: CharacterSheet
-    persona: Persona
+    persona: Persona | None
     disguise_form: CharacterForm | None
     scene: Scene | None
+    item: ItemInstance | None = None
 
-    def _lookup(self, kind: str) -> dict[str, object]:
+    def _lookup(self) -> dict[str, object]:
         return {
             "viewer": self.viewer,
             "persona": self.persona,
+            "item_instance": self.item,
             "disguise_form": self.disguise_form,
             "scene": self.scene,
             "day": None if self.scene is not None else timezone.localdate(),
-            "kind": kind,
         }
 
-    def stored(self, kind: str) -> LookResult | None:
+    def stored(self) -> LookResult | None:
         """The roll already made for this key, if any, from the viewer's cached rolls."""
-        lookup = self._lookup(kind)
-        persona_id = self.persona.pk
+        persona_id = self.persona.pk if self.persona is not None else None
+        item_id = self.item.pk if self.item is not None else None
         form_id = self.disguise_form.pk if self.disguise_form is not None else None
         scene_id = self.scene.pk if self.scene is not None else None
+        day = self._lookup()["day"]
         return next(
             (
                 row
                 for row in self.viewer.cached_look_results
                 if row.persona_id == persona_id
+                and row.item_instance_id == item_id
                 and row.disguise_form_id == form_id
                 and row.scene_id == scene_id
-                and row.day == lookup["day"]
-                and row.kind == kind
+                and row.day == day
             ),
             None,
         )
 
-    def store(self, kind: str, success_level: int) -> tuple[LookResult, bool]:
+    def store(self, success_level: int) -> tuple[LookResult, bool]:
         """Keep a roll, and say whether this call kept it. A roll already kept wins."""
         kept, created = LookResult.objects.get_or_create(
-            **self._lookup(kind), defaults={"success_level": success_level}
+            **self._lookup(), defaults={"success_level": success_level}
         )
         if not created:
             # A row the viewer's cached rolls missed: read them again next time.
@@ -128,6 +132,17 @@ def look_key(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> Look
     )
 
 
+def item_look_key(viewer_sheet: CharacterSheet, item: ItemInstance) -> LookKey:
+    """The key for ``viewer_sheet`` studying ``item`` (#5423), in the scene she is playing in."""
+    return LookKey(
+        viewer=viewer_sheet,
+        persona=None,
+        disguise_form=None,
+        scene=scene_for_character(viewer_sheet.character),
+        item=item,
+    )
+
+
 def forget_disguise_rolls(disguise_form: CharacterForm) -> None:
     """Drop the stored rolls against a kit disguise that is being put on (call 75).
 
@@ -140,18 +155,23 @@ def forget_disguise_rolls(disguise_form: CharacterForm) -> None:
 def chance_for_success_level(success_level: int) -> int:
     """The percent chance each hidden detail shows at ``success_level`` (call 85).
 
-    A failure (``success_level`` below 0) shows nothing, and so does an outcome that staff
-    gave no ``LookOutcomeAward`` row. A Partial Success (0) follows the staff table.
+    A failure (``success_level`` below 0) shows nothing. A Partial Success (0) and better
+    follow the staff table: the highest authored outcome at or below the level, so a level a
+    sight raised past the best outcome reads that outcome's chance (#5423). A level with no
+    authored row at or below it shows nothing.
     """
     if success_level < 0:
         return 0
     # The authored table, kept whole in the identity map: asking again costs nothing.
-    chances = [
-        award.detail_chance_percent
+    rows = [
+        award
         for award in LookOutcomeAward.objects.cached_all("outcome_tier")
-        if award.outcome_tier.success_level == success_level
+        if 0 <= award.outcome_tier.success_level <= success_level
     ]
-    return max(chances, default=0)
+    if not rows:
+        return 0
+    best = max(row.outcome_tier.success_level for row in rows)
+    return max(row.detail_chance_percent for row in rows if row.outcome_tier.success_level == best)
 
 
 def drawn_detail_keys(keys: Iterable[str], *, success_level: int, seed: str) -> frozenset[str]:
@@ -178,12 +198,6 @@ def sees_everything(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) 
     return viewer_sheet.pk == target_sheet.pk or is_staff_observer(viewer_sheet.character)
 
 
-def _stored_reveal(result: LookResult, keys: Iterable[str]) -> AppearanceReveal:
-    return AppearanceReveal(
-        keys=drawn_detail_keys(keys, success_level=result.success_level, seed=f"look:{result.pk}")
-    )
-
-
 def glance_reveal(
     viewer_sheet: CharacterSheet,
     target_sheet: CharacterSheet,
@@ -200,7 +214,7 @@ def glance_reveal(
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
         return NOTHING_REVEALED
-    stored = key.stored(LookResultKind.LOOK)
+    stored = key.stored()
     if stored is None:
         return NOTHING_REVEALED
     chance = chance_for_success_level(stored.success_level)
@@ -212,92 +226,70 @@ def glance_reveal(
     )
 
 
-def look_reveal(
-    viewer_sheet: CharacterSheet,
-    target_sheet: CharacterSheet,
-    *,
-    face: FaceRead | None = None,
-) -> AppearanceReveal:
-    """What a look shows ``viewer_sheet``, rolling once if there is something to reveal.
+def roll_once(
+    key: LookKey, *, level: int, ease: int = 0, check_type: CheckType | None = None
+) -> tuple[LookResult | None, bool]:
+    """The stored roll for ``key``, rolling it first if this is the first ask (#5423).
 
-    The roll is Perception at Normal for the target's level, eased by the viewer's eye for
-    the kind of disguise worn (calls 83, 84). With nothing to reveal there is no roll and no
-    row. When the new roll shows something, the target may notice (call 86).
+    The roll is Perception at Normal for ``level`` (the target's), eased by ``ease``. Silent:
+    no Legend, no once-only bonus. Returns the row and whether this call made it; no row
+    when the Perception check type is missing, so a hidden thing never turns a look into an
+    error.
     """
-    if sees_everything(viewer_sheet, target_sheet):
-        return SEES_EVERYTHING
-    face = face or FaceRead(target_sheet)
-    # No persona worn is no key; nothing to reveal needs no key, so its scene is not read.
-    if face.persona is None or not face.revealable_keys:
-        return NOTHING_REVEALED
-    revealable = face.revealable_keys
-    key = look_key(viewer_sheet, target_sheet)
-    if key is None:
-        return NOTHING_REVEALED
-    stored = key.stored(LookResultKind.LOOK)
+    stored = key.stored()
     if stored is not None:
-        return _stored_reveal(stored, revealable)
-    # A missing check type must not turn a look into an error only a hidden thing raises.
-    check_type = perception_check_type()
+        return stored, False
+    check_type = check_type or perception_check_type()
     if check_type is None:
-        return NOTHING_REVEALED
-    target = target_sheet.character
+        return None, False
     result = resolve_perception_check(
-        viewer_sheet,
-        level=get_character_path_level(target),
+        key.viewer,
+        level=level,
         scene=key.scene,
-        ease=disguise_sight_ease(viewer_sheet, presented_disguise_kind(target)),
+        ease=ease,
         silent=True,
         check_type=check_type,
     )
-    kept, created = key.store(LookResultKind.LOOK, result.success_level)
-    reveal = _stored_reveal(kept, revealable)
-    # A look that found the roll already kept leaves the notice to the call that kept it.
-    if created and reveal.keys:
-        _target_may_notice(key, target_sheet, check_type)
-    return reveal
+    return key.store(result.success_level)
 
 
-def sight_reveal(
-    viewer_sheet: CharacterSheet,
+def face_roll_once(key: LookKey, target_sheet: CharacterSheet) -> tuple[LookResult | None, bool]:
+    """``roll_once`` for a face: at the target's level, eased by the viewer's eye for the kind
+    of disguise worn (calls 83, 84)."""
+    target = target_sheet.character
+    return roll_once(
+        key,
+        level=get_character_path_level(target),
+        ease=disguise_sight_ease(key.viewer, presented_disguise_kind(target)),
+    )
+
+
+def drawn_reveal(result: LookResult, keys: Iterable[str], success_level: int) -> AppearanceReveal:
+    """The details of ``keys`` a reading of ``result`` at ``success_level`` shows.
+
+    Seeded by the row, so the same roll always shows the same details, and a higher level
+    (a sight raising the roll) only adds to them.
+    """
+    return AppearanceReveal(
+        keys=_draw(keys, chance=chance_for_success_level(success_level), seed=f"look:{result.pk}")
+    )
+
+
+def target_may_notice(  # noqa: PLR0913 - keyword-only options of the one notice roll
+    key: LookKey,
     target_sheet: CharacterSheet,
     *,
-    success_level: int,
-    draw_seed: int,
-    face: FaceRead | None = None,
-) -> AppearanceReveal:
-    """What the one look a cast sight answers shows (calls 90, 91).
-
-    The cast already made the check, so nothing is rolled here. The result is for this look
-    only and is not stored; what an ordinary look found earlier is included.
-
-    Args:
-        viewer_sheet: the character with the sight up.
-        target_sheet: the character looked at.
-        success_level: how well the cast succeeded (``ConditionInstance.cast_success_level``).
-        draw_seed: a number that stays the same for this sight, such as the pk of its
-            ``ConditionInstance``, so asking twice draws the same details.
-        face: the target's face worn now, from a caller that renders it.
-    """
-    face = face or FaceRead(target_sheet)
-    earlier = glance_reveal(viewer_sheet, target_sheet, face=face)
-    if earlier.everything:
-        return earlier
-    key = look_key(viewer_sheet, target_sheet)
-    if key is None:
-        return earlier
-    chance = chance_for_success_level(success_level)
-    if not chance:
-        return earlier
-    drawn = _draw(face.revealable_keys, chance=chance, seed=f"sight:{draw_seed}:{key.persona.pk}")
-    return AppearanceReveal(keys=earlier.keys | drawn)
-
-
-def _target_may_notice(key: LookKey, target_sheet: CharacterSheet, check_type: CheckType) -> None:
-    """The target rolls Perception against a look that saw through (call 86).
+    line: str = NOTICED_LINE,
+    word: str = DifficultyChoice.NORMAL,
+    ease: int = 0,
+    check_type: CheckType | None = None,
+) -> None:
+    """The target rolls Perception against a look or study that saw something (call 86).
 
     Silent like the look. A viewer the target cannot perceive is never named, and neither
-    is one whose face the target blocked or IC-muted.
+    is one whose face the target blocked or IC-muted. ``line`` is filled with the name of the
+    persona the viewer wears (``{name}``). ``word`` and ``ease`` make the roll harder or
+    easier: a discreet study asks it at Hard (#5423).
     """
     from world.conditions.services import can_perceive  # noqa: PLC0415
     from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
@@ -316,13 +308,18 @@ def _target_may_notice(key: LookKey, target_sheet: CharacterSheet, check_type: C
     readers = {target.db_account_id, player.pk if player is not None else None} - {None}
     if readers & account_ids_hiding_ic_rows(looker):
         return
+    check_type = check_type or perception_check_type()
+    if check_type is None:
+        return
     result = resolve_perception_check(
         target_sheet,
         level=get_character_path_level(viewer),
+        word=word,
         scene=key.scene,
+        ease=ease,
         silent=True,
         check_type=check_type,
     )
     if result.success_level <= 0:
         return
-    narrate_privately(target, NOTICED_LINE.format(name=looker.name), scene=key.scene)
+    narrate_privately(target, line.format(name=looker.name), scene=key.scene)

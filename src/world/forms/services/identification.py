@@ -30,7 +30,6 @@ from world.societies.constants import FameTier
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult
     from world.scenes.models import Persona, PersonaDiscovery
 
 # --- Baseline difficulty (#1107 slice 5) — PLACEHOLDER magnitudes -----------------------------
@@ -185,6 +184,28 @@ def _kit_quality_bonus(target_character) -> int:
 
     mult = Decimal(str(kit.quality_tier.stat_multiplier))
     return max(0, int(mult * _KIT_QUALITY_SCALE) - _KIT_QUALITY_BASE)
+
+
+def is_masked_from(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:
+    """Whether ``target_sheet`` presents a fake-name face to ``viewer_sheet`` (#1107, #5423).
+
+    An overlay-only disguise, an undisguised target and the viewer's own face have nothing to
+    identify (Task 3 ruling 1a).
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        presented = active_persona_for_sheet(target_sheet)
+    except Persona.DoesNotExist:
+        return False
+    if not presented.is_fake_name:
+        return False
+    try:
+        own = active_persona_for_sheet(viewer_sheet)
+    except Persona.DoesNotExist:
+        return True
+    return own.pk != presented.pk
 
 
 def presented_disguise_kind(target_character) -> str:
@@ -348,18 +369,17 @@ def _target_persona_pair(target_character) -> tuple[Persona | None, Persona | No
     return presented, true_persona
 
 
-def _target_difficulty(
-    odds: IdentificationOdds, guess_name: str | None, true_persona: Persona | None, kind: str
-) -> int:
-    """``odds.difficulty``, eased by ``odds.guess_ease`` when ``guess_name`` case-insensitively
-    names the target's TRUE persona (Decision 3). Clamped at 0 for a magical disguise."""
-    guess_correct = (
+#: A correct named guess raises the identity reading by one success level (#5423 inference 7).
+GUESS_READING_LEVELS = 1
+
+
+def _guess_is_correct(guess_name: str | None, true_persona: Persona | None) -> bool:
+    """Whether ``guess_name`` names the target's TRUE persona, case-insensitively (Decision 3)."""
+    return (
         guess_name is not None
         and true_persona is not None
         and guess_name.strip().casefold() == true_persona.name.strip().casefold()
     )
-    eased = odds.difficulty - (odds.guess_ease if guess_correct else 0)
-    return max(0, eased) if kind == DisguiseKind.MAGICAL else eased
 
 
 def _success_result(
@@ -376,40 +396,42 @@ def _success_result(
     )
 
 
-def _replayed_result(
-    success_level: int,
-    presented_persona: Persona,
-    true_persona: Persona,
-    viewer_sheet: CharacterSheet,
-) -> IdentificationResult:
-    """The stored roll told again (#5403, call 88).
+def identity_concealment(odds: IdentificationOdds, target_character) -> int:
+    """How many success levels the face's disguise takes off an identity reading (#5423).
 
-    A repeat never names a new person: only a success names anyone, and it names the same
-    character. A botch is told as a plain failure, because the name it gave is not stored
-    and a second random one would be a new person.
+    The one look roll is Perception at Normal for the target's level, already eased by the
+    viewer's eye for the kind of disguise (``disguise_sight_ease``). This is the rest of the
+    Identification difficulty (the disguise, less familiarity and fame) read as levels above
+    Normal at the target's level. Negative when familiarity makes the face easier than
+    Normal. PLACEHOLDER rule for tuning.
     """
-    if success_level > 0:
-        return _success_result(presented_persona, true_persona, viewer_sheet)
-    return _failure_result()
+    from world.checks.services import difficulty_level_for_points  # noqa: PLC0415
+
+    points = odds.difficulty + odds.sight_ease
+    return difficulty_level_for_points(max(0, points)) - get_character_path_level(target_character)
 
 
-def _roll_outcome_result(
-    result: CheckResult,
+def _reading_result(  # noqa: PLR0913 - the reading's inputs, all known to one caller
+    success_level: int,
+    reading_level: int,
     presented_persona: Persona,
     true_persona: Persona,
     viewer_sheet: CharacterSheet,
+    *,
+    first_study: bool,
 ) -> IdentificationResult:
-    """SUCCESS / BOTCH_FAKE_ID / FAILURE from a resolved ``perform_check`` ``CheckResult``.
+    """SUCCESS / BOTCH_FAKE_ID / FAILURE from the one stored roll (#5423).
 
-    SUCCESS writes (idempotently) the ``PersonaDiscovery`` row; a botch
-    (``success_level <= _BOTCH_SUCCESS_LEVEL``) fake-IDs a random active Functionary — never a PC
-    (the spec's oracle rule) — degrading to a plain ``FAILURE`` when none exists to blame.
+    SUCCESS (a reading level above 0) writes the ``PersonaDiscovery``. A stored roll at a botch
+    (``success_level <= _BOTCH_SUCCESS_LEVEL``) fake-IDs a random active Functionary, never a
+    PC, the first time the identity is studied this scene; a repeat is told as a plain failure,
+    because the name it gave is not stored and a second random one would be a new person.
     """
     from world.npc_services.functionaries import random_active_functionary  # noqa: PLC0415
 
-    if result.success_level > 0:
+    if reading_level > 0:
         return _success_result(presented_persona, true_persona, viewer_sheet)
-    if result.success_level <= _BOTCH_SUCCESS_LEVEL:
+    if first_study and success_level <= _BOTCH_SUCCESS_LEVEL:
         functionary = random_active_functionary()
         if functionary is not None:
             return IdentificationResult(
@@ -421,49 +443,36 @@ def _roll_outcome_result(
 
 
 def attempt_identification(
-    viewer_character, target_character, guess_name: str | None = None
+    viewer_character,
+    target_character,
+    guess_name: str | None = None,
+    *,
+    first_study: bool = True,
 ) -> IdentificationResult:
-    """Roll an Identification check for ``viewer_character`` against ``target_character`` (#1107
-    Task 2), writing a ``PersonaDiscovery`` row on success.
+    """Read who is under ``target_character``'s face for ``viewer_character`` (#1107, #5423),
+    writing a ``PersonaDiscovery`` row on success.
 
-    A viewer gets one roll against a face (the persona and any kit disguise on it) per scene,
-    or per day where there is no scene (#5403, call 88). The roll is stored as a
-    ``LookResult``; a repeat replays it (``_replayed_result``) whatever name is guessed.
+    Study's identity purpose calls this. It reads the one roll a viewer makes against a face
+    per scene or day (``world.forms.services.looks.face_roll_once``), the same roll the look
+    reads, and rolls it first if nothing has. The reading level is that roll, one level higher
+    for a correct named guess, less the disguise's concealment (``identity_concealment``).
+    ``first_study`` is False for a repeat study of the identity this scene: a botch then names
+    nobody new.
 
     Short-circuits BEFORE rolling in four cases (checked in this order):
 
     - ``ALREADY_KNOWN`` — the viewer already holds a ``PersonaDiscovery`` linking the target's
       currently-presented persona to their TRUE (PRIMARY) persona.
-    - a target with nothing to identify (``odds.applicable is False``) degrades to ``FAILURE`` —
-      a defensive fallback; ``IdentifyAction``'s prerequisites (#1107 Task 3) are the intended
-      gate that keeps a caller from reaching this at all in that case.
+    - a target with nothing to identify (``odds.applicable is False``) degrades to ``FAILURE``.
     - ``AUTO_FAIL`` — ``identification_difficulty`` says the gap is unrollable (Decision 4); no
-      roll is wasted, and this is player-indistinguishable from a plain ``FAILURE``.
-    - a degenerate presented==true persona pair, checked AFTER the AUTO_FAIL check (Task 3
-      review ruling 1b) — an overlay-only disguise that never swapped
-      ``active_persona_for_sheet`` has nothing left to reveal even though the baseline it fed
-      into ``identification_difficulty`` was rollable; degrades to ``FAILURE`` with no success
-      message. Checked last (not first) so an overlay-only target that's ALSO past the
-      auto-fail band still reports ``AUTO_FAIL`` — indistinguishable from any other
-      auto-failing attempt — rather than being reclassified. Defense-in-depth —
-      ``IdentifyAction``'s prerequisites (ruling 1a) are the primary gate that keeps normal
-      play from reaching this rollable-but-degenerate case at all.
-
-    Otherwise rolls ``perform_check`` against the seeded Identification ``CheckType``, easing the
-    target difficulty when ``guess_name`` correctly names the target's TRUE persona (Decision 3,
-    see ``_target_difficulty``), and resolves SUCCESS/BOTCH_FAKE_ID/FAILURE from the roll (see
-    ``_roll_outcome_result``). SUCCESS writes the ``PersonaDiscovery`` via
-    ``world.scenes.services.record_persona_discovery`` — the same writer
-    ``world.clues.services`` uses for GM-authored piercing (#2120), so the pair-normalization
-    logic isn't duplicated.
+      roll is made, and this is player-indistinguishable from a plain ``FAILURE``.
+    - a degenerate presented==true persona pair (an overlay-only disguise), checked after the
+      AUTO_FAIL check so an auto-failing overlay stays indistinguishable from any other.
     """
-    from world.checks.models import CheckType  # noqa: PLC0415
-    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.forms.constants import (  # noqa: PLC0415
-        IDENTIFICATION_CHECK_TYPE_NAME,
-        LookResultKind,
+    from world.forms.services.looks import (  # noqa: PLC0415 - looks imports this module
+        face_roll_once,
+        look_key,
     )
-    from world.forms.services.looks import look_key  # noqa: PLC0415 - looks imports this module
     from world.scenes.services import persona_discovery_between  # noqa: PLC0415
 
     viewer_sheet = viewer_character.character_sheet
@@ -481,44 +490,28 @@ def attempt_identification(
         return _failure_result()
     if odds.auto_fail:
         return _auto_fail_result()
-
-    # Ruling 1b (#1107 Task 3 review — closing the overlay-only degenerate-SUCCESS hole).
-    # An overlay-only disguise doesn't swap active_persona_for_sheet (apply_disguise alone,
-    # without create_mask, leaves the target presenting PRIMARY — see the Task 2 report's
-    # documented concern), so presented == true is a degenerate pair: identification_difficulty
-    # can still say there's a rollable, non-auto-fail baseline (from the overlay), but there is
-    # genuinely no identity left to reveal. Guard BEFORE rolling so a "successful" roll can never
-    # mint a no-op PersonaDiscovery or imply a reveal that isn't there. Placed AFTER the
-    # AUTO_FAIL check on purpose: AUTO_FAIL already never rolls and never writes, so an
-    # auto-failing overlay-only target (e.g. a magical FULL disguise against a stranger) stays
-    # AUTO_FAIL — correctly indistinguishable from any other AUTO_FAIL — rather than being
-    # reclassified as FAILURE by this guard. IdentifyAction's prerequisites (Task 3 ruling 1a,
-    # actions/definitions/identification.py) are the primary gate that keeps normal play from
-    # reaching this rollable-but-degenerate case at all; reusing the plain FAILURE/
-    # applicable=False semantics here (the brief's "reuse applicable=False semantics" option,
-    # rather than growing the outcome enum) both carries no success message and keeps the oracle
-    # rule's FAILURE/AUTO_FAIL indistinguishability intact for free.
-    # A target missing either persona is a broken invariant: nothing to link, so no roll.
+    # A target missing either persona is a broken invariant, and an overlay-only disguise
+    # leaves her own face presented: either way there is no identity to reveal.
     if presented_persona is None or true_persona is None or presented_persona.pk == true_persona.pk:
         return _failure_result()
 
     face = look_key(viewer_sheet, target_character.character_sheet)
     if face is None:
         return _failure_result()
-    stored = face.stored(LookResultKind.IDENTIFY)
-    if stored is not None:
-        return _replayed_result(stored.success_level, presented_persona, true_persona, viewer_sheet)
-
-    target_difficulty = _target_difficulty(
-        odds, guess_name, true_persona, presented_disguise_kind(target_character)
+    stored, _created = face_roll_once(face, target_character.character_sheet)
+    if stored is None:
+        return _failure_result()
+    guessed = _guess_is_correct(guess_name, true_persona)
+    reading = (
+        stored.success_level
+        + (GUESS_READING_LEVELS if guessed else 0)
+        - identity_concealment(odds, target_character)
     )
-    check_type = CheckType.objects.get(name=IDENTIFICATION_CHECK_TYPE_NAME)
-    result = perform_check_with_modifiers(
-        viewer_character, check_type, target_difficulty=target_difficulty
+    return _reading_result(
+        stored.success_level,
+        reading,
+        presented_persona,
+        true_persona,
+        viewer_sheet,
+        first_study=first_study,
     )
-    kept, created = face.store(LookResultKind.IDENTIFY, result.success_level)
-    if not created:
-        # Another request kept a roll for this face first, so that roll is the answer.
-        return _replayed_result(kept.success_level, presented_persona, true_persona, viewer_sheet)
-
-    return _roll_outcome_result(result, presented_persona, true_persona, viewer_sheet)

@@ -3,6 +3,13 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { GripVertical } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Notice, SectionHeading } from '@/components/DetailsBoxText';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -13,7 +20,7 @@ import type { SoulfrayWarningData } from '@/scenes/actionTypes';
 import { SoulfrayWarning } from '@/scenes/components/SoulfrayWarning';
 
 import { CharacterLookView } from './CharacterLookView';
-import type { CharacterLook, SightChoice } from './lookData';
+import type { CharacterLook, FindingLine, SightChoice, StudyChoice } from './lookData';
 import { useDraggable } from './useDraggable';
 import { NO_DESCRIPTION } from '@/components/ui/dialog';
 
@@ -29,9 +36,14 @@ export interface LookDialogProps {
   visibleWornItems?: VisibleWornItem[];
   /** The character's parts (#5403); without them the dialog draws `text`. */
   look?: CharacterLook | null;
-  /** The sights the viewer can cast and then look again with. */
+  /** The sight techniques the viewer can cast and then study with (#5423). */
   sights?: SightChoice[];
-  onLookWith?: (sight: SightChoice) => void;
+  /** The hidden things a sense caught, each studied by its handle. */
+  findings?: FindingLine[];
+  /** Study them: a general study, a named question, a finding, or with a sight. */
+  onStudy?: (choice: StudyChoice) => void;
+  /** What the last study read, kept above the look. */
+  studyNote?: string | null;
   /** A sight just cast: the line it answered and the status chips, kept above its look. */
   cast?: { message: string; chips: string[] } | null;
   /** A sight cast waiting for the player to accept the Soulfray it would cost. */
@@ -70,6 +82,77 @@ function CastNote({ message, chips }: { message: string; chips: string[] }) {
   );
 }
 
+/** The named questions the Study menu asks, beside a general study and the sights. */
+const STUDY_PURPOSES: { purpose: string; label: string }[] = [
+  { purpose: 'identity', label: 'Identity' },
+  { purpose: 'mood', label: 'Mood' },
+];
+
+function StudyMenu({
+  sights,
+  onStudy,
+}: {
+  sights: SightChoice[];
+  onStudy: (choice: StudyChoice) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          Study
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onStudy({})}>Hidden things</DropdownMenuItem>
+        {STUDY_PURPOSES.map(({ purpose, label }) => (
+          <DropdownMenuItem key={purpose} onSelect={() => onStudy({ purpose })}>
+            {label}
+          </DropdownMenuItem>
+        ))}
+        {sights.length > 0 && <DropdownMenuSeparator />}
+        {sights.map((sight) => (
+          <DropdownMenuItem
+            key={sight.technique_id}
+            onSelect={() => onStudy({ technique_id: sight.technique_id })}
+          >
+            With {sight.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The hidden things a sense caught, numbered as telnet numbers them, each one to study. */
+function Findings({
+  findings,
+  onStudy,
+}: {
+  findings: FindingLine[];
+  onStudy?: (choice: StudyChoice) => void;
+}) {
+  if (findings.length === 0) return null;
+  return (
+    <ol className="mb-2 list-decimal space-y-1 pl-5" aria-label="Findings">
+      {findings.map((finding) => (
+        <li key={finding.handle}>
+          <span className="mr-2">{finding.text}</span>
+          {onStudy && (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => onStudy({ purpose: finding.handle })}
+            >
+              Study
+            </Button>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /**
  * A draggable, overlay-less "Look" dialog (#4030 demo Screen 2). Built directly on
  * @radix-ui/react-dialog rather than components/ui/dialog.tsx's `DialogContent`,
@@ -88,7 +171,9 @@ export function LookDialog({
   visibleWornItems = [],
   look = null,
   sights = [],
-  onLookWith,
+  findings = [],
+  onStudy,
+  studyNote = null,
   cast = null,
   soulfray = null,
   onViewSheet,
@@ -188,22 +273,19 @@ export function LookDialog({
               </div>
             )}
             {cast && <CastNote message={cast.message} chips={cast.chips} />}
+            {studyNote && (
+              <div className="mb-2">
+                <Notice>
+                  <FormattedContent content={studyNote} className="whitespace-pre-wrap" />
+                </Notice>
+              </div>
+            )}
+            {!isLoading && <Findings findings={findings} onStudy={onStudy} />}
             {body}
           </div>
           {onViewSheet && (
             <div className="flex flex-wrap justify-end gap-2 border-t px-3 py-2">
-              {onLookWith &&
-                !isLoading &&
-                sights.map((sight) => (
-                  <Button
-                    key={sight.technique_id}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onLookWith(sight)}
-                  >
-                    Look with {sight.name}
-                  </Button>
-                ))}
+              {onStudy && !isLoading && <StudyMenu sights={sights} onStudy={onStudy} />}
               <Button variant="outline" size="sm" onClick={onViewSheet}>
                 View sheet
               </Button>

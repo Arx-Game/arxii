@@ -129,6 +129,30 @@ def ensure_foundational_capabilities() -> None:
             capability.save(update_fields=["innate_baseline"])
 
 
+def ensure_sight_capabilities() -> None:
+    """Ensure the sight capability rows exist at baseline 0 (#5423).
+
+    Nobody has a sight until a condition grants one, so the baseline is 0, not the ladder's
+    mortal anchor. Content-repo-owned like the foundational rows: looked up, and created only
+    with ``SEED_SAMPLE_CONTENT`` on. A missing row reads as a sight at 0 everywhere.
+    """
+    from world.conditions.constants import SightCapability  # noqa: PLC0415
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
+
+    specs = [
+        (SightCapability.AURA_SIGHT, "Reads the aura of a person in words."),
+        (SightCapability.SCAR_SIGHT, "Reads the detail of a Mage Scar."),
+        (SightCapability.PERK_SIGHT, "Reads the perks a person shows."),
+        (SightCapability.TRUE_SIGHT, "Sees through what a face or disguise hides."),
+        (SightCapability.AURA_VEIL, "Hides the bearer's aura from aura sight."),
+    ]
+    for name, description in specs:
+        authored_or_sample(
+            CapabilityType, {"innate_baseline": 0, "description": description}, name=name
+        )
+
+
 def ensure_unconscious_condition() -> ConditionTemplate | None:
     """Ensure the Unconscious condition + its capability-zeroing effects.
 
@@ -908,6 +932,7 @@ def ensure_frailty_condition() -> ConditionTemplate | None:
 def seed_survivability_content() -> None:
     """Seed everything the survivability pipeline needs to fire in production."""
     ensure_foundational_capabilities()
+    ensure_sight_capabilities()
     ensure_unconscious_condition()
     ensure_sleeping_condition()
     ensure_bleeding_out_condition()

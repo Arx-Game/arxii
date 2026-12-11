@@ -16,6 +16,7 @@ from flows.factories import (
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     POISONED_CONDITION_NAME,
+    SIGHT_POINTS_PER_LEVEL,
     UNCONSCIOUS_CONDITION_NAME,
     CompulsionForbidden,
     CompulsionResult,
@@ -25,6 +26,7 @@ from world.conditions.constants import (
     ControlLossFiresOn,
     DamageTickTiming,
     DurationType,
+    SightCapability,
     TreatmentTargetKind,
 )
 from world.conditions.models import (
@@ -115,6 +117,20 @@ def ensure_falling_damage_type() -> DamageType:
     return dt
 
 
+def _sight_effect(flag: str, capability: str) -> factory.Maybe:
+    """A capability-effect row for one sight, built only when ``flag`` is set (#5423)."""
+    return factory.Maybe(
+        flag,
+        yes_declaration=factory.RelatedFactory(
+            "world.conditions.factories.ConditionCapabilityEffectFactory",
+            factory_related_name="condition",
+            capability=factory.SubFactory(CapabilityTypeFactory, name=str(capability)),
+            value=factory.SelfAttribute("..sight_value"),
+        ),
+        no_declaration=None,
+    )
+
+
 class ConditionTemplateFactory(DjangoModelFactory):
     """Factory for ConditionTemplate."""
 
@@ -131,6 +147,20 @@ class ConditionTemplateFactory(DjangoModelFactory):
     max_stacks = 1
     has_progression = False
     can_be_dispelled = True
+
+    class Params:
+        # A magical sight is a capability effect (#5423): each flag adds one row raising the
+        # named sight capability by ``sight_value`` (one success level by default).
+        sight_reads_aura = False
+        sight_reads_scars = False
+        sight_reads_perks = False
+        sight_reads_true_nature = False
+        sight_value = SIGHT_POINTS_PER_LEVEL
+
+    aura_sight_effect = _sight_effect("sight_reads_aura", SightCapability.AURA_SIGHT)
+    scar_sight_effect = _sight_effect("sight_reads_scars", SightCapability.SCAR_SIGHT)
+    perk_sight_effect = _sight_effect("sight_reads_perks", SightCapability.PERK_SIGHT)
+    true_sight_effect = _sight_effect("sight_reads_true_nature", SightCapability.TRUE_SIGHT)
 
 
 class HarmConditionFactory(ConditionTemplateFactory):

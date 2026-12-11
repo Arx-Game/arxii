@@ -85,17 +85,17 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
     anima_ritual_available = scene is not None and _anima_ritual_open(actor, scene)
     items = [
         look,
-        # #4030 fix wave (demo-order controller ruling): Identify sits with Challenge
-        # in the conflict group, right after it -- Look | Challenge, Identify | scene
-        # items | Mute, Block. Its own availability/reason is unchanged.
-        *_challenge_items(actor, persona),
+        # #5423: Study sits with Look in the perception group; its purposes (identity,
+        # mood, a finding) are chosen in the client's Study menu. Its availability is the
+        # general study's: someone seen here.
         _registry_item(
             actor,
-            "identify",
-            "Identify",
-            PersonaMenuGroupKey.CONFLICT,
+            "study",
+            "Study",
+            PersonaMenuGroupKey.PERCEPTION,
             {"target_persona_id": persona.pk},
         ),
+        *_challenge_items(actor, persona),
     ]
     scene_actions = []
     if scene is not None:
