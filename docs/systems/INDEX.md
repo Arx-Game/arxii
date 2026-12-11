@@ -618,7 +618,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     #3682) / `TechniqueMoraleEffect` (joined in #4619) - none of which reached any display surface
     before, and renders both structured data and a plain-words line ("Cast on an
     ally, anywhere in the room, in the physical arena. Costs 5 anima. Applies
-    Guarded."). A capability grant reads "X when cast": what one cast can
+    Guarded."). A capability grant reads "Grants: X.": what one cast can
     do (#5503, ADR-5503). It **composes** `is_technique_hostile` and
     `derive_target_relationship` rather than restating them; no model field is
     added (`Technique.target_type`'s help text forbids a stored relationship).

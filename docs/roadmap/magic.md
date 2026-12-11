@@ -1916,7 +1916,7 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
   lack of anima never hides or greys out the action.
 - A lasting power is a cast's applied condition; a species-wide one is the species grant's
   benefit condition.
-- The effect summary reads "X when cast"; a grant-only technique is no longer underspecified.
+- The effect summary reads "Grants: X." (owner wording); a grant-only technique is no longer underspecified.
 - No data migration: existing grant rows are read as cast grants (owner ruling 2026-12-11).
 - Journey: `src/integration_tests/test_casting_a_capability_journeys.py`; properties:
   `src/integration_tests/fuzz/test_technique_capability_properties.py`.

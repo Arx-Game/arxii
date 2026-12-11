@@ -629,7 +629,7 @@ export interface TechniqueDamageEffect {
  * One Capability a cast of the technique gives (ADR-5503).
  *
  * What one cast can do; knowing the technique gives none of it. The server's
- * `summary` line words it that way ("... when cast").
+ * `summary` line names it ("Grants: Flight.").
  */
 export interface TechniqueCapabilityEffect {
   name: string;

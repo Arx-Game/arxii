@@ -384,7 +384,7 @@ class CapabilityEffectSerializer(serializers.Serializer):
     """One Capability a cast of the technique gives (#2898, #5503, ADR-5503).
 
     What one cast can do; knowing the technique gives none of it. The summary
-    sentence says so in words ("... when cast").
+    sentence names it ("Grants: Flight.").
     """
 
     name = serializers.CharField(read_only=True)
