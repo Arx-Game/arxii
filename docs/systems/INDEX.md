@@ -8855,7 +8855,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     Unique `(covenant, tier)` and `(covenant, name)`.
   - **`Covenant.leader`** (#1589) — FK → `character_sheets.CharacterSheet`
     (`null=True`, `on_delete=SET_NULL`). Required for COURT covenants, forbidden for others.
-    Identifies the master character.
+    Identifies the master character. The master may be a worshipped being's avatar sheet
+    (#4439); `Covenant.clean` refuses a master at power tier 1.
   - **`CourtPact`** (#1589) — per-(Court covenant, servant) sworn-fealty bond. Fields:
     `covenant` FK (PROTECT), `servant_sheet` FK → `CharacterSheet` (PROTECT),
     `granted_pull_cap` (PositiveSmallIntegerField — master-set thread-pull ceiling,
@@ -11474,8 +11475,10 @@ rite; the being becomes her patron. Full doc: `docs/systems/pacts.md`; ADR-4341.
   (`accept_pact`); telnet `pact`, `pact/renounce <being>`, `pledge/close/accept`; web
   `PactCard` in the sheet's worship section; admin Pacts section on the Being Service builder
   and the pledge's "Pact offered at the close" field.
-- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), a being
-  leading a Court (#4439), commitments that trigger on their own (#4440).
+- **A being leads a Court (#4439):** the avatar sheet is the Court master; stacking with Chosen
+  and pact is allowed (ADR-4439-A).
+- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), commitments
+  that trigger on their own (#4440).
 
 ### Wills & Estate Settlement (#1985)
 Death opens a settlement window; the estate executes through the first of three doors —
