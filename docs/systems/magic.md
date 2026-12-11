@@ -3808,8 +3808,22 @@ scar returns. Blank goes back to the scar's own (`worn_scar_spot`, `worn_scar_si
 body_region=None, sight_text=None)` (None keeps a value; raises `ScarLookRefused`),
 `scar_look_problems`, `scar_looks_for`; `resolve_pending_alteration(..., body_region="",
 sight_text="")`. The action is `set_scar_look` (`scar_id` is the `ConditionInstance` id). Telnet
-`magescar resolve ... [spot=<body_spot>]` takes the spot only. Admin: the alteration template
+`magescar resolve ... [spot=<body_spot>]` takes the spot. Admin: the alteration template
 page, the condition page's sight text, and an edit-only page for `CharacterScarLook`.
+
+**A scar's entry line (#5422).** A Mage Scar can carry entry lines (`AmbientEmoteLine` with
+`parent_type="scar"`, `MagicalAlterationTemplate.entry_lines`): what the room reads when the bearer
+arrives, and what she reads. Delivery and the per-bearer wait are in `docs/systems/narrative.md`.
+`resolve_pending_alteration(..., entry_line="", own_entry_line="")` writes a scratch scar's line
+with the player defaults (chance 100, wait `SCAR_ENTRY_LINE_WAIT_MINUTES = 60`, a placeholder) and
+runs `resync_scar_line_triggers` before `apply_condition`. `validate_alteration_resolution` runs
+`scar_entry_line_problems(entry_line, own_entry_line)` on the scratch path (the room line is
+required for the bearer's line, at most `SCAR_ENTRY_LINE_MAX_LENGTH = 500` characters, only
+`{name}` and `{deeds}` in braces) and refuses either line on a library pick. The serializer, the
+`resolve_alteration` action and telnet `magescar resolve ... entry=<line> ownentry=<line>` carry
+them; a telnet value runs to the next `key=`, so it may hold spaces. The form's two boxes are
+"Entry line" and "Entry line for the bearer". After resolving, staff change the line in the admin:
+the scar page's "Entry lines" inline, or the entry-line page (which can turn a line off).
 
 **Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a reward scar:
 no drawbacks and no wait on advancement. A trial's Success or Critical Success route queues one

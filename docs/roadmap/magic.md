@@ -414,6 +414,27 @@ staff-authored catalog. Built:
   achievement for a first holder. No perk content is seeded.
 - See `docs/systems/magic.md` "Thread perks".
 
+## A Mage Scar's entry line (#5422, ADR-5422-A, BUILT 2026-12-11)
+
+A scar with no mark on the body, such as candles that flicker around her, never showed at all.
+Built:
+
+- **The line.** A Mage Scar can carry an entry line the room reads when its bearer arrives, and a
+  line she reads herself. It is a #2471 entry line that belongs to the scar, so it keeps the two
+  voices, the chance, the conditions and the sneaking rule: a line using `{name}` or `{deeds}`
+  stays silent while she sneaks, and a nameless line still fires.
+- **Who writes it.** A player writes it in the resolve form ("Entry line", "Entry line for the
+  bearer") or with telnet `magescar resolve ... entry=... ownentry=...` while writing her scar from
+  scratch. Staff write it on the scar's admin page and correct or turn off a player's line there.
+- **How often.** One wait covers all of a bearer's scar lines (60 minutes for a player's line, a
+  placeholder), and it is hers alone. A line fires only with someone in the room to read it and
+  while her scar condition is active.
+- **A fix on the way.** A room line whose slot could not be filled was sent with the raw `{name}`
+  or an empty deeds gap; now nothing is sent.
+- Left out: naming a tagged light source in the line, whether a scar sits on her or in the
+  surroundings, and editing the line after resolving. Detail: `docs/systems/narrative.md`
+  "A Mage Scar's entry line (#5422)".
+
 ## Choosing the imagery your magic is tied to (#5021, BUILT 2026-11-08)
 
 Every reader of a character's facets was built (facet-gated perks, which were flourishes before

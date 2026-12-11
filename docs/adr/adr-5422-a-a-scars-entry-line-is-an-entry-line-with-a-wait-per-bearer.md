@@ -1,0 +1,5 @@
+# A Mage Scar's entry line is an entry line with a wait per bearer
+
+ADR-5422-A: a Mage Scar can carry a line the room reads when its bearer arrives, and whoever wrote the scar writes it (owner rulings 2026-12-04 and 2026-12-10). The line is a #2471 entry line (`AmbientEmoteLine`) whose third parent is the scar (`parent_type="scar"`, `scar` FK), so it keeps the two voices, the chance, the conditions and the rule that sneaking silences a line using `{name}` or `{deeds}` (ADR-0228). Its derived triggers go in the scar condition's `reactive_triggers`, so they ride on whoever bears the scar and leave with the condition. Its wait is kept per bearer, across all her scars, on `CharacterSheet.scar_line_fired_at`, never on the line's own `last_fired_at`. We rejected a line system of its own on the scar, because it would be a second entry-line system needing its own chance, wait and sneaking check. We rejected a wait per line, because a library scar's line is shared, so one bearer's arrival would use up every other bearer's line, and a wait per scar, because three cosmetic scars would then send three lines per arrival.
+
+> Status: accepted · Source: issue #5422

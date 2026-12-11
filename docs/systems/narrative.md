@@ -217,6 +217,43 @@ never the rendered text, and runs after the arrival's concealment re-roll, so a 
 still fires for a sneaking arrival, and the arriver's own line (`arriver_body`) is unaffected.
 Journey: `integration_tests/test_entry_line_sneak_journeys.py`.
 
+A line whose slot cannot be filled is not sent at all (#5422): `_render_body` returns None for no
+sheet, no persona, or `{deeds}` for a persona with no deeds, and `_deliver_line` skips that voice.
+Before #5422 such a line went out with the raw `{name}` or an empty deeds gap. Any other word in
+braces is refused when a line is saved: `ambient_content.entry_line_problem(text)` ("Only {name}
+and {deeds} can go in braces."), run by `AmbientEmoteLine.clean()` on both voices.
+
+## A Mage Scar's entry line (#5422)
+
+An `AmbientEmoteLine` can belong to a Mage Scar: `parent_type` takes `EntryLineParent`
+(`world/narrative/constants.py`: `area`, `room`, `scar`; the first two match `LocationParentType`)
+and the line's `scar` FK points at `MagicalAlterationTemplate` (`related_name="entry_lines"`,
+cascade). The line fires wherever the scar's bearer arrives, in the same two voices, with the same
+chance, conditions and sneaking rule as a room line.
+
+- **Triggers.** `ambient_triggers.resync_scar_line_triggers(scar)` groups the scar's active lines
+  by compiled conditions and keeps one derived `TriggerDefinition` per group (named
+  `moved_ambient_scar_pk<id>_<digest>`). Its filter is `BEARER_ARRIVES_FILTER` (`character ==
+  self`, so only her own arrival) joined to the group's conditions, and its flow step passes
+  `trigger: "@trigger"` as well as the payload and line ids. The definitions go in the scar
+  condition's `reactive_triggers`, so `apply_condition` installs them on a new bearer; stale ones
+  come out. The same call adds and removes Trigger rows on every current bearer and drops the
+  template's cached `reactive_handler`. Writers that call it: the resolve flow, the scar's admin
+  page (`save_related`) and the entry-line admin (save and delete).
+- **Delivery.** `deliver_ambient_group(..., trigger=)` sends a scar group through
+  `_deliver_scar_group`. It sends nothing unless the trigger's scar condition is active and not
+  suppressed, nor unless another character with a sheet is in the room. The wait is the bearer's
+  own, `CharacterSheet.scar_line_fired_at`, one wait across all her scars measured against each
+  line's `cooldown_minutes`; `last_fired_at` stays the wait for room and area lines. A line that
+  sent nothing (silenced by sneaking, or an unfilled slot) uses up no wait. The staff-only
+  `ooc_note` names the line, the scar and the bearer's character.
+- **Who writes it.** A player writes it while resolving a pending scar from scratch (see
+  `docs/systems/magic.md`); staff write it in the admin, on the scar's page or the entry-line page.
+  Grid export and import read room and area lines only.
+
+Journeys: `integration_tests/test_scar_entry_line_journeys.py`; properties:
+`integration_tests/fuzz/test_scar_entry_line_properties.py`.
+
 ## Ambient Room Texture (#2988)
 
 Two design-tenet promises off one substrate: roaming flavor for streets/markets/taverns

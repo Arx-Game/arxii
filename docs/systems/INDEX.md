@@ -5487,7 +5487,12 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   `has_legend_deeds`). The `LEGEND_DEED` condition (#2523) gates on the entering persona having
   common-knowledge, non-secret deeds (via `Persona.legend_murmur` handler, cached). Lines with
   `{name}`/`{deeds}` placeholders in their body are dynamically templated from the entering
-  persona's display name and deed titles (`_render_body`); static lines pass through unchanged.
+  persona's display name and deed titles (`_render_body`); static lines pass through unchanged,
+  and a line whose slot cannot be filled is not sent (#5422). `entry_line_problem(text)` refuses
+  any other word in braces. A line can also belong to a Mage Scar (#5422): `parent_type` is
+  `EntryLineParent` (area/room/scar), `AmbientEmoteLine.scar` FK, `resync_scar_line_triggers(scar)`
+  derives the scar's triggers into its condition's `reactive_triggers`, and the wait is the
+  bearer's own `CharacterSheet.scar_line_fired_at`.
   Dispatched via the existing Flows/Triggers `MOVED` event: at grid-bundle import
   (`core_management.grid_import._install_ambient_triggers`), lines are grouped by their compiled,
   identical condition set, and each distinct group gets one DERIVED `TriggerDefinition`/
