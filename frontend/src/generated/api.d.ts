@@ -49608,8 +49608,6 @@ export interface components {
       impact_tier?: components['schemas']['ImpactTierEnum'];
       /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
-      /** @description The organization this story is run for. While the story is active, its participants count as on that organization's business. Leave blank for a story run for no one. */
-      organization?: number | null;
     };
     /** @description Serializer for story feedback */
     PatchedStoryFeedbackRequest: {
@@ -55767,8 +55765,6 @@ export interface components {
        *     * `global` - Global
        */
       scope?: components['schemas']['ScopeA20Enum'];
-      /** @description The organization this story is run for. While the story is active, its participants count as on that organization's business. Leave blank for a story run for no one. */
-      organization?: number | null;
     };
     /** @description Serializer for creating stories */
     StoryCreateRequest: {
@@ -55786,8 +55782,6 @@ export interface components {
        *     * `global` - Global
        */
       scope?: components['schemas']['ScopeA20Enum'];
-      /** @description The organization this story is run for. While the story is active, its participants count as on that organization's business. Leave blank for a story run for no one. */
-      organization?: number | null;
     };
     /** @description Full serializer for story detail views */
     StoryDetail: {
@@ -55841,8 +55835,6 @@ export interface components {
       readonly completed_at: string | null;
       /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
-      /** @description The organization this story is run for. While the story is active, its participants count as on that organization's business. Leave blank for a story run for no one. */
-      organization?: number | null;
     };
     /** @description Full serializer for story detail views */
     StoryDetailRequest: {
@@ -55872,8 +55864,6 @@ export interface components {
       impact_tier?: components['schemas']['ImpactTierEnum'];
       /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
-      /** @description The organization this story is run for. While the story is active, its participants count as on that organization's business. Leave blank for a story run for no one. */
-      organization?: number | null;
     };
     /** @description Serializer for story feedback */
     StoryFeedback: {
@@ -95093,7 +95083,6 @@ export interface operations {
         created_before?: string;
         /** @description Which field to use when ordering the results. */
         ordering?: string;
-        organization?: number;
         /** @description Owner Username */
         owner?: string;
         /** @description A page number within the paginated result set. */
