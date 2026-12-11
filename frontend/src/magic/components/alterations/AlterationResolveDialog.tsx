@@ -41,6 +41,8 @@ const FORM_FIELD_KEYS = new Set([
   'observer_description',
   'body_region',
   'sight_text',
+  'entry_line',
+  'own_entry_line',
 ]);
 
 /**

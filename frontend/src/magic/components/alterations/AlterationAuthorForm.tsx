@@ -95,6 +95,8 @@ export function AlterationAuthorForm({
   const [visibleAtRest, setVisibleAtRest] = useState(caps.visibility_required);
   const [spot, setSpot] = useState<BodyRegion | ''>('');
   const [sightText, setSightText] = useState('');
+  const [entryLine, setEntryLine] = useState('');
+  const [ownEntryLine, setOwnEntryLine] = useState('');
 
   const { data: damageTypes = [] } = useDamageTypes();
 
@@ -124,6 +126,8 @@ export function AlterationAuthorForm({
       is_visible_at_rest: effectiveVisibleAtRest,
       ...(spot ? { body_region: spot } : {}),
       ...(sightText.trim() ? { sight_text: sightText } : {}),
+      ...(entryLine.trim() ? { entry_line: entryLine } : {}),
+      ...(ownEntryLine.trim() ? { own_entry_line: ownEntryLine } : {}),
     });
   }
 
@@ -283,6 +287,36 @@ export function AlterationAuthorForm({
           rows={2}
         />
         {fieldErrors.sight_text?.map((err) => (
+          <p key={err} role="alert" className="text-xs text-destructive">
+            {err}
+          </p>
+        ))}
+      </div>
+
+      <div className="space-y-1">
+        <Label htmlFor="alteration-entry-line">Entry line</Label>
+        <Textarea
+          id="alteration-entry-line"
+          value={entryLine}
+          onChange={(e) => setEntryLine(e.target.value)}
+          rows={2}
+        />
+        {fieldErrors.entry_line?.map((err) => (
+          <p key={err} role="alert" className="text-xs text-destructive">
+            {err}
+          </p>
+        ))}
+      </div>
+
+      <div className="space-y-1">
+        <Label htmlFor="alteration-own-entry-line">Entry line for the bearer</Label>
+        <Textarea
+          id="alteration-own-entry-line"
+          value={ownEntryLine}
+          onChange={(e) => setOwnEntryLine(e.target.value)}
+          rows={2}
+        />
+        {fieldErrors.own_entry_line?.map((err) => (
           <p key={err} role="alert" className="text-xs text-destructive">
             {err}
           </p>

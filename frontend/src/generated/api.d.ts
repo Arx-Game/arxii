@@ -30079,6 +30079,10 @@ export interface components {
       body_region: components['schemas']['BodyRegionEnum'] | components['schemas']['BlankEnum'];
       /** @default  */
       sight_text: string;
+      /** @default  */
+      entry_line: string;
+      /** @default  */
+      own_entry_line: string;
     };
     /** @description Wire shape returned by the resolve action. */
     AlterationResolutionResponse: {
