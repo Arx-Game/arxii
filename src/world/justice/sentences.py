@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 from django.utils import timezone
 
-from world.character_sheets.types import LifecycleState
 from world.justice.constants import (
     EXILE_PIN_DAYS,
     EXILE_PIN_VALUE,
@@ -480,16 +479,16 @@ def _carry_out_execution(case: JusticeCase, now) -> None:
 
     from world.captivity.constants import CaptivityStatus  # noqa: PLC0415
     from world.captivity.services import resolve_captivity  # noqa: PLC0415
+    from world.vitals.services import mark_executed  # noqa: PLC0415
 
     # resolve_captivity unconditionally flips the captive's lifecycle back to
     # ALIVE as part of freeing the cell — release the captivity slot FIRST,
-    # then set DEAD, so the terminal state is the one that sticks.
+    # then kill through the normal death path (vitals, sheet lifecycle,
+    # condolence, estate, kinship), so the terminal state is the one that sticks.
     resolve_captivity(case.captivity, status=CaptivityStatus.RELEASED)
     sheet = case.persona.character_sheet
     if sheet is not None:
-        sheet.lifecycle_state = LifecycleState.DEAD
-        sheet.lifecycle_state_at = now
-        sheet.save(update_fields=["lifecycle_state", "lifecycle_state_at"])
+        mark_executed(sheet)
     case.terminal_carried_out_at = now
     case.save(update_fields=["terminal_carried_out_at"])
     notify_verdict_safely(case, reason=VerdictNotifyReason.CARRIED_OUT)
