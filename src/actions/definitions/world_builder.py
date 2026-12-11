@@ -144,16 +144,20 @@ def _resync_ambient_for_line(line: Any) -> None:
     entry until a re-import that ADR-0238 forbids on a populated database.
     Safe on a just-deleted line: only its parent FK ids are read.
     """
-    from world.locations.constants import LocationParentType  # noqa: PLC0415
     from world.narrative.ambient_triggers import (  # noqa: PLC0415
         resync_area_ambient_triggers,
         resync_room_ambient_triggers,
+        resync_scar_line_triggers,
     )
+    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
 
-    if line.parent_type == LocationParentType.ROOM and line.room_profile_id:
+    if line.parent_type == EntryLineParent.ROOM and line.room_profile_id:
         resync_room_ambient_triggers(line.room_profile)
-    elif line.parent_type == LocationParentType.AREA and line.area_id:
+    elif line.parent_type == EntryLineParent.AREA and line.area_id:
         resync_area_ambient_triggers(line.area)
+    elif line.parent_type == EntryLineParent.SCAR and line.scar_id:
+        # A Mage Scar's line (#5422) rides on its bearers, not on a room.
+        resync_scar_line_triggers(line.scar)
 
 
 def _resolve_portal_anchor(anchor_id: Any) -> PortalAnchor | None:

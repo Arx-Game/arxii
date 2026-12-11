@@ -457,7 +457,7 @@ def validate_alteration_resolution(  # noqa: PLR0913 - cohesive validation-conte
     """
     if payload.get("library_entry_pk"):
         if payload.get("entry_line") or payload.get("own_entry_line"):
-            return ["A Mage Scar from the library keeps its own entry line."]
+            return [LIBRARY_KEEPS_ITS_ENTRY_LINE]
         return _validate_library_alteration_resolution(
             pending_tier=pending_tier,
             pending_affinity_id=pending_affinity_id,
@@ -482,22 +482,33 @@ def validate_alteration_resolution(  # noqa: PLR0913 - cohesive validation-conte
     return errors
 
 
+#: Refusals for a player's scar entry lines (#5422).
+OWN_ENTRY_LINE_ALONE = "An entry line for the bearer needs an entry line."
+LIBRARY_KEEPS_ITS_ENTRY_LINE = "A Mage Scar from the library keeps its own entry line."
+
+
+def scar_entry_line_text_problem(text: str) -> str:
+    """Why one scar entry line cannot be saved, or "" when it can: its length and braces."""
+    from world.narrative.ambient_content import entry_line_problem  # noqa: PLC0415
+
+    if len(text) > SCAR_ENTRY_LINE_MAX_LENGTH:
+        return f"An entry line holds at most {SCAR_ENTRY_LINE_MAX_LENGTH} characters."
+    return entry_line_problem(text)
+
+
 def scar_entry_line_problems(entry_line: str, own_entry_line: str) -> list[str]:
     """Why a player cannot give her new Mage Scar these entry lines (#5422). Empty: she can.
 
     The room's line is required for the bearer's own; each holds only the two slots, and at
     most ``SCAR_ENTRY_LINE_MAX_LENGTH`` characters.
     """
-    from world.narrative.ambient_content import entry_line_problem  # noqa: PLC0415
-
     problems: list[str] = []
     if own_entry_line and not entry_line:
-        problems.append("An entry line for the bearer needs an entry line.")
-    if max(len(entry_line), len(own_entry_line)) > SCAR_ENTRY_LINE_MAX_LENGTH:
-        problems.append(f"An entry line holds at most {SCAR_ENTRY_LINE_MAX_LENGTH} characters.")
-    problem = entry_line_problem(entry_line) or entry_line_problem(own_entry_line)
-    if problem:
-        problems.append(problem)
+        problems.append(OWN_ENTRY_LINE_ALONE)
+    for text in (entry_line, own_entry_line):
+        problem = scar_entry_line_text_problem(text)
+        if problem and problem not in problems:
+            problems.append(problem)
     return problems
 
 

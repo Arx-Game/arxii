@@ -128,16 +128,26 @@ class ScarLinesNeverIdentifyASneakingBearer(HypothesisTestCase):
 
         self._walk(rook, taproom)
 
+        name = persona.display_ic()
+
+        def filled(template: str) -> list[str]:
+            """What a reader is sent for this template: nothing when a slot has no filler."""
+            if not template or ("{deeds}" in template and not has_deeds):
+                return []
+            return [template.replace("{name}", name).replace("{deeds}", DEED_TITLE)]
+
         seen = _bodies_for(ysmay.sheet_data)
+        identifying = "{name}" in room_line or "{deeds}" in room_line
+        assert seen == ([] if sneaking and identifying else filled(room_line))
+        # The bearer's own line is addressed to her, sneaking or not.
+        assert _bodies_for(sheet) == filled(own_line)
         for body in seen + _bodies_for(sheet):
             assert "{" not in body
             assert "}" not in body
         if sneaking:
             for body in seen:
-                assert persona.display_ic() not in body
+                assert name not in body
                 assert DEED_TITLE not in body
-            identifying = "{name}" in room_line or "{deeds}" in room_line
-            assert seen == ([] if identifying else [room_line])
 
 
 @dataclass(frozen=True)
@@ -164,7 +174,10 @@ steps = st.lists(
 
 
 class OneScarLinePerBearerPerWait(HypothesisTestCase):
-    """Bearers with several scars walk through empty and occupied rooms as the clock runs."""
+    """Bearers with several scars walk through empty and occupied rooms as the clock runs.
+
+    Each line is sent when, and only when, its conditions are met.
+    """
 
     @settings(max_examples=15, deadline=None)
     @given(plan=steps)
@@ -207,6 +220,13 @@ class OneScarLinePerBearerPerWait(HypothesisTestCase):
             if bearer.location == room:
                 room = start
             readers = [obj for obj in room.contents if obj.character_sheet is not None]
+            last = fired[bearer.pk][-1] if fired[bearer.pk] else None
+            # A line fires whenever its conditions are met: a reader, an active scar, the wait.
+            due = (
+                bool(readers)
+                and any((bearer.pk, index) not in suppressed for index in range(len(scars)))
+                and (last is None or clock - last >= timedelta(minutes=WAIT_MINUTES))
+            )
             before = NarrativeMessage.objects.count()
             with (
                 patch("django.utils.timezone.now", return_value=clock),
@@ -215,6 +235,7 @@ class OneScarLinePerBearerPerWait(HypothesisTestCase):
             ):
                 bearer.move_to(room)
             new = list(NarrativeMessage.objects.order_by("pk")[before:])
+            assert bool(new) == due
             if new:
                 _assert_a_rightful_line(new, readers, bearer, scars, suppressed)
                 fired[bearer.pk].append(clock)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -370,8 +370,10 @@ class RenderBodyTests(TestCase):
         self.assertIn(persona.name, result)
         self.assertIn("Slew the Emperor", result)
 
+    @tag("regression")
     def test_no_sheet_renders_nothing(self) -> None:
-        """A slot with nothing to fill it sends no line, never the raw slot (#5422)."""
+        """Regression for #5422. A slot with nothing to fill it sends no line, never the raw
+        slot: before the fix the line came back with ``{name}`` still in it."""
         from world.narrative.ambient_content import _render_body
 
         character = CharacterFactory()

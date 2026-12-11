@@ -22,6 +22,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.urls import reverse
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.checks.factories import CheckTypeFactory
@@ -39,6 +41,7 @@ from world.magic.factories import (
     PendingAlterationFactory,
     ResonanceFactory,
 )
+from world.magic.models import PendingAlteration
 from world.magic.services.alterations import SCAR_ENTRY_LINE_WAIT_MINUTES
 from world.narrative.ambient_triggers import resync_scar_line_triggers
 from world.narrative.constants import EntryLineParent
@@ -57,27 +60,74 @@ CANDLES = "The candles gutter as {name} steps in."
 
 
 class ScarEntryLineScenario(JourneyCase):
-    """The rooms, the three characters and Rook's open pending scar."""
+    """The rooms, the three characters and Rook's open pending scar, built once."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    street_pk: int
+    hall_pk: int
+    taproom_pk: int
+    library_pk: int
+    ysmay_pk: int
+    wren_pk: int
+    rook_pk: int
+    pending_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         CheckTypeFactory(name="Stealth")
         concealed = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
         ConditionTemplateFactory(name="Concealed", category=concealed)
-        self.street = self.make_room("The Test Street")
-        self.hall = self.make_room("The Empty Hall")
-        self.taproom = self.make_room("The Test Taproom")
-        self.library = self.make_room("The Test Library")
-        self.ysmay = self.make_player("Ysmay", room=self.taproom)
-        self.wren = self.make_player("Wren", room=self.library)
-        self.rook = self.make_player("Rook", room=self.street)
+        street = cls.make_room("The Test Street")
+        cls.street_pk = street.pk
+        cls.hall_pk = cls.make_room("The Empty Hall").pk
+        taproom = cls.make_room("The Test Taproom")
+        library = cls.make_room("The Test Library")
+        cls.taproom_pk, cls.library_pk = taproom.pk, library.pk
+        cls.ysmay_pk = cls.make_player("Ysmay", room=taproom).pk
+        cls.wren_pk = cls.make_player("Wren", room=library).pk
+        rook = cls.make_player("Rook", room=street)
+        cls.rook_pk = rook.pk
         affinity = AffinityFactory(name="Primal")
-        self.pending = PendingAlterationFactory(
-            character=self.rook.sheet_data,
+        cls.pending_pk = PendingAlterationFactory(
+            character=rook.sheet_data,
             tier=AlterationTier.MARKED,
             origin_affinity=affinity,
             origin_resonance=ResonanceFactory(name="Wrath", affinity=affinity),
-        )
+        ).pk
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
+
+    @property
+    def street(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.street_pk)
+
+    @property
+    def hall(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.hall_pk)
+
+    @property
+    def taproom(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.taproom_pk)
+
+    @property
+    def library(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.library_pk)
+
+    @property
+    def ysmay(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.ysmay_pk)
+
+    @property
+    def wren(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.wren_pk)
+
+    @property
+    def rook(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.rook_pk)
+
+    @property
+    def pending(self) -> PendingAlteration:
+        return PendingAlteration.objects.get(pk=self.pending_pk)
 
     # -- what the players do ---------------------------------------------------
 
@@ -150,6 +200,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
 
         resolved = self.resolve(entry_line=CANDLES, own_entry_line="The flames lean toward you.")
         self.assertTrue(resolved.success, resolved.message)
+        self.assertEqual(resolved.message, "You resolve the Mage Scar 'Candle Ward'.")
         self.walk(self.rook, self.taproom)
 
         self.assertEqual(
@@ -209,13 +260,15 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
 
     def test_someone_elses_arrival_does_not_set_off_her_line(self) -> None:
         self.assertTrue(self.resolve(entry_line=CANDLES).success)
+        rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
         self.walk(self.rook, self.library)
+        sent = [f"The candles gutter as {rook_name} steps in."]
+        self.assertEqual(self.lines_for(self.wren), sent)
         self.let_the_wait_pass(self.rook)
-        before = self.lines_for(self.wren)
 
         self.walk(self.ysmay, self.library)
 
-        self.assertEqual(self.lines_for(self.wren), before)
+        self.assertEqual(self.lines_for(self.wren), sent)
         self.assertEqual(self.lines_for(self.ysmay), [])
 
     def test_three_cosmetic_scars_send_one_line_in_all(self) -> None:
@@ -291,7 +344,8 @@ class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
                 "entry_lines-0-is_active": "on",
             }
         )
-        saved = self.client.post(url, posted)
+        with self.captureOnCommitCallbacks(execute=True):
+            saved = self.client.post(url, posted)
         self.assertEqual(saved.status_code, 302, saved.content[:2000])
 
         self.walk(self.rook, self.taproom)
@@ -303,16 +357,23 @@ class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
         self.assertIn(scar.condition_template.name, note)
         self.assertIn("Rook", note)
 
-        [line] = AmbientEmoteLine.objects.filter(scar=scar)
+        # Rook writes a line for a scar of her own; it is reported, and staff turn it off.
+        self.assertTrue(self.resolve(entry_line="<reported line> {name}.").success)
+        torches = AmbientEmoteLine.objects.get(scar=scar)
+        torches.is_active = False
+        torches.save(update_fields=["is_active"])
+        resync_scar_line_triggers(scar)
+        [line] = AmbientEmoteLine.objects.filter(bystander_body="<reported line> {name}.")
         line_url = reverse("admin:arxii_ambientemoteline_change", args=[line.pk])
         turned_off = self.change_post(line_url)
         turned_off.pop("is_active", None)
-        self.assertEqual(self.client.post(line_url, turned_off).status_code, 302)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.post(line_url, turned_off).status_code, 302)
 
         self.let_the_wait_pass(self.rook)
         self.walk(self.rook, self.street)
         self.walk(self.rook, self.taproom)
         self.assertEqual(len(self.lines_for(self.ysmay)), 1)
         line.refresh_from_db()
-        self.assertEqual(line.bystander_body, "The torches flare as {name} enters.")
+        self.assertEqual(line.bystander_body, "<reported line> {name}.")
         self.assertFalse(line.is_active)
