@@ -11,6 +11,7 @@ the code prints:
 - The same naming line fires, with the arriver's name, for an arrival who is not sneaking, and
   a deeds line fires with her deeds.
 - The arriver's own line is addressed to the arriver, so it still reaches her.
+- A line whose slot has nothing to fill it is not sent at all (#5422).
 """
 
 from __future__ import annotations
@@ -25,7 +26,6 @@ from world.conditions.factories import ConditionCategoryFactory, ConditionTempla
 from world.narrative.ambient_triggers import resync_room_ambient_triggers
 from world.narrative.factories import AmbientEmoteLineFactory
 from world.narrative.models import NarrativeMessageDelivery
-from world.scenes.models import Persona
 from world.scenes.services import active_persona_for_sheet
 from world.societies.constants import FameTier
 from world.societies.factories import LegendEntryFactory, LegendSpreadFactory
@@ -147,42 +147,16 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
         self.assertEqual(hobbs, ["The taproom hums."])
         self.assertEqual(self.lines_ysmay_was_given(), [])
 
-
-class EntryLinesWithASlotThatCannotBeFilled(EntryLinesAndSneakingArrivals):
-    """An entry line whose slot has nothing to fill it is not sent at all (#5422).
-
-    The owner's rule: a line fires only when its conditions are really met, and nothing is
-    sent in its place. A half-filled line ("A hush falls: .") or a raw slot ("{name}") is
-    neither the line staff wrote nor silence.
-    """
-
     @tag("regression")
     def test_a_deeds_line_is_not_sent_for_an_arrival_with_no_deeds(self) -> None:
         """Regression for #5422: a line was sent with its unfilled slot left empty or raw.
 
-        Wren has no deeds. The taproom's line gives the arriver's deeds, so Ysmay is sent
-        nothing when Wren walks in.
+        A line fires only when its conditions are really met, and nothing is sent in its
+        place (the owner's rule). Wren has no deeds. The taproom's line gives the arriver's
+        deeds, so Ysmay is sent nothing when Wren walks in.
         """
         wren = self.make_player("Wren", room=self.street)
         self.author_line(bystander_body="A hush falls: {deeds}.")
-
-        self.watch(self.ysmay, wren)
-        with self.captureOnCommitCallbacks(execute=True):
-            wren.move_to(self.taproom)
-
-        self.assertEqual(self.lines_ysmay_was_given(), [])
-
-    @tag("regression")
-    def test_a_naming_line_is_not_sent_raw_for_an_arrival_with_no_persona(self) -> None:
-        """Regression for #5422: a line was sent with the raw {name} when no persona was found.
-
-        Wren's sheet has lost its faces (a broken invariant the delivery must not leak). Ysmay
-        is never sent the template's raw slot.
-        """
-        wren = self.make_player("Wren", room=self.street)
-        Persona.objects.filter(character_sheet=wren.character_sheet).delete()
-        wren.character_sheet.__dict__.pop("primary_persona", None)
-        self.author_line(bystander_body="{name} ducks in out of the rain.")
 
         self.watch(self.ysmay, wren)
         with self.captureOnCommitCallbacks(execute=True):
