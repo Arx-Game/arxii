@@ -90,23 +90,19 @@ _Avoid_: ability modifier, stat effect
 that bulk dict feeds the availability oracle's condition-source enumeration and deliberately excludes
 technique grants):
 The "can this character do X right now" answer — innate baseline + `CharacterModifier` contributions
-(distinctions/species/equipment) + condition contributions + the best (max) known-technique grant, floored
-at zero. Consumed by requirement/gate checks (`technique_performable`, mission `challenge_options_for_character`,
+(distinctions/species/equipment) + condition contributions + pull grants, floored at zero. It adds nothing
+for a known technique (#5503, ADR-5503): a technique gives a capability only by being cast, through an
+action the availability oracle offers or a cast's applied condition. Consumed by requirement/gate checks (`technique_performable`, mission `challenge_options_for_character`,
 positioning/battle movement gates, predicates, vitals awareness). Distinct from the **availability oracle**
 (`get_capability_sources_for_character`, `world.mechanics.services`), which enumerates every *source* of a
 capability (including prerequisite-gated `TechniqueCapabilityGrant` rows) for "what could grant this."
-**One-oracle merge (#2504):** the agency oracle now folds in known-technique grants too — via
-`_technique_capability_values`, restricted to `prerequisite__isnull=True` grants only (a source-level
-prerequisite is target-contextual, so it stays availability-only) — folding multiple techniques' grants for
-the same capability as MAX, never a sum (ADR-0034 individuation; see ADR-0144). `TraitCapabilityDerivation`
-deliberately does NOT fold into the agency oracle — that asymmetry is intentional (availability-only), not
-an oversight.
-**Capability magnitude curve (#2708, ADR-0169):** `get_effective_capability_value` gained an optional
-keyword-only `action_ctx: PullActionContext | None` param (~13 pre-existing call sites unaffected by the
-`None` default). When supplied, it flows into `_technique_capability_values`'s power derivation, letting more
-thread kinds demonstrate real activation (via `magic`'s **Ambient Activation** — see that app's glossary) for
-the power figure that curves each `TechniqueCapabilityGrant`. Omitted, an ambient default is built from the
-character's current room alone — `TRAIT`-kind threads stay dark under that default (no way to know which
+**One-oracle merge (#2504), reversed by #5503:** the agency oracle once folded known-technique grants
+(ADR-0144, superseded by ADR-5503). It no longer does. `TraitCapabilityDerivation` does not fold into it
+either (availability-only, intentional).
+**Capability magnitude curve (#2708, ADR-0169):** `get_effective_capability_value` keeps an optional
+keyword-only `action_ctx: PullActionContext | None` param, unread since #5503 removed the technique term it
+fed. The ambient power figure that curves each `TechniqueCapabilityGrant` is now the availability oracle's
+preview (`_get_technique_sources`); `TRAIT`-kind threads stay dark there (no way to know which
 trait, if any, is in play from a bare read). Full detail: `docs/systems/conditions.md`'s "Capability
 magnitude curve" section.
 _Avoid_: "the capability system" (there are two oracles, not one; name which)

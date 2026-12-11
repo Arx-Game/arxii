@@ -535,3 +535,7 @@ MANEUVER_EFFECT_DEFAULT_SIZES: dict[str, int] = {
     ManeuverEffectKey.CHARGE_TO_HIT: ModifierSize.MODERATE,
     ManeuverEffectKey.CHARGE_DAMAGE: ModifierSize.MODERATE,
 }
+
+# An action a technique opens names what its cast costs (#5503), as a blink entry does
+# (BLINK_ENTRY_PAID); a free cast keeps the action's own name.
+CAST_ENTRY_PAID = "{name} ({cost} anima)"

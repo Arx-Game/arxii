@@ -675,13 +675,12 @@ def _dispel_valuation(technique: Technique) -> PayloadValuation | None:
 def _capability_grant_valuations(technique: Technique) -> list[PayloadValuation]:
     """One INERT_PAYLOAD row per capability grant (#3279 Task 2) — explicitly zero.
 
-    Ruled, not pending (ADR-0248 / #3449): a capability GRANT means standing
-    possession — its value is possession-side, priced by capability_power_eval
-    through the two oracles, and a cast deliberately does nothing extra with it.
-    Cast-time capability boosts are authored as applied conditions instead
-    (``ConditionCapabilityEffect``, outcome-scaled via ``compute_severity``).
-    Valued 0 explicitly rather than silently dropped, so the report never
-    implies a capability grant is combat-inert by omission.
+    A capability grant is what one cast of the technique can do (#5503, ADR-5503).
+    Pricing a per-use grant is tuning work not yet done, so it is valued 0
+    explicitly rather than silently dropped, so the report never implies a
+    capability grant is combat-inert by omission. A lasting cast's capability is
+    an applied condition (``ConditionCapabilityEffect``, outcome-scaled via
+    ``compute_severity``) and is priced with it.
     """
     return [
         PayloadValuation(

@@ -71,7 +71,7 @@ def build_applicable_threads(
     **``ambient=True`` has no production caller** (#2708 C1 review, M4):
     ``build_cast_applicable_threads`` — the only production wrapper — always passes
     ``ambient=False``. The capability magnitude curve's own ambient sweep
-    (``_technique_capability_values`` / ``_get_technique_sources``) reads
+    (``_get_technique_sources``) reads
     ``CharacterThreadHandler.contextual_thread_power`` directly instead of going through
     this function. ``ambient=True`` is kept deliberately (not dead code to delete) as a
     standalone-testability seam for ``_anchor_ambiently_active``'s merge-into-

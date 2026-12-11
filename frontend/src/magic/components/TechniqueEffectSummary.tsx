@@ -116,14 +116,12 @@ export function TechniqueEffectSummaryDisplay({
             </Badge>
           ))}
           {/*
-            A capability grant is standing possession, not a cast effect
-            (ADR-0248) — knowing the technique is what confers it. The "Known:"
-            prefix is what keeps this chip from reading as one more thing the
-            cast does, which is how it read before #3682.
+            A capability grant is what one cast gives (ADR-5503). The summary
+            line above reads "Grants: Flight."; the chip names the capability.
           */}
           {summary.grants.map((grant) => (
             <Badge key={`grants-${grant.name}`} variant="default" title={grant.description}>
-              Known: {grant.name}
+              {grant.name.charAt(0).toUpperCase() + grant.name.slice(1)}
             </Badge>
           ))}
         </div>

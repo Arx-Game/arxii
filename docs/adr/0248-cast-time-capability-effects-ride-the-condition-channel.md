@@ -34,3 +34,5 @@ self-targeted applied condition on the technique.
 **Data disposition (ADR-0237):** the migration deletes three authored-content tables under
 the *empty in production* claim — all three were inert from birth with admin help text
 saying so — confirmed against prod at PR review rather than assumed.
+
+> **Superseded in part by ADR-5503 (2026-12-11).** A grant no longer means standing possession: it is what one cast of the technique can do, and knowing the technique gives none of it. The condition channel for a lasting cast stands.

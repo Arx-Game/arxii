@@ -1422,7 +1422,11 @@ class AbstractDamageProfile(SharedMemoryModel):
 
 class TechniqueCapabilityGrant(NaturalKeyMixin, AbstractCapabilityGrant):
     """
-    A Capability granted by a Technique, with value derived from power.
+    A Capability a cast of a Technique gives, with value derived from power.
+
+    What one cast can do (#5503, ADR-5503): knowing the technique gives none of it.
+    An action the grant opens (a challenge approach, a movement use, a mission
+    option) casts the technique, and the cast's power sets the value.
 
     See ``calculate_value()`` for the exact formula (ADR-0169): a geometric curve
     driven by the caster's real power when a ``CapabilityPowerConfig`` row exists,

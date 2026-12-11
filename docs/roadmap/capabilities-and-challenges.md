@@ -478,6 +478,14 @@ Built capability and challenge content layer exercising the full pipeline end-to
   a property not on the challenge (e.g., Solve/analysis+mechanical on a door with locked/solid/breakable)
   are correctly filtered out. Approaches must be designed with property overlap in mind.
 
+### Casting a technique for an approach — DONE (#5503)
+
+An approach a technique's capability opens casts that technique when taken: `resolve_challenge`
+runs `world.mechanics.technique_casts.cast_for_roll`, which pays anima and rolls with the grant's
+value at the cast's power. Knowing the technique gives the capability no standing value
+(ADR-5503). The action list names the cost ("Climb the face (2 anima)") and never hides an
+approach for lack of anima. Missions and support moves cast the same way.
+
 ### Phase 8: Bare-Object Affordances & GM Stage-Prop — DONE (#2503)
 
 Closed the last mile from "a character has a granted capability" to "the world actually
