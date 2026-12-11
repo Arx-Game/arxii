@@ -515,24 +515,36 @@ class AHoldOnHer(StudyingScenario):
         number = list(found).index(HOLD_LINE) + 1
         self.assertIn(reading, self.told(self.mira, f"study/tell Sable for {number}"))
 
+    def word_at_her_level(self, word: str) -> int:
+        return gm_word_difficulty(word, get_character_path_level(self.mira.sheet_data))
+
     def test_a_discreet_study_asks_her_notice_roll_at_hard(self) -> None:
         self.sight_up()
         found = self.findings()
         _message, plain = self.study_line(found[HOLD_LINE])
         _message, discreet = self.study_line(found[ENCHANTMENT_LINE], discreet=True)
-        self.assertEqual((len(plain), len(discreet)), (1, 1))
-        self.assertGreater(discreet[0].target_difficulty, plain[0].target_difficulty)
-
-    def test_the_study_levers_harden_and_ease_her_notice_roll(self) -> None:
-        normal = gm_word_difficulty(
-            DifficultyChoice.NORMAL, get_character_path_level(self.mira.sheet_data)
+        self.assertEqual(
+            [plain[0].target_difficulty, discreet[0].target_difficulty],
+            [
+                self.word_at_her_level(DifficultyChoice.NORMAL),
+                self.word_at_her_level(DifficultyChoice.HARD),
+            ],
         )
-        grant_lever(self.mira.sheet_data, STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME, 4)
-        grant_lever(self.sable.sheet_data, STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME, 1)
+        self.assertEqual((len(plain), len(discreet)), (1, 1))
+
+    def test_each_study_lever_moves_her_notice_roll(self) -> None:
+        normal = self.word_at_her_level(DifficultyChoice.NORMAL)
         self.sight_up()
         found = self.findings()
-        _message, calls = self.study_line(found[HOLD_LINE])
-        self.assertEqual([call.target_difficulty for call in calls], [normal + 3])
+        # Sable's lever alone eases her notice by its value.
+        grant_lever(self.sable.sheet_data, STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME, 1)
+        _message, sensing = self.study_line(found[HOLD_LINE])
+        # Mira's lever, added to it, hardens the next notice by its own value.
+        grant_lever(self.mira.sheet_data, STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME, 4)
+        _message, both = self.study_line(found[ENCHANTMENT_LINE])
+        self.assertEqual(
+            [sensing[0].target_difficulty, both[0].target_difficulty], [normal - 1, normal + 3]
+        )
 
 
 class StudyingInAFight(StudyingScenario):
