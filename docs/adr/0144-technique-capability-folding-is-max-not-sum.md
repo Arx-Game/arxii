@@ -17,3 +17,5 @@ technique's actual magnitude to a boolean "has it / doesn't," which the don't-fl
 principle rules out).
 
 > Status: accepted · Source: #2504 · Related: ADR-0034 (individuation)
+
+> **Superseded by ADR-5503 (2026-12-11).** The agency oracle no longer folds known techniques at all: a technique gives a capability only by being cast.

@@ -69,7 +69,7 @@ from world.fatigue.services import get_fatigue_capacities
 from world.magic.constants import AudereCeremony
 from world.magic.models import CharacterTechnique, Technique
 from world.magic.serializers_primum import OpponentHarvestOfferSerializer
-from world.magic.serializers_substance import CallUpOfferSerializer
+from world.magic.serializers_substance import ConjureOfferSerializer
 from world.magic.services.sight_reading import (
     any_condition_sight_hides,
     mage_scar_ids,
@@ -700,12 +700,12 @@ class StrikeWeaponOptionSerializer(serializers.Serializer):
     )
 
 
-class CallUpFightOfferSerializer(serializers.Serializer):
-    """Her gift's substance she can call up this round, beside Dig deep (#5018); read-only."""
+class ConjureFightOfferSerializer(serializers.Serializer):
+    """Her gift's substance she can conjure this round, beside Dig deep (#5018); read-only."""
 
-    offers = CallUpOfferSerializer(many=True)
-    called_up_this_round = serializers.BooleanField(
-        help_text="Whether she has already called up her gift this round (once a round)."
+    offers = ConjureOfferSerializer(many=True)
+    conjured_this_round = serializers.BooleanField(
+        help_text="Whether she has already conjured her gift this round (once a round)."
     )
 
 
@@ -806,7 +806,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
     dodge_plan = serializers.SerializerMethodField()
     compulsion = serializers.SerializerMethodField()
     dig_deep = serializers.SerializerMethodField()
-    call_up = serializers.SerializerMethodField()
+    conjure = serializers.SerializerMethodField()
     strike_weapons = serializers.SerializerMethodField()
     rally_eases = serializers.SerializerMethodField(
         help_text=(
@@ -843,7 +843,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "dodge_plan",
             "compulsion",
             "dig_deep",
-            "call_up",
+            "conjure",
             "strike_weapons",
             "rally_eases",
         ]
@@ -951,22 +951,22 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "given_by": self._dig_deep_giver_name(engagement),
         }
 
-    @extend_schema_field(CallUpFightOfferSerializer(allow_null=True))
-    def get_call_up(self, obj: CombatParticipant) -> dict[str, Any] | None:
-        """Her gift's substance she can call up this round (#5018); None for anyone else,
+    @extend_schema_field(ConjureFightOfferSerializer(allow_null=True))
+    def get_conjure(self, obj: CombatParticipant) -> dict[str, Any] | None:
+        """Her gift's substance she can conjure this round (#5018); None for anyone else,
         and None when she holds no gift with a substance."""
         if not self._is_viewers_own(obj):
             return None
-        from world.magic.services.substance import call_up_offers  # noqa: PLC0415
+        from world.magic.services.substance import conjure_offers  # noqa: PLC0415
 
-        offers = call_up_offers(obj.character_sheet.character, lethal=obj.encounter.is_lethal)
+        offers = conjure_offers(obj.character_sheet.character, lethal=obj.encounter.is_lethal)
         if not offers:
             return None
         engagement = self._combat_engagement(obj)
         return {
-            "offers": CallUpOfferSerializer(offers, many=True).data,
-            "called_up_this_round": engagement is not None
-            and engagement.last_called_up_round == obj.encounter.round_number,
+            "offers": ConjureOfferSerializer(offers, many=True).data,
+            "conjured_this_round": engagement is not None
+            and engagement.last_conjured_round == obj.encounter.round_number,
         }
 
     @staticmethod

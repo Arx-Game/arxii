@@ -4,6 +4,11 @@ export interface DraftKey {
   accountId: number;
   personaId: number;
   conversationKey: string;
+  /**
+   * A draft of a temporary scene (#5482): the scene keeps no log, so its drafts live in this
+   * tab's memory only and are gone on reload. Never written to sessionStorage.
+   */
+  memoryOnly?: boolean;
 }
 
 /**
@@ -48,6 +53,10 @@ const EMPTY_DRAFT: Draft = {
 
 export const DRAFT_STORAGE_PREFIX = 'arx:play-draft:v2:';
 
+// Drafts of temporary scenes (`DraftKey.memoryOnly`). Module-local on purpose: it outlives a
+// remount of the composer in this tab, and nothing else.
+const memoryDrafts = new Map<string, Draft>();
+
 export function draftStorageKey(key: DraftKey): string {
   return `${DRAFT_STORAGE_PREFIX}${key.accountId}:${key.personaId}:${key.conversationKey}`;
 }
@@ -60,6 +69,7 @@ export function draftStorageKey(key: DraftKey): string {
  * has already resolved this exact draft out from under a mounted composer.
  */
 export function readStoredDraft(key: DraftKey): Draft {
+  if (key.memoryOnly) return memoryDrafts.get(draftStorageKey(key)) ?? EMPTY_DRAFT;
   try {
     const raw = sessionStorage.getItem(draftStorageKey(key));
     if (!raw) return EMPTY_DRAFT;
@@ -77,6 +87,10 @@ export function readStoredDraft(key: DraftKey): Draft {
  * but the player should be told.
  */
 function persist(key: DraftKey, draft: Draft): boolean {
+  if (key.memoryOnly) {
+    memoryDrafts.set(draftStorageKey(key), draft);
+    return true;
+  }
   try {
     sessionStorage.setItem(draftStorageKey(key), JSON.stringify(draft));
     return true;
@@ -138,6 +152,7 @@ function listReconcilableDraftEntries(): StoredDraftEntry[] {
 }
 
 function removeAtStorageKey(storageKey: string): void {
+  memoryDrafts.delete(storageKey);
   try {
     sessionStorage.removeItem(storageKey);
   } catch {
@@ -303,6 +318,23 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
       return nextDraft;
     });
   }, [key, provisional, conversation]);
+
+  // The scene turned out to be a temporary one (#5482): its draft moves to memory and
+  // anything an earlier write left in sessionStorage, before the scene was known, goes.
+  const { memoryOnly = false } = key;
+  useEffect(() => {
+    if (!memoryOnly) return;
+    const storageKey = draftStorageKey(key);
+    setDraft((current) => {
+      memoryDrafts.set(storageKey, current);
+      return current;
+    });
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // Storage unavailable: nothing was stored there.
+    }
+  }, [memoryOnly, key]);
 
   // The patch may be a function of the PREVIOUS draft (#3784) so a caller
   // whose new value depends on the current content -- `CommandInput`'s

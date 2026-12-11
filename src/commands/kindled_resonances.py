@@ -1,4 +1,4 @@
-"""Telnet ``resonances`` (#5124): the "Your resonances" panel as lines.
+"""Telnet ``resonance kindled`` (#5124): the "Your resonances" panel as lines.
 
 Lists each resonance the character holds, whether it is kindled, how strongly (in the
 strength's own word) and why. The same read the web panel makes (``kindled_resonances_now``);
@@ -61,10 +61,10 @@ class CmdKindledResonances(ArxCommand):
     """See which of your resonances are kindled, how strongly, and why.
 
     Usage:
-        resonances
+        resonance kindled
     """
 
-    key = "resonances"
+    key = "resonance kindled"
     locks = "cmd:all()"
     help_category = "Magic"
     action = None

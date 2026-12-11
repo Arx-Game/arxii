@@ -686,7 +686,7 @@ class DemandRansomView(APIView):
     POST ``/api/gm/demand-ransom/`` with ``{captivity_id, amount?}``. Creates a
     RANSOM project standing in the captive's cell that anyone may donate toward;
     the captive is freed the instant it is fully funded. The same
-    ``demand_ransom_project`` service backs the telnet ``demandransom`` command.
+    ``demand_ransom_project`` service backs the telnet ``gm ransom`` command.
     """
 
     permission_classes = [IsGMOrStaff]
@@ -1084,7 +1084,7 @@ class GMSummonOfferViewSet(viewsets.ReadOnlyModelViewSet):
 
 class DiscoveryView(APIView):
     """GET /api/gm/discovery/?q=&risk=: the catalog browse the web GM panel
-    and the beat form use (#3564). Same search as telnet ``setsituation find``;
+    and the beat form use (#3564). Same search as telnet ``stage situation find``;
     kinds above the caller's tier never appear. Read-only, never writes a pool.
     """
 

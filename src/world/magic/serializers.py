@@ -382,11 +382,10 @@ class DamageEffectSerializer(serializers.Serializer):
 
 
 class CapabilityEffectSerializer(serializers.Serializer):
-    """One Capability a technique grants by being KNOWN (#2898, ADR-0248).
+    """One Capability a cast of the technique gives (#2898, #5503, ADR-5503).
 
-    Standing possession, not a cast effect — the summary sentence says so in
-    words ("Knowing it grants ..."), so a client rendering these rows must not
-    file them under what the cast does (#3682).
+    What one cast can do; knowing the technique gives none of it. The summary
+    sentence names it ("Grants: Flight.").
     """
 
     name = serializers.CharField(read_only=True)

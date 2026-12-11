@@ -124,12 +124,12 @@ class _TakingIntoService(_TheLantern):
 class TakingAStaffHeldNpcIntoService(_TakingIntoService):
     def test_retain_refuses_a_staff_held_npc_and_takes_a_gm_held_one(self) -> None:
         """Regression for #5439. Hobb's charm does not reach a staff member's NPC."""
-        told = self.telnet(self.hobb, "retain Galleron=informant")
+        told = self.telnet(self.hobb, "sway retain Galleron=informant")
 
         self.assertIn(SERVICE_REFUSAL, told)
         self.assertFalse(NPCAsset.objects.filter(asset_persona=persona_of(self.galleron)).exists())
 
-        self.telnet(self.hobb, "retain Tam=informant")
+        self.telnet(self.hobb, "sway retain Tam=informant")
 
         asset = NPCAsset.objects.get(asset_persona=persona_of(self.tam))
         self.assertEqual(asset.acquisition_source, AssetAcquisitionSource.CHARM)
@@ -148,13 +148,13 @@ class TakingAStaffHeldNpcIntoService(_TakingIntoService):
 
     def test_send_away_refuses_a_staff_held_npc_and_sends_a_gm_held_one(self) -> None:
         """Regression for #5439. Galleron stays in the room; Tam leaves at Hobb's word."""
-        told = self.telnet(self.hobb, "sendaway Galleron")
+        told = self.telnet(self.hobb, "sway dismiss Galleron")
 
         self.assertIn(SEND_AWAY_REFUSAL, told)
         self.galleron.refresh_from_db()
         self.assertEqual(self.galleron.db_location_id, self.room.pk)
 
-        self.telnet(self.hobb, "sendaway Tam")
+        self.telnet(self.hobb, "sway dismiss Tam")
 
         self.tam.refresh_from_db()
         self.assertIsNone(self.tam.db_location)

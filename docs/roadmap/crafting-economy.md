@@ -202,14 +202,14 @@ crafting-draw follow-on. The crafting draw's member-share leg shipped in Task 4 
 
 ## Built (2026-08-22, #3292 - tavern games)
 
-Coin-stakes dice gambling at a scene Place (spec on #3292): `game open
+Coin-stakes dice gambling at a scene Place (spec on #3292): `wager open
 <name>=<ante>` at a social hub, ante escrowed into a session pot via the
 currency service (never a parallel ledger), highest-roll resolve (tied
 leaders re-roll the whole table), refund-on-leave, and a per-character
 weekly loss cap (`TavernGamblingConfig`, PLACEHOLDER magnitude) as the
 escape valve. Public POSE/OUTCOME narration to the room. One seeded dice
 game rides the clone-bootstrap seed path. Web Place-bar widget + telnet
-`game` namespace + `/api/tavern-games/`. See
+`wager` namespace + `/api/tavern-games/`. See
 [tavern-games.md](tavern-games.md). Deferred: cheating as a Skulduggery
 move, card games with hidden state, NPC house games/rake, side bets, and a
 real idle-session timeout sweep.
@@ -474,7 +474,7 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
 - Telnet crafting action — **DONE (#1866, gem cut added #3006 Task 3).** `CmdCraft`
   (`src/commands/crafting.py`) drives facet attach/detach + style attach + gem cut
   through `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`
-  (distinct from the #1234 `station` command, which manages the station,
+  (distinct from the #1234 `lab` command, which manages the station,
   not the craft itself).
 
 ### Crafting-station durability and repair economy (#1234) — DONE
@@ -512,9 +512,9 @@ coppers-only repair economy. Fully playable end-to-end (telnet + web).
   spends coppers to restore durability.
 - **API** — `LabStationViewSet` at `/api/items/lab-stations/`
   (`GET`, `POST .../install/`, `POST .../upgrade/`, `POST <id>/repair/`).
-- **Telnet** — `CmdLabStation` (`station`, `src/commands/crafting_station.py`):
-  `station`, `station install [level=<n>]`, `station upgrade level=<n>`,
-  `station repair points=<n>`.
+- **Telnet** — `CmdLabStation` (`lab`, `src/commands/crafting_station.py`):
+  `lab`, `lab install [level=<n>]`, `lab upgrade level=<n>`,
+  `lab repair points=<n>`.
 - **Frontend** — `LabStationStatusCard` wired into `AttachFacetDialog`.
 
 ### Physical currency interplay: coin caches, container access policy, consent-gated theft (#1909) — DONE

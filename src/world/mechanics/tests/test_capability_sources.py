@@ -251,8 +251,7 @@ class MultipleSameCapabilityTests(TestCase):
 
 class TechniqueSourceQueryCountTests(TestCase):
     """Query-count regression for the availability oracle's technique-power wiring
-    (#2708). Mirrors ``world.conditions.tests.test_technique_capability_values_power``
-    for the sibling oracle — both must resolve the technique->gift mapping ONCE for
+    (#2708). It must resolve the technique->gift mapping ONCE for
     the whole sweep, never per technique (the N+1 Task 4's review caught twice)."""
 
     def _character_with_technique_sweep(self, technique_count: int, *, label: str | None = None):

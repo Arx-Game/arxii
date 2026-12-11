@@ -279,29 +279,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/action-requests/call-up-offers/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Her gifts whose substance she can call up here with no technique (#5018).
-     *
-     *     Same ``?initiator_persona=<id>`` contract as ``castable-techniques``. Priced by her
-     *     own control; never filtered by anima. Calling one up dispatches the
-     *     ``call_up_substance`` REGISTRY action.
-     */
-    get: operations['action_requests_call_up_offers_list'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/action-requests/cast/': {
     parameters: {
       query?: never;
@@ -340,6 +317,29 @@ export interface paths {
      *     with an action_template (castable standalone) known by that character.
      */
     get: operations['action_requests_castable_techniques_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/action-requests/conjure-offers/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Her gifts whose substance she can conjure here with no technique (#5018).
+     *
+     *     Same ``?initiator_persona=<id>`` contract as ``castable-techniques``. Priced by her
+     *     own control; never filtered by anima. Calling one up dispatches the
+     *     ``conjure_substance`` REGISTRY action.
+     */
+    get: operations['action_requests_conjure_offers_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -11391,7 +11391,7 @@ export interface paths {
      *     POST ``/api/gm/demand-ransom/`` with ``{captivity_id, amount?}``. Creates a
      *     RANSOM project standing in the captive's cell that anyone may donate toward;
      *     the captive is freed the instant it is fully funded. The same
-     *     ``demand_ransom_project`` service backs the telnet ``demandransom`` command.
+     *     ``demand_ransom_project`` service backs the telnet ``gm ransom`` command.
      */
     post: operations['gm_demand_ransom_create'];
     delete?: never;
@@ -11409,7 +11409,7 @@ export interface paths {
     };
     /**
      * @description GET /api/gm/discovery/?q=&risk=: the catalog browse the web GM panel
-     *     and the beat form use (#3564). Same search as telnet ``setsituation find``;
+     *     and the beat form use (#3564). Same search as telnet ``stage situation find``;
      *     kinds above the caller's tier never appear. Read-only, never writes a pool.
      */
     get: operations['gm_discovery_retrieve'];
@@ -20952,7 +20952,13 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET authorized conversation summaries for the play navigator. */
+    /**
+     * @description GET authorized conversation summaries for the play navigator.
+     *
+     *     A page is the newest 300 lines the viewer may read, grouped by conversation and listed
+     *     newest first; ``before`` pages back to older lines and ``after`` forward again (#5482).
+     *     A conversation that straddles a page edge shows on both pages with the lines each holds.
+     */
     get: operations['play_conversations_retrieve'];
     put?: never;
     post?: never;
@@ -31422,7 +31428,7 @@ export interface components {
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
      *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     BlockCreate: {
@@ -31436,7 +31442,7 @@ export interface components {
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
      *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     BlockCreateRequest: {
@@ -32059,26 +32065,6 @@ export interface components {
       readonly kin_pool: components['schemas']['KinSlotPool'] | null;
       readonly kin_node: components['schemas']['KinSlot'] | null;
     };
-    /** @description Her gift's substance she can call up this round, beside Dig deep (#5018); read-only. */
-    CallUpFightOffer: {
-      offers: components['schemas']['CallUpOffer'][];
-      /** @description Whether she has already called up her gift this round (once a round). */
-      called_up_this_round: boolean;
-    };
-    /**
-     * @description One gift whose substance she can call up with no technique, priced now (#5018).
-     *
-     *     Never a gate: shown and pressable whatever her anima.
-     */
-    CallUpOffer: {
-      readonly gift_id: number;
-      readonly label: string;
-      readonly effective_cost: number;
-      readonly already_present: boolean;
-      readonly can_call_up: boolean;
-      readonly cost_line: string;
-      readonly balance_line: string;
-    };
     /**
      * @description Eligibility preview computed by ``_compute_can_honor`` — never persisted.
      *
@@ -32126,11 +32112,10 @@ export interface components {
      */
     CanonReviewStatusEnum: 'pending' | 'cleared' | 'changes_requested';
     /**
-     * @description One Capability a technique grants by being KNOWN (#2898, ADR-0248).
+     * @description One Capability a cast of the technique gives (#2898, #5503, ADR-5503).
      *
-     *     Standing possession, not a cast effect — the summary sentence says so in
-     *     words ("Knowing it grants ..."), so a client rendering these rows must not
-     *     file them under what the cast does (#3682).
+     *     What one cast can do; knowing the technique gives none of it. The summary
+     *     sentence names it ("Grants: Flight.").
      */
     CapabilityEffect: {
       readonly name: string;
@@ -34112,6 +34097,26 @@ export interface components {
      * @enum {string}
      */
     ConflictModeEnum: 'group_vote' | 'joint';
+    /** @description Her gift's substance she can conjure this round, beside Dig deep (#5018); read-only. */
+    ConjureFightOffer: {
+      offers: components['schemas']['ConjureOffer'][];
+      /** @description Whether she has already conjured her gift this round (once a round). */
+      conjured_this_round: boolean;
+    };
+    /**
+     * @description One gift whose substance she can conjure with no technique, priced now (#5018).
+     *
+     *     Never a gate: shown and pressable whatever her anima.
+     */
+    ConjureOffer: {
+      readonly gift_id: number;
+      readonly label: string;
+      readonly effective_cost: number;
+      readonly already_present: boolean;
+      readonly can_conjure: boolean;
+      readonly cost_line: string;
+      readonly balance_line: string;
+    };
     /**
      * @description * `raised_by` - Raised by
      *     * `taught_by` - Taught by
@@ -39065,6 +39070,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description Detail endpoint always returns full content (#2087 — opt-in backfill).
        *
@@ -39360,6 +39367,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The interaction's content, blanked when the persona is muted (#2087).
        *
@@ -39597,6 +39606,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The type of IC interaction
        *
@@ -42031,7 +42042,7 @@ export interface components {
      * @description Create/update a mute with IC/OOC scope.
      *
      *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     MuteCreate: {
@@ -42047,7 +42058,7 @@ export interface components {
      * @description Create/update a mute with IC/OOC scope.
      *
      *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
      *     advanced opt-out (``account_level: false``).
      */
     MuteCreateRequest: {
@@ -47969,7 +47980,7 @@ export interface components {
       readonly dodge_plan: components['schemas']['DodgePlan'] | null;
       readonly compulsion: components['schemas']['Compulsion'] | null;
       readonly dig_deep: components['schemas']['DigDeepOffer'] | null;
-      readonly call_up: components['schemas']['CallUpFightOffer'] | null;
+      readonly conjure: components['schemas']['ConjureFightOffer'] | null;
       readonly strike_weapons: components['schemas']['StrikeWeaponOption'][] | null;
       /** @description The name of the place condition a Rally that lands on this fighter would ease by one level, when others can see it; else null. */
       readonly rally_eases: string | null;
@@ -56332,13 +56343,13 @@ export interface components {
     };
     /** @description One line the cast card shows under its cost about where she stands (#5018). */
     SurroundingsLine: {
-      /** @description heading | source | power | call_up | blocked | needs (an unmet restriction). */
+      /** @description heading | source | power | conjure | blocked | needs (an unmet restriction). */
       readonly kind: string;
       readonly text: string;
       /** @description Signed points for a source line, signed power for a power line, or the penalty. */
       readonly amount: number;
       readonly anima: number;
-      /** @description A call-up line's right-hand cost; blank otherwise. */
+      /** @description A conjuring line's right-hand cost; blank otherwise. */
       readonly detail: string;
       /**
        * @description A hint line about a place that tests casts: the stage it speaks about.
@@ -59802,39 +59813,6 @@ export interface operations {
       };
     };
   };
-  action_requests_call_up_offers_list: {
-    parameters: {
-      query: {
-        initiator?: number;
-        /** @description Persona id (owned by the requester) to list call-ups for. */
-        initiator_persona: number;
-        /**
-         * @description Request direction relative to the requesting account's played characters.
-         *
-         *     * `incoming` - Incoming
-         *     * `outgoing` - Outgoing
-         */
-        role?: 'incoming' | 'outgoing';
-        scene?: number;
-        status?: string;
-        target?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CallUpOffer'][];
-        };
-      };
-    };
-  };
   action_requests_cast_create: {
     parameters: {
       query?: never;
@@ -59887,6 +59865,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CastableTechnique'][];
+        };
+      };
+    };
+  };
+  action_requests_conjure_offers_list: {
+    parameters: {
+      query: {
+        initiator?: number;
+        /** @description Persona id (owned by the requester) to list conjurings for. */
+        initiator_persona: number;
+        /**
+         * @description Request direction relative to the requesting account's played characters.
+         *
+         *     * `incoming` - Incoming
+         *     * `outgoing` - Outgoing
+         */
+        role?: 'incoming' | 'outgoing';
+        scene?: number;
+        status?: string;
+        target?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConjureOffer'][];
         };
       };
     };

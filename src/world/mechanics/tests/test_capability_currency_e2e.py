@@ -47,10 +47,12 @@ from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFacto
 from world.items.models import ItemInstance
 from world.items.services.materialize import materialize_item_game_object_in_room
 from world.magic.factories import (
+    CharacterAnimaFactory,
     CharacterTechniqueFactory,
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
+from world.magic.models import CharacterAnima
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -102,6 +104,8 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
             intensity_multiplier=1,
         )
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
+        # Igniting by the technique casts it (#5503), paid from her anima.
+        CharacterAnimaFactory(character=cls.sheet, current=10, maximum=10)
 
         # Control character: otherwise identical, but does NOT know the technique --
         # the fail-closed side of the comparison (mirrors
@@ -174,7 +178,7 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
         ]
         self.assertEqual(len(wi_actions), 1, "Ignite must surface for the materialized torch")
         action = wi_actions[0]
-        self.assertEqual(action.display_name, "Ignite it")
+        self.assertEqual(action.display_name, "Ignite it (2 anima)")
         ref = action.ref
 
         # (4) dispatch_player_action mints the instance and resolves through the real
@@ -196,6 +200,7 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
             result = dispatch_player_action(self.character, ref, {})
 
         self.assertFalse(result.deferred)
+        self.assertEqual(CharacterAnima.objects.get(character=self.sheet).current, 8)
         self.assertEqual(result.backend, ActionBackend.WORLD_INTERACTION)
         self.assertIsInstance(result.detail, ChallengeResolutionResult)
 

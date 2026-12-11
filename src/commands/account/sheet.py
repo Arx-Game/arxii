@@ -58,9 +58,10 @@ def sheet_help() -> str:
 
     Bare ``sheet`` shows the demographic overview, with your {entries}.
     ``sheet/known <character>`` shows what another character is known for. ``sheet/secret``
-    shows your secrets (or, with a character, the secrets you know about them). More
-    sections (renown, relationships, society standings, covenant, magic) join the same
-    ``sheet/<section>`` pattern as they're built.
+    shows your secrets (or, with a character, the secrets you know about them).
+    ``sheet/request`` submits, cancels, approves or denies sheet-update requests, as in
+    ``sheet/request add <slug> justification=<text>``. More sections (renown, relationships,
+    society standings, covenant, magic) join the same ``sheet/<section>`` pattern as they're built.
 
     Staff can view any character's overview. Players can only view overviews of characters they
     control; sections enforce their own visibility (e.g. you only see secrets you've learned).

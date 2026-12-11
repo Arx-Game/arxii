@@ -22,13 +22,13 @@ if TYPE_CHECKING:
 
 _USAGE = (
     "Usage:\n"
-    "  gmtable [list]                  - your tables\n"
-    "  gmtable create <name>[=<desc>]  - create a table you own\n"
-    "  gmtable members <id>            - list a table's members\n"
-    "  gmtable invite <id>=<persona>   - add a persona to your table\n"
-    "  gmtable kick <membership-id>    - remove a member\n"
-    "  gmtable archive <id>            - archive a table (staff)\n"
-    "  gmtable transfer <id>=<account> - reassign a table to another GM (staff)"
+    "  gm table [list]                  - your tables\n"
+    "  gm table create <name>[=<desc>]  - create a table you own\n"
+    "  gm table members <id>            - list a table's members\n"
+    "  gm table invite <id>=<persona>   - add a persona to your table\n"
+    "  gm table kick <membership-id>    - remove a member\n"
+    "  gm table archive <id>            - archive a table (staff)\n"
+    "  gm table transfer <id>=<account> - reassign a table to another GM (staff)"
 )
 _NOT_GM = "Only GMs may manage tables."
 _NO_PROFILE = "You need a GM profile to own a table."
@@ -48,16 +48,16 @@ class CmdGMTable(ArxCommand):
     and transfer are staff-only, matching the web.
 
     Usage:
-      gmtable [list]
-      gmtable create <name>[=<desc>]
-      gmtable members <id>
-      gmtable invite <id>=<persona>
-      gmtable kick <membership-id>
-      gmtable archive <id>            (staff)
-      gmtable transfer <id>=<account> (staff)
+      gm table [list]
+      gm table create <name>[=<desc>]
+      gm table members <id>
+      gm table invite <id>=<persona>
+      gm table kick <membership-id>
+      gm table archive <id>            (staff)
+      gm table transfer <id>=<account> (staff)
     """
 
-    key = "gmtable"
+    key = "gm table"
     locks = "cmd:all()"
     help_category = "GM"
     action = None
@@ -101,7 +101,7 @@ class CmdGMTable(ArxCommand):
             active_members=Count("memberships", filter=Q(memberships__left_at__isnull=True))
         ).order_by("-created_at")
         if not tables:
-            self.msg("You own no tables. Create one with: gmtable create <name>")
+            self.msg("You own no tables. Create one with: gm table create <name>")
             return
         lines = ["|wYour GM tables:|n"]
         lines += [f"  #{t.pk} {t.name} [{t.status}] — {t.active_members} member(s)" for t in tables]

@@ -37,7 +37,7 @@ class CmdImbueTests(TestCase):
         cmd = CmdImbue()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"imbue {args}"
+        cmd.raw_string = f"thread imbue {args}"
         return cmd
 
     def test_imbue_fails_without_ceremony(self) -> None:

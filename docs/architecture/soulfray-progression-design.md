@@ -178,7 +178,7 @@ the result to the severity she already carries, and names the highest stage at o
 total. A cast that adds no severity (no shortfall, or nothing left under the non-lethal
 ceiling) returns no projected warning. The warning carries `anima_shortfall` and a
 `shortfall_line` sentence composed once on the server, so the web cards, the telnet accept
-step and the gift call-up all say the same thing. Every surface that asks for acceptance
+step and the gift conjuring all say the same thing. Every surface that asks for acceptance
 before the cast uses the existing accept step: a checkbox, never a refusal.
 
 Production can tune the scale through `deficit_scale`. The function signature:

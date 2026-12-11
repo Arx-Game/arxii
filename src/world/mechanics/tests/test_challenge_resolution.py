@@ -985,7 +985,7 @@ class TechniqueSkillTermTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from world.magic.factories import TechniqueFactory
+        from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
         from world.skills.factories import SkillFactory
 
         cls.character = CharacterSheetFactory(character__db_key="SkillTermChar").character
@@ -1005,6 +1005,8 @@ class TechniqueSkillTermTests(TestCase):
         )
         cls.skill = SkillFactory()
         cls.technique = TechniqueFactory(skill=cls.skill)
+        # A technique source's roll is a cast of it and pays its anima (#5503).
+        CharacterAnimaFactory(character=cls.character.sheet_data, current=50, maximum=50)
 
     def _challenge(self) -> ChallengeInstance:
         return ChallengeInstance.objects.create(

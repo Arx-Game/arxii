@@ -6,12 +6,12 @@ via action.run() -- the same seam the web quick-action would reach. The
 command lock is ``cmd:all()`` -- real authorization lives entirely in the
 Action's ``MinimumGMLevelPrerequisite`` (#2117).
 
-``setsituation find <term>`` (#2127) extends the same command with a
+``stage situation find <term>`` (#2127) extends the same command with a
 STARTING-tier-or-higher browse mode, mirroring ``gm check find``'s shape
 (#2118): delegates to ``FindSituationAction`` instead of instantiating
 anything.
 
-``setsituation challenge <template>=<target name>`` (#2865) is the lightweight
+``stage situation challenge <template>=<target name>`` (#2865) is the lightweight
 sibling: place ONE authored challenge against a named thing in the room. A
 subverb of the existing command rather than a new broad command key.
 """
@@ -40,9 +40,9 @@ class CmdSetSituation(ArxCommand):
     trust or higher -- it mutates nothing.
 
     Usage:
-      setsituation <name|id>       -- instantiate <name|id> into this room
-      setsituation find <term>     -- browse situations/challenges/kinds matching <term>
-      setsituation challenge <name|id>=<target name> [edge=<why>|setback=<why>]
+      stage situation <name|id>       -- instantiate <name|id> into this room
+      stage situation find <term>     -- browse situations/challenges/kinds matching <term>
+      stage situation challenge <name|id>=<target name> [edge=<why>|setback=<why>]
                                    -- place one authored challenge on a named thing
 
     The optional ``edge=``/``setback=`` shifts the placed challenge one difficulty
@@ -50,7 +50,7 @@ class CmdSetSituation(ArxCommand):
     the band never moves without a stated why.
     """
 
-    key = "setsituation"
+    key = "stage situation"
     aliases: list[str] = []
     locks = "cmd:all()"
     help_category = "Building"
@@ -77,7 +77,7 @@ class CmdSetSituation(ArxCommand):
     def _place_challenge(self, remainder: str) -> None:
         """Parse ``<name|id>=<target name> [edge=…|setback=…]`` and dispatch."""
         if "=" not in remainder:
-            msg = "Usage: setsituation challenge <name|id>=<target name>"
+            msg = "Usage: stage situation challenge <name|id>=<target name>"
             raise CommandError(msg)
 
         template_ref, _, rest = remainder.partition("=")
@@ -102,7 +102,7 @@ class CmdSetSituation(ArxCommand):
         """Parse ``<name|id>`` into SetSituationAction kwargs."""
         raw = (self.args or "").strip()
         if not raw:
-            msg = "Set which situation? (setsituation <name|id>)"
+            msg = "Set which situation? (stage situation <name|id>)"
             raise CommandError(msg)
 
         template = self.resolve_by_name_or_id(

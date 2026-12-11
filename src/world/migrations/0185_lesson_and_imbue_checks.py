@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0182_per_face_invitations"),
+        ("arxii", "0184_rename_call_up_to_conjure"),
     ]
 
     operations = [

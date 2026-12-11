@@ -1,9 +1,10 @@
-"""Setting something off in a fight (#4154): the ``setoff`` command.
+"""Setting something off in a fight (#4154): the ``apply`` command.
 
 Thin over ``dispatch_player_action``, the seam the web "Set off" button uses. The command
-only names the object; the action it dispatches is whichever one the combat screen would
-list for that object (a world-interaction attempt, or the challenge an earlier attempt
-minted for it). In a fight the dispatcher declares it as the round's action.
+names the capability and the object; the action it dispatches is whichever one the combat
+screen would list for that object and capability (a world-interaction attempt, or the
+challenge an earlier attempt minted for it). In a fight the dispatcher declares it as the
+round's action.
 """
 
 from __future__ import annotations
@@ -17,27 +18,26 @@ from commands.exceptions import CommandError
 if TYPE_CHECKING:
     from actions.types import ActionRef, PlayerAction
 
-_USAGE = "Usage: setoff <object> [=<action>]."
+_USAGE = "Usage: apply <capability> to <object>."
 
 
 class CmdSetOff(DispatchCommand):
-    """Set off an object with a capability you have, such as a pool of lamp oil.
+    """Apply a capability you have to an object, such as fire to a pool of lamp oil.
 
     Usage:
-        setoff <object>
-        setoff <object> = <action>   (when several of your capabilities can do it)
+        apply <capability> to <object>
 
     In a fight this is your action for the round, and it goes off when the round
     resolves. You must be at the object's spot or one step from it.
     """
 
-    key = "setoff"
+    key = "apply"
     locks = "cmd:all()"
 
     def resolve_action_ref(self) -> ActionRef:
         """The ref of the one listed action that is aimed at the named object."""
-        name, _, wanted = (self.args or "").partition("=")
-        if not name.strip():
+        wanted, _, name = (self.args or "").partition(" to ")
+        if not name.strip() or not wanted.strip():
             raise CommandError(_USAGE)
         from world.mechanics.services import volatile_object_property  # noqa: PLC0415
 
@@ -46,17 +46,43 @@ class CmdSetOff(DispatchCommand):
         target = self.search_or_raise(typed)
         # Only a volatile object is set off; any other object's actions are elsewhere.
         offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
-        wanted = wanted.strip().lower()
-        if wanted:
-            offered = [a for a in offered if a.display_name.lower() == wanted]
+        capability = wanted.strip().lower()
+        names = self._capability_names(offered)
+        offered = [a for a in offered if names[id(a)].lower() == capability]
         if not offered:
-            msg = f"No available action sets off {typed}."
+            msg = f"No available action applies {wanted.strip()} to {typed}."
             raise CommandError(msg)
         if len(offered) > 1:
             options = ", ".join(sorted(a.display_name for a in offered))
             msg = f"Available actions for {typed}: {options}. {_USAGE}"
             raise CommandError(msg)
         return offered[0].ref
+
+    @staticmethod
+    def _capability_names(actions: list[PlayerAction]) -> dict[int, str]:
+        """The capability each listed action applies, by the action's ``id()``, in two queries."""
+        from world.mechanics.models import Application, ChallengeApproach  # noqa: PLC0415
+
+        approach_ids = {a.ref.approach_id for a in actions if a.backend == ActionBackend.CHALLENGE}
+        application_ids = {
+            a.ref.application_id for a in actions if a.backend != ActionBackend.CHALLENGE
+        }
+        by_approach = dict(
+            ChallengeApproach.objects.filter(pk__in=approach_ids).values_list(
+                "pk", "application__capability__name"
+            )
+        )
+        by_application = dict(
+            Application.objects.filter(pk__in=application_ids).values_list("pk", "capability__name")
+        )
+        return {
+            id(a): (
+                by_approach[a.ref.approach_id]
+                if a.backend == ActionBackend.CHALLENGE
+                else by_application[a.ref.application_id]
+            )
+            for a in actions
+        }
 
     def resolve_action_args(self) -> dict[str, Any]:
         return {}

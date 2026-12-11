@@ -7,7 +7,7 @@ TRAIT-anchored reference grammar (#1337), and that the kind-agnostic
 
 Steps:
   1. CmdRitual → Rite of Weaving ceremony  → PendingRitualEffect (weaving)
-  2. CmdWeaveThread → ``weave resonance=<r> track=<partner>/<type>``
+  2. CmdWeaveThread → ``thread weave resonance=<r> track=<partner>/<type>``
      → RELATIONSHIP_TRACK Thread row created, anchored to the caller's OWN
        ``CharacterRelationship`` side toward the partner, effect consumed
   3. CmdRitual → Rite of Imbuing ceremony  → PendingRitualEffect (imbuing)
@@ -109,7 +109,7 @@ class WeaveRelationshipTrackImbueE2ETests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = character
         cmd.args = "resonance=Embers track=Partner/Trust name=Bound to Partner"
-        cmd.raw_string = f"weave {cmd.args}"
+        cmd.raw_string = f"thread weave {cmd.args}"
         cmd.func()
 
         thread = Thread.objects.get(owner=self.sheet, name="Bound to Partner")
@@ -137,7 +137,7 @@ class WeaveRelationshipTrackImbueE2ETests(TestCase):
         cmd_imbue = CmdImbue()
         cmd_imbue.caller = character
         cmd_imbue.args = "thread=Bound to Partner amount=10"
-        cmd_imbue.raw_string = f"imbue {cmd_imbue.args}"
+        cmd_imbue.raw_string = f"thread imbue {cmd_imbue.args}"
         cmd_imbue.func()
 
         thread.refresh_from_db()

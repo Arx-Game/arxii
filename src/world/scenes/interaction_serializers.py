@@ -247,6 +247,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "persona",
             "scene",
             "place",
+            "room",
             "content",
             "line",
             "mode",

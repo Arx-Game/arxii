@@ -10,7 +10,7 @@ import type {
   BoonOptions,
   IncomingConsentRequest,
   Place,
-  CallUpOffer,
+  ConjureOffer,
   CastableTechnique,
   CastPullRequestBody,
   CastRequestBody,
@@ -530,23 +530,23 @@ export function useCastableTechniques(initiatorPersonaId: number | null) {
 }
 
 /**
- * The gifts whose substance she can call up here with no technique (#5018).
+ * The gifts whose substance she can conjure here with no technique (#5018).
  *
- * GET /api/action-requests/call-up-offers/?initiator_persona=<id>. Priced by her own
- * control; never filtered by anima. Pressing one dispatches `call_up_substance`.
+ * GET /api/action-requests/conjure-offers/?initiator_persona=<id>. Priced by her own
+ * control; never filtered by anima. Pressing one dispatches `conjure_substance`.
  */
-export async function fetchCallUpOffers(initiatorPersonaId: number): Promise<CallUpOffer[]> {
+export async function fetchConjureOffers(initiatorPersonaId: number): Promise<ConjureOffer[]> {
   const res = await apiFetch(
-    `/api/action-requests/call-up-offers/?initiator_persona=${initiatorPersonaId}`
+    `/api/action-requests/conjure-offers/?initiator_persona=${initiatorPersonaId}`
   );
   if (!res.ok) throw new Error('Failed to load your gift');
-  return res.json() as Promise<CallUpOffer[]>;
+  return res.json() as Promise<ConjureOffer[]>;
 }
 
-export function useCallUpOffers(initiatorPersonaId: number | null) {
+export function useConjureOffers(initiatorPersonaId: number | null) {
   return useQuery({
-    queryKey: ['call-up-offers', initiatorPersonaId],
-    queryFn: () => fetchCallUpOffers(initiatorPersonaId!),
+    queryKey: ['conjure-offers', initiatorPersonaId],
+    queryFn: () => fetchConjureOffers(initiatorPersonaId!),
     enabled: initiatorPersonaId !== null,
   });
 }

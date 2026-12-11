@@ -1,6 +1,6 @@
-"""Telnet E2E: ``weave`` creates a Thread identically to the web path (#1337).
+"""Telnet E2E: ``thread weave`` creates a Thread identically to the web path (#1337).
 
-One focused test: a player types ``weave resonance=<name> trait=<name or id> name=<...>``
+One focused test: a player types ``thread weave resonance=<name> trait=<name or id> name=<...>``
 and a ``Thread`` is woven through the full telnet path
 (``CmdWeaveThread.func()`` → ``resolve_action_args()`` → ``WeaveThreadAction.run()``
 → ``weave_thread``), exactly as the web viewset reaches the same action.
@@ -53,7 +53,7 @@ class WeaveTelnetE2ETests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = character
         cmd.args = f"resonance=Embers trait={self.trait.pk} name=First"
-        cmd.raw_string = f"weave {cmd.args}"
+        cmd.raw_string = f"thread weave {cmd.args}"
 
         cmd.func()
 
@@ -67,7 +67,7 @@ class WeaveTelnetE2ETests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = character
         cmd.args = f"resonance=Embers trait={self.trait.name} name=Second"
-        cmd.raw_string = f"weave {cmd.args}"
+        cmd.raw_string = f"thread weave {cmd.args}"
 
         cmd.func()
 
@@ -81,7 +81,7 @@ class WeaveTelnetE2ETests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = character
         cmd.args = f"resonance=Embers trait={self.trait.pk} name=Third"
-        cmd.raw_string = f"weave {cmd.args}"
+        cmd.raw_string = f"thread weave {cmd.args}"
 
         self.assertTrue(
             PendingRitualEffect.objects.filter(

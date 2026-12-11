@@ -166,7 +166,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
 - **Post-CG public conversion (#2361):** a `CONVERSION` ceremony repoints
   `WorshipDeclaration.public_being`, via either a PC-officiated rite the convert
   must accept (`WorshipConversionOffer`, mirrors the Seance offer — player-reachable
-  through REST `/api/ceremonies/conversion-offers/`, the telnet `conversion` command,
+  through REST `/api/ceremonies/conversion-offers/`, the telnet `accept conversion`/`decline conversion` commands,
   and the web `ConversionOfferBanner`/`ConversionOfferDialog`, all mirroring the
   Seance offer's own delivery surfaces) or a self-officiated solo rite (no other PC
   needed). The heart-vs-lip-service choice (`public_is_sincere`) is private,
@@ -248,8 +248,16 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
   distinction's effects on "your patron" favor targets, so a pact holder never gets them
   (ADR-4341), and the technique picker (`manifest`, the Spellbook panel) that lets a player
   choose which bound being or companion a technique brings. Next, each its own issue:
-  follower pacts (#4437), spirit companions (#4438), a being leading a Court (#4439),
-  commitments that trigger on their own (#4440). System doc: `docs/systems/pacts.md`.
+  follower pacts (#4437), spirit companions (#4438), commitments that trigger on their own
+  (#4440). System doc: `docs/systems/pacts.md`.
+- **A being leads a Court (#4439, ADR-4439-A).** The rule that a being cannot lead a Court is
+  gone. A being with an avatar sheet may be a Court master, and the avatar sheet is the master.
+  A being with no avatar cannot. A Chosen may serve her own patron's Court, and the Chosen
+  bonuses, the Court powers and a being pact all stack. The only gate is power: the Covenant
+  admin refuses a master at power tier 1 (primary class level 5 or lower, no level counts as 1),
+  because no servant could be sworn in. The Court's induction gulf reads the same tier. Still
+  authoring: the avatar's class level, Court roles and the NPC role that gives the Court's
+  missions.
 
 ## Not built (filed)
 

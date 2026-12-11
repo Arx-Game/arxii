@@ -26,14 +26,14 @@ class CmdEndure(ArxCommand):
     """Stand your ground against a hazard that is harming you.
 
     Usage:
-      endure
+      hazard endure
 
     You stay exactly where you are and take what comes. Your instincts stop
     dragging you to safety for a while, which is the point, and the risk.
     """
 
-    key = "endure"
-    aliases: ClassVar[list[str]] = ["toughitout"]
+    key = "hazard endure"
+    aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "General"
     action = HazardEndureAction()
@@ -43,13 +43,13 @@ class CmdRetreat(ArxCommand):
     """Retreat from a hazard to the nearest shelter.
 
     Usage:
-      retreat
+      hazard retreat
 
     The same pathing your instincts would use if you froze, taken
     deliberately, and immediately.
     """
 
-    key = "retreat"
+    key = "hazard retreat"
     aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "General"

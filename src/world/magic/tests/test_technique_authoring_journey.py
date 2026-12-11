@@ -12,8 +12,8 @@ Happy path
 
 Over-budget (price) path
     Shrink TechniqueTierBudget.power_budget to 1 for tier 1; assert that
-    ``technique price`` reports "over budget".  Staff budget is advisory
-    (StaffPolicy.enforced=False), so ``technique author`` still creates the
+    ``gm technique price`` reports "over budget".  Staff budget is advisory
+    (StaffPolicy.enforced=False), so ``gm technique author`` still creates the
     Technique.  The test documents that advisory behaviour explicitly — the
     budget indicator is informational, not a hard block for staff.
 

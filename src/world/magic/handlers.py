@@ -366,7 +366,7 @@ class CharacterThreadHandler:
         the whole cache build and threaded through every ``apply_capability_curve``
         call — never once per grant (the N+1 shape #2708 review already caught twice
         elsewhere in this file). Multiple sources granting the same capability fold via
-        MAX, not sum (ADR-0034 individuation), matching ``_technique_capability_values``.
+        MAX, not sum (ADR-0034 individuation), matching ``_get_technique_sources``.
         """
         threads = self._all
         if not threads:
@@ -539,8 +539,8 @@ class CharacterThreadHandler:
         ``ModifierTarget`` (broad, cross-app, real risk of missing a site — the same
         failure shape that created this gap), or (b) narrowing this cache's scope so it
         cannot outlive the state it reads (conflicts with the O(1)-sweep reason it's
-        memoized here at all, per the ``_technique_capability_values``/
-        ``_get_technique_sources`` query-count regression tests). Neither is safely
+        memoized here at all, per the ``_get_technique_sources`` query-count
+        regression tests). Neither is safely
         scoped to a fold-in fix; this docstring is the deliberate (c) — flag it loudly
         for whoever turns the curve on (i.e. creates the first ``CapabilityPowerConfig``
         row), since that is the moment this staleness starts actually moving capability

@@ -1,7 +1,7 @@
 """Telnet ``weave`` command — the thin shell over WeaveThreadAction (#1337, #2033).
 
 Thin telnet face of ``actions.definitions.threads.WeaveThreadAction``. Parses
-``weave resonance=<name> <anchor>=<value> [name=<thread name>]`` into the
+``thread weave resonance=<name> <anchor>=<value> [name=<thread name>]`` into the
 action's kwargs and delegates; all eligibility/creation logic lives in the
 action + the ``weave_thread`` service. The web path uses the same action via
 the thread viewset — ``ThreadSerializer._resolve_target``
@@ -66,18 +66,18 @@ class CmdWeaveThread(ArxCommand):
     """Weave a new thread anchored to something you are unlocked for.
 
     Telnet grammar (exactly one anchor kwarg per invocation):
-        ``weave resonance=<name> trait=<name or id> [name=<thread name>]``
-        ``weave resonance=<name> track=<partner>/<type name> [name=<...>]``
-        ``weave resonance=<name> capstone=<id or title> [name=<...>]``
-        ``weave resonance=<name> facet=<name or id> [name=<...>]``
-        ``weave resonance=<name> technique=<name or id> [name=<...>]``
-        ``weave resonance=<name> role=<name or id> [name=<...>]``
-        ``weave resonance=<name> mantle=<name or id> [name=<...>]``
+        ``thread weave resonance=<name> trait=<name or id> [name=<thread name>]``
+        ``thread weave resonance=<name> track=<partner>/<type name> [name=<...>]``
+        ``thread weave resonance=<name> capstone=<id or title> [name=<...>]``
+        ``thread weave resonance=<name> facet=<name or id> [name=<...>]``
+        ``thread weave resonance=<name> technique=<name or id> [name=<...>]``
+        ``thread weave resonance=<name> role=<name or id> [name=<...>]``
+        ``thread weave resonance=<name> mantle=<name or id> [name=<...>]``
 
     Examples:
-        ``weave resonance=Embers trait=Bravery name=Ember of the First Hearth``
-        ``weave resonance=Embers trait=5 name=Ember of the First Hearth``
-        ``weave resonance=Embers track=Marcus/Trust name=Bound to Marcus``
+        ``thread weave resonance=Embers trait=Bravery name=Ember of the First Hearth``
+        ``thread weave resonance=Embers trait=5 name=Ember of the First Hearth``
+        ``thread weave resonance=Embers track=Marcus/Trust name=Bound to Marcus``
 
     ``resonance`` and exactly one anchor kwarg are required; ``name`` is
     optional and captures the rest of the line (so it may contain spaces).
@@ -85,16 +85,16 @@ class CmdWeaveThread(ArxCommand):
     the action's concern.
     """
 
-    key = "weave"
+    key = "thread weave"
     locks = "cmd:all()"
     action = WeaveThreadAction()
 
     def resolve_action_args(self) -> dict[str, Any]:
-        """Parse ``weave resonance=<name> <anchor>=<value> [name=<...>]`` into action kwargs."""
+        """Parse ``thread weave resonance=<name> <anchor>=<value> ...`` into action kwargs."""
         from world.magic.models import Resonance  # noqa: PLC0415
 
         args = self.require_args(
-            "Weave what? (weave resonance=<name> "
+            "Weave what? (thread weave resonance=<name> "
             "trait=|track=|capstone=|facet=|technique=|role=|mantle=<value> "
             "[name=<thread name>])"
         )

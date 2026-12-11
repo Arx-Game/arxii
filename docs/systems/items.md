@@ -548,7 +548,7 @@ web dispatcher go through the same prerequisites and service call.
 - **execute():** calls `use_item(item_instance=..., user=actor, target=<validated or None>)`.
 
 Telnet: `CmdUse` (`src/commands/evennia_overrides/items.py`), grammar:
-`use <item>` / `use <item> on <target>`. Alias: `apply`.
+`use <item>` / `use <item> on <target>`.
 
 ### is_usable Serializer Field
 `ItemInstanceReadSerializer` exposes `is_usable` (a `SerializerMethodField`) equal to
@@ -1393,9 +1393,9 @@ station's durability. Both REGISTRY, `target_type=SELF`.
 | `POST /api/items/lab-stations/upgrade/` | Dispatches `StartRoomFeatureProjectAction` |
 | `POST /api/items/lab-stations/<feature_instance_id>/repair/` | Dispatches `RepairLabStationAction` |
 
-Telnet: `CmdLabStation` (`station`, `src/commands/crafting_station.py`) — `station`
-(status hub), `station install [level=<n>]`, `station upgrade level=<n>`,
-`station repair points=<n>`.
+Telnet: `CmdLabStation` (`lab`, `src/commands/crafting_station.py`) — `lab`
+(status hub), `lab install [level=<n>]`, `lab upgrade level=<n>`,
+`lab repair points=<n>`.
 
 ---
 

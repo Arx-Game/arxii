@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import type { Interaction } from '../types';
+import { isNewerThan } from '../arrivalOrder';
 
 export interface ThreadPersona {
   id: number;
@@ -161,7 +162,7 @@ export function countUnread(
   if (threshold === undefined || threshold === null) return 0;
   return threadInteractions.filter((i) => {
     if (viewerPersonaId != null && i.persona.id === viewerPersonaId) return false;
-    return Number(i.id) > threshold;
+    return isNewerThan(Number(i.id), threshold);
   }).length;
 }
 

@@ -6,6 +6,7 @@ import type { MyRosterEntry } from '@/roster/types';
 import { actingPersonaId } from '@/roster/persona';
 import { classifyInteraction, type FeedKind } from './feedKinds';
 import { feedItemKey, type FeedChip } from './feedChips';
+import { isNewerThan } from '@/scenes/arrivalOrder';
 
 /**
  * What the player's chips say should count (#3856): only interactions whose
@@ -85,7 +86,11 @@ export function sessionAttention(
 ): SessionAttention {
   const interactions: Interaction[] = session.sceneInteractions
     .map(wsPayloadToInteraction)
-    .filter((interaction) => sinceId == null || Number(interaction.id) > sinceId)
+    // A row of a temporary scene was never stored, so the server's count never held it.
+    .filter(
+      (interaction) =>
+        sinceId == null || Number(interaction.id) < 0 || Number(interaction.id) > sinceId
+    )
     .filter((interaction) => passesOptions(interaction, options));
   const byThread = new Map<string, Interaction[]>();
   for (const interaction of interactions) {
@@ -206,7 +211,11 @@ function isUnreadChipInteraction(
   const chip = owners.get(classifyInteraction(interaction.mode));
   if (!chip) return null;
   const threshold = session.threadLastSeen[getThreadKey(interaction)] ?? session.sceneBaselineId;
-  if (threshold === undefined || threshold === null || Number(interaction.id) <= threshold)
+  if (
+    threshold === undefined ||
+    threshold === null ||
+    !isNewerThan(Number(interaction.id), threshold)
+  )
     return null;
   return chip;
 }

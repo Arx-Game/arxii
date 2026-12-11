@@ -1722,6 +1722,34 @@ def get_capability_sources_for_character(
     return sources
 
 
+def castable_technique_sources(
+    character: ObjectDB,
+    capability_id: int,
+    *,
+    sources: list[CapabilitySource] | None = None,
+) -> list[CapabilitySource]:
+    """The known techniques ``character`` could cast for ``capability_id``, strongest first.
+
+    The one answer to "which technique could she cast for this capability" (#5503): a
+    reader that qualifies a character on a capability (a mission option, a support move)
+    offers it when her standing value is 0 but a technique she knows grants it, and the
+    roll it opens then casts that technique. Reads the technique sources the availability
+    oracle builds; a grant with a prerequisite is left out, since a prerequisite names a
+    target and these readers have none. A caller asking for several capabilities passes
+    the ``sources`` it already read, so the sweep runs once.
+    """
+    if sources is None:
+        sources = _get_technique_sources(character)
+    matching = [
+        source
+        for source in sources
+        if source.source_type == CapabilitySourceType.TECHNIQUE
+        and source.capability_id == capability_id
+        and source.prerequisite is None
+    ]
+    return sorted(matching, key=lambda source: -source.value)
+
+
 def _get_technique_sources(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM — pre-existing signature (world.mechanics
     # is not yet in the objectdb-param lint scope); `.threads` is reached directly off
@@ -1729,14 +1757,18 @@ def _get_technique_sources(
 ) -> list[CapabilitySource]:
     """Get Capability sources from character's known Techniques.
 
-    #2708: each grant's value is computed against the SAME real power figure
-    ``_technique_capability_values`` (``world.conditions.services``, the agency oracle)
-    uses — ``technique.intensity + context_free_power + contextual_thread_power(...)`` —
-    so both oracles agree on a character's capability standing (spec decision 9:
-    combat's ``effective_power`` pull bumps are deliberately NOT threaded in here either,
-    so availability doesn't flicker based on whether combat is running). The
-    technique->gift mapping ``contextual_thread_power`` needs is resolved ONCE for
-    every technique in this sweep, never per grant, to keep the sweep constant-query.
+    A technique source is something she could cast for (#5503, ADR-5503): each grant is
+    what one cast of the technique can do, and taking an action this source opens casts
+    the technique (``world.mechanics.technique_casts``). Its ``value`` here is a preview
+    at ambient power, used to rank sources and preview reach; the cast's own power then
+    sets the value the use rolls with.
+
+    #2708: the preview power is ``technique.intensity + context_free_power +
+    contextual_thread_power(...)`` (spec decision 9: combat's ``effective_power`` pull
+    bumps are deliberately NOT threaded in, so availability doesn't flicker based on
+    whether combat is running). The technique->gift mapping ``contextual_thread_power``
+    needs is resolved ONCE for every technique in this sweep, never per grant, to keep
+    the sweep constant-query.
 
     ``CapabilityPowerConfig`` is likewise fetched ONCE for the whole sweep and threaded
     through every ``calculate_value(config=...)`` call, mirroring ``power_by_technique``
@@ -1768,10 +1800,8 @@ def _get_technique_sources(
     marks = effect_property_ids_by_technique(grant.technique_id for grant in grants)
     if power_config is None:
         # Inert invariant (#2708 C1): no config row means the curve is disabled
-        # EVERYWHERE. Skip the thread/power derivation entirely — see the sibling
-        # note in world.conditions.services._technique_capability_values, the
-        # agency oracle this availability oracle must agree with in the inert
-        # state. See ``_inert_technique_capability_sources`` for why bare
+        # EVERYWHERE. Skip the thread/power derivation entirely. See
+        # ``_inert_technique_capability_sources`` for why bare
         # ``calculate_value()`` reproduces the pre-#2708 output exactly.
         return _inert_technique_capability_sources(grants, marks)
 
@@ -1835,10 +1865,9 @@ def _inert_technique_capability_sources(
     The inert branch of the #2708 C1 fix: with no ``CapabilityPowerConfig`` row,
     the curve is disabled everywhere, so ``calculate_value()`` (no ``effective_power``
     passed) falls back to ``self.technique.intensity`` and returns the RETIRED
-    additive formula unchanged — byte-identical to the pre-#2708 value. Mirrors
-    ``world.conditions.services._inert_technique_capability_totals``, the agency
-    oracle's sibling; extracted to a module-level helper purely to keep
-    ``_get_technique_sources``'s cyclomatic complexity under the lint ceiling.
+    additive formula unchanged — byte-identical to the pre-#2708 value. Extracted to a
+    module-level helper purely to keep ``_get_technique_sources``'s cyclomatic
+    complexity under the lint ceiling.
     """
     sources: list[CapabilitySource] = []
     for grant in grants:

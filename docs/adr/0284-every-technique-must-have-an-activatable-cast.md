@@ -17,3 +17,5 @@ through the `TechniqueAdmin` bulk action after reviewing the payload.
 This rejects a standing-only exception: a binary capability with no activatable
 magnitude is not a complete technique. Capability grants remain possession-side,
 as settled by ADR-0248; activated capability changes ride an applied condition.
+
+> **Superseded in part by ADR-5503 (2026-12-11).** A capability grant is no longer a standing tier: it is what one cast can do. Every technique still needs an activatable cast.

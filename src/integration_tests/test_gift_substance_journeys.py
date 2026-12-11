@@ -5,7 +5,7 @@ GIFT thread on it is at level 100 (rung 10, full strength), and her technique co
 at intensity 6 and control 6; outside a fight the social-scene control bonus applies. The
 tuning is the starter rows (``seed_primum_tuning``): Trace from 1 Primum (2 points), Some from
 10 (4), Rich from 30 (7), Massive from 100 (10); the power curve gives 2 at 2 points, 4 at 4,
-6 at 7, 8 at 10, 10 at 15, 11 at 20; a call-up costs 3 anima, related substances count half.
+6 at 7, 8 at 10, 10 at 15, 11 at 20; a conjuring costs 3 anima, related substances count half.
 
 Tomas stands in the room to see the room line. Names are invented.
 """
@@ -63,7 +63,7 @@ from world.magic.models import (
     Affinity,
     CharacterAnima,
     CharacterResonance,
-    PrimumCallUp,
+    PrimumConjuring,
     PrimumStep,
     SubstancePowerStep,
     Thread,
@@ -163,9 +163,9 @@ class _FireField(ResonanceCacheIsolationMixin, JourneyCase):
     def resonance(self) -> int:
         return CharacterResonance.objects.get(pk=self.balance.pk).balance
 
-    def called_up(self) -> list[int]:
+    def conjured(self) -> list[int]:
         return list(
-            PrimumCallUp.objects.filter(caster=self.sheet).values_list("amount_added", flat=True)
+            PrimumConjuring.objects.filter(caster=self.sheet).values_list("amount_added", flat=True)
         )
 
     # -- seams ----------------------------------------------------------------------
@@ -203,7 +203,7 @@ class _FireField(ResonanceCacheIsolationMixin, JourneyCase):
         return (
             self.api(self.account_of(self.mira))
             .get(
-                reverse("sceneactionrequest-call-up-offers"),
+                reverse("sceneactionrequest-conjure-offers"),
                 {"initiator_persona": self.sheet.primary_persona.pk},
             )
             .json()
@@ -226,8 +226,8 @@ class TheBonusGrowsWithThePrimumHere(_FireField):
         result = self.cast()
 
         self.assertEqual(self.primum_lines(result), {"Fire here": 2})
-        self.assertIsNone(result["technique_result"]["substance_call_up"])
-        self.assertEqual(self.called_up(), [])
+        self.assertIsNone(result["technique_result"]["substance_conjuring"])
+        self.assertEqual(self.conjured(), [])
 
     def test_enchanted_lair_gives_a_large_bonus(self) -> None:
         self.stock(self.substance, 100)  # Massive
@@ -277,7 +277,7 @@ class TheBonusGrowsWithThePrimumHere(_FireField):
         massive = PrimumStep.objects.get(rank=4)
         held.step = massive
         held.save(update_fields=["step"])
-        PrimumCallUp.objects.create(
+        PrimumConjuring.objects.create(
             room_profile=self.profile, substance=self.substance, caster=self.sheet, amount_added=90
         )
         config = get_resonance_environment_config()
@@ -315,7 +315,7 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
         # Her cast called ice up to Trace (+2); the fire takes 4 away; together -2.
         self.assertEqual(lines, {"Ice here": 2, "Something here works against your ice": -4})
 
-        PrimumCallUp.objects.filter(caster=self.sheet).delete()
+        PrimumConjuring.objects.filter(caster=self.sheet).delete()
         self.profile.primum.filter(substance=self.fire).delete()
         steam = SubstanceFactory(name="steam")
         SubstanceRelationFactory(
@@ -358,8 +358,8 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
             ],
         )
         self.assertEqual([offer["label"] for offer in self.offers()], ["ice"])
-        refused = self.telnet(self.mira, "callup steam")
-        self.assertIn("Which gift's substance?", refused)
+        refused = self.telnet(self.mira, "conjure steam")
+        self.assertIn("Name the substance to conjure", refused)
 
     def test_unperceived_opposed_substance_is_never_named(self) -> None:
         self.stock(self.fire, 30)  # Rich fire
@@ -382,60 +382,60 @@ class AnOpposedSubstanceWorksAgainstHer(_IceField):
 
 
 class CallingUp(_FireField):
-    def test_call_up_raises_one_step_for_one_anima_amount_no_resonance(self) -> None:
-        told = self.telnet(self.mira, "callup fire")
+    def test_conjure_raises_one_step_for_one_anima_amount_no_resonance(self) -> None:
+        told = self.telnet(self.mira, "conjure fire")
 
-        self.assertIn("You call up fire. Cost: free.", told)
-        self.assertEqual(self.called_up(), [1])  # nothing to Trace
+        self.assertIn("You conjure fire. Cost: free.", told)
+        self.assertEqual(self.conjured(), [1])  # nothing to Trace
         self.assertTold(self.tomas, MANIFEST)
 
         seen_by_telnet = self.said(self.tomas).count(MANIFEST)
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, room=self.room)
         begin_engagement(self.mira, EngagementType.COMBAT, source=encounter)
-        result = self.web(self.mira, "call_up_substance", gift_id=self.gift.pk)
+        result = self.web(self.mira, "conjure_substance", gift_id=self.gift.pk)
 
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertEqual(result.detail.message, "You call up fire. Cost: 3 anima.")
+        self.assertEqual(result.detail.message, "You conjure fire. Cost: 3 anima.")
         self.assertGreater(self.said(self.tomas).count(MANIFEST), seen_by_telnet)
-        self.assertEqual(self.called_up(), [10])  # Trace to Some
+        self.assertEqual(self.conjured(), [10])  # Trace to Some
         self.assertEqual((self.anima(), self.resonance()), (27, 10))
 
-        self.web(self.mira, "call_up_substance", gift_id=self.gift.pk)  # Rich
-        self.web(self.mira, "call_up_substance", gift_id=self.gift.pk)  # Massive
-        self.assertEqual(self.called_up(), [100])
-        at_top = self.web(self.mira, "call_up_substance", gift_id=self.gift.pk)
-        self.assertEqual(at_top.detail.message, "No more fire can be called up here.")
-        self.assertEqual(self.called_up(), [100])
+        self.web(self.mira, "conjure_substance", gift_id=self.gift.pk)  # Rich
+        self.web(self.mira, "conjure_substance", gift_id=self.gift.pk)  # Massive
+        self.assertEqual(self.conjured(), [100])
+        at_top = self.web(self.mira, "conjure_substance", gift_id=self.gift.pk)
+        self.assertEqual(at_top.detail.message, "No more fire can be conjured here.")
+        self.assertEqual(self.conjured(), [100])
         self.assertEqual(self.resonance(), 10)
 
-    def test_call_up_in_a_room_that_already_leans_lands_on_the_next_step_start(self) -> None:
+    def test_conjure_in_a_room_that_already_leans_lands_on_the_next_step_start(self) -> None:
         set_room_stat_modifier(self.profile, StatKey.HEAT, source="builder", value=5)
 
-        told = self.telnet(self.mira, "callup fire")
+        told = self.telnet(self.mira, "conjure fire")
 
-        self.assertIn("You call up fire.", told)
+        self.assertIn("You conjure fire.", told)
         some = PrimumStep.objects.get(rank=2)
         # Held Primum, not the lean's Trace floor, is what the step is measured from.
-        self.assertEqual(self.called_up(), [some.starts_at])
+        self.assertEqual(self.conjured(), [some.starts_at])
 
-    def test_cast_calls_up_only_to_trace(self) -> None:
+    def test_cast_conjures_only_to_trace(self) -> None:
         result = self.cast()
 
         self.assertEqual(
-            result["technique_result"]["substance_call_up"],
+            result["technique_result"]["substance_conjuring"],
             {"label": "fire", "anima": 0, "blocked": ""},
         )
         self.assertEqual(self.primum_lines(result), {"Fire here": 2})
-        self.assertEqual(self.called_up(), [1])
+        self.assertEqual(self.conjured(), [1])
         self.assertTold(self.tomas, MANIFEST)
 
         again = self.cast()
 
-        self.assertIsNone(again["technique_result"]["substance_call_up"])
-        self.assertEqual(self.called_up(), [1])
+        self.assertIsNone(again["technique_result"]["substance_conjuring"])
+        self.assertEqual(self.conjured(), [1])
 
         self.mira.move_to(self.make_room("The Yard"), quiet=True)
-        self.assertEqual(self.called_up(), [])
+        self.assertEqual(self.conjured(), [])
 
     def test_a_cast_past_anima_is_never_refused(self) -> None:
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, room=self.room)
@@ -449,7 +449,7 @@ class CallingUp(_FireField):
 
         self.assertEqual(result["technique_result"]["anima_spent"], 1)
         self.assertEqual(self.anima(), 0)
-        self.assertEqual(self.called_up(), [1])
+        self.assertEqual(self.conjured(), [1])
 
 
 class TheGMMarksItPresent(_FireField):
@@ -462,7 +462,7 @@ class TheGMMarksItPresent(_FireField):
 
     def scene_marks(self) -> list[int]:
         return list(
-            PrimumCallUp.objects.filter(scene=self.scene).values_list("amount_added", flat=True)
+            PrimumConjuring.objects.filter(scene=self.scene).values_list("amount_added", flat=True)
         )
 
     def test_gm_mark_raises_place_to_trace_until_scene_ends(self) -> None:
@@ -517,8 +517,8 @@ class NothingToReadAddsNoLine(_FireField):
         result = self.cast()
 
         self.assertEqual(self.primum_lines(result), {})
-        self.assertIsNone(result["technique_result"]["substance_call_up"])
-        self.assertEqual(self.called_up(), [])
+        self.assertIsNone(result["technique_result"]["substance_conjuring"])
+        self.assertEqual(self.conjured(), [])
 
     def test_no_thread_or_no_substance_gift_gets_no_line(self) -> None:
         self.stock(self.substance, 100)
@@ -535,7 +535,7 @@ class NothingToReadAddsNoLine(_FireField):
         self.mira.threads.invalidate()
 
         self.assertEqual(self.primum_lines(self.cast()), {})
-        self.assertEqual(self.called_up(), [])
+        self.assertEqual(self.conjured(), [])
 
 
 class WallsAndRoofsKeepTheWeatherOut(JourneyCase):

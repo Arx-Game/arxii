@@ -228,7 +228,7 @@
   - resonance_grants <- magic.ResonanceGrant
   - portal_anchors <- magic.PortalAnchor
   - primum <- magic.PlacePrimum
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - primum_sightings <- magic.PrimumSighting
   - trickle_accruals <- magic.TrickleAccrual
   - income_streams <- currency.OrgIncomeStream
@@ -1882,7 +1882,7 @@
   - scene_condition_stages <- magic.SceneConditionStage
   - prepared_crossing_texts <- magic.CharacterCrossingText
   - prepared_surge_text <- magic.CharacterSurgeText
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - primum_sightings <- magic.PrimumSighting
   - recorded_acts <- magic.RecordedAct
   - settling_rites <- magic.SettlingRite
@@ -5167,7 +5167,7 @@
 - `create_invite(gm: 'GMProfile', roster_entry: 'RosterEntry', is_public: 'bool' = False, invited_email: 'str' = '', expires_at: 'datetime | None' = None) -> 'GMRosterInvite' - Create a GMRosterInvite. Callers must validate GM oversight.`
 - `create_table(gm: 'GMProfile', name: 'str', description: 'str' = '') -> 'GMTable' - Create a new GM table owned by the given GM.`
 - `deny_application_as_gm(gm: 'GMProfile', application: 'RosterApplication', review_notes: 'str' = '') -> 'None' - Deny an application on behalf of the overseeing GM.`
-- `find_situations(*, query: 'str', risk: 'str | None', actor_level_index: 'int') -> 'DiscoveryResult' - The one catalog search behind telnet ``setsituation find`` and`
+- `find_situations(*, query: 'str', risk: 'str | None', actor_level_index: 'int') -> 'DiscoveryResult' - The one catalog search behind telnet ``stage situation find`` and`
 - `get_notification_target_for_gm(gm_profile: 'GMProfile') -> 'CharacterSheet | None' - Resolve the CharacterSheet to use as the notification recipient for a GM.`
 - `gm_application_queue(gm: 'GMProfile') -> 'QuerySet[RosterApplication]' - Pending applications for characters at tables this GM owns.`
 - `gm_attention(account: 'AccountDB') -> 'GMAttention' - Count everything waiting on ``account`` as a GM (#4188).`
@@ -7044,7 +7044,7 @@
   - item_template -> items.ItemTemplate [FK]
   - min_quality_tier -> items.QualityTier [FK] (nullable)
 
-### PrimumCallUp
+### PrimumConjuring
 **Foreign Keys:**
   - room_profile -> evennia_extensions.RoomProfile [FK]
   - substance -> magic.Substance [FK]
@@ -7458,7 +7458,7 @@
   - gifts <- magic.Gift
   - places <- magic.PlacePrimum
   - creatures <- magic.CreaturePrimum
-  - call_ups <- magic.PrimumCallUp
+  - conjurings <- magic.PrimumConjuring
   - sightings <- magic.PrimumSighting
   - primum_templates <- items.ItemTemplate
   - item_rows <- items.ItemSubstance
@@ -8253,6 +8253,7 @@
 ### Service Functions
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
+- `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
@@ -10270,6 +10271,7 @@
   - writer_account -> evennia.AccountDB [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - place -> scenes.Place [FK] (nullable)
+  - room -> evennia_extensions.RoomProfile [FK] (nullable)
   - language -> species.Language [FK] (nullable)
   - fury_committed -> magic.FuryTier [FK] (nullable)
   - attributed_companion -> companions.Companion [FK] (nullable)
@@ -10625,7 +10627,7 @@
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
   - condition_stages <- magic.SceneConditionStage
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - ritual_sessions <- magic.RitualSession
   - sineating_pending_offers <- magic.SineatingPendingOffer
   - pending_stage_advance_offers <- magic.PendingStageAdvanceOffer

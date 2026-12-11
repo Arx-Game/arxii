@@ -24,8 +24,8 @@ _REMOVE_ACTION = "remove"
 def _usage_message(action_str: str) -> str:
     """The usage line for whichever sub-verb the GM was reaching for."""
     if action_str == _REMOVE_ACTION:
-        return "Usage: grant_distinction/remove <character>=<distinction slug>"
-    return "Usage: grant_distinction <character>=<distinction slug>[,rank]"
+        return "Usage: gm grant distinction/remove <character>=<distinction slug>"
+    return "Usage: gm grant distinction <character>=<distinction slug>[,rank]"
 
 
 def _validate_rank(rank_raw: Any, distinction: Any) -> ActionResult | None:

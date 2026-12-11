@@ -5,6 +5,7 @@ from datetime import timedelta
 import json
 from unittest.mock import patch
 
+from django.core import signing
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
@@ -21,6 +22,7 @@ from world.scenes.factories import (
     PlaceFactory,
     SceneFactory,
 )
+from world.scenes.interaction_serializers import InteractionListSerializer
 from world.scenes.interaction_services import create_interaction
 from world.scenes.models import (
     Interaction,
@@ -29,8 +31,19 @@ from world.scenes.models import (
     InteractionTargetPersona,
     InteractionThread,
 )
-from world.scenes.play_views import _queryset, _rows
+from world.scenes.play_views import _queryset
 from world.scenes.thread_services import ReplyTarget
+
+
+def _rows(request, params=None):
+    """The authorized rows of a play request, materialized once and serialized."""
+    queryset, context = _queryset(request, params)
+    interactions = list(queryset)
+    serialized = InteractionListSerializer(interactions, many=True, context=context).data
+    return list(serialized), interactions
+
+
+_NO_MORE_PAGES = {"before": None, "after": None, "snapshot": "2026-03-01T00:00:00Z"}
 
 
 def _root_threads(count):
@@ -650,7 +663,7 @@ class PlayThreadsViewTests(APITestCase):
         and equal-timestamp ties must order by `int(id)`, not `str(id)` (the
         pre-sort's tie-break previously compared the stringified id).
 
-        Uses a mocked `_rows()` so the id values are exact and deterministic —
+        Uses a mocked `_paged_rows()` so the id values are exact and deterministic —
         real `Interaction` autoincrement ids depend on prior test execution
         order and cannot be relied on to straddle a digit-length boundary.
         """
@@ -693,37 +706,18 @@ class PlayThreadsViewTests(APITestCase):
                 }
             )
 
-        with patch("world.scenes.play_views._rows", return_value=(rows, None)):
-            # The default (no-cursor) request is exactly the path that 500'd before
-            # the fix: `start_index = len(results) - limit = 3 > 0`, so `_page()`
-            # unconditionally calls `_cursor(page[0])`, which needs `_row_key`'s
-            # fallback to resolve -- the missing `latestVisiblePose` key crashed here.
-            latest_response = self.client.get("/api/play/threads/?conversation=room")
-            self.assertEqual(latest_response.status_code, 200)
-            latest_page = latest_response.json()
-            self.assertIsNotNone(latest_page["before"])
-
-            earlier_response = self.client.get(
-                f"/api/play/threads/?conversation=room&before={latest_page['before']}"
-            )
-            self.assertEqual(earlier_response.status_code, 200)
-            earlier_page = earlier_response.json()
-
-        latest_ids = [int(row["firstVisible"]["id"]) for row in latest_page["results"]]
-        earlier_ids = [int(row["firstVisible"]["id"]) for row in earlier_page["results"]]
+        with patch("world.scenes.play_views._paged_rows", return_value=(rows, _NO_MORE_PAGES)):
+            response = self.client.get("/api/play/threads/?conversation=room")
+        self.assertEqual(response.status_code, 200)
+        page = response.json()
+        ids = [int(row["firstVisible"]["id"]) for row in page["results"]]
 
         # If the tie-break compared `str(id)` instead of `int(id)`, this sorted
-        # order would instead be [100, 101, ..., 112, 90, 91, ..., 99] (lexical),
-        # and the last-20 window would be a completely different, out-of-order set.
-        self.assertEqual(latest_ids, list(range(93, 113)))
-        # Only 3 groups (90, 91, 92) sort strictly before the boundary (id 93);
-        # `_page()`'s `before` branch must stop there rather than padding the page
-        # out to `limit` by overshooting past the boundary. This assertion used to
-        # read `list(range(90, 110))` (20 rows, including the boundary row 93 and
-        # everything up to 109) -- that was the pre-existing `_page()` overshoot
-        # bug found incidentally during #3759, not intended pagination behavior;
-        # corrected alongside the `_page()` fix (see `PlayPosesPaginationTests`).
-        self.assertEqual(earlier_ids, [90, 91, 92])
+        # order would instead start 100, 101, ... (lexical) and the first 20
+        # groups would be a completely different, out-of-order set.
+        self.assertEqual(ids, list(range(90, 110)))
+        # Three groups (110, 111, 112) are left over, so a next page exists.
+        self.assertIsNotNone(page["after"])
 
     def test_multi_pose_thread_cursor_matches_its_sort_key(self) -> None:
         """Regression test (task-4 re-review): the cursor-boundary key must be
@@ -788,22 +782,19 @@ class PlayThreadsViewTests(APITestCase):
         for i in range(8, 27):
             rows.extend(_thread(i, f"2026-01-01T00:{i:02d}:00Z", thread_of[i]))
 
-        # Build the "after" cursor for legacy pose 9 the same way `_cursor()` does,
-        # without importing that private helper: base64(json([timestamp, id])).
-        after_value = json.dumps(["2026-01-01T00:09:00Z", 9], separators=(",", ":"))
-        after_token = base64.urlsafe_b64encode(after_value.encode()).decode().rstrip("=")
-
-        with patch("world.scenes.play_views._rows", return_value=(rows, None)):
-            response = self.client.get(f"/api/play/threads/?conversation=room&after={after_token}")
+        with patch("world.scenes.play_views._paged_rows", return_value=(rows, _NO_MORE_PAGES)):
+            response = self.client.get("/api/play/threads/?conversation=room")
 
         self.assertEqual(response.status_code, 200)
-        result_ids = [row["id"] for row in response.json()["results"]]
-        # Thread "A" (root at minute 07) and legacy 8/9 all sort BEFORE the
-        # minute-09 boundary and must never reappear once we've paged past it.
-        self.assertNotIn(thread_of["A"], result_ids)
-        self.assertNotIn(thread_of[8], result_ids)
-        self.assertNotIn(thread_of[9], result_ids)
-        self.assertEqual(result_ids[0], thread_of[10])
+        page = response.json()
+        result_ids = [row["id"] for row in page["results"]]
+        # Thread "A" (root at minute 07, reply nine days on) sorts seventh by its root.
+        self.assertEqual(result_ids[6], thread_of["A"])
+        # The 20th group is legacy 20, so the next-page cursor must be that group's ROOT
+        # (minute 20), not its reply (2026-02-01) -- a reply-keyed cursor would put the
+        # boundary after rows the caller has not seen yet.
+        boundary = signing.loads(page["after"], salt="narrative-play-cursor-v2")
+        self.assertEqual(boundary["key"], ["2026-01-01T00:20:00Z", 20])
 
     def test_omits_poses_that_are_not_part_of_a_thread(self) -> None:
         """The endpoint is an index of reply threads, not a second pose feed.

@@ -31,6 +31,10 @@ REST_ONLY: dict[str, str] = {
     ),
     "scene": "the push names it as scene_id",
     "place": "the push names it as place_id",
+    "room": (
+        "only the History reader keys a scene-less conversation by it (room:<id>, #5482); "
+        "the live rail still groups every scene-less line under one room thread"
+    ),
     "attributed_companion": "the push names it as attributed_companion_id and _name",
     "reached_resonance": (
         "the push goes out before the reach row exists; an ids-only interaction_changed "

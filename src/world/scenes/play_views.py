@@ -30,13 +30,9 @@ from rest_framework.views import APIView
 
 from world.scenes.constants import (
     GENERAL_CONVERSATION_KEY,
-    KIND_CHANNEL,
     KIND_PLACE,
     KIND_ROOM,
-    KIND_SCENE_OOC,
     KIND_WHISPER,
-    OOC_MODES,
-    TABLETALK_MODE,
     WHISPER_MODE,
 )
 from world.scenes.interaction_filters import InteractionFilter
@@ -44,11 +40,13 @@ from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.interaction_serializers import InteractionListSerializer
 from world.scenes.interaction_views import InteractionViewSet
 from world.scenes.models import Interaction, PoseSubmission
+from world.scenes.play_titles import ConversationNames, excerpt_of, participants_of
 from world.scenes.thread_services import thread_roots
 
 SEARCH_MIN_LENGTH = 2
 SEARCH_MAX_LENGTH = 200
 DATE_ONLY_LENGTH = 10
+CONVERSATION_PAGE_ROWS = 300
 TEMPORARY_AVAILABILITY = "temporary"
 RETAINED_AVAILABILITY = "retained"
 
@@ -80,11 +78,14 @@ def _apply_conversation_bound(
         return queryset.filter(scene_id=conversation.removeprefix("scene:"))
     if conversation and conversation.startswith("place:"):
         return queryset.filter(place_id=conversation.removeprefix("place:"))
+    if conversation and conversation.startswith("room:"):
+        return queryset.filter(
+            scene__isnull=True, place__isnull=True, room_id=conversation.removeprefix("room:")
+        ).exclude(receivers__isnull=False, mode=WHISPER_MODE)
     if conversation == GENERAL_CONVERSATION_KEY:
-        return (
-            queryset.filter(scene__isnull=True, place__isnull=True)
-            .exclude(mode__in=set(OOC_MODES) | {TABLETALK_MODE})
-            .exclude(receivers__isnull=False, mode=WHISPER_MODE)
+        # Lines written before a room was recorded (#5482): they stay one honest bucket.
+        return queryset.filter(scene__isnull=True, place__isnull=True, room__isnull=True).exclude(
+            receivers__isnull=False, mode=WHISPER_MODE
         )
     if conversation and conversation.startswith("whisper:"):
         try:
@@ -234,60 +235,6 @@ def _decode_cursor(
     return {"key": key, "snapshot": snapshot, "direction": payload["direction"]}
 
 
-def _cursor(row: dict[str, Any]) -> str:
-    """Encode the legacy `(timestamp, id)` boundary for old callers/tests."""
-    value = json.dumps(list(_row_key(row)), separators=(",", ":"))
-    return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
-
-
-def _page(results: list[dict[str, Any]], limit: int, request: Request) -> Response:
-    """Return a legacy in-memory page envelope.
-
-    New interaction endpoints use `_paged_rows`; this remains for summary
-    groups and compatibility with clients that supplied the original cursor.
-    """
-    before_token = request.query_params.get("before")
-    after_token = request.query_params.get("after")
-    start_index = max(0, len(results) - limit)
-    end_index = len(results)
-    if before_token or after_token:
-        token = before_token or after_token
-        if token is None:
-            return Response(
-                {"code": "invalid_cursor", "detail": "This history cursor is invalid."}, status=400
-            )
-        try:
-            decoded = _decode_cursor(token, request=request, query_params=request.query_params)
-            boundary = tuple(decoded["key"])
-        except PlayCursorError:
-            return Response(
-                {
-                    "code": "invalid_cursor",
-                    "detail": "This history cursor is invalid. Reload and try again.",
-                },
-                status=400,
-            )
-        keys = [_row_key(row) for row in results]
-        if after_token:
-            start_index = next(
-                (index for index, key in enumerate(keys) if key > boundary), len(results)
-            )
-        else:
-            end_index = next(
-                (index for index, key in enumerate(keys) if key >= boundary), len(results)
-            )
-            start_index = max(0, end_index - limit)
-    page = results[start_index : min(start_index + limit, end_index)]
-    return Response(
-        {
-            "results": page,
-            "before": _cursor(page[0]) if start_index > 0 and page else None,
-            "after": _cursor(page[-1]) if start_index + len(page) < end_index and page else None,
-            "snapshot": timezone.now().isoformat(),
-        }
-    )
-
-
 def _queryset(
     request: Request, params: Mapping[str, str] | None = None
 ) -> tuple[QuerySet[Interaction], dict[str, Any]]:
@@ -343,11 +290,15 @@ def _queryset(
             | Q(receivers__persona_id=character_id)
         ).distinct()
     if str(query_params.get("relevant", "")).lower() in {"1", "true", "yes"}:
+        # The viewer's own history: what her faces wrote, were told or were named in, and
+        # every line of a scene she is part of, so a scene reads whole and its unread
+        # count is not cut down to the lines aimed at her.
         relevant_ids = get_account_personas(request)
         queryset = queryset.filter(
             Q(persona_id__in=relevant_ids)
             | Q(target_personas__id__in=relevant_ids)
             | Q(receivers__persona_id__in=relevant_ids)
+            | Q(scene__participations__account_id=request.user.pk)
         ).distinct()
     search_text = query_params.get("q")
     if search_text:
@@ -362,8 +313,14 @@ def _apply_page_cursor(
     request: Request,
     queryset: QuerySet,
     decoded: dict[str, Any] | None,
+    *,
+    newest_first: bool = False,
 ) -> tuple[QuerySet, tuple[str, int], bool]:
-    """Apply a validated page cursor and snapshot to an interaction queryset."""
+    """Apply a validated page cursor and snapshot to an interaction queryset.
+
+    With no cursor a page opens on the oldest rows, or on the newest when
+    ``newest_first`` is set (History, #5482). A ``before`` cursor always walks back.
+    """
     if decoded and not decoded.get("legacy"):
         expected_direction = "before" if request.query_params.get("before") else "after"
         if decoded.get("direction") != expected_direction:
@@ -381,6 +338,8 @@ def _apply_page_cursor(
         snap_dt = _datetime_param(snapshot[0], "snapshot")
         queryset = queryset.filter(timestamp__lte=snap_dt)
     if not decoded:
+        if newest_first:
+            return queryset.order_by("-timestamp", "-id"), snapshot, False
         return queryset.order_by("timestamp", "id"), snapshot, True
 
     key = decoded["key"]
@@ -407,18 +366,17 @@ def _page_cursor_links(
     rows: list[dict[str, Any]],
     snapshot: tuple[str, int],
     *,
-    has_more: bool,
-    decoded: dict[str, Any] | None,
+    has_before: bool,
+    has_after: bool,
 ) -> dict[str, str | None]:
     """Build the next and previous cursor links for a serialized page."""
     if not rows:
         return {"before": None, "after": None, "snapshot": _iso_snapshot(snapshot)}
     keys = [_row_key(row) for row in rows]
-    has_before = bool(decoded) or not request.query_params.get("before")
     links = {}
     for direction, key, available in (
         ("before", keys[0], has_before),
-        ("after", keys[-1], has_more),
+        ("after", keys[-1], has_after),
     ):
         links[direction] = (
             _encode_cursor(
@@ -436,7 +394,11 @@ def _page_cursor_links(
 
 
 def _paged_rows(
-    request: Request, *, limit: int, params: Mapping[str, str] | None = None
+    request: Request,
+    *,
+    limit: int,
+    params: Mapping[str, str] | None = None,
+    newest_first: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
     """Fetch and enrich only one database-bounded keyset page.
 
@@ -450,7 +412,9 @@ def _paged_rows(
     decoded = (
         _decode_cursor(token, request=request, query_params=request.query_params) if token else None
     )
-    queryset, snapshot, after = _apply_page_cursor(request, queryset, decoded)
+    queryset, snapshot, after = _apply_page_cursor(
+        request, queryset, decoded, newest_first=newest_first
+    )
     rows = list(queryset[: limit + 1])
     has_more = len(rows) > limit
     if has_more:
@@ -458,8 +422,14 @@ def _paged_rows(
     if not after:
         rows.reverse()
     serialized = list(InteractionListSerializer(rows, many=True, context=context).data)
+    has_before = bool(decoded) or not request.query_params.get("before")
+    has_after = has_more
+    if newest_first and not request.query_params.get("after"):
+        # A newest-first page reads back in time: `has_more` means older rows exist, and
+        # newer ones exist once a cursor was followed to get here (#5482).
+        has_before, has_after = has_more, bool(decoded)
     return serialized, _page_cursor_links(
-        request, serialized, snapshot, has_more=has_more, decoded=decoded
+        request, serialized, snapshot, has_before=has_before, has_after=has_after
     )
 
 
@@ -583,18 +553,18 @@ def _conversation(row: dict[str, Any]) -> dict[str, str]:
     place = row.get("place")
     if place is not None:
         return {"kind": KIND_PLACE, "key": f"place:{place}"}
-    if mode in OOC_MODES:
-        return {"kind": KIND_SCENE_OOC, "key": mode}
-    if mode == TABLETALK_MODE:
-        return {"kind": KIND_CHANNEL, "key": "tt"}
     scene = row.get("scene")
     if scene is not None:
         return {"kind": KIND_ROOM, "key": f"scene:{scene}"}
+    room = row.get("room")
+    if room is not None:
+        return {"kind": KIND_ROOM, "key": f"room:{room}"}
     return {"kind": KIND_ROOM, "key": GENERAL_CONVERSATION_KEY}
 
 
 _SCENE_REF_RE = re.compile(r"^scene:\d+$")
 _PLACE_REF_RE = re.compile(r"^place:\d+$")
+_ROOM_REF_RE = re.compile(r"^room:\d+$")
 _WHISPER_REF_RE = re.compile(r"^whisper:\d+(?:,\d+)*$")
 
 
@@ -605,11 +575,10 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     module comment already documents for `filter_kind`/`_conversation()` -- this
     is the third function that must recognize exactly the ref shapes
     `_conversation()` can produce, so it walks the same branches: the general/
-    no-scene room (`GENERAL_CONVERSATION_KEY`), a scene-attached conversation
+    no-scene, no-room bucket of older lines (`GENERAL_CONVERSATION_KEY`), a room
+    outside a scene (`room:<id>`), a scene-attached conversation
     (`scene:<id>`), a place (`place:<id>`), a whisper (`whisper:<comma-joined
-    ids>`), the tabletalk channel (`TABLETALK_MODE`), and the forward-compatible
-    OOC modes (`OOC_MODES`) -- see the constants module for why the latter two
-    are dead branches today.
+    ids>`).
 
     `PlayReadView._mark_conversation_read` uses this to reject a caller-supplied
     ref that doesn't match ANY recognized shape (#3759 review finding C1) --
@@ -620,35 +589,21 @@ def _is_recognized_conversation_ref(ref: str) -> bool:
     """
     if ref == GENERAL_CONVERSATION_KEY:
         return True
-    if ref == TABLETALK_MODE:
-        return True
-    if ref in OOC_MODES:
-        return True
-    return bool(_SCENE_REF_RE.match(ref) or _PLACE_REF_RE.match(ref) or _WHISPER_REF_RE.match(ref))
-
-
-def _rows(
-    request: Request, params: Mapping[str, str] | None = None
-) -> tuple[list[dict[str, Any]], list[Interaction]]:
-    """Return serialized rows, and the same materialized interactions.
-
-    Realizes the queryset exactly once (`list(queryset)`), then serializes that list -
-    never the original queryset, which would otherwise evaluate the DB query a second
-    time. Every caller here (PlayConversationsView, PlayPosesView, PlayContextView,
-    PlaySearchView, PlayThreadsView, PlayReadView) goes through this one function.
-
-    The reply parent chip needs nothing extra here: a row's thread IS its parent edge
-    (#3787), and `InteractionViewSet.get_queryset` already joins `thread` in, so
-    `get_reply_to` reads the anchor straight off each row.
-    """
-    queryset, context = _queryset(request, params)
-    interactions = list(queryset)
-    serialized = InteractionListSerializer(interactions, many=True, context=context).data
-    return list(serialized), interactions
+    return bool(
+        _SCENE_REF_RE.match(ref)
+        or _PLACE_REF_RE.match(ref)
+        or _ROOM_REF_RE.match(ref)
+        or _WHISPER_REF_RE.match(ref)
+    )
 
 
 class PlayConversationsView(APIView):
-    """GET authorized conversation summaries for the play navigator."""
+    """GET authorized conversation summaries for the play navigator.
+
+    A page is the newest 300 lines the viewer may read, grouped by conversation and listed
+    newest first; ``before`` pages back to older lines and ``after`` forward again (#5482).
+    A conversation that straddles a page edge shows on both pages with the lines each holds.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -656,7 +611,7 @@ class PlayConversationsView(APIView):
         try:
             # Grouping is done only over a bounded interaction window. The
             # authorized/keyset query is sliced before serializer enrichment.
-            rows, page = _paged_rows(request, limit=300)
+            rows, page = _paged_rows(request, limit=CONVERSATION_PAGE_ROWS, newest_first=True)
         except PlayDateError as exc:
             return Response(
                 {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
@@ -676,6 +631,7 @@ class PlayConversationsView(APIView):
                 poses=list(_read_pairs_for_rows(rows)),
             )
         persona_ids = set(get_account_personas(request))
+        names = ConversationNames(request, rows)
         results = []
         for group in grouped.values():
             first, latest = group[0], group[-1]
@@ -685,7 +641,9 @@ class PlayConversationsView(APIView):
             results.append(
                 {
                     "ref": ref,
-                    "title": f"Scene {scene}" if scene is not None else "General conversation",
+                    "title": names.title(ref),
+                    "participants": participants_of(group),
+                    "excerpt": excerpt_of(latest.get("content")),
                     "availability": RETAINED_AVAILABILITY,
                     "canRead": True,
                     "canSend": False,
@@ -697,8 +655,8 @@ class PlayConversationsView(APIView):
                     "directUnread": direct_unread,
                 }
             )
-        results.sort(key=lambda item: _row_key(item))
-        return _summary_page(results, limit=30, request=request, page=page)
+        results.sort(key=_row_key, reverse=True)
+        return Response({"results": results, **page})
 
 
 class PlayPosesView(APIView):
@@ -953,7 +911,7 @@ class PlaySearchView(APIView):
                 status=400,
             )
         try:
-            rows, page = _paged_rows(request, limit=30)
+            rows, page = _paged_rows(request, limit=30, newest_first=True)
         except PlayDateError as exc:
             return Response(
                 {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
@@ -964,18 +922,21 @@ class PlaySearchView(APIView):
         if conversation:
             rows = [row for row in rows if _conversation(row)["key"] == conversation]
         folded = query.casefold()
+        names = ConversationNames(request, rows)
         results = []
-        for row in rows:
+        for row in reversed(rows):
             content = str(row.get("content") or "")
             if folded not in content.casefold():
                 continue
             start = max(0, content.casefold().find(folded) - 80)
             excerpt = content[start : start + 200]
+            ref = _conversation(row)
             results.append(
                 {
                     "pose": _ref(row),
-                    "conversation": _conversation(row),
-                    "title": row["persona"]["name"],
+                    "conversation": ref,
+                    "title": names.title(ref),
+                    "speaker": row["persona"]["name"],
                     "excerpt": excerpt,
                     "availability": RETAINED_AVAILABILITY,
                 }
@@ -987,7 +948,7 @@ def _thread_summaries(
     rows: list[dict[str, Any]],
     request: Request,
     read_pairs: set[tuple[int, datetime]],
-    page: dict[str, str | None] | None,
+    page: dict[str, str | None],
 ) -> Response:
     """Group visible interactions into paginated conversation exchanges."""
     persona_ids = set(get_account_personas(request))
@@ -1052,11 +1013,7 @@ def _thread_summaries(
             int(item["firstVisible"]["id"]),
         )
     )
-    return (
-        _page(results, 20, request)
-        if page is None
-        else _summary_page(results, limit=20, request=request, page=page)
-    )
+    return _summary_page(results, limit=20, request=request, page=page)
 
 
 class PlayThreadsView(APIView):
@@ -1068,21 +1025,14 @@ class PlayThreadsView(APIView):
         conversation = request.query_params.get("conversation")  # noqa: USE_FILTERSET
         if not conversation:
             return Response({"detail": "A conversation reference is required."}, status=400)
-        legacy_mock = _rows.__module__ != __name__
-        if legacy_mock:
-            rows, _ = _rows(request)
-            page = None
-        else:
-            try:
-                rows, page = _paged_rows(request, limit=300)
-            except PlayDateError as exc:
-                return Response(
-                    {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
-                )
-            except PlayCursorError as exc:
-                return Response(
-                    {"code": exc.code, "detail": exc.detail, "retry": "reload"}, status=400
-                )
+        try:
+            rows, page = _paged_rows(request, limit=300)
+        except PlayDateError as exc:
+            return Response(
+                {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400
+            )
+        except PlayCursorError as exc:
+            return Response({"code": exc.code, "detail": exc.detail, "retry": "reload"}, status=400)
         rows = [row for row in rows if _conversation(row)["key"] == conversation]
         read_pairs: set[tuple[int, datetime]] = set()
         if request.user.is_authenticated and rows:

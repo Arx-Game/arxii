@@ -84,11 +84,11 @@ class CmdBlock(ArxCommand):
     /persona switch for the advanced, narrower option of blocking only this one face.
 
     Usage:
-      +block <character>=<reason>          - block their whole account (default)
-      +block/persona <character>=<reason>  - block only this one face (advanced)
+      block <character>=<reason>          - block their whole account (default)
+      block/persona <character>=<reason>  - block only this one face (advanced)
     """
 
-    key = "+block"
+    key = "block"
     takes_switches = True
     locks = _LOCK_ALL
     action = None
@@ -100,11 +100,11 @@ class CmdBlock(ArxCommand):
             name, _, reason = (self.args or "").partition("=")
             name, reason = name.strip(), reason.strip()
             if not name or not reason:
-                self.msg("Usage: +block <character>=<reason>  (a reason is required).")
+                self.msg("Usage: block <character>=<reason>  (a reason is required).")
                 return
             blocker_persona = _caller_persona(self)
             target, target_persona = _target_persona(self, name)
-            # #2996 Decision 1: +block is account-first by default — blocks every face the
+            # #2996 Decision 1: block is account-first by default — blocks every face the
             # target's player currently plays. /persona opts into the narrower advanced shape
             # (create_block's own default, account_level=False) — only this exact face.
             account_level = _account_scope_from_switches(self)
@@ -126,7 +126,7 @@ class CmdBlock(ArxCommand):
                 + (
                     ""
                     if account_level
-                    else f" Use +shareblock {target_persona.name} to extend it account-wide."
+                    else f" Use block share {target_persona.name} to extend it account-wide."
                 )
             )
         except CommandError as err:
@@ -137,10 +137,10 @@ class CmdUnblock(ArxCommand):
     """Lift a block. It stays in effect until the next cron sweep clears it.
 
     Usage:
-      +unblock <character>
+      block lift <character>
     """
 
-    key = "+unblock"
+    key = "block lift"
     locks = _LOCK_ALL
     action = None
 
@@ -148,7 +148,7 @@ class CmdUnblock(ArxCommand):
         from world.scenes.block_services import request_unblock  # noqa: PLC0415
 
         try:
-            name = self.require_args("Usage: +unblock <character>")
+            name = self.require_args("Usage: block lift <character>")
             block = _own_block(self, name)
             if block is None:
                 self.msg(f"You have not blocked {name}.")
@@ -163,10 +163,10 @@ class CmdShareBlock(ArxCommand):
     """Extend an existing block so ALL your characters block them.
 
     They may then realize those characters share a player. Usage:
-      +shareblock <character>
+      block share <character>
     """
 
-    key = "+shareblock"
+    key = "block share"
     locks = _LOCK_ALL
     action = None
 
@@ -174,7 +174,7 @@ class CmdShareBlock(ArxCommand):
         from world.scenes.block_services import share_block_account_wide  # noqa: PLC0415
 
         try:
-            name = self.require_args("Usage: +shareblock <character>")
+            name = self.require_args("Usage: block share <character>")
             block = _own_block(self, name)
             if block is None:
                 self.msg(f"You have not blocked {name}.")
@@ -193,11 +193,11 @@ class CmdMute(ArxCommand):
     only this one face.
 
     Usage:
-      +mute <character>[=ic|ooc|both]          - mute their whole account (default)
-      +mute/persona <character>[=ic|ooc|both]  - mute only this one face (advanced)
+      mute <character>[=ic|ooc|both]          - mute their whole account (default)
+      mute/persona <character>[=ic|ooc|both]  - mute only this one face (advanced)
     """
 
-    key = "+mute"
+    key = "mute"
     takes_switches = True
     locks = _LOCK_ALL
     action = None
@@ -210,13 +210,13 @@ class CmdMute(ArxCommand):
             name, _, scope = (self.args or "").partition("=")
             name, scope = name.strip(), scope.strip().lower()
             if not name:
-                self.msg("Usage: +mute <character>[=ic|ooc|both]")
+                self.msg("Usage: mute <character>[=ic|ooc|both]")
                 return
             ic = scope in ("", "ic", "both")
             ooc = scope in ("", "ooc", "both")
             _, target_persona = _target_persona(self, name)
             owner, _ = PlayerData.objects.get_or_create(account=self.account)
-            # #2996: +mute is account-first by default, mirroring +block's Decision 1 default.
+            # #2996: mute is account-first by default, mirroring block's Decision 1 default.
             # /persona opts into the narrower advanced shape (set_mute's own default,
             # account_level=False) — only this exact face.
             account_level = _account_scope_from_switches(self)
@@ -238,10 +238,10 @@ class CmdUnmute(ArxCommand):
     """Stop muting a character.
 
     Usage:
-      +unmute <character>
+      mute lift <character>
     """
 
-    key = "+unmute"
+    key = "mute lift"
     locks = _LOCK_ALL
     action = None
 
@@ -251,7 +251,7 @@ class CmdUnmute(ArxCommand):
         from world.scenes.mute_services import unmute  # noqa: PLC0415
 
         try:
-            name = self.require_args("Usage: +unmute <character>")
+            name = self.require_args("Usage: mute lift <character>")
             owner, _ = PlayerData.objects.get_or_create(account=self.account)
             # A mute made against a mask is lifted by its name after the mask comes off.
             from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
@@ -270,10 +270,10 @@ class CmdBlockList(ArxCommand):
     """List the characters you've blocked and muted.
 
     Usage:
-      +blocklist
+      block list
     """
 
-    key = "+blocklist"
+    key = "block list"
     locks = _LOCK_ALL
     action = None
 

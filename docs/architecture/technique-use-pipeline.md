@@ -144,7 +144,7 @@ marked **[POWER]** read the derived power (landed-effect side).
    stage she is already in, if any. If a warning exists and the caster has not confirmed,
    the cast **aborts with no anima spent**, returning an unconfirmed result for the UI to
    confirm. The scene cast card, the combat declaration (`CastTechniqueAction`'s combat
-   gate), the telnet accept step and the gift call-up all ask the same function, so none
+   gate), the telnet accept step and the gift conjuring all ask the same function, so none
    can drift from the charge. `soulfray_warning_for_cast` prices a technique and asks it
    for callers that hold no cost yet. Callers that still read only the stage she is in:
    the blink movement list, round context, waiting strikes, the dodge check-in and prayer.

@@ -113,14 +113,14 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   and the `GMLevelChange` audit trail, for a staff reviewer deciding on a level change.
 - **API** — `GMProfileViewSet.promote` (`POST /api/gm/profiles/{id}/promote/`,
   `IsAdminUser`) and `.evidence` (`GET /api/gm/profiles/{id}/evidence/`, `IsAdminUser`).
-- **Telnet** — `CmdGMTrust` (`gmtrust show [account]` / `gmtrust evidence <account>`
-  / `gmtrust promote <account>=<level> reason=<why>`), thin over the same services.
+- **Telnet** — `CmdGMTrust` (`gm trust show [account]` / `gm trust evidence <account>`
+  / `gm trust promote <account>=<level> reason=<why>`), thin over the same services.
 - **Consumers of the ladder** — `stories.BeatSerializer`'s risk gate and
   `stories.StakeSerializer`'s custom-stakes gate read `GMLevelCap` for the acting
   GM's level (staff bypass unchanged); `combat.StakesLevelRequirement.minimum_gm_level`
   gates a stakes-level requirement against `gm_account.gm_profile.level`
   (no profile → STARTING).
-- **Table-running tools ✅ (#2117)** — `setstage`/`setsituation`/`pemit`/`grant_item` used to gate
+- **Table-running tools ✅ (#2117)** — `stage positions`/`stage situation`/`pemit`/`grant_item` used to gate
   on the orthogonal Evennia staff bit, leaving a trust-tier GM with no staff flag unable to stage
   positions, spawn a situation, narrate privately, or hand out story loot. All four now route
   through `MinimumGMLevelPrerequisite(minimum_level)` (`actions/prerequisites.py`) — a reusable
@@ -134,9 +134,9 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   violating the thin-command invariant). Each telnet command's Evennia lock also loosened from
   `perm(Admin)`/`perm(Builder)` to `cmd:all()` (mirrors `commands/encounter.py`) since real
   authorization now lives entirely in the Action's prerequisite. Deliberately NOT scoped to "the
-  scene the GM is running" (`Scene.is_gm`, #2113) — `setstage`/`setsituation` are legitimately used
+  scene the GM is running" (`Scene.is_gm`, #2113) — `stage positions`/`stage situation` are legitimately used
   before a scene exists (staging a room ahead of players arriving); scoping `grant_item`/
-  `setsituation` to the caller's own running scene is a fast-follow once #2113 ships, not a
+  `stage situation` to the caller's own running scene is a fast-follow once #2113 ships, not a
   blocker.
 - Frontend (evidence panel + promote action on a staff GM-review page) is a
   deliberate scope note, not a silent skip — it rides the GM dashboard work (#2004).
@@ -389,7 +389,7 @@ Delivered this increment:
   tag, `minimum_gm_level` breadth gate), `CheckTypeSituationFit`,
   `SituationDifficultyGuide`, `ConsequencePoolGuide` (advisory text only — no
   code path writes a live `consequence_pool` FK), `CatalogSuggestion`.
-- **`FindSituationAction`** (`gm_find_situation`) + `setsituation find <term>` —
+- **`FindSituationAction`** (`gm_find_situation`) + `stage situation find <term>` —
   per-type situation browse (Decision 1: per-type listings, never a unified
   cross-type index), gated `MinimumGMLevelPrerequisite(GMLevel.STARTING)` and
   breadth-filtered on `SituationKind.minimum_gm_level` against the caller's own
@@ -440,7 +440,7 @@ level takes the named character's, else the creature's or companion's, else the 
 
 ### Phase 6b — Quick Challenge Placement ✅ (#2865, ADR-0110)
 Closes the gap #2857 opened: raising `InvokeCatalogCheckAction` to SENIOR funnelled
-JUNIOR/STARTING player GMs to `setsituation`, which needs a whole authored
+JUNIOR/STARTING player GMs to `stage situation`, which needs a whole authored
 `SituationTemplate` — and zero were authored anywhere, nor could they be, since the
 situation and `gm.*` catalog models were absent from `CONTENT_MODELS`.
 
@@ -448,7 +448,7 @@ Delivered:
 - **`PlaceChallengeAction`** (`place_challenge`, JUNIOR-gated) — place one authored
   `ChallengeTemplate` against a GM-named target object, minting a standalone
   `ChallengeInstance` (`situation_instance=None`) via the pre-existing
-  `instantiate_challenge`. Telnet: `setsituation challenge <template>=<target name>
+  `instantiate_challenge`. Telnet: `stage situation challenge <template>=<target name>
   [edge=<why>|setback=<why>]`.
 - **Per-instance band shift**: `ChallengeInstance.severity_adjustment` /
   `adjustment_reason`, two DB `CheckConstraint`s (exactly one band, reason required),
@@ -487,7 +487,7 @@ Delivered:
   (`_room_traps`): staff and the active scene's GM may act on every trap in the room;
   everyone else may only act on traps they placed themselves. A first cut also required
   `IsSceneGMPrerequisite()`, but that dead-ended `set_situation`'s own documented
-  pre-scene staging workflow (Phase 6b's "Table-running tools" note above: `setsituation`
+  pre-scene staging workflow (Phase 6b's "Table-running tools" note above: `stage situation`
   is "legitimately used before a scene exists, staging a room ahead of players
   arriving") - a GM who staged a room and placed a trap there could never manage it
   until a scene existed. These actions also reach
@@ -510,7 +510,7 @@ player their first `trap_id` and closing the loop into the pre-existing `disarm_
 personal like `ComfortViewSet`, armed traps that are `is_hidden=False` or already
 detected by the viewer, `id`/`name`/`is_armed` only. `Trap.is_hidden=False` now means
 "no roll needed" on both detection paths (entry and search) — its first readers. Web:
-`TrapsBlock` in the room panel. Telnet: `disarm <trap name>`. See
+`TrapsBlock` in the room panel. Telnet: `trap disarm <trap name>`. See
 `docs/systems/INDEX.md`'s Traps entry for the full wiring.
 
 GM half ✅ web (#3431): the three GM management actions above were telnet-only until
@@ -536,8 +536,8 @@ Delivered this slice:
   the staff canvas's dig/link/place/remove verbs scoped to the GM's own STORY areas,
   plus 2 player-side actions (`category="story_rooms"`, no GM standing —
   authorization is the grant) for `join_story_room`/`leave_story_room`.
-- **Telnet play verbs** (`commands/story_rooms.py`): `sceneroom`/`joinroom`/
-  `leaveroom` — canvas authoring stays web-only (epic Decision 2), matching the
+- **Telnet play verbs** (`commands/story_rooms.py`): `storyroom open`/`storyroom close`/`storyroom join`/
+  `storyroom leave` — canvas authoring stays web-only (epic Decision 2), matching the
   "no telnet for staff authoring tools" split.
 - **API**: `StoryBuilderViewSet` (`/api/gm/story-areas/`, `IsGMOrStaff`, read-only).
   Story areas/rooms are excluded from the player-facing `AreaViewSet`/
@@ -546,7 +546,7 @@ Delivered this slice:
 - **Frontend**: `/gm/story-builder` on the shared `map-canvas/`/world-builder
   components, with a story-specific tool palette.
 - **Player web join surface (fix round)**: the spec's Decision 1 promised players
-  a web button in addition to the telnet `joinroom`/`leaveroom` verbs; that
+  a web button in addition to the telnet `storyroom join`/`storyroom leave` verbs; that
   surface shipped after the initial slice as `MyStoryGrantsViewSet`
   (`/api/gm/my-story-grants/`, `IsAuthenticated`, read-only) plus a
   `/story-rooms` page (`frontend/src/story-rooms/`) with a Join/Leave button per

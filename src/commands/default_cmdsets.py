@@ -43,14 +43,13 @@ from commands.conditions import (
     CmdBreathe,
     CmdNudge,
     CmdRally,
-    CmdRevealCondition,
     CmdTreatCondition,
     CmdWounds,
 )
 from commands.consent import (
     CmdAccept,
     CmdDeceive,
-    CmdDeny,
+    CmdDecline,
     CmdDrain,
     CmdEntrance,
     CmdFeed,
@@ -122,7 +121,7 @@ from commands.form import CmdForm
 from commands.functionary import CmdFunctionary
 from commands.gemit import CmdGemit
 from commands.gift_learning import CmdLearn
-from commands.gift_substance import CmdCallUp
+from commands.gift_substance import CmdConjure
 from commands.gm_ops import CmdGMDashboard, CmdGMIdle
 from commands.gm_props import CmdStage
 from commands.gm_tables import CmdGMTable
@@ -148,7 +147,6 @@ from commands.missives import CmdMissive  # #3289
 from commands.mood import CmdFeel, CmdSense  # #2994
 from commands.motif import CmdMotif
 from commands.network import CmdNetwork  # #2820
-from commands.offer_response import CmdDecline
 from commands.organizations import CmdAppeal, CmdOrg
 from commands.outfit import CmdOutfit  # #1866
 from commands.pacts import CmdPact
@@ -159,7 +157,7 @@ from commands.positions import CmdPosition  # #2005
 from commands.presence import CmdAfk, CmdHide
 from commands.primum import CmdExtract
 from commands.progression import CmdProgressionUnlock, CmdTraining
-from commands.progression_rewards import CmdKudos, CmdNominate, CmdPathIntent, CmdRandomScene
+from commands.progression_rewards import CmdKudos, CmdNominate, CmdRandomScene
 from commands.projects import CmdProject
 from commands.quirks import CmdQuirk  # #5381: likes and struggles.
 from commands.react import CmdReact
@@ -177,7 +175,6 @@ from commands.servant import CmdServant  # #2989
 from commands.set_off import CmdSetOff  # #4154
 from commands.setsituation import CmdSetSituation
 from commands.setstage import CmdSetStage
-from commands.sheet_request import CmdSheetRequest  # #2628 — sheet-update requests.
 from commands.ships import CmdShip
 from commands.showcase import CmdCover, CmdReveal, CmdShowcase  # #2907/#2965/#2985
 from commands.social.accusations import CmdAccuse, CmdFrame
@@ -362,7 +359,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdIntimidate,
             CmdAccept,
             CmdDecline,
-            CmdDeny,
             CmdPersuade,
             CmdDeceive,
             CmdFlirt,
@@ -381,7 +377,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdBreakFree,
             CmdBreathe,
             CmdNudge,
-            CmdRevealCondition,
             CmdRally,
             # #1487 - telnet consent preference management namespace.
             CmdConsent,
@@ -502,7 +497,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2037 — GM: award/rank-up a catalog Distinction (post-CG acquisition).
             CmdGrantDistinction,
             # #2628 — player/GM sheet-update request namespace.
-            CmdSheetRequest,
             # #1470 — owner-gated room editor (name/description/public-private).
             CmdRoom,
             # #2178 — NPC guard assignment (assign/unassign/list).
@@ -533,7 +527,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdTime,
             # #1111 — form shift/revert telnet namespace for alternate selves.
             CmdForm,
-            # #1347 — list faces + wear-face active persona switch.
+            # #1347 — list faces and switch the active persona.
             CmdPersona,
             # #2295 — voluntary asset introduction (co-ownership).
             CmdIntroduce,
@@ -572,11 +566,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdOrg,
             # #3293 — appeals to organizations.
             CmdAppeal,
-            # #1348 — progression-reward telnet commands: kudos/vote/randomscene/pathintent.
+            # #1348 — progression-reward telnet commands: kudos/nominate/rscene.
             CmdKudos,
             CmdNominate,
             CmdRandomScene,
-            CmdPathIntent,
             # #1346 — covenant membership lifecycle telnet namespace.
             CmdCovenant,
             # #3286 — player-postable bulletin boards.
@@ -612,10 +605,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdLabStation,
             # #2177 — exit/room defense (bars/ward/alarm) install/upgrade/fund namespace.
             CmdDefense,
-            # #2503 — GM improv stage-prop namespace (conjure a prop / tag a property).
+            # #2503 — GM improv stage-prop namespace (create a prop / tag a property).
             CmdStage,
-            # #5018 - call up a gift's substance with no technique.
-            CmdCallUp,
+            # #5018 - conjure a gift's substance with no technique.
+            CmdConjure,
             # #4154 - set off a volatile object (a pool of oil) as the round's action.
             CmdSetOff,
             # #5125 - extract Primum from a lair or a slain creature (not field-food harvest).

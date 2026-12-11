@@ -5,10 +5,10 @@ functions the web ``GMProfileViewSet.promote`` / ``GMProfileViewSet.evidence``
 actions call. No business logic lives here.
 
 Subverbs:
-  gmtrust show [account]     — your own GM level + that level's caps; naming
+  gm trust show [account]     — your own GM level + that level's caps; naming
                                 another account requires staff.
-  gmtrust evidence <account> — staff-only aggregate track record.
-  gmtrust promote <account>=<level> reason=<why>
+  gm trust evidence <account> — staff-only aggregate track record.
+  gm trust promote <account>=<level> reason=<why>
                               — staff-only level change (promotion or demotion).
                                 ``reason`` is required and may not be blank,
                                 matching the web ``PromoteGMInputSerializer``.
@@ -29,17 +29,17 @@ if TYPE_CHECKING:
     from world.gm.types import GMEvidenceSummary
 
 _USAGE = (
-    "Usage: gmtrust <subcommand>\n"
-    "  gmtrust show [account]              - your GM level + caps (staff may name another)\n"
-    "  gmtrust evidence <account>          - staff: aggregate track record\n"
-    "  gmtrust promote <account>=<level> reason=<why>\n"
+    "Usage: gm trust <subcommand>\n"
+    "  gm trust show [account]              - your GM level + caps (staff may name another)\n"
+    "  gm trust evidence <account>          - staff: aggregate track record\n"
+    "  gm trust promote <account>=<level> reason=<why>\n"
     "                                       - staff: change a GM's trust level"
 )
 _STAFF_ONLY = "Only staff may do that."
 _NOT_A_GM = "You are not a GM."
 _NO_PROFILE = "That account has no GM profile."
 _REASON_PREFIX = "reason="
-_PROMOTE_USAGE = "Usage: gmtrust promote <account>=<level> reason=<why>."
+_PROMOTE_USAGE = "Usage: gm trust promote <account>=<level> reason=<why>."
 _REASON_TOKEN_RE = re.compile(rf"(?i)\b{re.escape(_REASON_PREFIX)}")
 
 _SUBVERB_HANDLERS: dict[str, str] = {
@@ -56,7 +56,7 @@ class CmdGMTrust(ArxNamespaceCommand):
     and ``promote`` are staff-only.
     """
 
-    key = "gmtrust"
+    key = "gm trust"
     aliases = ()
     locks = "cmd:all()"
     _USAGE = _USAGE
@@ -65,7 +65,7 @@ class CmdGMTrust(ArxNamespaceCommand):
     # -- subverbs -------------------------------------------------------------
 
     def _handle_show(self, rest: str) -> None:
-        """``gmtrust show [account]`` — own level+caps, or staff viewing another's."""
+        """``gm trust show [account]`` — own level+caps, or staff viewing another's."""
         target_token = rest.strip()
         if not target_token:
             profile = self._own_profile_or_none()
@@ -80,19 +80,19 @@ class CmdGMTrust(ArxNamespaceCommand):
         self.msg(self._render_profile(profile))
 
     def _handle_evidence(self, rest: str) -> None:
-        """``gmtrust evidence <account>`` — staff-only aggregate track record."""
+        """``gm trust evidence <account>`` — staff-only aggregate track record."""
         from world.gm.services import gm_evidence_summary  # noqa: PLC0415
 
         if not bool(self.caller.account and self.caller.account.is_staff):
             raise CommandError(_STAFF_ONLY)
-        account_token = self._require_arg(rest, "Usage: gmtrust evidence <account>.")
+        account_token = self._require_arg(rest, "Usage: gm trust evidence <account>.")
         target_account = self._resolve_account(account_token)
         profile = self._profile_or_error(target_account)
         summary = gm_evidence_summary(profile)
         self.msg(self._render_evidence(target_account, summary))
 
     def _handle_promote(self, rest: str) -> None:
-        """``gmtrust promote <account>=<level> reason=<why>`` — staff-only level change."""
+        """``gm trust promote <account>=<level> reason=<why>`` — staff-only level change."""
         from world.gm.services import promote_gm  # noqa: PLC0415
 
         usage = _PROMOTE_USAGE
