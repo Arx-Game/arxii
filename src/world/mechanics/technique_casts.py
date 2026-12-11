@@ -13,14 +13,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING
-
-from world.areas.positioning.constants import BLINK_CANNOT_CAST
-from world.mechanics.types import ChallengeResolutionError
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.checks.models import CheckType
     from world.magic.models import TechniqueCapabilityGrant
     from world.magic.types.power_ledger import PowerLedger
 
@@ -66,7 +65,8 @@ def cast_for_roll[RollResult](
     never at lethal risk, "AFK never kills") and the round's context; out of one it is
     non-lethal, as a scene cast is. The cast always goes: lack of anima overspends into
     Soulfray (owner ruling 2026-11-08). A cast a ``TECHNIQUE_PRE_CAST`` trigger cancels
-    makes no roll and refuses with the cast's own line.
+    gives nothing: the attempt is still made, with no capability value, so every caller
+    (a web dispatch, a round's declarations, a reaction, a stunt) gets its result.
     """
     from world.combat.services.movement_use import player_is_present  # noqa: PLC0415
     from world.magic.models import Technique, TechniqueCapabilityGrant  # noqa: PLC0415
@@ -89,8 +89,27 @@ def cast_for_roll[RollResult](
         situation_ctx=situation_ctx,
     )
     if not use.confirmed or cast.result is None:
-        raise ChallengeResolutionError(BLINK_CANNOT_CAST.format(name=technique.name))
+        return roll(0, 0)
     return cast.result
+
+
+def cast_link_points(check_type: CheckType, capability_id: int, value: int) -> int:
+    """What a cast's capability ``value`` adds to a roll of ``check_type`` through its links.
+
+    A roll with no capability term of its own (a mission option, a support move) counts a
+    capability only through the check type's ``CheckTypeCapabilityModifier`` rows, which read
+    the standing value. A cast's value is not standing, so it is weighted here the same way:
+    ``int(sum of weight x value)``, truncated toward zero.
+    """
+    weighted = sum(
+        (
+            row.weight * value
+            for row in check_type.cached_capability_rows
+            if row.capability_id == capability_id
+        ),
+        Decimal(0),
+    )
+    return int(weighted)
 
 
 def _cast_stakes(

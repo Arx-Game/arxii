@@ -45,6 +45,7 @@ from world.magic.factories import (
 from world.magic.models import CharacterAnima
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.condition_application import apply_technique_conditions
+from world.magic.services.techniques import preview_technique_anima_cost
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -101,7 +102,12 @@ class NoTechniqueIsEntirelyPassive(HypothesisTestCase):
 
 
 class ACastGrantsForAWhile(HypothesisTestCase):
-    """A cast's self condition raises the value while it lasts, and only then."""
+    """A cast's self condition raises the value while it lasts, and only then.
+
+    The severity is the formula ``TechniqueAppliedCondition.compute_severity``'s docstring
+    states (base, plus a share of power, plus a step per success level above the minimum),
+    and the spec of #5503: "Its severity scales with the cast's power and success level".
+    """
 
     @settings(deadline=None, max_examples=30)
     @given(
@@ -185,6 +191,7 @@ class LackOfAnimaNeverGreysItOut(HypothesisTestCase):
         ]
         self.assertEqual(len(offered), 1)
         self.assertTrue(offered[0].prerequisite_met)
+        cost = preview_technique_anima_cost(character, technique).effective_cost
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             dispatch_player_action(character, offered[0].ref, {})
 
@@ -193,4 +200,5 @@ class LackOfAnimaNeverGreysItOut(HypothesisTestCase):
             .character_records.filter(character=sheet)
             .exists()
         )
-        self.assertGreaterEqual(CharacterAnima.objects.get(character=sheet).current, 0)
+        # The cast was paid: a shortfall overspends (into Soulfray), never refuses.
+        self.assertEqual(CharacterAnima.objects.get(character=sheet).current, max(0, anima - cost))

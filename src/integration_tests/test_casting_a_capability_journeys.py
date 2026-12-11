@@ -22,6 +22,11 @@ wall, whose Read approach needs mage sight. Ravenna runs the scene.
   no longer offered.
 - In a quiet social scene (Ilse not engaged in anything) her control makes the same cast
   free: her anima is unchanged and the sight still goes up.
+- On a mission whose option is the deep pool, Nerissa's Swim is a cast of Waterlung too:
+  `mission resolve` pays 2 anima, and the check type's link to swimming counts the cast's 5.
+
+The riverbank is built once, in ``setUpTestData``; the class keeps only primary keys, flushes
+the identity map on its last line, and each test re-fetches what it uses.
 
 Expected values are the rows built here: Gills' 5, Waterlung's 5 with no sensitivity to
 power, Undertow's 3, Mage Sight's 5, each technique's anima cost of 2 at intensity and
@@ -32,6 +37,10 @@ social safety bonus of 10 control, which the seeded table prices at 0.
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import patch
+
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
@@ -39,7 +48,8 @@ from actions.player_interface import dispatch_player_action, get_player_actions
 from actions.types import ActionRef
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
-from world.checks.factories import CheckTypeFactory
+from world.checks import services as check_services
+from world.checks.factories import CheckTypeCapabilityModifierFactory, CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
@@ -49,6 +59,7 @@ from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
     ConditionTemplateFactory,
 )
+from world.conditions.models import CapabilityType
 from world.conditions.services import get_effective_capability_value
 from world.magic.constants import GiftKind
 from world.magic.factories import (
@@ -60,7 +71,7 @@ from world.magic.factories import (
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
-from world.magic.models import CharacterAnima
+from world.magic.models import CharacterAnima, Technique
 from world.magic.models.techniques import ConditionTargetKind
 from world.mechanics.factories import (
     ApplicationFactory,
@@ -69,7 +80,15 @@ from world.mechanics.factories import (
     CharacterEngagementFactory,
     PropertyFactory,
 )
-from world.mechanics.models import ChallengeInstance
+from world.mechanics.models import ChallengeApproach, ChallengeInstance, ChallengeTemplate
+from world.missions.constants import OptionKind, OptionSource
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionOptionRouteFactory,
+    MissionTemplateFactory,
+)
+from world.missions.services.run import staff_assign_mission
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
@@ -88,66 +107,89 @@ ANIMA = 20
 class _TheRiverbank(JourneyCase):
     """Nerissa the Sireni, Ilse the mage, a deep pool, a glyph, and Ravenna's scene."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         seed_check_resolution_tables()
-        ResultChart.clear_cache()
-        self.addCleanup(ResultChart.clear_cache)
-        self.room = self.make_room("<The Riverbank>")
-        self.nerissa = self.make_player("Nerissa", room=self.room)
-        self.ilse = self.make_player("Ilse", room=self.room)
-        self.ravenna = self.make_player("Ravenna", room=self.room)
-        self.telnet(self.ravenna, "scene start")
-        self.success = CheckOutcome.objects.get(name="Success")
+        room = cls.make_room("<The Riverbank>")
+        nerissa = cls.make_player("Nerissa", room=room)
+        ilse = cls.make_player("Ilse", room=room)
+        ravenna = cls.make_player("Ravenna", room=room)
 
-        self.breathes_water = CapabilityTypeFactory(name="<breathes water>")
-        self.swimming = CapabilityTypeFactory(name="<swimming>")
-        self.mage_sight = CapabilityTypeFactory(name="<mage sight>")
+        breathes_water = CapabilityTypeFactory(name="<breathes water>")
+        swimming = CapabilityTypeFactory(name="<swimming>")
+        mage_sight = CapabilityTypeFactory(name="<mage sight>")
 
-        self.make_sireni(self.nerissa)
-        for caster in (self.nerissa, self.ilse):
-            self.ready_to_cast(caster)
+        cls._make_sireni(nerissa, breathes_water)
+        for caster in (nerissa, ilse):
+            cls._ready_to_cast(caster)
 
-        self.waterlung = self.technique("<Waterlung>")
+        waterlung = cls._technique("<Waterlung>")
         TechniqueCapabilityGrantFactory(
-            technique=self.waterlung,
-            capability=self.swimming,
+            technique=waterlung,
+            capability=swimming,
             base_value=WATERLUNG,
             intensity_multiplier=Decimal(0),
         )
-        grant_technique(self.nerissa.sheet_data.primary_persona, self.waterlung)
+        grant_technique(nerissa.sheet_data.primary_persona, waterlung)
 
-        self.undertow = ConditionTemplateFactory(
+        undertow = ConditionTemplateFactory(
             name="<Undertow>", default_duration_type=DurationType.SCENE
         )
-        ConditionCapabilityEffectFactory(
-            condition=self.undertow, capability=self.swimming, value=UNDERTOW
-        )
-        self.surge = self.technique("<Undertow Surge>", condition=self.undertow)
-        grant_technique(self.nerissa.sheet_data.primary_persona, self.surge)
+        ConditionCapabilityEffectFactory(condition=undertow, capability=swimming, value=UNDERTOW)
+        surge = cls._technique("<Undertow Surge>", condition=undertow)
+        grant_technique(nerissa.sheet_data.primary_persona, surge)
 
-        self.sight = ConditionTemplateFactory(
-            name="<Sight>", default_duration_type=DurationType.SCENE
-        )
-        ConditionCapabilityEffectFactory(
-            condition=self.sight, capability=self.mage_sight, value=MAGE_SIGHT
-        )
-        self.sight_technique = self.technique("<Mage Sight>", condition=self.sight)
-        grant_technique(self.ilse.sheet_data.primary_persona, self.sight_technique)
+        sight = ConditionTemplateFactory(name="<Sight>", default_duration_type=DurationType.SCENE)
+        ConditionCapabilityEffectFactory(condition=sight, capability=mage_sight, value=MAGE_SIGHT)
+        sight_technique = cls._technique("<Mage Sight>", condition=sight)
+        grant_technique(ilse.sheet_data.primary_persona, sight_technique)
 
-        self.swim, self.pool = self.challenge("<Deep Pool>", "<Swim>", self.swimming)
-        self.read, self.glyph = self.challenge("<Glyph>", "<Read the glyph>", self.mage_sight)
+        swim, pool = cls._challenge(room, "<Deep Pool>", "<Swim>", swimming)
+        read, _glyph = cls._challenge(room, "<Glyph>", "<Read the glyph>", mage_sight)
+
+        cls.pks = {
+            "nerissa": nerissa.pk,
+            "ilse": ilse.pk,
+            "ravenna": ravenna.pk,
+            "breathes_water": breathes_water.pk,
+            "swimming": swimming.pk,
+            "mage_sight": mage_sight.pk,
+            "surge": surge.pk,
+            "sight_technique": sight_technique.pk,
+            "swim": swim.pk,
+            "pool": pool.pk,
+            "read": read.pk,
+        }
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.success = CheckOutcome.objects.get(name="Success")
+        self.nerissa = ObjectDB.objects.get(pk=self.pks["nerissa"])
+        self.ilse = ObjectDB.objects.get(pk=self.pks["ilse"])
+        self.ravenna = ObjectDB.objects.get(pk=self.pks["ravenna"])
+        self.breathes_water = CapabilityType.objects.get(pk=self.pks["breathes_water"])
+        self.swimming = CapabilityType.objects.get(pk=self.pks["swimming"])
+        self.mage_sight = CapabilityType.objects.get(pk=self.pks["mage_sight"])
+        self.surge = Technique.objects.get(pk=self.pks["surge"])
+        self.sight_technique = Technique.objects.get(pk=self.pks["sight_technique"])
+        self.swim = ChallengeApproach.objects.get(pk=self.pks["swim"])
+        self.pool = ChallengeInstance.objects.get(pk=self.pks["pool"])
+        self.read = ChallengeApproach.objects.get(pk=self.pks["read"])
+        self.telnet(self.ravenna, "scene start")
 
     # -- building the riverbank ---------------------------------------------------
 
-    def make_sireni(self, character) -> None:
+    @staticmethod
+    def _make_sireni(character, breathes_water) -> None:
         """Sireni: a species grant whose benefit condition, Gills, carries breathes-water."""
         gills = ConditionTemplateFactory(
             name="<Gills>", default_duration_type=DurationType.PERMANENT
         )
-        ConditionCapabilityEffectFactory(
-            condition=gills, capability=self.breathes_water, value=GILLS
-        )
+        ConditionCapabilityEffectFactory(condition=gills, capability=breathes_water, value=GILLS)
         resonance = ResonanceFactory()
         gift = GiftFactory(name="<Sireni Gift>", kind=GiftKind.MINOR)
         gift.resonances.add(resonance)
@@ -160,7 +202,7 @@ class _TheRiverbank(JourneyCase):
         provision_species_gifts(sheet, resonances=[resonance])
 
     @staticmethod
-    def ready_to_cast(character) -> None:
+    def _ready_to_cast(character) -> None:
         sheet = character.sheet_data
         CharacterClassLevelFactory(
             character=sheet, character_class=CharacterClassFactory(), level=1, is_primary=True
@@ -171,7 +213,7 @@ class _TheRiverbank(JourneyCase):
         )
 
     @staticmethod
-    def technique(name: str, *, condition=None):
+    def _technique(name: str, *, condition=None):
         technique = TechniqueFactory(
             name=name,
             gift=GiftFactory(),
@@ -191,7 +233,8 @@ class _TheRiverbank(JourneyCase):
             )
         return technique
 
-    def challenge(self, name: str, approach_name: str, capability):
+    @staticmethod
+    def _challenge(room, name: str, approach_name: str, capability):
         template = ChallengeTemplateFactory(name=name, severity_level=1)
         prop = PropertyFactory(name=f"{name} mark")
         template.properties.add(prop)
@@ -206,8 +249,8 @@ class _TheRiverbank(JourneyCase):
         )
         instance = ChallengeInstance.objects.create(
             template=template,
-            location=self.room,
-            target_object=ObjectDBFactory(db_key=name, location=self.room),
+            location=room,
+            target_object=ObjectDBFactory(db_key=name, location=room),
             is_active=True,
             is_revealed=True,
         )
@@ -230,6 +273,7 @@ class _TheRiverbank(JourneyCase):
         with force_check_outcome(self.success):
             result = self.web(character, "cast_technique", technique_id=technique.pk)
         self.assertTrue(result.detail.success, result.detail.message)
+        self.assertTrue(result.detail.message.startswith("Your technique resolves."))
 
     def value(self, character, capability) -> int:
         character.conditions.invalidate()
@@ -248,8 +292,8 @@ class ACastPerUse(_TheRiverbank):
         self.assertEqual(self.value(self.nerissa, self.swimming), 0)
 
         self.assertEqual(self.offered(self.nerissa, self.swim), [f"<Swim> ({CAST_COST} anima)"])
-        with force_check_outcome(self.success):
-            dispatch_player_action(
+        with force_check_outcome(self.success, self.success):
+            result = dispatch_player_action(
                 self.nerissa,
                 ActionRef(
                     backend=ActionBackend.CHALLENGE,
@@ -259,6 +303,7 @@ class ACastPerUse(_TheRiverbank):
                 {},
             )
 
+        self.assertIn("Nerissa: Success.", result.detail.roll_line)
         self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
         outcome = ConsequenceOutcome.objects.get(character=self.nerissa.sheet_data)
         self.assertIn(
@@ -305,3 +350,45 @@ class AQuietSceneMakesItFree(_TheRiverbank):
 
         self.assertEqual(self.anima(self.ilse), ANIMA)
         self.assertEqual(self.value(self.ilse, self.mage_sight), MAGE_SIGHT)
+
+
+class AMissionSwimIsACast(_TheRiverbank):
+    """Nerissa's mission beat offers the deep pool; her Swim there is a cast of Waterlung."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CharacterEngagementFactory(character=self.nerissa.sheet_data)
+        # Staff linked the Swim check to swimming: a standing swimming would count there.
+        CheckTypeCapabilityModifierFactory(
+            check_type=self.swim.check_type, capability=self.swimming
+        )
+        template = MissionTemplateFactory(name="<The Drowned Bell>")
+        entry = MissionNodeFactory(template=template, key="entry", is_entry=True)
+        dest = MissionNodeFactory(template=template, key="dest")
+        option = MissionOptionFactory(
+            node=entry,
+            order=0,
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.CHALLENGE,
+            challenge=ChallengeTemplate.objects.get(pk=self.pool.template_id),
+        )
+        for outcome in CheckOutcome.objects.all():
+            MissionOptionRouteFactory(option=option, outcome_tier=outcome, target_node=dest)
+        self.instance = staff_assign_mission(template, self.nerissa)
+
+    def test_her_swim_pays_the_cast_and_the_link_counts_its_value(self) -> None:
+        real = check_services.perform_check
+        swims: list[int] = []
+
+        def spy(character, check_type, *args, **kwargs):
+            if check_type.pk == self.swim.check_type_id:
+                swims.append(kwargs.get("extra_modifiers", 0))
+            return real(character, check_type, *args, **kwargs)
+
+        beat = self.telnet(self.nerissa, f"mission beat {self.instance.pk}")
+        self.assertIn("<Swim>", beat)
+        with patch("world.missions.services.resolution.perform_check", side_effect=spy):
+            self.telnet(self.nerissa, f"mission resolve {self.instance.pk} 1")
+
+        self.assertEqual(self.anima(self.nerissa), ANIMA - CAST_COST)
+        self.assertEqual(swims, [WATERLUNG])

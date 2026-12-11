@@ -25,6 +25,7 @@ from world.checks.services import load_difficulty_tables, perform_check
 from world.checks.types import ResolutionContext
 from world.conditions.services import get_effective_capability_value
 from world.mechanics.services import castable_technique_sources
+from world.mechanics.technique_casts import cast_for_roll, cast_link_points
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.challenge_options import technique_to_cast
 from world.missions.services.resolution import mission_level
@@ -252,24 +253,29 @@ def _support_roll(
 ) -> CheckResult:
     """The support move's check; a cast of the technique that opened it, when one did (#5503).
 
-    The roll adds no capability value (a support roll never does); a cast's pull bonus counts.
+    The cast's value counts where a standing one would, through the check type's capability
+    links (``cast_link_points``); a cast's pull bonus counts too.
     """
 
-    def roll(_value: int = 0, pull_bonus: int = 0) -> CheckResult:
+    def roll(value: int = 0, pull_bonus: int = 0) -> CheckResult:
+        linked = (
+            cast_link_points(move.support_check_type, move.capability_id, value)
+            if move.capability_id
+            else 0
+        )
         return perform_check(
             character,
             move.support_check_type,
             target_difficulty=normal_at_own_level(
                 move.difficulty_level, mission_level(instance.template)
             ),
-            extra_modifiers=pull_bonus,
+            extra_modifiers=pull_bonus + linked,
             situation_ctx=mission_situation_ctx(character, instance),
         )
 
     cast = technique_to_cast(character, move.capability) if move.capability_id else None
     if cast is None:
         return roll()
-    from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
 
     return cast_for_roll(character, cast.source_id, cast.capability_id, roll)
 

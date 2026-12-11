@@ -8,6 +8,7 @@ minted for it). In a fight the dispatcher declares it as the round's action.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionBackend
@@ -18,6 +19,15 @@ if TYPE_CHECKING:
     from actions.types import ActionRef, PlayerAction
 
 _USAGE = "Usage: setoff <object> [=<action>]."
+
+#: The cost a cast-opened entry carries on its name, "Ignite it (2 anima)" (#5503).
+_CAST_COST_SUFFIX = re.compile(r" \(\d+ anima\)$")
+
+
+def _names_of(action: PlayerAction) -> set[str]:
+    """The names a player may type for ``action``: as listed, and without a cast's cost."""
+    listed = action.display_name.lower()
+    return {listed, _CAST_COST_SUFFIX.sub("", listed)}
 
 
 class CmdSetOff(DispatchCommand):
@@ -48,7 +58,7 @@ class CmdSetOff(DispatchCommand):
         offered = self._actions_aimed_at(target.pk) if volatile_object_property(target) else []
         wanted = wanted.strip().lower()
         if wanted:
-            offered = [a for a in offered if a.display_name.lower() == wanted]
+            offered = [a for a in offered if wanted in _names_of(a)]
         if not offered:
             msg = f"No available action sets off {typed}."
             raise CommandError(msg)

@@ -80,6 +80,7 @@ from world.checks.types import CheckResult, ResolutionContext
 from world.covenants.mentorship import effective_combat_level
 from world.magic.constants import KindlingActKind
 from world.mechanics.effect_handlers import apply_all_effects
+from world.mechanics.technique_casts import cast_for_roll, cast_link_points
 from world.missions.constants import MissionStatus, NodeLocationMode, OptionKind, OptionSource
 from world.missions.models import (
     MissionDeedRecord,
@@ -442,18 +443,21 @@ def _resolve_challenge_check(  # noqa: PLR0913 - the roll and what a check conte
     if chosen_approach.auto_succeeds:
         return _auto_success_result(chosen_approach.check_type)
 
-    def roll(_value: int = 0, pull_bonus: int = 0) -> CheckResult:
+    def roll(value: int = 0, pull_bonus: int = 0) -> CheckResult:
+        linked = cast_link_points(
+            chosen_approach.check_type, chosen_approach.application.capability_id, value
+        )
         return perform_check(
             character,
             chosen_approach.check_type,
             target_difficulty=option_check_difficulty(option, instance) + difficulty_shift,
-            extra_modifiers=extra_modifiers + pull_bonus,
+            extra_modifiers=extra_modifiers + pull_bonus + linked,
             situation_ctx=mission_situation_ctx(character, instance),
             outcome_lift=outcome_lift,
         )
 
-    # #5503: an approach a known technique opened is a cast of it. The roll adds no
-    # capability value (a mission roll never does); the cast's pull bonus counts.
+    # #5503: an approach a known technique opened is a cast of it. The cast's value counts
+    # where a standing one would, through the check type's capability links.
     cast = (
         None
         if chosen_approach.is_default
@@ -461,7 +465,6 @@ def _resolve_challenge_check(  # noqa: PLR0913 - the roll and what a check conte
     )
     if cast is None:
         return roll()
-    from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
 
     return cast_for_roll(character, cast.source_id, cast.capability_id, roll)
 

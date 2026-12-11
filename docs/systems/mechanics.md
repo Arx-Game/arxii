@@ -875,9 +875,10 @@ offered and ranked; the action casts it.
 - `world.mechanics.technique_casts.cast_for_roll(character, technique_id, capability_id, roll)`
   runs `use_technique` (anima through the deficit and Soulfray path, the cast's own check
   for a mishap, the fight's lethality when she is in one) and calls `roll(value, pull_bonus)`
-  with the grant's `calculate_value(effective_power=ledger.total)`. A cancelled cast raises
-  `ChallengeResolutionError` with `BLINK_CANNOT_CAST`. Challenge casts always confirm the
-  Soulfray risk: lack of anima never hides or refuses the action.
+  with the grant's `calculate_value(effective_power=ledger.total)`. A cast a pre-cast trigger cancels gives nothing:
+  the attempt still rolls, with no capability value, so every caller gets its result.
+  Challenge casts always confirm the Soulfray risk: lack of anima never hides or refuses
+  the action.
 - `resolve_challenge` (`challenge_resolution.py`) casts for a TECHNIQUE source and rolls with
   the cast's value; any other source rolls as before (`_resolve_roll`).
 - `castable_technique_sources(character, capability_id, *, sources=None)` (`services.py`)

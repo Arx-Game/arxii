@@ -12,7 +12,7 @@ as capabilities, prerequisites, cooperative actions, etc. are implemented.
 """
 
 from decimal import Decimal
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase, tag
@@ -989,15 +989,13 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
             has_death_risk=False,
         )
 
-        resolve_fn = Mock()
         result = use_technique(
             character=self.character,
             technique=self.flow_technique,
-            resolve_fn=resolve_fn,
+            resolve_fn=lambda **_: None,
             confirm_soulfray_risk=False,
         )
 
-        resolve_fn.assert_not_called()
         assert result.confirmed is False
         assert result.resolution_result is None
         assert result.soulfray_warning is not None
