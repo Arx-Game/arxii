@@ -226,12 +226,14 @@ without being listed (with justification) in that test's `ACKNOWLEDGED_START_OF_
 
 A condition an item gives its wearer (`ItemWornCondition`, see items.md "Worn conditions") is
 an ordinary `ConditionInstance` with `source_item` set, applied by
-`reconcile_worn_conditions` through `apply_condition(..., source_item=item)`. Its capability
-effects and properties reach applications through the per-instance condition sources
-(`_get_condition_sources`) with no gear-specific code. What a use of its power costs
+`reconcile_worn_conditions` through `apply_condition(..., source_item=item)`. A capability
+a gear condition gives stays on the condition (`ConditionCapabilityEffect`, raising or
+lowering, wherever the condition comes from): it is a different thing from a capability an
+item gives directly, which is an `ItemCapabilityGrant` (items.md "Capability grants",
+#4445, owner ruling 2026-12-11). What a use of such a power costs
 (`world/combat/services/movement_use.py`, `gear_condition_with_cost`, #5066 decision 17
 changed for gear): a condition whose template sets `reactive_anima_cost` above zero charges
-it on every use of a movement or dodge power it gives, in a fight or out of one, through
+it on every use of a movement or dodge power the condition gives, in a fight or out of one, through
 `deduct_anima` and `accumulate_soulfray`, never refused and whatever the dodge plan's
 Soulfray box says. With no cost set the use pays physical fatigue as any other non-technique
 source. Wards, absorbs, reflects and interposes keep their fizzle rule; gear conditions keep

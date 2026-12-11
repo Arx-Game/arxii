@@ -103,8 +103,9 @@ of effects including Properties, but Conditions-as-bundles work as the bridge.
 Property sources on a character at query time:
 - **Innate**: species
 - **Temporary**: active Conditions with Property M2M, including the condition a worn item
-  gives its wearer (#5074): gear reaches capabilities and properties only through that
-  condition (`ItemWornCondition`), never directly
+  gives its wearer (#5074, `ItemWornCondition`)
+- **Carried items** (#4445): a carried item's capability source carries its template's
+  properties (`ItemTemplateProperty`) as marks
 - Properties from these sources are unioned — no conflicts, just aggregation
 
 ### Capabilities: What Characters Can Do
@@ -199,8 +200,11 @@ These are calculated at query time, not stored as separate records.
 **Conditions** grant or modify Capabilities via `ConditionCapabilityEffect`
 (already built). Paralysis removes `movement`; empowerment boosts `force`.
 
-**Equipment** grants Capabilities when worn/wielded. A blessed shield
-grants `barrier` with `holy` effect Properties.
+**Items** grant Capabilities when carried (#4445, ADR-4445): one `ItemCapabilityGrant` per
+kind of item or per item, read from her inventory and the bags in it. A torch grants Fire
+with the `fire` mark its template carries. Gear that gives a condition (a cloak that makes
+its wearer Shadowed) is a different thing: the capability stays on the condition's
+`ConditionCapabilityEffect`, and the condition pays its own anima cost (#5074).
 
 **Species** and **Distinctions** grant innate Capabilities (not yet built).
 
@@ -756,9 +760,13 @@ building toward breakthrough moments.
   `_get_trait_sources` / `_get_technique_sources`.
 - `mechanics/services.py: _get_modifier_sources` (#4663) — the sheet's
   `CharacterModifier` rows aimed at a capability's `ModifierTarget`
-  (`target_capability`: species gifts, distinctions, worn gear), summed per
+  (`target_capability`: species gifts, distinctions, alternate forms), summed per
   capability into one `CapabilitySourceType.MODIFIER` source, expired rows left
   out. The agency oracle (`get_effective_capability_value`) already counted these.
+- `mechanics/services.py: _get_item_sources` (#4445) — one `CapabilitySourceType.ITEM`
+  source per kind of carried item (or one item) and capability, at the best
+  quality-scaled value, named for the item and marked with its template's properties. The
+  agency oracle adds the best item value per capability (`item_capability_values`).
 - `mechanics/services.py: get_capability_sources_for_character` returns a flat
   per-source `CapabilitySource` list (sources are **siloed**, not summed into a
   single effective value).

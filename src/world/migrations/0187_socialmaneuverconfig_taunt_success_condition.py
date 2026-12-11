@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0185_lesson_and_imbue_checks")]
+    dependencies = [("arxii", "0186_item_capability_grants")]
 
     operations = [
         migrations.AddField(

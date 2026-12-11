@@ -42,8 +42,13 @@ if TYPE_CHECKING:
 def _take_into_custody(item: ItemInstance) -> None:
     """Move a held item into the org's custody: off the body and out of any container,
     its game object dropped (the row is the custody), its holder cleared."""
+    holder = item.holder_character_sheet
     release_item_for_custody(item)
     dematerialize_item_instance(item)
+    if holder is not None:
+        # From inside a bag the game object's location is the bag, so dematerializing
+        # invalidates nobody's inventory; hers still lists the item (#4445).
+        holder.character.carried_items.invalidate()
     item.holder_character_sheet = None
     item.save(update_fields=["holder_character_sheet", "contained_in"])
 

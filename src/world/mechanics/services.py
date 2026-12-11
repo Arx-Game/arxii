@@ -109,7 +109,7 @@ if TYPE_CHECKING:
     from world.conditions.models import DamageType
     from world.covenants.models import CovenantRole
     from world.covenants.style_fit import StyleGearReach
-    from world.items.models import EquippedItem, ItemInstance
+    from world.items.models import EquippedItem, ItemCapabilityGrant, ItemInstance
     from world.mechanics.challenge_resolution import BreakdownKey
     from world.mechanics.engagement import CharacterEngagement
 
@@ -1717,8 +1717,15 @@ def get_capability_sources_for_character(
     sources: list[CapabilitySource] = []
     sources.extend(_get_technique_sources(character))
     sources.extend(_get_trait_sources(character))
-    sources.extend(_get_condition_sources(character))
+    condition_sources, debuffs = _get_condition_sources(character)
+    sources.extend(condition_sources)
     sources.extend(_get_modifier_sources(character))
+    # A debuff impairs what she carries as it impairs a condition's power, so the two
+    # oracles agree (the agency oracle sums both).
+    for source in _get_item_sources(character):
+        source.value += debuffs.get(source.capability_id, 0)
+        if source.value > 0:
+            sources.append(source)
     return sources
 
 
@@ -1929,7 +1936,9 @@ def _get_trait_sources(character: ObjectDB) -> list[CapabilitySource]:
     return sources
 
 
-def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
+def _get_condition_sources(
+    character: ObjectDB,
+) -> tuple[list[CapabilitySource], dict[int, int]]:
     """One source per active condition per capability it raises, with its marks (#5066).
 
     A condition reaches an application by what it carries: its template's and current
@@ -1937,7 +1946,8 @@ def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
     capability grants (engaged tier-0 CAPABILITY_GRANT rows) follow as one source per
     capability with no marks. A condition that lowers a capability (a debuff) is not a
     source: its total is taken off each of these sources of that capability, so it
-    impairs them as the summed value did before (#5066 review).
+    impairs them as the summed value did before (#5066 review). Returns the sources and
+    those debuff totals by capability pk, which the caller takes off item sources too.
     """
     try:
         sheet = character.sheet_data
@@ -1945,7 +1955,7 @@ def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
         # No CharacterSheet → no capability mods from conditions can be derived;
         # capabilities are character-specific and conditions on a sheet-less
         # object don't materialize as CharacterModifier rows.
-        return []
+        return [], {}
     contributions = condition_capability_contributions(sheet)
     debuffs: dict[int, int] = {}
     for contribution in contributions:
@@ -1978,15 +1988,15 @@ def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
         for cap_id, value in thread_passive_capability_grants(sheet).items()
         if value > 0
     )
-    return [source for source in sources if source.value > 0]
+    return [source for source in sources if source.value > 0], debuffs
 
 
 def _get_modifier_sources(character: ObjectDB) -> list[CapabilitySource]:
     """One source per capability raised by the sheet's CharacterModifier rows (#4663).
 
     A species gift, a distinction or an alternate form raises a capability through a
-    ``CharacterModifier`` aimed at that capability's ``ModifierTarget`` (worn gear has no
-    capability path: no ``ModifierSource`` names an item); the agency oracle
+    ``CharacterModifier`` aimed at that capability's ``ModifierTarget`` (an item gives a
+    capability through its own ``ITEM`` source, ``_get_item_sources``); the agency oracle
     (``get_effective_capability_value``) already counts these, and this is the same
     reading for the availability oracle, so the capability is offered as an approach.
     Rows are summed per capability in one query (all modifiers stack), expired rows left
@@ -2016,6 +2026,71 @@ def _get_modifier_sources(character: ObjectDB) -> list[CapabilitySource]:
         for row in rows
         if row["total"] > 0
     ]
+
+
+def _get_item_sources(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the carrier's game object, as its siblings
+) -> list[CapabilitySource]:
+    """One ``ITEM`` source per kind of item (or one item) and capability she carries (#4445).
+
+    Every item she carries counts, a bag's contents included
+    (``CharacterCarriedItemsHandler.everything``). A grant on a kind of item counts once
+    however many of that kind she carries, at the best item's quality-scaled value, and the
+    source is named for that item. The source carries the template's properties as marks.
+    A capability a condition gives, such as gear that makes its wearer Shadowed, is not an
+    item grant: it stays a ``CONDITION`` source (``_get_condition_sources``, #5074).
+
+    Reads cached rows only: a repeat read makes no query.
+    """
+    try:
+        carried = character.carried_items
+    except AttributeError:
+        return []  # only a character carries things; another object gives nothing
+    items = [item for item in carried.everything() if item.destroyed_at is None]
+    best: dict[tuple[str, int, int], CapabilitySource] = {}
+    for item in items:
+        for grant in (*item.template.cached_capability_grants, *item.cached_capability_grants):
+            source = _item_source(item, grant)
+            if source is None:
+                continue
+            owner = (
+                ("template", grant.item_template_id)
+                if grant.item_template_id is not None
+                else ("item", item.pk)
+            )
+            key = (*owner, grant.capability_id)
+            if key not in best or source.value > best[key].value:
+                best[key] = source
+    return list(best.values())
+
+
+def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySource | None:
+    """The source ``grant`` gives on ``item``, or None when it gives nothing now."""
+    value = item.capability_grant_value(grant)
+    if value <= 0:
+        return None
+    return CapabilitySource(
+        capability_name=grant.capability.name,
+        capability_id=grant.capability_id,
+        value=value,
+        source_type=CapabilitySourceType.ITEM,
+        source_name=item.display_name,
+        source_id=item.pk,
+        effect_property_ids=sorted(
+            row.property_id for row in item.template.cached_default_properties
+        ),
+    )
+
+
+def item_capability_values(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the carrier's game object
+) -> dict[int, int]:
+    """The best item value per capability pk she carries (#4445): the agency oracle's item
+    term. The best, never the sum."""
+    values: dict[int, int] = {}
+    for source in _get_item_sources(character):
+        values[source.capability_id] = max(values.get(source.capability_id, 0), source.value)
+    return values
 
 
 # =============================================================================

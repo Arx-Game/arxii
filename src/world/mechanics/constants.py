@@ -342,9 +342,10 @@ class CapabilitySourceType(models.TextChoices):
     TECHNIQUE = "technique", "Technique"
     TRAIT = "trait", "Trait"
     CONDITION = "condition", "Condition"
-    EQUIPMENT = "equipment", "Equipment"
+    # A carried item's ItemCapabilityGrant, mundane or magical (#4445, ADR-4445).
+    ITEM = "item", "Item"
     # The sheet's CharacterModifier rows aimed at the capability's ModifierTarget
-    # (species gifts, distinctions, worn gear), summed into one source (#4663).
+    # (species gifts, distinctions, alternate forms), summed into one source (#4663).
     MODIFIER = "modifier", "Modifier"
 
 
@@ -385,7 +386,8 @@ EQUIPMENT_RELEVANT_CATEGORIES: frozenset[str] = frozenset(
         # This set matches categories by name, the existing practice for it, accepted
         # knowingly here.
         "maneuver_effect",
-        # Add more as PR3 lands combat stats and ItemCapabilityGrants.
+        # Add more as PR3 lands combat stats. Items reach capabilities by their own
+        # ItemCapabilityGrant source (#4445), never through this walk.
     }
 )
 
