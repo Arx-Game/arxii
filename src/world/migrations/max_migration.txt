@@ -1,1 +1,1 @@
-0187_socialmaneuverconfig_taunt_success_condition
+0188_scar_entry_lines

@@ -91,10 +91,14 @@ class ValidateAttemptPhraseTests(SimpleTestCase):
         with self.assertRaises(ValidationError):
             validate_attempt_phrase("calm {them} down")
 
-    def test_an_unknown_placeholder_is_refused_and_named(self) -> None:
+    def test_an_unknown_placeholder_is_refused_with_the_valid_keywords(self) -> None:
+        """The shared refusal lists the phrase's keywords (owner ruling on #5505)."""
         with self.assertRaises(ValidationError) as caught:
             validate_attempt_phrase("calm {target} {loudly}")
-        self.assertIn("{loudly}", caught.exception.messages[0])
+        self.assertEqual(
+            caught.exception.messages[0],
+            "Braces are reserved for keywords. Valid keywords: {target}, {they}, {them}, {their}",
+        )
 
     def test_a_stray_brace_is_refused(self) -> None:
         for phrase in ("calm {target down", "calm target} down {target}", "calm {{target}}"):

@@ -210,12 +210,86 @@ An entry line's bystander text may use two slots that say who the arriver is: `{
 persona name, and `{deeds}`, her deeds (a deed points at who she is). They are listed once, in
 `ambient_content.IDENTIFYING_SLOTS`, and `_render_body` fills them. Pronoun slots do not identify
 her and are not in the set. Arrivals announce but sneaking hides who (ADR-0228, #3288), so
-`_deliver_line` does not deliver a bystander line whose template uses an identifying slot while
+`_deliver_text` does not deliver a bystander line whose template uses an identifying slot while
 `world.stealth.services.is_sneaking(character)` holds. The check reads the template's slots,
 never the rendered text, and runs after the arrival's concealment re-roll, so a failed re-roll
 (the stance is stripped) delivers the line as usual. A bystander line that uses no identifying slot
 still fires for a sneaking arrival, and the arriver's own line (`arriver_body`) is unaffected.
 Journey: `integration_tests/test_entry_line_sneak_journeys.py`.
+
+A line whose slot cannot be filled is not sent at all (#5422): `_render_body` returns None for no
+sheet, no persona, or `{deeds}` for a persona with no deeds, and `_deliver_text` skips that voice.
+Before #5422 such a line went out with the raw `{name}` or an empty deeds gap. Any other word in
+braces is refused when a line is saved: `ambient_content.entry_line_problem(text)` ("Braces are
+reserved for keywords. Valid keywords: {name}, {deeds}"), run by `AmbientEmoteLine.clean()` on
+both voices.
+
+## One delivery path for entry lines
+
+Every entry line reaches the room through `ambient_content.send_entry_text(text, character, room,
+*, wait_keys)`. `text` is an `EntryText` (`world/narrative/types.py`): the bystander and arriver
+bodies, the category, the wait in minutes and the start of the staff-only `ooc_note`.
+`send_entry_text` fills the slots, applies the sneaking rule (`_deliver_text`), sends to the other
+characters in the room and to the arriver, and, only when something was sent, starts a wait of
+`text.cooldown_minutes` under each of `wait_keys` in the room's `line_cooldowns`. Two callers:
+
+- `deliver_ambient_group(*, payload, line_ids)`: a room or area line, after its derived trigger
+  matched. It skips lines waiting in this room, picks one by weight, rolls its `fire_chance` and
+  sends it with `wait_keys=[ambient_emote_line_key(line.pk)]`.
+- `deliver_scar_lines(character, room)`: a Mage Scar's line (next section).
+
+## A Mage Scar's entry line (#5422)
+
+A Mage Scar carries two text fields (`MagicalAlterationTemplate.entry_line`, what the room reads
+when the bearer arrives, and `own_entry_line`, what she reads; 500 characters each,
+`SCAR_ENTRY_LINE_MAX_LENGTH`). The owner ruled on PR #5505 (2026-12-11): "The scar gets two text
+fields, the room's line and the bearer's line. Arrival runs them through the same delivery code
+room lines use: sneaking check and the room's in-memory cooldown. The entry-line table goes back to
+rooms and areas only. Scar lines lose per-line chance and conditions."
+
+- **Validation.** `magic.services.alterations.scar_entry_line_field_problems(entry_line,
+  own_entry_line)` is the one set of rules, run by `MagicalAlterationTemplate.clean()` (the admin)
+  and the resolve serializer: at most 500 characters, only `{name}` and `{deeds}` in braces (the
+  shared "Braces are reserved for keywords. Valid keywords: {name}, {deeds}"), and the bearer's
+  line needs a room line.
+- **Delivery.** `Character.at_post_move` calls `deliver_scar_lines(self, room)` through
+  `run_safely`. It reads her active, unsuppressed conditions from her condition handler (cached)
+  and takes each one's `magical_alteration` that has an `entry_line`. Nothing is sent unless
+  another character with a sheet is in the room, or while she is waiting in the room
+  (`scar_bearer_key`). Scars whose line is waiting in the room (`scar_line_key`) are skipped. The
+  rest are tried in random order until one line is sent through `send_entry_text`, which starts
+  both waits, `SCAR_ENTRY_LINE_WAIT_MINUTES` (60) each. So her several scars send one line per
+  arrival, a shared library scar's line waits only in the room it fired in, and a line silenced by
+  sneaking or an unfilled slot starts no wait and lets the next scar try. The staff-only
+  `ooc_note` names the scar and the bearer's character. A scar line has no chance roll and no
+  conditions.
+- **Who writes it.** A player writes it while resolving a pending scar from scratch (see
+  `docs/systems/magic.md`); staff write a library scar's text, or correct a reported one, as plain
+  fields on the scar's admin page.
+
+Journeys: `integration_tests/test_scar_entry_line_journeys.py`; properties:
+`integration_tests/fuzz/test_scar_entry_line_properties.py`.
+
+## Line cooldowns: how a line waits (PR #5505)
+
+The cooldown mechanism for lines. The owner asked for it on PR #5505 (2026-12-11): "why isn't it a
+dict in a room that is in memory and like records when lines fired or something and eventually
+clears? Like we'll clearly need cooldown mechanics there".
+
+- **Where.** Each room holds one `LineCooldowns` (`world/narrative/line_cooldowns.py`), reached as
+  `Room.line_cooldowns` (a `cached_property` on `typeclasses.rooms.Room`). It maps a key to the
+  moment its wait ends. It is never saved: a server restart, or the identity map dropping the room,
+  clears it, and a line may then fire early.
+- **How.** `is_waiting(key, now)` answers and forgets a wait that has ended; `start(key, now,
+  minutes)` starts one (0 minutes records nothing) and forgets every ended wait.
+- **Keys.** `ambient_emote_line_key(line_pk)`: a room or area entry line waits per room, for its own
+  `cooldown_minutes`, so an area line waits in each room apart. `scar_line_key(scar_pk)`: a Mage
+  Scar's line waits per room. `scar_bearer_key(character_pk)`: a Mage Scar's bearer waits per
+  room. Another kind of line with a cooldown adds a key function there.
+- **Before.** An entry line's wait was `AmbientEmoteLine.last_fired_at`, one per row, so an area
+  line waited in every room at once. It is gone (migration `0184_scar_entry_lines` drops it; play
+  state, so nothing is carried). `AmbientEmit.last_fired_at` (room texture, below) is a separate
+  code path and is unchanged.
 
 ## Ambient Room Texture (#2988)
 

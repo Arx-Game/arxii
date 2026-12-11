@@ -333,7 +333,12 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
 
     Attach point is Area or Room (``parent_type``, most-specific-wins **per condition
     group** — see ``core_management.grid_import._install_ambient_triggers``), mirroring
-    ``world.locations.LocationValueOverride``.
+    ``world.locations.LocationValueOverride``. A Mage Scar's line is not one of these: it is
+    text on the scar (``MagicalAlterationTemplate.entry_line``, #5422), sent by the same
+    delivery code.
+
+    A line's wait is kept in memory by the room it fired in (``Room.line_cooldowns``,
+    ``world.narrative.line_cooldowns``), never on the row (#5505).
     """
 
     DISCRIMINATOR_FIELD = "parent_type"
@@ -388,12 +393,9 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
     )
     cooldown_minutes = models.PositiveIntegerField(
         default=0,
-        help_text="Re-fire throttle after this line fires, scoped to the line itself.",
-    )
-    last_fired_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text="Runtime only — never exported to the lore repo grid bundle.",
+        help_text=(
+            "Minutes this line waits, in the room it fired in, before it can fire there again."
+        ),
     )
     is_active = models.BooleanField(default=True)
 
@@ -408,6 +410,13 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
             errors.setdefault(
                 "arriver_body", "Author at least one of bystander_body / arriver_body."
             )
+        # A word in braces other than the two slots would reach the room raw (#5422).
+        from world.narrative.ambient_content import entry_line_problem  # noqa: PLC0415
+
+        for field in ("bystander_body", "arriver_body"):
+            problem = entry_line_problem(getattr(self, field))
+            if problem:
+                errors.setdefault(field, problem)
         if errors:
             raise ValidationError(errors)
 

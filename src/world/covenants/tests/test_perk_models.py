@@ -278,7 +278,11 @@ class VowSituationalPerkModelTests(TestCase):
             covenant_role=role,
             announce_template="{ally} holds {target} for {holder}, and {subject} strikes",
         ).full_clean()
-        for line, needle in (("{enemy} reels", "{enemy}"), ("{holder strikes", "stray brace")):
+        needle = (
+            "Braces are reserved for keywords. Valid keywords: {holder}, {subject}, {target}, "
+            "{ally}"
+        )
+        for line in ("{enemy} reels", "{holder strikes"):
             perk = VowSituationalPerkFactory.build(covenant_role=role, announce_template=line)
             with self.assertRaises(ValidationError) as ctx:
                 perk.full_clean()

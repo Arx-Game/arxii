@@ -94,7 +94,7 @@ class AuthoringAReactiveLine(JourneyCase):
 
         self.assertContains(
             refused,
-            "Use only these placeholders here, written plainly: {attacker}, {bearer}, {source}.",
+            "Braces are reserved for keywords. Valid keywords: {attacker}, {bearer}, {source}",
         )
         self.assertEqual(ConditionTemplate.objects.get(pk=self.guard.pk).guard_narration, "")
 

@@ -49111,6 +49111,12 @@ components:
           type: string
           default: ''
           maxLength: 2000
+        entry_line:
+          type: string
+          default: ''
+        own_entry_line:
+          type: string
+          default: ''
     AlterationResolutionResponse:
       type: object
       description: Wire shape returned by the resolve action.

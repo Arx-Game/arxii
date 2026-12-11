@@ -31,8 +31,9 @@ ATTEMPT_PHRASE_MAX_LENGTH = 120
 
 TARGET_PLACEHOLDER = "target"
 
-#: Every placeholder a phrase may use.
-ATTEMPT_PHRASE_PLACEHOLDERS = frozenset({TARGET_PLACEHOLDER, "they", "them", "their"})
+#: Every placeholder a phrase may use, in the order a refusal lists them.
+ATTEMPT_PHRASE_KEYWORDS = (TARGET_PLACEHOLDER, "they", "them", "their")
+ATTEMPT_PHRASE_PLACEHOLDERS = frozenset(ATTEMPT_PHRASE_KEYWORDS)
 
 _PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 _BRACE_RE = re.compile(r"[{}]")
@@ -67,16 +68,12 @@ def validate_attempt_phrase(phrase: str) -> None:
     """
     if not phrase.strip():
         return
+    from world.conditions.line_filler import unknown_keyword_problem  # noqa: PLC0415
+
     used = _PLACEHOLDER_RE.findall(phrase)
-    unknown = sorted({name for name in used if name not in ATTEMPT_PHRASE_PLACEHOLDERS})
-    if unknown:
-        allowed = ", ".join(f"{{{name}}}" for name in sorted(ATTEMPT_PHRASE_PLACEHOLDERS))
-        unknown_text = ", ".join(f"{{{name}}}" for name in unknown)
-        msg = f"Unknown placeholder {unknown_text}. A phrase may use {allowed}."
-        raise ValidationError(msg)
-    if _BRACE_RE.search(_PLACEHOLDER_RE.sub("", phrase)):
-        msg = "A brace must open and close around a placeholder, as in {target}."
-        raise ValidationError(msg)
+    stray = _BRACE_RE.search(_PLACEHOLDER_RE.sub("", phrase))
+    if stray or any(name not in ATTEMPT_PHRASE_PLACEHOLDERS for name in used):
+        raise ValidationError(unknown_keyword_problem(ATTEMPT_PHRASE_KEYWORDS))
     if TARGET_PLACEHOLDER not in used:
         msg = "The phrase must say where the target goes: put {target} in it."
         raise ValidationError(msg)

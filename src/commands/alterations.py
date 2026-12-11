@@ -7,11 +7,21 @@ same action.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from actions.definitions.alterations import ResolveAlterationAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+
+#: The argument names ``scar resolve`` reads.
+_KEYS = (
+    "name|player|observer|weakness|weak_mag|res_mag|social_mag|visible|spot|parent|template"
+    "|entry|ownentry"
+)
+#: Splits ``key=value`` arguments where the next known ``key=`` begins, so a value keeps its
+#: spaces, and a player's line holding some other ``word=`` is kept whole.
+_NEXT_KEY = re.compile(rf"\s+(?=(?:{_KEYS})=)", re.IGNORECASE)
 
 
 class CmdMageScar(ArxCommand):
@@ -24,7 +34,9 @@ class CmdMageScar(ArxCommand):
         scar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
                            [weakness=<damage_type>] weak_mag=<n> res_mag=<n>
                            social_mag=<n> visible=yes|no [parent=<template_id>]
-                           [spot=<body_spot>]
+                           [spot=<body_spot>] [entry=<line>] [ownentry=<line>]
+
+    A value runs up to the next ``key=``, so a description or an entry line may hold spaces.
     """
 
     key = "scar"
@@ -79,22 +91,25 @@ class CmdMageScar(ArxCommand):
 
     def _handle_resolve(self, rest: str) -> None:
         """Resolve a pending alteration by library entry or scratch fields."""
-        tokens = rest.split()
-        if not tokens:
+        head, _, tail = rest.partition(" ")
+        if not head:
             msg = "Resolve which pending alteration? Usage: scar resolve <id> ..."
             raise CommandError(msg)
         try:
-            pending_id = int(tokens[0])
+            pending_id = int(head)
         except ValueError as exc:
             msg = "Pending alteration id must be a number."
             raise CommandError(msg) from exc
 
         kwargs: dict[str, Any] = {"pending_id": pending_id}
-        kw_tokens = tokens[1:]
-        if kw_tokens and kw_tokens[0].lower() == "scratch":  # noqa: STRING_LITERAL
-            kw_tokens = kw_tokens[1:]
-        raw_kwargs = self._parse_kwargs(kw_tokens)
+        tail = tail.strip()
+        if tail.lower() == "scratch" or tail.lower().startswith("scratch "):  # noqa: STRING_LITERAL
+            tail = tail[len("scratch") :].strip()
+        raw_kwargs = self._parse_kwargs(_NEXT_KEY.split(tail) if tail else [])
 
+        for word, kwarg in (("entry", "entry_line"), ("ownentry", "own_entry_line")):
+            if word in raw_kwargs:
+                kwargs[kwarg] = raw_kwargs[word]
         if "template" in raw_kwargs:  # noqa: STRING_LITERAL
             try:
                 kwargs["library_template_id"] = int(raw_kwargs["template"])
@@ -116,7 +131,7 @@ class CmdMageScar(ArxCommand):
                 msg = f"Invalid argument '{token}'. Expected key=value."
                 raise CommandError(msg)
             key, _, value = token.partition("=")
-            kwargs[key.lower()] = value
+            kwargs[key.lower()] = value.strip()
         return kwargs
 
     def _build_scratch_kwargs(self, raw: dict[str, str]) -> dict[str, Any]:

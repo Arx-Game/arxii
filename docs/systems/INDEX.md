@@ -1814,7 +1814,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `sight_reads_true_nature`, plus `sight_text`); `ConditionInstance.cast_success_level`;
   `conditions/sight.py` (`active_sight`, `active_sights`, `consume_sight`);
   `SettleConfig.sight_seconds`. `conditions/line_filler.py` (`persona_line_problem`,
-  `fill_persona_line`) fills the lines told about a persona. See `docs/systems/conditions.md`.
+  `fill_persona_line`) fills the lines told about a persona; its `unknown_keyword_problem` is the
+  one refusal every template with words in braces uses (#5505). See `docs/systems/conditions.md`.
 - **Settled round effects (#4120, ADR-4120) [BUILT & WIRED]:** `SettleConfig` singleton
   (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`, `sight_seconds`);
   `ConditionInstance.last_settled_tick_at` / `lapse_warned_at`; `settle_round_effects(targets)`
@@ -5508,7 +5509,15 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   `has_legend_deeds`). The `LEGEND_DEED` condition (#2523) gates on the entering persona having
   common-knowledge, non-secret deeds (via `Persona.legend_murmur` handler, cached). Lines with
   `{name}`/`{deeds}` placeholders in their body are dynamically templated from the entering
-  persona's display name and deed titles (`_render_body`); static lines pass through unchanged.
+  persona's display name and deed titles (`_render_body`); static lines pass through unchanged,
+  and a line whose slot cannot be filled is not sent (#5422). `entry_line_problem(text)` refuses
+  any other word in braces. One delivery path, `send_entry_text(EntryText, character, room, *, wait_keys)`
+  (`narrative/types.py` holds `EntryText`), serves room and area lines and a Mage Scar's text
+  (`MagicalAlterationTemplate.entry_line`/`own_entry_line`, #5422), which
+  `deliver_scar_lines(character, room)` sends from `Character.at_post_move`. Every entry line waits
+  in the room it fired in: `Room.line_cooldowns` (`narrative/line_cooldowns.py`, `LineCooldowns`,
+  `line_key`, `scar_line_key`, `scar_bearer_key`), in memory only, the cooldown mechanism for
+  lines (PR #5505).
   Dispatched via the existing Flows/Triggers `MOVED` event: at grid-bundle import
   (`core_management.grid_import._install_ambient_triggers`), lines are grouped by their compiled,
   identical condition set, and each distinct group gets one DERIVED `TriggerDefinition`/

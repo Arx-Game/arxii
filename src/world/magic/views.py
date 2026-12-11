@@ -1076,7 +1076,11 @@ class PendingAlterationViewSet(
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        kwargs = {"pending_id": pending.pk}
+        kwargs = {
+            "pending_id": pending.pk,
+            "entry_line": data.get("entry_line", ""),
+            "own_entry_line": data.get("own_entry_line", ""),
+        }
 
         library_template = data.get("library_template_id")
         if library_template is not None:

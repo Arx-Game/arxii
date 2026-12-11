@@ -1006,6 +1006,16 @@ class LibraryEntrySerializer(serializers.ModelSerializer):
         ]
 
 
+def _check_scar_entry_line(value: str) -> str:
+    """Refuse a scar entry line that is too long or holds a brace it cannot fill (#5422)."""
+    from world.magic.services.alterations import scar_entry_line_text_problem  # noqa: PLC0415
+
+    problem = scar_entry_line_text_problem(value)
+    if problem:
+        raise serializers.ValidationError(problem)
+    return value
+
+
 class AlterationResolutionSerializer(serializers.Serializer):
     """Write serializer for resolving a PendingAlteration."""
 
@@ -1053,13 +1063,37 @@ class AlterationResolutionSerializer(serializers.Serializer):
         default="",
         validators=[_check_persona_line],
     )
+    # The scar's entry line (#5422): checked with the rest by validate_alteration_resolution.
+    entry_line = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    own_entry_line = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+
+    def validate_entry_line(self, value: str) -> str:
+        return _check_scar_entry_line(value)
+
+    def validate_own_entry_line(self, value: str) -> str:
+        return _check_scar_entry_line(value)
 
     def validate(self, attrs):
         """Run tier schema validation against the pending's constraints."""
         from world.magic.services import validate_alteration_resolution  # noqa: PLC0415
+        from world.magic.services.alterations import (  # noqa: PLC0415
+            LIBRARY_KEEPS_ITS_ENTRY_LINE,
+            OWN_ENTRY_LINE_ALONE,
+        )
 
         pending = self.context["pending"]
         is_staff = self.context["request"].user.is_staff
+        # The entry-line refusals sit under their own boxes (#5422).
+        if attrs.get("library_template_id") is not None and (
+            attrs.get("entry_line") or attrs.get("own_entry_line")
+        ):
+            raise serializers.ValidationError({"entry_line": [LIBRARY_KEEPS_ITS_ENTRY_LINE]})
+        if attrs.get("own_entry_line") and not attrs.get("entry_line"):
+            raise serializers.ValidationError({"own_entry_line": [OWN_ENTRY_LINE_ALONE]})
 
         # If library template, validate library entry exists and no duplicate
         library_template = attrs.get("library_template_id")  # noqa: STRING_LITERAL
@@ -1068,7 +1102,11 @@ class AlterationResolutionSerializer(serializers.Serializer):
                 pending_tier=pending.tier,
                 pending_affinity_id=pending.origin_affinity_id,
                 pending_resonance_id=pending.origin_resonance_id,
-                payload={"library_entry_pk": library_template.pk},
+                payload={
+                    "library_entry_pk": library_template.pk,
+                    "entry_line": attrs.get("entry_line", ""),
+                    "own_entry_line": attrs.get("own_entry_line", ""),
+                },
                 is_staff=is_staff,
                 character_sheet=self.context.get("character_sheet"),
                 is_cosmetic=pending.is_cosmetic,

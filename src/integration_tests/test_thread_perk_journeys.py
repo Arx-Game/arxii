@@ -61,7 +61,10 @@ HELD_URL = "/api/magic/thread-perks/held/"
 BUY_URL = "/api/magic/thread-perks/buy/"
 PREVIEW_URL = "/api/magic/thread-perks/preview/"
 IN_A_SCENE_LINE = "A perk cannot be refunded during a scene."
-BRACES_LINE = "Only {name} {they} {them} {their} and a verb such as {touches} can go in braces."
+BRACES_LINE = (
+    "Braces are reserved for keywords. Valid keywords: {name}, {they}, {them}, {their}, "
+    "a verb such as {touches}"
+)
 NOT_HELD_LINE = "This perk is not held."
 
 

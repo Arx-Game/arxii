@@ -3810,8 +3810,25 @@ scar returns. Blank goes back to the scar's own (`worn_scar_spot`, `worn_scar_si
 body_region=None, sight_text=None)` (None keeps a value; raises `ScarLookRefused`),
 `scar_look_problems`, `scar_looks_for`; `resolve_pending_alteration(..., body_region="",
 sight_text="")`. The action is `set_scar_look` (`scar_id` is the `ConditionInstance` id). Telnet
-`scar resolve ... [spot=<body_spot>]` takes the spot only. Admin: the alteration template
+`scar resolve ... [spot=<body_spot>]` takes the spot. Admin: the alteration template
 page, the condition page's sight text, and an edit-only page for `CharacterScarLook`.
+
+**A scar's entry line (#5422).** A Mage Scar carries two text fields,
+`MagicalAlterationTemplate.entry_line` (what the room reads when the bearer arrives) and
+`own_entry_line` (what she reads). The two lines are prose (`core_management/prose_fields.py`), so
+`MagicalAlterationTemplate` is now `CreditedContent` and records who wrote a library scar's lines.
+Delivery and the wait, which each room keeps in memory
+(`SCAR_ENTRY_LINE_WAIT_MINUTES = 60`, a placeholder, in `world/magic/constants.py`), are in
+`docs/systems/narrative.md`. `resolve_pending_alteration(..., entry_line="", own_entry_line="")`
+writes them on a scratch scar. `MagicalAlterationTemplate.clean()` and the serializer share
+`scar_entry_line_field_problems`. `validate_alteration_resolution` runs
+`scar_entry_line_problems(entry_line, own_entry_line)` on the scratch path (the room line is
+required for the bearer's line, at most `SCAR_ENTRY_LINE_MAX_LENGTH = 500` characters, only
+`{name}` and `{deeds}` in braces) and refuses either line on a library pick. The serializer, the
+`resolve_alteration` action and telnet `scar resolve ... entry=<line> ownentry=<line>` carry
+them; a telnet value runs to the next `key=`, so it may hold spaces. The form's two boxes are
+"Entry line" and "Entry line for the bearer". After resolving, staff change or clear the text as
+plain fields on the scar's admin page.
 
 **Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a reward scar:
 no drawbacks and no wait on advancement. A trial's Success or Critical Success route queues one

@@ -12,6 +12,7 @@ from evennia_extensions.models import RoomProfile
 from flows.object_states.room_state import RoomState
 from flows.scene_data_manager import SceneDataManager
 from typeclasses.mixins import ObjectParent
+from world.narrative.line_cooldowns import LineCooldowns
 from world.scenes.models import Scene
 
 # Typeclass path repeated across is_typeclass checks; centralized for dedup.
@@ -42,6 +43,11 @@ class Room(ObjectParent, DefaultRoom):
         from evennia_extensions.data_handlers import RoomItemDataHandler
 
         return RoomItemDataHandler(self)
+
+    @cached_property
+    def line_cooldowns(self) -> LineCooldowns:
+        """When each line last fired here, in memory only (#5505): see ``line_cooldowns``."""
+        return LineCooldowns()
 
     @cached_property
     def scene_data(self) -> SceneDataManager:

@@ -360,6 +360,10 @@ export interface AlterationScratchPayload {
   /** Left out when the scar is not placed on the body yet. */
   body_region?: BodyRegion;
   sight_text?: string;
+  /** What the room reads when the bearer arrives (#5422). Left out when blank. */
+  entry_line?: string;
+  /** What the bearer reads when she arrives. Needs `entry_line`. */
+  own_entry_line?: string;
 }
 
 export type AlterationResolvePayload = AlterationLibraryPickPayload | AlterationScratchPayload;

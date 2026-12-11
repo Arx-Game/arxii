@@ -331,19 +331,16 @@ def announce_placeholder_error(template: str) -> str | None:
     other than the four above, or braces that do not make a placeholder."""
     from string import Formatter  # noqa: PLC0415
 
-    allowed = ", ".join("{" + name + "}" for name in ANNOUNCE_PLACEHOLDERS)
+    from world.conditions.line_filler import unknown_keyword_problem  # noqa: PLC0415
+
     try:
         names = [
             name for _text, name, _spec, _conv in Formatter().parse(template) if name is not None
         ]
     except ValueError:
-        return f"The line has a stray brace. The words in braces it can use are {allowed}."
-    unknown = [name for name in names if name not in ANNOUNCE_PLACEHOLDERS]
-    if unknown:
-        return (
-            f"The line uses {{{unknown[0]}}}, which nothing fills. The words in braces it can "
-            f"use are {allowed}."
-        )
+        names = [""]  # a stray brace is braces around no keyword
+    if any(name not in ANNOUNCE_PLACEHOLDERS for name in names):
+        return unknown_keyword_problem(ANNOUNCE_PLACEHOLDERS)
     return None
 
 

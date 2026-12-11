@@ -2,7 +2,7 @@
 
 The handler is the data source for legend-murmur ``AmbientEmoteLine`` dynamic
 bodies — it does not deliver messages itself. Delivery rides #2471's existing
-MOVED Trigger+Flow -> ``deliver_ambient_group`` -> ``_deliver_line`` pipeline.
+MOVED Trigger+Flow -> ``deliver_ambient_group`` -> ``send_entry_text`` pipeline.
 """
 
 from __future__ import annotations

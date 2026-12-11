@@ -119,7 +119,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [ships](src/world/ships/AGENT_GLOSSARY.md)
 - [assets](src/world/assets/AGENT_GLOSSARY.md)
 - [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660), and Presence rule (#5381)
-- [narrative](src/world/narrative/AGENT_GLOSSARY.md)
+- [narrative](src/world/narrative/AGENT_GLOSSARY.md) - also holds Scar entry line (#5422, ADR-5422-A) and Line cooldowns (PR #5505)
 - [boards](src/world/boards/AGENT_GLOSSARY.md)
 - [messengers](src/world/messengers/AGENT_GLOSSARY.md) - IC missives (#3289): Missive, Transmission method, Messenger, Undeliverable, Attachment resolution (_Avoid_: letter, mail for an IC missive)
 - [channels](src/world/channels/AGENT_GLOSSARY.md) (#3299, ADR-3299): Channel (OOC only), ORG channel, Speaker,

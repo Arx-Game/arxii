@@ -27,7 +27,11 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from world.conditions.constants import DurationType, ReactiveMoment
-from world.conditions.line_filler import UNCLOSED_BRACE_PROBLEM, line_pieces
+from world.conditions.line_filler import (
+    UNCLOSED_BRACE_PROBLEM,
+    line_pieces,
+    unknown_keyword_problem,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -142,8 +146,7 @@ def reactive_line_problem(template: ConditionTemplate, moment: ReactiveMoment) -
             if field is None:
                 continue
             if decorated or field not in allowed:
-                names = ", ".join("{" + name + "}" for name in sorted(allowed))
-                return f"Use only these placeholders here, written plainly: {names}."
+                return unknown_keyword_problem(sorted(allowed))
     except ValueError:
         return UNCLOSED_BRACE_PROBLEM
     if not _has_effect(template, moment):
