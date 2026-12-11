@@ -1,0 +1,318 @@
+"""Journeys for a Mage Scar's entry line (#5422).
+
+A Mage Scar can carry an entry line: the line the room reads when the scar's bearer walks
+in, and, if its writer wants, a line the bearer reads herself. Expected behavior comes from
+the owner's rules and the approved spec's inferences, never from what the code prints:
+
+- Whoever wrote the scar writes its line. A player writes it in the same form, while she
+  resolves a pending scar from scratch; staff write it in the admin.
+- The line names the face the bearer wears.
+- A line that uses {name} or {deeds} stays silent while she sneaks in. A line that names
+  nobody still fires.
+- One wait covers all of a bearer's scar lines, and it is hers alone: another bearer of the
+  same scar is not held back by her.
+- A line needs someone there to read it, so walking through an empty room does not use up
+  the wait. Nothing is sent for someone else's arrival.
+
+Rook is the bearer. Ysmay waits in the taproom and Wren in the library.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from django.urls import reverse
+
+from integration_tests.harness import AdminJourneyCase, JourneyCase
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
+from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.services import apply_condition
+from world.magic.constants import (
+    MIN_ALTERATION_DESCRIPTION_LENGTH,
+    AlterationTier,
+    PendingAlterationStatus,
+)
+from world.magic.factories import (
+    AffinityFactory,
+    MagicalAlterationTemplateFactory,
+    PendingAlterationFactory,
+    ResonanceFactory,
+)
+from world.magic.services.alterations import SCAR_ENTRY_LINE_WAIT_MINUTES
+from world.narrative.ambient_triggers import resync_scar_line_triggers
+from world.narrative.constants import EntryLineParent
+from world.narrative.factories import AmbientEmoteLineFactory
+from world.narrative.models import AmbientEmoteLine, NarrativeMessage, NarrativeMessageDelivery
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.services import active_persona_for_sheet, set_active_persona
+from world.stealth.services import is_sneaking, start_sneaking
+from world.traits.factories import CheckOutcomeFactory
+
+BRACES_LINE = "Only {name} and {deeds} can go in braces."
+OWN_LINE_ALONE = "An entry line for the bearer needs an entry line."
+LIBRARY_KEEPS_ITS_LINE = "A Mage Scar from the library keeps its own entry line."
+CANDLES = "The candles gutter as {name} steps in."
+
+
+class ScarEntryLineScenario(JourneyCase):
+    """The rooms, the three characters and Rook's open pending scar."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckTypeFactory(name="Stealth")
+        concealed = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        ConditionTemplateFactory(name="Concealed", category=concealed)
+        self.street = self.make_room("The Test Street")
+        self.hall = self.make_room("The Empty Hall")
+        self.taproom = self.make_room("The Test Taproom")
+        self.library = self.make_room("The Test Library")
+        self.ysmay = self.make_player("Ysmay", room=self.taproom)
+        self.wren = self.make_player("Wren", room=self.library)
+        self.rook = self.make_player("Rook", room=self.street)
+        affinity = AffinityFactory(name="Primal")
+        self.pending = PendingAlterationFactory(
+            character=self.rook.sheet_data,
+            tier=AlterationTier.MARKED,
+            origin_affinity=affinity,
+            origin_resonance=ResonanceFactory(name="Wrath", affinity=affinity),
+        )
+
+    # -- what the players do ---------------------------------------------------
+
+    def resolve(self, character=None, **extra):
+        """Resolve the pending scar from scratch through web dispatch."""
+        fields = {
+            "pending_id": self.pending.pk,
+            "name": "Candle Ward",
+            "player_description": "A" * MIN_ALTERATION_DESCRIPTION_LENGTH,
+            "observer_description": "B" * MIN_ALTERATION_DESCRIPTION_LENGTH,
+            **extra,
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.web(character or self.rook, "resolve_alteration", **fields).detail
+
+    def walk(self, character, room, *, sneaking: bool = False) -> None:
+        """Walk ``character`` into ``room`` with a real move; a sneak always passes."""
+        if sneaking and not is_sneaking(character):
+            self.assertTrue(start_sneaking(character))
+        outcome = CheckOutcomeFactory(name="<Unseen>", success_level=1)
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(outcome):
+            character.move_to(room)
+
+    def let_the_wait_pass(self, character) -> None:
+        """Move the bearer's last scar line back past the longest wait."""
+        sheet = character.sheet_data
+        if sheet.scar_line_fired_at is not None:
+            sheet.scar_line_fired_at -= timedelta(minutes=SCAR_ENTRY_LINE_WAIT_MINUTES + 1)
+            sheet.save(update_fields=["scar_line_fired_at"])
+
+    # -- what the game sent ------------------------------------------------------
+
+    @staticmethod
+    def lines_for(character) -> list[str]:
+        return list(
+            NarrativeMessageDelivery.objects.filter(recipient_character_sheet=character.sheet_data)
+            .order_by("pk")
+            .values_list("message__body", flat=True)
+        )
+
+    def library_scar(self, *bodies: str, cooldown_minutes: int = 0):
+        """A staff-written library scar with these room lines, its triggers derived."""
+        scar = MagicalAlterationTemplateFactory(is_library_entry=True)
+        for body in bodies:
+            AmbientEmoteLineFactory(
+                parent_type=EntryLineParent.SCAR,
+                room_profile=None,
+                scar=scar,
+                bystander_body=body,
+                arriver_body="",
+                cooldown_minutes=cooldown_minutes,
+            )
+        resync_scar_line_triggers(scar)
+        return scar
+
+    def bear(self, character, scar) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(apply_condition(character, scar.condition_template).success)
+
+
+class ScarEntryLineJourneys(ScarEntryLineScenario):
+    def test_she_writes_her_scars_line_and_the_room_reads_it_under_her_mask(self) -> None:
+        mask = PersonaFactory(
+            character_sheet=self.rook.sheet_data,
+            name="The Grey Stranger",
+            persona_type=PersonaType.TEMPORARY,
+            is_fake_name=True,
+        )
+        set_active_persona(self.rook.sheet_data, mask)
+
+        resolved = self.resolve(entry_line=CANDLES, own_entry_line="The flames lean toward you.")
+        self.assertTrue(resolved.success, resolved.message)
+        self.walk(self.rook, self.taproom)
+
+        self.assertEqual(
+            self.lines_for(self.ysmay), ["The candles gutter as The Grey Stranger steps in."]
+        )
+        self.assertEqual(self.lines_for(self.rook), ["The flames lean toward you."])
+        self.assertNotIn("Rook", self.lines_for(self.ysmay)[0])
+
+    def test_a_naming_line_is_silent_while_she_sneaks_and_a_nameless_one_still_fires(
+        self,
+    ) -> None:
+        self.assertTrue(self.resolve(entry_line=CANDLES).success)
+        self.bear(self.rook, self.library_scar("Every flame in the room bows low."))
+        rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
+        self.watch(self.ysmay)
+
+        self.walk(self.rook, self.taproom, sneaking=True)
+
+        self.assertEqual(self.lines_for(self.ysmay), ["Every flame in the room bows low."])
+        self.assertNotTold(self.ysmay, rook_name)
+
+    def test_walking_through_rooms_sends_the_line_once_per_wait(self) -> None:
+        self.assertTrue(self.resolve(entry_line=CANDLES).success)
+        rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
+        sent = f"The candles gutter as {rook_name} steps in."
+
+        self.walk(self.rook, self.hall)
+        self.walk(self.rook, self.taproom)
+        self.walk(self.rook, self.library)
+
+        self.assertEqual(self.lines_for(self.ysmay), [sent])
+        self.assertEqual(self.lines_for(self.wren), [])
+
+        self.let_the_wait_pass(self.rook)
+        self.walk(self.rook, self.hall)
+        self.walk(self.rook, self.library)
+        self.assertEqual(self.lines_for(self.wren), [sent])
+
+    def test_two_bearers_of_one_library_scar_do_not_hold_each_other_back(self) -> None:
+        scar = self.library_scar("A hush of wax and smoke follows {name}.", cooldown_minutes=60)
+        hobb = self.make_player("Hobb", room=self.street)
+        self.bear(self.rook, scar)
+        self.bear(hobb, scar)
+        rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
+        hobb_name = active_persona_for_sheet(hobb.sheet_data).display_ic()
+
+        self.walk(self.rook, self.taproom)
+        self.walk(hobb, self.taproom)
+
+        self.assertEqual(
+            self.lines_for(self.ysmay),
+            [
+                f"A hush of wax and smoke follows {rook_name}.",
+                f"A hush of wax and smoke follows {hobb_name}.",
+            ],
+        )
+
+    def test_someone_elses_arrival_does_not_set_off_her_line(self) -> None:
+        self.assertTrue(self.resolve(entry_line=CANDLES).success)
+        self.walk(self.rook, self.library)
+        self.let_the_wait_pass(self.rook)
+        before = self.lines_for(self.wren)
+
+        self.walk(self.ysmay, self.library)
+
+        self.assertEqual(self.lines_for(self.wren), before)
+        self.assertEqual(self.lines_for(self.ysmay), [])
+
+    def test_three_cosmetic_scars_send_one_line_in_all(self) -> None:
+        for body in ("The candles gutter.", "Frost feathers the window.", "A bell hums once."):
+            self.bear(self.rook, self.library_scar(body, cooldown_minutes=60))
+
+        self.walk(self.rook, self.taproom)
+        self.walk(self.rook, self.library)
+
+        self.assertEqual(len(self.lines_for(self.ysmay)) + len(self.lines_for(self.wren)), 1)
+
+    def test_refusals_write_nothing_and_telnet_writes_the_line(self) -> None:
+        for extra, refusal in (
+            ({"entry_line": "The candles gutter as {they} step in."}, BRACES_LINE),
+            ({"entry_line": "{name.key} steps in."}, BRACES_LINE),
+            ({"own_entry_line": "The flames lean toward you."}, OWN_LINE_ALONE),
+        ):
+            with self.subTest(extra=extra):
+                refused = self.resolve(**extra)
+                self.assertFalse(refused.success)
+                self.assertIn(refusal, refused.message)
+        library = MagicalAlterationTemplateFactory(
+            is_library_entry=True,
+            tier=self.pending.tier,
+            origin_affinity=self.pending.origin_affinity,
+            origin_resonance=self.pending.origin_resonance,
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            picked = self.web(
+                self.rook,
+                "resolve_alteration",
+                pending_id=self.pending.pk,
+                library_template_id=library.pk,
+                entry_line=CANDLES,
+            ).detail
+        self.assertFalse(picked.success)
+        self.assertIn(LIBRARY_KEEPS_ITS_LINE, picked.message)
+        self.assertFalse(AmbientEmoteLine.objects.filter(parent_type=EntryLineParent.SCAR))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, PendingAlterationStatus.OPEN)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            told = self.telnet(
+                self.rook,
+                f"magescar resolve {self.pending.pk} scratch name=Candle Ward "
+                f"player={'warm wax ' * 6}observer={'guttering flame ' * 4}"
+                f"entry={CANDLES}",
+            )
+
+        self.assertIn("You resolve the Mage Scar 'Candle Ward'.", told)
+        [line] = AmbientEmoteLine.objects.filter(parent_type=EntryLineParent.SCAR)
+        self.assertEqual(line.bystander_body, CANDLES)
+        self.walk(self.rook, self.taproom)
+        self.assertEqual(len(self.lines_for(self.ysmay)), 1)
+
+
+class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
+    """Staff add a line to a library scar in the admin and turn off a reported one."""
+
+    def test_staff_add_a_line_turn_one_off_and_trace_a_delivered_line(self) -> None:
+        scar = self.library_scar()
+        self.bear(self.rook, scar)
+        url = reverse("admin:arxii_magicalalterationtemplate_change", args=[scar.pk])
+        posted = self.change_post(url)
+        posted["entry_lines-TOTAL_FORMS"] = "1"
+        posted.update(
+            {
+                "entry_lines-0-bystander_body": "The torches flare as {name} enters.",
+                "entry_lines-0-arriver_body": "",
+                "entry_lines-0-weight": "1",
+                "entry_lines-0-fire_chance": "100",
+                "entry_lines-0-cooldown_minutes": "60",
+                "entry_lines-0-is_active": "on",
+            }
+        )
+        saved = self.client.post(url, posted)
+        self.assertEqual(saved.status_code, 302, saved.content[:2000])
+
+        self.walk(self.rook, self.taproom)
+        rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
+        self.assertEqual(self.lines_for(self.ysmay), [f"The torches flare as {rook_name} enters."])
+        [note] = NarrativeMessage.objects.filter(
+            deliveries__recipient_character_sheet=self.ysmay.sheet_data
+        ).values_list("ooc_note", flat=True)
+        self.assertIn(scar.condition_template.name, note)
+        self.assertIn("Rook", note)
+
+        [line] = AmbientEmoteLine.objects.filter(scar=scar)
+        line_url = reverse("admin:arxii_ambientemoteline_change", args=[line.pk])
+        turned_off = self.change_post(line_url)
+        turned_off.pop("is_active", None)
+        self.assertEqual(self.client.post(line_url, turned_off).status_code, 302)
+
+        self.let_the_wait_pass(self.rook)
+        self.walk(self.rook, self.street)
+        self.walk(self.rook, self.taproom)
+        self.assertEqual(len(self.lines_for(self.ysmay)), 1)
+        line.refresh_from_db()
+        self.assertEqual(line.bystander_body, "The torches flare as {name} enters.")
+        self.assertFalse(line.is_active)

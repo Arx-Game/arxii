@@ -224,7 +224,8 @@ def _deliver_line(
     bystander_sheets: list[CharacterSheet],
     *,
     ooc_source: str,
-) -> None:
+) -> bool:
+    """Send the line's two voices; True when either was sent to anyone."""
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
     from world.stealth.services import is_sneaking  # noqa: PLC0415
 
@@ -239,7 +240,9 @@ def _deliver_line(
     else:
         bystander_body = _render_body(line.bystander_body, character)
     arriver_body = _render_body(line.arriver_body, character)
+    sent = False
     if bystander_body and bystander_sheets:
+        sent = True
         send_narrative_message(
             recipients=bystander_sheets,
             body=bystander_body,
@@ -249,12 +252,14 @@ def _deliver_line(
     if arriver_body:
         arriver_sheet = character.character_sheet
         if arriver_sheet is not None:
+            sent = True
             send_narrative_message(
                 recipients=[arriver_sheet],
                 body=arriver_body,
                 category=category,
                 ooc_note=f"{ooc_source} (arriver register).",
             )
+    return sent
 
 
 def _scar_condition_is_active(trigger: Trigger) -> bool:
@@ -323,7 +328,7 @@ def _deliver_scar_group(
     if line is None:
         return False
     scar = line.scar
-    _deliver_line(
+    sent = _deliver_line(
         line,
         character,
         bystanders,
@@ -332,6 +337,9 @@ def _deliver_scar_group(
             f"(#{scar.pk}), borne by {character.key} (#{character.pk}), #5422"
         ),
     )
+    # A line silenced by sneaking or an unfilled slot sent nothing, so it uses up no wait.
+    if not sent:
+        return False
     sheet.scar_line_fired_at = now
     sheet.save(update_fields=["scar_line_fired_at"])
     return True
