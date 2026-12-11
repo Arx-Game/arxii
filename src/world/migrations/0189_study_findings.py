@@ -55,7 +55,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 help_text="The capability a character studies with to find a hidden condition of this category, such as aura sight. Blank: anyone can find it with plain eyes and skill.",
                 null=True,
-                on_delete=django.db.models.deletion.SET_NULL,
+                on_delete=django.db.models.deletion.PROTECT,
                 related_name="revealed_categories",
                 to="arxii.capabilitytype",
             ),

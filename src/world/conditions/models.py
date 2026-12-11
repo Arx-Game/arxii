@@ -135,7 +135,7 @@ class ConditionCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     # skill can find it. The category points at the capability, never the reverse (ADR-0010).
     revealed_by = models.ForeignKey(
         "arxii.CapabilityType",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="revealed_categories",
