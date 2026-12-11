@@ -156,9 +156,8 @@ class TechniqueEffectSentenceTests(TestCase):
         summary = summarize_technique_effects(technique)["summary"]
 
         self.assertIn("Deals shadow damage.", summary)
-        # "Knowing it grants" — a capability grant is standing possession, not
-        # something the cast produces (ADR-0248, #3682).
-        self.assertIn("Knowing it grants flight.", summary)
+        # A capability grant is what one cast gives (ADR-5503).
+        self.assertIn("flight when cast.", summary)
         # anima_cost of 0 is not worth a sentence.
         self.assertNotIn("anima", summary)
 

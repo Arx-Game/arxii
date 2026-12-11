@@ -130,8 +130,7 @@ class CharacterCombatPullHandler:
 
         Reads the frozen ``capability_grant_value`` snapshot from committed
         ``CombatPullResolvedEffect`` rows. Folds via MAX, not sum (ADR-0034
-        individuation), matching ``_passive_capability_grants`` and
-        ``_technique_capability_values``. Reuses the prefetched
+        individuation), matching ``_passive_capability_grants``. Reuses the prefetched
         ``resolved_effects_cached`` — zero new queries.
         """
         granted: dict[int, int] = {}
