@@ -234,9 +234,8 @@ def _maybe_render_crafted_provenance(obj, observer=None) -> str | None:
         return None
     if instance is None:
         return None
-    from world.items.services.crafted_display import crafted_provenance_line  # noqa: PLC0415
-
     from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
+    from world.items.services.crafted_display import crafted_provenance_line  # noqa: PLC0415
 
     viewer_sheet = resolve_actor_sheet(observer) if observer is not None else None
     line = crafted_provenance_line(instance, viewer_sheet)
