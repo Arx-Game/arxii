@@ -228,8 +228,8 @@ check bonuses, resistances, debuffs and properties, and gates its magic: a capab
 item gives lives on its `ItemCapabilityGrant`, tied to the condition (#4445, above). A gear
 condition may lower a capability but never raise one: the admin refuses a raising
 `ConditionCapabilityEffect` on a condition an item gives, and an `ItemWornCondition` naming
-a condition that raises one. Migration `0184` moved the raising rows that existed onto
-per-item grants. Staff author the rows in an inline on the item's admin page. Armor, crafted
+a condition that raises one. No data migration moved existing rows: production held no item
+worn-condition rows (2026-12-10 dump) and the owner ruled none needed. Staff author the rows in an inline on the item's admin page. Armor, crafted
 bonuses, facets and mantle passives keep their own paths and stay free while worn.
 
 - **Reconcile.** `reconcile_worn_conditions(sheet, apply_rows=())`
