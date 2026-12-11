@@ -5495,11 +5495,13 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   `{name}`/`{deeds}` placeholders in their body are dynamically templated from the entering
   persona's display name and deed titles (`_render_body`); static lines pass through unchanged,
   and a line whose slot cannot be filled is not sent (#5422). `entry_line_problem(text)` refuses
-  any other word in braces. A line can also belong to a Mage Scar (#5422): `parent_type` is
-  `EntryLineParent` (area/room/scar), `AmbientEmoteLine.scar` FK, `resync_scar_line_triggers(scar)`
-  derives the scar's triggers into its condition's `reactive_triggers`. Every entry line waits
+  any other word in braces. One delivery path, `send_entry_text(EntryText, character, room, *, wait_keys)`
+  (`narrative/types.py` holds `EntryText`), serves room and area lines and a Mage Scar's text
+  (`MagicalAlterationTemplate.entry_line`/`own_entry_line`, #5422), which
+  `deliver_scar_lines(character, room)` sends from `Character.at_post_move`. Every entry line waits
   in the room it fired in: `Room.line_cooldowns` (`narrative/line_cooldowns.py`, `LineCooldowns`,
-  `line_key`, `scar_bearer_key`), in memory only, the cooldown mechanism for lines (PR #5505).
+  `line_key`, `scar_line_key`, `scar_bearer_key`), in memory only, the cooldown mechanism for
+  lines (PR #5505).
   Dispatched via the existing Flows/Triggers `MOVED` event: at grid-bundle import
   (`core_management.grid_import._install_ambient_triggers`), lines are grouped by their compiled,
   identical condition set, and each distinct group gets one DERIVED `TriggerDefinition`/

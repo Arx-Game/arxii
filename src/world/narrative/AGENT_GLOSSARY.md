@@ -1,17 +1,18 @@
 # Narrative glossary
 
 **Scar entry line**:
-An entry line (`AmbientEmoteLine`, `parent_type="scar"`) that belongs to a Mage Scar instead of a
-room or an area (#5422, ADR-5422-A). The room reads it when the scar's bearer arrives anywhere, and
-the bearer may read a line of her own. Whoever wrote the scar writes it. Like every entry line it
-waits in the room it fired in (**Line cooldowns**).
+Text on a Mage Scar (`MagicalAlterationTemplate.entry_line`, and `own_entry_line` for the bearer)
+that the room reads when the scar's bearer arrives anywhere (#5422, ADR-5422-A). It is not an
+`AmbientEmoteLine` row, but it goes through the same delivery code (`send_entry_text`): the same
+sneaking rule, and it waits in the room it fired in (**Line cooldowns**). It has no chance roll and
+no conditions. Whoever wrote the scar writes it.
 _Avoid_: arrival line, scar emote, aura line
 
 **Line cooldowns**:
 A room's in-memory record of when each line's wait ends (`Room.line_cooldowns`, a `LineCooldowns`
 from `world/narrative/line_cooldowns.py`, PR #5505). It is never saved: a restart clears it. Entry
-lines wait in it per room; a Mage Scar's bearer also waits in it, so her scars send one line per
-arrival. It is the cooldown mechanism for lines; another kind of line adds a key there.
+lines and Mage Scar lines wait in it per room; a scar's bearer also waits in it, so her scars send
+one line per arrival. It is the cooldown mechanism for lines; another kind of line adds a key there.
 _Avoid_: last fired at, line timer
 
 **Ambient Emit**:

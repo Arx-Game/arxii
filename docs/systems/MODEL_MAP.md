@@ -6903,7 +6903,6 @@
   - character_looks <- magic.CharacterScarLook
   - application_events <- magic.MagicalAlterationEvent
   - hidden_features <- forms.HiddenFeature
-  - entry_lines <- narrative.AmbientEmoteLine
 
 ### MireHolding
 **Foreign Keys:**
@@ -8720,7 +8719,6 @@
 **Foreign Keys:**
   - area -> areas.Area [FK] (nullable)
   - room_profile -> evennia_extensions.RoomProfile [FK] (nullable)
-  - scar -> magic.MagicalAlterationTemplate [FK] (nullable)
 **Pointed to by:**
   - conditions <- narrative.AmbientEmoteCondition
 

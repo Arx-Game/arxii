@@ -420,14 +420,15 @@ A scar with no mark on the body, such as candles that flicker around her, never 
 Built:
 
 - **The line.** A Mage Scar can carry an entry line the room reads when its bearer arrives, and a
-  line she reads herself. It is a #2471 entry line that belongs to the scar, so it keeps the two
-  voices, the chance, the conditions and the sneaking rule: a line using `{name}` or `{deeds}`
-  stays silent while she sneaks, and a nameless line still fires.
+  line she reads herself, as two text fields on the scar. Arrival sends them through the room
+  entry lines' delivery code (owner ruling on PR #5505), so the sneaking rule holds: a line using
+  `{name}` or `{deeds}` stays silent while she sneaks, and a nameless line still fires. A scar
+  line has no chance roll and no conditions.
 - **Who writes it.** A player writes it in the resolve form ("Entry line", "Entry line for the
   bearer") or with telnet `magescar resolve ... entry=... ownentry=...` while writing her scar from
-  scratch. Staff write it on the scar's admin page and correct or turn off a player's line there.
-- **How often.** A line waits in the room it fired in (60 minutes for a player's line, a
-  placeholder), kept in memory by the room (owner ruling on PR #5505), and her several scars send
+  scratch. Staff write it as plain fields on the scar's admin page and correct or clear a player's
+  line there.
+- **How often.** A line waits in the room it fired in (60 minutes, a placeholder), kept in memory by the room (owner ruling on PR #5505), and her several scars send
   one line per arrival between them. A line fires only with someone in the room to read it and
   while her scar condition is active.
 - **A fix on the way.** A room line whose slot could not be filled was sent with the raw `{name}`
