@@ -216,7 +216,7 @@ triggers).
 | Function | Purpose |
 |----------|---------|
 | `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |
-| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
+| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `study.read_look`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
 | `face_markings(sheet, persona=None)` | The markings a face shows and the ones beneath a worn kit, in one read (`FaceMarkings`). `visible_markings_for(..., markings=)` and `revealable_marking_keys(..., markings=)` take it so a render reads the form once. |
 | `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
 | `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
@@ -233,8 +233,8 @@ triggers).
 viewer gets one roll against a face per scene, or per day where there is no scene, stored as a
 `LookResult`.
 
-- `look_reveal(viewer_sheet, target_sheet)`: a look the player chose. Rolls only when there is
-  something to reveal and no roll is stored: Perception at Normal for the target's Path level,
+- `study.read_look(viewer_sheet, face)` (#5423; was `look_reveal`): a look the player chose.
+  Rolls only when there is something to reveal or a sense to read with, and no roll is stored: Perception at Normal for the target's Path level,
   eased by `disguise_sight_ease`, silently. When a new roll shows something the target rolls to
   notice, and on a success is told privately that the viewer's persona is looking closely.
 - `glance_reveal(...)`: every other read. Never rolls and writes nothing, and reads nothing of

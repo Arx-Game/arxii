@@ -510,7 +510,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `marks_body` / `body_region` say where a scar sits, and `CharacterScarLook` keeps a
     character's own spot and sight text (#5403; `set_scar_look`, `/api/magic/mage-scars/`).
   - **What a viewer reads of magic (#5403, ADR-5403-B):** `services/sight_reading.py`
-    (`scar_oddity_lines`, `read_with_sight`, `reads_perks`, `known_sight_techniques`).
+    (`scar_oddity_lines`, `known_sight_techniques`); what a look or a study reads is
+    `forms.services.study` (`read_look`, `study_person`, `study_item`, #5423).
   - **Spec A Thread + Currency (NEW):** `Thread` (discriminator + typed FKs:
     `target_trait` / `target_technique` / `target_facet` / `target_relationship`
     / `target_capstone` / `target_covenant_role` / `target_gift` / `target_mantle`
@@ -1976,8 +1977,9 @@ shapeshift lifecycle.
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
   `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
   / `real_traits` / `FaceRead` (one reading of a face per render)
-  (`services/appearance.py`, #5403, ADR-5403-A), `look_reveal` / `glance_reveal`
-  / `sight_reveal` (`services/looks.py`, one roll per face per scene or day), `edit_details` /
+  (`services/appearance.py`, #5403, ADR-5403-A), `glance_reveal` / `roll_once` / `face_roll_once`
+  (`services/looks.py`, one roll per face per scene or day), `read_look` / `study_person` /
+  `study_item` (`services/study.py`, #5423), `edit_details` /
   `read_details_editor` (`services/details_editor.py`, `/api/forms/details-box/`),
   `change_appearance(..., blend=)` (#2632 — blend ADDS the color: composite value +
   component rows; a full application clears components),

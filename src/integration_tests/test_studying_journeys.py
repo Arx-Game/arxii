@@ -30,10 +30,18 @@ from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.clues.factories import ClueFactory, RoomClueFactory
 from world.clues.models import CharacterClue
+from world.combat.constants import ParticipantStatus
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+)
+from world.combat.models import ConsiderReading
 from world.conditions.constants import (
     SIGHT_CAPABILITY_NAMES,
     DurationType,
@@ -45,8 +53,9 @@ from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.models import CapabilityType, ConditionTemplate
+from world.conditions.models import CapabilityType, ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
+from world.conditions.sight import sight_values
 from world.forms.models import LookResult
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -67,6 +76,15 @@ from world.magic.factories import (
 )
 from world.magic.models import Technique
 from world.magic.models.techniques import ConditionTargetKind
+from world.mechanics.constants import (
+    STUDY_CATEGORY_NAME,
+    STUDY_DISCREET_TARGET_NAME,
+    STUDY_SENSE_TARGET_NAME,
+)
+from world.mechanics.test_helpers import grant_lever
+from world.progression.services.skill_development import get_character_path_level
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Persona, PersonaDiscovery
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -92,6 +110,9 @@ STUDY_NOTICED = "Mira's gaze settles on something you wear."
 RESOLVES_LINE = "Your technique resolves."
 AURA = "Primal (most), Abyssal (a fifth)."
 CANT_PLACE = "You can't place who's really underneath"
+HOLD = "<hold>"
+HOLD_TEXT = "{name} is not wholly her own."
+HOLD_LINE = "Something is working on her."
 
 
 class StudyingScenario(JourneyCase):
@@ -423,6 +444,128 @@ class StudyingAThing(StudyingScenario):
             ).detail
         self.assertIn("Made by Hobb", result.message)
         self.assertEqual(capture.calls, [])
+
+
+class AHoldOnHer(StudyingScenario):
+    """Sable also carries a hold nobody else can see, in a category aura sight reveals and
+    that alters behaviour, so telling her of it makes her aware of it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        hold = ConditionTemplateFactory(
+            name=HOLD,
+            category=ConditionCategoryFactory(
+                name="<holds>",
+                alters_behavior=True,
+                revealed_by=CapabilityType.objects.get(pk=self.aura_sight_pk),
+            ),
+            is_visible_to_others=False,
+            default_duration_type=DurationType.PERMANENT,
+            default_duration_value=0,
+            sight_text=HOLD_TEXT,
+        )
+        apply_condition(self.sable, hold)
+        # A hold she has not noticed on herself.
+        instance = ConditionInstance.objects.get(condition=hold)
+        instance.is_aware = False
+        instance.save(update_fields=["is_aware"])
+        self.hold_pk = hold.pk
+
+    def hold_instance(self) -> ConditionInstance:
+        return ConditionInstance.objects.get(condition_id=self.hold_pk)
+
+    def findings(self) -> dict[str, dict]:
+        """The look's findings by line, with Sable's notice of the look forced to miss."""
+        with force_check_outcome(self.success, self.failure):
+            data = self.look_on_the_web(self.mira, self.sable)
+        return {finding["text"]: finding for finding in data["findings"]}
+
+    def study_line(self, finding: dict, **kwargs) -> tuple[str, list]:
+        with force_every_check_outcome(self.success) as capture:
+            result = self.web(
+                self.mira,
+                "study",
+                target_persona_id=self.face(self.sable).pk,
+                purpose=finding["handle"],
+                **kwargs,
+            ).detail
+        return result.message, capture.calls
+
+    def test_the_sight_finds_the_hold_and_tell_makes_her_aware_of_it(self) -> None:
+        with force_every_check_outcome(self.success):
+            self.assertNotIn(HOLD_LINE, str(self.look_on_the_web(self.mira, self.sable)))
+        self.sight_up()
+        found = self.findings()
+        self.assertIn(HOLD_LINE, found)
+        self.assertFalse(self.hold_instance().is_aware)
+
+        message, _calls = self.study_line(found[HOLD_LINE], tell=True)
+        reading = f"{HOLD}: {HOLD_TEXT.format(name='Sable')}"
+        self.assertEqual(message, f"{reading}\nYou tell them what you see working on them.")
+        self.assertTrue(self.hold_instance().is_aware)
+        # Telnet's switch names the line by its number, as the look numbered it.
+        number = list(found).index(HOLD_LINE) + 1
+        self.assertIn(reading, self.told(self.mira, f"study/tell Sable for {number}"))
+
+    def test_a_discreet_study_asks_her_notice_roll_at_hard(self) -> None:
+        self.sight_up()
+        found = self.findings()
+        _message, plain = self.study_line(found[HOLD_LINE])
+        _message, discreet = self.study_line(found[ENCHANTMENT_LINE], discreet=True)
+        self.assertEqual((len(plain), len(discreet)), (1, 1))
+        self.assertGreater(discreet[0].target_difficulty, plain[0].target_difficulty)
+
+    def test_the_study_levers_harden_and_ease_her_notice_roll(self) -> None:
+        normal = gm_word_difficulty(
+            DifficultyChoice.NORMAL, get_character_path_level(self.mira.sheet_data)
+        )
+        grant_lever(self.mira.sheet_data, STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME, 4)
+        grant_lever(self.sable.sheet_data, STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME, 1)
+        self.sight_up()
+        found = self.findings()
+        _message, calls = self.study_line(found[HOLD_LINE])
+        self.assertEqual([call.target_difficulty for call in calls], [normal + 3])
+
+
+class StudyingInAFight(StudyingScenario):
+    """Mira fights a bandit captain at the Lantern."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        encounter = CombatEncounterFactory(
+            status=RoundStatus.DECLARING, round_number=1, room=self.mira.location
+        )
+        CombatParticipantFactory(
+            encounter=encounter,
+            character_sheet=self.mira.sheet_data,
+            status=ParticipantStatus.ACTIVE,
+        )
+        self.captain_pk = CombatOpponentFactory(encounter=encounter, name="Bandit Captain").pk
+
+    def test_a_study_for_threat_reads_the_captain_once(self) -> None:
+        with force_every_check_outcome(self.success):
+            read = self.web(self.mira, "study", purpose="threat", opponent_id=self.captain_pk)
+            again = self.web(self.mira, "study", purpose="threat", opponent_id=self.captain_pk)
+        self.assertTrue(read.detail.success, read.detail.message)
+        self.assertTrue(read.detail.message)
+        # One reading per fighter and opponent: the second study tells it again.
+        self.assertEqual(read.detail.message, again.detail.message)
+        self.assertEqual(ConsiderReading.objects.filter(opponent_id=self.captain_pk).count(), 1)
+
+        outside = self.web(self.hobb, "study", purpose="threat", opponent_id=self.captain_pk)
+        self.assertEqual(outside.detail.message, "There is no fight here to read a threat in.")
+
+    def test_study_with_a_sight_in_a_fight_waits_for_the_round(self) -> None:
+        result = self.web(
+            self.mira,
+            "study",
+            target_persona_id=self.face(self.sable).pk,
+            technique_id=self.technique_pk,
+        ).detail
+        self.assertEqual(
+            result.message, "The sight is cast with the round. Study once it takes hold."
+        )
+        self.assertEqual(sight_values(self.mira.sheet_data).aura_sight, 0)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
