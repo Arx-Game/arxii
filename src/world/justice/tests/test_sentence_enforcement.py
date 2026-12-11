@@ -202,7 +202,9 @@ class TerminalSentenceTests(_SentenceCaseMixin, TestCase):
 
     @tag("regression")
     def test_execution_goes_through_the_normal_death_path(self):
-        """Regression for the execution death-path bug (judicial execution skipped _mark_dead).
+        """Regression for #5493.
+
+        Judicial execution skipped ``_mark_dead``, the normal death path.
 
         Execution used to write only ``CharacterSheet.lifecycle_state``, so the
         vitals row stayed ALIVE and the estate settlement window never opened.
