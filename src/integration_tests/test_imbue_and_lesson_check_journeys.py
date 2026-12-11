@@ -140,7 +140,7 @@ class _Imbuing(_Skills, JourneyCase):
         with force_every_check_outcome(outcome) as capture:
             told = strip_ansi(
                 self.telnet(
-                    player, f"imbue thread={self.thread_of(player).pk} amount={AMOUNT}{tail}"
+                    player, f"thread imbue thread={self.thread_of(player).pk} amount={AMOUNT}{tail}"
                 )
             )
         return told, self.bonus_calls(capture)
