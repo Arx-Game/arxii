@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import random
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
@@ -22,9 +23,19 @@ from django.utils import timezone
 from world.narrative.constants import ConditionConnector, ConditionType, NarrativeCategory
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
 
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
 #: Where a species condition reads from: the species the face presents, never the real one
 #: (#5403). The room's bystanders receive the line.
 SPECIES_FILTER_PATH = "character.item_data.shown_species.name"
+
+#: The template slots that say who the arriver is: her name, and her deeds (which point at her).
+#: Pronoun slots do not identify her. Whether a line identifies her is read from the template's
+#: slots, never from the rendered text.
+NAME_SLOT = "{name}"
+DEEDS_SLOT = "{deeds}"
+IDENTIFYING_SLOTS = (NAME_SLOT, DEEDS_SLOT)
 
 
 def _compile_condition_leaf(condition: AmbientEmoteCondition) -> dict:
@@ -135,7 +146,7 @@ def _render_body(body: str, character: object) -> str:
     Static lines (no placeholders) pass through unchanged — zero overhead for
     existing #2471 lines.
     """
-    if "{name}" not in body and "{deeds}" not in body:
+    if not _line_identifies_arriver(body):
         return body
     sheet = character.character_sheet
     if sheet is None:
@@ -151,16 +162,33 @@ def _render_body(body: str, character: object) -> str:
     name = persona.display_ic()
     deeds = persona.legend_murmur.deed_titles
     deeds_str = _format_deed_list(deeds)
-    return body.replace("{name}", name).replace("{deeds}", deeds_str)
+    return body.replace(NAME_SLOT, name).replace(DEEDS_SLOT, deeds_str)
 
 
-def _deliver_line(line: AmbientEmoteLine, character: object, room: object) -> None:
+def _line_identifies_arriver(body: str) -> bool:
+    """Whether a line's template uses a slot that says who the arriver is (name or deeds)."""
+    return any(slot in body for slot in IDENTIFYING_SLOTS)
+
+
+# The arriver is a Character typeclass instance; is_sneaking takes the ObjectDB base.
+def _deliver_line(
+    line: AmbientEmoteLine,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    room: object,
+) -> None:
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
+    from world.stealth.services import is_sneaking  # noqa: PLC0415
 
     category = (
         NarrativeCategory.RENOWN if _has_renown_condition(line) else NarrativeCategory.ATMOSPHERE
     )
-    bystander_body = _render_body(line.bystander_body, character)
+    # Arrivals announce but a sneaking arrival's identity stays hidden (ADR-0228, #3288), so a
+    # line that identifies her (name or deeds) is not delivered to the room. A line that does
+    # not still fires. The arriver's own line is addressed to her and is unaffected.
+    if _line_identifies_arriver(line.bystander_body) and is_sneaking(character):
+        bystander_body = ""
+    else:
+        bystander_body = _render_body(line.bystander_body, character)
     arriver_body = _render_body(line.arriver_body, character)
     if bystander_body:
         bystander_sheets = []
