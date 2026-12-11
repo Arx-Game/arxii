@@ -1,1 +1,1 @@
-0182_per_face_invitations
+0187_socialmaneuverconfig_taunt_success_condition

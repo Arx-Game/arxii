@@ -1,9 +1,9 @@
-"""Primum held in the world, and who has sensed or called it up (#5125).
+"""Primum held in the world, and who has sensed or conjured it (#5125).
 
 Primum is the raw stuff of a substance. It exists as harvestable stock only where hostile
-monsters are: a lair (``PlacePrimum``) or a creature (``CreaturePrimum``). A call-up
-(``PrimumCallUp``) is a caster raising a place's Primum by one step for a while, and a sighting
-(``PrimumSighting``) is a caster having perceived Primum in a place. Neither call-ups nor
+monsters are: a lair (``PlacePrimum``) or a creature (``CreaturePrimum``). A conjuring
+(``PrimumConjuring``) is a caster raising a place's Primum by one step for a while, and a sighting
+(``PrimumSighting``) is a caster having perceived Primum in a place. Neither conjurings nor
 sightings are harvestable.
 """
 
@@ -172,43 +172,43 @@ class CreaturePrimum(NaturalKeyMixin, SharedMemoryModel):
         return f"{self.substance} in {self.creature_template_id}"
 
 
-class PrimumCallUp(SharedMemoryModel):
+class PrimumConjuring(SharedMemoryModel):
     """A caster raising a place's Primum of a substance by one step (#5125).
 
-    A call-up belongs to the caster, or to the scene when it is not tied to one caster, and
+    A conjuring belongs to the caster, or to the scene when it is not tied to one caster, and
     vanishes when the caster leaves, logs out, or the scene ends. It is never harvestable.
     """
 
     room_profile = models.ForeignKey(
         _ROOM_PROFILE_MODEL,
         on_delete=models.CASCADE,
-        related_name="primum_call_ups",
-        help_text="The place the Primum was called up in.",
+        related_name="primum_conjurings",
+        help_text="The place the Primum was conjured in.",
     )
     substance = models.ForeignKey(
         _SUBSTANCE_MODEL,
         on_delete=models.CASCADE,
-        related_name="call_ups",
-        help_text="The substance called up.",
+        related_name="conjurings",
+        help_text="The substance conjured.",
     )
     amount_added = models.PositiveIntegerField(
-        help_text="The Primum the call-up added to the place.",
+        help_text="The Primum the conjuring added to the place.",
     )
     caster = models.ForeignKey(
         _CHARACTER_SHEET_MODEL,
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        related_name="primum_call_ups",
-        help_text="The caster who called it up. Set exactly one of caster and scene.",
+        related_name="primum_conjurings",
+        help_text="The caster who conjured it. Set exactly one of caster and scene.",
     )
     scene = models.ForeignKey(
         "arxii.Scene",
         on_delete=models.CASCADE,
         null=True,
         blank=True,
-        related_name="primum_call_ups",
-        help_text="The scene the call-up lasts for. Set exactly one of caster and scene.",
+        related_name="primum_conjurings",
+        help_text="The scene the conjuring lasts for. Set exactly one of caster and scene.",
     )
 
     class Meta:
@@ -218,22 +218,22 @@ class PrimumCallUp(SharedMemoryModel):
                     (Q(caster__isnull=False) & Q(scene__isnull=True))
                     | (Q(caster__isnull=True) & Q(scene__isnull=False))
                 ),
-                name="magic_primumcallup_one_owner",
+                name="magic_primumconjuring_one_owner",
             ),
             models.UniqueConstraint(
                 fields=["room_profile", "substance", "caster"],
                 condition=Q(caster__isnull=False),
-                name="magic_primumcallup_caster_unique",
+                name="magic_primumconjuring_caster_unique",
             ),
             models.UniqueConstraint(
                 fields=["room_profile", "substance", "scene"],
                 condition=Q(scene__isnull=False),
-                name="magic_primumcallup_scene_unique",
+                name="magic_primumconjuring_scene_unique",
             ),
         ]
 
     def __str__(self) -> str:
-        return f"Call-up of {self.substance_id} in {self.room_profile_id}"
+        return f"Conjuring of {self.substance_id} in {self.room_profile_id}"
 
 
 class PrimumSighting(SharedMemoryModel):

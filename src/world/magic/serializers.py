@@ -103,6 +103,7 @@ from world.magic.services.alterations import (
 )
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
+from world.magic.types.training import AcceptedTeachingOffer
 from world.roster.models import RosterEntry
 from world.scenes.known_faces import contact_face
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
@@ -381,11 +382,10 @@ class DamageEffectSerializer(serializers.Serializer):
 
 
 class CapabilityEffectSerializer(serializers.Serializer):
-    """One Capability a technique grants by being KNOWN (#2898, ADR-0248).
+    """One Capability a cast of the technique gives (#2898, #5503, ADR-5503).
 
-    Standing possession, not a cast effect — the summary sentence says so in
-    words ("Knowing it grants ..."), so a client rendering these rows must not
-    file them under what the cast does (#3682).
+    What one cast can do; knowing the technique gives none of it. The summary
+    sentence names it ("Grants: Flight.").
     """
 
     name = serializers.CharField(read_only=True)
@@ -1849,11 +1849,12 @@ class AcceptTeachingOfferSerializer(serializers.Serializer):
         attrs["learner"] = learner
         return attrs
 
-    def create(self, validated_data: dict) -> CharacterThreadWeavingUnlock:  # type: ignore[override]
+    def create(self, validated_data: dict) -> AcceptedTeachingOffer:  # type: ignore[override]
         """Dispatch through AcceptThreadWeavingOfferAction — one seam, not three shapes (#2116).
 
         Re-pointed from calling ``accept_thread_weaving_unlock`` directly so telnet
-        (``CmdLearn``) and web converge on the same Action.
+        (``CmdLearn``) and web converge on the same Action. Returns the unlock row and the
+        action's own message and bonus (#4456), so the view needs no memo of the result.
         """
         from actions.definitions.gift_acquisition import (  # noqa: PLC0415
             AcceptThreadWeavingOfferAction,
@@ -1864,7 +1865,11 @@ class AcceptTeachingOfferSerializer(serializers.Serializer):
         result = AcceptThreadWeavingOfferAction().run(actor=learner.character, offer_id=offer.pk)
         if not result.success:
             raise serializers.ValidationError(result.message)
-        return CharacterThreadWeavingUnlock.objects.get(pk=result.data["purchase_id"])
+        return AcceptedTeachingOffer(
+            unlock=CharacterThreadWeavingUnlock.objects.get(pk=result.data["purchase_id"]),
+            message=result.message,
+            bonus_development_points=result.data["bonus_development_points"],
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -3555,6 +3560,8 @@ class AcceptTeachingOfferResponseSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     unlock_id = serializers.IntegerField()
     xp_spent = serializers.IntegerField()
+    message = serializers.CharField()
+    bonus_development_points = serializers.IntegerField()
 
 
 # =============================================================================

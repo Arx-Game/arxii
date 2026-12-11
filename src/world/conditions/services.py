@@ -137,7 +137,6 @@ if TYPE_CHECKING:
     from world.covenants.perks.context import SituationContext
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
-    from world.magic.models.techniques import TechniqueCapabilityGrant
     from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
@@ -2522,8 +2521,8 @@ def _passive_capability_grants(character_sheet: "CharacterSheet") -> dict[int, i
     curved by thread level and power (see the handler's cache docstring); the #2022
     ``CovenantRole.granted_capabilities`` M2M source stays flat at 1.
 
-    #2708 Task 8: unlike ``_technique_capability_values``, this function does NOT take
-    an ``action_ctx`` parameter. ``CharacterThreadHandler.passive_capability_grants()``
+    #2708 Task 8: this function does NOT take an ``action_ctx`` parameter.
+    ``CharacterThreadHandler.passive_capability_grants()``
     gates its tier-0 CAPABILITY_GRANT rows on permanent-capacity checks only
     (``min_thread_level`` + COVENANT_ROLE engagement) — never on demonstrable ambient
     activation (``_anchor_ambiently_active``, the predicate ``contextual_thread_power``
@@ -2562,179 +2561,6 @@ def _active_pull_capability_grants(character_sheet: "CharacterSheet") -> dict[in
 
         handler = CharacterCombatPullHandler(character)
     return handler.active_pull_capability_grants()
-
-
-def _inert_technique_capability_totals(
-    grants: list["TechniqueCapabilityGrant"],
-) -> dict[int, int]:
-    """Best (max) value per CapabilityType with ``calculate_value()`` called bare.
-
-    The inert branch of the #2708 C1 fix: with no ``CapabilityPowerConfig`` row,
-    the curve is disabled everywhere, so ``calculate_value()`` (no ``effective_power``
-    passed) falls back to ``self.technique.intensity`` and returns the RETIRED
-    additive formula unchanged — byte-identical to the pre-#2708 value. Extracted
-    to a module-level helper (rather than inlined in ``_technique_capability_values``)
-    purely to keep that function's cyclomatic complexity under the lint ceiling.
-    """
-    totals: dict[int, int] = {}
-    for grant in grants:
-        value = grant.calculate_value(config=None)
-        if value <= 0:
-            continue
-        cap_id = grant.capability_id
-        totals[cap_id] = max(totals.get(cap_id, 0), value)
-    return totals
-
-
-def _technique_capability_values(
-    character_sheet: "CharacterSheet",
-    *,
-    action_ctx: "PullActionContext | None" = None,
-) -> dict[int, int]:
-    """Best (max) technique-granted value per CapabilityType, for the agency oracle (#2504).
-
-    One query over ``TechniqueCapabilityGrant`` restricted to the character's KNOWN
-    techniques (``technique__character_grants__character=character_sheet``), and further
-    restricted to ``prerequisite__isnull=True`` — a source-level prerequisite is
-    contextual to a target and stays availability-only (see
-    ``get_capability_sources_for_character`` in world.mechanics.services, which reads
-    ALL grants including prerequisite-gated ones for that purpose). Reuses
-    ``TechniqueCapabilityGrant.calculate_value()`` — never re-derives the
-    base + intensity formula. Grants with ``calculate_value() <= 0`` are skipped.
-    When multiple known techniques grant the same capability, the fold is MAX, not
-    sum (ADR-0034 individuation) — stacking many techniques must not inflate an
-    unrelated capability. Magic is imported locally to avoid a circular import at
-    module load, mirroring ``_passive_capability_grants`` above.
-
-    #2708: each grant's value is now computed against the SAME real power figure the
-    character would cast with — ``technique.intensity + context_free_power +
-    contextual_thread_power(...)`` — rather than relying on ``calculate_value()``'s bare
-    ``technique.intensity`` fallback. Deliberately excludes combat's ``effective_power``
-    pull bumps (spec decision 9): a character's capability standing must not flicker
-    based on whether combat happens to be running right now. The thread handler is
-    reused via the character's memoized ``.threads`` (mirrors ``_passive_capability_grants``
-    above, including its bare-ObjectDB ``AttributeError`` fallback), and the
-    technique->gift mapping needed by ``contextual_thread_power`` is resolved ONCE for
-    every technique in this sweep — never per grant — to keep the sweep constant-query
-    (Task 4's review caught this N+1 twice; see ``resolve_gift_ids_by_technique``).
-
-    ``CapabilityPowerConfig`` is likewise fetched ONCE for the whole sweep and threaded
-    through every ``calculate_value(config=...)`` call — the same
-    memoize-per-sweep-not-per-grant pattern as ``power_by_technique`` below. Left to its
-    own single-fetch default, ``calculate_value`` would issue one query per grant (Task 5
-    review finding 1/2 — a helper that had never been called in a loop before this task
-    landed in one here).
-
-    ``action_ctx`` (#2708 Task 8): the caller's real action context, if any. Every
-    technique's per-call ``PullActionContext`` always names ONLY ITSELF in
-    ``involved_techniques`` — ``action_ctx.involved_techniques`` is deliberately NOT
-    merged in. The GIFT arm's ``_gift_in_action`` narrows a wider technique->gift
-    mapping back down to ``ctx.involved_techniques`` before deciding, but the TECHNIQUE
-    arm in ``_anchor_ambiently_active`` is a bare membership test with no such
-    narrowing (``thread.target_technique_id in ctx.involved_techniques``); merging the
-    caller's other known techniques into every per-technique context would let a
-    TECHNIQUE-kind thread anchored on technique T1 (named in the caller's action_ctx)
-    light up during T2's iteration of this sweep too, inflating T2's ``power`` — and
-    therefore ``calculate_value()`` and the cross-grant ``max()`` — with power that has
-    nothing to do with T2 (the Task 8 review finding this note exists to prevent
-    reintroducing). Which technique is being evaluated is this sweep's own business,
-    not the caller's to expand. ``action_ctx``'s other fields — ``involved_traits``,
-    ``involved_objects``, the combat fields, ``participant``, ``target``,
-    ``excluded_kinds`` — genuinely describe the caller's action and ARE carried through
-    unnarrowed on every per-technique context: this is what lets a TRAIT-kind thread's
-    tier-0 INTENSITY_BUMP contribute to ``power`` (and therefore to
-    ``calculate_value()``) when the caller can honestly name the trait in play (the
-    climbing case). When ``action_ctx`` is None (the ambient default built by
-    ``get_effective_capability_value``), ``involved_traits`` stays empty and every
-    TRAIT-kind thread's contextual bump stays dark — see that function's docstring for
-    why this is deliberate, not a gap. Merging happens per technique, not by mutating a
-    single shared context, so ``gift_id_by_technique``
-    (precomputed once, below) still narrows correctly per call
-    (``contextual_thread_power``'s own per-call-narrowing contract).
-
-    Args:
-        character_sheet: The character's CharacterSheet.
-        action_ctx: Optional real action context; ambient default when omitted.
-
-    Returns:
-        Dict mapping CapabilityType PK to the best positive technique-granted value.
-    """
-    from world.magic.models.techniques import TechniqueCapabilityGrant  # noqa: PLC0415
-    from world.magic.services.capability_curve import get_capability_power_config  # noqa: PLC0415
-    from world.magic.services.resonance import resolve_gift_ids_by_technique  # noqa: PLC0415
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
-
-    grants = list(
-        TechniqueCapabilityGrant.objects.filter(
-            technique__character_grants__character=character_sheet,
-            prerequisite__isnull=True,
-        ).select_related("technique")
-    )
-    if not grants:
-        return {}
-
-    power_config = get_capability_power_config()
-    if power_config is None:
-        # Inert invariant (#2708 C1): no config row means the curve is disabled
-        # EVERYWHERE. Skip the thread/power derivation entirely — deriving a real
-        # power figure here and passing it as `effective_power` would feed the
-        # RETIRED additive formula (base + intensity_multiplier * power) a power
-        # figure many times larger than the `technique.intensity` it was designed
-        # for, silently changing every grant's value even with no config row. See
-        # ``_inert_technique_capability_totals`` for why bare ``calculate_value()``
-        # reproduces the pre-#2708 output exactly.
-        return _inert_technique_capability_totals(grants)
-
-    character = character_sheet.character
-    try:
-        handler = character.threads
-    except AttributeError:
-        from world.magic.handlers import CharacterThreadHandler  # noqa: PLC0415
-
-        handler = CharacterThreadHandler(character)
-
-    # The technique->gift mapping only matters to GIFT-thread ambient bumps; a
-    # character owning no threads at all can never have one, so skip the query.
-    gift_id_by_technique: dict[int, int] = {}
-    if handler.all():
-        gift_id_by_technique = resolve_gift_ids_by_technique(
-            tuple({grant.technique_id for grant in grants})
-        )
-
-    power_by_technique: dict[int, int] = {}
-    totals: dict[int, int] = {}
-    for grant in grants:
-        technique_id = grant.technique_id
-        power = power_by_technique.get(technique_id)
-        if power is None:
-            if action_ctx is None:
-                ctx = PullActionContext(involved_techniques=(technique_id,))
-            else:
-                # Deliberately NOT merging action_ctx.involved_techniques here — see
-                # the docstring's scoping note above. Only THIS technique's own id
-                # goes in; every other field of action_ctx genuinely describes the
-                # caller's action and is safe to carry through unnarrowed.
-                ctx = PullActionContext(
-                    involved_techniques=(technique_id,),
-                    involved_traits=action_ctx.involved_traits,
-                    involved_objects=action_ctx.involved_objects,
-                    combat_encounter=action_ctx.combat_encounter,
-                    participant=action_ctx.participant,
-                    target=action_ctx.target,
-                    excluded_kinds=action_ctx.excluded_kinds,
-                )
-            power = (
-                grant.technique.intensity
-                + handler.context_free_power
-                + handler.contextual_thread_power(ctx, gift_id_by_technique=gift_id_by_technique)
-            )
-            power_by_technique[technique_id] = power
-        value = grant.calculate_value(effective_power=power, config=power_config)
-        if value <= 0:
-            continue
-        cap_id = grant.capability_id
-        totals[cap_id] = max(totals.get(cap_id, 0), value)
-    return totals
 
 
 def get_capability_status(
@@ -3228,76 +3054,48 @@ def get_effective_capability_value(
     character_sheet: "CharacterSheet",
     capability: CapabilityType,
     *,
-    action_ctx: "PullActionContext | None" = None,
+    action_ctx: "PullActionContext | None" = None,  # noqa: ARG001 - see docstring
 ) -> int:
     """Effective capability value = innate baseline + CharacterModifier contributions
-    (distinctions/species/equipment via ModifierTarget.target_capability) + raw
-    condition contributions + the best (max) known-technique grant, floored at 0.
+    (distinctions, species gifts and alternate forms via ModifierTarget.target_capability)
+    + raw condition contributions + thread grants + the best (max) carried-item grant,
+    floored at 0.
+
+    **Items (#4445):** the item term is the best value among the ``ITEM`` sources the
+    availability oracle reads (``world.mechanics.services.item_capability_values``), so both
+    oracles agree. The best, never the sum: two torches, or a torch and a lantern, count
+    once at the stronger.
 
     Distinct from get_capability_value (condition-only): this is the agency/requirement
     value — intrinsic capacity (identity) impaired by transient state.
 
-    **One-oracle merge (#2504):** this is the single "what can this character do"
-    answer — technique-granted capabilities (via ``TechniqueCapabilityGrant``,
-    prerequisite-null grants only) now satisfy requirement/gate checks the same
-    way an innate baseline or condition would, not just the availability oracle
-    (``get_capability_sources_for_character``, world.mechanics.services). Multiple
-    known techniques granting the same capability contribute their MAX, not a sum
-    (ADR-0034 individuation) — see ``_technique_capability_values``.
-    ``TraitCapabilityDerivation`` deliberately does NOT fold in here (ruled
-    availability-only) — that asymmetry is intentional, not an oversight.
+    **No technique term (#5503, ADR-5503):** knowing a technique gives none of its
+    capabilities. A technique's ``TechniqueCapabilityGrant`` is what one cast of it can
+    do; it counts here only through a condition its cast left on her
+    (``TechniqueAppliedCondition`` carrying ``ConditionCapabilityEffect`` rows), while
+    that condition lasts. The availability oracle (``get_capability_sources_for_character``,
+    world.mechanics.services) still offers each action a known technique could be cast
+    for, and taking that action casts it. ``TraitCapabilityDerivation`` deliberately does
+    NOT fold in here either (ruled availability-only).
 
-    **``action_ctx`` (#2708 Task 8):** exercising a capability is itself an action,
-    even an implicit one — climbing a wall uses capabilities the same way swinging a
-    sword does, and any action can have thread pulls associated with it. Keyword-only
-    with a ``None`` default, so every existing caller (~13 production call sites) is
-    unaffected. When supplied, it is threaded into ``_technique_capability_values``,
-    which feeds it to ``CharacterThreadHandler.contextual_thread_power`` — the richer
-    context lets more thread kinds demonstrate real activation for the power figure
-    that curves a technique's capability grants.
+    A species-wide baseline is the species grant's benefit condition (applied at
+    finalize), so it reaches this value through the condition term.
 
-    When omitted, an AMBIENT default is built from what's knowable without an action:
-    the character's current room (in ``involved_objects``), no traits, no techniques.
-    **``TRAIT``-kind threads stay dark under the ambient default** — a TRAIT thread's
-    tier-0 INTENSITY_BUMP can only contribute to the power figure when a supplied
-    ``action_ctx`` names the trait in ``involved_traits`` (see
-    ``world.magic.services.resonance._anchor_ambiently_active``'s TRAIT arm). This is a
-    known, deliberate limitation, not a gap: a bare capability read has no way to know
-    which trait, if any, the character is exercising right now — a rope-and-pulley
-    TRAIT thread should light up during an actual climb, not on every ambient read of
-    an unrelated capability. Thread-passive ``CAPABILITY_GRANT`` rows (the
-    ``grant_floor`` term below) are unaffected by ``action_ctx`` — see
-    ``_passive_capability_grants``'s docstring for why that source is possessed
-    capacity, not a context-gated demonstration.
+    **``action_ctx`` (#2708 Task 8):** the caller's real action context. Two callers
+    pass one (``CapabilityPrerequisite`` and check-roll capability points, which name
+    the check's traits). Since #5503 no term reads it: it fed only the technique fold's
+    power figure. It stays on the signature for the thread grant terms, the place
+    ``_passive_capability_grants``'s docstring names for gating a grant on what the
+    character is doing, so those callers keep describing their action.
 
     Args:
         character_sheet: The character's CharacterSheet.
         capability: CapabilityType instance
-        action_ctx: Optional real action context (keyword-only). Ambient default
-            when omitted — see above for what that default can and cannot activate.
+        action_ctx: Optional real action context (keyword-only); currently unread.
 
     Returns:
         Integer effective capability value (0 = effectively blocked / not possessed)
     """
-    from world.magic.types.pull import PullActionContext  # noqa: PLC0415
-
-    if action_ctx is None:
-        location = character_sheet.character.location
-        # Evennia location lookup, not a query per technique — this runs once per
-        # call, never inside the technique sweep below (see the PERFORMANCE note on
-        # #2708 Task 8's dispatch brief re: contents_cache vs a fresh query).
-        # NOTE: involved_objects is carried for future use / parity with the pull
-        # path's PullActionContext shape, but is currently UNREAD on this ambient
-        # path — _anchor_ambiently_active's SANCTUM arm reads character.location
-        # directly rather than ctx.involved_objects (deliberately: that function's
-        # whole design is "test real state, not caller assertion" — see its
-        # docstring — so trusting a caller-supplied object tuple there would cut
-        # against the reason it exists). Only the pull path's _anchor_in_action
-        # SANCTUM arm actually consumes ctx.involved_objects today.
-        action_ctx = PullActionContext(
-            involved_objects=(location.pk,) if location is not None else (),
-        )
-
     baseline = capability.innate_baseline
     modifier_total = sum(
         m.value
@@ -3314,18 +3112,18 @@ def get_effective_capability_value(
     # (intrinsic capacity, not a condition). Folded here rather than in
     # get_capability_status because that chokepoint is shared with
     # get_capability_value, whose condition-only semantics must stay intact.
-    # The handler caches threads and runs ~2 queries; this is a per-capability
-    # read, not a loop, so the cost is acceptable.
     # #2708: the floor is no longer always 1 — thread-sourced grants are curved by
     # thread level and power; see CharacterThreadHandler._passive_capability_grants_cache.
     granted = _passive_capability_grants(character_sheet)
     grant_floor = granted.get(capability.pk, 0)
-    technique_value = _technique_capability_values(character_sheet, action_ctx=action_ctx).get(
-        capability.pk, 0
-    )
     pull_value = _active_pull_capability_grants(character_sheet).get(capability.pk, 0)
+    # world.mechanics.services imports this module.
+    from world.mechanics.services import item_capability_values  # noqa: PLC0415
+
+    item_value = item_capability_values(character_sheet.character).get(capability.pk, 0)
     return max(
-        0, baseline + modifier_total + condition_total + grant_floor + technique_value + pull_value
+        0,
+        baseline + modifier_total + condition_total + grant_floor + pull_value + item_value,
     )
 
 
@@ -3422,11 +3220,9 @@ def get_all_capability_values(character_sheet: "CharacterSheet") -> dict[int, in
     ``thread_passive_capability_grants``; this total remains for callers that want one
     number per capability.
 
-    **One-oracle merge (#2504) boundary:** technique grants are deliberately
-    NOT folded in here. They already enter the availability oracle via its own
-    dedicated channel — ``world.mechanics.services._get_technique_sources``.
-    The agency oracle (``get_effective_capability_value``) is where technique grants
-    fold in — see ``_technique_capability_values``.
+    Technique grants are not folded in here or in the agency oracle (#5503): a grant is
+    what one cast can do, offered through the availability oracle's own channel
+    (``world.mechanics.services._get_technique_sources``) and paid when cast.
 
     Returns:
         Dict mapping capability PK to total values (floor 0)

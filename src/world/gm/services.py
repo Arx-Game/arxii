@@ -1216,7 +1216,7 @@ def signoff_table_update_request(
 
 
 # ---------------------------------------------------------------------------
-# Catalog discovery (#3564) - one search behind telnet ``setsituation find``
+# Catalog discovery (#3564) - one search behind telnet ``stage situation find``
 # and the future ``GET /api/gm/discovery/``.
 # ---------------------------------------------------------------------------
 
@@ -1277,7 +1277,7 @@ def search_situation_kinds(query: str, actor_level_index: int) -> list[Situation
 
 
 def find_situations(*, query: str, risk: str | None, actor_level_index: int) -> DiscoveryResult:
-    """The one catalog search behind telnet ``setsituation find`` and
+    """The one catalog search behind telnet ``stage situation find`` and
     ``GET /api/gm/discovery/`` (#3564).
 
     An empty query returns every kind within the caller's breadth and no

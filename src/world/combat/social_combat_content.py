@@ -14,8 +14,12 @@ Idempotently seeds the content the four social/mental combat verbs need:
   next resolved action this round. Mirrors ``conditions/charm_content.py``.
 * ``SocialManeuverConfig`` (#4739): each designation still unset is pointed at
   the row just seeded (Taunt/Demoralize/Parley check types, Inspired as Rally's
-  success condition); a designation staff already set is left alone. Rally's
+  success condition, and under sample content ``<taunted>`` as the Taunt success
+  condition, #5328); a designation staff already set is left alone. Rally's
   check is the ``RALLIED`` ``SurgeTuning``'s, which this seed does not author.
+* Under sample content only (#5328): placeholder ``<taunted>`` and ``<intimidated>``
+  conditions in a self-shakeable category, each with a Calm removal row. Staff author the
+  real ones, wording included; production gets none of these.
 * A ``Charming Word`` ``Technique`` carrying a ``TechniqueAppliedCondition``
   targeting ``ENEMY`` with the already-seeded ``Charmed`` template — so the
   Charm → allegiance flip (``derive_allegiance`` → ``ALLY_OF_CASTER``) is
@@ -59,6 +63,11 @@ RALLY_SEED_CHECK_NAME: str = "Rally"
 DEMORALIZE_SEED_CHECK_NAME: str = "Demoralize"
 TAUNT_SEED_CHECK_NAME: str = "Taunt"
 PARLEY_SEED_CHECK_NAME: str = "Parley"
+# Placeholder sample rows (#5328): never prose, a real row is authored by staff.
+TAUNTED_SEED_TEMPLATE_NAME: str = "<taunted>"
+INTIMIDATED_SEED_TEMPLATE_NAME: str = "<intimidated>"
+_SAMPLE_CATEGORY_NAME: str = "<social strain>"
+_PLACEHOLDER_TEXT: str = "<placeholder>"
 
 # (check_type_name, stat_trait_name, skill_name, specialization_name | None).
 # Reuses the social skills/specializations from seeds/social_checks.py:
@@ -206,6 +215,54 @@ def _ensure_inspired_condition() -> ConditionTemplate | None:
     )
 
 
+def _ensure_social_strain_conditions() -> tuple[ConditionTemplate | None, ConditionTemplate | None]:
+    """Sample placeholder ``<taunted>`` and ``<intimidated>`` conditions (#5328).
+
+    Made only under ``SEED_SAMPLE_CONTENT`` (``authored_or_sample``): staff author the real
+    rows in the admin, wording included. Both sit in a self-shakeable category that does not
+    alter behaviour, so Break Free, a friend's Rally and Calm reach them. Each is breakable
+    by the Composure check when that is authored, and has a Calm removal row.
+    """
+    from world.checks.models import CheckType  # noqa: PLC0415
+    from world.conditions.berserk_content import ensure_calm_removal  # noqa: PLC0415
+    from world.conditions.constants import BreakFreeMode  # noqa: PLC0415
+    from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
+
+    category = authored_or_sample(
+        ConditionCategory,
+        {
+            "description": _PLACEHOLDER_TEXT,
+            "is_negative": True,
+            "alters_behavior": False,
+            "self_shakeable": True,
+        },
+        name=_SAMPLE_CATEGORY_NAME,
+    )
+    if category is None:
+        return None, None
+    composure = CheckType.objects.filter(name="Composure", is_active=True).first()
+    made: list[ConditionTemplate | None] = []
+    for name in (TAUNTED_SEED_TEMPLATE_NAME, INTIMIDATED_SEED_TEMPLATE_NAME):
+        template = authored_or_sample(
+            ConditionTemplate,
+            {
+                "category": category,
+                "description": _PLACEHOLDER_TEXT,
+                "default_duration_type": DurationType.PERMANENT,
+                "default_duration_value": 1,
+                "is_stackable": False,
+                "can_be_dispelled": True,
+                "break_free_mode": BreakFreeMode.SELF_INITIATED,
+                "break_free_check_type": composure,
+            },
+            name=name,
+        )
+        if template is not None:
+            ensure_calm_removal(template)
+        made.append(template)
+    return made[0], made[1]
+
+
 def _ensure_charm_technique() -> Technique | None:
     """Seed the ``Charming Word`` technique that applies Charmed to an ENEMY (#2015).
 
@@ -281,7 +338,11 @@ def _ensure_charm_technique() -> Technique | None:
     return technique
 
 
-def _designate_unset(check_types: dict[str, CheckType], inspired: ConditionTemplate | None) -> None:
+def _designate_unset(
+    check_types: dict[str, CheckType],
+    inspired: ConditionTemplate | None,
+    taunted: ConditionTemplate | None = None,
+) -> None:
     """Point each unset ``SocialManeuverConfig`` designation at the row just seeded (#4739).
 
     A designation staff already set is never overwritten (precedent: the Soulfray seed in
@@ -309,6 +370,9 @@ def _designate_unset(check_types: dict[str, CheckType], inspired: ConditionTempl
     if inspired is not None and config.rally_success_condition_id is None:
         config.rally_success_condition = inspired
         changed.append("rally_success_condition")
+    if taunted is not None and config.taunt_success_condition_id is None:
+        config.taunt_success_condition = taunted
+        changed.append("taunt_success_condition")
     if changed:
         config.save(update_fields=changed)
 
@@ -325,5 +389,6 @@ def ensure_social_combat_content() -> None:
     skills, specs = _ensure_social_skills_and_specs()
     check_types = _ensure_social_combat_check_types(skills, specs)
     inspired = _ensure_inspired_condition()
-    _designate_unset(check_types, inspired)
+    taunted, _intimidated = _ensure_social_strain_conditions()
+    _designate_unset(check_types, inspired, taunted)
     _ensure_charm_technique()

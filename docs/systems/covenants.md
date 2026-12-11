@@ -794,6 +794,13 @@ to them across a ≥1-tier power gulf. See ADR-0057 (amended 2026-06-30) for the
   `on_delete=SET_NULL`, `related_name="led_courts"`). Required for COURT, forbidden for other
   types (enforced in `Covenant.clean()`). The structural analogue of `campaign_story` on Battle
   covenants. An NPC master is an account-less `CharacterSheet` seated as the `is_leader` founder.
+  The master is any `CharacterSheet`, and a worshipped being leads only through its
+  `avatar_sheet` (#4439, ADR-4439-A): the avatar sheet is the master, and a being with no avatar
+  has no sheet to seat. `Covenant.clean()` also refuses a master at power tier 1 on the `leader`
+  field (`_clean_leader_can_have_servants`), because the induction gulf would refuse every
+  servant. It reads the tier through `world.covenants.mentorship.power_tier_of_sheet`, the same
+  function the gulf reads, so the two cannot disagree. The check lives in `clean()` (the admin's
+  route) and not in `create_covenant`, which no play path calls with a master.
 
 - **`CourtPact`** — per-(Court, servant) sworn-fealty bond.
   - `covenant` FK (PROTECT, `related_name="court_pacts"`)
@@ -819,7 +826,9 @@ to them across a ≥1-tier power gulf. See ADR-0057 (amended 2026-06-30) for the
 `assert_membership_level_allowed` (COURT arm) enforces the ≥1 power-tier gulf before a servant
 may join. Uses `power_tier_for_level(level) -> int` (`world/covenants/power_tier.py`): levels
 1–5 → tier 1, 6–10 → tier 2, 11–15 → tier 3, etc. (band width = `TIER_ONE_MAX_LEVEL` = 5).
-Raises `CourtGulfViolationError` if `power_tier_for_level(servant) >= power_tier_for_level(leader)`.
+Raises `CourtGulfViolationError` if `power_tier_of_sheet(servant) >= power_tier_of_sheet(leader)`
+(`power_tier_of_sheet` is `power_tier_for_level` of the sheet's primary class level; a sheet with
+no class level counts as level 1).
 This check runs before the `MentorBondConfig` gate so it fires even without a seeded config.
 
 ### Business-driven engagement (`world.societies.on_business`, #2731)
@@ -956,6 +965,12 @@ from `participant_kwargs` and emits a servant-spotlight narration alongside the 
 - `CourtGrantNotMonotonicError` — a grant raise would lower an existing `CourtPact.granted_pull_cap` (#1718).
 
 ### Test coverage
+
+`src/integration_tests/test_court_led_by_a_being_journeys.py` (#4439) — staff seat a being's
+avatar as master in the admin (a tier 1 avatar is refused, a being with no avatar is never in
+the picker), a servant is inducted and engages on a mission, and a Chosen of the same being keeps
+her Chosen bonus beside her Court pull cap. `src/integration_tests/fuzz/test_court_master_tier_properties.py`
+holds the property that `Covenant.clean` refuses a master exactly at tier 1.
 
 `src/world/covenants/tests/integration/test_court_e2e.py` — full E2E journey: create Court,
 induct servant (gulf enforced), swear pact, mission-driven engage, pull-cap bounded, and

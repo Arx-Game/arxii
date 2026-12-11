@@ -189,8 +189,8 @@ class CapabilitySource:
     capability_id: int
     value: int
     source_type: CapabilitySourceType
-    source_name: str  # e.g., "Flame Lance", "Strength"
-    source_id: int
+    source_name: str  # e.g., "Flame Lance", "Strength", "Torch"
+    source_id: int  # an ITEM source's is the carried ItemInstance's pk
     effect_property_ids: list[int] = field(default_factory=list)
     prerequisite: Prerequisite | None = None
 

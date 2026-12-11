@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from copy import copy
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -133,8 +134,57 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
     of the instance's own severity: a reaction to a blow or a hazard rolls against what it
     answers, not a fixed band. ``style_fit`` adds the combat style's skill to the roll while it
     counts, as it does on every combat check.
+
+    A technique source makes the roll a cast of that technique (#5503, ADR-5503): the cast
+    pays its anima first (``world.mechanics.technique_casts.cast_for_roll``) and the roll
+    runs as its ``resolve_fn``, adding the grant's value at the cast's power in place of the
+    source's preview value, and the cast's pull bonus. Any other source rolls as it is.
     """
     _validate(character, challenge_instance, approach)
+    if capability_source.source_type == CapabilitySourceType.TECHNIQUE:
+        from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
+
+        def roll(value: int, pull_bonus: int) -> ChallengeResolutionResult:
+            cast_source = copy(capability_source)
+            cast_source.value = value
+            return _resolve_roll(
+                character,
+                challenge_instance,
+                approach,
+                cast_source,
+                extra_modifiers=extra_modifiers + pull_bonus,
+                outcome_text=outcome_text,
+                target_difficulty=target_difficulty,
+                style_fit=style_fit,
+            )
+
+        return cast_for_roll(
+            character, capability_source.source_id, capability_source.capability_id, roll
+        )
+    return _resolve_roll(
+        character,
+        challenge_instance,
+        approach,
+        capability_source,
+        extra_modifiers=extra_modifiers,
+        outcome_text=outcome_text,
+        target_difficulty=target_difficulty,
+        style_fit=style_fit,
+    )
+
+
+def _resolve_roll(  # noqa: PLR0913 - resolve_challenge's own inputs
+    character: ObjectDB,
+    challenge_instance: ChallengeInstance,
+    approach: ChallengeApproach,
+    capability_source: CapabilitySource,
+    *,
+    extra_modifiers: int,
+    outcome_text: Callable[[CheckResult], str] | None,
+    target_difficulty: int | None,
+    style_fit: StyleFit | None,
+) -> ChallengeResolutionResult:
+    """Steps 2 to 8 of :func:`resolve_challenge`: the roll and everything after it."""
     extra_traits = capability_skill_terms(character, capability_source)
     if style_fit is not None:
         roll_check_type = (

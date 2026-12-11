@@ -708,6 +708,13 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
     ),
     SetterSource(
         _CONFIG,
+        SocialManeuverConfig,
+        "taunt_success_condition",
+        _fixed("on the taunted target, in a scene or a fight"),
+        label=_fixed("Social maneuver config"),
+    ),
+    SetterSource(
+        _CONFIG,
         StandoffConfig,
         "pass_condition",
         _fixed("on the group, letting the party pass"),

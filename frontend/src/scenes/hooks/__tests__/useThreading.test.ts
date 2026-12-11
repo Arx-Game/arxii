@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useThreading, getThreadKey } from '../useThreading';
+import { useThreading, getThreadKey, countUnread } from '../useThreading';
 import type { Interaction } from '../../types';
 
 function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
@@ -381,5 +381,31 @@ describe('useThreading', () => {
 
       expect(result.current.threads[0].unreadCount).toBe(2);
     });
+  });
+});
+
+describe('countUnread for the lines of a temporary scene', () => {
+  // A temporary line is never stored: its id is negative and built from its send time, so
+  // a newer line has the more negative id (Interaction.unstored on the server).
+  const first = makeInteraction({ id: -1_800_000_000_000_001, persona: { id: 20, name: 'Bram' } });
+  const second = makeInteraction({ id: -1_800_000_000_500_001, persona: { id: 20, name: 'Bram' } });
+
+  // Regression for #5482: a temporary line never showed as unread on the rail.
+  it('counts every line that came after the scene was opened', () => {
+    expect(countUnread([first, second], 'room', {}, 10, 0)).toBe(2);
+  });
+
+  it('counts only the lines newer than the one last seen', () => {
+    expect(countUnread([first, second], 'room', { room: first.id }, 10, 0)).toBe(1);
+    expect(countUnread([first, second], 'room', { room: second.id }, 10, 0)).toBe(0);
+  });
+
+  it('is not hidden by a mark that a stored scene left on the same row', () => {
+    expect(countUnread([first], 'room', { room: 500 }, 10, 0)).toBe(1);
+  });
+
+  it('counts stored lines after a temporary scene left its mark', () => {
+    const stored = makeInteraction({ id: 12 });
+    expect(countUnread([stored], 'room', { room: second.id }, 99, 0)).toBe(1);
   });
 });

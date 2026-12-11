@@ -64,10 +64,10 @@ class CmdPick(ArxCommand):
     """Pick the lock on an exit in your current room.
 
     Usage:
-      pick <exit name>
+      door pick <exit name>
     """
 
-    key = "pick"
+    key = "door pick"
     locks = _CMD_ALL
     action = PickLockAction()
 
@@ -85,10 +85,10 @@ class CmdBreak(ArxCommand):
     """Break through the lock on an exit in your current room.
 
     Usage:
-      break <exit name>
+      door break <exit name>
     """
 
-    key = "break"
+    key = "door break"
     locks = _CMD_ALL
     action = BreakExitAction()
 

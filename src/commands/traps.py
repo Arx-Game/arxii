@@ -19,7 +19,7 @@ from actions.definitions.traps import DisarmTrapAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
-_MSG_WHICH_TRAP = "Disarm which trap? Usage: disarm <trap name>"
+_MSG_WHICH_TRAP = "Disarm which trap? Usage: trap disarm <trap name>"
 
 
 def visible_traps(actor: Any) -> Any:
@@ -45,13 +45,13 @@ class CmdDisarm(ArxCommand):
     """Disarm a trap you can see in your current room.
 
     Usage:
-      disarm <trap name>
+      trap disarm <trap name>
 
     A failed disarm sets the trap off on you — the same risk as walking into
     one, just deliberately chosen.
     """
 
-    key = "disarm"
+    key = "trap disarm"
     locks = "cmd:all()"
     help_category = "General"
     action = DisarmTrapAction()

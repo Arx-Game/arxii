@@ -1279,6 +1279,18 @@ class Interaction(SharedMemoryModel):
         related_name="interactions",
         help_text="Sub-location where this interaction occurred",
     )
+    room = models.ForeignKey(
+        "arxii.RoomProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The room a scene-less line was written in (#5482), so conversations in "
+            "different rooms stay apart. Null for a line in a scene (the scene holds it) "
+            "and for lines written before this column existed."
+        ),
+    )
     target_personas = models.ManyToManyField(
         Persona,
         blank=True,

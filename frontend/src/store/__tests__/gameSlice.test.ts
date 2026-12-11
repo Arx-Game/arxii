@@ -28,6 +28,7 @@ import {
   setSessionRoom,
   setSessionScene,
   markThreadSeen,
+  addSceneInteraction,
   setActiveThreadTab,
   resetGame,
   hydrateActiveCharacter,
@@ -43,6 +44,7 @@ import type {
   SceneSummary,
 } from '@/hooks/types';
 import { GAME_MESSAGE_TYPE } from '@/hooks/types';
+import { clearNarrativeBodyCache, narrativeBodyCache } from '@/game/narrativeRetention';
 
 const reducer = gameSlice.reducer;
 
@@ -1294,6 +1296,27 @@ describe('gameSlice', () => {
       expect(result.sessions['TestCharacter'].threadLastSeen.room).toBe(10);
     });
 
+    // Regression for #5482: a temporary line's id grows more negative as it gets newer.
+    it('raises the mark to a newer temporary line and never back to an older one', () => {
+      const older = -1_800_000_000_000_001;
+      const newer = -1_800_000_000_500_001;
+      const initialState = createStateWithSession('TestCharacter', {
+        threadLastSeen: { room: older },
+      });
+
+      const raised = reducer(
+        initialState,
+        markThreadSeen({ character: 'TestCharacter', threadKey: 'room', interactionId: newer })
+      );
+      expect(raised.sessions['TestCharacter'].threadLastSeen.room).toBe(newer);
+
+      const kept = reducer(
+        raised,
+        markThreadSeen({ character: 'TestCharacter', threadKey: 'room', interactionId: older })
+      );
+      expect(kept.sessions['TestCharacter'].threadLastSeen.room).toBe(newer);
+    });
+
     it('is idempotent — never lowers an existing last-seen value', () => {
       const initialState = createStateWithSession('TestCharacter', {
         threadLastSeen: { room: 10 },
@@ -1699,5 +1722,52 @@ describe('hydrateActiveCharacter (#3412 reload survival)', () => {
       expect(result.sessions['Aria'].isConnected).toBe(true);
       expect(result.sessions['Aria'].unread).toBe(3);
     });
+  });
+});
+
+// Regression for #5482: past the row cap the oldest live rows left the window whatever they
+// were, so a temporary scene line, which exists nowhere but this tab, lost its text for good.
+describe('the live window of a scene keeps the lines only this tab holds (#5482)', () => {
+  afterEach(() => clearNarrativeBodyCache());
+
+  function livePose(id: number, scene: number): InteractionWsPayload {
+    return {
+      id,
+      persona: { id: 7, name: 'Hobb', thumbnail_url: '' },
+      content: `line ${id}`,
+      mode: 'pose',
+      timestamp: `2026-12-10T10:00:${String(Math.abs(id) % 60).padStart(2, '0')}Z`,
+      scene_id: scene,
+      place_id: null,
+      place_name: null,
+      receiver_persona_ids: [],
+      target_persona_ids: [],
+    };
+  }
+
+  function arrive(state: ReturnType<typeof reducer>, interaction: InteractionWsPayload) {
+    return reducer(state, addSceneInteraction({ character: 'TestCharacter', interaction }));
+  }
+
+  it('lets a stored scene row leave past the cap, for the scene history to give back', () => {
+    clearNarrativeBodyCache();
+    let state = createStateWithSession('TestCharacter', {});
+    for (let id = 1; id <= 2_005; id += 1) state = arrive(state, livePose(id, 4));
+
+    const ids = state.sessions['TestCharacter'].sceneInteractions.map((row) => row.id);
+    expect(ids).toHaveLength(2_000);
+    expect(ids[0]).toBe(6);
+  });
+
+  it('keeps every temporary scene row, however many arrive', () => {
+    clearNarrativeBodyCache();
+    let state = createStateWithSession('TestCharacter', {});
+    for (let n = 1; n <= 2_005; n += 1) state = arrive(state, livePose(-n * 1_000, 9));
+
+    const rows = state.sessions['TestCharacter'].sceneInteractions;
+    expect(rows).toHaveLength(2_005);
+    expect(narrativeBodyCache.get(-1_000, livePose(-1_000, 9).timestamp, 9)?.content).toBe(
+      'line -1000'
+    );
   });
 });

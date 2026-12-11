@@ -81,7 +81,7 @@ export async function fetchSummonOfferInbox(): Promise<GMSummonOfferEntry[]> {
 
 /**
  * GET /api/gm/discovery/: kind-first catalog browse (#3564). Empty q =
- * kinds only. Same search as telnet `setsituation find`.
+ * kinds only. Same search as telnet `stage situation find`.
  */
 export async function getDiscovery(q: string, risk: string | null): Promise<DiscoveryResult> {
   const params = new URLSearchParams();

@@ -28,3 +28,27 @@ class TrainingOutcomeAward(OutcomeTierAward):
 
     def __str__(self) -> str:
         return f"{self.outcome_tier}: x{self.dev_point_multiplier}"
+
+
+class LessonOutcomeAward(OutcomeTierAward):
+    """Bonus development points per CheckOutcome tier for a teaching lesson (#4456).
+
+    Read by ``award_lesson_bonus`` after a weaving lesson or a Gift unlock. The number is
+    absolute: a lesson invests no action points for a multiplier to scale. A tier with no
+    row awards 0 (a content gap, not a crash). The XP price of a lesson never reads this.
+    """
+
+    bonus_development_points = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "Development points this result adds, split across the skills mapped to the "
+            "lesson (weaving or Gift learning). 0 awards none. The XP price is never "
+            "changed by the roll."
+        ),
+    )
+
+    class Meta(OutcomeTierAward.Meta):
+        verbose_name = "Lesson outcome award"
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier}: +{self.bonus_development_points} development points"

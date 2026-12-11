@@ -926,11 +926,11 @@ class CreaturePrimumFactory(factory.django.DjangoModelFactory):
     amount = 10
 
 
-class PrimumCallUpFactory(factory.django.DjangoModelFactory):
-    """A call-up owned by a caster. Pass ``caster=None, scene=<Scene>`` for a scene's."""
+class PrimumConjuringFactory(factory.django.DjangoModelFactory):
+    """A conjuring owned by a caster. Pass ``caster=None, scene=<Scene>`` for a scene's."""
 
     class Meta:
-        model = "arxii.PrimumCallUp"
+        model = "arxii.PrimumConjuring"
 
     room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
     substance = factory.SubFactory(SubstanceFactory)
@@ -5486,6 +5486,16 @@ class ResonanceCheckAwardFactory(factory.django.DjangoModelFactory):
     outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
     gain_bonus_percent = 0
     spend_worth_percent = 100
+
+
+class LessonOutcomeAwardFactory(factory.django.DjangoModelFactory):
+    """Bonus development points a lesson's roll awards at one roll result (#4456)."""
+
+    class Meta:
+        model = "arxii.LessonOutcomeAward"
+
+    outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    bonus_development_points = 0
 
 
 class ResonanceGainSourceStatFactory(factory.django.DjangoModelFactory):

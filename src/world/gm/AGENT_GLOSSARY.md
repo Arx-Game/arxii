@@ -33,15 +33,15 @@ _Avoid_: GM trust level (on PlayerTrust — that field is gone), trust score.
 _Avoid_: trust cap, permission cap.
 
 **Promotion**:
-A staff-only, audited change to a GM's `level` via `world.gm.services.promote_gm` (covers both promotion and demotion — the function name is the historical verb). Every call writes a `GMLevelChange` row (`old_level`, `new_level`, `changed_by`, `reason`); nothing else may write `GMProfile.level`. Reachable via `GMProfileViewSet.promote` (`IsAdminUser`) or telnet `gmtrust promote <account>=<level> reason=<why>`.
+A staff-only, audited change to a GM's `level` via `world.gm.services.promote_gm` (covers both promotion and demotion — the function name is the historical verb). Every call writes a `GMLevelChange` row (`old_level`, `new_level`, `changed_by`, `reason`); nothing else may write `GMProfile.level`. Reachable via `GMProfileViewSet.promote` (`IsAdminUser`) or telnet `gm trust promote <account>=<level> reason=<why>`.
 _Avoid_: demotion (as a separate concept — same service, same audit row), level change (ambiguous with the `GMLevelChange` model name — use "promotion" for the act).
 
 **Evidence Summary**:
-`GMEvidenceSummary` (`world.gm.types`) — the read model `gm_evidence_summary(profile)` builds for a staff reviewer deciding on a promotion: stories currently running, beats completed by risk tier, feedback by trust category (`CategoryFeedback`), and the GM's `GMLevelChange` audit trail. Reachable via `GMProfileViewSet.evidence` (`IsAdminUser`) or telnet `gmtrust evidence <account>`.
+`GMEvidenceSummary` (`world.gm.types`) — the read model `gm_evidence_summary(profile)` builds for a staff reviewer deciding on a promotion: stories currently running, beats completed by risk tier, feedback by trust category (`CategoryFeedback`), and the GM's `GMLevelChange` audit trail. Reachable via `GMProfileViewSet.evidence` (`IsAdminUser`) or telnet `gm trust evidence <account>`.
 _Avoid_: track record (informal; use the type name in code/docs), review packet.
 
 **Situation Kind**:
-`SituationKind`: the cross-cutting scenario taxonomy tag (#2127, e.g. "Chase", "Negotiation") a GM finds by name/description in a per-type browse. One service, `find_situations` (`world.gm.services`, #3564), behind two faces: `FindSituationAction`/`setsituation find <term>` on telnet (now a pure formatter over the service) and `GET /api/gm/discovery/?q=&risk=` (`DiscoveryView`) plus `SituationFinder.tsx` (`frontend/src/gm-adjudication/`) on the web, rendering the same kind-first browse in beat prep's staged-templates editor, the scene panel's Situation tab, and its Call Check tab (band pre-fill from the running beat's risk), each behind a "Browse the catalog" toggle. An empty query is a kind-first cold open on both faces: every kind within breadth, no templates or challenges yet. Not a reuse of `mechanics.ChallengeCategory` or `checks.CheckCategory` (those are per-app display groupings); a `SituationKind` is the shared label that lets checks/difficulty/pool guidance stay consistent across every per-type listing. Gates its own visibility via `minimum_gm_level` (breadth gating, Decision 9): a GM below that tier never sees the kind, even on an exact name match; `user_breadth_index(user)` computes the web caller's breadth the way `FindSituationAction._actor_breadth_index` computes it for telnet. Deliberately holds no FK to `mechanics.SituationTemplate` (ADR-0010: `gm` depends on `mechanics`, never the reverse): a browse matches templates and kinds independently by the same search term.
+`SituationKind`: the cross-cutting scenario taxonomy tag (#2127, e.g. "Chase", "Negotiation") a GM finds by name/description in a per-type browse. One service, `find_situations` (`world.gm.services`, #3564), behind two faces: `FindSituationAction`/`stage situation find <term>` on telnet (now a pure formatter over the service) and `GET /api/gm/discovery/?q=&risk=` (`DiscoveryView`) plus `SituationFinder.tsx` (`frontend/src/gm-adjudication/`) on the web, rendering the same kind-first browse in beat prep's staged-templates editor, the scene panel's Situation tab, and its Call Check tab (band pre-fill from the running beat's risk), each behind a "Browse the catalog" toggle. An empty query is a kind-first cold open on both faces: every kind within breadth, no templates or challenges yet. Not a reuse of `mechanics.ChallengeCategory` or `checks.CheckCategory` (those are per-app display groupings); a `SituationKind` is the shared label that lets checks/difficulty/pool guidance stay consistent across every per-type listing. Gates its own visibility via `minimum_gm_level` (breadth gating, Decision 9): a GM below that tier never sees the kind, even on an exact name match; `user_breadth_index(user)` computes the web caller's breadth the way `FindSituationAction._actor_breadth_index` computes it for telnet. Deliberately holds no FK to `mechanics.SituationTemplate` (ADR-0010: `gm` depends on `mechanics`, never the reverse): a browse matches templates and kinds independently by the same search term.
 _Avoid_: scenario tag, situation category (collides with `ChallengeCategory`), situation type.
 
 **Check Fit**:
@@ -76,7 +76,7 @@ _Avoid_: GM area, story zone, personal area.
 **Story Room Grant**:
 `StoryRoomGrant` (#2450) — a GM-issued, consent-first access grant naming a room
 (story-area room or temp scene room) and a character. Gates the JOIN action only
-(`join_story_room`/`leave_story_room`, telnet `joinroom`/`leaveroom`) — once
+(`join_story_room`/`leave_story_room`, telnet `storyroom join`/`storyroom leave`) — once
 inside, movement between rooms rides ordinary exits, unaffected by the grant (see
 ADR-0141). `return_location` is captured on join and cleared on leave; revoke is
 a plain row delete (a grant carries no story-significant history worth
@@ -86,10 +86,10 @@ _Avoid_: room invite, access token, room pass.
 
 **Temp Scene Room**:
 A disposable `InstancedRoom` a GM spins up for a one-off beat
-(`spin_up_scene_room`, telnet `sceneroom <name> = <description>`) via the
+(`spin_up_scene_room`, telnet `storyroom open <name> = <description>`) via the
 pre-existing #1349-era instanced-room lifecycle (`world.instances.services
 .spawn_instanced_room`), distinguished from a mission/player instance by
-`InstancedRoom.gm_owner`. Closing it (`close_scene_room`, `sceneroom close
+`InstancedRoom.gm_owner`. Closing it (`close_scene_room`, `storyroom close
 <#id>`) returns every joined character per their `StoryRoomGrant` before
 completing the instance; deliberately non-atomic and retryable, since a blocked
 return (`move_to` failure) must not silently orphan a character or fake an

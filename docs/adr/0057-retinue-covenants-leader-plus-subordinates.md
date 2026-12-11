@@ -21,7 +21,7 @@ a covenant-of-one exception. Role/rank orthogonality (ADR-0043) is what makes it
 holds high role power *and* top rank authority while servants hold lesser roles — and no
 `is_leadership` flag returns.
 
-> Status: accepted · amended 2026-06-30 (#1589) — verified against code · Source: design discussion 2026-06-27 · Confidence: high — `CovenantType.COURT`, `Covenant.leader`, `CourtPact`, `swear_court_pact`, `power_tier_for_level`, `has_active_court_mission` all in `world/covenants/`
+> Status: accepted · amended 2026-12-10 (#4439, ADR-4439-A: a being may lead a Court through its avatar sheet) · amended 2026-06-30 (#1589) — verified against code · Source: design discussion 2026-06-27 · Confidence: high — `CovenantType.COURT`, `Covenant.leader`, `CourtPact`, `swear_court_pact`, `power_tier_for_level`, `has_active_court_mission` all in `world/covenants/`
 
 ## Amendment (2026-06-30, #1589 implementation)
 

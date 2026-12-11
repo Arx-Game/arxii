@@ -71,7 +71,7 @@ class BlockViewSet(
                 blocked_persona=serializer.validated_data["blocked_persona"],
                 reason=serializer.validated_data["reason"],
                 # #2996 Decision 1: the web control is account-first by default, same as
-                # +block — BlockCreateSerializer.account_level defaults True; the advanced
+                # block — BlockCreateSerializer.account_level defaults True; the advanced
                 # persona-narrow shape is reachable via an explicit account_level: false.
                 account_level=serializer.validated_data["account_level"],
             )

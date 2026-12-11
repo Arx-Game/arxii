@@ -1398,7 +1398,7 @@ point:
 
 Gated by `MinimumGMLevelPrerequisite(GMLevel.SENIOR)` (#2857 — staff bypass, else
 SENIOR-tier GM trust). JUNIOR/STARTING player GMs are funneled to
-`SetSituationAction` (`setsituation`) and `PlaceChallengeAction` (below), where
+`SetSituationAction` (`stage situation`) and `PlaceChallengeAction` (below), where
 checks emerge from authored content with pre-set outcomes. The ad-hoc check is a
 staff/senior stopgap for impromptu moments no authored challenge covers — it
 returns a bare graded result with no consequences. Telnet: `gm check [find
@@ -1486,7 +1486,7 @@ separate, manual act through the normal content path.
 browse, scoped to the caller's own sheet) / `check <name> [at <band>]` (self-check
 — an omitted band defaults to `normal` at the telnet layer only, never inside the
 Action) / `check propose <name>=<intent>` / `check answer <call-id>` / `check
-decline <call-id>`; `callcheck <name>=<target1>,<target2> [at <band>]` (GM call).
+decline <call-id>`; `check call <name>=<target1>,<target2> [at <band>]` (GM call).
 
 **Web:** `SelfCheckPanel` + `CheckCallPromptCard`
 (`frontend/src/scenes/components/`), mounted on the scene detail page for any
@@ -1525,7 +1525,7 @@ the consequences, and the discovery type are the template's own.
   (`difficulty_points(template.severity_level) + the shift in tenths`) by every resolution path in
   `challenge_resolution.py`.
 - **Discovery** rides one service, `find_situations` (`world/gm/services.py`),
-  behind two faces: telnet `setsituation find <term>` (`FindSituationAction`,
+  behind two faces: telnet `stage situation find <term>` (`FindSituationAction`,
   which now only formats the result) and `GET /api/gm/discovery/?q=&risk=`
   (#3564) for the web GM panel and beat-authoring form. Kinds come from
   `SituationKind.objects.cached_all()` filtered server-side to the caller's GM
@@ -1544,7 +1544,7 @@ the consequences, and the discovery type are the template's own.
   from the finder when a character is active.
 - Gated `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`, matching `SetSituationAction`
   — it mints the same class of live row (ADR-0091). Telnet:
-  `setsituation challenge <template>=<target name> [edge=<why>|setback=<why>]`.
+  `stage situation challenge <template>=<target name> [edge=<why>|setback=<why>]`.
 
 ### `ChallengeTemplate.severity_level` is a level (#2865, #5093)
 

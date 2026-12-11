@@ -88,41 +88,43 @@ class SettingTheStage(JourneyCase):
         add_blueprint_position(self.tight_alley, "Alley", description="A narrow passage")
 
     def test_a_starting_gm_stages_the_room_and_restages_it(self) -> None:
-        self.assertIn("No positions are set in this room yet.", self.telnet(self.hobb, "setstage"))
-        told = self.telnet(self.hobb, "setstage list")
+        self.assertIn(
+            "No positions are set in this room yet.", self.telnet(self.hobb, "stage positions")
+        )
+        told = self.telnet(self.hobb, "stage positions list")
         self.assertIn("Position blueprints:", told)
         self.assertIn(f"  {self.lone_dais.pk}: Lone Dais", told)
         self.assertIn(f"  {self.tight_alley.pk}: Tight Alley", told)
         self.assertIn(
-            "Set the stage with which blueprint? (setstage list to see them.)",
-            self.telnet(self.hobb, "setstage replace"),
+            "Set the stage with which blueprint? (stage positions list to see them.)",
+            self.telnet(self.hobb, "stage positions replace"),
         )
         self.assertIn(
-            "No such blueprint. (setstage list to see them.)",
-            self.telnet(self.hobb, "setstage Grand Hall"),
+            "No such blueprint. (stage positions list to see them.)",
+            self.telnet(self.hobb, "stage positions Grand Hall"),
         )
-        self.assertIn("GM trust required.", self.telnet(self.ysmay, "setstage Lone Dais"))
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage positions Lone Dais"))
         self.assertFalse(Position.objects.filter(room=self.solar).exists())
 
         self.assertIn(
             "You set the stage with Lone Dais: Center.",
-            self.telnet(self.hobb, "setstage Lone Dais"),
+            self.telnet(self.hobb, "stage positions Lone Dais"),
         )
         self.assertEqual(
             list(Position.objects.filter(room=self.solar).values_list("name", flat=True)),
             ["Center"],
         )
-        told = self.telnet(self.hobb, "setstage")
+        told = self.telnet(self.hobb, "stage positions")
         self.assertIn("Positions here:", told)
         self.assertIn("  Center", told)
 
         # A second staging needs the word; a staged room is not silently doubled.
         self.assertIn(
-            "This room is already staged.", self.telnet(self.hobb, "setstage Tight Alley")
+            "This room is already staged.", self.telnet(self.hobb, "stage positions Tight Alley")
         )
         self.assertIn(
             "You set the stage with Tight Alley: Alley.",
-            self.telnet(self.hobb, "setstage Tight Alley replace"),
+            self.telnet(self.hobb, "stage positions Tight Alley replace"),
         )
         self.assertEqual(
             list(Position.objects.filter(room=self.solar).values_list("name", flat=True)),
@@ -134,19 +136,19 @@ class SettingTheStage(JourneyCase):
         self.assertTrue(ObjectPosition.objects.filter(position__room=self.solar).exists())
         self.assertIn(
             "Cannot restage an occupied room.",
-            self.telnet(self.hobb, f"setstage {self.lone_dais.pk} replace"),
+            self.telnet(self.hobb, f"stage positions {self.lone_dais.pk} replace"),
         )
         self.assertTrue(Position.objects.filter(room=self.solar, name="Alley").exists())
 
     def test_staff_stage_by_id_and_the_hub_names_the_room_default(self) -> None:
         self.assertIn(
             "You set the stage with Lone Dais: Center.",
-            self.telnet(self.marrow, f"setstage {self.lone_dais.pk}"),
+            self.telnet(self.marrow, f"stage positions {self.lone_dais.pk}"),
         )
         self.assertTrue(Position.objects.filter(room=self.marrow.location, name="Center").exists())
 
         RoomProfileFactory(objectdb=self.solar, default_blueprint=self.tight_alley)
-        told = self.telnet(self.ysmay, "setstage")
+        told = self.telnet(self.ysmay, "stage positions")
         self.assertIn("No positions are set in this room yet.", told)
         self.assertIn(f"Default blueprint here: Tight Alley (pk {self.tight_alley.pk})", told)
 
@@ -181,35 +183,35 @@ class AwardingADistinction(JourneyCase):
 
     def test_a_junior_gm_awards_a_distinction_and_ranks_it_up(self) -> None:
         self.assertIn(
-            "GM trust required.", self.telnet(self.ysmay, "grant_distinction Hobb=silver-tongue")
+            "GM trust required.", self.telnet(self.ysmay, "gm grant distinction Hobb=silver-tongue")
         )
         self.assertIn(
             "Requires Junior GM or higher.",
-            self.telnet(self.hobb, "grant_distinction Ysmay=silver-tongue"),
+            self.telnet(self.hobb, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertIn(
-            "Usage: grant_distinction <character>=<distinction slug>[,rank]",
-            self.telnet(self.ravenna, "grant_distinction Ysmay"),
+            "Usage: gm grant distinction <character>=<distinction slug>[,rank]",
+            self.telnet(self.ravenna, "gm grant distinction Ysmay"),
         )
         self.assertIn(
             "rank must be a whole number.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue,lots"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,lots"),
         )
         self.assertIn(
             "Silver Tongue has a maximum rank of 3.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue,9"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,9"),
         )
         self.assertIn(
             "No active distinction found with slug 'golden-tongue'.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=golden-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=golden-tongue"),
         )
         self.assertIn(
             "Could not find 'Nobody'.",
-            self.telnet(self.ravenna, "grant_distinction Nobody=silver-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction Nobody=silver-tongue"),
         )
         self.assertIn(
             "That is not a character.",
-            self.telnet(self.ravenna, "grant_distinction The Solar=silver-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction The Solar=silver-tongue"),
         )
         self.assertFalse(
             CharacterDistinction.objects.filter(character=self.ysmay.sheet_data).exists()
@@ -217,7 +219,7 @@ class AwardingADistinction(JourneyCase):
 
         self.assertIn(
             "Awarded 'Silver Tongue' (rank 1) to Ysmay.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue"),
         )
         held = self.held(self.ysmay, self.silver_tongue)
         self.assertEqual((held.rank, held.origin), (1, DistinctionOrigin.GM_AWARD))
@@ -227,11 +229,11 @@ class AwardingADistinction(JourneyCase):
         # the ceiling and then each award advances one step (recorded on #3657).
         self.assertIn(
             "Awarded 'Silver Tongue' (rank 2) to Ysmay.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertIn(
             "Awarded 'Silver Tongue' (rank 3) to Ysmay.",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue,3"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue,3"),
         )
         self.assertEqual(self.held(self.ysmay, self.silver_tongue).rank, 3)
         self.assertEqual(xp_spent(self, self.ysmay), 30)
@@ -239,39 +241,40 @@ class AwardingADistinction(JourneyCase):
         # At the ceiling a further award is refused before any XP moves.
         self.assertIn(
             "Ysmay already holds Silver Tongue at its highest rank (3).",
-            self.telnet(self.ravenna, "grant_distinction Ysmay=silver-tongue"),
+            self.telnet(self.ravenna, "gm grant distinction Ysmay=silver-tongue"),
         )
         self.assertEqual(xp_spent(self, self.ysmay), 30)
 
         # XP is the character's to pay: a character with none is refused.
         self.assertIn(
-            "Need 10 XP, have 0.", self.telnet(self.marrow, "grant_distinction Hobb=silver-tongue")
+            "Need 10 XP, have 0.",
+            self.telnet(self.marrow, "gm grant distinction Hobb=silver-tongue"),
         )
         self.assertIsNone(self.held(self.hobb, self.silver_tongue))
 
     def test_a_curse_is_free_to_lay_and_costs_xp_to_lift(self) -> None:
         self.assertIn(
-            "Usage: grant_distinction/remove <character>=<distinction slug>",
-            self.telnet(self.ravenna, "grant_distinction/remove Ysmay"),
+            "Usage: gm grant distinction/remove <character>=<distinction slug>",
+            self.telnet(self.ravenna, "gm grant distinction/remove Ysmay"),
         )
         self.assertIn(
             "Ysmay does not have Cursed.",
-            self.telnet(self.ravenna, "grant_distinction/remove Ysmay=cursed"),
+            self.telnet(self.ravenna, "gm grant distinction/remove Ysmay=cursed"),
         )
         self.assertIn(
             "Awarded 'Cursed' (rank 1) to Ysmay.",
-            self.telnet(self.marrow, "grant_distinction Ysmay=cursed"),
+            self.telnet(self.marrow, "gm grant distinction Ysmay=cursed"),
         )
         self.assertEqual(xp_spent(self, self.ysmay), 0)
         self.assertIn(
             "Removed Cursed from Ysmay.",
-            self.telnet(self.ravenna, "grant_distinction/remove Ysmay=cursed"),
+            self.telnet(self.ravenna, "gm grant distinction/remove Ysmay=cursed"),
         )
         self.assertIsNone(self.held(self.ysmay, self.cursed))
         self.assertEqual(xp_spent(self, self.ysmay), 50)
         self.assertIn(
             "Requires Junior GM or higher.",
-            self.telnet(self.hobb, "grant_distinction/remove Ysmay=cursed"),
+            self.telnet(self.hobb, "gm grant distinction/remove Ysmay=cursed"),
         )
 
 

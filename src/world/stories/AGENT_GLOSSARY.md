@@ -269,7 +269,7 @@ tier — a system-cleared row stamps `reviewer=None`,
 `notes="auto-cleared by GM level cap"` rather than skipping the row, so
 trust-based clearance stays auditable. Surfaced on the staff
 `StaffWorkloadView` pending-queue (rendered as `PendingCanonReviewsPanel` on
-`StaffWorkloadPage`) and decided via the `canonreview` telnet command or
+`StaffWorkloadPage`) and decided via the `canon` telnet command or
 `CanonReviewViewSet` web verbs.
 _Avoid_: sign-off (that's `TreasuredSignoff` / custody), approval gate.
 

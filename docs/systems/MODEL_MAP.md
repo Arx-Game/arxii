@@ -228,7 +228,7 @@
   - resonance_grants <- magic.ResonanceGrant
   - portal_anchors <- magic.PortalAnchor
   - primum <- magic.PlacePrimum
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - primum_sightings <- magic.PrimumSighting
   - trickle_accruals <- magic.TrickleAccrual
   - income_streams <- currency.OrgIncomeStream
@@ -1882,7 +1882,7 @@
   - scene_condition_stages <- magic.SceneConditionStage
   - prepared_crossing_texts <- magic.CharacterCrossingText
   - prepared_surge_text <- magic.CharacterSurgeText
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - primum_sightings <- magic.PrimumSighting
   - recorded_acts <- magic.RecordedAct
   - settling_rites <- magic.SettlingRite
@@ -2987,6 +2987,7 @@
   - demoralize_check_type -> checks.CheckType [FK] (nullable)
   - parley_check_type -> checks.CheckType [FK] (nullable)
   - rally_success_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - taunt_success_condition -> conditions.ConditionTemplate [FK] (nullable)
 
 ### SpectacleConfig
 
@@ -3086,6 +3087,7 @@
 - `apply_interpose_outcome(pre_payload: 'DamagePreApplyPayload', result: 'ChallengeResolutionResult', *, interposer_sheet: 'CharacterSheet | None' = None) -> 'None' - Map a graded interpose resolution onto *pre_payload*.`
 - `apply_position_cover(character: 'Character', damage: 'int', damage_type: 'DamageType | None') -> 'int' - Subtract attack-cover from damage.`
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
+- `apply_taunted(target: 'ObjectDB', *, source_character: 'ObjectDB | None', severity: 'int') -> 'bool' - Lay the designated Taunted condition on ``target`` at ``severity`` (#5328).`
 - `assess_break_bar(encounter: 'CombatEncounter', action_outcomes: 'list[ActionOutcome]') -> 'None' - Assess break-bar depletion for all boss opponents with a break bar (#2642).`
 - `begin_declaration_phase(encounter: 'CombatEncounter') -> 'None' - Advance round_number by 1 and set status to DECLARING.`
 - `caught_by_detonation(encounter: 'CombatEncounter', position: 'Position') -> 'list[CombatOpponent]' - Every ACTIVE, ENEMY-allegiance opponent whose objectdb occupies *position*.`
@@ -3138,6 +3140,7 @@
 - `increment_probing(opponent: 'CombatOpponent', amount: 'int') -> 'None' - Add ``amount`` to an opponent's probing counter (clamped at zero) and persist.`
 - `is_combat_npc_typeclass(objectdb: 'ObjectDB') -> 'bool' - Return True iff the ObjectDB's typeclass is the CombatNPC class.`
 - `join_and_declare_rally(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', ally: 'CombatParticipant') -> 'CombatRoundAction' - Join the fight ``ally`` is in and declare a Rally on them (#3771).`
+- `join_and_declare_taunt(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Join the fight ``target`` is in and declare a Taunt at them (#5328).`
 - `join_encounter(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Allow a PC to join an active combat encounter.`
 - `leave_encounter(participant: 'CombatParticipant') -> 'None' - Allow a participant to voluntarily leave an Open Encounter between rounds.`
 - `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
@@ -3292,6 +3295,7 @@
   - techniquedraftcapabilitygrant_grants <- magic.TechniqueDraftCapabilityGrant
   - thread_pull_effects <- magic.ThreadPullEffect
   - combat_pull_grants <- combat.CombatPullResolvedEffect
+  - item_grants <- items.ItemCapabilityGrant
   - military_units <- military.MilitaryUnit
   - military_unit_values <- military.MilitaryUnitCapability
   - assist_patterns <- missions.MissionAssistPattern
@@ -5167,7 +5171,7 @@
 - `create_invite(gm: 'GMProfile', roster_entry: 'RosterEntry', is_public: 'bool' = False, invited_email: 'str' = '', expires_at: 'datetime | None' = None) -> 'GMRosterInvite' - Create a GMRosterInvite. Callers must validate GM oversight.`
 - `create_table(gm: 'GMProfile', name: 'str', description: 'str' = '') -> 'GMTable' - Create a new GM table owned by the given GM.`
 - `deny_application_as_gm(gm: 'GMProfile', application: 'RosterApplication', review_notes: 'str' = '') -> 'None' - Deny an application on behalf of the overseeing GM.`
-- `find_situations(*, query: 'str', risk: 'str | None', actor_level_index: 'int') -> 'DiscoveryResult' - The one catalog search behind telnet ``setsituation find`` and`
+- `find_situations(*, query: 'str', risk: 'str | None', actor_level_index: 'int') -> 'DiscoveryResult' - The one catalog search behind telnet ``stage situation find`` and`
 - `get_notification_target_for_gm(gm_profile: 'GMProfile') -> 'CharacterSheet | None' - Resolve the CharacterSheet to use as the notification recipient for a GM.`
 - `gm_application_queue(gm: 'GMProfile') -> 'QuerySet[RosterApplication]' - Pending applications for characters at tables this GM owns.`
 - `gm_attention(account: 'AccountDB') -> 'GMAttention' - Count everything waiting on ``account`` as a GM (#4188).`
@@ -5358,6 +5362,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -5518,6 +5523,12 @@
   - target -> mechanics.ModifierTarget [FK]
   - level -> items.AccentLevel [FK]
 
+### ItemCapabilityGrant
+**Foreign Keys:**
+  - item_template -> items.ItemTemplate [FK] (nullable)
+  - item_instance -> items.ItemInstance [FK] (nullable)
+  - capability -> conditions.CapabilityType [FK]
+
 ### ItemCheckModifier
 **Foreign Keys:**
   - template -> items.ItemTemplate [FK]
@@ -5575,6 +5586,7 @@
   - item_facets <- items.ItemFacet
   - item_styles <- items.ItemStyle
   - worn_conditions <- items.ItemWornCondition
+  - capability_grants <- items.ItemCapabilityGrant
   - stored_outfits <- items.Outfit
   - outfit_slots <- items.OutfitSlot
   - showcases <- items.ShowcaseState
@@ -5663,6 +5675,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -5884,6 +5897,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -6029,6 +6043,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -6075,6 +6090,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -6870,6 +6886,10 @@
   - technique -> magic.Technique [FK]
   - crossing -> magic.AudereMajoraCrossing [FK] (nullable)
 
+### LessonOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### LevelPowerConfig
 
 ### MagicActivitySkill
@@ -7040,7 +7060,7 @@
   - item_template -> items.ItemTemplate [FK]
   - min_quality_tier -> items.QualityTier [FK] (nullable)
 
-### PrimumCallUp
+### PrimumConjuring
 **Foreign Keys:**
   - room_profile -> evennia_extensions.RoomProfile [FK]
   - substance -> magic.Substance [FK]
@@ -7454,7 +7474,7 @@
   - gifts <- magic.Gift
   - places <- magic.PlacePrimum
   - creatures <- magic.CreaturePrimum
-  - call_ups <- magic.PrimumCallUp
+  - conjurings <- magic.PrimumConjuring
   - sightings <- magic.PrimumSighting
   - primum_templates <- items.ItemTemplate
   - item_rows <- items.ItemSubstance
@@ -7907,7 +7927,7 @@
 ### WeeklyMarkReturn
 
 ### Service Functions
-- `accept_thread_weaving_unlock(learner: 'CharacterSheet', offer: 'ThreadWeavingTeachingOffer') -> 'CharacterThreadWeavingUnlock' - Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).`
+- `accept_thread_weaving_unlock(learner: 'CharacterSheet', offer: 'ThreadWeavingTeachingOffer') -> 'LessonPurchase[CharacterThreadWeavingUnlock]' - Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).`
 - `activity_skill_terms(activity: 'MagicActivity') -> 'tuple[ExtraTraitTerm, ...]' - The skill terms staff mapped to ``activity``; empty when none are mapped.`
 - `apply_damage_reduction_from_threads(character: 'ObjectDB', incoming_damage: 'int') -> 'int' - Reduce incoming damage by thread-derived DAMAGE_TAKEN_REDUCTION.`
 - `attune_touchstone(*, character_sheet: 'CharacterSheet', ritual: 'Ritual | None', item_instance: 'ItemInstance', **kwargs: 'Any') -> 'ItemInstance' - Bind ``item_instance`` to ``character_sheet`` as a personal touchstone.`
@@ -8249,6 +8269,7 @@
 ### Service Functions
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
+- `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
@@ -8280,6 +8301,7 @@
 - `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
 - `hidden_consequence_ids(rows: 'Sequence[WeightedConsequence]') -> 'frozenset[int]' - The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.`
 - `holder_level_of(sheet: 'CharacterSheet') -> 'int' - The level a sheet's boosts are read at: its current level, at least 1.`
+- `item_capability_values(character: 'ObjectDB') -> 'dict[int, int]' - The best item value per capability pk she carries (#4445): the agency oracle's item`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points at the holder's level width, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
@@ -10266,6 +10288,7 @@
   - writer_account -> evennia.AccountDB [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - place -> scenes.Place [FK] (nullable)
+  - room -> evennia_extensions.RoomProfile [FK] (nullable)
   - language -> species.Language [FK] (nullable)
   - fury_committed -> magic.FuryTier [FK] (nullable)
   - attributed_companion -> companions.Companion [FK] (nullable)
@@ -10621,7 +10644,7 @@
   - covenant_rite_instances <- covenants.CovenantRiteInstance
   - kindlings <- magic.Kindling
   - condition_stages <- magic.SceneConditionStage
-  - primum_call_ups <- magic.PrimumCallUp
+  - primum_conjurings <- magic.PrimumConjuring
   - ritual_sessions <- magic.RitualSession
   - sineating_pending_offers <- magic.SineatingPendingOffer
   - pending_stage_advance_offers <- magic.PendingStageAdvanceOffer
@@ -12707,6 +12730,7 @@
   - arxii_animaritualbudgetaward <- magic.AnimaRitualBudgetAward
   - arxii_harvestoutcome <- magic.HarvestOutcome
   - arxii_trainingoutcomeaward <- magic.TrainingOutcomeAward
+  - arxii_lessonoutcomeaward <- magic.LessonOutcomeAward
   - arxii_strainburnreach <- combat.StrainBurnReach
   - encounter_outcome_mappings <- combat.EncounterOutcomeMapping
   - arxii_lookoutcomeaward <- forms.LookOutcomeAward

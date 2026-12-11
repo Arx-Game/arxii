@@ -1,6 +1,6 @@
 """TrainTechniqueAction — the action.run() seam for check-based technique training (#2739).
 
-Both the telnet ``train`` command and (a later task's) web endpoint converge on
+Both the telnet ``train technique`` command and (a later task's) web endpoint converge on
 this action's ``run()``. It is the missing production caller of
 ``resolve_training_check`` (#2727) — the check-resolution layer was built and
 tested but unreachable by any player until this action existed.

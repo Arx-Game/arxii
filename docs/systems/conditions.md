@@ -226,12 +226,14 @@ without being listed (with justification) in that test's `ACKNOWLEDGED_START_OF_
 
 A condition an item gives its wearer (`ItemWornCondition`, see items.md "Worn conditions") is
 an ordinary `ConditionInstance` with `source_item` set, applied by
-`reconcile_worn_conditions` through `apply_condition(..., source_item=item)`. Its capability
-effects and properties reach applications through the per-instance condition sources
-(`_get_condition_sources`) with no gear-specific code. What a use of its power costs
+`reconcile_worn_conditions` through `apply_condition(..., source_item=item)`. A capability
+a gear condition gives stays on the condition (`ConditionCapabilityEffect`, raising or
+lowering, wherever the condition comes from): it is a different thing from a capability an
+item gives directly, which is an `ItemCapabilityGrant` (items.md "Capability grants",
+#4445, owner ruling 2026-12-11). What a use of such a power costs
 (`world/combat/services/movement_use.py`, `gear_condition_with_cost`, #5066 decision 17
 changed for gear): a condition whose template sets `reactive_anima_cost` above zero charges
-it on every use of a movement or dodge power it gives, in a fight or out of one, through
+it on every use of a movement or dodge power the condition gives, in a fight or out of one, through
 `deduct_anima` and `accumulate_soulfray`, never refused and whatever the dodge plan's
 Soulfray box says. With no cost set the use pays physical fatigue as any other non-technique
 source. Wards, absorbs, reflects and interposes keep their fizzle rule; gear conditions keep
@@ -633,8 +635,12 @@ tiers 0-3, feeding `CombatPull`) — see `docs/architecture/resonance-threads.md
 step 3 note for the disambiguation; that path still treats CAPABILITY_GRANT as binary,
 gated only by `min_thread_level`.
 
-**Where the `power` figure comes from.** For technique grants,
-`world.conditions.services._technique_capability_values` derives power as
+**Where the `power` figure comes from.** A technique grant counts only when the technique
+is cast (#5503, ADR-5503): the cast's own power ledger sets the value
+(`TechniqueCapabilityGrant.calculate_value(effective_power=ledger.total)`, in
+`world.mechanics.technique_casts.cast_for_roll` and `world.combat.services.movement_use`).
+Before the cast, the availability oracle's `_get_technique_sources`
+(`world.mechanics.services`) previews and ranks a grant at an ambient power of
 `technique.intensity + context_free_power + contextual_thread_power(...)` —
 `CharacterThreadHandler.context_free_power` (character-level + globally-scoped
 condition/character modifiers, `technique=None`) plus
@@ -662,15 +668,12 @@ business, `world.societies.on_business.is_on_organization_business`; the paid pu
 predicate prevents: a pyromancer's fire-gift thread must never raise their ability to
 climb a wall.
 
-**`action_ctx` on the agency oracle (Task 8).** `get_effective_capability_value(sheet,
-capability, *, action_ctx=None)` threads an optional real `PullActionContext` down to
-`_technique_capability_values`. Every one of the ~13 pre-#2708 call sites is unaffected
-(keyword-only, `None` default). When omitted, an **ambient default** is built from
-`character_sheet.character.location` alone (no traits, no techniques) —
-**`TRAIT`-kind threads stay dark under this default**: a bare capability read has no way
-to know which trait, if any, the character is exercising right now, so a TRAIT thread's
-tier-0 `INTENSITY_BUMP` only contributes when a supplied `action_ctx` names the trait in
-`involved_traits`. This is a known, deliberate limitation, not a gap.
+**`action_ctx` on the agency oracle.** `get_effective_capability_value(sheet,
+capability, *, action_ctx=None)` keeps the keyword, but it is unread since #5503 removed
+the known-technique term it fed (#2708 Task 8 added it). The availability oracle builds
+its own ambient context from `character_sheet.character.location` alone (no traits, no
+techniques), so **`TRAIT`-kind threads stay dark in the uncast preview**. A cast reads
+its own power ledger instead.
 
 **A thread may move a capability's value only if it GRANTS that specific capability** —
 the curved contribution is keyed to `ThreadPullEffect.capability_grant_id`, so a
@@ -1297,6 +1300,16 @@ condition_id, terminal_resolver)` takes the designated id. Seed helpers:
 `designate_audere_conditions` (magic test factories), and the Berserk seed / factory, which
 make `FuryConfig` pk=1 when absent.
 | Inspired (Rally success) | `SocialManeuverConfig.rally_success_condition` | `world.combat.services.encounter.config.get_social_maneuver_config()` |
+| Taunted (a landed Taunt, #5328) | `SocialManeuverConfig.taunt_success_condition` | `world.combat.services.declarations.taunt.apply_taunted()` (scene resolver, fight Taunt, an NPC's authored taunt) |
+
+Taunted lands at once, so the configuration refuses a condition whose category alters
+behaviour or is not self-shakeable, one that cannot be broken free of, and one with a stage
+that feeds intensity (`SocialManeuverConfig.clean`, and `ConditionStage.clean` for a stage added
+later). It reaches Break Free and Rally by those same category and break-free fields, and Calm
+through an authored `RemoveConditionOnCheckConfig` row on Calm's `restore_sense` enhancement
+(`ensure_calm_removal`, the Berserk pattern; staff add one for the Taunted they author, and the
+handler rolls only when the target holds the condition). Intimidate's own condition is a
+separate staff-authored `APPLY_CONDITION` effect on its Success consequence.
 
 ## Admin
 

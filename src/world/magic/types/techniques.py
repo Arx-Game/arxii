@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from world.magic.types.drift import FocusOutcome
     from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.pull import PowerPart
-    from world.magic.types.substance import SubstanceCallUp
+    from world.magic.types.substance import SubstanceConjuring
     from world.mechanics.types import AppliedEffect
 
 
@@ -236,8 +236,8 @@ class TechniqueUseResult:
     price_paid: Restriction | None = None
     #: The cast's runtime intensity, so a combat rider can judge an impressive cast (#4147).
     runtime_intensity: int = 0
-    #: #5125: what calling up her gift's substance (to Trace) spent and did on this cast.
-    substance_call_up: SubstanceCallUp | None = None
+    #: #5125: what conjuring her gift's substance (to Trace) spent and did on this cast.
+    substance_conjuring: SubstanceConjuring | None = None
     #: #5123: the focus roll an unsettled caster made on this cast, or ``None`` when she
     #: was settled (no roll). Its ``lines`` are what telnet printed; the web cast result
     #: carries the same sentences.

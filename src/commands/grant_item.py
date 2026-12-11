@@ -20,7 +20,7 @@ from actions.definitions.items import GrantItemAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
-_USAGE = "Usage: grant_item <character>=<item template name>"
+_USAGE = "Usage: gm grant item <character>=<item template name>"
 
 
 class CmdGrantItem(ArxCommand):
@@ -33,10 +33,10 @@ class CmdGrantItem(ArxCommand):
     Requires JUNIOR-tier GM trust or higher (or staff).
 
     Usage:
-      grant_item <character>=<item template name>
+      gm grant item <character>=<item template name>
     """
 
-    key = "grant_item"
+    key = "gm grant item"
     locks = "cmd:all()"
     help_category = "Staff"
     action = GrantItemAction()

@@ -53,7 +53,7 @@ def _format_template_row(template: SituationTemplate) -> str:
 def _format_challenge_row(template: ChallengeTemplate) -> str:
     """Format a ChallengeTemplate listing row, leading with its difficulty band.
 
-    The band is what a GM about to ``setsituation challenge`` needs at a glance —
+    The band is what a GM about to ``stage situation challenge`` needs at a glance —
     it is the number ``resolve_challenge`` will roll against.
     """
     snippet = _description_snippet(template.goal or template.description_template)

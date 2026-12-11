@@ -136,6 +136,21 @@ def roll_gain_bonus(
     return GainBonus(outcome=outcome, percent=award.gain_bonus_percent if award else 0)
 
 
+def roll_imbue_bonus(sheet: CharacterSheet, affinity: Affinity) -> GainBonus:
+    """Roll the bonus check once for a Rite of Imbuing paid in affinity (#4456).
+
+    Imbuing is not an act with a roll of its own, so the check keeps its own stat and adds
+    the paying resonance's affinity skill. The result reads the same ``gain_bonus_percent``
+    an earned gain does and only ever adds: a result with no award row adds 0, and with no
+    bonus check configured nothing rolls.
+    """
+    outcome = _roll_bonus_check(sheet, affinity, stat=None, source=None)
+    if outcome is None:
+        return NO_GAIN_BONUS
+    award = _award_for(outcome)
+    return GainBonus(outcome=outcome, percent=award.gain_bonus_percent if award else 0)
+
+
 def roll_spend_worth(
     sheet: CharacterSheet,
     affinity: Affinity,

@@ -2,7 +2,7 @@
  * TrainingCard (#3045) — deliberate skill training allocation.
  *
  * Thin web face over `ManageTrainingAction` (`world.skills.views
- * .TrainingAllocationViewSet`) — the same seam telnet's `training` command
+ * .TrainingAllocationViewSet`) — the same seam telnet's `train skill` command
  * dispatches. Does not preempt the NPC-trainer check-composition design
  * question (#2740/#2741) — a mentor here is just an optional Persona pick,
  * exactly what `mentor_persona_id` already accepts server-side; no eligible-

@@ -160,7 +160,7 @@ artist changes persona with an *identical* body; a curse changes the body and
 - **Switching the active face** flows through `SetActivePersonaAction` (key
   `"set_active_persona"`, `actions/definitions/personas.py`, **#1347**) — a REGISTRY
   action with `target_type=SELF` and kwarg `persona_id`. Both the web
-  (`PersonaViewSet.set_active`) and telnet (`CmdPersona` / `wear-face` alias,
+  (`PersonaViewSet.set_active`) and telnet (`CmdPersona`,
   `commands/persona.py`) route through `dispatch_player_action` → `action.run()`;
   `world.scenes.services.set_active_persona` remains the sole mutator underneath.
   It sends the room its list again, built for each viewer, so a switch, a new mask and an
@@ -170,7 +170,7 @@ artist changes persona with an *identical* body; a curse changes the body and
   last face (`single_room_list`), never the face between the two. `edit_details` sends the
   list too when the face edited is the one worn (the persona or the kit).
   Bare `persona`/`persona list` on telnet renders the caller's own personas and marks
-  the active one; `persona <name>` or `wear-face <name>` triggers the switch.
+  the active one; `persona <name>` triggers the switch.
   **Scope boundary:** the pose/sdesc read-path (`record_interaction` /
   `_characters_to_active_personas`) is **not** changed here — making poses reflect the
   presented persona (with privacy/discovery/freeze) is **#1109**'s scope.

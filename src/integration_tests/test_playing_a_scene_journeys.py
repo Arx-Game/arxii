@@ -291,11 +291,11 @@ class RollingAtTheTable(JourneyCase):
         )
 
     def test_the_gm_calls_for_a_check_and_the_targets_answer(self) -> None:
-        self.assertIn("GM trust required.", self.telnet(self.ysmay, "callcheck Climbing=Hobb"))
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "check call Climbing=Hobb"))
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
-            "Usage: callcheck <name>=<target1>,<target2>,... [at <band>]",
-            self.telnet(self.ravenna, "callcheck Climbing"),
+            "Usage: check call <name>=<target1>,<target2>,... [at <band>]",
+            self.telnet(self.ravenna, "check call Climbing"),
         )
 
         # A harness character has no session, and a call's prompt goes only to non-web
@@ -304,7 +304,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet:
-            told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
+            told = self.telnet(self.ravenna, "check call Climbing=Ysmay,Hobb at easy")
         # The room's line names who was called and carries no difficulty word.
         room_line = "[Climbing] Ravenna calls for a check from Ysmay, Hobb."
         self.assertIn(room_line, told)
@@ -347,7 +347,7 @@ class RollingAtTheTable(JourneyCase):
             "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
         )
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
-            self.telnet(self.ravenna, "callcheck Climbing=Ysmay at easy")
+            self.telnet(self.ravenna, "check call Climbing=Ysmay at easy")
         call = CheckCall.objects.get(scene=self.scene)
         self.assertTold(self.hobb, "[Climbing] Ravenna calls for a check from Ysmay.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
@@ -409,7 +409,7 @@ class RollingAtTheTable(JourneyCase):
         GMProfileFactory(account=self.ravenna.db_account, level=GMLevel.JUNIOR)
         self.assertIn(
             "No such check -- try `check find <term>`.",
-            self.telnet(self.ravenna, "callcheck Ysmay's Signature Working=Ysmay at normal"),
+            self.telnet(self.ravenna, "check call Ysmay's Signature Working=Ysmay at normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
 
@@ -420,7 +420,7 @@ class RollingAtTheTable(JourneyCase):
         self.hobb.location = street
         self.assertIn(
             "You must be running an active scene to call for a check.",
-            self.telnet(self.ravenna, "callcheck Climbing=Hobb at normal"),
+            self.telnet(self.ravenna, "check call Climbing=Hobb at normal"),
         )
         self.assertFalse(CheckCall.objects.exists())
         self.ravenna.location = self.lantern
@@ -509,7 +509,7 @@ class ReactingToAPose(JourneyCase):
             self.telnet(self.ysmay, "react favorite Hobb #4"),
         )
         self.assertIn(
-            "No visible poses from Ysmay in this scene. Use 'poses Ysmay'.",
+            "No visible poses from Ysmay in this scene. Use 'endorse poses Ysmay'.",
             self.telnet(self.hobb, "react favorite Ysmay #1"),
         )
         self.assertIn(

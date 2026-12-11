@@ -137,7 +137,7 @@ class MageScarLookJourneyTests(JourneyCase):
     def test_the_typed_line_takes_a_spot(self) -> None:
         told = self.telnet(
             self.ysmay,
-            f"magescar resolve {self.pending.pk} name=Veins player={'a' * 40} "
+            f"scar resolve {self.pending.pk} name=Veins player={'a' * 40} "
             f"observer={'b' * 40} spot=neck",
         )
 

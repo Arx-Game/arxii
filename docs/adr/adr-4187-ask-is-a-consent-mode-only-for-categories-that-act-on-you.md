@@ -20,7 +20,7 @@ per-category ask/refuse switch for everyone else, which is more expressive and m
 explain to a player choosing a setting; and a makeover-only tri-state outside `ConsentMode`,
 which would have left the whitelist and blacklist, the inheritance walk and the telnet summary
 unable to see it. **Also rejected:** a `RunPython` migration to create the `makeover` row on
-production; the repo bans seed rows in migrations (ADR-0013), so the row ships in the seed for
+production; the repo bans seed rows in migrations (ADR-0237), so the row ships in the seed for
 empty databases and is named by the staff dashboard's required-content sentinel on populated
 ones. The ask itself is its own small row (`MakeoverConsentRequest`), not a `SceneActionRequest`,
 which needs a scene and carries a contested-roll response that means nothing for a haircut.

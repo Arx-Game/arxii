@@ -74,7 +74,7 @@ class GiftAcquisitionE2ETest(TestCase):
         mock_gate.return_value = None
 
         # 1. Learner buys the GiftUnlock (XP gate)
-        receipt = spend_xp_on_gift_unlock(self.sheet, self.unlock)
+        receipt = spend_xp_on_gift_unlock(self.sheet, self.unlock).receipt
         self.assertEqual(receipt.xp_spent, 10)
         self.xp_tracker.refresh_from_db()
         self.assertEqual(self.xp_tracker.total_spent, 10)

@@ -514,7 +514,7 @@ class StudyingATongue(JourneyCase):
 
     def test_self_study_earns_the_practice_rate_once_a_week(self) -> None:
         config = get_language_training_config()
-        told = self.telnet(self.ysmay, "train_language Khatic")
+        told = self.telnet(self.ysmay, "train language Khatic")
         self.assertIn("through self-study", told)
         self.assertEqual(self.earned(), config.self_study_dp_per_session)
         txn = DevelopmentTransaction.objects.get(
@@ -523,13 +523,13 @@ class StudyingATongue(JourneyCase):
         self.assertEqual(txn.source, DevelopmentSource.PRACTICE)
 
         # PRACTICE and TRAINING share one weekly slot.
-        for line in ("train_language Khatic", "train_language Khatic=Hobb"):
+        for line in ("train language Khatic", "train language Khatic=Hobb"):
             self.assertIn("You've already studied Khatic this week.", self.telnet(self.ysmay, line))
         self.assertEqual(self.earned(), config.self_study_dp_per_session)
 
     def test_a_fluent_teacher_here_earns_the_training_rate(self) -> None:
         config = get_language_training_config()
-        told = self.telnet(self.ysmay, "train_language Khatic=Hobb")
+        told = self.telnet(self.ysmay, "train language Khatic=Hobb")
         self.assertIn("with a teacher", told)
         self.assertEqual(self.earned(), config.teacher_dp_per_session)
         txn = DevelopmentTransaction.objects.get(
@@ -542,7 +542,7 @@ class StudyingATongue(JourneyCase):
         hobbs = CharacterTraitValue.objects.get(character=self.hobb.sheet_data, trait=self.trait)
         hobbs.value = 10
         hobbs.save(update_fields=["value"])
-        self.assertIn("through self-study", self.telnet(self.ysmay, "train_language Khatic=Hobb"))
+        self.assertIn("through self-study", self.telnet(self.ysmay, "train language Khatic=Hobb"))
         self.assertEqual(self.earned(), config.self_study_dp_per_session)
 
     def test_a_teacher_in_another_room_is_only_self_study(self) -> None:
@@ -550,7 +550,7 @@ class StudyingATongue(JourneyCase):
         self.hobb.location = elsewhere
         self.hobb.save()
         self.assertIn(
-            "Could not find 'Hobb'.", self.telnet(self.ysmay, "train_language Khatic=Hobb")
+            "Could not find 'Hobb'.", self.telnet(self.ysmay, "train language Khatic=Hobb")
         )
         # Sent by id, a teacher who has left the room is quietly not a teacher.
         result = self.web(
@@ -560,10 +560,10 @@ class StudyingATongue(JourneyCase):
 
     def test_usage_and_an_unknown_tongue_are_named_back(self) -> None:
         self.assertIn(
-            "Usage: train_language <language>[=<teacher>].",
-            self.telnet(self.ysmay, "train_language"),
+            "Usage: train language <language>[=<teacher>].",
+            self.telnet(self.ysmay, "train language"),
         )
-        self.assertIn(NO_SUCH_TONGUE.format("Nope"), self.telnet(self.ysmay, "train_language Nope"))
+        self.assertIn(NO_SUCH_TONGUE.format("Nope"), self.telnet(self.ysmay, "train language Nope"))
         refused = self.web(self.ysmay, "train_language", language_id=999999)
         self.assertEqual(refused.detail.message, "There is no such language.")
 
@@ -571,7 +571,7 @@ class StudyingATongue(JourneyCase):
         LanguageTrainingConfig.objects.create(
             pk=1, teacher_dp_per_session=40, self_study_dp_per_session=21
         )
-        self.telnet(self.ysmay, "train_language Khatic")
+        self.telnet(self.ysmay, "train language Khatic")
         self.assertEqual(self.earned(), 21)
 
     def test_a_session_that_crosses_a_threshold_raises_the_fluency(self) -> None:
@@ -613,12 +613,12 @@ class StudyingATongue(JourneyCase):
             name="Sealed", trait_type=TraitType.LANGUAGE, category=TraitCategory.GENERAL
         )
         LanguageFactory(name="Sealed", trait=trait, restricted=True)
-        told = self.telnet(self.ysmay, "train_language Sealed")
+        told = self.telnet(self.ysmay, "train language Sealed")
         self.assertIn(
             "No one can teach you Sealed, and it is not a tongue you can puzzle out alone.", told
         )
         CharacterTraitValue.objects.create(character=self.hobb.sheet_data, trait=trait, value=100)
-        self.assertIn("with a teacher", self.telnet(self.ysmay, "train_language Sealed=Hobb"))
+        self.assertIn("with a teacher", self.telnet(self.ysmay, "train language Sealed=Hobb"))
 
     def test_a_restricted_tongue_already_begun_can_be_studied_alone(self) -> None:
         trait = Trait.objects.create(
@@ -626,4 +626,4 @@ class StudyingATongue(JourneyCase):
         )
         LanguageFactory(name="Sealed", trait=trait, restricted=True)
         CharacterTraitValue.objects.create(character=self.ysmay.sheet_data, trait=trait, value=1)
-        self.assertIn("through self-study", self.telnet(self.ysmay, "train_language Sealed"))
+        self.assertIn("through self-study", self.telnet(self.ysmay, "train language Sealed"))

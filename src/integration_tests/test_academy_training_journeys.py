@@ -238,7 +238,7 @@ class TrainingAtTheAcademy(JourneyCase):
         success = CheckOutcome.objects.get(name="Success")
         with force_check_outcome(success) as roll:
             if by == "telnet":
-                reply = strip_ansi(self.telnet(learner, f"train {self.technique.name}=1"))
+                reply = strip_ansi(self.telnet(learner, f"train technique {self.technique.name}=1"))
             else:
                 result = self.web(learner, "train_technique", technique_id=self.technique.pk)
                 self.assertTrue(result.detail.success, result.detail.message)

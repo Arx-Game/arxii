@@ -174,7 +174,7 @@ class CallingAnImpromptuCheck(_TheLongTable):
 
     The result is the shared text line: Ravenna is told it and it is written to the
     scene's feed as an outcome line in Ysmay's name. A GM below Senior
-    trust is sent to ``setsituation`` instead (ADR-0110).
+    trust is sent to ``stage situation`` instead (ADR-0110).
     """
 
     gm_level = GMLevel.SENIOR

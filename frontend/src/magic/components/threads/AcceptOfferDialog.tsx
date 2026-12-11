@@ -2,9 +2,11 @@
  * AcceptOfferDialog — confirms acceptance of a ThreadWeavingTeachingOffer.
  *
  * Displays the XP and gold cost, then calls useAcceptTeachingOffer on confirm.
- * Errors are shown inline. On success the dialog closes (the hook already
- * invalidates the teaching-offers list query).
+ * Errors are shown inline. On success the lesson's line (what the roll gave, #4456) shows
+ * as a toast and the dialog closes (the hook already invalidates the teaching-offers list
+ * query).
  */
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,7 +32,8 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
     mutate(
       { offerId: offer.id },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
+          toast.success(result.message);
           onOpenChange(false);
         },
       }

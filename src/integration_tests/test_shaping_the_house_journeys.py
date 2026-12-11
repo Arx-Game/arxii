@@ -152,7 +152,7 @@ class StagingAProp(JourneyCase):
             "No item template named 'Nothing'.", self.telnet(self.ysmay, "stage prop Nothing")
         )
         self.assertIn(
-            "You conjure Improv Torch into being.",
+            "Created Improv Torch in this room.",
             self.telnet(self.ysmay, "stage prop Improv Torch"),
         )
         torch = self.staged_torch()
@@ -202,7 +202,7 @@ class StagingAProp(JourneyCase):
         marrow = self.make_player("Marrow", room=self.make_room("The Back Stair"))
         staff(self, marrow)
         self.assertIn(
-            "You conjure Improv Torch into being.", self.telnet(marrow, "stage prop Improv Torch")
+            "Created Improv Torch in this room.", self.telnet(marrow, "stage prop Improv Torch")
         )
         self.assertEqual(ItemInstance.objects.filter(template=self.torch).count(), 3)
 
@@ -237,6 +237,8 @@ class StagingAProp(JourneyCase):
             ]
 
         offered = ignites_for(self.hobb)
+        # Igniting by the technique casts it (#5503). Out of a fight her control makes the
+        # cast free, so the entry keeps its own name.
         self.assertEqual([action.display_name for action in offered], ["Ignite it"])
         self.assertEqual(ignites_for(self.wren), [], "Wren never learned the technique")
 

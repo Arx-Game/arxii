@@ -2,7 +2,7 @@
 
 Thin over ``SneakAction``/``UnsneakAction`` (``actions/definitions/stealth.py``) —
 the same seam the web action dispatch uses. Mirrors ``CmdHide``'s verb-branch
-shape (``commands/presence.py``); distinct from it entirely: ``hide`` is OOC
+shape (``commands/presence.py``); distinct from it entirely: ``offline`` is OOC
 presence privacy, ``sneak`` is IC concealment with mandatory OOC presence
 disclosure. No business logic in the command.
 """

@@ -612,13 +612,14 @@ CLUSTER_SEEDERS: dict[str, Callable[[], None]] = {
     # RelationshipTier ladder (25/100/500/2000 depth), the RelationshipGrowthConfig
     # singleton, and the ReactionEmoji catalog (#1699, #3957).
     "relationship_scale": _seed_relationship_scale,
-    # Social actions: authoritative social ActionTemplates + pools + Flirt/Seduce attraction
-    # effects. After social_relationships (its conditions) + checks (its CheckTypes) (#1697).
-    "social_actions": _seed_social_actions,
     # Social combat: the rally/demoralize/taunt/parley CheckTypes + Inspired
-    # condition + charm technique (#2015). After social_actions (its skills/specs)
-    # + magic (the Charmed condition).
+    # condition + charm technique (#2015). It seeds the social skills/specs it needs itself.
+    # Before social_actions, whose Taunt row rolls the Taunt CheckType made here (#5328).
     "social_combat": _seed_social_combat,
+    # Social actions: authoritative social ActionTemplates + pools + Flirt/Seduce attraction
+    # effects. After social_relationships (its conditions) + checks (its CheckTypes) (#1697)
+    # and social_combat (the Taunt check, #5328).
+    "social_actions": _seed_social_actions,
     "magic": _seed_magic,
     "items": _seed_items,
     "combat": _seed_combat,
@@ -998,11 +999,11 @@ def seeded_models_by_cluster() -> dict[str, list[type[Model]]]:
             RelationshipGrowthConfig,
             ReactionEmoji,
         ],
-        # Social actions seed ActionTemplate rows (#1697).
-        "social_actions": [ActionTemplate],
         # Social combat: 4 CheckTypes + Inspired condition + Charming Word
         # technique (#2015). Represented by Technique (the charm technique).
         "social_combat": [Technique],
+        # Social actions seed ActionTemplate rows (#1697).
+        "social_actions": [ActionTemplate],
         # Ritual counts the covenant/org lifecycle rituals seeded by
         # wire_covenant_lifecycle_rituals() (#2114) alongside Rite of Imbuing
         # and the Soul Tether rituals — so operators can see the

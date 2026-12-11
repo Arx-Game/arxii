@@ -306,8 +306,13 @@ def _service_result_line(result: Any) -> str:
     The thread retune (slice 6 of #4672) carries one; the web response returns the same
     message, so telnet and web read the same words.
     """
-    from world.magic.types.threads import ThreadResonanceChangeResult  # noqa: PLC0415
+    from world.magic.types.threads import (  # noqa: PLC0415
+        ThreadImbueResult,
+        ThreadResonanceChangeResult,
+    )
 
     if isinstance(result, ThreadResonanceChangeResult):
         return result.message
+    if isinstance(result, ThreadImbueResult):
+        return result.bonus_line
     return ""

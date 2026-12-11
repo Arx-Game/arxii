@@ -647,7 +647,7 @@ Filters are a JSON DSL (`==`, `!=`, `contains`, `has_property`, `in`,
 same path; flow authors get new action steps (`CANCEL_EVENT`,
 `MODIFY_PAYLOAD`, `PROMPT_PLAYER`, plus `EMIT_FLOW_EVENT` that also
 routes through `emit_event`); player prompts suspend via Twisted
-`Deferred` with no DB rows and resume via the `@reply` account command.
+`Deferred` with no DB rows and resume via the `prompt reply` account command.
 `DEAL_DAMAGE` / `REMOVE_CONDITION` flow steps were deferred — flows can
 still trigger those side effects today by emitting a flow event that
 calls the existing `apply_damage_to_participant` / `remove_condition`
@@ -1084,7 +1084,7 @@ What was built:
     ConditionInstance + triggers, emits `SOUL_TETHER_DISSOLVED`).
   - `request_sineating` — Sinner-initiated offer (per-scene cap, hollow-max enforcement,
     fires `PROMPT_PLAYER` to Sineater with `SineatingOffer` payload).
-  - `resolve_sineating` — Sineater `@reply` resolution (atomic: deducts anima/fatigue,
+  - `resolve_sineating` — Sineater `prompt reply` resolution (atomic: deducts anima/fatigue,
     increments `hollow_current` and `lifetime_helped`, writes `Sineating` audit row, fires
     achievement stats).
   - `perform_soul_tether_rescue` — stage-3+ rescue ritual (check roll, Strain cost,
@@ -1097,7 +1097,7 @@ What was built:
     `CONDITION_STAGE_ADVANCE_CHECK_ABOUT_TO_FIRE`; fires `PROMPT_PLAYER` to Sineater with
     `StageAdvanceBonusOffer` payload letting them commit reservoir capacity or take Strain
     to bonus the Sinner's resist check.
-  - `resolve_stage_advance_prompt` — Sineater `@reply` resolution for stage-advance prompt.
+  - `resolve_stage_advance_prompt` — Sineater `prompt reply` resolution for stage-advance prompt.
 - **`CORRUPTION_RESISTANCE` effect resolution** — passive tier-0 `ThreadPullEffect` rows on
   Sineater's `RELATIONSHIP_CAPSTONE` Thread; value derived from `lifetime_helped` for that
   resonance. Applied in `accrue_corruption` on the Sineater's own casting path only.
@@ -1153,7 +1153,7 @@ share the protagonism-lock aggregator but design independently.
 **Plan:** `docs/superpowers/plans/2026-05-04-soul-tether-ui-plan.md`
 
 Web-first frontend for the Soul Tether backend (Spec B). Makes the full Sineating loop,
-stage-advance rescue, and bond visibility playable without the `@reply` telnet path.
+stage-advance rescue, and bond visibility playable without the `prompt reply` telnet path.
 
 What was built:
 

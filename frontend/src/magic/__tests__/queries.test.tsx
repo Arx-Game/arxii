@@ -731,7 +731,13 @@ describe('useAcceptTeachingOffer', () => {
   });
 
   it('accepts offer with offerId and optional body', async () => {
-    const mockAcceptResponse = { id: 99, unlock_id: 10, xp_spent: 4 };
+    const mockAcceptResponse = {
+      id: 99,
+      unlock_id: 10,
+      xp_spent: 4,
+      message: 'Learned to weave Threadcraft for 4 XP.',
+      bonus_development_points: 0,
+    };
     vi.mocked(api.acceptTeachingOffer).mockResolvedValue(mockAcceptResponse);
 
     const { result } = renderHook(() => useAcceptTeachingOffer(), {
@@ -752,7 +758,13 @@ describe('useAcceptTeachingOffer', () => {
   });
 
   it('accepts offer without optional body', async () => {
-    const mockAcceptResponse = { id: 99, unlock_id: 10, xp_spent: 4 };
+    const mockAcceptResponse = {
+      id: 99,
+      unlock_id: 10,
+      xp_spent: 4,
+      message: 'Learned to weave Threadcraft for 4 XP.',
+      bonus_development_points: 0,
+    };
     vi.mocked(api.acceptTeachingOffer).mockResolvedValue(mockAcceptResponse);
 
     const { result } = renderHook(() => useAcceptTeachingOffer(), {

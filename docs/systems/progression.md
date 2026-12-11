@@ -946,10 +946,10 @@ until the cache next flushed.
 
 ```
 training                           — list allocations and weekly AP budget
-training add skill=<id> ap=<n> [mentor=<id>]
-training add spec=<id> ap=<n> [mentor=<id>]
-training update id=<id> [ap=<n>] [mentor=<id>]
-training remove id=<id>
+train skill add skill=<id> ap=<n> [mentor=<id>]
+train skill add spec=<id> ap=<n> [mentor=<id>]
+train skill update id=<id> [ap=<n>] [mentor=<id>]
+train skill remove id=<id>
 ```
 
 Dispatches `ManageTrainingAction` (`registry_key="manage_training"`) through the same
@@ -1013,12 +1013,12 @@ Dispatches `NominateAction` / `WithdrawNominationAction` (`registry_key="nominat
 `"withdraw_nomination"`); mirrors the web `NominationViewSet`. Replaced the `vote`
 command and its budget in #3738.
 
-### `randomscene` / `rscene` — Weekly random-scene bounties (#1348)
+### `rscene` / `randomscene` — Weekly random-scene bounties (#1348)
 
 ```
-randomscene                — list weekly targets
-randomscene claim <id>     — claim a target (must share a scene with them)
-randomscene reroll <id>    — reroll a target slot (once per week)
+rscene                — list weekly targets
+rscene claim <id>     — claim a target (must share a scene with them)
+rscene reroll <id>    — reroll a target slot (once per week)
 ```
 
 Dispatches `ClaimRandomSceneAction` / `RerollRandomSceneAction`
@@ -1045,15 +1045,8 @@ the initiator fires with `ritual fire <id>`.
 the Advancement tab's Durance card reaches the identical readiness hub, convene, and (now
 auto-firing) join flow over REST.
 
-### `pathintent` — Declare preferred next path for Audere Majora (#1348)
-
-```
-pathintent              — show current path and available next-path options
-pathintent <path_id>    — declare your intended next path
-pathintent clear        — clear the declared intent
-```
-
-Dispatches `SetPathIntentAction` / `ClearPathIntentAction`
+The path intent is declared with `durance intent` above (the `pathintent` command was removed in #5406;
+it did the same thing). It dispatches `SetPathIntentAction` / `ClearPathIntentAction`
 (`registry_key="set_path_intent"` / `"clear_path_intent"`); mirrors the web
 `PathIntentViewSet` (`PUT` / `DELETE`).
 
@@ -1083,7 +1076,7 @@ Dispatches `SetPathIntentAction` / `ClearPathIntentAction`
   `ClassLevelAdvancement` both inherit `AbstractClassLevelAdvancement` and share the
   `apply_class_level_advance` spine.
 - **Magic (Spec A)**: XP sinks for thread progression live in `world.magic.services`:
-  - `accept_thread_weaving_unlock(character, unlock)` / `compute_thread_weaving_xp_cost(character, unlock)` — Path-multiplied XP spend that opens a new thread anchor kind via `ThreadWeavingUnlock` → `CharacterThreadWeavingUnlock`
+  - `accept_thread_weaving_unlock(learner, offer)` (returns `LessonPurchase`, #4456) / `compute_thread_weaving_xp_cost(unlock, learner)` — Path-multiplied XP spend that opens a new thread anchor kind via `ThreadWeavingUnlock` → `CharacterThreadWeavingUnlock`
   - `cross_thread_xp_lock(character, thread, target_level)` — XP charged when a thread crosses a `ThreadXPLockedLevel` boundary. This is reachable on the web via the legacy `POST /api/magic/threads/{id}/cross-xp-lock/` action and on both web and telnet through the shared `PurchaseUnlockAction` seam in the Unlock Shop (`/api/progression/unlocks/purchase/` and `progression unlock thread=<id> level=<n>`).
   See `docs/systems/magic.md` for the full thread model lineup.
 

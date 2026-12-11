@@ -47,7 +47,7 @@ The core RP experience — how players interact in scenes. Arx II replaces arcan
 ### Scene Actions — DONE (PR #348)
 - **Models:** SceneActionRequest (consent flow for targeted actions)
 - **Services:** Action request creation, consent handling, resolution
-- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py
+- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py. Taunt (#5328) is also the fight's declared taunt: one `taunt` action, a Taunting consent group under All Antagonism, and a designated Taunted condition left on a landed taunt (`docs/systems/INDEX.md`, "One Taunt").
 - **Frontend:** ActionPanel, ConsentPrompt, PersonaContextMenu components
 - **Constants:** SceneActionRequestStatus, SceneActionType
 
@@ -238,9 +238,9 @@ called `set_active_persona` directly (bypassing `action.run()`); telnet had no w
   wraps `world.scenes.services.set_active_persona` (still the sole mutator).
 - **`PersonaViewSet.set_active`** now routes through `dispatch_player_action` → the action
   instead of calling the service directly. API request/response unchanged.
-- **`CmdPersona`** (`persona`, alias `wear-face`) in `commands/persona.py` — thin
+- **`CmdPersona`** (`persona`) in `commands/persona.py` — thin
   `DispatchCommand`; bare `persona`/`persona list` renders the caller's faces (active marked
-  `◄ active`); `persona <name>` or `wear-face <name>` dispatches the action.
+  `◄ active`); `persona <name>` dispatches the action.
 - **E2E:** `src/integration_tests/pipeline/test_persona_telnet_e2e.py` (telnet list/switch,
   web/telnet parity, negative cases).
 - **Scope boundary:** pose/sdesc reflection of the presented persona remains **#1109**.
@@ -301,7 +301,7 @@ until later (a declared cast resolving at combat round resolution, or a consent-
 resolving on accept).
 
 - **`EntranceAction._execute_technique_entrance`** (`actions/definitions/social.py`) — the
-  `enter <technique>[=<target>]` telnet grammar (`CmdEnter`) and the web
+  `entry <technique>[=<target>]` telnet grammar (`CmdEnter`) and the web
   `EntranceTechniqueAttachment` popover both converge here. `SceneActionRequestViewSet
   ._create_technique_entrance` (`world/scenes/action_views.py`, #2183 Task 8 fold-in)
   dispatches the same seam for the REST caller rather than the unrelated technique-as-

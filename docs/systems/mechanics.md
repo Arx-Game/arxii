@@ -98,7 +98,7 @@ Traps, instantiated at a location by a staff-triggered Action.
     from `target_object_name`, then delegating to the existing
     `instantiate_challenge()`). All wrapped in one `transaction.atomic()` block.
 - **Trigger:** `SetSituationAction` (`actions/definitions/situations.py`) +
-  `CmdSetSituation` (`commands/setsituation.py`, telnet key `setsituation`) —
+  `CmdSetSituation` (`commands/setsituation.py`, telnet key `stage situation`) —
   gated on `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass
   preserved, #2117), in-scene verb mirroring `SetTheStageAction`/`CmdSetStage`
   (STARTING tier). No duplicate-instantiation guard (intentional — see
@@ -761,7 +761,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   target menu and every dispatch check, so a forged ref for an object across the room is
   refused like one never offered.
 - **Cast at a volatile object** - see `magic.md`, "Cast at a volatile object".
-- **Telnet** - `setoff <object> [= <action>]` (`commands/set_off.py`, `CmdSetOff`) is thin
+- **Telnet** - `apply <capability> to <object>` (`commands/set_off.py`, `CmdSetOff`) is thin
   over `dispatch_player_action`.
 - **Admin** - the Volatile object kind builder edits a `Property`, its `PropertyDetonation`
   and the `Application` rows for it on one page (`web/admin/volatile_kind_builder/`; see
@@ -771,6 +771,27 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   application's `ChallengeApproach` on that template. `ChallengeTemplateProperty` and
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
+
+## Capability sources [BUILT & WIRED]
+
+`get_capability_sources_for_character` (`services.py`) is the availability oracle: one
+`CapabilitySource` per source, never summed, each with its marks (`effect_property_ids`) for
+`source_matches_application`. `CapabilitySourceType` (`constants.py`) names five kinds:
+
+- `TECHNIQUE` (`_get_technique_sources`): a known technique's grant, marked with the
+  technique's own properties.
+- `TRAIT` (`_get_trait_sources`): trained ability, no marks; availability only.
+- `CONDITION` (`_get_condition_sources`): one per active condition instance, marked with its
+  template's and stage's properties; lowering conditions are taken off these.
+- `MODIFIER` (`_get_modifier_sources`): the sheet's `CharacterModifier` rows aimed at the
+  capability (species gifts, distinctions, alternate forms), summed, no marks.
+- `ITEM` (`_get_item_sources`, #4445): one per kind of carried item (or one item) and
+  capability, from `ItemCapabilityGrant`, at the best quality-scaled value, named for the item
+  and marked with its template's properties. A capability a condition gives, gear's
+  included, stays a `CONDITION` source.
+  Read from cached rows: a repeat read makes no query. The agency oracle
+  (`world.conditions.services.get_effective_capability_value`) adds the best item value per
+  capability (`item_capability_values`). See items.md "Capability grants".
 
 ## API Endpoints
 
@@ -830,7 +851,7 @@ A superuser admin page for "I want people to be able to do X": one page per `App
 - **Techniques that do it** - every technique granting the capability and carrying the needed
   property: gift and path (the paths whose `PathGiftGrant.starter_techniques` list it, else "no
   path"; a minor gift is labelled), its properties as ticks, the grant's base and per power,
-  strength, "a cast: N anima, its own roll" (the technique's own `anima_cost`), "edit all",
+  strength under "Cast for <capability>", "a cast: N anima, its own roll" (the technique's own `anima_cost`), "edit all",
   and a "remove grant" tick (also on the near misses that grant it) that deletes the
   `TechniqueCapabilityGrant` on save.
 - **Other ways to do it** - every `TraitCapabilityDerivation`, every `ConditionCapabilityEffect`
@@ -860,7 +881,42 @@ A superuser admin page for "I want people to be able to do X": one page per `App
   capability labelled by `live.picker_label`, e.g. "Evade (dodges, lands by blinking)", Open,
   "New application"), and "Open in the Power Builder" on the Application change
   form (`links.builder_url`).
+- A species' always-on capability is its species grant's benefit condition, listed under
+  conditions (#5503).
 - Journey: `src/integration_tests/test_power_builder_journeys.py`.
+
+## Casting a capability (#5503, ADR-5503) [BUILT & WIRED]
+
+A technique gives a capability only by being cast; knowing it gives nothing. The agency
+oracle (`get_effective_capability_value`, `world.conditions.services`) has no technique term.
+The availability oracle (`get_capability_sources_for_character`) still lists a
+`TechniqueCapabilityGrant` as a TECHNIQUE source, valued at ambient power, so an action can be
+offered and ranked; the action casts it.
+
+- `world.mechanics.technique_casts.cast_for_roll(character, technique_id, capability_id, roll)`
+  runs `use_technique` (anima through the deficit and Soulfray path, the cast's own check
+  for a mishap, the fight's lethality when she is in one) and calls `roll(value, pull_bonus)`
+  with the grant's `calculate_value(effective_power=ledger.total)`. A cast a pre-cast trigger cancels gives nothing:
+  the attempt still rolls, with no capability value, so every caller gets its result.
+  Challenge casts always confirm the Soulfray risk: lack of anima never hides or refuses
+  the action.
+- `resolve_challenge` (`challenge_resolution.py`) casts for a TECHNIQUE source and rolls with
+  the cast's value; any other source rolls as before (`_resolve_roll`).
+- `castable_technique_sources(character, capability_id, *, sources=None)` (`services.py`)
+  lists the prerequisite-free TECHNIQUE sources for a capability, strongest first.
+- Missions: `technique_to_cast(character, capability, *, sources=None)`
+  (`world.missions.services.challenge_options`) returns the source to cast when the standing
+  value is 0; `challenge_options_for_character`, `_resolve_challenge_check` and support moves
+  (`_qualifier_passes`, `_support_roll`) offer and cast through it.
+- The action list names the cast's cost when it is above 0: `CAST_ENTRY_PAID`
+  (`"{name} ({cost} anima)"`, `constants.py`), priced once per technique by
+  `preview_technique_anima_cost` in `actions.player_interface._name_cast_costs`, which also
+  sets the entry's Soulfray warning.
+- A lasting power is a cast's applied condition with `ConditionCapabilityEffect` rows; a
+  species-wide one is the species grant's benefit condition. Movement and dodges already cast
+  per use (`world.combat.services.movement_use`, ADR-5066).
+- Journey: `src/integration_tests/test_casting_a_capability_journeys.py`; properties:
+  `src/integration_tests/fuzz/test_technique_capability_properties.py`.
 
 ---
 

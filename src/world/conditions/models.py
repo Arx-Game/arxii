@@ -1007,13 +1007,30 @@ class ConditionStage(
         """An emotional condition comes only from a success or a choice (#4739).
 
         A stage that feeds intensity each round may not belong to a condition a surge
-        band hands out on a failed roll (outcome success level below 1).
+        band hands out on a failed roll (outcome success level below 1), nor to the
+        condition staff designate as Taunted, which lands the moment a taunt succeeds
+        (#5328).
         """
         super().clean()
         if not self.intensity_per_round or self.condition_id is None:
             return
-        from world.combat.models import SurgeDegreeBand  # noqa: PLC0415
+        from world.combat.models import (  # noqa: PLC0415
+            SocialManeuverConfig,
+            SurgeDegreeBand,
+        )
 
+        if SocialManeuverConfig.objects.filter(
+            taunt_success_condition_id=self.condition_id
+        ).exists():
+            raise ValidationError(
+                {
+                    "intensity_per_round": (
+                        "This condition is designated as Taunted, which lands at once on a "
+                        "successful taunt, so it cannot feed intensity. Emotional conditions "
+                        "come only from a success or a choice."
+                    )
+                }
+            )
         if SurgeDegreeBand.objects.filter(
             condition_id=self.condition_id, outcome__success_level__lt=1
         ).exists():

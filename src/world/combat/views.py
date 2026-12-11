@@ -1439,10 +1439,12 @@ class CombatEncounterViewSet(ModelViewSet):
     @extend_schema(request=TauntTargetSerializer, responses=EncounterDetailSerializer)
     @action(detail=True, methods=[HTTPMethod.POST])
     def taunt(self, request: Request, pk: int | None = None) -> Response:
-        """Declare a taunting maneuver against an opponent or an ally (#2015, #4737).
+        """Declare the round's Taunt at an opponent or another fighter (#2015, #4737, #5328).
 
         Requires exactly one of ``opponent_id`` (an active opponent, drawing its aggro)
-        or ``participant_id`` (an active ally, goaded into a rolled surge).
+        or ``participant_id`` (another fighter, who rolls Composure against it). The same
+        ``taunt`` action a scene uses declares it, so a fighter who has closed Taunting
+        refuses it with her consent line.
         """
         encounter = self.get_object()
         participant = self._get_participant(request, encounter)
@@ -1463,12 +1465,13 @@ class CombatEncounterViewSet(ModelViewSet):
             action_kwargs = {"opponent_id": opponent_id}
         result = self._dispatch_combat_action(
             participant.character_sheet.character,
-            "combat_taunt",
+            "taunt",
             action_kwargs,
         )
         if not self._action_succeeded(result):
+            detail = result.detail.message if isinstance(result.detail, ActionResult) else ""
             return Response(
-                {"detail": _ERR_DECLARE_FAILED},
+                {"detail": detail or _ERR_DECLARE_FAILED},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return self._serialize_encounter(request, encounter)

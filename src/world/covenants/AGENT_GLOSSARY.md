@@ -29,7 +29,7 @@ The `CovenantType.BATTLE` covenant — an oath sworn to a martial cause. A STAND
 _Avoid_: setting active=true / "activating" a covenant (a dormant covenant rises via ritual, it is not flipped on).
 
 **Covenant of the Court**:
-The `CovenantType.COURT` covenant — a master/servants oath: a single powerful leader and the servants/apprentices/acolytes sworn to them across a wide power gulf (by design ≥1 power tier), explicitly not a co-adventuring party (e.g. "the Court of Shadows" serving the Shadowlord). Lets a peerless puissant hold a covenant role. (ADR-0057.)
+The `CovenantType.COURT` covenant — a master/servants oath: a single powerful leader and the servants/apprentices/acolytes sworn to them across a wide power gulf (by design ≥1 power tier), explicitly not a co-adventuring party (e.g. "the Court of Shadows" serving the Shadowlord). Lets a peerless puissant hold a covenant role. The leader may be a worshipped being's avatar sheet (the avatar sheet is the master); a Chosen may serve her own patron's Court. (ADR-0057, ADR-4439-A.)
 _Avoid_: retinue covenant (descriptive only), guild, household, mentor bond.
 
 **Court Pact**:

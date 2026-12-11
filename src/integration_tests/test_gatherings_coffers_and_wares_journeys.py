@@ -444,14 +444,14 @@ class RisingAndFallingInACovenant(JourneyCase):
             "You must have a GM profile to use this command.", self.telnet(tam, "gm dashboard")
         )
         # Staff see which tables sit idle; a player has no such verb.
-        self.assertIn("is not available", self.telnet(tam, "gmidle"))
+        self.assertIn("is not available", self.telnet(tam, "gm idle"))
         marrow = self.make_player("Marrow", room=self.room)
         staff = self.account_of(marrow)
         staff.is_staff = True
         staff.save(update_fields=["is_staff"])
         # The verb's lock reads the account's permissions ahead of the character's.
         staff.permissions.add("Admin")
-        self.assertIn(f"[{table.pk}] {table.name}", strip_ansi(self.telnet(marrow, "gmidle")))
+        self.assertIn(f"[{table.pk}] {table.name}", strip_ansi(self.telnet(marrow, "gm idle")))
         self.assertIn(
             "You must have a GM profile to claim a group story request.",
             self.telnet(tam, f"gm claim {request.pk}"),

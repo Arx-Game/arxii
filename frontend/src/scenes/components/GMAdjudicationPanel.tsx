@@ -5,7 +5,7 @@
  * condition, or place a situation/challenge from the browser was to type
  * `gm ...` into the scene composer — which poses it to the room as IC text
  * instead of running the action. This panel dispatches the SAME
- * prerequisite-gated REGISTRY actions telnet's `gm`/`setsituation` commands
+ * prerequisite-gated REGISTRY actions telnet's `gm`/`stage situation` commands
  * already use (`gm_invoke_check`, `gm_award_progression`, `gm_apply_condition`,
  * `set_situation`, `place_challenge`, `summon_player` — #3071,
  * `gm_trigger_dramatic_beat` — #3387) directly over the generic REST dispatch seam

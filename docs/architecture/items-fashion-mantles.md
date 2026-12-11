@@ -1367,9 +1367,10 @@ stats need combat balance; transfer service functions are independent.
 - Default authoring is empty → no live numeric change until staff author rows
   in `CovenantRoleBonus`. **[BUILT & WIRED — pending staff content]**
 - `ItemCapabilityGrant` model — items as capability sources, parallel to
-  `TechniqueCapabilityGrant`. **[ABSENT — still post-PR3]**
-- `_get_equipment_sources` extension to `get_capability_sources_for_character`.
-  **[ABSENT — still post-PR3]**
+  `TechniqueCapabilityGrant`; carried is enough; a capability from a worn condition stays
+  on the condition. **[BUILT & WIRED — #4445, ADR-4445]**
+- `_get_item_sources` extension to `get_capability_sources_for_character` (source type
+  `ITEM`), and the agency oracle's item term. **[BUILT & WIRED — #4445]**
 
 ### PR4 — Transfer Service Functions + Crafting Recipe Foundation
 

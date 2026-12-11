@@ -12,8 +12,13 @@ import type {
   RoomStateObject,
   SceneSummary,
 } from '@/hooks/types';
-import { DEFAULT_NARRATIVE_RETENTION_LIMITS, narrativeBodyCache } from '@/game/narrativeRetention';
+import {
+  DEFAULT_NARRATIVE_RETENTION_LIMITS,
+  isRefetchable,
+  narrativeBodyCache,
+} from '@/game/narrativeRetention';
 import type { MyRosterEntry } from '@/roster/types';
+import { isNewerThan } from '@/scenes/arrivalOrder';
 
 export type RoomStateResyncStatus = 'idle' | 'pending' | 'success' | 'partial' | 'failure';
 
@@ -72,8 +77,6 @@ export interface Session {
   room: RoomData | null;
   scene: SceneSummary | null;
   sceneInteractions: InteractionWsPayload[];
-  /** Bounded live-buffer state. A gap means the socket evicted rows that REST/history can recover. */
-  sceneRetention?: { retained: number; evicted: number; warning: boolean; gap: boolean };
   /** Structured scene-less interactions for the current room, kept in memory only. */
   ambientInteractions?: InteractionWsPayload[];
   /** Connection diagnostics are kept separate from authored/system story text. */
@@ -208,7 +211,6 @@ function applySessionRoomUpdate(
     // mis-send vector. Only the room row survives a scene change.
     if (session.activeThreadTab !== 'room') session.activeThreadTab = null;
     session.sceneInteractions = [];
-    session.sceneRetention = { retained: 0, evicted: 0, warning: false, gap: false };
   }
   session.scene = scene;
 }
@@ -401,11 +403,6 @@ export const gameSlice = createSlice({
         if (ambient.some((item) => item.id === action.payload.interaction.id)) return;
         const { content: _content, line: _line, ...metadata } = action.payload.interaction;
         ambient.push(metadata as InteractionWsPayload);
-        if (ambient.length > DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses) {
-          session.ambientInteractions = ambient.slice(
-            -DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses
-          );
-        }
       },
     },
     clearAmbientInteractions: (state, action: PayloadAction<MyRosterEntry['name']>) => {
@@ -577,7 +574,6 @@ export const gameSlice = createSlice({
           // erased every pose/whisper buffered since the last REST fetch.
           // Clearing only on a real scene change keeps the feed intact.
           session.sceneInteractions = [];
-          session.sceneRetention = { retained: 0, evicted: 0, warning: false, gap: false };
         }
         session.scene = scene;
         if (revision !== undefined) {
@@ -603,30 +599,24 @@ export const gameSlice = createSlice({
         const { character, interaction } = action.payload;
         const session = state.sessions[character];
         if (session) {
-          const MAX_TEMPORARY_POSES = DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses;
           if (session.sceneInteractions.some((item) => item.id === interaction.id)) return;
           // Keep only bounded identity/visibility metadata in Redux. The socket
           // handler stores the body in narrativeBodyCache before dispatching.
           const { content: _content, line: _line, ...metadata } = interaction;
           session.sceneInteractions.push(metadata as InteractionWsPayload);
-          const previous = session.sceneRetention ?? {
-            retained: 0,
-            evicted: 0,
-            warning: false,
-            gap: false,
-          };
-          let evicted = previous.evicted;
-          if (session.sceneInteractions.length > MAX_TEMPORARY_POSES) {
-            const drop = session.sceneInteractions.length - MAX_TEMPORARY_POSES;
-            session.sceneInteractions = session.sceneInteractions.slice(drop);
-            evicted += drop;
+          // Only rows the scene's REST history can give back leave the live window past the
+          // cap. A temporary scene's rows, which exist nowhere else, stay (#5482).
+          const over =
+            session.sceneInteractions.length - DEFAULT_NARRATIVE_RETENTION_LIMITS.maxTemporaryPoses;
+          if (over > 0) {
+            let toDrop = over;
+            session.sceneInteractions = session.sceneInteractions.filter((row) => {
+              if (toDrop <= 0 || !isRefetchable(row)) return true;
+              toDrop -= 1;
+              narrativeBodyCache.delete(row.id, row.timestamp, row.scene_id);
+              return false;
+            });
           }
-          session.sceneRetention = {
-            retained: session.sceneInteractions.length,
-            evicted,
-            warning: session.sceneInteractions.length >= MAX_TEMPORARY_POSES * 0.8,
-            gap: evicted > 0,
-          };
         }
       },
     },
@@ -641,7 +631,6 @@ export const gameSlice = createSlice({
       const session = state.sessions[action.payload];
       if (session) {
         session.sceneInteractions = [];
-        session.sceneRetention = { retained: 0, evicted: 0, warning: false, gap: false };
       }
     },
     // Scene-load baseline scalar (#2156 review fix): set once by GamePage's
@@ -674,7 +663,7 @@ export const gameSlice = createSlice({
       const session = state.sessions[character];
       if (session) {
         const current = session.threadLastSeen[threadKey];
-        if (current === undefined || interactionId > current) {
+        if (current === undefined || isNewerThan(interactionId, current)) {
           session.threadLastSeen[threadKey] = interactionId;
         }
       }

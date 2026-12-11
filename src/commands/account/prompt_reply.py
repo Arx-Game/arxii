@@ -14,18 +14,18 @@ class CmdPromptReply(Command):  # ty: ignore[invalid-base]
     Reply to a pending flow prompt.
 
     Usage:
-        @reply <prompt-key> <answer>
+        prompt reply <prompt-key> <answer>
 
     Sends your answer to a suspended flow that is waiting for player input.
     The prompt-key identifies which prompt you are responding to.
 
     Example:
-        @reply confirm-sacrifice yes
-        @reply choose-path north
+        prompt reply confirm-sacrifice yes
+        prompt reply choose-path north
     """
 
-    key = "@reply"
-    aliases: ClassVar[list[str]] = ["reply"]
+    key = "prompt reply"
+    aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "Account"
 
@@ -35,7 +35,7 @@ class CmdPromptReply(Command):  # ty: ignore[invalid-base]
         parts = args.split(None, 1)
 
         if len(parts) < 2:  # noqa: PLR2004
-            self.caller.msg("Usage: @reply <prompt-key> <answer>")
+            self.caller.msg("Usage: prompt reply <prompt-key> <answer>")
             return
 
         prompt_key, answer = parts[0], parts[1]

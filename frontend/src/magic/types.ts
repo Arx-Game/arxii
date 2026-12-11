@@ -139,8 +139,12 @@ export interface ImbueResponse {
   message?: string;
   /** Resonance units spent this imbue call. */
   resonance_spent?: number;
-  /** Developed points accrued this call. */
+  /** Developed points accrued this call, the amount plus the bonus check's share (#4456). */
   developed_points_added?: number;
+  /** The share of those points the bonus check added on top of one for one (#4456). */
+  bonus_developed_points?: number;
+  /** What the bonus check added, as a percentage of the amount (#4456). */
+  bonus_percent?: number;
   /** Thread levels advanced this call (0 if blocked before levelling). */
   levels_gained?: number;
   /** New thread level after imbuing. */
@@ -626,12 +630,10 @@ export interface TechniqueDamageEffect {
 }
 
 /**
- * One Capability a technique grants by being KNOWN (ADR-0248).
+ * One Capability a cast of the technique gives (ADR-5503).
  *
- * Standing possession, not something the cast does — the server's `summary`
- * line words it that way ("Knowing it grants ..."), so any chip rendered from
- * these rows must be labelled as standing, never listed beside the cast's own
- * effects as if the cast produced it (#3682).
+ * What one cast can do; knowing the technique gives none of it. The server's
+ * `summary` line names it ("Grants: Flight.").
  */
 export interface TechniqueCapabilityEffect {
   name: string;

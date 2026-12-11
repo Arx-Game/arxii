@@ -359,9 +359,9 @@ class CharacterState(BaseState):
 
         Every verb reuses the SAME predicate that gates the live command, never a
         parallel check: ``settle`` shows for persona-backed targets only (ruling
-        R2); ``sendaway`` and ``retain``/``companion promote`` show only for the
+        R2); ``sway dismiss`` and ``sway retain``/``companion promote`` show only for the
         looker who sourced the hold, gated by ``actor_holds_sway_present`` (the
-        shared predicate the ``sendaway``/``retain`` telnet verbs and the
+        shared predicate the ``sway dismiss``/``sway retain`` telnet verbs and the
         ``send_away``/``charm_asset`` action prerequisites consult) and, for a
         nameless charmed NPC, ``bind_window_open`` (the same predicate
         ``companion promote`` and ``promote_summon_to_companion`` consult).
@@ -516,10 +516,10 @@ def _allegiance_verb_prefixes(
     """Bare verb prefixes (no target name yet) the looker can act on this hold with.
 
     Every prefix reuses the SAME predicate that gates the live command, never a
-    parallel check: ``settle`` shows for a persona-backed target only (ruling R2);
-    ``retain``/``companion promote`` and ``sendaway`` show only for the looker who
+    parallel check: ``sway settle`` shows for a persona-backed target only (ruling R2);
+    ``sway retain``/``companion promote`` and ``sway dismiss`` show only for the looker who
     sourced the hold, gated by ``actor_holds_sway_present`` (the shared predicate
-    the ``sendaway``/``retain`` telnet verbs and the ``send_away``/``charm_asset``
+    the ``sway dismiss``/``sway retain`` telnet verbs and the ``send_away``/``charm_asset``
     action prerequisites consult) and, for a nameless charmed NPC,
     ``bind_window_open`` (the same predicate ``companion promote`` and
     ``promote_summon_to_companion`` consult). The caller appends ``cast
@@ -534,7 +534,7 @@ def _allegiance_verb_prefixes(
     prefixes: list[str] = []
     sheet = obj.character_sheet
     if sheet is not None:
-        prefixes.append("settle")
+        prefixes.append("sway settle")
     if is_source and instance.condition.sets_allegiance == Allegiance.ALLY_OF_CASTER:
         if sheet is not None:
             if actor_holds_sway_present(
@@ -543,7 +543,7 @@ def _allegiance_verb_prefixes(
                 kinds=frozenset({Allegiance.ALLY_OF_CASTER}),
                 instances=[instance],
             ):
-                prefixes.append("retain")
+                prefixes.append("sway retain")
         elif _bind_window_open_for(obj):
             prefixes.append("companion promote")
     # No ``instances=``: the same query the ``send_away`` action prerequisite runs,
@@ -551,7 +551,7 @@ def _allegiance_verb_prefixes(
     # another PC's charm) still sees the verb the action would accept (#4091 final
     # review).
     if actor_holds_sway_present(looker_obj, obj, kinds=ALLEGIANCE_HOLD_KINDS):
-        prefixes.append("sendaway")
+        prefixes.append("sway dismiss")
     return prefixes
 
 

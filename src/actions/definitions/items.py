@@ -1275,7 +1275,7 @@ class GrantItemAction(Action):
         if not target_name or not template_name:
             return ActionResult(
                 success=False,
-                message="Usage: grant_item <character>=<item template name>",
+                message="Usage: gm grant item <character>=<item template name>",
             )
 
         # Quiet: the loud search had told the actor "Could not find" as a bare

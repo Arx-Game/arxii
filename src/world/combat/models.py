@@ -88,6 +88,7 @@ from world.combat.constants import (
     TargetingMode,
     TargetSelection,
 )
+from world.conditions.constants import BreakFreeMode
 from world.contributors.models import CreditedContent
 from world.covenants.constants import RoleArchetype
 from world.fatigue.constants import EffortLevel
@@ -3340,8 +3341,12 @@ class MovementConfig(SharedMemoryModel):
 class SocialManeuverConfig(SharedMemoryModel):
     """Singleton (pk=1): which rows the social combat maneuvers use (#4739).
 
-    Taunt, Demoralize and Parley roll the check types set here, and a successful
-    Rally applies ``rally_success_condition``. Code finds these rows through this
+    Taunt, Demoralize and Parley roll the check types set here, a successful Rally
+    applies ``rally_success_condition``, and a successful Taunt applies
+    ``taunt_success_condition`` (#5328). Taunt and Rally each work in a scene or in a
+    fight, and a taunt's Taunted lands at the roll's success level, which an outcome
+    row's fixed severity cannot follow, so the designation lives here where both paths
+    reach it. Code finds these rows through this
     config, never by name, so renaming them in admin changes nothing. Rally's own
     check is the Rallied surge tuning's check type, not a field here. Each field may
     be blank only before it is authored; the Required content dashboard lists an
@@ -3385,6 +3390,19 @@ class SocialManeuverConfig(SharedMemoryModel):
         related_name="+",
         help_text="The condition a successful Rally gives the rallied ally (Inspired).",
     )
+    taunt_success_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The condition a successful Taunt leaves on its target (Taunted), in a scene "
+            "and in a fight (#5328). It lands at once, so it must be self-shakeable, "
+            "breakable, in a category that does not alter behaviour, and have no stage "
+            "that feeds intensity."
+        ),
+    )
 
     class Meta:
         verbose_name = "Social Maneuver Configuration"
@@ -3392,6 +3410,38 @@ class SocialManeuverConfig(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"SocialManeuverConfig(pk={self.pk})"
+
+    def clean(self) -> None:
+        """Refuse a Taunted that breaks the emotional-condition rules (#5328, #4739).
+
+        Taunted lands the moment a taunt succeeds, never held for an answer, so it may
+        not be a condition that changes how she behaves, one she cannot break free of,
+        or one whose stage feeds intensity (an emotional condition that comes from
+        losing a roll).
+        """
+        super().clean()
+        condition = self.taunt_success_condition
+        if condition is None:
+            return
+        problems: list[str] = []
+        if condition.category.alters_behavior:
+            problems.append("its category alters behaviour")
+        if not condition.category.self_shakeable:
+            problems.append("its category is not self-shakeable")
+        if condition.break_free_mode == BreakFreeMode.NONE:
+            problems.append("it cannot be broken free of")
+        if condition.stages.filter(intensity_per_round__gt=0).exists():
+            problems.append("a stage of it feeds intensity")
+        if problems:
+            raise ValidationError(
+                {
+                    "taunt_success_condition": (
+                        "Taunted lands at once, so it cannot be this condition: "
+                        + "; ".join(problems)
+                        + "."
+                    )
+                }
+            )
 
 
 class FleeTierModifier(SharedMemoryModel):
@@ -4692,7 +4742,7 @@ class SurgeDegreeBand(SharedMemoryModel):
         related_name="+",
         help_text=(
             "Condition applied to the surged player character at this outcome (a compulsion "
-            "such as Goaded is just a condition with ordinary effects). It is a cost, a "
+            "is just a condition with ordinary effects). It is a cost, a "
             "debuff: a better outcome must never carry a heavier one. Staff attach it; the "
             "surge service applies it. Blank = none."
         ),

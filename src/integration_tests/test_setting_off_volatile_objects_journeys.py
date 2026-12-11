@@ -422,7 +422,7 @@ class SettingOffTheOil(_OilOnTheLanding):
 
 class SettingOffTheOilByTyping(_OilOnTheLanding):
     def test_telnet_dispatch_declares_set_off(self) -> None:
-        told = self.telnet(self.ysmay, "setoff Spilled lamp oil")
+        told = self.telnet(self.ysmay, "apply force to Spilled lamp oil")
 
         self.assertIn("You ready your action for this round.", told)
         self.assertEqual(self.health_of(self.hunter), 100, "nothing happens until the round")
@@ -431,12 +431,12 @@ class SettingOffTheOilByTyping(_OilOnTheLanding):
         self.assertIsNone(volatile_object_property(self.oil))
 
     def test_telnet_names_what_it_needs(self) -> None:
-        self.assertIn("Usage: setoff <object>", self.telnet(self.ysmay, "setoff"))
-        self.assertIn("Could not find 'moon'", self.telnet(self.ysmay, "setoff moon"))
+        self.assertIn("Usage: apply <capability> to <object>", self.telnet(self.ysmay, "apply"))
+        self.assertIn("Could not find 'moon'", self.telnet(self.ysmay, "apply force to moon"))
         place_in_position(self.ysmay, self.street)
         self.assertIn(
-            "No available action sets off Spilled lamp oil.",
-            self.telnet(self.ysmay, "setoff Spilled lamp oil"),
+            "No available action applies force to Spilled lamp oil.",
+            self.telnet(self.ysmay, "apply force to Spilled lamp oil"),
         )
 
 
@@ -872,12 +872,12 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
         self.assertIn("No active ally named 'Spilled lamp oil'", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
-    def test_setoff_echoes_the_name_the_player_typed(self) -> None:
+    def test_apply_echoes_the_name_the_player_typed(self) -> None:
         place_in_position(self.ysmay, self.street)
 
-        told = self.telnet(self.ysmay, "setoff spilled lamp oil")
+        told = self.telnet(self.ysmay, "apply force to spilled lamp oil")
 
-        self.assertIn("No available action sets off spilled lamp oil.", told)
+        self.assertIn("No available action applies force to spilled lamp oil.", told)
 
 
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
@@ -1486,12 +1486,12 @@ class ObjectActionsNeedReach(_OilOnTheLanding):
 
         self.assertIsNone(response.data["declared_set_off"])
 
-    def test_setoff_does_not_reach_a_plain_object(self) -> None:
+    def test_apply_does_not_reach_a_plain_object(self) -> None:
         place_in_position(self.plank, self.landing)
 
-        told = self.telnet(self.ysmay, "setoff loose plank")
+        told = self.telnet(self.ysmay, "apply force to loose plank")
 
-        self.assertIn("No available action sets off loose plank.", told)
+        self.assertIn("No available action applies force to loose plank.", told)
 
 
 class ACompelledSetter(_OilOnTheLanding):
@@ -1519,7 +1519,7 @@ class ACompelledSetter(_OilOnTheLanding):
 
 
 class AConjuredBarrierInAFight(_OilOnTheLanding):
-    """Wren knows Spider Climb, which grants the climb capability, and nothing else gives
+    """Wren knows Spider Climb, whose cast grants the climb capability, and nothing else gives
     her climb. A conjured barrier with a climbing challenge stands at her spot mid-fight."""
 
     def setUp(self) -> None:
@@ -1559,7 +1559,8 @@ class AConjuredBarrierInAFight(_OilOnTheLanding):
         return [
             action
             for action in get_player_actions(character)
-            if action.display_name == "Climb the barrier"
+            # Mid-fight the climb is a cast of Spider Climb, so its name carries the cost (#5503).
+            if action.display_name.startswith("Climb the barrier")
         ]
 
     @tag("regression")

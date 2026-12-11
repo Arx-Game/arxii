@@ -44,7 +44,11 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
-from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -314,6 +318,8 @@ class AStrikingFeatureOnARollIsNotNamed(JourneyCase):
             intensity_multiplier=Decimal(0),
         )
         grant_technique(self.corvin.sheet_data.primary_persona, presence)
+        # Looming by Heavy Silence casts it (#5503), paid from his anima.
+        CharacterAnimaFactory(character=self.corvin.sheet_data, current=20, maximum=20)
 
     def tearDown(self) -> None:
         ModifierTarget.clear_trait_cache()

@@ -94,10 +94,10 @@ Each resolves the actor's active persona via
 
 ## Telnet (`commands/tavern_games.py`)
 
-`CmdGame` (`game`, help category Social): bare `game` shows the open table
-at the caller's current Place; `game open <name>=<ante>` resolves the
-`TavernGame` by name and opens a session there; `game join`/`game roll`/
-`game leave` act on the single open session at the caller's current place.
+`CmdGame` (`wager`, help category Social): bare `wager` shows the open table
+at the caller's current Place; `wager open <name>=<ante>` resolves the
+`TavernGame` by name and opens a session there; `wager join`/`wager roll`/
+`wager leave` act on the single open session at the caller's current place.
 No business logic in the command - every subverb dispatches the matching
 REGISTRY action.
 
@@ -128,7 +128,7 @@ props).
 
 One dice game rides the clone-bootstrap seed path (`world.tavern_games.seeds
 .ensure_dice_game`, cluster key `tavern_games` in `world.seeds.clusters
-.CLUSTER_SEEDERS`) - without it `game open` fails "no such game" on a fresh
+.CLUSTER_SEEDERS`) - without it `wager open` fails "no such game" on a fresh
 clone/dev DB, matching the "seeder vs fixture" line: this row is load-bearing
 for the feature to be exercisable at all, not authored content.
 

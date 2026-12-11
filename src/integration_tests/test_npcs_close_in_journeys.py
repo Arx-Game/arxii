@@ -84,6 +84,7 @@ from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
 from world.conditions.models import CapabilityType
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -93,11 +94,14 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     EffectTypeFactory,
     GiftFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueCapabilityGrantFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.magic.models.techniques import ConditionTargetKind
+from world.magic.services.condition_application import apply_technique_conditions
 from world.mechanics.factories import (
     AerialPropertyFactory,
     ChallengeInstanceFactory,
@@ -451,20 +455,40 @@ class HobbMovesOneHopARound(_TheCauseway):
 
 
 class HobbMovesTwoHops(_TheCauseway):
-    """A mortal's movement is 5; a known technique granting 5 more makes 10, two hops a round."""
+    """A mortal's movement is 5; a cast of Sprint adds 5 more for the fight, two hops a round.
+
+    Knowing Sprint gives nothing (#5503): its movement comes from the condition its cast
+    leaves on him, carrying movement 5. The cast's condition lands through the seam every
+    cast applies its conditions by (``apply_technique_conditions``).
+    """
 
     def setUp(self) -> None:
         super().setUp()
         self.hobb = self.fighter("Hobb", at=self.lane)
         # Someone to fight, who never acts, so the fight goes on between rounds.
         CombatOpponentFactory(encounter=self.encounter, name="Watcher", threat_pool=None)
-        sprint = TechniqueFactory(damage_profile=False)
-        TechniqueCapabilityGrantFactory(
-            technique=sprint,
-            capability=CapabilityType.objects.get(name="movement"),
-            base_value=5,
+        self.sprint = TechniqueFactory(damage_profile=False)
+        movement = CapabilityType.objects.get(name="movement")
+        TechniqueCapabilityGrantFactory(technique=self.sprint, capability=movement, base_value=5)
+        self.sprinting = ConditionTemplateFactory(name="Sprinting")
+        ConditionCapabilityEffectFactory(condition=self.sprinting, capability=movement, value=5)
+        TechniqueAppliedConditionFactory(
+            technique=self.sprint,
+            condition=self.sprinting,
+            target_kind=ConditionTargetKind.SELF,
+            base_duration_rounds=3,
         )
-        CharacterTechniqueFactory(character=self.hobb.sheet_data, technique=sprint)
+        CharacterTechniqueFactory(character=self.hobb.sheet_data, technique=self.sprint)
+
+    def cast_sprint(self) -> None:
+        apply_technique_conditions(
+            technique=self.sprint,
+            success_level=1,
+            effective_power=0,
+            targets_by_kind={ConditionTargetKind.SELF: [self.hobb]},
+            source_character=self.hobb,
+        )
+        self.hobb.conditions.invalidate()
 
     def move_descriptions(self) -> dict[str, str]:
         return {
@@ -474,6 +498,7 @@ class HobbMovesTwoHops(_TheCauseway):
         }
 
     def test_two_moves_in_a_round_and_the_third_is_refused(self) -> None:
+        self.cast_sprint()
         self.assertEqual(self.move_descriptions()["Move to Gate"], "2 hops left this round.")
 
         self.assertNotRefused(self.telnet(self.hobb, "position Gate"))
@@ -484,6 +509,13 @@ class HobbMovesTwoHops(_TheCauseway):
         self.assertIn(NO_MOVEMENT_LEFT, self.telnet(self.hobb, "position Hall"))
         self.assertEqual(position_of(self.hobb), self.yard)
         self.assertEqual(self.participant(self.hobb).hops_used, 2)
+
+    def test_knowing_sprint_without_casting_it_gives_one_hop(self) -> None:
+        self.assertEqual(self.move_descriptions()["Move to Gate"], ONE_HOP_LEFT)
+
+        self.assertNotRefused(self.telnet(self.hobb, "position Gate"))
+        self.assertIn(NO_MOVEMENT_LEFT, self.telnet(self.hobb, "position Yard"))
+        self.assertEqual(position_of(self.hobb), self.gate)
 
 
 class HobbsStrikeFindsNoOne(_TheCauseway):

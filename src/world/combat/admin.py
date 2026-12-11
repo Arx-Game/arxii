@@ -753,18 +753,21 @@ class SocialManeuverConfigAdmin(admin.ModelAdmin):
         "demoralize_check_type",
         "parley_check_type",
         "rally_success_condition",
+        "taunt_success_condition",
     ]
     list_select_related = [
         "taunt_check_type",
         "demoralize_check_type",
         "parley_check_type",
         "rally_success_condition",
+        "taunt_success_condition",
     ]
     autocomplete_fields = [
         "taunt_check_type",
         "demoralize_check_type",
         "parley_check_type",
         "rally_success_condition",
+        "taunt_success_condition",
     ]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002

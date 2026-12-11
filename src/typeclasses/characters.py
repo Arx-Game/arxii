@@ -804,13 +804,13 @@ class Character(ObjectParent, DefaultCharacter):
         )
         self.db.prelogout_location = location
         self.location = None
-        # #5018: what she called up lasts only while she is there.
-        self._clear_called_up_substance(keep_room=None)
+        # #5018: what she conjured lasts only while she is there.
+        self._clear_conjured_substance(keep_room=None)
 
-    def _clear_called_up_substance(self, *, keep_room) -> None:
-        """Delete her called-up substance rows and Primum sightings outside ``keep_room``.
+    def _clear_conjured_substance(self, *, keep_room) -> None:
+        """Delete her conjured substance rows and Primum sightings outside ``keep_room``.
 
-        What she called up (#5018) and what she sensed (#5125) last only while she stays.
+        What she conjured (#5018) and what she sensed (#5125) last only while she stays.
         """
         from world.magic.services.primum_perception import clear_sightings
         from world.magic.services.substance import clear_caster_substance
@@ -993,8 +993,8 @@ class Character(ObjectParent, DefaultCharacter):
         with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
             refresh_resonance_alignment(character_sheet=self.sheet_data)
 
-        # #5018: what she called up of her gift's substance lasts while she stays.
-        self._clear_called_up_substance(keep_room=self.location)
+        # #5018: what she conjured of her gift's substance lasts while she stays.
+        self._clear_conjured_substance(keep_room=self.location)
 
         # Emit MOVED for reactive triggers (e.g. scar-gated presence escalation).
         # Only emit when destination is a real room; no-op if character has no location.

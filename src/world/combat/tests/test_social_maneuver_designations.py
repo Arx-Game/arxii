@@ -47,6 +47,7 @@ from world.combat.services import (
 )
 from world.combat.social_combat_content import (
     INSPIRED_SEED_TEMPLATE_NAME,
+    TAUNTED_SEED_TEMPLATE_NAME,
     ensure_social_combat_content,
 )
 from world.conditions.factories import ConditionTemplateFactory
@@ -298,6 +299,7 @@ class SeedDesignatesUnsetFieldsTests(TestCase):
             demoralize_check_type=None,
             parley_check_type=None,
             rally_success_condition=None,
+            taunt_success_condition=None,
         )
 
         ensure_social_combat_content()
@@ -310,12 +312,18 @@ class SeedDesignatesUnsetFieldsTests(TestCase):
             config.rally_success_condition,
             ConditionTemplate.objects.get(name=INSPIRED_SEED_TEMPLATE_NAME),
         )
+        self.assertEqual(
+            config.taunt_success_condition,
+            ConditionTemplate.objects.get(name=TAUNTED_SEED_TEMPLATE_NAME),
+        )
 
     def test_the_seed_keeps_a_designation_staff_set(self) -> None:
         staff_check = CheckTypeFactory(name="Goad")
         staff_condition = ConditionTemplateFactory(name="Heartened")
         SocialManeuverConfigFactory(
-            taunt_check_type=staff_check, rally_success_condition=staff_condition
+            taunt_check_type=staff_check,
+            rally_success_condition=staff_condition,
+            taunt_success_condition=staff_condition,
         )
 
         ensure_social_combat_content()
@@ -323,4 +331,5 @@ class SeedDesignatesUnsetFieldsTests(TestCase):
         config = get_social_maneuver_config()
         self.assertEqual(config.taunt_check_type, staff_check)
         self.assertEqual(config.rally_success_condition, staff_condition)
+        self.assertEqual(config.taunt_success_condition, staff_condition)
         self.assertEqual(config.demoralize_check_type, CheckType.objects.get(name="Demoralize"))

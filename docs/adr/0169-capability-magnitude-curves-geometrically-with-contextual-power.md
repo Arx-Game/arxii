@@ -65,24 +65,19 @@ never inflate an unrelated capability's number; it can only curve the capabiliti
 explicitly authored to grant.
 
 **(D6) Both capability oracles read the same power figure — combat's `effective_power` is
-deliberately NOT threaded in.** `_technique_capability_values` derives power from
+deliberately NOT threaded in.** `_get_technique_sources` derives power from
 `technique.intensity + context_free_power + contextual_thread_power(...)`, never from
 combat's per-round intensity bumps. A character's capability standing (can they still
 see, can they still speak) must not flicker based on whether a combat encounter happens
 to be running right now — capability is a standing fact about the character, not a
 combat-round variable.
 
-This holds exactly on the ambient default, not universally: `_technique_capability_values`
-(the agency oracle, `world.conditions.services`) accepts an optional `action_ctx` and
-threads its `involved_traits` through to `contextual_thread_power`, while
-`_get_technique_sources` (the availability oracle, `world.mechanics.services`) has no
-`action_ctx` parameter at all and always builds the bare ambient context. So a TRAIT-kind
-thread's tier-0 bump can light up the agency oracle's answer during a real climbing
-action while the availability oracle never sees it. This is the intended climbing case
-(D4) working as designed — the two oracles diverge exactly when a caller supplies a real
-action context, which only the agency oracle's call sites currently do — not a bug, but
-the "same power figure" claim above is scoped to the shared ambient-default case, not a
-blanket guarantee across both oracles' full call surface.
+*Amended by ADR-5503 (2026-12-11):* the agency oracle no longer reads technique grants,
+so `_technique_capability_values` is gone and only the availability oracle's
+`_get_technique_sources` derives this ambient preview. The value a roll counts comes from
+the cast's own power (`TechniqueCapabilityGrant.calculate_value(effective_power=...)`).
+Before that, the agency oracle took an `action_ctx` and could diverge from the availability
+oracle when a caller supplied one.
 
 ## Rejected alternatives
 

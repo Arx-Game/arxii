@@ -332,45 +332,51 @@ class AnsweringAConversion(JourneyCase):
 
     def test_the_convert_accepts_and_the_rite_converts_him(self) -> None:
         self.assertIn(
-            "No conversion rite is waiting on your answer.", self.telnet(self.hobb, "conversion")
+            "No conversion rite is waiting on your answer.",
+            self.telnet(self.hobb, "accept conversion"),
         )
         offer = self._open_for_hobb()
-        listing = self.telnet(self.hobb, "conversion")
+        listing = self.telnet(self.hobb, "accept conversion")
         self.assertIn("Pending conversion offers:", listing)
         self.assertIn(f"  [{offer.pk}] Hobb, called to The Shepherd at The Chapel", listing)
-        self.assertIn(f"[{offer.pk}]", self.telnet(self.hobb, "conversion offers"))
+        self.assertIn(f"[{offer.pk}]", self.telnet(self.hobb, "accept conversion"))
         self.assertIn(
             "No conversion rite is waiting on your answer.",
-            self.telnet(self.marrow, "conversion"),
+            self.telnet(self.marrow, "accept conversion"),
         )
-        self.assertIn("Usage: conversion [offers", self.telnet(self.hobb, "conversion banquet"))
-        self.assertIn("Usage: conversion accept <id>", self.telnet(self.hobb, "conversion accept"))
         self.assertIn(
-            "That's not a valid offer id.", self.telnet(self.hobb, "conversion decline soon")
+            "That's not a valid offer id.", self.telnet(self.hobb, "accept conversion banquet")
+        )
+        self.assertIn(
+            "Usage: decline conversion <id>", self.telnet(self.hobb, "decline conversion")
+        )
+        self.assertIn(
+            "That's not a valid offer id.", self.telnet(self.hobb, "decline conversion soon")
         )
         self.assertIn(
             "Which offer? Provide an offer id.",
-            self.telnet(self.hobb, "conversion accept 999999"),
+            self.telnet(self.hobb, "accept conversion 999999"),
         )
         self.assertIn(
             "That isn't your character to answer for.",
-            self.telnet(self.marrow, f"conversion accept {offer.pk}"),
+            self.telnet(self.marrow, f"accept conversion {offer.pk}"),
         )
         self.assertEqual(self._offer().status, ConversionOfferStatus.PENDING)
 
         self.assertIn(
             "You accept the offered conversion.",
-            self.telnet(self.hobb, f"conversion accept {offer.pk}"),
+            self.telnet(self.hobb, f"accept conversion {offer.pk}"),
         )
         offer = self._offer()
         self.assertEqual(offer.status, ConversionOfferStatus.ACCEPTED)
         self.assertTrue(offer.is_sincere)
         self.assertIn(
             "That offer has already been answered.",
-            self.telnet(self.hobb, f"conversion accept {offer.pk}"),
+            self.telnet(self.hobb, f"accept conversion {offer.pk}"),
         )
         self.assertIn(
-            "No conversion rite is waiting on your answer.", self.telnet(self.hobb, "conversion")
+            "No conversion rite is waiting on your answer.",
+            self.telnet(self.hobb, "accept conversion"),
         )
         # Hobb's worship is repointed only when the rite concludes.
         self.assertFalse(WorshipDeclaration.objects.filter(character_sheet=self.hobb.sheet_data))
@@ -391,13 +397,13 @@ class AnsweringAConversion(JourneyCase):
         offer = self._open_for_hobb()
         self.assertIn(
             "You decline the offered conversion.",
-            self.telnet(self.hobb, f"conversion decline {offer.pk}"),
+            self.telnet(self.hobb, f"decline conversion {offer.pk}"),
         )
         self.assertEqual(self._offer().status, ConversionOfferStatus.DECLINED)
         self.assertIsNone(self._offer().is_sincere)
         self.assertIn(
             "That offer has already been answered.",
-            self.telnet(self.hobb, f"conversion accept {offer.pk}"),
+            self.telnet(self.hobb, f"accept conversion {offer.pk}"),
         )
         self.assertIn(
             "The rite concludes; its honors are spoken and recorded.",
@@ -409,14 +415,15 @@ class AnsweringAConversion(JourneyCase):
         # A second rite, abandoned before he answers: the inbox no longer lists it.
         self.telnet(self.ysmay, "ceremony/conversion Hobb")
         pending = WorshipConversionOffer.objects.get(status=ConversionOfferStatus.PENDING)
-        self.assertIn(f"[{pending.pk}]", self.telnet(self.hobb, "conversion"))
+        self.assertIn(f"[{pending.pk}]", self.telnet(self.hobb, "accept conversion"))
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
         self.assertIn(
             "That conversion rite has already closed.",
-            self.telnet(self.hobb, f"conversion accept {pending.pk}"),
+            self.telnet(self.hobb, f"accept conversion {pending.pk}"),
         )
         self.assertIn(
-            "No conversion rite is waiting on your answer.", self.telnet(self.hobb, "conversion")
+            "No conversion rite is waiting on your answer.",
+            self.telnet(self.hobb, "accept conversion"),
         )
 
     def test_her_own_conversion_needs_no_answer(self) -> None:
@@ -426,7 +433,8 @@ class AnsweringAConversion(JourneyCase):
         )
         self.assertFalse(WorshipConversionOffer.objects.exists())
         self.assertIn(
-            "No conversion rite is waiting on your answer.", self.telnet(self.ysmay, "conversion")
+            "No conversion rite is waiting on your answer.",
+            self.telnet(self.ysmay, "accept conversion"),
         )
         self.assertIn(
             "The rite concludes; its honors are spoken and recorded.",

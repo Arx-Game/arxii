@@ -33,7 +33,11 @@ from world.distinctions.factories import DistinctionEffectFactory, DistinctionFa
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
 from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME
-from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+)
 from world.mechanics.constants import BOTCH_IMMUNITY_CATEGORY_NAME
 from world.mechanics.factories import (
     ApplicationFactory,
@@ -174,6 +178,8 @@ class AClimberSeesWhyHerFallWasOnlyAFailure(_NicheCase):
             intensity_multiplier=Decimal(0),
         )
         grant_technique(self.ysmay.sheet_data.primary_persona, climber)
+        # Climbing by Spider Step casts it (#5503), paid from her anima.
+        CharacterAnimaFactory(character=self.ysmay.sheet_data, current=20, maximum=20)
         self.niche(self.ysmay, "Born to the Rock", target_check_category=self.climbing.category)
 
     def stored_for(self, character) -> dict:

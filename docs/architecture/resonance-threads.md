@@ -2166,7 +2166,9 @@ Dataclasses in `world/magic/types.py`:
   same wording the player saw in the preview)
 - `ThreadImbueResult(resonance_spent: int, developed_points_added: int,
    levels_gained: int, new_level: int, new_developed_points: int,
-   blocked_by: str)` — return shape for `spend_resonance_for_imbuing`
+   blocked_by: str, bonus_developed_points: int, bonus_percent: int, bonus_line: str)` —
+   return shape for `spend_resonance_for_imbuing`; the last three are the bonus check's share
+   (#4456), and `developed_points_added` is the total, the amount plus that share
 - `ThreadXPLockProspect(thread, boundary_level: int, xp_cost: int,
    dev_points_to_boundary: int)` — return shape for `near_xp_lock_threads`
 - `ActionContext(...)` — at minimum carries:
