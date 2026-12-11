@@ -60,7 +60,7 @@ enforced at join by the COURT arm of `assert_membership_level_allowed`
 (`world/covenants/handlers.py`) gates engagement on `is_on_organization_business(character_sheet,
 covenant.organization)` (`world/societies/on_business.py`, #2731, ADR-2731) — True while the
 servant is on the Court's business: in a place the Court holds, with a person the Court (or its
-leader's regard) has an opinion of, or on an active mission or story the Court commissioned.
+leader's regard) has an opinion of, or on an active mission the Court commissioned or in a story that names the Court.
 Until #2731 the gate was an active `MissionInstance` fronted by the Court alone
 (`court_missions.has_active_court_mission`, now removed). The business (not co-presence) is the
 engagement gate. This is new

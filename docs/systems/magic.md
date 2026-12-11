@@ -7381,7 +7381,7 @@ room, a FACET arm checks actually-worn items. Ten arms total (COVENANT_ROLE, TEC
 GIFT, TRAIT, SANCTUM, RELATIONSHIP_TRACK, RELATIONSHIP_CAPSTONE, FACET, MANTLE, ORGANIZATION);
 the `ORGANIZATION` arm (#2731) is true while the character is on the organization's business,
 `world.societies.on_business.is_on_organization_business` (a place it holds, a person it has
-an opinion of, or a mission or story it commissioned; ADR-2731). The paid pull
+an opinion of, a mission it commissioned, or a story that names it as a subject; ADR-2731). The paid pull
 `_anchor_in_action` is unchanged and still treats an organization thread as always involved.
 The canonical case this predicate exists to catch: a
 pyromancer's fire-gift thread must not raise their ability to climb a wall.

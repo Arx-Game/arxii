@@ -830,7 +830,7 @@ of three holds: a place the Court holds (owned room, a tenant or trustee lease, 
 a person she is dealing with whom the Court has an opinion of (its reputation for that
 persona outside the Unknown band, or a nonzero `NpcRegard` held by the Court's leader), or an
 active mission whose offer's NPC role fronts the Court (`faction_affiliation`), or an active
-story whose `Story.organization` is the Court. A `NULL` `source_offer` (a room-trigger run)
+story that names the Court's organization as a subject (an active `StoryProtectedSubject`). A `NULL` `source_offer` (a room-trigger run)
 never matches. The leader is the Court's one head: the opinion source is the Court's own
 `leader.primary_persona`.
 

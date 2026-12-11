@@ -58,7 +58,8 @@ _Avoid_: enemy, alliance (that is `OrgPact`), faction link.
 **On the organization's business** (`is_on_organization_business`, #2731, ADR-2731):
 Whether a character is doing an organization's work right now: true while she is in a place it
 holds, with a person it has an opinion of (friend or foe, or its head's regard), or on a
-mission or story it commissioned. One check that an organization thread's free boost and a Court
+mission it commissioned or a story that names it as a subject (`StoryProtectedSubject`; every
+organization a story names counts). One check that an organization thread's free boost and a Court
 servant's engagement both read. The Court's own wording for the same thing is "on the master's
 business".
 _Avoid_: on a mission for the organization (a mission is only one of the three ways), org activity.

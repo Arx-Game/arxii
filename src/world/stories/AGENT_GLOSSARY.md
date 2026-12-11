@@ -213,6 +213,9 @@ Every enforcement point (the NPC-fate death guard, `StakeSerializer` staking
 validation, `StakeResolution` writer fire-time recheck, `add_opponent`
 spawning) funnels through the single `check_subject_custody` seam
 (`world.stories.services.custody`) rather than checking independently.
+An active row naming an organization (`subject_organization`) also says the story touches that
+organization: while the story is active its participants are on that organization's business
+(`world.societies.on_business`, #2731), for every organization the story names.
 _Avoid_: NPC dependency, load-bearing NPC (Protected Subject is the general term now).
 
 **Custody Clearance**:

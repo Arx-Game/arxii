@@ -11632,7 +11632,6 @@
   - stalking_predators <- predators.PredatorBand
   - secret_victimhoods <- secrets.SecretVictim
   - faction_rules <- standoffs.FactionRule
-  - stories_on_behalf <- stories.Story
   - org_tasks <- tasking.OrgTask
   - org_tasks_targeting <- tasking.OrgTask
   - capability_projects <- societies.OrganizationCapabilityProjectDetails
@@ -12401,7 +12400,6 @@
   - character_sheet -> character_sheets.CharacterSheet [FK] (nullable)
   - created_in_era -> stories.Era [FK] (nullable)
   - covenant -> covenants.Covenant [FK] (nullable)
-  - organization -> societies.Organization [FK] (nullable)
   - primary_table -> gm.GMTable [FK] (nullable)
   - owners -> evennia.AccountDB [M2M]
   - active_gms -> gm.GMProfile [M2M]

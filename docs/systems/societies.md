@@ -456,8 +456,12 @@ one of three holds:
   persona), so for any other organization only reputation counts.
 - **Commission.** An ACTIVE `MissionInstance` she takes part in whose `source_offer.role`
   fronts the organization (`faction_affiliation`; a room-trigger run has no offer and counts for
-  no one), or an ACTIVE `Story` with `organization` set that she has an active
-  `StoryParticipation` in.
+  no one), or an ACTIVE `Story` she has an active `StoryParticipation` in that names the
+  organization as a subject: an active `StoryProtectedSubject` row (story-level or
+  beat-level) whose `subject_organization` is it. A story may name any number of
+  organizations and each one counts (owner ruling 2026-12-11: "Any named org counts"). A
+  beat's `Stake` rows are not read: a stake is a wager a player may opt into, not a statement
+  of whom the story touches, and reading them would walk every beat of the story.
 
 Readers: `_anchor_ambiently_active`'s ORGANIZATION arm (`world.magic.services.resonance`, the free
 boost of an organization thread) and `can_engage_membership`'s COURT arm
@@ -468,9 +472,11 @@ writers through `PopsParentRowsMixin` (ADR-0298), so a repeat read runs no query
 (cleared by `LocationOwnership` / `LocationTenancy`), `Persona.cached_organization_reputations`
 (`OrganizationReputation`), `Persona.cached_active_regards_held` (`NpcRegard`),
 `CharacterSheet.cached_mission_participations` (`MissionParticipant`) and
-`CharacterSheet.cached_story_participations` (`StoryParticipation`). A mission's or story's
-status, and `Story.organization`, are read off the identity-mapped instance, which follows its
-own saves.
+`CharacterSheet.cached_story_participations` (`StoryParticipation`) and
+`Story.cached_active_protected_subjects` (`StoryProtectedSubject`, whichever writer adds,
+deactivates or moves a row: the telnet `story protect`, the `protected-subjects` API or the
+admin inline). A mission's or story's status is read off the identity-mapped instance, which
+follows its own saves.
 
 ### LegendEntry
 

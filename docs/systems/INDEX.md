@@ -8972,8 +8972,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - **Court engagement** (#1589, reworked #2731): the COURT arm of `can_engage_membership`
     reads `world.societies.on_business.is_on_organization_business(character_sheet,
     covenant.organization)`, the same check the organization thread's free boost reads
-    (a place, a person the organization has an opinion of, or a commissioned mission or
-    story). `court_missions.py` and `has_active_court_mission` are gone.
+    (a place, a person the organization has an opinion of, a commissioned mission, or a
+    story that names the organization as a subject). `court_missions.py` and `has_active_court_mission` are gone.
   - **Court gulf helper** (`world.covenants.power_tier`, #1589):
     - `power_tier_for_level(level: int) -> int` — maps levels 1–5 → tier 1,
       6–10 → tier 2, 11–15 → tier 3, etc. (`ceil(level / TIER_ONE_MAX_LEVEL)`).

@@ -766,8 +766,8 @@ bump never lands where the ladder's own tiers actually sit.
   is on the organization's business, one shared check
   (`world.societies.on_business.is_on_organization_business`) that a Court vow's engagement
   now reads too: a place the organization holds, a person it has an opinion of (friend or
-  foe, or its head's regard), or a mission or story it commissioned (new
-  `Story.organization`). The paid pull is unchanged. Not authored yet: the tier-0
+  foe, or its head's regard), or a mission it commissioned or an active story that names
+  it as a subject (`StoryProtectedSubject`; every organization a story names counts). The paid pull is unchanged. Not authored yet: the tier-0
   `ThreadPullEffect` rows an organization thread's boost reads (staff content, no rows
   ship in the repo).
 
