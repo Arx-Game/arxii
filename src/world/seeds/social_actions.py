@@ -109,7 +109,7 @@ _POOL_CONSEQUENCES: dict[str, list[tuple[str, str, int]]] = {
     ],
     # PLACEHOLDER wording (#5328): the owner edits these three lines.
     "Taunt": [
-        ("Failure", "The jibe falls flat", 1),
+        ("Failure", "The taunt falls flat", 1),
         (_OUTCOME_PARTIAL_SUCCESS, "It stings, but they shrug it off", 2),
         ("Success", "The words cut deep", 1),
     ],
