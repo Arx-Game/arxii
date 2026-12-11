@@ -421,6 +421,13 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
             errors.setdefault(
                 "arriver_body", "Author at least one of bystander_body / arriver_body."
             )
+        # A word in braces other than the two slots would reach the room raw (#5422).
+        from world.narrative.ambient_content import entry_line_problem  # noqa: PLC0415
+
+        for field in ("bystander_body", "arriver_body"):
+            problem = entry_line_problem(getattr(self, field))
+            if problem:
+                errors.setdefault(field, problem)
         if errors:
             raise ValidationError(errors)
 

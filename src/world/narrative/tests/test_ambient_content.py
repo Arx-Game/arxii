@@ -370,12 +370,13 @@ class RenderBodyTests(TestCase):
         self.assertIn(persona.name, result)
         self.assertIn("Slew the Emperor", result)
 
-    def test_no_sheet_returns_body_unchanged(self) -> None:
+    def test_no_sheet_renders_nothing(self) -> None:
+        """A slot with nothing to fill it sends no line, never the raw slot (#5422)."""
         from world.narrative.ambient_content import _render_body
 
         character = CharacterFactory()
         body = "Something happens. {name} is here."
-        self.assertEqual(_render_body(body, character), body)
+        self.assertIsNone(_render_body(body, character))
 
 
 class LegendMurmurJourneyTests(TestCase):

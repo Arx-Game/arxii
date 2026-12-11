@@ -15,16 +15,27 @@ from __future__ import annotations
 
 from datetime import timedelta
 import random
+import re
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 
-from world.narrative.constants import ConditionConnector, ConditionType, NarrativeCategory
+from world.narrative.constants import (
+    ConditionConnector,
+    ConditionType,
+    EntryLineParent,
+    NarrativeCategory,
+)
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.objects.models import ObjectDB
+
+    from flows.models import Trigger
+    from world.character_sheets.models import CharacterSheet
 
 #: Where a species condition reads from: the species the face presents, never the real one
 #: (#5403). The room's bystanders receive the line.
@@ -36,6 +47,22 @@ SPECIES_FILTER_PATH = "character.item_data.shown_species.name"
 NAME_SLOT = "{name}"
 DEEDS_SLOT = "{deeds}"
 IDENTIFYING_SLOTS = (NAME_SLOT, DEEDS_SLOT)
+
+#: The refusal for an entry line holding any word in braces but the two slots (#5422).
+ENTRY_LINE_SLOT_PROBLEM = "Only {name} and {deeds} can go in braces."
+_SLOTS_PATTERN = re.compile("|".join(re.escape(slot) for slot in IDENTIFYING_SLOTS))
+
+
+def entry_line_problem(text: str) -> str:
+    """Why this entry-line text cannot be saved, or "" when it can (#5422).
+
+    An entry line fills only ``{name}`` and ``{deeds}``. Any other brace, such as ``{they}``
+    or ``{name.key}``, would reach the room raw, so it is refused when the line is saved.
+    """
+    rest = _SLOTS_PATTERN.sub("", text)
+    if "{" in rest or "}" in rest:
+        return ENTRY_LINE_SLOT_PROBLEM
+    return ""
 
 
 def _compile_condition_leaf(condition: AmbientEmoteCondition) -> dict:
@@ -140,29 +167,34 @@ def _format_deed_list(titles: list[str]) -> str:
     return f"{', '.join(titles[:-1])}, and {titles[-1]}"
 
 
-def _render_body(body: str, character: object) -> str:
+def _render_body(body: str, character: object) -> str | None:
     """Substitute {name}/{deeds} placeholders from the entering persona's deeds.
 
     Static lines (no placeholders) pass through unchanged — zero overhead for
-    existing #2471 lines.
+    existing #2471 lines. A line whose slot cannot be filled (no sheet, no persona, or
+    ``{deeds}`` for a persona with no deeds) renders as None and is not sent (#5422): the
+    owner's rule is that nothing is sent in place of a line whose conditions are not met.
     """
     if not _line_identifies_arriver(body):
         return body
     sheet = character.character_sheet
     if sheet is None:
-        return body
+        return None
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     try:
         persona = active_persona_for_sheet(sheet)
     except ObjectDoesNotExist:
-        return body
+        return None
     if persona is None:
-        return body
-    name = persona.display_ic()
-    deeds = persona.legend_murmur.deed_titles
-    deeds_str = _format_deed_list(deeds)
-    return body.replace(NAME_SLOT, name).replace(DEEDS_SLOT, deeds_str)
+        return None
+    rendered = body.replace(NAME_SLOT, persona.display_ic())
+    if DEEDS_SLOT in body:
+        deeds = persona.legend_murmur.deed_titles
+        if not deeds:
+            return None
+        rendered = rendered.replace(DEEDS_SLOT, _format_deed_list(deeds))
+    return rendered
 
 
 def _line_identifies_arriver(body: str) -> bool:
@@ -170,11 +202,28 @@ def _line_identifies_arriver(body: str) -> bool:
     return any(slot in body for slot in IDENTIFYING_SLOTS)
 
 
+def _bystander_sheets(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the arriver, any typeclass with a sheet
+    room: object,
+) -> list[CharacterSheet]:
+    """The sheets of every other character in the room: who reads a bystander line."""
+    sheets = []
+    for obj in room.contents:
+        if obj.pk == character.pk:
+            continue
+        sheet = obj.character_sheet
+        if sheet is not None:
+            sheets.append(sheet)
+    return sheets
+
+
 # The arriver is a Character typeclass instance; is_sneaking takes the ObjectDB base.
 def _deliver_line(
     line: AmbientEmoteLine,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
-    room: object,
+    bystander_sheets: list[CharacterSheet],
+    *,
+    ooc_source: str,
 ) -> None:
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
     from world.stealth.services import is_sneaking  # noqa: PLC0415
@@ -186,25 +235,17 @@ def _deliver_line(
     # line that identifies her (name or deeds) is not delivered to the room. A line that does
     # not still fires. The arriver's own line is addressed to her and is unaffected.
     if _line_identifies_arriver(line.bystander_body) and is_sneaking(character):
-        bystander_body = ""
+        bystander_body = None
     else:
         bystander_body = _render_body(line.bystander_body, character)
     arriver_body = _render_body(line.arriver_body, character)
-    if bystander_body:
-        bystander_sheets = []
-        for obj in room.contents:
-            if obj.pk == character.pk:
-                continue
-            sheet = obj.character_sheet
-            if sheet is not None:
-                bystander_sheets.append(sheet)
-        if bystander_sheets:
-            send_narrative_message(
-                recipients=bystander_sheets,
-                body=bystander_body,
-                category=category,
-                ooc_note="Ambient room reaction (bystander register, #2471).",
-            )
+    if bystander_body and bystander_sheets:
+        send_narrative_message(
+            recipients=bystander_sheets,
+            body=bystander_body,
+            category=category,
+            ooc_note=f"{ooc_source} (bystander register).",
+        )
     if arriver_body:
         arriver_sheet = character.character_sheet
         if arriver_sheet is not None:
@@ -212,17 +253,101 @@ def _deliver_line(
                 recipients=[arriver_sheet],
                 body=arriver_body,
                 category=category,
-                ooc_note="Ambient room reaction (arriver register, #2471).",
+                ooc_note=f"{ooc_source} (arriver register).",
             )
 
 
-def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
+def _scar_condition_is_active(trigger: Trigger) -> bool:
+    """Whether the bearer's scar condition behind this trigger is active and not suppressed.
+
+    The trigger handler loads ``source_condition`` with its triggers, so this reads no rows.
+    """
+    from world.conditions.handlers import is_active_at  # noqa: PLC0415
+
+    instance = trigger.source_condition
+    if instance is None or instance.resolved_at is not None:
+        return False
+    return is_active_at(instance, timezone.now())
+
+
+def _fireable(
+    lines: list[AmbientEmoteLine], last_fired_at: datetime | None, now: datetime
+) -> list[AmbientEmoteLine]:
+    """The lines whose wait has passed, measured from ``last_fired_at`` (None: never fired)."""
+    return [
+        line
+        for line in lines
+        if last_fired_at is None or now >= last_fired_at + timedelta(minutes=line.cooldown_minutes)
+    ]
+
+
+def _pick_and_roll(lines: list[AmbientEmoteLine]) -> AmbientEmoteLine | None:
+    """Pick one line by weight and roll its chance to fire; None when the roll fails."""
+    from world.checks.outcome_utils import select_weighted  # noqa: PLC0415
+
+    line = select_weighted(lines)
+    if random.randint(1, 100) > line.fire_chance:  # noqa: S311 # NOSONAR game RNG
+        return None
+    return line
+
+
+def _deliver_scar_group(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the bearer, any typeclass with a sheet
+    room: object,
+    line_ids: list[int],
+    trigger: Trigger,
+) -> bool:
+    """Deliver one of a Mage Scar's entry lines for its bearer's arrival (#5422).
+
+    Three things differ from a room line. Nothing is sent unless the bearer's scar condition
+    is active, nor unless another character is in the room to read it. The wait is the
+    bearer's own (``CharacterSheet.scar_line_fired_at``), one wait across all her scars, so
+    one bearer never uses up another bearer's line.
+    """
+    if not _scar_condition_is_active(trigger):
+        return False
+    bystanders = _bystander_sheets(character, room)
+    if not bystanders:
+        return False
+    sheet = character.character_sheet
+    now = timezone.now()
+    lines = list(
+        AmbientEmoteLine.objects.filter(
+            pk__in=line_ids, parent_type=EntryLineParent.SCAR, is_active=True
+        ).select_related("scar__condition_template")
+    )
+    fireable = _fireable(lines, sheet.scar_line_fired_at, now)
+    if not fireable:
+        return False
+    line = _pick_and_roll(fireable)
+    if line is None:
+        return False
+    scar = line.scar
+    _deliver_line(
+        line,
+        character,
+        bystanders,
+        ooc_source=(
+            f"Mage Scar entry line #{line.pk}, scar '{scar.condition_template.name}' "
+            f"(#{scar.pk}), borne by {character.key} (#{character.pk}), #5422"
+        ),
+    )
+    sheet.scar_line_fired_at = now
+    sheet.save(update_fields=["scar_line_fired_at"])
+    return True
+
+
+def deliver_ambient_group(
+    *, payload: object, line_ids: list[int], trigger: Trigger | None = None
+) -> bool:
     """Pick + deliver one line from an already-matched condition group (#2471 v2).
 
     Called by a derived Flow's CALL_SERVICE_FUNCTION step once its Trigger's filter has
     already matched — this function never re-decides whether the condition holds, only
     which line (among ``line_ids``) fires, subject to cooldown and a fire-chance roll.
-    Returns True when a line fired (for tests); False on any quiet exit.
+    A Mage Scar's group passes its ``trigger`` too (#5422), and goes through
+    ``_deliver_scar_group``. Returns True when a line fired (for tests); False on any quiet
+    exit.
     """
     character = payload.character
     room = payload.destination
@@ -230,6 +355,8 @@ def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
         return False
     if character.character_sheet is None:
         return False
+    if trigger is not None:
+        return _deliver_scar_group(character, room, line_ids, trigger)
 
     now = timezone.now()
     lines = list(AmbientEmoteLine.objects.filter(pk__in=line_ids, is_active=True))
@@ -241,14 +368,16 @@ def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
     ]
     if not fireable:
         return False
-
-    from world.checks.outcome_utils import select_weighted  # noqa: PLC0415
-
-    line = select_weighted(fireable)
-    if random.randint(1, 100) > line.fire_chance:  # noqa: S311 # NOSONAR game RNG
+    line = _pick_and_roll(fireable)
+    if line is None:
         return False
 
-    _deliver_line(line, character, room)
+    _deliver_line(
+        line,
+        character,
+        _bystander_sheets(character, room),
+        ooc_source="Ambient room reaction (#2471)",
+    )
     line.last_fired_at = now
     line.save(update_fields=["last_fired_at"])
     return True
