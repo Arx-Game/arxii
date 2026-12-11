@@ -772,6 +772,27 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
 
+## Capability sources [BUILT & WIRED]
+
+`get_capability_sources_for_character` (`services.py`) is the availability oracle: one
+`CapabilitySource` per source, never summed, each with its marks (`effect_property_ids`) for
+`source_matches_application`. `CapabilitySourceType` (`constants.py`) names five kinds:
+
+- `TECHNIQUE` (`_get_technique_sources`): a known technique's grant, marked with the
+  technique's own properties.
+- `TRAIT` (`_get_trait_sources`): trained ability, no marks; availability only.
+- `CONDITION` (`_get_condition_sources`): one per active condition instance, marked with its
+  template's and stage's properties; lowering conditions are taken off these.
+- `MODIFIER` (`_get_modifier_sources`): the sheet's `CharacterModifier` rows aimed at the
+  capability (species gifts, distinctions, alternate forms), summed, no marks.
+- `ITEM` (`_get_item_sources`, #4445): one per kind of carried item (or one item) and
+  capability, from `ItemCapabilityGrant`, at the best quality-scaled value, named for the item
+  and marked with its template's properties; a magical grant only while she holds its
+  `while_condition` from that item, adding the condition's marks and `gear_condition_id`.
+  Read from cached rows: a repeat read makes no query. The agency oracle
+  (`world.conditions.services.get_effective_capability_value`) adds the best item value per
+  capability (`item_capability_values`). See items.md "Capability grants".
+
 ## API Endpoints
 
 ### Modifier Categories

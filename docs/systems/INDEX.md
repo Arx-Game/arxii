@@ -68,7 +68,8 @@
   nothing is ticked or stored. Capability sources
   carry their marks (`CapabilitySource.effect_property_ids`): a technique its own, a condition
   its template's and stage's (`_get_condition_sources`, one source per condition instance),
-  trained ability, species and distinctions none; `source_matches_application`
+  a carried item its template's properties (`_get_item_sources`, #4445), trained ability,
+  species and distinctions none; `source_matches_application`
   (`world/mechanics/services.py`) is the one match test for movement, dodging and challenge
   approaches.
 - **Combat damage on levels (#5424):** an attack roll per target, then an impact roll against
@@ -1848,10 +1849,18 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `ConditionInstance.source_item` marks the instances gear owns;
   `reconcile_worn_conditions` / `reconcile_item_wearers` / `release_worn_conditions`
   (`world/items/services/worn_conditions.py`) are called from `equip_item`, `unequip_item`,
-  `spend_resonance_for_imbuing`, the item admin and the delete paths. A gear condition's
-  movement and dodge powers charge its `reactive_anima_cost` and overspend into Soulfray
+  `spend_resonance_for_imbuing`, the item admin and the delete paths. A gear condition may
+  lower a capability but never raise one; the item's capability lives on its
+  `ItemCapabilityGrant` tied to the condition (#4445). Each movement and dodge use of such a
+  grant charges the condition's `reactive_anima_cost` and overspends into Soulfray
   (`gear_condition_with_cost`, `world/combat/services/movement_use.py`). See
   [items.md](items.md) "Worn conditions" and [conditions.md](conditions.md) "Gear conditions".
+- **Item capability grants (#4445, ADR-4445):** `ItemCapabilityGrant` (`world/items/models.py`):
+  a kind of item or one item gives a capability to whoever carries it, bags included
+  (`CharacterCarriedItemsHandler.everything`). `_get_item_sources` /
+  `item_capability_values` (`world/mechanics/services.py`) feed both capability oracles as
+  `CapabilitySourceType.ITEM` sources; a magical grant runs through its `while_condition`.
+  See [items.md](items.md) "Capability grants".
 - **Source:** `src/world/conditions/`
 - **Details:** [conditions.md](conditions.md)
 ### Species

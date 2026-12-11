@@ -7,3 +7,5 @@
 **Rejected:** fatigue only (a cheap power that lasts as long as the item is worn); an item that holds a spell cast on each use (a new way to cast from an item); a mantle that works for anyone who wears it; a per-item on and off switch; bringing a dispelled condition back at the start of her next turn; and letting an item and a technique give the same condition (every condition ending would have to check her gear).
 
 > Status: accepted · Amends: #5066 decision 17 for gear-sourced conditions · Source: issue #5074, owner rulings 2026-11-20 · verify against `src/world/combat/services/movement_use.py` (`gear_condition_with_cost`, `_use_gear_power`) and `src/world/items/services/worn_conditions.py`
+>
+> Amended by ADR-4445: a gear power's capability comes from its item grant, run through the worn condition; the per-use anima rule is unchanged and reads the grant's condition.

@@ -257,5 +257,9 @@ The substance an item carries and the Primum step it carries it at (`ItemSubstan
 _Avoid_: enchantment, infusion, imbued
 
 **Worn condition** (#5074, ADR-5074):
-A condition an item puts on whoever wears it (`ItemWornCondition`: the item, the `ConditionTemplate`, and for a mantle optionally the attunement level it needs). The wearer holds it while the item is equipped in any slot and loses it when the item comes off. It is how an enchantment does anything beyond a facet's bonus: it carries check bonuses, resistances, capabilities and properties like any condition. Her condition list names the item as its source to her alone.
+A condition an item puts on whoever wears it (`ItemWornCondition`: the item, the `ConditionTemplate`, and for a mantle optionally the attunement level it needs). The wearer holds it while the item is equipped in any slot and loses it when the item comes off. It is how an enchantment does anything beyond a facet's bonus: it carries check bonuses, resistances, debuffs and properties like any condition, and gates the item's magical capability grant (#4445). It may lower a capability but never raise one; the capability lives on the item's capability grant. Her condition list names the item as its source to her alone.
 _Avoid_: enchantment (a facet is imagery and a flat bonus), item buff, gear power
+
+**Capability grant (item)** (#4445, ADR-4445):
+A capability an item gives whoever carries it (`ItemCapabilityGrant`): a kind of item (every torch) or one item, the capability, and its value. Carried is enough, in her hands, worn or in a bag she carries. It is the item's capability source (`CapabilitySourceType.ITEM`), named for the item on her roll ("Fire: Torch") and marked with the template's properties. A magical grant names the worn condition it runs through (`while_condition`), which gates it and charges each use the condition's anima cost.
+_Avoid_: equipment source (an item in a pouch is not equipment), item capability effect, tool power
