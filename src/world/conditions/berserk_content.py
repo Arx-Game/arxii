@@ -111,8 +111,20 @@ def ensure_restore_to_sense_effect(berserk_template: ConditionTemplate) -> None:
     test factory. This seeds the ActionEnhancement (sourced on the Berserk
     ConditionTemplate itself — the enhancement source only satisfies the
     one-FK constraint; dispatch is by ``base_action_key``) and the
-    ``RemoveConditionOnCheckConfig`` rolling Persuasion. The "Restore to
-    Sense" ActionTemplate row itself rides the social-actions seeder.
+    ``RemoveConditionOnCheckConfig`` rolling Persuasion. The "Restore to Sense"
+    ActionTemplate row itself rides the social-actions seeder.
+    """
+    ensure_calm_removal(berserk_template)
+
+
+def ensure_calm_removal(template: ConditionTemplate) -> None:
+    """Let Calm (``restore_sense``) lift ``template``: one removal row, rolling Persuasion.
+
+    Calm lifts each condition through its own authored ``RemoveConditionOnCheckConfig`` row on
+    the one ``restore_sense`` enhancement (#2845). Berserk's row came first; Taunted and
+    Intimidate's condition each get one the same way (#5328). The enhancement is made by
+    whichever seed runs first and is found by its key afterwards. Nothing is made while the
+    Persuasion check is not authored.
     """
     from actions.constants import EnhancementSourceType  # noqa: PLC0415
     from actions.models import ActionEnhancement  # noqa: PLC0415
@@ -128,12 +140,12 @@ def ensure_restore_to_sense_effect(berserk_template: ConditionTemplate) -> None:
         defaults={
             "is_involuntary": False,
             "source_type": EnhancementSourceType.CONDITION,
-            "condition": berserk_template,
+            "condition": template,
         },
     )
     RemoveConditionOnCheckConfig.objects.get_or_create(
         enhancement=enhancement,
-        condition=berserk_template,
+        condition=template,
         defaults={
             "check_type": check_type,
             "resistance_check_type": None,

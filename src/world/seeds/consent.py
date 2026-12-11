@@ -9,6 +9,7 @@ Category tree (#2170, #5412: a player's rule on a group or on any group above it
 nearest first; with no rule anywhere on the chain, the group's own default applies):
   All Antagonism (root, FRIENDS_WHITELIST; framing and declared disfavor read this row)
     ├─ Hostile        → Intimidate                 (ALL_BUT_BLACKLIST)
+    ├─ Taunting       → Taunt                      (ALL_BUT_BLACKLIST)
     ├─ Blackmail      → Blackmail                  (ALL_BUT_BLACKLIST)
     ├─ Manipulative   → Deceive, Persuade          (ALL_BUT_BLACKLIST; a social imperative
     │                                               can force action)
@@ -75,6 +76,20 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         20,
         # Open until a player closes it. The blacklist refuses in every mode, so this
         # behaves as Everyone does.
+        ConsentMode.ALL_BUT_BLACKLIST,
+        False,
+        False,
+    ),
+    (
+        "taunt",
+        "Taunting",
+        # PLACEHOLDER (agent-drafted player-facing copy, #5328): the owner rewrites it.
+        "Mockery, gloating and taunts meant to wound or provoke you.",
+        21,
+        # Open until a player closes it. The blacklist refuses in every mode, so this
+        # behaves as Everyone does (owner ruling 2026-12-11: everything on by default for
+        # now; playtesting may change it). The same setting covers a taunt in a scene and
+        # in a fight.
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -222,6 +237,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
 # opt-in axis) and general (public performance) stay independent EVERYONE roots.
 _CATEGORY_PARENTS: dict[str, str] = {
     "hostile": "antagonism",
+    "taunt": "antagonism",
     "blackmail": "antagonism",
     "drain": "antagonism",
     "boon": "antagonism",
@@ -242,6 +258,7 @@ _TEMPLATE_CATEGORY_MAP: dict[str, str] = {
     # blacklist apply to it. With no group it skipped them.
     "seduce": "romantic",
     "intimidate": "hostile",
+    "taunt": "taunt",
     "blackmail": "blackmail",
     "feed": "drain",
     "drain": "drain",

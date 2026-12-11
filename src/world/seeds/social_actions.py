@@ -33,6 +33,11 @@ _OUTCOME_PARTIAL_SUCCESS = "Partial Success"
 # here. The two area actions have no target and never wait, so they have none.
 _SOCIAL_ACTION_TEMPLATES = [
     ("intimidate", "Intimidate", "Intimidation", "single", "skull", 0, "intimidate {target}"),
+    # Taunt (#5328): one action for a scene and a fight. It rolls the same "Taunt" check the
+    # fight designates on SocialManeuverConfig, so the seed cluster for it runs after the social
+    # combat cluster that makes that check. A success leaves the designated Taunted condition,
+    # laid by the scene resolver (world.scenes.taunt_resolver), not by a consequence effect.
+    ("taunt", "Taunt", "Taunt", "single", "target", 0, "taunt {target}"),
     # Blackmail reuses the Intimidation check (coercion by threat), gated by the
     # `blackmail` consent category and resolved by the defender's plausibility band; on
     # success BlackmailAction mints Leverage founded on the pressed secret (#1680).
@@ -101,6 +106,12 @@ _POOL_CONSEQUENCES: dict[str, list[tuple[str, str, int]]] = {
         ("Failure", "Intimidation falls flat", 1),
         (_OUTCOME_PARTIAL_SUCCESS, "Target rattled but holds firm", 2),
         ("Success", "Target cowed and compliant", 1),
+    ],
+    # PLACEHOLDER wording (#5328): the owner edits these three lines.
+    "Taunt": [
+        ("Failure", "The jibe falls flat", 1),
+        (_OUTCOME_PARTIAL_SUCCESS, "It stings, but they shrug it off", 2),
+        ("Success", "The words cut deep", 1),
     ],
     "Blackmail": [
         ("Failure", "The threat rings hollow", 1),
@@ -436,6 +447,29 @@ def _attach_attraction_effects(
         )
 
 
+def _attach_intimidated_condition(consequence) -> None:
+    """Leave the sample ``<intimidated>`` condition on a successful Intimidate (#5328).
+
+    Intimidate's own condition is staff-authored and set on this Success row, as Seduce's
+    Smitten is. The sample row exists only under ``SEED_SAMPLE_CONTENT``
+    (``world.combat.social_combat_content``), so nothing is attached without it.
+    """
+    from world.checks.constants import EffectTarget, EffectType  # noqa: PLC0415
+    from world.checks.models import ConsequenceEffect  # noqa: PLC0415
+    from world.combat.social_combat_content import INTIMIDATED_SEED_TEMPLATE_NAME  # noqa: PLC0415
+    from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+
+    template = ConditionTemplate.objects.filter(name=INTIMIDATED_SEED_TEMPLATE_NAME).first()
+    if template is None:
+        return
+    ConsequenceEffect.objects.get_or_create(
+        consequence=consequence,
+        effect_type=EffectType.APPLY_CONDITION,
+        condition_template=template,
+        defaults={"target": EffectTarget.TARGET, "execution_order": 0, "condition_severity": 1},
+    )
+
+
 def seed_social_action_content() -> None:
     """Cluster entry — seed social ActionTemplates + pools + Flirt/Seduce attraction effects."""
     ensure_social_action_templates()
@@ -449,3 +483,6 @@ def seed_social_action_content() -> None:
     _attach_attraction_effects(
         seduce_success, include_smitten=True, affection_shift=SEDUCE_AFFECTION_SHIFT
     )
+    # Intimidate leaves its own condition, apart from Taunted (#5328): sample content only.
+    _, intimidate_success = _success_consequence("Intimidate")
+    _attach_intimidated_condition(intimidate_success)
