@@ -3292,6 +3292,7 @@
   - techniquedraftcapabilitygrant_grants <- magic.TechniqueDraftCapabilityGrant
   - thread_pull_effects <- magic.ThreadPullEffect
   - combat_pull_grants <- combat.CombatPullResolvedEffect
+  - item_grants <- items.ItemCapabilityGrant
   - military_units <- military.MilitaryUnit
   - military_unit_values <- military.MilitaryUnitCapability
   - assist_patterns <- missions.MissionAssistPattern
@@ -5358,6 +5359,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -5518,6 +5520,12 @@
   - target -> mechanics.ModifierTarget [FK]
   - level -> items.AccentLevel [FK]
 
+### ItemCapabilityGrant
+**Foreign Keys:**
+  - item_template -> items.ItemTemplate [FK] (nullable)
+  - item_instance -> items.ItemInstance [FK] (nullable)
+  - capability -> conditions.CapabilityType [FK]
+
 ### ItemCheckModifier
 **Foreign Keys:**
   - template -> items.ItemTemplate [FK]
@@ -5575,6 +5583,7 @@
   - item_facets <- items.ItemFacet
   - item_styles <- items.ItemStyle
   - worn_conditions <- items.ItemWornCondition
+  - capability_grants <- items.ItemCapabilityGrant
   - stored_outfits <- items.Outfit
   - outfit_slots <- items.OutfitSlot
   - showcases <- items.ShowcaseState
@@ -5663,6 +5672,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -5884,6 +5894,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -6029,6 +6040,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -6075,6 +6087,7 @@
   - interaction_bindings <- items.TemplateInteraction
   - appearance_effects <- items.ItemTemplateAppearanceEffect
   - disguise_kit_effects <- items.DisguiseKitEffect
+  - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
   - gem_details <- items.GemDetails
@@ -8285,6 +8298,7 @@
 - `held_effect_for(mod: 'CharacterModifier') -> 'HeldEffect' - A distinction-sourced modifier row as the effect, held rank and stored value.`
 - `hidden_consequence_ids(rows: 'Sequence[WeightedConsequence]') -> 'frozenset[int]' - The ids of ``rows`` with an effect that carries a condition nobody has discovered yet.`
 - `holder_level_of(sheet: 'CharacterSheet') -> 'int' - The level a sheet's boosts are read at: its current level, at least 1.`
+- `item_capability_values(character: 'ObjectDB') -> 'dict[int, int]' - The best item value per capability pk she carries (#4445): the agency oracle's item`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points at the holder's level width, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
