@@ -8,12 +8,13 @@ passed. Nothing is written to the database, so a server restart, or the identity
 dropping the room, clears every cooldown in it; a line may then fire early, which is
 harmless.
 
-A key is anything hashable that names what waits. A room or area entry line (#2471) uses
-:func:`line_key`, so an area line waits in each of its rooms on its own. A Mage Scar's line
-(#5422) uses :func:`scar_line_key`, so a library scar's line borne by several characters waits
-only in the room it fired in, and :func:`scar_bearer_key` for its bearer, so her several scars
-send one line per arrival between them. Another kind of line
-with a cooldown adds a key function of its own here and uses the same record.
+A key is anything hashable that names what waits. A room or area entry line (an
+``AmbientEmoteLine`` row, #2471) uses :func:`ambient_emote_line_key`, so an area line waits in
+each of its rooms on its own. A Mage Scar's line (#5422) uses :func:`scar_line_key`, so a
+library scar's line borne by several characters waits only in the room it fired in, and
+:func:`scar_bearer_key` for its bearer, so her several scars send one line per arrival between
+them. Another kind of line with a cooldown adds a key function of its own here and uses the
+same record.
 """
 
 from __future__ import annotations
@@ -22,9 +23,9 @@ from collections.abc import Hashable
 from datetime import datetime, timedelta
 
 
-def line_key(line_pk: int) -> tuple[str, int]:
-    """The key an entry line waits under in a room."""
-    return ("entry_line", line_pk)
+def ambient_emote_line_key(line_pk: int) -> tuple[str, int]:
+    """The key a room or area entry line (an ``AmbientEmoteLine`` row) waits under in a room."""
+    return ("ambient_emote_line", line_pk)
 
 
 def scar_line_key(scar_pk: int) -> tuple[str, int]:

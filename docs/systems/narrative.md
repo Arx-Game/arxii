@@ -235,7 +235,7 @@ characters in the room and to the arriver, and, only when something was sent, st
 
 - `deliver_ambient_group(*, payload, line_ids)`: a room or area line, after its derived trigger
   matched. It skips lines waiting in this room, picks one by weight, rolls its `fire_chance` and
-  sends it with `wait_keys=[line_key(line.pk)]`.
+  sends it with `wait_keys=[ambient_emote_line_key(line.pk)]`.
 - `deliver_scar_lines(character, room)`: a Mage Scar's line (next section).
 
 ## A Mage Scar's entry line (#5422)
@@ -282,7 +282,7 @@ clears? Like we'll clearly need cooldown mechanics there".
   clears it, and a line may then fire early.
 - **How.** `is_waiting(key, now)` answers and forgets a wait that has ended; `start(key, now,
   minutes)` starts one (0 minutes records nothing) and forgets every ended wait.
-- **Keys.** `line_key(line_pk)`: a room or area entry line waits per room, for its own
+- **Keys.** `ambient_emote_line_key(line_pk)`: a room or area entry line waits per room, for its own
   `cooldown_minutes`, so an area line waits in each room apart. `scar_line_key(scar_pk)`: a Mage
   Scar's line waits per room. `scar_bearer_key(character_pk)`: a Mage Scar's bearer waits per
   room. Another kind of line with a cooldown adds a key function there.

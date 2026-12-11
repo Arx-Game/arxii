@@ -26,7 +26,7 @@ from world.narrative.constants import (
     ConditionType,
     NarrativeCategory,
 )
-from world.narrative.line_cooldowns import line_key, scar_bearer_key, scar_line_key
+from world.narrative.line_cooldowns import ambient_emote_line_key, scar_bearer_key, scar_line_key
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
 from world.narrative.types import EntryText
 
@@ -311,7 +311,7 @@ def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
     fireable = [
         line
         for line in AmbientEmoteLine.objects.filter(pk__in=line_ids, is_active=True)
-        if not room.line_cooldowns.is_waiting(line_key(line.pk), now)
+        if not room.line_cooldowns.is_waiting(ambient_emote_line_key(line.pk), now)
     ]
     if not fireable:
         return False
@@ -329,7 +329,7 @@ def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
         cooldown_minutes=line.cooldown_minutes,
         ooc_source="Ambient room reaction (#2471)",
     )
-    return send_entry_text(text, character, room, wait_keys=[line_key(line.pk)])
+    return send_entry_text(text, character, room, wait_keys=[ambient_emote_line_key(line.pk)])
 
 
 def deliver_scar_lines(
