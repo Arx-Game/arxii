@@ -165,7 +165,7 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
         self.assertIn("Fire: Torch", self.roll_card_labels(self.ysmay))
 
     def test_by_typing(self) -> None:
-        told = self.telnet(self.ysmay, "setoff Spilled lamp oil")
+        told = self.telnet(self.ysmay, "apply Fire to Spilled lamp oil")
 
         self.assertIn("You ready your action for this round.", told)
 
@@ -177,8 +177,8 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
 
         self.assertEqual(self.offered(self.ysmay), [])
         self.assertIn(
-            "No available action sets off Spilled lamp oil.",
-            self.telnet(self.ysmay, "setoff Spilled lamp oil"),
+            "No available action applies Fire to Spilled lamp oil.",
+            self.telnet(self.ysmay, "apply Fire to Spilled lamp oil"),
         )
 
     def test_dropping_the_pack_takes_the_torch_with_it(self) -> None:
