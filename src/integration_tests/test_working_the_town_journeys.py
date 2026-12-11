@@ -782,7 +782,8 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
             self.assertIn(
                 "that's unmistakably Ysmay.", self.telnet(self.wat, "identify Stag Mask=Ysmay")
             )
-        self.assertEqual(len(capture.calls), 1)
+        # Wat's roll, and Ysmay's to notice him studying her face.
+        self.assertEqual(len(capture.calls), 2)
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
 
         # A scene gives each of them a new roll.

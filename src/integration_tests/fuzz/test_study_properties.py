@@ -28,6 +28,7 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.conditions.constants import SIGHT_CAPABILITY_NAMES, SightCapability
 from world.conditions.factories import (
+    CapabilityTypeFactory,
     ConditionCategoryFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -42,7 +43,6 @@ from world.forms.services.study import Finding, read_look, reads, study_person
 from world.scenes.models import Interaction
 from world.scenes.services import create_mask
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
-from world.vitals.seeds import ensure_sight_capabilities
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -103,7 +103,8 @@ class _AStranger(HypothesisTestCase):
     def _build(self):
         flush_test_caches()
         ensure_level_ladder()
-        ensure_sight_capabilities()
+        for name in SIGHT_CAPABILITY_NAMES:
+            CapabilityTypeFactory(name=name, innate_baseline=0)
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         self.outcomes = {
             level: CheckOutcomeFactory(name=f"<study {level}>", success_level=level)

@@ -104,7 +104,13 @@ class StudyTargetPrerequisite(Prerequisite):
         found = _study_target(kwargs)
         if found is None:
             return False, STUDY_WHOM_MESSAGE
-        if found == actor or _unseen(actor, found, kwargs):
+        if found == actor:
+            # Her own face is her own; there is nothing of herself to study.
+            return (
+                False,
+                NO_MASK_LINE if purpose == StudyKind.IDENTITY else LOOK_NOT_VISIBLE_MESSAGE,
+            )
+        if _unseen(actor, found, kwargs):
             return False, LOOK_NOT_VISIBLE_MESSAGE
         viewer = resolve_actor_sheet(actor)
         sheet = resolve_actor_sheet(found)
