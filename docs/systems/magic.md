@@ -2131,7 +2131,7 @@ profiles, `apply_perk_conditions` applies every applied condition through the sh
 reads back which perk offered a held condition. `tell_perk_sights_of_cast` (#5403) puts no
 perk text on the cast line: after the cast commits it sends one private line
 (`narrate_privately`) to each onlooker who can attribute the cast and whose sight reads perks
-(`sight_reading.reads_perks`, over `conditions.sight.active_sights`) and who is not kept from
+(`perk_sight` above 0 in `conditions.sight.sight_values_by_sheet`, #5423) and who is not kept from
 room lines (`resolve_broadcast_exclusions`, so a dreamside sleeper is not told), holding the
 persona's name and, for each perk on the technique's thread that is switched on for that persona, the
 staff name and the filled sight text (`shown_perk_text(..., thread_id=)`). The caster is not
@@ -2233,11 +2233,13 @@ and Rite of Re-swearing (#4759, #4929, #4940) are replaced by thread perks in #4
 (ADR-4458). The `FacetNeededByFlourish` exception, the entrance flourish and the Audere Majora
 offer keep their names and are unchanged.
 
-### What a viewer reads of magic: the eye and a magical sight (#5403) [BUILT & WIRED]
+### What a viewer reads of magic: the eye and a magical sight (#5403, #5423) [BUILT & WIRED]
 
-`services/sight_reading.py` composes what a look adds for magic. A character is always read as
-presented now: the persona worn, with any kit disguise on it. Nothing here rolls, writes or
-uses a sight up. The sight itself is a condition (see `conditions.md` "Magical sight").
+`services/sight_reading.py` holds what the eye reads of magic and the sight techniques a
+character knows. What a sight reads on a look or a study is composed in
+`world.forms.services.study` (`read_look`, `study_person`; see `appearance_and_identity.md`
+"Studying"). A sight is a capability a condition grants (see `conditions.md` "Magical sight").
+A character is always read as presented now: the persona worn, with any kit disguise on it.
 
 | Function | Purpose |
 |----------|---------|
@@ -2246,9 +2248,9 @@ uses a sight up. The sight itself is a condition (see `conditions.md` "Magical s
 | `scars_the_eye_reads(instances, *, viewer_sheet, target, scars=None)` | A condition list less the scars the viewer's eye does not read, with each read scar's eye line. The one rule for the observed-conditions list and the combat payload. |
 | `mage_scar_ids(condition_ids)` | Which of these conditions are Mage Scars, in one query for a whole payload. |
 | `revealable_scar_keys(sheet, *, persona=None, marks=None)` | The scars a look could still turn up (`scar:<template pk>`), server side only. |
-| `read_with_sight(viewer_sheet, target_sheet, *, sight=None, face=None) -> SightRead \| None` | What the viewer's sights add to one look: `reveal`, `replaces_roll` (a cast sight is up, so the look makes no roll of its own), `aura`, `scars`, `perks`. |
-| `reads_perks(sight)` | Whether a sight up reads perks (also read by the cast seam). |
-| `known_sight_techniques(sheet)`, `active_sight_names(sheet)` | The "Look with" buttons and the status chips. |
+| `known_sight_techniques(sheet)` | The techniques she knows that put a sight up: the "Study with" choices. |
+| `self_sight_rows()` | Every technique row that puts a sight on its caster, read once and cached. |
+| `filled_line(text, name, read_pronouns)` | A sight text with the bearer's name and pronouns filled. |
 
 **The eye.** A scar reads its condition's `observer_description`. It reads nothing when it marks
 no body or its condition is not visible to others. A persona's or kit's stated way of hiding
@@ -2257,13 +2259,12 @@ the scar shows through (`is_visible_at_rest`, or tier at or above
 `SCAR_SHOWS_THROUGH_CLOTHING_TIER`). A reveal finds what a persona hides, never what only
 clothing covers.
 
-**A sight.** A grant (aura, scar detail, perks, true nature) reads when the best sight giving it
-did not fail; a sight no cast applied counts as `SIGHT_UNCAST_SUCCESS_LEVEL`. Aura, scar detail
-and perks read whole, and only true nature is graded by the success level
-(`forms.services.looks.sight_reveal`). A scar-detail sight also reads a scar that marks no
-body, but not a body scar that is hidden or covered unless the reveal reaches it. The aura reads
-in words (`drift.aura_in_words`, also the telnet `aura` command). A perk sight reads the perks
-switched on for the persona shown, under any concealment.
+**A sight (#5423).** Every sight reads on the scene's one look roll against the face, raised by
+`sight_levels` of the viewer's value for it: aura sight reads the aura in words
+(`drift.aura_in_words`), lowered by the target's `aura_veil`; scar sight reads scar detail; perk
+sight reads the perks switched on for the persona shown, under any concealment; true sight
+raises the roll for what a face or disguise hides. A reading above 0 succeeds. A sight at 0
+reads nothing of its kind. No look uses a sight up: it lasts as long as its condition.
 
 A cast resolves whatever it rolls, and a sight row's `minimum_success_level` can leave it with no
 sight up. `EnhancedSceneActionResult.sight_applied` says whether a sight went up on the caster,

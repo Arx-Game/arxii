@@ -117,7 +117,7 @@ answers "is this even fake." _Avoid_: recognize check, unmask roll.
 
 **Disguise sight** (#4396, #5337):
 A character's eye for one `DisguiseKind`: her total on the `disguise_sight` lever target
-named for the kind eases the Identification check against a disguise of that kind
+named for the kind eases the look roll (Perception since #5423) against a disguise of that kind
 (`disguise_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
 A bonus on the check, never a reveal (ADR-5337): a strong enough disguise still beats her.
 The disguise's kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false name.
@@ -168,3 +168,16 @@ character looks, so a persona that says how it hides it, or the strongest kit co
 hides it by the rule that hides a Mage Scar, and a look that turns up its key (`corruption:<pk>`) shows it. What the corruption sets off
 around the character is a triggered effect and is never hidden. _Avoid_: corruption mark (that
 is a Mage Scar from the Abyss), corruption status.
+
+## Studying (#5423)
+
+**Study** (#5423, ADR-5423-A):
+A closer look at a person or a thing that reads the scene's one stored look roll for something
+more: a hidden condition, an enchantment, the identity under a mask, a mood, a threat, or a
+piece's credits. Identify and sense are studies for identity and for mood. An invasive study may
+be noticed; a benign one never is. _Avoid_: analyze, inspect, reveal, scan, examine (that is the
+item details panel).
+
+**Finding** (#5423):
+One thing a study can find, named to the client only by an opaque handle until it is read.
+_Avoid_: clue (that is the investigation system's), secret, discovery.

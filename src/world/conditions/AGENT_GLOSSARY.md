@@ -283,13 +283,21 @@ condition (`last_rally_attempt_at`). One Rally eases every hold on her (#5347), 
 by one level. _Avoid_: combat rally,
 scene rally (as two things), steady plan.
 
-**Sight** (#5403, ADR-5403-B):
-A magical sight: a condition whose template grants at least one reading, so that its bearer reads
-more of another character on a look. A cast sight is used up by one chosen look at a character;
-a sight no cast applied stays up. Not the same as **Disguise sight** (forms glossary), which only
-eases an identification check, or as Primum sensing, which is an effect of a check.
-_Avoid_: aura sight (for the whole kind), true sight, detect magic.
+**Sight** (#5403, #5423, ADR-5423-A):
+A magical sight: a capability (`SightCapability`: aura sight, scar sight, perk sight, true sight)
+that a condition grants at a value, so its bearer reads more of others on a look or a study. Any
+condition can grant one (a cast, worn gear, a species benefit, a perk), and a thread grant counts
+too. Each `SIGHT_POINTS_PER_LEVEL` adds a success level to the reading; at 0 a sight reads nothing
+of its kind. A look never uses a sight up. Not the same as **Disguise sight** (forms glossary),
+which eases the look roll against a disguise, or as Primum sensing, which is an effect of a check.
+_Avoid_: grant (for one kind of sight; the `SightGrant` tick boxes were removed in #5423), detect
+magic.
 
-**Grant** (of a sight, #5403):
-One thing a sight reads: aura, scar detail, perks or true nature (`SightGrant`). The set is fixed
-by code, and staff turn grants on for a condition template. _Avoid_: sight type, sight power.
+**Aura veil** (#5423):
+The capability that opposes aura sight: each level of it lowers a viewer's reading of the bearer's
+aura. _Avoid_: aura shield, aura block.
+
+**Revealed by** (#5423):
+The capability a condition category needs a study to hold above 0 before it can find a hidden
+condition of that category, or an enchantment a worn item gives (`ConditionCategory.revealed_by`).
+Blank means plain eyes and skill can find it. _Avoid_: detection type.

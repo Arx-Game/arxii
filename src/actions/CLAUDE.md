@@ -42,12 +42,12 @@ Every refused target, absent, concealed or an unanswered persona, gets the one m
 
   **An action does not reach a character through a face not worn now (#5403).** `Action.check_availability`
   asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
-  `target_persona_id`; `challenge`, `identify`, `sense_mood` and `rally` add an integer `target`,
+  `target_persona_id`; `challenge`, `study` and `rally` add an integer `target`,
   which the persona menu sends as a persona id) and, on a face not worn,
   refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
   availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
-  `run()`. An action with its own line for somebody elsewhere (`identify`, `challenge`,
-  `sense_mood`, `rally`, `send_away`) overrides `Action.persona_not_worn_refusal` and answers with
+  `run()`. An action with its own line for somebody elsewhere (`challenge`, `rally`,
+  `send_away`) overrides `Action.persona_not_worn_refusal` and answers with
   that line, so the two cannot be told apart. The scene's REST request, cast and boon-options endpoints (`world.scenes.action_views`)
   never reach `run()` either and ask it before they read the character behind a target. A new action that takes a persona id needs nothing; one that reads a persona id under
   another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
@@ -130,7 +130,7 @@ Consent is the one cause that removes an item without a reason, because a reason
 - **`target_resolution.py`**: `resolve_persona_pk_to_character(persona_id)`, the one
   persona-to-character hop, since every web surface names a persona (which may be a mask) while
   registry actions act on the character underneath. Shared by Look (`target_persona_id`),
-  Identify, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
+  Study, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
   still runs its own perception/consent/presence checks afterward, so resolving never grants
   anything by itself.
 

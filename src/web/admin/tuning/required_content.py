@@ -3711,6 +3711,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         UNHORSED_CONDITION_NAME,
     )
     from world.conditions.constants import (  # noqa: PLC0415
+        SIGHT_CAPABILITY_NAMES,
         UNCONSCIOUS_CONDITION_NAME,
         FoundationalCapability,
     )
@@ -4482,6 +4483,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "by design."
             ),
             probe=NamedRowsProbe(label="CapabilityType", names=(FoundationalCapability.MOVEMENT,)),
+        ),
+        ContentDependency(
+            key="sight-capability-types",
+            label="Sight capability types",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/conditions/sight.py sight_values()",
+            consequence=(
+                "Every magical sight reads as 0: a sight technique casts and its condition "
+                "lands, but no look or study reads an aura, a scar, a perk, a disguise or a "
+                "hidden condition with it, and an aura veil hides nothing."
+            ),
+            probe=NamedRowsProbe(label="CapabilityType", names=tuple(SIGHT_CAPABILITY_NAMES)),
         ),
         # --- ModifierTarget: required (no numeric fallback) ------------------------------
         ContentDependency(

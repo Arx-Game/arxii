@@ -1809,11 +1809,13 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   field, never `alters_behavior` and never the condition's name (`alters_behavior` is the
   PC-consent gate, a separate axis); see combat's Allegiance entries and ADR-4091, amending
   ADR-0058/ADR-0059.
-- **Magical sight (#5403, ADR-5403-B) [BUILT & WIRED]:** a condition whose template grants
-  readings (`sight_reads_aura` / `sight_reads_scars` / `sight_reads_perks` /
-  `sight_reads_true_nature`, plus `sight_text`); `ConditionInstance.cast_success_level`;
-  `conditions/sight.py` (`active_sight`, `active_sights`, `consume_sight`);
-  `SettleConfig.sight_seconds`. `conditions/line_filler.py` (`persona_line_problem`,
+- **Magical sight (#5403, #5423, ADR-5423-A) [BUILT & WIRED]:** five sight capabilities
+  (`SightCapability`: aura, scar, perk and true sight, and the aura veil) that any condition
+  grants through a `ConditionCapabilityEffect`; `ConditionTemplate.sight_text` (what a study
+  reads); `ConditionCategory.revealed_by` (the capability a hidden condition of that category
+  needs); `ConditionInstance.cast_success_level`; `conditions/sight.py` (`sight_values`,
+  `sight_values_by_sheet`, `sight_levels`, `is_sight`); `SettleConfig.sight_seconds`. No look
+  uses a sight up. `conditions/line_filler.py` (`persona_line_problem`,
   `fill_persona_line`) fills the lines told about a persona; its `unknown_keyword_problem` is the
   one refusal every template with words in braces uses (#5505). See `docs/systems/conditions.md`.
 - **Settled round effects (#4120, ADR-4120) [BUILT & WIRED]:** `SettleConfig` singleton
@@ -2000,8 +2002,8 @@ shapeshift lifecycle.
 - **Integrates with:** character_sheets (appearance, character anchor), scenes (Persona,
   `PersonaDiscovery`, `CharacterRelationship`-adjacent familiarity), mechanics
   (ModifierSource / CharacterModifier), magic (CharacterTechnique), npc_services
-  (`random_active_functionary` botch picker), actions (`IdentifyAction`, registry key
-  `identify`)
+  (`random_active_functionary` botch picker), actions (`StudyAction`, registry key `study`;
+  `StudyItemAction`, `study_item`; #5423)
 - **Source:** `src/world/forms/`
 - **Details:** [forms.md](forms.md)
 ### Appearance & Identity (architecture)
@@ -2010,7 +2012,7 @@ true-form/natural baseline compose into what a viewer sees — plus the per-pers
 descriptor overlay, cosmetic editing, and shapeshift slots.
 
 - **Spans:** forms (body), scenes (Persona), character_sheets (anchor), npc_services
-  (Functionary botch picker), actions (`IdentifyAction`, `LookAction`, `GlanceAction`,
+  (Functionary botch picker), actions (`StudyAction`, `StudyItemAction`, `LookAction`, `GlanceAction`,
   `build_persona_menu`), flows (`object_states/character_look.py`, the parts of a look)
 - **Key ideas:** four-question model; `(Persona × FormTrait)` descriptor; single
   render composition (viewer-gated); real-vs-fake truth ledger; cosmetic vs disguise;
@@ -2018,7 +2020,9 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   the illusion-piercing contest, kept distinct)
 - **What a character looks like (#5403, ADR-5403-A, BUILT & WIRED):** a persona claims and one
   resolver shows (`forms.services.appearance`). `look` shows the details box, Oddities, Health,
-  markings, worn items, the player's description and what a magical sight reads; `glance`
+  markings, worn items, the player's description and what a magical sight reads, with a Study
+  menu that reads the same roll for hidden things, identity and mood
+  (`forms.services.study`, #5423); `glance`
   (`glance` action, `CmdGlance`) shows the box and health and never rolls. One look roll per
   viewer per face per scene or day (`forms.services.looks`). Web: `LookDialog`,
   `DetailsBoxDialog`, `PerksThatShow`, `MageScarLookCard`.
@@ -2037,8 +2041,8 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   `set-portrait` and `portrait-choices` persona actions and the alternate self's `set-portrait`.
   See [appearance_and_identity.md](appearance_and_identity.md) and [scenes.md](scenes.md).
 - **Status:** design (slices 1-4); **slice 5 (PC-to-PC identification loop) BUILT,
-  #1107** — `identify` registry action + telnet `CmdIdentify` + `PersonaMenu`
-  web dispatch; depends on #1044. **Look now gated the same way as the sheet (#4030,
+  #1107** — since #5423 a study for identity (`study` registry action, telnet `identify` an
+  alias of `CmdStudy`, the `PersonaMenu` Study submenu); depends on #1044. **Look now gated the same way as the sheet (#4030,
   supersedes the "not wired" note that used to sit against the render-composition row):**
   `identity_revealed_to_viewer` (`world.scenes.persona_display`) is the one reveal rule
   `LookAction`/`CharacterState.get_display_desc` follows (`look`
@@ -3620,9 +3624,9 @@ Character identity, appearance, demographics, and guise system.
   state (`feel <state>` telnet / `SetMoodAction`, key `set_mood`). Silent by design: no room
   echo, no scene Interaction row, no look/appearance rendering, no mechanical effect. Owner/
   staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
-  through the earned `SenseMoodAction` (`sense_mood`) — gated on a `skills.Specialization`
-  named "Empathy" and resolved via `perform_check` against a `checks.CheckType` named "Sense
-  Mood" (both content gaps, fail cleanly until the lore repo authors them). See
+  through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
+  `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the
+  Empathy value (a content gap that fails cleanly until the lore repo authors it). See
   `character_sheets.md`'s "Mood" section.
 - **API:** `GET /api/character-sheets/{pk}/profile-text-versions/` — the prose-history
   timeline; staff see every version, the current player only those written since their

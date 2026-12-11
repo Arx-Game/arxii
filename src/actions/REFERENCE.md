@@ -936,7 +936,7 @@ and the model for any later per-target menu (items, room objects, exits).
 - **`target_resolution.py`**: `resolve_persona_pk_to_character(persona_id)`, the one
   persona-to-character hop, since every web surface names a persona (which may be a mask) while
   registry actions act on the character underneath. Shared by Look (`target_persona_id`),
-  Identify, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
+  Study, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
   still runs its own perception/consent/presence checks afterward, so resolving never grants
   anything by itself.
 - **Won-over NPC items (#4091).** In the SCENE group, "Send away" (`send_away` key,

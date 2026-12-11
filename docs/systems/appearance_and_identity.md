@@ -324,7 +324,7 @@ persona claims and one resolver shows: `world/forms/services/appearance.py`
    (`world/forms/services/looks.py`). A glance never rolls.
 5. The **name** is a separate rule: a public persona renders by name, an anonymous one by a
    composed sdesc, and only a `PersonaDiscovery` row gives V the real identity (per viewer). The
-   producers are the `PERSONA_LINK` clue kind (#2120) and the `identify` roll (#1107). Seeing
+   producers are the `PERSONA_LINK` clue kind (#2120) and a study for identity (#1107, #5423). Seeing
    through a detail with a look never names the character (ADR-0033).
 6. V is **always told a presence is there**: a concealed or invisible presence surfaces an OOC
    marker ("an invisible presence is here") and never silence.
@@ -517,29 +517,35 @@ in-game producer, not a parallel write path. The row is per-viewer: the viewer n
 sees through that mask everywhere, not just in this scene. A repeat `identify` against
 an already-linked pair short-circuits to `ALREADY_KNOWN` before rolling.
 
-**One roll per face per scene (#5403).** A viewer gets one `identify` roll against a face
-(the persona and any kit disguise on it) per scene, or per day with no scene, stored as a
-`LookResult`. A repeat tells the stored outcome and rolls nothing; a repeated botch reads as a
-plain failure, so it never names a new person. The look roll (`world/forms/services/looks.py`:
-`look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. A failed look
-shows nothing; a Partial Success or better follows the staff's `LookOutcomeAward` chances, and
-the target's notice roll needs a success. A target who blocked or IC-muted the looker's face is
-told nothing (`account_ids_hiding_ic_rows`, as for a sight's perk line). Putting on a kit
-disguise drops the rows for the shared disguise form, so each viewer rolls once more; using the
-kit already worn drops none.
+**One roll per face per scene (#5403, #5423).** A viewer gets one roll against a face (the
+persona and any kit disguise on it) per scene, or per day with no scene, stored as a
+`LookResult`. The look, every study and `identify` read that one row: identify is a study for
+identity (#5423). A repeat tells the stored outcome and rolls nothing; a repeated botch reads as
+a plain failure, so it never names a new person. The identity reading is the stored roll, one
+level higher for a correct named guess (`GUESS_READING_LEVELS`), less the disguise's
+concealment (`identity_concealment`: the rest of the Identification difficulty read as levels
+above Normal at the target's level; negative when familiarity makes the face easy). A reading
+above 0 succeeds. The roll itself is Perception at Normal for the target's level, eased by the
+viewer's eye for the kind of disguise (`disguise_sight_ease`). A failed look shows nothing; a
+Partial Success or better follows the staff's `LookOutcomeAward` chances, and the target's
+notice roll needs a success. A target who blocked or IC-muted the looker's face is told nothing
+(`account_ids_hiding_ic_rows`). Putting on a kit disguise drops the rows for the shared disguise
+form, so each viewer rolls once more; using the kit already worn drops none. A look that
+sees through a detail still names nobody; only a study for identity reads identity on the roll
+(ADR-5423-A).
 
 **Oracle rules.** Three structural guarantees keep this check from leaking more than
-the fiction allows: (1) **roller-only** — `IdentifyAction.execute` returns
-`result.player_message` to the actor alone; the attempt itself lands as a generic,
-outcome-blind scene `Interaction` (`_log_identify_attempt`) so *that* someone made an
+the fiction allows: (1) **roller-only** — `StudyAction.execute` returns
+the study's answer to the actor alone; an identity study lands as a generic,
+outcome-blind scene `Interaction` (`_log_identity_study`) so *that* someone made an
 attempt is visible (containing "silent stalking") without narrating *at what* or *with
 what result*. (2) **`FAILURE` == `AUTO_FAIL`** — both share the literal same
 player-facing string (`_FAILURE_MESSAGE`), so a player can never distinguish "you
 rolled and missed" from "this was never rollable," which would otherwise oracle "there
 IS someone/something identifiable here, you just aren't strong enough" vs. "there's
 truly nothing to find." (3) **the prerequisite reveals nothing new** —
-`IdentifiableTargetPrerequisite` (gating whether `identify` is even offered) only
-confirms the target is co-located and presenting a fake-name persona; per the "named
+`StudyTargetPrerequisite` (gating whether a study for identity is even offered) only
+confirms the target is seen here and presenting a fake-name persona (`is_masked_from`); per the "named
 faces are public; concealment is opt-in" tenet, an anonymous/masked persona already
 renders visibly as such via sdesc (it's the *identity*, not the *fact of concealment*,
 that's hidden) — so the prerequisite adds no oracle beyond what the sdesc render
@@ -552,7 +558,7 @@ under one. An **overlay-only** disguise that never swaps the active persona (i.e
 `active_persona_for_sheet` still resolves to the TRUE persona) has nothing to
 *identify* in the persona sense — there's no fake name to unmask, only an illusion to
 pierce, which is the still-deferred illusion-piercing contest above. Guarded twice,
-defense-in-depth: `IdentifiableTargetPrerequisite` gates it at the action seam (Task 3
+defense-in-depth: `StudyTargetPrerequisite` gates it at the action seam (Task 3
 ruling 1a), and `attempt_identification` degrades the degenerate presented==true pair
 to a plain `FAILURE` if a caller ever reaches the service directly (Task 3 review
 ruling 1b) — checked *after* the `AUTO_FAIL` check so an overlay-only target that's
@@ -572,19 +578,53 @@ kit instance) are unaffected (baseline unchanged). The Manipulation-folding
 "convince someone the kit disguise is genuinely you" check remains out of scope.
 
 **Built surfaces:** `world/forms/services/identification.py` (`identification_difficulty`,
-`attempt_identification`); `world/forms/types.py` (`IdentificationOdds`,
-`IdentificationResult`, `IdentificationOutcome`); `world/npc_services/functionaries.py`
-(`random_active_functionary`); `actions/definitions/identification.py` (`IdentifyAction`,
-registry key `identify`); `commands/identification.py` (`CmdIdentify`, telnet
-`identify <target>[=<guess>]`); web reachability via a dedicated "Identify" item on
-`PersonaMenu.tsx` (#4030 renamed it from `PersonaContextMenu.tsx`) still dispatching
-REGISTRY REST directly (`useDispatchPlayerAction`), but now greyed out with the
-persona-menu endpoint's own `check_availability()` reason instead of always showing
-enabled, deliberately **not** surfaced through
-`get_player_actions`/`ActionPanel.tsx`'s
-consent (`createActionRequest`) pipeline, since identify is a no-consent private
-perception roll (ADR-0024) with no `ActionTemplate` to resolve a consent accept
-against.
+`identity_concealment`, `attempt_identification`, `is_masked_from`); `world/forms/types.py`
+(`IdentificationOdds`, `IdentificationResult`, `IdentificationOutcome`);
+`world/npc_services/functionaries.py` (`random_active_functionary`). Since #5423 identify is
+the `study` action's identity purpose (`actions/definitions/study.py`); telnet `identify
+<target>[=<guess>]` is an alias of `study` (`commands/study.py`), and the web persona menu's
+Study submenu offers "Who this is". See "Studying" below.
+
+## Studying (#5423, ADR-5423-A) [BUILT & WIRED]
+
+**Study** is one act: a closer look at a person or a thing that reads the scene's one stored
+roll (`LookResult`) for something more. A **finding** is one thing a study can find: a hidden
+condition, an enchantment a worn item gives, the identity under a mask, a mood, or a piece's
+credits. The client names a finding only by an opaque handle (`handle_for`, a hash of the stored
+roll and a server-side key); it never sees an item id or a condition name before the study reads
+it.
+
+| Piece | Where | What it does |
+|---|---|---|
+| `LookResult` | `world/forms/models.py` | The one roll: `viewer`, `persona` (nullable) or `item_instance` (nullable; exactly one, `look_result_face_or_item`), `disguise_form`, `scene` or `day`, `success_level`. No `kind` since #5423. |
+| `LookStudy` | `world/forms/models.py` | "Already studied" for one finding key on one stored roll, so a target's notice roll and a botch happen once per scene. |
+| `StudyKind` | `world/forms/constants.py` | The purposes and finding kinds: `identity`, `mood`, `threat`, `credits`, `enchantment`, `hidden_condition`. |
+| `read_look(viewer_sheet, face) -> SightRead` | `world/forms/services/study.py` | What a look the player chose shows and what her senses read: the details true sight raises, the aura (less the target's veil), scar detail, perks, and the category line of each hidden thing a sense finds (`findings`). Rolls only when there is something to read, and the target may notice only when the look read something. |
+| `study_person(viewer_sheet, target_sheet, *, purpose, guess, discreet, tell)` | same | A general study (blank purpose) lists the lines found, numbered; a handle, a number or a worn piece's name studies one finding; `identity` and `mood` ask a named question. |
+| `study_item(viewer_sheet, item, *, purpose, discreet)` | same | A thing's enchantments and, for a viewer the credits do not name, its credits. |
+| `reads`, `reading_level`, `condition_concealment`, `hidden_findings`, `item_findings` | same | The reading rule: the stored roll plus `sight_levels` of the capability the finding needs, less its concealment; above 0 reads. A finding whose category names a `revealed_by` capability is closed to a viewer at 0 in it. |
+| `target_may_notice(key, target_sheet, *, line, word, ease)` | `world/forms/services/looks.py` | The target's silent Perception roll against the look or study. A look reads "{name} is looking at you very closely."; an invasive study reads "{name}'s gaze settles on {what}.". |
+| `StudyAction` (`study`), `StudyItemAction` (`study_item`) | `actions/definitions/study.py` | The registry actions. `technique_id` casts a sight first through the scene-adaptive dispatch ("Study with"); in a fight the cast waits for the round. `purpose="threat"` with `opponent_id` reads `consider_opponent`. |
+| `CmdStudy` | `commands/study.py` | `study <name> [for <thing>] [with <technique>]`, `study <name>'s <item>`, `/discreet`, `/tell`; aliases `identify` and `sense`. |
+| Web | `LookDialog.tsx`, `PersonaMenu.tsx`, `ItemDetailPanel.tsx` | The look panel's Study menu, its numbered finding lines with a Study link each, the persona menu's Study submenu, and the item panel's Study button. |
+
+**Who notices.** A look with no sense up that sees through nothing tells nobody and rolls
+nothing. A look or a general study that read something may be noticed once. An invasive study
+(identity, a hidden condition, an enchantment on what she wears) gives the target one notice
+roll per finding per scene; `discreet` asks it at Hard, and the `study` lever category's
+`sense_being_studied` (target) and `discreet_study` (studier) totals ease and harden it. A
+benign study (mood, threat, credits) is never noticed. `study/tell` makes the bearer of a
+behaviour-altering hold aware of it (`is_aware`).
+
+**Mood.** A mood study needs the Empathy specialization, and reads on the one roll raised by
+`sight_levels` of the Empathy value. The "Sense Mood" check type is no longer read.
+
+**Credits.** An item's credits ("Made by X for Y. Designed by Z.") are shown only to the people
+they name, and staff (`world.items.services.crafted_display.is_credited`); anyone else reads
+them by studying the piece.
+
+**Lost in the move.** The old Reveal Condition action added magic-sensing skill terms to its
+check for loss-of-self conditions; the one roll has no such terms.
 
 ## Open decisions (resolve at spec time)
 
