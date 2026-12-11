@@ -8250,6 +8250,7 @@
 ### Service Functions
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
+- `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
@@ -10268,6 +10269,7 @@
   - writer_account -> evennia.AccountDB [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - place -> scenes.Place [FK] (nullable)
+  - room -> evennia_extensions.RoomProfile [FK] (nullable)
   - language -> species.Language [FK] (nullable)
   - fury_committed -> magic.FuryTier [FK] (nullable)
   - attributed_companion -> companions.Companion [FK] (nullable)

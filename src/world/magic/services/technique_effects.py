@@ -203,10 +203,11 @@ def render_technique_effect_sentence(  # noqa: PLR0913
     row of enum values. The same sentence renders in the web client, over telnet,
     and in character creation.
 
-    Capability grants read as "Knowing it grants X", never as something the cast
-    does: a grant is standing possession and the cast deliberately does nothing
-    with it (ADR-0248). Before #3682 they sat unqualified among the cast clauses,
-    which told the player a lie about when the capability arrives.
+    Capability grants read as "Grants: X." with each name capitalised: a grant is
+    what one cast of the technique can do, and knowing the technique gives none
+    of it (#5503, ADR-5503). Every technique is cast, so the line does not say
+    "when cast". Before #5503 they read "Knowing it grants X" (#3682), when a
+    grant was standing possession.
     """
     where = _reach_phrase(reach, reach_hops)
     who = _target_phrase(relationship, target_type)
@@ -228,7 +229,8 @@ def render_technique_effect_sentence(  # noqa: PLR0913
     if shakes_morale:
         sentences.append("Shakes morale.")
     if grants:
-        sentences.append(f"Knowing it grants {_join_phrases([row['name'] for row in grants])}.")
+        granted = _join_phrases([row["name"][:1].upper() + row["name"][1:] for row in grants])
+        sentences.append(f"Grants: {granted}.")
 
     if is_underspecified:
         sentences.append("Its effects are not yet catalogued.")
@@ -366,12 +368,12 @@ def technique_is_underspecified(technique: SummarizableTechnique) -> bool:
     treatment *is* specified — the old check called it blank and display told
     the player its effects were not catalogued.
 
-    Capability grants are deliberately still excluded. A grant means standing
-    possession (ADR-0248) and the cast does nothing with it, so a grant-only
-    technique really does have no derivable cast effect.
+    Capability grants joined it in #5503: a grant is what one cast can do
+    (ADR-5503), so a technique whose only payload is grants has a cast effect.
     """
     return not (
-        technique.cached_condition_applications
+        technique.cached_capability_grants
+        or technique.cached_condition_applications
         or technique.cached_removed_conditions
         or technique.cached_damage_profiles
         or technique.cached_treatments

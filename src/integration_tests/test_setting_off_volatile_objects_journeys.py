@@ -1519,7 +1519,7 @@ class ACompelledSetter(_OilOnTheLanding):
 
 
 class AConjuredBarrierInAFight(_OilOnTheLanding):
-    """Wren knows Spider Climb, which grants the climb capability, and nothing else gives
+    """Wren knows Spider Climb, whose cast grants the climb capability, and nothing else gives
     her climb. A conjured barrier with a climbing challenge stands at her spot mid-fight."""
 
     def setUp(self) -> None:
@@ -1559,7 +1559,8 @@ class AConjuredBarrierInAFight(_OilOnTheLanding):
         return [
             action
             for action in get_player_actions(character)
-            if action.display_name == "Climb the barrier"
+            # Mid-fight the climb is a cast of Spider Climb, so its name carries the cost (#5503).
+            if action.display_name.startswith("Climb the barrier")
         ]
 
     @tag("regression")

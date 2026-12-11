@@ -381,7 +381,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     role auto-grant, org thread weave, alt-self ability suite, the training/teaching
     mint seam, and player-authored techniques; see "Acquisition Provenance" below),
     `TechniqueStyle`, `EffectType`, `Restriction`, `IntensityTier`,
-    `TechniqueCapabilityGrant`,
+    `TechniqueCapabilityGrant` (what one cast can do; knowing the technique gives none of
+    it, #5503, ADR-5503),
     `TechniqueFunctionTag` (#2443, NK `(technique, function)`, lore-repo content —
     which fine-grained `TechniqueFunction` labels a technique carries; see
     `constants.TechniqueFunction`, a 15-value code-defined vocabulary shared by
@@ -617,8 +618,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     #3682) / `TechniqueMoraleEffect` (joined in #4619) - none of which reached any display surface
     before, and renders both structured data and a plain-words line ("Cast on an
     ally, anywhere in the room, in the physical arena. Costs 5 anima. Applies
-    Guarded."). A capability grant reads "Knowing it grants X" — standing
-    possession, never something the cast does (ADR-0248). It **composes** `is_technique_hostile` and
+    Guarded."). A capability grant reads "Grants: X.": what one cast can
+    do (#5503, ADR-5503). It **composes** `is_technique_hostile` and
     `derive_target_relationship` rather than restating them; no model field is
     added (`Technique.target_type`'s help text forbids a stored relationship).
     Cached on the row as `Technique.cached_effect_summary`; drop it with
@@ -1758,13 +1759,12 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   consumer's pre-#2708 number, bit-for-bit** — both oracles check for the row FIRST and,
   when absent, skip power derivation entirely and call `calculate_value()` bare rather
   than deriving a real power figure and feeding it to the retired formula (a regression
-  caught and fixed before merge). Two oracles read technique-granted capability magnitude
-  and must agree on the ambient default: `_technique_capability_values`
-  (`world.conditions.services`, the agency oracle behind `get_effective_capability_value`,
-  accepts an optional `action_ctx`) and `_get_technique_sources`
-  (`world.mechanics.services`, the availability oracle behind
-  `get_capability_sources_for_character`, always ambient — no `action_ctx` param). Both
-  derive power as `technique.intensity + context_free_power + contextual_thread_power(...)`
+  caught and fixed before merge). Since #5503 (ADR-5503) the agency oracle reads no
+  technique grant; a grant counts only when cast, at the cast's own power
+  (`world.mechanics.technique_casts.cast_for_roll`). Before the cast,
+  `_get_technique_sources` (`world.mechanics.services`, the availability oracle behind
+  `get_capability_sources_for_character`, always ambient) previews a grant and
+  derives power as `technique.intensity + context_free_power + contextual_thread_power(...)`
   (`CharacterThreadHandler`, `world/magic/handlers.py`) and resolve the technique→gift
   mapping via `resolve_gift_ids_by_technique` once per sweep, never per grant. A thread's
   tier-0 `INTENSITY_BUMP` only feeds this power figure when
@@ -5142,6 +5142,11 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   read-marking POST, is the exception — it doesn't gate reads at all, it privately records the
   calling account's own read state and is never serialized to any other viewer. See scenes.md's
   "Play API (narrative reader)" section.
+- **History titles and a scene-less line's room (#5482):** `world/scenes/play_titles.py`
+  (`ConversationNames`) gives each History row a real title, participants and excerpt through the
+  viewer's own scene access and masks; `Interaction.room` (FK `RoomProfile`, set by
+  `interaction_services.room_profile_of`) keeps conversations in different rooms apart. The
+  conversations list is newest first and pages back on the same signed cursor.
 - **Cross-device attention counting (#3774):** `account_attention(*, account, entries) ->
   AccountAttention` (`world/scenes/attention_services.py`) answers what is waiting for each of an
   account's characters, in five queries total, none per character/row; it deliberately never calls
@@ -7842,6 +7847,7 @@ Field+Granary/crop) are split to `needs-design` follow-up issues.
 ### Mechanics
 Unified modifier system — categories, types, sources, and per-character modifier values.
 
+- **Casting a capability (#5503, ADR-5503):** a technique's capability counts only when cast. `world.mechanics.technique_casts.cast_for_roll(character, technique_id, capability_id, roll)` (pays anima through `use_technique`, rolls with the grant's value at the cast's power); `resolve_challenge` casts for a TECHNIQUE source; `castable_technique_sources` (`services.py`); missions' `technique_to_cast` (`world.missions.services.challenge_options`); `CAST_ENTRY_PAID` names the cost on the action list (`actions.player_interface._name_cast_costs`). See `mechanics.md` "Casting a capability".
 - **Condition percent targets (#5381):** the `condition_intensity_percent` (build rate), `condition_penalty_percent` and `condition_control_percent` categories (`CONDITION_PERCENT_CATEGORY_NAMES`); `ModifierTarget.target_condition` (FK `ConditionTemplate`, SET_NULL) names the condition, required in those categories and refused elsewhere (`clean()`, one target per category and condition); `ModifierTarget.get_for_condition(category_name, condition_id)` (cached). Readers in `world.conditions.services`: `get_condition_build_rate_percent_modifier`, `get_condition_penalty_percent_modifier`, `get_condition_control_percent_modifier` (each `(character_sheet, condition)`), applied by `_built_severity` in `apply_condition`, `bulk_apply_conditions` and `advance_condition_severity` (opt out with `apply_build_rate=False`) and by `_check_modifier_for_target`. Required content row `condition-percent-targets-linked`. See `conditions.md` "A card's percent on a condition".
 - **Botch immunity targets (#4386, ADR-4386):** the `botch_immunity` category; `ModifierTarget.target_check_category` (FK `CheckCategory`) and `target_scope_check_type` (FK `CheckType`), exactly one set on such a target and neither elsewhere (`clean()`, a unique constraint per scope); `ModifierTarget.botch_immunity_targets_for(check_type)` (cached, the active targets for a check's type or category). The `ModifierTarget` admin shows the scope fields and lists every authored grantor. See `mechanics.md` "Levers" and `checks.md` "Niche botch immunity".
 - **Maneuver effects (#4783, ADR-4783-A):** `ManeuverEffect` (`key`, `base_value`, `notes`; twelve
@@ -8857,7 +8863,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     Unique `(covenant, tier)` and `(covenant, name)`.
   - **`Covenant.leader`** (#1589) — FK → `character_sheets.CharacterSheet`
     (`null=True`, `on_delete=SET_NULL`). Required for COURT covenants, forbidden for others.
-    Identifies the master character.
+    Identifies the master character. The master may be a worshipped being's avatar sheet
+    (#4439); `Covenant.clean` refuses a master at power tier 1.
   - **`CourtPact`** (#1589) — per-(Court covenant, servant) sworn-fealty bond. Fields:
     `covenant` FK (PROTECT), `servant_sheet` FK → `CharacterSheet` (PROTECT),
     `granted_pull_cap` (PositiveSmallIntegerField — master-set thread-pull ceiling,
@@ -11476,8 +11483,10 @@ rite; the being becomes her patron. Full doc: `docs/systems/pacts.md`; ADR-4341.
   (`accept_pact`); telnet `pact`, `pact/renounce <being>`, `pledge/close/accept`; web
   `PactCard` in the sheet's worship section; admin Pacts section on the Being Service builder
   and the pledge's "Pact offered at the close" field.
-- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), a being
-  leading a Court (#4439), commitments that trigger on their own (#4440).
+- **A being leads a Court (#4439):** the avatar sheet is the Court master; stacking with Chosen
+  and pact is allowed (ADR-4439-A).
+- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), commitments
+  that trigger on their own (#4440).
 
 ### Wills & Estate Settlement (#1985)
 Death opens a settlement window; the estate executes through the first of three doors —

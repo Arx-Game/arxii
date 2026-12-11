@@ -74,6 +74,7 @@ POST_PARTITION_COLUMNS = {
     "language_id",
     "attributed_companion_id",
     "thread_id",
+    "room_id",
 }
 
 

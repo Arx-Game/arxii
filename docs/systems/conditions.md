@@ -644,8 +644,12 @@ tiers 0-3, feeding `CombatPull`) — see `docs/architecture/resonance-threads.md
 step 3 note for the disambiguation; that path still treats CAPABILITY_GRANT as binary,
 gated only by `min_thread_level`.
 
-**Where the `power` figure comes from.** For technique grants,
-`world.conditions.services._technique_capability_values` derives power as
+**Where the `power` figure comes from.** A technique grant counts only when the technique
+is cast (#5503, ADR-5503): the cast's own power ledger sets the value
+(`TechniqueCapabilityGrant.calculate_value(effective_power=ledger.total)`, in
+`world.mechanics.technique_casts.cast_for_roll` and `world.combat.services.movement_use`).
+Before the cast, the availability oracle's `_get_technique_sources`
+(`world.mechanics.services`) previews and ranks a grant at an ambient power of
 `technique.intensity + context_free_power + contextual_thread_power(...)` —
 `CharacterThreadHandler.context_free_power` (character-level + globally-scoped
 condition/character modifiers, `technique=None`) plus
@@ -673,15 +677,12 @@ not carry; a needs-design follow-up off #2708, not a gap. The canonical failure 
 predicate prevents: a pyromancer's fire-gift thread must never raise their ability to
 climb a wall.
 
-**`action_ctx` on the agency oracle (Task 8).** `get_effective_capability_value(sheet,
-capability, *, action_ctx=None)` threads an optional real `PullActionContext` down to
-`_technique_capability_values`. Every one of the ~13 pre-#2708 call sites is unaffected
-(keyword-only, `None` default). When omitted, an **ambient default** is built from
-`character_sheet.character.location` alone (no traits, no techniques) —
-**`TRAIT`-kind threads stay dark under this default**: a bare capability read has no way
-to know which trait, if any, the character is exercising right now, so a TRAIT thread's
-tier-0 `INTENSITY_BUMP` only contributes when a supplied `action_ctx` names the trait in
-`involved_traits`. This is a known, deliberate limitation, not a gap.
+**`action_ctx` on the agency oracle.** `get_effective_capability_value(sheet,
+capability, *, action_ctx=None)` keeps the keyword, but it is unread since #5503 removed
+the known-technique term it fed (#2708 Task 8 added it). The availability oracle builds
+its own ambient context from `character_sheet.character.location` alone (no traits, no
+techniques), so **`TRAIT`-kind threads stay dark in the uncast preview**. A cast reads
+its own power ledger instead.
 
 **A thread may move a capability's value only if it GRANTS that specific capability** —
 the curved contribution is keyed to `ThreadPullEffect.capability_grant_id`, so a

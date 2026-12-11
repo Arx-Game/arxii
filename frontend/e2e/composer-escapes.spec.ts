@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { frames, mockRestRoutes, reachReadySession, type Connection } from './support/gameHarness';
+import {
+  executeActionFrames,
+  frames,
+  mockRestRoutes,
+  reachReadySession,
+  type Connection,
+} from './support/gameHarness';
 
 // #4346 (ruled 2026-10-13): `/`, `+` and `@` mark a command; `@` and someone
 // present addresses them, and wins over a command of the same name; `@` and a
@@ -100,7 +106,7 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     expect(errors).toEqual([]);
   });
 
-  test('outside a scene: the pose command carries @Nyx and @@ for the server parser', async ({
+  test('outside a scene: the pose action carries @Nyx by name and reads the escapes', async ({
     page,
   }) => {
     await mockRestRoutes(page);
@@ -109,14 +115,47 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     const [connection] = await reachReadySession(page, { scene: false });
     connection.route.send(commandsFrame(PLAYER_NAMES));
 
+    // A pose outside a scene goes as the pose action with a request id (#5482), so the text
+    // is cleared only once the server answers; the escapes are read before it is sent.
+    const posedText = () => executeActionFrames(connection, 'pose').map((kwargs) => kwargs.text);
+    // The composer holds each pose until the server answers it, so answer the newest one.
+    const answerLatestPose = () => {
+      const sent = executeActionFrames(connection, 'pose');
+      connection.route.send(
+        JSON.stringify([
+          'action_result',
+          [],
+          {
+            success: true,
+            message: null,
+            data: null,
+            client_request_id: sent[sent.length - 1].client_request_id,
+          },
+        ])
+      );
+    };
     await typeLine(page, '@Nyx waves.');
-    await expect.poll(() => sentText(connection)).toContain('pose @Nyx waves.');
+    await expect.poll(posedText).toContain('@Nyx waves.');
+    expect(executeActionFrames(connection, 'pose')[0]).toMatchObject({
+      target_names: ['Nyx'],
+      client_request_id: expect.any(String),
+    });
+    // Until the answer comes the text stays in the composer (#5482).
+    await expect(page.getByRole('textbox')).toHaveValue('@Nyx waves.');
+    answerLatestPose();
+    await expect(page.getByRole('textbox')).toHaveValue('');
     await typeLine(page, '@@everyone gets a round.');
-    await expect.poll(() => sentText(connection)).toContain('pose @@everyone gets a round.');
+    await expect.poll(posedText).toContain('@everyone gets a round.');
+    answerLatestPose();
+    await expect(page.getByRole('textbox')).toHaveValue('');
     await typeLine(page, '+1 to that.');
-    await expect.poll(() => sentText(connection)).toContain('pose +1 to that.');
+    await expect.poll(posedText).toContain('+1 to that.');
+    answerLatestPose();
+    await expect(page.getByRole('textbox')).toHaveValue('');
     await typeLine(page, '++friend is a word.');
-    await expect.poll(() => sentText(connection)).toContain('pose +friend is a word.');
+    await expect.poll(posedText).toContain('+friend is a word.');
+    answerLatestPose();
+    await expect(page.getByRole('textbox')).toHaveValue('');
     await typeLine(page, '+friends');
     await expect.poll(() => sentText(connection)).toContain('+friends');
 

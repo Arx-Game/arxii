@@ -89,7 +89,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
           {% if page.doing %}
           <table class="tuning-table pb-table">
             <thead><tr><th scope="col">Technique</th><th scope="col">Gift &middot; path</th>
-              <th scope="col">Its properties</th><th scope="col">Grants {{ page.capability.name }}</th>
+              <th scope="col">Its properties</th><th scope="col">Cast for {{ page.capability.name }}</th>
               <th scope="col">Strength at reference</th><th scope="col">Each use</th><th scope="col"></th></tr></thead>
             <tbody>
               {% for row in page.doing %}
@@ -159,7 +159,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
           {% else %}
           <p class="help pb-sentence">Nothing else gives {{ page.capability.name }}.</p>
           {% endif %}
-          <p class="help pb-sentence">Every source of {{ page.capability.name }} is listed, including those that cannot do {{ application.name }}, so the strengths can be compared. Trained ability and distinctions carry no properties, so they only do applications that need none. A species reaches this page through its species gift, which lists under techniques. Gear cannot give a capability today, so it has no row.</p>
+          <p class="help pb-sentence">Every source of {{ page.capability.name }} is listed, including those that cannot do {{ application.name }}, so the strengths can be compared. Trained ability and distinctions carry no properties, so they only do applications that need none. A species' always-on capability is its species grant's benefit condition, listed under conditions. Gear cannot give a capability today, so it has no row.</p>
         </div>
 
         <div class="module" id="near-module">
@@ -171,7 +171,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
           {% if page.lacks_property %}
           <table class="tuning-table pb-table">
             <thead><tr><th scope="col">Technique</th><th scope="col">Gift &middot; path</th>
-              <th scope="col">Its properties</th><th scope="col">Grants {{ page.capability.name }}</th><th scope="col"></th></tr></thead>
+              <th scope="col">Its properties</th><th scope="col">Cast for {{ page.capability.name }}</th><th scope="col"></th></tr></thead>
             <tbody>
               {% for row in page.lacks_property %}
               <tr>
@@ -249,7 +249,7 @@ extending `base_site.html` asks for it itself (#3667), and `widgets.css` with it
                 <td>
                   {% if page.required %}<label class="pb-box" for="{{ new.with_app_property.id_for_label }}">{{ new.with_app_property }} {{ page.required.name }}</label><span class="pb-pre">from this application</span>{% endif %}
                 </td></tr>
-              <tr><th scope="row">Grants {{ page.capability.name }}</th>
+              <tr><th scope="row">Cast for {{ page.capability.name }}</th>
                 <td>{{ new.grant_base.errors }}{{ new.grant_per_power.errors }}
                   base {{ new.grant_base }} per power {{ new.grant_per_power }}</td></tr>
             </tbody>

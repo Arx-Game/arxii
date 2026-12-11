@@ -321,7 +321,14 @@ pass/fail. _Avoid_: loot table, success/failure flag.
 
 **Capability**:
 A gating ability that determines whether a character may attempt or benefit from
-something, granted by techniques, conditions, or progression. _Avoid_: permission, perk.
+something, granted by conditions, progression, or a technique's cast. _Avoid_: permission, perk.
+
+**Capability grant** (#5503, ADR-5503):
+What one cast of a technique can do; knowing the technique gives none of it. An action the
+grant opens casts the technique and pays its anima; a lasting power is a cast's applied
+condition; a species-wide one is the species grant's benefit condition. _Avoid_: "passive
+technique", "standing grant". Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md)
+("Capability grant").
 
 **Challenge / ChallengeInstance**:
 A **Challenge** is the authored obstacle definition resolved through checks; a
@@ -556,13 +563,13 @@ A character's animating magical reserve (`CharacterAnima`) drawn on to perform r
 weave threads. _Avoid_: mana, energy.
 
 **Ambient Activation** (#2708, ADR-0169):
-The test for whether a thread contributes *passively* to a capability — strictly stricter
+The test for whether a thread contributes, uncast, to a capability — strictly stricter
 than anchor-in-action: a thread pull may be authorised by player assertion because it is
 paid for; a free passive contribution costs nothing, so it must be demonstrable (real worn
 items, real current room, the technique/trait actually in play). _Avoid_: "passive anchor
 check", "auto-pull". Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md)
-("Ambient Activation"); capability-oracle framing (the `action_ctx` param it feeds) in
-[conditions AGENT_GLOSSARY](src/world/conditions/AGENT_GLOSSARY.md) ("Agency oracle").
+("Ambient Activation"); it feeds the availability oracle's uncast preview of a technique
+grant (ADR-5503).
 
 **Designation / designated condition** (#4122, #4739):
 A nullable config FK naming which `ConditionTemplate` *is* Soulfray, Audere, Audere Majora,

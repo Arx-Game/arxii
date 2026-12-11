@@ -275,6 +275,11 @@ and the Spellbook's `ManifestPickerPanel`. See `magic.md` "Manifesting a bound e
 - **Another route to an offer**: a mission or answer could sign one through an `EffectType`
   calling `sign_being_pact`. None exists.
 
+A being leads a Court through its avatar sheet (built in #4439, ADR-4439-A). The avatar sheet is
+the master, a Chosen may serve her own patron's Court, and her Chosen bonuses, her Court powers
+and any being pact with the same being all stack. A Court keeps its own measures (the master's
+regard and missions done), never favor.
+
 Not built, each its own issue: follower pacts with NPCs who serve her (#4437), spirit companions
-for a character aided by the spirits of the dead (#4438), a being leading a Court (#4439; the
-guard against a being leader stays), and commitments that trigger on their own (#4440).
+for a character aided by the spirits of the dead (#4438), and commitments that trigger on their
+own (#4440).

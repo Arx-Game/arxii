@@ -102,6 +102,7 @@ import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/action
 import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
+import { newestId } from '@/scenes/arrivalOrder';
 import type { PoseUnitAvatarClickPersona } from '@/scenes/components/PoseUnit';
 import { PersonaCardContext } from './persona-menu/PersonaCardContext';
 import type { ComposerMode } from './components/CommandInput';
@@ -155,11 +156,10 @@ function sceneFeedProps(
     : never,
   hasNextPage: boolean,
   fetchNextPage: () => void,
-  retention?: { retained: number; evicted: number; warning: boolean; gap: boolean },
   later?: { hasLaterPage: boolean; fetchLaterPage: () => void }
 ): ComponentProps<typeof GameWindow>['sceneFeed'] {
   if (!sceneId) return undefined;
-  return { sceneId, interactions, hasNextPage, fetchNextPage, retention, ...later };
+  return { sceneId, interactions, hasNextPage, fetchNextPage, ...later };
 }
 
 /** How the composer labels the speaker, when a character is assumed. */
@@ -351,11 +351,7 @@ function useSceneThreadStateSync({
 }: SceneThreadStateSyncArgs): void {
   useEffect(() => {
     if (!sceneId || !active || sceneBaselineId != null) return;
-    let maxId: number | undefined;
-    for (const interaction of allInteractions) {
-      const id = Number(interaction.id);
-      if (maxId === undefined || id > maxId) maxId = id;
-    }
+    const maxId = newestId(allInteractions.map((interaction) => Number(interaction.id)));
     dispatch(setSceneBaseline({ character: active, baselineId: maxId ?? 0 }));
   }, [sceneId, active, sceneBaselineId, allInteractions, dispatch]);
 
@@ -378,12 +374,11 @@ function useSceneThreadStateSync({
     if (isPageRowKey(seenKey)) {
       maxId = Date.now();
     } else {
-      for (const interaction of [...allInteractions, ...ambientInteractions]) {
-        if (getThreadKey(interaction) !== seenKey) continue;
-        const id = Number(interaction.id);
-        if (!Number.isFinite(id) || id <= 0) continue;
-        if (maxId === undefined || id > maxId) maxId = id;
-      }
+      maxId = newestId(
+        [...allInteractions, ...ambientInteractions]
+          .filter((interaction) => getThreadKey(interaction) === seenKey)
+          .map((interaction) => Number(interaction.id))
+      );
     }
     const timer = window.setTimeout(() => {
       if (maxId !== undefined && document.visibilityState !== 'hidden') {
@@ -841,10 +836,7 @@ export function GamePage() {
   // conversation rail (#4129) and the center (the reader + composer). Called unconditionally — sceneId is simply
   // undefined with no active scene, which both hooks handle without firing
   // network calls or producing threads.
-  const { allInteractions, retention, hasNextPage, fetchNextPage } = useSceneInteractions(
-    sceneId,
-    active
-  );
+  const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, active);
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
   const threading = useThreading(allInteractions, roomName, {
@@ -1280,13 +1272,12 @@ export function GamePage() {
         referenceResults,
         referencePaging.hasEarlierPage,
         referencePaging.fetchEarlierPage,
-        undefined,
         {
           hasLaterPage: referencePaging.hasLaterPage,
           fetchLaterPage: referencePaging.fetchLaterPage,
         }
       )
-    : sceneFeedProps(sceneId, tabInteractions, hasNextPage, fetchNextPage, retention);
+    : sceneFeedProps(sceneId, tabInteractions, hasNextPage, fetchNextPage);
 
   const gameWindowProps: ComponentProps<typeof GameWindow> = {
     characters,

@@ -630,12 +630,10 @@ export interface TechniqueDamageEffect {
 }
 
 /**
- * One Capability a technique grants by being KNOWN (ADR-0248).
+ * One Capability a cast of the technique gives (ADR-5503).
  *
- * Standing possession, not something the cast does — the server's `summary`
- * line words it that way ("Knowing it grants ..."), so any chip rendered from
- * these rows must be labelled as standing, never listed beside the cast's own
- * effects as if the cast produced it (#3682).
+ * What one cast can do; knowing the technique gives none of it. The server's
+ * `summary` line names it ("Grants: Flight.").
  */
 export interface TechniqueCapabilityEffect {
   name: string;

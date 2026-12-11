@@ -8,7 +8,8 @@ round's pulls that relate to it. The roll sets the use's **strength**: the grant
 this cast's power, scaled by the success level (a failure gives none). The strength is the
 dodge's bonus on her defense roll and, through the shared bands
 (``traversal.reach_for_strength``), how far she may go. Nothing lasts past the use: the
-standing capability is never raised (ADR-0248 stands).
+standing capability is never raised: a technique gives a capability only by being cast
+(#5503, ADR-5503).
 
 A condition a worn item gives (#5074) with a per-use anima cost pays that anima on every
 use, in a fight or out of one, and never fizzles for lack of it: an overspend goes through

@@ -4,9 +4,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0182_per_face_invitations"),
-    ]
+    dependencies = [("arxii", "0183_interaction_room")]
 
     operations = [
         migrations.RemoveField(
