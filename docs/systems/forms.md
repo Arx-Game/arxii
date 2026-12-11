@@ -57,7 +57,6 @@ from world.forms.models import (
 | `DetailsBox` | What a non-primary persona claims | `persona` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box, and neither has a kit disguise: a kit is worn as a persona and shows that persona's box |
 | `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `corruption_condition` (a corruption condition others can see), `how` (200 characters, shown to nobody who has not passed) |
 | `LookResult` | The one stored roll against a face or a thing | `viewer`, exactly one of `persona` or `item_instance` (#5423), `disguise_form` (nullable), exactly one of `scene` or `day`, `success_level`. The look, every study and identify read it (#5423 dropped `kind`) |
-| `LookStudy` | A finding already studied on one stored roll (#5423) | `look_result`, `key`; unique together |
 | `LookOutcomeAward` | Staff's chance per hidden detail for an outcome | an `OutcomeTierAward` with `detail_chance_percent` |
 
 ---

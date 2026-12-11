@@ -4856,12 +4856,6 @@
   - item_instance -> items.ItemInstance [FK] (nullable)
   - disguise_form -> forms.CharacterForm [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
-**Pointed to by:**
-  - studies <- forms.LookStudy
-
-### LookStudy
-**Foreign Keys:**
-  - look_result -> forms.LookResult [FK]
 
 ### PersonaTraitDescriptor
 **Foreign Keys:**

@@ -7629,14 +7629,15 @@ def seed_study_spec() -> StudySpecSeed:
     hold only a Success, so the cast lands and every roll reads.
 
     The server must have been started once on the database. A second run takes Mira's
-    sight down and forgets her look rolls, so the spec starts from no sight each time.
+    sight down and forgets her look rolls; restart the server too, which forgets
+    what she studied, so the spec starts from no sight each time.
     """
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
 
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.conditions.services import remove_condition  # noqa: PLC0415
-    from world.forms.models import LookResult, LookStudy  # noqa: PLC0415
+    from world.forms.models import LookResult  # noqa: PLC0415
     from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
     from world.seeds.test_account import seed_test_account  # noqa: PLC0415
 
@@ -7671,7 +7672,6 @@ def seed_study_spec() -> StudySpecSeed:
         scene.save(update_fields=["date_finished"])
         for instance in mira.character.conditions.active():
             remove_condition(mira.character, instance.condition)
-        LookStudy.objects.filter(look_result__viewer=mira).delete()
         LookResult.objects.filter(viewer=mira).delete()
     return StudySpecSeed(
         scene_id=scene.pk,

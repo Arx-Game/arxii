@@ -374,6 +374,18 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
 
             end_scene_place_stages(self)
 
+            # #5423: the findings studied here this scene are forgotten (kept in memory).
+            self._forget_studied_findings()
+
+    def _forget_studied_findings(self) -> None:
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        from world.narrative.line_cooldowns import STUDIED_FINDING  # noqa: PLC0415
+
+        room = ObjectDB.get_cached_instance(self.location_id) if self.location_id else None
+        if room is not None and hasattr(room, "line_cooldowns"):
+            room.line_cooldowns.forget_kind(STUDIED_FINDING)
+
 
 class SceneClock(SharedMemoryModel):
     """An authored countdown on the beat a scene is running (#3567).

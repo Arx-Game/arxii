@@ -1354,30 +1354,6 @@ class LookResult(PopsParentRowsMixin, SharedMemoryModel):
         return f"sheet {self.viewer_id} persona {self.persona_id}"
 
 
-class LookStudy(SharedMemoryModel):
-    """One finding a viewer has studied on one stored roll (#5423).
-
-    Play state that lasts as long as its ``LookResult``: a scene or a day. Its only job is
-    to say "already studied", so a repeat study reads the same answer and the target's
-    notice roll, or a botch's wrong name, happens once per found thing per scene. ``key`` is
-    the server-side finding key (``world.forms.services.study``), never sent to a client.
-    """
-
-    look_result = models.ForeignKey(LookResult, on_delete=models.CASCADE, related_name="studies")
-    key = models.CharField(max_length=64)
-
-    class Meta:
-        ordering = ["pk"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["look_result", "key"], name="look_study_one_per_finding"
-            ),
-        ]
-
-    def __str__(self) -> str:
-        return f"look {self.look_result_id} studied {self.key}"
-
-
 class LookOutcomeAward(OutcomeTierAward):
     """The chance each hidden detail shows at one check outcome of a look (#5403).
 

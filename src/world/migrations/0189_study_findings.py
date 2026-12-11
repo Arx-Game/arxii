@@ -10,24 +10,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
-            name="LookStudy",
-            fields=[
-                (
-                    "id",
-                    models.BigAutoField(
-                        auto_created=True,
-                        primary_key=True,
-                        serialize=False,
-                        verbose_name="ID",
-                    ),
-                ),
-                ("key", models.CharField(max_length=64)),
-            ],
-            options={
-                "ordering": ["pk"],
-            },
-        ),
         migrations.RemoveConstraint(
             model_name="lookresult",
             name="look_result_one_per_face_per_scene_or_day",
@@ -105,21 +87,6 @@ class Migration(migrations.Migration):
                 fields=("viewer", "item_instance", "scene", "day"),
                 name="look_result_one_per_item_per_scene_or_day",
                 nulls_distinct=False,
-            ),
-        ),
-        migrations.AddField(
-            model_name="lookstudy",
-            name="look_result",
-            field=models.ForeignKey(
-                on_delete=django.db.models.deletion.CASCADE,
-                related_name="studies",
-                to="arxii.lookresult",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="lookstudy",
-            constraint=models.UniqueConstraint(
-                fields=("look_result", "key"), name="look_study_one_per_finding"
             ),
         ),
     ]

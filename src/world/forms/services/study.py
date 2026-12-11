@@ -19,8 +19,9 @@ nothing reads the same as one that fails.
 **Noticing.** An ordinary look at a description alerts nobody. When the look's one roll is
 first made and it sees through something or a sense reads something, the target may notice
 (``target_may_notice``). An invasive study gets one more notice roll the first time each
-finding is studied this scene (``LookStudy``); ``discreet`` asks that roll at Hard, and the
-``study`` lever targets ease or harden it. Benign study (mood, credits, an item nobody wears)
+finding is studied this scene, which the room remembers in memory
+(``Room.line_cooldowns``); ``discreet`` asks that roll at Hard, and the ``study`` lever
+targets ease or harden it. Benign study (mood, credits, an item nobody wears)
 never sets off a notice roll.
 
 Findings never leave the server with an id or a name in them: the client gets a kind, a
@@ -40,7 +41,6 @@ from world.conditions.constants import SIGHT_CAPABILITY_NAMES
 from world.conditions.sight import is_up, sight_levels, sight_values
 from world.conditions.types import SightValues
 from world.forms.constants import StudyKind
-from world.forms.models import LookStudy
 from world.forms.services.looks import (
     LookKey,
     drawn_reveal,
@@ -382,10 +382,28 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
 # --- Studying a person ------------------------------------------------------------------------
 
 
-def _first_study(result: LookResult, key: str) -> bool:
-    """Record that ``key`` was studied on ``result``; True the first time this scene."""
-    _row, created = LookStudy.objects.get_or_create(look_result=result, key=key)
-    return created
+def _first_study(viewer_sheet: CharacterSheet, result: LookResult, key: str) -> bool:
+    """Record that ``key`` was studied on ``result``; True the first time this scene.
+
+    The record is the viewer's room's, in memory (``Room.line_cooldowns``, owner ruling on
+    PR #5508): a restart, or the scene finishing, forgets it. A viewer in no room studies
+    for the first time every time.
+    """
+    from world.narrative.line_cooldowns import (  # noqa: PLC0415
+        STUDIED_FINDING_MINUTES,
+        studied_finding_key,
+    )
+
+    room = viewer_sheet.character.location
+    if room is None or not hasattr(room, "line_cooldowns"):
+        return True
+    record = room.line_cooldowns
+    studied = studied_finding_key(result.pk, key)
+    now = timezone.now()
+    if record.is_waiting(studied, now):
+        return False
+    record.start(studied, now, STUDIED_FINDING_MINUTES)
+    return True
 
 
 def _notice_study(
@@ -490,7 +508,7 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
     finding = _named_finding(result, viewer_sheet, sight, hidden, purpose)
     if finding is None:
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
-    if _first_study(result, finding.key) and finding.invasive:
+    if _first_study(viewer_sheet, result, finding.key) and finding.invasive:
         _notice_study(key, target_sheet, kind=finding.kind, discreet=discreet)
     if not reads(result, viewer_sheet, sight, finding):
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
@@ -558,7 +576,7 @@ def _study_identity(
     if key is None:
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     result, _created = face_roll_once(key, target_sheet)
-    first = result is not None and _first_study(result, f"identity:{key.persona.pk}")
+    first = result is not None and _first_study(viewer_sheet, result, f"identity:{key.persona.pk}")
     outcome = attempt_identification(
         viewer_sheet.character, target_sheet.character, guess_name=guess, first_study=first
     )
@@ -711,7 +729,7 @@ def study_item(
     wearer = _item_wearer_sheet(item)
     answers = []
     for finding in wanted:
-        first = _first_study(result, finding.key)
+        first = _first_study(viewer_sheet, result, finding.key)
         if first and finding.invasive and wearer is not None:
             _notice_wearer(viewer_sheet, wearer, discreet=discreet)
         if not reads(result, viewer_sheet, sight, finding):
