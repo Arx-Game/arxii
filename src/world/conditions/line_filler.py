@@ -14,11 +14,15 @@ because there is nothing for it to agree with.
 
 Save-time check: :func:`persona_line_problem`. Read-time fill: :func:`fill_persona_line`.
 The two share one reading of the line, so a line that saves is a line that fills.
+
+Every template someone writes with words in braces refuses a word it does not fill with
+the one sentence :func:`unknown_keyword_problem` makes from that template's own list
+(owner ruling on #5505, 2026-12-11): never a sentence of its own per surface.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from string import Formatter
 from typing import TYPE_CHECKING
 
@@ -33,9 +37,21 @@ if TYPE_CHECKING:
 UNCLOSED_BRACE_PROBLEM = (
     "A curly brace in this line is not closed. Write {{ or }} for a literal brace."
 )
-UNKNOWN_SLOT_PROBLEM = (
-    "Only {name} {they} {them} {their} and a verb such as {touches} can go in braces."
-)
+
+
+def unknown_keyword_problem(keywords: Iterable[str], *, more: str = "") -> str:
+    """The refusal for a written template holding something in braces it does not fill.
+
+    ``keywords`` are the words the template fills, without braces, in the order to list
+    them; ``more`` describes any open-ended kind it also fills, such as verbs. One sentence
+    for every template, so a player or staff member reads the same rule everywhere.
+    """
+    listed = [f"{{{keyword}}}" for keyword in keywords]
+    if more:
+        listed.append(more)
+    return f"Braces are reserved for keywords. Valid keywords: {', '.join(listed)}"
+
+
 VERB_WITHOUT_SUBJECT_PROBLEM = "A verb in braces needs {name} or {they} before it."
 
 #: A persona with no pronouns uses these.
@@ -46,6 +62,7 @@ _SUBJECT_SLOT = "they"
 _SLOTS = (_NAME_SLOT, _SUBJECT_SLOT, "them", "their")
 #: Every spelling of a fixed slot, mapped to its lowercase slot.
 _FIXED_SLOTS = {spelling: slot for slot in _SLOTS for spelling in (slot, slot.capitalize())}
+UNKNOWN_SLOT_PROBLEM = unknown_keyword_problem(_SLOTS, more="a verb such as {touches}")
 _SUBJECT_SLOTS = frozenset({_NAME_SLOT, _SUBJECT_SLOT})
 
 #: Evennia's verb table gives these an "s" in the singular ("she wills").

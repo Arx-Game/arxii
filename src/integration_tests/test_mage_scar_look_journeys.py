@@ -25,7 +25,10 @@ from world.magic.models import CharacterScarLook
 SCARS_URL = "/api/magic/mage-scars/"
 PENDING_URL = "/api/magic/pending-alterations/"
 NOT_CHANGEABLE_LINE = "That Mage Scar cannot be changed."
-BRACES_LINE = "Only {name} {they} {them} {their} and a verb such as {touches} can go in braces."
+BRACES_LINE = (
+    "Braces are reserved for keywords. Valid keywords: {name}, {they}, {them}, {their}, "
+    "a verb such as {touches}"
+)
 
 
 class MageScarLookJourneyTests(JourneyCase):

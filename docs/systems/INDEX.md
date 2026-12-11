@@ -1806,7 +1806,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `sight_reads_true_nature`, plus `sight_text`); `ConditionInstance.cast_success_level`;
   `conditions/sight.py` (`active_sight`, `active_sights`, `consume_sight`);
   `SettleConfig.sight_seconds`. `conditions/line_filler.py` (`persona_line_problem`,
-  `fill_persona_line`) fills the lines told about a persona. See `docs/systems/conditions.md`.
+  `fill_persona_line`) fills the lines told about a persona; its `unknown_keyword_problem` is the
+  one refusal every template with words in braces uses (#5505). See `docs/systems/conditions.md`.
 - **Settled round effects (#4120, ADR-4120) [BUILT & WIRED]:** `SettleConfig` singleton
   (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`, `sight_seconds`);
   `ConditionInstance.last_settled_tick_at` / `lapse_warned_at`; `settle_round_effects(targets)`

@@ -484,7 +484,7 @@ def validate_alteration_resolution(  # noqa: PLR0913 - cohesive validation-conte
 
 #: Refusals for a player's scar entry lines (#5422).
 OWN_ENTRY_LINE_ALONE = "The bearer's line needs a room entry line too."
-LIBRARY_KEEPS_ITS_ENTRY_LINE = "A Mage Scar from the library cannot take an entry line."
+LIBRARY_KEEPS_ITS_ENTRY_LINE = "This Mage Scar cannot have a custom entry line."
 
 
 def scar_entry_line_text_problem(text: str) -> str:

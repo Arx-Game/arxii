@@ -220,8 +220,9 @@ Journey: `integration_tests/test_entry_line_sneak_journeys.py`.
 A line whose slot cannot be filled is not sent at all (#5422): `_render_body` returns None for no
 sheet, no persona, or `{deeds}` for a persona with no deeds, and `_deliver_line` skips that voice.
 Before #5422 such a line went out with the raw `{name}` or an empty deeds gap. Any other word in
-braces is refused when a line is saved: `ambient_content.entry_line_problem(text)` ("Only {name}
-and {deeds} can go in braces."), run by `AmbientEmoteLine.clean()` on both voices.
+braces is refused when a line is saved: `ambient_content.entry_line_problem(text)` ("Braces are
+reserved for keywords. Valid keywords: {name}, {deeds}"), run by `AmbientEmoteLine.clean()` on
+both voices.
 
 ## A Mage Scar's entry line (#5422)
 

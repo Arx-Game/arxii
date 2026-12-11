@@ -53,9 +53,9 @@ from world.scenes.services import active_persona_for_sheet, set_active_persona
 from world.stealth.services import is_sneaking, start_sneaking
 from world.traits.factories import CheckOutcomeFactory
 
-BRACES_LINE = "Only {name} and {deeds} can go in braces."
+BRACES_LINE = "Braces are reserved for keywords. Valid keywords: {name}, {deeds}"
 OWN_LINE_ALONE = "The bearer's line needs a room entry line too."
-LIBRARY_KEEPS_ITS_LINE = "A Mage Scar from the library cannot take an entry line."
+LIBRARY_KEEPS_ITS_LINE = "This Mage Scar cannot have a custom entry line."
 CANDLES = "The candles gutter as {name} steps in."
 
 

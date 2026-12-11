@@ -185,6 +185,17 @@ too) and verbs such as `{touches}`, which agree with the nearest subject slot be
 text is parsed and never `str.format`-ed, and a filled line is never sent through
 `msg_contents` or a funcparser. `reactive_narration` shares the parser.
 
+**One refusal for every template with words in braces** (owner ruling on #5505, 2026-12-11).
+`line_filler.unknown_keyword_problem(keywords, more="")` makes the sentence "Braces are reserved
+for keywords. Valid keywords: {name}, {deeds}" from a template's own list, in that list's order.
+Every validator that refuses a word in braces it does not fill uses it, never a sentence of its
+own: persona lines (`persona_line_problem`), reactive condition lines (`reactive_line_problem`),
+entry lines for rooms, areas and Mage Scars (`narrative.ambient_content.entry_line_problem`),
+covenant perk announce lines (`covenants.perks.constants.announce_placeholder_error`) and action
+attempt phrases (`actions.attempt_phrases.validate_attempt_phrase`). A brace that is not closed
+counts as braces around no keyword, except in a persona or reactive line, which says how to
+write a literal brace.
+
 ### Condition Effects (Abstract base: `ConditionOrStageEffect`)
 
 Effects use mutually exclusive FKs: `condition` (all stages) OR `stage` (stage-specific). Exactly one must be set.

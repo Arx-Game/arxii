@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 
+from world.conditions.line_filler import unknown_keyword_problem
 from world.narrative.constants import (
     ConditionConnector,
     ConditionType,
@@ -49,7 +50,7 @@ DEEDS_SLOT = "{deeds}"
 IDENTIFYING_SLOTS = (NAME_SLOT, DEEDS_SLOT)
 
 #: The refusal for an entry line holding any word in braces but the two slots (#5422).
-ENTRY_LINE_SLOT_PROBLEM = "Only {name} and {deeds} can go in braces."
+ENTRY_LINE_SLOT_PROBLEM = unknown_keyword_problem(slot.strip("{}") for slot in IDENTIFYING_SLOTS)
 _SLOTS_PATTERN = re.compile("|".join(re.escape(slot) for slot in IDENTIFYING_SLOTS))
 
 
