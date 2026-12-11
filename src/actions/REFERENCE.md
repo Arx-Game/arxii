@@ -449,7 +449,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `offer_id`; wraps `accept_technique_offer` — the acquisition step, implicitly acquires
   the gift on the first technique learned from it), `AcceptThreadWeavingOfferAction`
   (`"accept_thread_weaving_offer"`, kwarg `offer_id`; wraps the pre-existing
-  `accept_thread_weaving_unlock`, giving it telnet parity — the web
+  `accept_thread_weaving_unlock` (which also rolls the lesson's bonus development points, #4456),
+  giving it telnet parity — the web
   `ThreadWeavingTeachingOfferViewSet.accept` now dispatches through this same Action
   instead of calling the service directly). Shared by telnet `CmdLearn`
   (`commands/gift_learning.py`) and two new web endpoints (`POST

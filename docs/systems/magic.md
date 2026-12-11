@@ -45,7 +45,7 @@ from world.magic.constants import (
                              # passive_vital_bonuses returns 0 for them.
     RitualExecutionKind,     # SERVICE, FLOW
     PendingAlterationStatus, # OPEN, RESOLVED, STAFF_CLEARED
-    MagicActivity,           # 23 kinds of magical roll that add staff-mapped
+    MagicActivity,           # 25 kinds of magical roll that add staff-mapped
                              # skills (#4450): ANIMA_RITUAL, TECHNIQUE_LEARNING,
                              # RITUAL_WORKING, SUSTAINING_MAGIC, DISPELLING,
                              # MAGICAL_TREATMENT, SOULFRAY_RESILIENCE,
@@ -53,7 +53,9 @@ from world.magic.constants import (
                              # COURT_PETITION, FURY_CONTROL, MOON_CONTROL,
                              # ENDURING_HOSTILE_RESONANCE, FEEDING_RESTRAINT,
                              # SENSING_MAGIC, WORSHIP_RITE, INVOCATION, CEREMONY,
-                             # COMPANION_BINDING, DREAM_PERIL
+                             # COMPANION_BINDING, DREAM_PERIL, PUSHING_HARD,
+                             # KEEPING_FOCUS, SINEATING, THREAD_WEAVING and
+                             # GIFT_LEARNING (the two lessons, #4456)
     AlterationTier,
     ALTERATION_TIER_CAPS,
     THREADWEAVING_ITEM_TYPECLASSES,
@@ -856,7 +858,7 @@ configs take their skill from the `RITUAL_WORKING` mapping, writing none while i
 
 | Surface | Location | Purpose |
 |---------|----------|---------|
-| `MagicActivity` | `constants.py` | 23 `TextChoices` kinds of magical roll (see Enums) |
+| `MagicActivity` | `constants.py` | 25 `TextChoices` kinds of magical roll (see Enums) |
 | `MagicActivitySkill` | `models/magic_activity.py` | `activity`, `skill` (FK Skill, PROTECT, Magic skills only), `weight` (default 1.00); unique on (activity, skill). One row adds one skill to every roll of that activity; an activity may map several |
 | `TechniqueStyle.skill` | `models/techniques.py` | Nullable FK Skill (SET_NULL, Magic skills only, `related_name="technique_styles"`): the skill every cast worked in this style adds (#5002, ADR-5002). It replaced `Path.technique_skill` and `Gift.technique_skill` |
 | `Technique.skill` | `models/techniques.py` | Nullable FK Skill (SET_NULL, Magic skills only): overrides the casting style's skill for this one technique |
@@ -4122,9 +4124,9 @@ one telnet namespace + matching web endpoints, both thin `Action`s over the exis
 
 | Surface | Role | Notes |
 |---|---|---|
-| `PurchaseGiftUnlockAction` (`actions/definitions/gift_acquisition.py`, key `purchase_gift_unlock`) | XP gate — buy a `CharacterGiftUnlock` receipt | Wraps `spend_xp_on_gift_unlock`. Does not acquire the gift; kwargs `gift_unlock_id`, optional `teacher_tenure_id`. |
+| `PurchaseGiftUnlockAction` (`actions/definitions/gift_acquisition.py`, key `purchase_gift_unlock`) | XP gate — buy a `CharacterGiftUnlock` receipt | Wraps `spend_xp_on_gift_unlock`. Does not acquire the gift; kwargs `gift_unlock_id`, optional `teacher_tenure_id`. With a teacher it rolls the lesson check for bonus development points (#4456); the message and `data["bonus_development_points"]` carry the result. |
 | `AcceptTechniqueOfferAction` (key `accept_technique_offer`) | Acquisition step — accept a `TechniqueTeachingOffer` | Wraps `accept_technique_offer`. Implicitly acquires the gift on the first technique learned from it (requires the `CharacterGiftUnlock` receipt above). Kwarg `offer_id`. |
-| `AcceptThreadWeavingOfferAction` (key `accept_thread_weaving_offer`) | Telnet parity for thread-weaving teaching offers | Wraps `accept_thread_weaving_unlock` (`services/threads.py`). The web `ThreadWeavingTeachingOfferViewSet.accept` (`AcceptTeachingOfferSerializer.create()`) now dispatches through this same Action — one seam, not three shapes. Kwarg `offer_id`. |
+| `AcceptThreadWeavingOfferAction` (key `accept_thread_weaving_offer`) | Telnet parity for thread-weaving teaching offers | Wraps `accept_thread_weaving_unlock` (`services/threads.py`). The web `ThreadWeavingTeachingOfferViewSet.accept` (`AcceptTeachingOfferSerializer.create()`) now dispatches through this same Action — one seam, not three shapes. Kwarg `offer_id`. Rolls the lesson check for bonus development points (#4456); the message and `data["bonus_development_points"]` carry the result. |
 | `CmdLearn` (`commands/gift_learning.py`, key `learn`) | Telnet namespace | Bare `learn`/`learn status` — hub listing open `GiftUnlock` rows (XP cost + purchased/missing) and open teaching offers (pitch/cost/teacher) for both techniques and thread-weaving. `learn gift <id>` / `learn technique <id>` / `learn thread <id>` dispatch the three Actions above via `dispatch_player_action`. |
 | Web endpoints | `POST /api/magic/gift-unlocks/purchase/`, `POST /api/magic/technique-offers/accept/` | New; both `APIView`s resolving the acting `CharacterSheet` via the alt-guard helper (`_resolve_actor_sheet`) then dispatching the matching Action. `POST /api/magic/teaching-offers/{id}/accept/` (thread-weaving) is pre-existing, now re-pointed through `AcceptThreadWeavingOfferAction`. |
 
@@ -5989,6 +5991,43 @@ failure-isolated (`logger.exception`) so the resonance grant itself always stand
 `DISTINCTION`-source seeds never trigger it (feedback-loop guard). Details:
 `docs/systems/distinctions.md` "Reverse direction".
 
+### Lessons roll for bonus development points (#4456, ADR-4456) [BUILT & WIRED]
+
+A weaving lesson (`accept_thread_weaving_unlock`, `services/threads.py`) and a taught Gift unlock
+(`spend_xp_on_gift_unlock`, `services/gift_acquisition.py`) keep their fixed XP price (doubled outside
+the character's Path, ADR-0053) and charge it at the unlock. After the unlock row is written, each calls
+`award_lesson_bonus(learner, activity, *, teacher, label) -> LessonBonus` (`services/lesson_bonus.py`)
+inside the same transaction and returns a `LessonPurchase(receipt, bonus)`. The roll never touches the
+XP price.
+
+| Surface | Purpose |
+|---|---|
+| `MagicActivity.THREAD_WEAVING`, `GIFT_LEARNING` | The two lessons. Staff map magical skills to each in `MagicActivitySkill`; those skills are the roll's terms and the recipients of the points. |
+| `LessonOutcomeAward` (`models/training_outcome.py`) | Staff table, an `OutcomeTierAward`: `bonus_development_points` per roll result. A result with no row awards 0. Not `TrainingOutcomeAward`: its multiplier scales the action points a learner invests, and a lesson invests none. Starts empty. |
+| `GiftAcquisitionConfig.lesson_difficulty_level` | The roll's difficulty level (0 = none). The teacher lowers it by their rating over `training_teacher_skill_divisor`, as in technique training. |
+
+`award_lesson_bonus` rolls nothing and awards nothing when no skill is mapped to the activity, when
+there is no teacher tenure (a Gift unlock bought alone is not a lesson), or when the "Technique
+Training" check type is not authored; it never refuses the purchase. Otherwise it rolls
+`perform_check` with that check type and the mapped skills as terms (no effort level, so the roll
+develops nothing), reads the tier's `LessonOutcomeAward` through `nearest_tier_row`, and splits the
+points across the mapped skills by weight: each skill's share rounded down, the heaviest skill taking
+the leftover so the total is exact. Each share goes through `award_development_points` (source
+`TRAINING`, reason `SYSTEM_AWARD`, the lesson named in the description), so rate modifiers and the
+skill-cap notes apply. A teacher with no character gives no rating help. `lesson_bonus_clause(bonus)`
+builds the sentence a player reads, and "" when nothing was awarded. A mapped skill the check type
+also weights counts once in the roll, at the larger of the two weights (`_roll_terms`), for the
+teacher's help as for the learner's roll; the points still go by the mapped weights.
+
+`AcceptThreadWeavingOfferAction` and `PurchaseGiftUnlockAction` append that sentence to their message and
+carry `bonus_development_points` in `data`. The web answers (`POST /api/magic/teaching-offers/{id}/accept/`
+and `POST /api/magic/gift-unlocks/purchase/`) carry `message` and `bonus_development_points`;
+`AcceptTeachingOfferSerializer.create` returns an `AcceptedTeachingOffer` (the unlock row, the action's
+message and its bonus) so the view holds no per-request memo (ADR-0260), and `AcceptOfferDialog` shows the
+message as a toast. Telnet `learn gift <id>` names no teacher, so only the API route rolls a Gift lesson.
+Required content lists `lesson-outcome-awards` (tiers with no row); the mapping of the two activities is
+listed by the existing unmapped-activity row.
+
 ### Affinity skills and the bonus resonance check (#5308, ADR-5308) [BUILT & WIRED]
 
 Three Magic skills belong to the three affinities: Villainy to Abyssal, Heroism to Celestial and
@@ -6028,10 +6067,25 @@ stat, else the source's `ResonanceGainSourceStat`, else none) and `extra_traits=
 1),)` and no effort level, so it develops nothing, then reads `ResonanceCheckAward.gain_bonus_percent` for the
 outcome. `roll_spend_worth(sheet, affinity, *, stat=None) -> int` rolls the same check and returns the
 award's `spend_worth_percent` (100 with no row) held up to the affinity's floor; with no check type it
-returns 100 with no floor. `GainBonus(outcome, percent)` and `NO_GAIN_BONUS` live in
+returns 100 with no floor. `roll_imbue_bonus(sheet, affinity) -> GainBonus` (#4456) rolls the same
+check for a Rite of Imbuing: no act stat and no source, so the check type's own stat, with the paying
+resonance's affinity skill added, and reads the same `gain_bonus_percent`. `GainBonus(outcome, percent)` and `NO_GAIN_BONUS` live in
 `types/resonance_checks.py`. `worth_clause(worth_by_affinity)` builds the plain sentence "Your Villainy
 check made it worth 130 percent." for every affinity whose worth was not 100, and "" when none changed.
 Modifiers on the skill (an accent, a distinction) count even at zero training.
+
+**Imbuing (#4456).** `spend_resonance_for_imbuing` rolls `roll_imbue_bonus(sheet, resonance.affinity)` once
+per rite, after the action point charge and inside its transaction, and only when the amount is above 0.
+The bonus is `amount * percent // 100` (rounded down) added to `thread.developed_points` beside the
+amount. It only ever adds, since a result with no award row adds 0. The thread's row for the paying
+resonance records only the amount poured, never the bonus, and the bonus raises the level like any other
+development point (perk points follow levels). `ThreadImbueResult.developed_points_added` is the total
+the thread gained; `bonus_developed_points` and `bonus_percent` carry the share (the percent is 0 when
+the share rounds to no point), and `bonus_line` is `gain_bonus_clause(...)` for it. `ImbueAction` puts
+`bonus_line` after the opening sentence (and after the crossing-requirement message), and a service-kind
+rite of imbuing adds it to "You perform ...", so a gain and an imbue read alike, and the web panel prints
+that message. With `bonus_check_type` unset nothing rolls and every
+imbue gives one thread point per resonance point. The action point cost stays flat.
 
 **Three source sets** (`constants.py`; a total-classification test in `test_deed_classification.py`
 guards that every `GainSource` is in exactly one):
@@ -7566,9 +7620,9 @@ new_thread = weave_thread(
     name="Grandfather's patience",
 )
 
-# Acquire a ThreadWeavingUnlock (in-band or out-of-band pricing):
-cost = compute_thread_weaving_xp_cost(sheet, unlock)
-accept_thread_weaving_unlock(character_sheet=sheet, unlock=unlock, teacher=tenure_or_none)
+# Acquire a ThreadWeavingUnlock (in-band or out-of-band pricing); the teacher is the offer's.
+cost = compute_thread_weaving_xp_cost(unlock, sheet)
+lesson = accept_thread_weaving_unlock(sheet, offer)   # LessonPurchase: .receipt, .bonus (#4456)
 ```
 
 ### Preview a pull without mutating state

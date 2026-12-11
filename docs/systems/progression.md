@@ -1076,7 +1076,7 @@ it did the same thing). It dispatches `SetPathIntentAction` / `ClearPathIntentAc
   `ClassLevelAdvancement` both inherit `AbstractClassLevelAdvancement` and share the
   `apply_class_level_advance` spine.
 - **Magic (Spec A)**: XP sinks for thread progression live in `world.magic.services`:
-  - `accept_thread_weaving_unlock(character, unlock)` / `compute_thread_weaving_xp_cost(character, unlock)` — Path-multiplied XP spend that opens a new thread anchor kind via `ThreadWeavingUnlock` → `CharacterThreadWeavingUnlock`
+  - `accept_thread_weaving_unlock(learner, offer)` (returns `LessonPurchase`, #4456) / `compute_thread_weaving_xp_cost(unlock, learner)` — Path-multiplied XP spend that opens a new thread anchor kind via `ThreadWeavingUnlock` → `CharacterThreadWeavingUnlock`
   - `cross_thread_xp_lock(character, thread, target_level)` — XP charged when a thread crosses a `ThreadXPLockedLevel` boundary. This is reachable on the web via the legacy `POST /api/magic/threads/{id}/cross-xp-lock/` action and on both web and telnet through the shared `PurchaseUnlockAction` seam in the Unlock Shop (`/api/progression/unlocks/purchase/` and `progression unlock thread=<id> level=<n>`).
   See `docs/systems/magic.md` for the full thread model lineup.
 
