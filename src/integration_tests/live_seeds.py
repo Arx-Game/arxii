@@ -7599,3 +7599,200 @@ def _review_visibility() -> dict[str, object]:
 
 def _review_entry(kind: str, name: str) -> dict[str, object]:
     return {**_review_visibility(), "kind": kind, "name": name, "description": ""}
+
+
+@dataclass(frozen=True)
+class StudySpecSeed:
+    """What `frontend/e2e/evidence/study-5423.live.spec.ts` reads back (#5423)."""
+
+    scene_id: int
+    mira_character_id: int
+    sable_character_id: int
+
+
+#: Two players at the Lantern: Mira knows a sight, Sable wears a warded charm.
+STUDY_SPEC_MIRA = ("e2e_study_mira", "Mira Studyspec")
+STUDY_SPEC_SABLE = ("e2e_study_sable", "Sable Studyspec")
+STUDY_SPEC_ROOM = "The Study Lantern"
+STUDY_SPEC_SCENE = "An Evening at the Lantern"
+STUDY_SPEC_TECHNIQUE = "Witchsight"
+STUDY_SPEC_CHARM = "Ward Charm"
+STUDY_SPEC_WARD_TEXT = "{name} is warded against harm."
+
+
+def seed_study_spec() -> StudySpecSeed:
+    """Mira and Sable in a scene at the Lantern, in an ``rt_`` database only (#5423).
+
+    Mira knows Witchsight, a placeholder technique whose condition gives her aura sight 5
+    and true sight 5 for the scene. Sable wears a Ward Charm, a hidden ward that aura sight
+    reveals. Results are forced through the result charts, which are replaced with ones that
+    hold only a Success, so the cast lands and every roll reads.
+
+    The server must have been started once on the database. A second run takes Mira's
+    sight down and forgets her look rolls, so the spec starts from no sight each time.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.conditions.services import remove_condition  # noqa: PLC0415
+    from world.forms.models import LookResult, LookStudy  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    _require_throwaway_database()
+    accounts = {}
+    for username, _name in (STUDY_SPEC_MIRA, STUDY_SPEC_SABLE):
+        seed_test_account(username=username, email=f"{username}@example.com")
+        accounts[username] = AccountDB.objects.get(username=username)
+    with transaction.atomic():
+        room = _attested_room(STUDY_SPEC_ROOM)
+        first_run = not room.contents
+        tenures = {
+            username: _played_character(accounts[username], name, room)
+            for username, name in (STUDY_SPEC_MIRA, STUDY_SPEC_SABLE)
+        }
+        for username, tenure in tenures.items():
+            set_selected_entry(
+                PlayerData.objects.get(account=accounts[username]), tenure.roster_entry
+            )
+        mira = tenures[STUDY_SPEC_MIRA[0]].roster_entry.character_sheet
+        sable = tenures[STUDY_SPEC_SABLE[0]].roster_entry.character_sheet
+        if first_run:
+            _study_spec_world(mira, sable)
+        for sheet in (mira, sable):
+            sheet.character.move_to(room, quiet=True)
+        scene = _attested_scene(
+            room,
+            tuple((account, False, False) for account in accounts.values()),
+            name=STUDY_SPEC_SCENE,
+        )
+        scene.date_finished = None
+        scene.save(update_fields=["date_finished"])
+        for instance in mira.character.conditions.active():
+            remove_condition(mira.character, instance.condition)
+        LookStudy.objects.filter(look_result__viewer=mira).delete()
+        LookResult.objects.filter(viewer=mira).delete()
+    return StudySpecSeed(
+        scene_id=scene.pk,
+        mira_character_id=mira.character.pk,
+        sable_character_id=sable.character.pk,
+    )
+
+
+def _study_spec_world(mira: CharacterSheet, sable: CharacterSheet) -> None:
+    """The sight, the ward, the charm and the certain result charts."""
+    from actions.factories import ActionTemplateFactory  # noqa: PLC0415
+    from evennia_extensions.factories import ObjectDBFactory  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory  # noqa: PLC0415
+    from world.checks.models import CheckType  # noqa: PLC0415
+    from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.conditions.constants import (  # noqa: PLC0415
+        SIGHT_CAPABILITY_NAMES,
+        DurationType,
+        SightCapability,
+    )
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionCategoryFactory,
+        ConditionTemplateFactory,
+    )
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.items.constants import BodyRegion, EquipmentLayer  # noqa: PLC0415
+    from world.items.factories import (  # noqa: PLC0415
+        ItemInstanceFactory,
+        ItemTemplateFactory,
+        ItemWornConditionFactory,
+        TemplateSlotFactory,
+    )
+    from world.items.services.equip import equip_item  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        BinaryEffectTypeFactory,
+        CharacterAnimaFactory,
+        GiftFactory,
+        TechniqueAppliedConditionFactory,
+        TechniqueFactory,
+    )
+    from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
+    from world.scenes.tests.cast_test_helpers import grant_technique  # noqa: PLC0415
+    from world.traits.factories import (  # noqa: PLC0415
+        ResultChartFactory,
+        ResultChartOutcomeFactory,
+        StatTraitFactory,
+        ensure_level_ladder,
+    )
+    from world.traits.models import ResultChart, ResultChartOutcome  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    ensure_level_ladder()
+    ResultChartOutcome.objects.all().delete()
+    ResultChart.objects.all().delete()
+    success = ensure_canonical_check_outcome("Success")
+    for difference in (-1, 0, 1):
+        chart = ResultChartFactory(rank_difference=difference, name=f"Certain Success {difference}")
+        ResultChartOutcomeFactory(chart=chart, outcome=success, min_roll=1, max_roll=100)
+    ResultChart.clear_cache()
+
+    for name in SIGHT_CAPABILITY_NAMES:
+        CapabilityType.objects.get_or_create(name=name, defaults={"innate_baseline": 0})
+    if not CheckType.objects.filter(name=PERCEPTION_CHECK_TYPE_NAME).exists():
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+
+    sable.pronoun_subject = "she"
+    sable.pronoun_object = "her"
+    sable.pronoun_possessive = "her"
+    sable.save(update_fields=["pronoun_subject", "pronoun_object", "pronoun_possessive"])
+
+    sight = ConditionTemplateFactory(
+        name="Witchsight's eye",
+        default_duration_type=DurationType.SCENE,
+        default_duration_value=0,
+        sight_reads_aura=True,
+        sight_reads_true_nature=True,
+    )
+    check_type = CheckTypeFactory(name="Witchsight casting")
+    CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+    technique = TechniqueFactory(
+        name=STUDY_SPEC_TECHNIQUE,
+        gift=GiftFactory(),
+        anima_cost=1,
+        effect_type=BinaryEffectTypeFactory(),
+        damage_profile=False,
+        action_template=ActionTemplateFactory(check_type=check_type),
+    )
+    TechniqueAppliedConditionFactory(
+        technique=technique, condition=sight, target_kind=ConditionTargetKind.SELF
+    )
+    grant_technique(mira.primary_persona, technique)
+    CharacterAnimaFactory(character=mira, current=20, maximum=30)
+    CharacterVitals.objects.create(
+        character_sheet=mira, health=50, max_health=50, base_max_health=50
+    )
+
+    ward = ConditionTemplateFactory(
+        name=STUDY_SPEC_CHARM,
+        category=ConditionCategoryFactory(
+            name="Wards",
+            revealed_by=CapabilityType.objects.get(name=SightCapability.AURA_SIGHT),
+        ),
+        is_visible_to_others=False,
+        default_duration_type=DurationType.PERMANENT,
+        default_duration_value=0,
+        sight_text=STUDY_SPEC_WARD_TEXT,
+    )
+    template = ItemTemplateFactory(name=STUDY_SPEC_CHARM)
+    TemplateSlotFactory(
+        template=template, body_region=BodyRegion.NECK, equipment_layer=EquipmentLayer.ACCESSORY
+    )
+    charm = ItemInstanceFactory(
+        template=template,
+        game_object=ObjectDBFactory(db_key=STUDY_SPEC_CHARM, location=sable.character),
+        holder_character_sheet=sable,
+    )
+    ItemWornConditionFactory(item_instance=charm, condition=ward)
+    equip_item(
+        character_sheet=sable,
+        item_instance=charm,
+        body_region=BodyRegion.NECK,
+        equipment_layer=EquipmentLayer.ACCESSORY,
+    )
