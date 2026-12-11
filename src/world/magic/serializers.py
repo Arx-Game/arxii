@@ -1053,6 +1053,13 @@ class AlterationResolutionSerializer(serializers.Serializer):
         default="",
         validators=[_check_persona_line],
     )
+    # The scar's entry line (#5422): checked with the rest by validate_alteration_resolution.
+    entry_line = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    own_entry_line = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=True
+    )
 
     def validate(self, attrs):
         """Run tier schema validation against the pending's constraints."""
@@ -1068,7 +1075,11 @@ class AlterationResolutionSerializer(serializers.Serializer):
                 pending_tier=pending.tier,
                 pending_affinity_id=pending.origin_affinity_id,
                 pending_resonance_id=pending.origin_resonance_id,
-                payload={"library_entry_pk": library_template.pk},
+                payload={
+                    "library_entry_pk": library_template.pk,
+                    "entry_line": attrs.get("entry_line", ""),
+                    "own_entry_line": attrs.get("own_entry_line", ""),
+                },
                 is_staff=is_staff,
                 character_sheet=self.context.get("character_sheet"),
                 is_cosmetic=pending.is_cosmetic,

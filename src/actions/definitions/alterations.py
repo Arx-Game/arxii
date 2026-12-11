@@ -31,6 +31,14 @@ if TYPE_CHECKING:
     from world.magic.models import PendingAlteration
 
 
+def _entry_lines(kwargs: dict[str, Any]) -> dict[str, str]:
+    """The scar's entry line and the bearer's own line from the action's kwargs (#5422)."""
+    return {
+        "entry_line": str(kwargs.get("entry_line") or "").strip(),
+        "own_entry_line": str(kwargs.get("own_entry_line") or "").strip(),
+    }
+
+
 @dataclass
 class ResolveAlterationAction(Action):
     """Resolve a pending Mage Scar from the library or from scratch."""
@@ -41,13 +49,14 @@ class ResolveAlterationAction(Action):
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
 
-    def _resolve_library(
+    def _resolve_library(  # noqa: PLR0913 - the pick, its actor and the refused entry lines
         self,
         pending: PendingAlteration,
         library_template_id: int,
         account: AccountDB | None,
         is_staff: bool,
         sheet: CharacterSheet,
+        entry_lines: dict[str, str],
     ) -> tuple[Any, str]:
         """Resolve via a library entry; return (resolution_result, error_message)."""
         from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
@@ -68,7 +77,7 @@ class ResolveAlterationAction(Action):
                 pending_tier=pending.tier,
                 pending_affinity_id=pending.origin_affinity_id,
                 pending_resonance_id=pending.origin_resonance_id,
-                payload={"library_entry_pk": library_template.pk},
+                payload={"library_entry_pk": library_template.pk, **entry_lines},
                 is_staff=is_staff,
                 character_sheet=sheet,
                 is_cosmetic=pending.is_cosmetic,
@@ -122,6 +131,7 @@ class ResolveAlterationAction(Action):
         is_library_entry = kwargs.get("is_library_entry", False)
         body_region = str(kwargs.get("body_region") or "")
         sight_text = str(kwargs.get("sight_text") or "").strip()
+        entry_lines = _entry_lines(kwargs)
 
         weakness_damage_type_id = weakness_damage_type.pk if weakness_damage_type else None
         parent_template_id = parent_template.pk if parent_template else None
@@ -141,6 +151,7 @@ class ResolveAlterationAction(Action):
             "is_library_entry": is_library_entry,
             "body_region": body_region,
             "sight_text": sight_text,
+            **entry_lines,
         }
         try:
             errors = validate_alteration_resolution(
@@ -169,6 +180,7 @@ class ResolveAlterationAction(Action):
                 parent_template=parent_template,
                 body_region=body_region,
                 sight_text=sight_text,
+                **entry_lines,
             )
         except AlterationResolutionError as exc:
             return None, exc.user_message
@@ -213,6 +225,7 @@ class ResolveAlterationAction(Action):
                 account,
                 is_staff,
                 sheet,
+                _entry_lines(kwargs),
             )
         return self._resolve_scratch(
             pending,

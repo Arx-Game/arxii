@@ -32,6 +32,11 @@ from world.magic.types import (
 
 #: The longest sight text a player writes for a Mage Scar. The column is unbounded text.
 SCAR_SIGHT_TEXT_MAX_LENGTH = 2000
+#: The longest entry line a player writes for her own Mage Scar (#5422). A placeholder number.
+SCAR_ENTRY_LINE_MAX_LENGTH = 500
+#: How long a player-written scar line waits after any of the bearer's scar lines fires
+#: (#5422). A placeholder number; staff set the wait for each line they write.
+SCAR_ENTRY_LINE_WAIT_MINUTES = 60
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -451,6 +456,8 @@ def validate_alteration_resolution(  # noqa: PLR0913 - cohesive validation-conte
       visibility constraints.
     """
     if payload.get("library_entry_pk"):
+        if payload.get("entry_line") or payload.get("own_entry_line"):
+            return ["A Mage Scar from the library keeps its own entry line."]
         return _validate_library_alteration_resolution(
             pending_tier=pending_tier,
             pending_affinity_id=pending_affinity_id,
@@ -469,7 +476,29 @@ def validate_alteration_resolution(  # noqa: PLR0913 - cohesive validation-conte
     )
     if is_cosmetic:
         errors.extend(_cosmetic_drawback_errors(payload))
+    errors.extend(
+        scar_entry_line_problems(payload.get("entry_line", ""), payload.get("own_entry_line", ""))
+    )
     return errors
+
+
+def scar_entry_line_problems(entry_line: str, own_entry_line: str) -> list[str]:
+    """Why a player cannot give her new Mage Scar these entry lines (#5422). Empty: she can.
+
+    The room's line is required for the bearer's own; each holds only the two slots, and at
+    most ``SCAR_ENTRY_LINE_MAX_LENGTH`` characters.
+    """
+    from world.narrative.ambient_content import entry_line_problem  # noqa: PLC0415
+
+    problems: list[str] = []
+    if own_entry_line and not entry_line:
+        problems.append("An entry line for the bearer needs an entry line.")
+    if max(len(entry_line), len(own_entry_line)) > SCAR_ENTRY_LINE_MAX_LENGTH:
+        problems.append(f"An entry line holds at most {SCAR_ENTRY_LINE_MAX_LENGTH} characters.")
+    problem = entry_line_problem(entry_line) or entry_line_problem(own_entry_line)
+    if problem:
+        problems.append(problem)
+    return problems
 
 
 def _cosmetic_drawback_errors(payload: dict) -> list[str]:
@@ -533,6 +562,8 @@ def resolve_pending_alteration(  # noqa: PLR0913
     library_template: MagicalAlterationTemplate | None = None,
     body_region: str = "",
     sight_text: str = "",
+    entry_line: str = "",
+    own_entry_line: str = "",
 ) -> AlterationResolutionResult:
     """Resolve a PendingAlteration by creating or selecting a template.
 
@@ -541,6 +572,9 @@ def resolve_pending_alteration(  # noqa: PLR0913
     ``body_region`` and ``sight_text`` are kept as the character's own
     (``CharacterScarLook``), or on the template when it is a new library entry (its values
     are the defaults). A scar taken from the library takes neither here.
+    ``entry_line`` and ``own_entry_line`` give a scar written from scratch its entry line
+    (#5422): what the room reads, and what the bearer reads, when she arrives. The line's
+    triggers are derived before the condition is applied, so the new bearer has them at once.
     In both cases: apply the condition, create the event, mark resolved.
     """
     # Lock the pending row to prevent concurrent double-resolution.
@@ -600,6 +634,9 @@ def resolve_pending_alteration(  # noqa: PLR0913
             body_region=body_region if is_library_entry else "",
         )
 
+        if entry_line:
+            _write_scar_entry_line(alteration_template, entry_line, own_entry_line)
+
     # Apply the condition to the character (CharacterSheet.character is the ObjectDB)
     target_obj = pending.character.character
     result = apply_condition(target_obj, condition_template)
@@ -643,6 +680,25 @@ def resolve_pending_alteration(  # noqa: PLR0913
         condition_instance=result.instance,
         event=event,
     )
+
+
+def _write_scar_entry_line(
+    scar: MagicalAlterationTemplate, entry_line: str, own_entry_line: str
+) -> None:
+    """Give a player-written scar its entry line, with the player defaults, and its triggers."""
+    from world.narrative.ambient_triggers import resync_scar_line_triggers  # noqa: PLC0415
+    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
+    from world.narrative.models import AmbientEmoteLine  # noqa: PLC0415
+
+    AmbientEmoteLine.objects.create(
+        parent_type=EntryLineParent.SCAR,
+        scar=scar,
+        bystander_body=entry_line,
+        arriver_body=own_entry_line,
+        fire_chance=100,
+        cooldown_minutes=SCAR_ENTRY_LINE_WAIT_MINUTES,
+    )
+    resync_scar_line_triggers(scar)
 
 
 @transaction.atomic
