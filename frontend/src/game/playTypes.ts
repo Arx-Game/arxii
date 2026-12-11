@@ -12,6 +12,10 @@ export interface ConversationRef {
 export interface ConversationSummary {
   ref: ConversationRef;
   title: string;
+  /** The names that spoke in it, latest speaker first, as the viewer reads them. */
+  participants: string[];
+  /** The last line said there, shortened. */
+  excerpt: string;
   availability: Availability;
   canRead: boolean;
   canSend: boolean;
@@ -41,6 +45,8 @@ export interface PlaySearchResult {
   pose: PoseRef;
   conversation: ConversationRef;
   title: string;
+  /** Who wrote the matching line, as the viewer reads the name. */
+  speaker: string;
   excerpt: string;
   availability: Availability;
 }

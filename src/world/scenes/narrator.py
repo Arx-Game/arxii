@@ -62,14 +62,18 @@ def narrate_room_outcome(
         _build_interaction_payload,
         create_interaction,
         get_active_scene,
+        room_profile_of,
     )
 
     narrator = get_or_create_narrator_persona()
+    scene = get_active_scene(room)
     interaction = create_interaction(
         persona=narrator,
         content=text,
         mode=InteractionMode.OUTCOME,
-        scene=get_active_scene(room),
+        scene=scene,
+        # No scene running: the line belongs to this room's own conversation (#5482).
+        room=room_profile_of(room) if scene is None else None,
     )
     payload = _build_interaction_payload(
         interaction_id=interaction.pk,

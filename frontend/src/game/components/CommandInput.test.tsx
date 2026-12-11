@@ -32,6 +32,16 @@ function lastDispatchedRequestId(): string {
   return kwargs.client_request_id;
 }
 
+// A pose outside a scene goes as the registry `pose` action with a request id (#5482),
+// so the draft clears only when the server answers.
+function expectScenelessPose(text: string, extra: Record<string, unknown> = {}) {
+  expect(executeActionMock).toHaveBeenLastCalledWith('Alice', 'pose', {
+    text,
+    client_request_id: expect.any(String),
+    ...extra,
+  });
+}
+
 const sendMock = vi.fn();
 const sendConsoleMock = vi.fn();
 // #3760 Task 10 — say/whisper now dispatch via executeAction instead of send().
@@ -367,7 +377,7 @@ describe('CommandInput', () => {
       const textarea = screen.getByRole('textbox');
       fireEvent.change(textarea, { target: { value: '//shrugs' } });
       fireEvent.keyDown(textarea, { key: 'Enter' });
-      expect(sendMock).toHaveBeenCalledWith('Alice', 'pose /shrugs');
+      expectScenelessPose('/shrugs');
     });
 
     describe('@ and + mark a command too, and a person present wins (#4346)', () => {
@@ -434,10 +444,10 @@ describe('CommandInput', () => {
         expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
       });
 
-      it('addresses someone here outside a scene through the pose command, as before', () => {
+      it('addresses someone here outside a scene through target names, keeping the name in the text', () => {
         render(<CommandInput character="Alice" composerMode={pose} />);
         sendLine('@Bob waves');
-        expect(sendMock).toHaveBeenCalledWith('Alice', 'pose @Bob waves');
+        expectScenelessPose('@Bob waves', { target_names: ['Bob'] });
       });
 
       it('addresses someone here in a scene through target names, keeping the name in the text', async () => {
@@ -483,7 +493,7 @@ describe('CommandInput', () => {
         mockRoomCharacters = [{ name: 'Sheet', thumbnail_url: null, dbref: '#502' }];
         render(<CommandInput character="Alice" composerMode={pose} />);
         sendLine('@Sheet nods');
-        expect(sendMock).toHaveBeenCalledWith('Alice', 'pose @Sheet nods');
+        expectScenelessPose('@Sheet nods', { target_names: ['Sheet'] });
       });
 
       it('poses @@ and ++ with one literal character', async () => {
@@ -498,21 +508,21 @@ describe('CommandInput', () => {
         await poseLands();
       });
 
-      it('sends @@ single behind a picked target, where the server would not unescape it', () => {
+      it('sends @@ single behind a picked target, naming nobody else', () => {
         const toBob: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose' };
         render(<CommandInput character="Alice" composerMode={toBob} />);
         sendLine('@@everyone gets a drink');
-        expect(sendMock).toHaveBeenLastCalledWith('Alice', 'pose @Bob @everyone gets a drink');
+        expectScenelessPose('@everyone gets a drink', { target_names: ['Bob'] });
       });
 
-      it('leaves @@ doubled on the socket, where the server parser reads the escape', () => {
+      it('reads the escapes before the pose action, so no doubled character reaches it', () => {
         render(<CommandInput character="Alice" composerMode={pose} />);
         sendLine('@@everyone gets a drink');
-        expect(sendMock).toHaveBeenLastCalledWith('Alice', 'pose @@everyone gets a drink');
+        expectScenelessPose('@everyone gets a drink');
         sendLine('++friend is a word');
-        expect(sendMock).toHaveBeenLastCalledWith('Alice', 'pose +friend is a word');
+        expectScenelessPose('+friend is a word');
         sendLine('+1 to that');
-        expect(sendMock).toHaveBeenLastCalledWith('Alice', 'pose +1 to that');
+        expectScenelessPose('+1 to that');
       });
     });
 
@@ -570,7 +580,7 @@ describe('CommandInput', () => {
     rerender(<CommandInput character="Alice" ready submitOnEnter={false} />);
     expect(textarea).toHaveValue('A draft while entering.');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'A draft while entering.');
+    expectScenelessPose('A draft while entering.');
   });
   it('renders ghost text with mode label when composerMode is provided', () => {
     const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
@@ -584,17 +594,17 @@ describe('CommandInput', () => {
     expect(screen.getByRole('button', { name: /pose/i })).toBeInTheDocument();
   });
 
-  it('submits raw text when no composerMode is set', () => {
+  it('sends prose as a pose when no composerMode is set', () => {
     render(<CommandInput character="Alice" />);
     const textarea = screen.getByRole('textbox');
 
     fireEvent.change(textarea, { target: { value: 'hello world' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'hello world');
+    expectScenelessPose('hello world');
   });
 
-  it('prepends default command when no explicit command typed', () => {
+  it('sends prose as the composer mode when no explicit command typed', () => {
     const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -602,7 +612,7 @@ describe('CommandInput', () => {
     fireEvent.change(textarea, { target: { value: 'stretches languidly' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'pose stretches languidly');
+    expectScenelessPose('stretches languidly');
   });
 
   it('uses explicit command when one is typed', () => {
@@ -665,7 +675,7 @@ describe('CommandInput', () => {
     });
   });
 
-  it('prepends targets with @ syntax for non-whisper commands', () => {
+  it('sends the picked targets by name with a pose', () => {
     // #3810 -- both targets must be physically in the room for the new
     // pre-emptive tag-reachability check to let this submit through; Carol
     // isn't in the default `mockRoomCharacters` roster, so she's added here.
@@ -684,7 +694,7 @@ describe('CommandInput', () => {
     fireEvent.change(textarea, { target: { value: 'waves hello' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'pose @Bob,@Carol waves hello');
+    expectScenelessPose('waves hello', { target_names: ['Bob', 'Carol'] });
   });
 
   it('appends @name to input when targetToAppend is set', () => {
@@ -777,9 +787,19 @@ describe('CommandInput', () => {
     fireEvent.change(textarea, { target: { value: 'glares menacingly' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'pose glares menacingly');
-    // The third argument is the Context of the action's roll (#5381): nothing was chosen.
-    expect(onSubmitAction).toHaveBeenCalledWith(action, undefined, {});
+    expectScenelessPose('glares menacingly');
+    // The action goes out once the pose is acknowledged, named by the pose's request id, with
+    // the Context of its roll (#5381): nothing was chosen.
+    expect(onSubmitAction).not.toHaveBeenCalled();
+    act(() => {
+      emitActionResult({
+        success: true,
+        message: null,
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+    expect(onSubmitAction).toHaveBeenCalledWith(action, lastDispatchedRequestId(), {});
   });
 
   it('does not call onSubmitAction when no action is attached', () => {
@@ -802,7 +822,7 @@ describe('CommandInput', () => {
     fireEvent.change(textarea, { target: { value: 'waves hello' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalled();
+    expect(executeActionMock).toHaveBeenCalled();
     expect(onSubmitAction).not.toHaveBeenCalled();
   });
 
@@ -897,7 +917,7 @@ describe('CommandInput', () => {
     await poseLands();
   });
 
-  it('pose with no sceneId uses WebSocket send', () => {
+  it('pose with no sceneId goes as the pose action with a request id', () => {
     const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
     render(<CommandInput character="Alice" composerMode={mode} personaId={9} />);
     const textarea = screen.getByRole('textbox');
@@ -905,8 +925,50 @@ describe('CommandInput', () => {
     fireEvent.change(textarea, { target: { value: 'waves' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'pose waves');
+    expectScenelessPose('waves');
+    expect(sendMock).not.toHaveBeenCalled();
     expect(submitPoseMock).not.toHaveBeenCalled();
+  });
+
+  // Regression for #5482: a pose outside a scene was sent raw and the draft cleared at once.
+  it('a pose outside a scene keeps its text until the server answers, then clears it', () => {
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: 'waves' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    expect(textarea.value).toBe('waves');
+    act(() => {
+      emitActionResult({
+        success: true,
+        message: null,
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+    expect(textarea.value).toBe('');
+  });
+
+  it('a pose outside a scene that the server refuses keeps its text and says why', () => {
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: 'waves' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    act(() => {
+      emitActionResult({
+        success: false,
+        message: 'You cannot pose right now.',
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+
+    expect(toastErrorMock).toHaveBeenCalledWith('You cannot pose right now.');
+    expect(textarea.value).toBe('waves');
   });
 
   it('whisper composer mode with sceneId still dispatches via executeAction, never REST submitPose (#3760)', () => {
@@ -1240,7 +1302,8 @@ describe('CommandInput', () => {
     });
   });
 
-  it('tt falls back to legacy send when currentPlaceId is not known', () => {
+  // Regression for #5482: table talk with no place was sent raw and the draft cleared at once.
+  it('tt with no known place sends nothing and keeps the text', () => {
     // Not currently at a place, or the places query hasn't resolved yet —
     // never risk a room-wide broadcast for what the player intends as a
     // table-scoped tabletalk line.
@@ -1252,10 +1315,13 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(executeActionMock).not.toHaveBeenCalled();
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'tt leans in');
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledWith('You are not at a table. Take a seat first.');
+    expect((textarea as HTMLTextAreaElement).value).toBe('leans in');
   });
 
-  it('whisper falls back to legacy send when the target cannot be resolved to a room character', () => {
+  // Regression for #5482: a whisper to a name the room does not hold was sent raw and cleared.
+  it('whisper to a target the room does not hold sends nothing and keeps the text', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Nobody'],
@@ -1268,7 +1334,9 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(executeActionMock).not.toHaveBeenCalled();
-    expect(sendMock).toHaveBeenCalledWith('Alice', 'whisper Nobody=secret message');
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledWith('That person is not here to hear a whisper.');
+    expect((textarea as HTMLTextAreaElement).value).toBe('secret message');
   });
 
   it('keeps the draft until the ACTION_RESULT ack arrives, then clears it (ack-gated clearing)', () => {
@@ -1585,7 +1653,7 @@ describe('CommandInput', () => {
       expect(submitPoseMock).not.toHaveBeenCalled();
     });
 
-    it('a legacy WS fallback dispatch (unresolvable whisper target) clears the v2 draft so no stranded banner reappears (Finding 3760 final review)', () => {
+    it('a stranded whisper whose target has left is refused and its text kept (#5482)', () => {
       // Bob (dbref #501) is the only resolvable name in this file's
       // `@/store/hooks` mock — "Departed" is deliberately NOT in
       // roomCharacters, so the whisper branch's target lookup fails and
@@ -1606,14 +1674,12 @@ describe('CommandInput', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Resume & retry' }));
 
-      expect(sendMock).toHaveBeenCalledWith('Alice', 'whisper Departed=a secret for someone gone');
+      expect(sendMock).not.toHaveBeenCalled();
       expect(executeActionMock).not.toHaveBeenCalled();
-      // The v2 draft must be reset to clean, not left `pending` -- otherwise
-      // the stranded banner re-renders on the next tick over the now-empty
-      // textarea, dismissible only via Discard.
-      expect(screen.queryByText(/Unsent draft from/)).not.toBeInTheDocument();
+      expect(toastErrorMock).toHaveBeenCalledWith('That person is not here to hear a whisper.');
+      // The words stay, so the player can discard them or send them another way.
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-      expect(textarea.value).toBe('');
+      expect(textarea.value).toBe('a secret for someone gone');
     });
 
     it('editing the text after a stranded whisper draft picks up the CURRENT live mode instead (an edit is a genuinely new attempt)', () => {
