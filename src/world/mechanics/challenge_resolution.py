@@ -145,11 +145,12 @@ def resolve_challenge(  # noqa: PLR0913 - keyword-only roll options
         from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
 
         def roll(value: int, pull_bonus: int) -> ChallengeResolutionResult:
+            cast_source: CapabilitySource = replace(capability_source, value=value)
             return _resolve_roll(
                 character,
                 challenge_instance,
                 approach,
-                replace(capability_source, value=value),
+                cast_source,
                 extra_modifiers=extra_modifiers + pull_bonus,
                 outcome_text=outcome_text,
                 target_difficulty=target_difficulty,
