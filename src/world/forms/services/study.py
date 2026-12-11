@@ -309,6 +309,29 @@ def _aura_past_veil(aura: str, level: int, sight: SightValues, target_sheet: Cha
     return aura if level + sight_levels(sight.aura_sight) - veil > READS_ABOVE else ""
 
 
+def _scars_up(face: FaceRead, sight: SightValues) -> bool:
+    """Whether scar sight is up and ``face`` has a scar with a line for it."""
+    return sight.scar_sight > 0 and any(m.eye_line or m.sight_line for m in face.scar_marks)
+
+
+def _scars_and_perks(
+    face: FaceRead,
+    reveal: AppearanceReveal,
+    level: int,
+    sight: SightValues,
+    perks: list,
+) -> tuple[list[SightScarLine], list]:
+    """The scar lines and perk lines the roll, raised by each sight, reads."""
+    scars = (
+        _scar_lines(face, reveal)
+        if _scars_up(face, sight) and level + sight_levels(sight.scar_sight) > READS_ABOVE
+        else []
+    )
+    if level + sight_levels(sight.perk_sight) <= READS_ABOVE:
+        perks = []
+    return scars, perks
+
+
 def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
     """What a look the player chose shows of ``face``, and what her senses read (#5423).
 
@@ -328,17 +351,14 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
 
     revealable = face.revealable_keys
     aura = _aura_words(target_sheet) if sight.aura_sight > 0 else ""
-    scars_up = sight.scar_sight > 0 and any(m.eye_line or m.sight_line for m in face.scar_marks)
     perks = _perk_lines(face) if sight.perk_sight > 0 else []
     hidden = _findable_hidden(viewer_sheet, sight, face)
-    if not (revealable or aura or scars_up or perks or hidden):
+    if not (revealable or aura or _scars_up(face, sight) or perks or hidden):
         return SightRead(reveal=NOTHING_REVEALED)
 
     key = look_key(viewer_sheet, target_sheet)
-    if key is None:
-        return SightRead(reveal=NOTHING_REVEALED)
-    result, created = face_roll_once(key, target_sheet)
-    if result is None:
+    result, created = face_roll_once(key, target_sheet) if key is not None else (None, False)
+    if key is None or result is None:
         return SightRead(reveal=NOTHING_REVEALED)
 
     level = result.success_level
@@ -348,13 +368,7 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
         else NOTHING_REVEALED
     )
     aura = _aura_past_veil(aura, level, sight, target_sheet)
-    scars = (
-        _scar_lines(face, reveal)
-        if scars_up and level + sight_levels(sight.scar_sight) > READS_ABOVE
-        else []
-    )
-    if perks and level + sight_levels(sight.perk_sight) <= READS_ABOVE:
-        perks = []
+    scars, perks = _scars_and_perks(face, reveal, level, sight, perks)
     findings = [
         FindingLine(kind=f.kind, handle=handle_for(result, f.key), text=f.line)
         for f in hidden
