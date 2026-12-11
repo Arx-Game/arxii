@@ -11,7 +11,9 @@ Every way she rolls Climbing counts both: her own ``check`` by telnet and from t
 answering a GM's call, a Senior GM's ``gm check`` on her, and a challenge she takes on
 (the plain path and the action-template path). A challenge's stored breakdown, read
 back from the REST endpoint, is the one the roll used. Her capability from the approach
-counts once, and so does a capability staff linked to the check.
+counts once. Her technique opens the approach, so taking it casts the technique (#5503); a
+capability staff linked to the check reads her standing value, which knowing the technique
+does not raise.
 """
 
 from __future__ import annotations
@@ -287,6 +289,8 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             intensity_multiplier=Decimal(0),
         )
         grant_technique(self.ysmay.sheet_data.primary_persona, climber)
+        # Climbing by Spider Step casts it (#5503), paid from her anima.
+        CharacterAnimaFactory(character=self.ysmay.sheet_data, current=20, maximum=20)
 
     def climb(self) -> CheckResult:
         """Take the approach the way the web client does."""
@@ -338,27 +342,20 @@ class AChallengeCountsHerGear(_TheOldQuarry):
         self.assertEqual(outcome.modifier_total, CAPABILITY)
 
     def test_a_capability_staff_linked_to_the_check_counts_once(self) -> None:
-        # Staff linked Scaling to Climbing: her 5 Scaling adds 5 through that link, on
-        # top of the approach's own 5 (ADR-0145's two channels), and never a third time.
+        # Staff linked Scaling to Climbing. The link reads her standing Scaling, and knowing
+        # Spider Step gives none (#5503): the cast's 5 counts once, through the approach.
         CheckTypeCapabilityModifierFactory(check_type=self.climbing, capability=self.scaling)
         self.gear_up()
 
         roll = self.climb()
 
-        self.assertEqual(roll.total_points, GEARED + CAPABILITY + CAPABILITY)
+        self.assertEqual(roll.total_points, GEARED + CAPABILITY)
         outcome = self.stored()
         self.assertEqual(
             self.rows(outcome),
-            sorted(
-                [
-                    GLOVES,
-                    BUFF,
-                    ("capability", "Scaling: Spider Step", CAPABILITY),
-                    ("capability", "Capability: Scaling", CAPABILITY),
-                ]
-            ),
+            sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
         )
-        self.assertEqual(outcome.modifier_total, 20)
+        self.assertEqual(outcome.modifier_total, 15)
 
     def test_an_approach_with_an_action_template_counts_them_too(self) -> None:
         self.approach.action_template = ActionTemplateFactory(

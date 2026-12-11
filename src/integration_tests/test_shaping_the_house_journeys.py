@@ -237,6 +237,8 @@ class StagingAProp(JourneyCase):
             ]
 
         offered = ignites_for(self.hobb)
+        # Igniting by the technique casts it (#5503). Out of a fight her control makes the
+        # cast free, so the entry keeps its own name.
         self.assertEqual([action.display_name for action in offered], ["Ignite it"])
         self.assertEqual(ignites_for(self.wren), [], "Wren never learned the technique")
 

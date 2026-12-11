@@ -694,6 +694,10 @@ rooms + the defensive `_MIRROR_ANCHOR_ROOM_SPECS` resolution), ADR-0142 (amended
 
 ## One-oracle merge — agency oracle reads technique grants (#2504 — BUILT, 2026-07-18)
 
+> **Reversed by #5503 (2026-12-11, ADR-5503).** The agency oracle no longer reads technique
+> grants: a technique gives a capability only by being cast. See "Technique capabilities come
+> only from casting" below. The history that follows is kept as the record of #2504.
+
 Before #2504, a technique-granted `CapabilityType` only fed the **availability** oracle
 (`get_capability_sources_for_character`, `world.mechanics.services` — "what could grant this
 capability"); the **agency** oracle (`get_effective_capability_value`,
@@ -1895,3 +1899,24 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
   safe-amount numbers (the "Edges" and "Abyssal corruption and safe amount" admin sections), Celestial's
   crowded-aura floor, each alternate self's `assumption_act`, and any `WORK_RESONANCE` Compulsion with its band
   percentages.
+
+---
+
+## Technique capabilities come only from casting (#5503 — BUILT, 2026-12-11)
+
+The owner ruled that "no technique will ever be entirely passive" (ADR-5503, superseding
+ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
+
+- `get_effective_capability_value` lost its known-technique term; the availability oracle still
+  lists a technique source at ambient power so an action can be offered and ranked.
+- A challenge approach, a mission option and a support move a grant opens now cast the
+  technique: `world.mechanics.technique_casts.cast_for_roll` pays anima through `use_technique`
+  and rolls with the grant's value at the cast's power. Movement and dodges already did (#5066).
+- The action list names the cast's anima cost when it is above 0 ("Climb the face (2 anima)");
+  lack of anima never hides or greys out the action.
+- A lasting power is a cast's applied condition; a species-wide one is the species grant's
+  benefit condition.
+- The effect summary reads "Grants: X." (owner wording); a grant-only technique is no longer underspecified.
+- No data migration: existing grant rows are read as cast grants (owner ruling 2026-12-11).
+- Journey: `src/integration_tests/test_casting_a_capability_journeys.py`; properties:
+  `src/integration_tests/fuzz/test_technique_capability_properties.py`.

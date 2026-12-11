@@ -766,19 +766,21 @@ class IntensityTierAdmin(admin.ModelAdmin):
 
 
 class TechniqueCapabilityGrantInline(admin.TabularInline):
-    """Standing possession, NOT a cast effect (ADR-0248).
+    """What one cast of the technique can do (#5503, ADR-5503).
 
-    Knowing the technique grants the capability; casting it does nothing extra
-    with these rows. A capability boost that should arrive *on cast* is authored
-    as an applied condition carrying a ``ConditionCapabilityEffect`` instead.
+    Knowing the technique gives none of it: an action the grant opens casts the
+    technique, and the cast's power sets the value. A capability that should last
+    past the use is authored as an applied condition carrying a
+    ``ConditionCapabilityEffect``; a species-wide one is the species grant's
+    benefit condition.
     """
 
     model = TechniqueCapabilityGrant
     formset = OneRowPerFormSet
     extra = 1
     autocomplete_fields = ["capability"]
-    verbose_name = "Capability Grant (standing, from knowing it)"
-    verbose_name_plural = "Capability Grants (standing, from knowing it)"
+    verbose_name = "Capability grant (what one cast does)"
+    verbose_name_plural = "Capability grants (what one cast does)"
 
 
 class TechniqueAppliedConditionInline(admin.TabularInline):

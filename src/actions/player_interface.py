@@ -867,7 +867,58 @@ def _challenge_actions(character: ObjectDB, *, with_cards: bool = False) -> list
             continue
         result.append(_avail_to_player_action(avail))
 
-    return result
+    return _name_cast_costs(character, available, result)
+
+
+def _name_cast_costs(
+    character: ObjectDB,
+    available: list[AvailableAction],
+    actions: list[PlayerAction],
+) -> list[PlayerAction]:
+    """Name what a technique-opened action's cast costs, and warn of Soulfray (#5503).
+
+    Taking an action a technique opens casts it (``world.mechanics.technique_casts``), so
+    the entry reads "Climb the face (2 anima)", as a blink entry does, and plain when the
+    cast is free (out of a fight her control usually makes it so). Lack of anima never
+    greys it out (owner ruling 2026-11-08): it carries her Soulfray stage warning, as a
+    cast does. Each technique is priced once.
+    """
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.magic.models import Technique  # noqa: PLC0415
+    from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
+    from world.magic.services.techniques import preview_technique_anima_cost  # noqa: PLC0415
+    from world.mechanics.constants import CAST_ENTRY_PAID, CapabilitySourceType  # noqa: PLC0415
+
+    cast_ids = {
+        avail.capability_source.source_id
+        for avail in available
+        if avail.resolved_check_type is not None
+        and avail.capability_source.source_type == CapabilitySourceType.TECHNIQUE
+    }
+    if not cast_ids:
+        return actions
+    costs = {
+        technique.pk: preview_technique_anima_cost(character, technique).effective_cost
+        for technique in Technique.objects.filter(pk__in=cast_ids)
+    }
+    sheet = _get_character_sheet(character)
+    in_fight = sheet is not None and resolve_combat_round_context(sheet) is not None
+    warning = get_soulfray_warning(character, lethal=in_fight)
+    named: list[PlayerAction] = []
+    opened = (avail for avail in available if avail.resolved_check_type is not None)
+    for action, avail in zip(actions, opened, strict=True):
+        source = avail.capability_source
+        if source.source_type != CapabilitySourceType.TECHNIQUE:
+            named.append(action)
+            continue
+        cost = costs.get(source.source_id, 0)
+        name = (
+            CAST_ENTRY_PAID.format(name=action.display_name, cost=cost)
+            if cost > 0
+            else action.display_name
+        )
+        named.append(dataclasses.replace(action, display_name=name, soulfray_warning=warning))
+    return named
 
 
 def _fury_ladder() -> list[FuryTier]:
