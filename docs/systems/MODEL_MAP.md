@@ -6883,6 +6883,10 @@
   - technique -> magic.Technique [FK]
   - crossing -> magic.AudereMajoraCrossing [FK] (nullable)
 
+### LessonOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
 ### LevelPowerConfig
 
 ### MagicActivitySkill
@@ -7920,7 +7924,7 @@
 ### WeeklyMarkReturn
 
 ### Service Functions
-- `accept_thread_weaving_unlock(learner: 'CharacterSheet', offer: 'ThreadWeavingTeachingOffer') -> 'CharacterThreadWeavingUnlock' - Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).`
+- `accept_thread_weaving_unlock(learner: 'CharacterSheet', offer: 'ThreadWeavingTeachingOffer') -> 'LessonPurchase[CharacterThreadWeavingUnlock]' - Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).`
 - `activity_skill_terms(activity: 'MagicActivity') -> 'tuple[ExtraTraitTerm, ...]' - The skill terms staff mapped to ``activity``; empty when none are mapped.`
 - `apply_damage_reduction_from_threads(character: 'ObjectDB', incoming_damage: 'int') -> 'int' - Reduce incoming damage by thread-derived DAMAGE_TAKEN_REDUCTION.`
 - `attune_touchstone(*, character_sheet: 'CharacterSheet', ritual: 'Ritual | None', item_instance: 'ItemInstance', **kwargs: 'Any') -> 'ItemInstance' - Bind ``item_instance`` to ``character_sheet`` as a personal touchstone.`
@@ -12723,6 +12727,7 @@
   - arxii_animaritualbudgetaward <- magic.AnimaRitualBudgetAward
   - arxii_harvestoutcome <- magic.HarvestOutcome
   - arxii_trainingoutcomeaward <- magic.TrainingOutcomeAward
+  - arxii_lessonoutcomeaward <- magic.LessonOutcomeAward
   - arxii_strainburnreach <- combat.StrainBurnReach
   - encounter_outcome_mappings <- combat.EncounterOutcomeMapping
   - arxii_lookoutcomeaward <- forms.LookOutcomeAward

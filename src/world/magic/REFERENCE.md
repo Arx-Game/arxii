@@ -383,7 +383,7 @@ attachments (both the primary persona's authored identity tags and runtime
 
 ### Magical skills (#4450, ADR-4450)
 
-- **Models:** `MagicActivity` (`constants.py`, 23 kinds of roll), `MagicActivitySkill`
+- **Models:** `MagicActivity` (`constants.py`, 25 kinds of roll), `MagicActivitySkill`
   (`models/magic_activity.py`: activity, skill, weight; unique per pair), `TechniqueStyle.skill`
   (#5002: the casting style carries the cast skill; `Path.technique_skill` and
   `Gift.technique_skill` are gone), `Technique.skill` (override),

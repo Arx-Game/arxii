@@ -134,7 +134,7 @@ class AcceptThreadWeavingUnlockTests(TestCase):
         learner = CharacterSheetFactory()
         _seed_xp(learner, 500)
 
-        result = accept_thread_weaving_unlock(learner, offer)
+        result = accept_thread_weaving_unlock(learner, offer).receipt
 
         self.assertIsInstance(result, CharacterThreadWeavingUnlock)
         self.assertTrue(
@@ -149,7 +149,7 @@ class AcceptThreadWeavingUnlockTests(TestCase):
         learner = CharacterSheetFactory()
         _seed_xp(learner, 500)
 
-        result = accept_thread_weaving_unlock(learner, offer)
+        result = accept_thread_weaving_unlock(learner, offer).receipt
 
         self.assertEqual(result.xp_spent, 100)
 
@@ -172,7 +172,7 @@ class AcceptThreadWeavingUnlockTests(TestCase):
         CharacterPathHistoryFactory(character=learner, path=steel)
         _seed_xp(learner, 500)
 
-        result = accept_thread_weaving_unlock(learner, offer)
+        result = accept_thread_weaving_unlock(learner, offer).receipt
 
         self.assertEqual(result.xp_spent, 200)
 
@@ -230,7 +230,7 @@ class AcceptThreadWeavingUnlockTests(TestCase):
         learner = CharacterSheetFactory()
         _seed_xp(learner, 500)
 
-        result = accept_thread_weaving_unlock(learner, offer)
+        result = accept_thread_weaving_unlock(learner, offer).receipt
 
         self.assertEqual(result.teacher, offer.teacher)
 

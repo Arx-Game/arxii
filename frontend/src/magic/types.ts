@@ -139,8 +139,12 @@ export interface ImbueResponse {
   message?: string;
   /** Resonance units spent this imbue call. */
   resonance_spent?: number;
-  /** Developed points accrued this call. */
+  /** Developed points accrued this call, the amount plus the bonus check's share (#4456). */
   developed_points_added?: number;
+  /** The share of those points the bonus check added on top of one for one (#4456). */
+  bonus_developed_points?: number;
+  /** What the bonus check added, as a percentage of the amount (#4456). */
+  bonus_percent?: number;
   /** Thread levels advanced this call (0 if blocked before levelling). */
   levels_gained?: number;
   /** New thread level after imbuing. */

@@ -23,6 +23,12 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 
+def _imbued_opening(thread_name: str, bonus_line: str) -> str:
+    """The rite's opening sentence, with what the bonus check added when it added anything."""
+    opening = f"You complete the rite, imbuing {thread_name}."
+    return f"{opening} {bonus_line}" if bonus_line else opening
+
+
 @dataclass
 class ImbueAction(Action):
     """Advance a thread's level by spending resonance (finisher for Rite of Imbuing)."""
@@ -102,11 +108,10 @@ class ImbueAction(Action):
                 f"{shown}. The thread's resonance cannot cross further "
                 f"until you meet the crossing requirements: {req_list}"
             )
-            if perk_text:
-                message += f" {perk_text}"
+            message = " ".join(part for part in (message, result.bonus_line, perk_text) if part)
             return ActionResult(success=True, message=message, data=data)
 
-        message = f"You complete the rite, imbuing {thread_name}."
+        message = _imbued_opening(thread_name, result.bonus_line)
         if rose:
             message += f" {thread_name} is now level {shown}."
         cap_refusal = {"LEVEL_CAP": LevelCapExceeded, "ANCHOR_CAP": AnchorCapExceeded}.get(
