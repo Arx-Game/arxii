@@ -39,7 +39,11 @@ from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, C
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import CapabilityTypeFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
-from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -108,6 +112,8 @@ class _TheOldHollow(JourneyCase):
         )
         for player in (self.ysmay, self.hobb):
             grant_technique(persona_of(player), technique)
+            # Probing by Spider Step casts it (#5503), paid from their anima.
+            CharacterAnimaFactory(character=player.sheet_data, current=20, maximum=20)
 
         self.success = CheckOutcome.objects.get(name="Success")
         self.failure = CheckOutcome.objects.get(name="Failure")

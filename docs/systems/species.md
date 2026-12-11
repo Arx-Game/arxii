@@ -55,7 +55,10 @@ a free weak gift with no attached price):
 - **Condition drawback** — `drawback_condition` set (mechanical downside, e.g.
   sunlight vulnerability).
 - **Benefit condition** — `benefit_condition` set (mechanical upside, e.g. a
-  resist-check bonus).
+  resist-check bonus). It is also how a species has a capability every member holds
+  with no cast (a Sireni breathing water): a `ConditionCapabilityEffect` on the benefit
+  condition. A technique's capability grant counts only when cast (#5503, ADR-5503), so a
+  species' always-on capability never comes from its species gift's techniques.
 - **Drawback distinction** — `drawback_distinction` set (social/reputation
   downside, e.g. feared-and-distrusted, rather than a mechanical one).
 - **CG point cost** — `cg_point_cost` > 0 (a straight points price; summed

@@ -21,6 +21,7 @@ from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, TemplateSlotFactory
 from world.items.models import EquippedItem, ItemTemplateAppearanceEffect, OwnershipEvent
 from world.magic.factories import (
+    CharacterAnimaFactory,
     CharacterTechniqueFactory,
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
@@ -646,6 +647,8 @@ class TargetMenuAPITests(TestCase):
             technique=technique, capability=capability, base_value=5, intensity_multiplier=1
         )
         known = CharacterTechniqueFactory(character=self.sheet, technique=technique)
+        # Taking the approach casts the technique and pays its anima (#5503).
+        CharacterAnimaFactory(character=self.sheet, current=50, maximum=50)
         prop = PropertyFactory()
         ObjectProperty.objects.create(object=self.obj, property=prop, value=1)
         template = ChallengeTemplateFactory(severity_level=0)

@@ -1787,11 +1787,10 @@ is byte-identical on the web and over telnet; clients render it, never re-derive
 from #2668 and read by no display surface, no relationship derivation and no gap check, so
 a technique whose only authored effect was a treatment described itself as having none —
 it is the fifth list (`treatments`) and its own clause, *"Treats Bleeding."* A capability
-grant is **standing possession**, not a cast effect (ADR-0248): knowing the technique is
-what confers it, and the cast deliberately does nothing extra with the row. The clause
-reads *"Knowing it grants flight."* and the frontend chip is labelled `Known:` — before
-#3682 both sat unqualified among the cast clauses and told the player a lie about when the
-capability arrives.
+grant is what one cast can do (#5503, ADR-5503): knowing the technique gives none of it.
+The clause reads *"Grants: Flight."* (capability names capitalised; every technique is cast, so it does not say "when cast") and the frontend chip names the capability, capitalised.
+From #3682 to #5503 a grant was standing possession, the clause read *"Knowing it grants
+flight."* and the chip was labelled `Known:`.
 
 **Ordering is authoring order.** The four payload models carry `Meta.ordering = ["pk"]`, so
 a multi-condition clause reads in the order staff attached the rows — "Applies Burning,
@@ -1837,11 +1836,11 @@ heuristic would be a second silent guess. Instead:
 - `technique_relationship_is_ambiguous(technique)` — the applied + removed + treatment
   rows carry more than one distinct `target_kind`, so the single derived relationship is a
   guess.
-- `technique_is_underspecified(technique)` — no condition, no removal, no damage profile,
-  no treatment, so relationship isn't derivable at all. Display renders this as "effects
+- `technique_is_underspecified(technique)` — no capability grant, no condition, no removal,
+  no damage profile, no treatment, so relationship isn't derivable at all. Display renders this as "effects
   not yet catalogued" rather than a blank; 86 of 272 authored techniques were in this
-  state. Capability grants deliberately do **not** clear the flag: a grant is standing
-  possession (ADR-0248), so a grant-only technique genuinely does nothing on cast.
+  state. A capability grant clears the flag since #5503: a grant is what one cast does
+  (ADR-5503).
 - `technique_is_not_castable_standalone(technique)` (#3682) — the technique carries no
   `action_template`, so `request_technique_cast` refuses it ("not castable standalone")
   and `castable_technique_links_for_sheet` filters it out of both the web and telnet cast
@@ -7351,9 +7350,10 @@ axis; a negative `ConditionCapabilityEffect` is still how impairment works.
 
 **Power inputs, by grant type:**
 
-- **Technique grants** — `world.conditions.services._technique_capability_values`
-  derives power as `technique.intensity + context_free_power + contextual_thread_power`,
-  computed fresh per known technique and fed to `calculate_value(effective_power=...)`.
+- **Technique grants** — counted only when cast (#5503, ADR-5503): the cast's power
+  ledger is fed to `calculate_value(effective_power=ledger.total)`. Before the cast the
+  availability oracle's `world.mechanics.services._get_technique_sources` previews and
+  ranks a grant at `technique.intensity + context_free_power + contextual_thread_power`.
   `context_free_power` (`CharacterThreadHandler`, memoized `@cached_property`) is
   `_derive_power(channeled_intensity=0, technique=None, applicable_threads=[]).total` —
   the character-level term plus globally-scoped condition/character modifiers, nothing

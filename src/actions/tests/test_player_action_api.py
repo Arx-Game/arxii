@@ -58,6 +58,7 @@ def _make_challenge_setup(sheet: object, room: ObjectDB) -> tuple:
     """
     from world.conditions.factories import CapabilityTypeFactory
     from world.magic.factories import (
+        CharacterAnimaFactory,
         CharacterTechniqueFactory,
         TechniqueCapabilityGrantFactory,
         TechniqueFactory,
@@ -98,6 +99,8 @@ def _make_challenge_setup(sheet: object, room: ObjectDB) -> tuple:
     technique = TechniqueFactory(damage_profile=False)
     TechniqueCapabilityGrantFactory(technique=technique, capability=capability, base_value=5)
     CharacterTechniqueFactory(character=sheet, technique=technique)
+    # Taking the approach casts the technique and pays its anima (#5503).
+    CharacterAnimaFactory(character=sheet, current=50, maximum=50)
 
     return challenge_instance, approach, capability, check_type, outcome, consequence
 
