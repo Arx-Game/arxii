@@ -3344,8 +3344,9 @@ class SocialManeuverConfig(SharedMemoryModel):
     Taunt, Demoralize and Parley roll the check types set here, a successful Rally
     applies ``rally_success_condition``, and a successful Taunt applies
     ``taunt_success_condition`` (#5328). Taunt and Rally each work in a scene or in a
-    fight, and the fight does not read a scene's outcome rows, so the designation
-    lives here where both paths reach it. Code finds these rows through this
+    fight, and a taunt's Taunted lands at the roll's success level, which an outcome
+    row's fixed severity cannot follow, so the designation lives here where both paths
+    reach it. Code finds these rows through this
     config, never by name, so renaming them in admin changes nothing. Rally's own
     check is the Rallied surge tuning's check type, not a field here. Each field may
     be blank only before it is authored; the Required content dashboard lists an
