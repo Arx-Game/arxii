@@ -202,7 +202,8 @@ every item template page (all-kinds and the four family pages) and on the item i
   and a magical grant count at the authored value. Two items of one kind give one source at
   the better value; a torch and a lantern are two sources.
 - **Both oracles.** The agency oracle (`get_effective_capability_value`) adds the best item
-  value per capability (`item_capability_values`), never the sum.
+  value per capability (`item_capability_values`), never the sum. A condition that lowers a
+  capability (a debuff) lowers each item source of it too, as it lowers a condition's.
 - **Magical gear.** A grant with `while_condition` counts only while the carrier holds that
   condition with `source_item` set to the same item, so wearing and attunement still decide
   (a mantle in her pack gives nothing). It adds the condition's and its current stage's

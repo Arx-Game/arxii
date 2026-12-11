@@ -16,7 +16,7 @@ Expected values come from the spec (#4445): carrying is enough, a bag's contents
 (the existing "<capability>: <source>" label); two of one kind count once at the better
 value, quality multiplying it (inferences 7 and 8: Fine's multiplier 1.5 makes 6 into 9);
 a staff edit reaches every carried item of that kind on the next read; a repeat read makes
-no query.
+no query; a condition that lowers a capability lowers what she carries in both oracles.
 """
 
 from __future__ import annotations
@@ -33,8 +33,12 @@ from integration_tests.test_setting_off_volatile_objects_journeys import (
     BLAST,
     _OilOnTheLanding,
 )
-from world.conditions.factories import CapabilityTypeFactory
-from world.conditions.services import get_effective_capability_value
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.services import apply_condition, get_effective_capability_value
 from world.items.factories import (
     ItemCapabilityGrantFactory,
     ItemInstanceFactory,
@@ -42,7 +46,12 @@ from world.items.factories import (
     ItemTemplatePropertyFactory,
     QualityTierFactory,
 )
-from world.items.models import ItemCapabilityGrant, ItemInstance, ItemTemplate
+from world.items.models import (
+    ItemCapabilityGrant,
+    ItemInstance,
+    ItemTemplate,
+    ItemWornCondition,
+)
 from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.factories import (
     ApplicationFactory,
@@ -57,7 +66,9 @@ from world.traits.models import CharacterTraitValue
 
 TORCH_FIRE = 6
 CROWBAR_FORCE = 6
+FINE_CROWBAR_FORCE = 9  # 6 x 1.5
 FINE_TORCH_FIRE = 9  # 6 x Fine's 1.5
+SOAKED = 2  # a condition that lowers Fire by 2
 PRY = "Pry the gate"
 
 
@@ -88,12 +99,13 @@ class _ATorchInHerPack(_OilOnTheLanding):
         self.crowbar_kind = ItemTemplateFactory(name="Crowbar")
         self._author_the_gate()
 
-    def in_hand(self, kind: ItemTemplate, name: str, **fields) -> ItemInstance:
-        """An item of ``kind`` in Ysmay's inventory."""
+    def in_hand(self, kind: ItemTemplate, name: str, *, owner=None, **fields) -> ItemInstance:
+        """An item of ``kind`` in ``owner``'s inventory (Ysmay's when none is named)."""
+        owner = owner or self.ysmay
         return ItemInstanceFactory(
             template=kind,
-            game_object=ObjectDBFactory(db_key=name, location=self.ysmay),
-            holder_character_sheet=self.ysmay.sheet_data,
+            game_object=ObjectDBFactory(db_key=name, location=owner),
+            holder_character_sheet=owner.sheet_data,
             **fields,
         )
 
@@ -194,6 +206,18 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
             get_effective_capability_value(self.ysmay.sheet_data, self.fire), FINE_TORCH_FIRE
         )
 
+    def test_a_soaking_lowers_her_torch_in_both_oracles(self) -> None:
+        soaked = ConditionTemplateFactory(name="Soaked to the bone")
+        ConditionCapabilityEffectFactory(condition=soaked, capability=self.fire, value=-SOAKED)
+        apply_condition(self.ysmay, soaked)
+
+        (source,) = self.item_sources(self.ysmay)
+
+        self.assertEqual(source.value, TORCH_FIRE - SOAKED)
+        self.assertEqual(
+            get_effective_capability_value(self.ysmay.sheet_data, self.fire), TORCH_FIRE - SOAKED
+        )
+
     def test_a_repeat_read_of_what_she_carries_makes_no_query(self) -> None:
         self.assertEqual(item_capability_values(self.ysmay), {self.fire.pk: TORCH_FIRE})
 
@@ -204,38 +228,57 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
 
 
 class AStaffMemberGivesTheCrowbarForce(_ATorchInHerPack):
+    """Ysmay carries a plain crowbar and Wren a Fine one; staff author force on the kind."""
+
     def setUp(self) -> None:
         super().setUp()
         self.crowbar = self.in_hand(self.crowbar_kind, "Crowbar")
+        fine = QualityTierFactory(name="Fine crowbar quality", stat_multiplier=Decimal("1.5"))
+        self.fine_crowbar = self.in_hand(
+            self.crowbar_kind, "Fine Crowbar", owner=self.wren, quality_tier=fine
+        )
         self.sign_in_staff()
 
-    def add_force_in_admin(self, value: str) -> object:
-        """Post the crowbar's admin page with one "Capabilities it gives" row added."""
-        url = reverse("admin:arxii_itemtemplate_change", args=[self.crowbar_kind.pk])
+    def post_a_row(self, url: str, model: type, fields: dict[str, str]) -> object:
+        """Post an admin page with one row of ``model``'s inline added."""
         page = self.client.get(url)
         data = untouched_post(page)
         for inline in page.context["inline_admin_formsets"]:
             formset = inline.formset
-            if formset.model is not ItemCapabilityGrant:
+            if formset.model is not model:
                 continue
             index = len(formset.forms)
             data[f"{formset.prefix}-TOTAL_FORMS"] = str(index + 1)
             for name, field_value in untouched_fields(formset.empty_form).items():
                 data[name.replace("__prefix__", str(index))] = field_value
-            data[f"{formset.prefix}-{index}-capability"] = str(self.force.pk)
-            data[f"{formset.prefix}-{index}-value"] = value
+            for name, field_value in fields.items():
+                data[f"{formset.prefix}-{index}-{name}"] = field_value
         return self.client.post(url, data)
+
+    def add_force_in_admin(self, value: str) -> object:
+        """Post the crowbar kind's admin page with one "Capabilities it gives" row added."""
+        url = reverse("admin:arxii_itemtemplate_change", args=[self.crowbar_kind.pk])
+        return self.post_a_row(
+            url, ItemCapabilityGrant, {"capability": str(self.force.pk), "value": value}
+        )
 
     def test_the_gate_opens_to_every_crowbar_once_staff_say_so(self) -> None:
         self.assertFalse(self.can_pry(self.ysmay))
+        self.assertFalse(self.can_pry(self.wren))
         self.assertEqual(get_effective_capability_value(self.ysmay.sheet_data, self.force), 0)
 
         saved = self.add_force_in_admin(str(CROWBAR_FORCE))
 
         self.assertEqual(saved.status_code, 302, saved.content[:800])
         self.assertTrue(self.can_pry(self.ysmay))
+        self.assertTrue(self.can_pry(self.wren))
         self.assertEqual(
             get_effective_capability_value(self.ysmay.sheet_data, self.force), CROWBAR_FORCE
+        )
+        self.assertEqual(
+            get_effective_capability_value(self.wren.sheet_data, self.force),
+            FINE_CROWBAR_FORCE,
+            "the finer crowbar gives more",
         )
 
     def test_a_value_of_nothing_is_refused(self) -> None:
@@ -244,3 +287,34 @@ class AStaffMemberGivesTheCrowbarForce(_ATorchInHerPack):
         self.assertEqual(refused.status_code, 200)
         self.assertFalse(ItemCapabilityGrant.objects.filter(item_template=self.crowbar_kind))
         self.assertFalse(self.can_pry(self.ysmay))
+
+    def test_one_crowbar_cannot_run_its_force_through_a_condition_it_does_not_give(self) -> None:
+        unrelated = ConditionTemplateFactory(name="Steady grip")
+        url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
+
+        refused = self.post_a_row(
+            url,
+            ItemCapabilityGrant,
+            {
+                "capability": str(self.force.pk),
+                "value": str(CROWBAR_FORCE),
+                "while_condition": str(unrelated.pk),
+            },
+        )
+
+        self.assertEqual(refused.status_code, 200)
+        self.assertContains(refused, "This item does not put that condition on its wearer.")
+        self.assertFalse(ItemCapabilityGrant.objects.filter(item_instance=self.crowbar))
+
+    def test_a_crowbar_cannot_wear_a_condition_that_raises_a_capability(self) -> None:
+        mighty = ConditionTemplateFactory(name="Mighty")
+        ConditionCapabilityEffectFactory(condition=mighty, capability=self.force, value=3)
+        url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
+
+        refused = self.post_a_row(url, ItemWornCondition, {"condition": str(mighty.pk)})
+
+        self.assertEqual(refused.status_code, 200)
+        self.assertContains(
+            refused, "This condition raises a capability. Put the capability on the item instead."
+        )
+        self.assertFalse(ItemWornCondition.objects.filter(item_instance=self.crowbar))

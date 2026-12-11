@@ -1062,8 +1062,9 @@ class ConditionStage(
     def cached_property_ids(self) -> frozenset[int]:
         """The properties this stage carries (#4445): a magical item grant's marks.
 
-        A stage's own save clears it; the condition's admin page drops it after saving its
-        inlines' properties (``ConditionTemplateAdmin.save_related``).
+        Its M2M is written after the row's save, so each writer drops it: the condition's
+        and the stage's admin pages (``save_related``), the Power Builder and the admin
+        data import (``_merge_m2m``).
         """
         return frozenset(self.properties.values_list("pk", flat=True))
 

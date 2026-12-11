@@ -377,8 +377,10 @@ class CharacterCarriedItemsHandler:
                 seen.update(item.pk for item in inner)
                 frontier = [item.pk for item in inner if item.template.is_container]
             self._everything = found
-        if not all(row.pk for row in self._everything):
-            self._everything = [row for row in self._everything if row.pk]
+        # A deleted row loses its pk; one taken into custody from a bag (an org vault)
+        # loses its game object. Neither is carried any more.
+        if not all(row.pk and row.game_object_id for row in self._everything):
+            self._everything = [row for row in self._everything if row.pk and row.game_object_id]
         return list(self._everything)
 
     def invalidate(self) -> None:

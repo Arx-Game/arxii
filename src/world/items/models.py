@@ -2437,24 +2437,19 @@ class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
                 name="items_capabilitygrant_value_positive",
             ),
             # One row per (kind or item, capability, condition); a blank condition counts
-            # as a value, so each owner gets a pair: one with a condition, one without.
+            # as a value (nulls_distinct=False). Each is partial on its own owner, so the
+            # other owner's blank column never makes two unrelated rows collide.
             models.UniqueConstraint(
                 fields=["item_template", "capability", "while_condition"],
-                name="items_capabilitygrant_unique_template_condition",
-            ),
-            models.UniqueConstraint(
-                fields=["item_template", "capability"],
-                condition=models.Q(while_condition__isnull=True),
-                name="items_capabilitygrant_unique_template_plain",
+                condition=models.Q(item_template__isnull=False),
+                nulls_distinct=False,
+                name="items_capabilitygrant_unique_template",
             ),
             models.UniqueConstraint(
                 fields=["item_instance", "capability", "while_condition"],
-                name="items_capabilitygrant_unique_instance_condition",
-            ),
-            models.UniqueConstraint(
-                fields=["item_instance", "capability"],
-                condition=models.Q(while_condition__isnull=True),
-                name="items_capabilitygrant_unique_instance_plain",
+                condition=models.Q(item_instance__isnull=False),
+                nulls_distinct=False,
+                name="items_capabilitygrant_unique_instance",
             ),
         ]
 

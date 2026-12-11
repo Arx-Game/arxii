@@ -558,6 +558,12 @@ class ConditionStageAdmin(admin.ModelAdmin):
     def has_thumbnail(self, obj):
         return bool(obj.thumbnail)
 
+    def save_related(self, request, form, formsets, change):
+        """Drop the stage's cached property ids: the M2M is saved after the row, so its
+        own save cannot (#4445)."""
+        super().save_related(request, form, formsets, change)
+        form.instance.__dict__.pop("cached_property_ids", None)
+
     def get_search_results(self, request, queryset, search_term):
         """Autocomplete honours the requesting admin's own narrowed field (#4089): the
         Majora threshold's warp-stage picker offers Soulfray stages only."""

@@ -24,7 +24,7 @@ from core.app_domains import resolve_model_by_name
 from core.natural_keys import count_natural_key_args
 from core.row_caches import forget_row_lists, forget_rows_after_rollback, pop_parent_lists_of
 from core.table_cache import forget_table_reads
-from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.mixins import RelatedCacheClearingMixin, clear_django_cached_properties
 from web.admin.constants import ImportAction
 from world.character_sheets.models import CharacterSheet
 from world.checks.models import CheckType
@@ -761,8 +761,10 @@ def _merge_m2m(
         try:
             m2m_manager = getattr(existing, m2m_field_name)
             m2m_manager.set(m2m_pks)
-            # The row's own lists may be read from what it links to (#5403).
+            # The row's own lists may be read from what it links to (#5403), and so may
+            # a cached_property over the M2M (a condition's property ids, #4445).
             forget_row_lists(existing)
+            clear_django_cached_properties(existing)
         except Exception as exc:  # noqa: BLE001
             mr.errors.append(f"Error setting M2M {m2m_field_name} on {nk}: {exc}")
 

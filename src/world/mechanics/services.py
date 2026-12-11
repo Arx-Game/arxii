@@ -1717,9 +1717,15 @@ def get_capability_sources_for_character(
     sources: list[CapabilitySource] = []
     sources.extend(_get_technique_sources(character))
     sources.extend(_get_trait_sources(character))
-    sources.extend(_get_condition_sources(character))
+    condition_sources, debuffs = _get_condition_sources(character)
+    sources.extend(condition_sources)
     sources.extend(_get_modifier_sources(character))
-    sources.extend(_get_item_sources(character))
+    # A debuff impairs what she carries as it impairs a condition's power, so the two
+    # oracles agree (the agency oracle sums both).
+    for source in _get_item_sources(character):
+        source.value += debuffs.get(source.capability_id, 0)
+        if source.value > 0:
+            sources.append(source)
     return sources
 
 
@@ -1901,7 +1907,9 @@ def _get_trait_sources(character: ObjectDB) -> list[CapabilitySource]:
     return sources
 
 
-def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
+def _get_condition_sources(
+    character: ObjectDB,
+) -> tuple[list[CapabilitySource], dict[int, int]]:
     """One source per active condition per capability it raises, with its marks (#5066).
 
     A condition reaches an application by what it carries: its template's and current
@@ -1909,7 +1917,8 @@ def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
     capability grants (engaged tier-0 CAPABILITY_GRANT rows) follow as one source per
     capability with no marks. A condition that lowers a capability (a debuff) is not a
     source: its total is taken off each of these sources of that capability, so it
-    impairs them as the summed value did before (#5066 review).
+    impairs them as the summed value did before (#5066 review). Returns the sources and
+    those debuff totals by capability pk, which the caller takes off item sources too.
     """
     try:
         sheet = character.sheet_data
@@ -1950,7 +1959,7 @@ def _get_condition_sources(character: ObjectDB) -> list[CapabilitySource]:
         for cap_id, value in thread_passive_capability_grants(sheet).items()
         if value > 0
     )
-    return [source for source in sources if source.value > 0]
+    return [source for source in sources if source.value > 0], debuffs
 
 
 def _get_modifier_sources(character: ObjectDB) -> list[CapabilitySource]:
