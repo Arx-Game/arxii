@@ -14,8 +14,14 @@ from actions.definitions.alterations import ResolveAlterationAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
-#: Splits ``key=value`` arguments where the next ``key=`` begins, so values keep their spaces.
-_NEXT_KEY = re.compile(r"\s+(?=[A-Za-z_]+=)")
+#: The argument names ``magescar resolve`` reads.
+_KEYS = (
+    "name|player|observer|weakness|weak_mag|res_mag|social_mag|visible|spot|parent|template"
+    "|entry|ownentry"
+)
+#: Splits ``key=value`` arguments where the next known ``key=`` begins, so a value keeps its
+#: spaces, and a player's line holding some other ``word=`` is kept whole.
+_NEXT_KEY = re.compile(rf"\s+(?=(?:{_KEYS})=)", re.IGNORECASE)
 
 
 class CmdMageScar(ArxCommand):
