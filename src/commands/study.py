@@ -18,7 +18,6 @@ Forms:
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from actions.definitions.study import StudyAction, StudyItemAction
@@ -42,10 +41,33 @@ _DISCREET_SWITCH = "discreet"
 _TELL_SWITCH = "tell"
 _ITEM_KWARG = "item"
 
-# ``<rest> with <technique>`` and ``<rest> for <thing>``, in either order.
-_WITH = re.compile(r"\s+with\s+(?P<technique>.+?)(?=\s+for\s+|$)", re.IGNORECASE)
-_FOR = re.compile(r"\s+for\s+(?P<thing>.+?)(?=\s+with\s+|$)", re.IGNORECASE)
-_POSSESSIVE = re.compile(r"^(?P<owner>.+?)'s\s+(?P<item>.+)$", re.IGNORECASE)
+# ``<name> with <technique>`` and ``<name> for <thing>``, in either order.
+_WITH_WORD = "with"
+_FOR_WORD = "for"
+_POSSESSIVE_MARK = "'s "
+
+
+def _study_clauses(text: str) -> tuple[str, str, str]:
+    """Split ``<name> [with <technique>] [for <thing>]`` into its three parts.
+
+    Each keyword counts the first time it appears after the name's first word; a part
+    not given is empty.
+    """
+    words = text.split()
+    marks: dict[str, int] = {}
+    for index, word in enumerate(words[1:], start=1):
+        key = word.lower()
+        if key in (_WITH_WORD, _FOR_WORD) and key not in marks:
+            marks[key] = index
+
+    def clause(key: str) -> str:
+        if key not in marks:
+            return ""
+        later = [index for index in marks.values() if index > marks[key]]
+        return " ".join(words[marks[key] + 1 : min(later, default=len(words))])
+
+    cut = min(marks.values(), default=len(words))
+    return " ".join(words[:cut]), clause(_WITH_WORD), clause(_FOR_WORD)
 
 
 class CmdStudy(ArxCommand):
@@ -94,27 +116,19 @@ class CmdStudy(ArxCommand):
             "discreet": _DISCREET_SWITCH in self.switches,
             "tell": _TELL_SWITCH in self.switches,
         }
-        with_match = _WITH.search(text)
-        if with_match is not None:
-            kwargs["technique_id"] = self._technique_id(with_match["technique"].strip())
-        for_match = _FOR.search(text)
-        purpose = for_match["thing"].strip() if for_match is not None else ""
-        cut = (
-            min(m.start() for m in (with_match, for_match) if m is not None)
-            if (with_match or for_match)
-            else len(text)
-        )
-        name = text[:cut].strip()
+        name, technique, purpose = _study_clauses(text)
+        if technique:
+            kwargs["technique_id"] = self._technique_id(technique)
         if not name:
             raise CommandError(_STUDY_WHOM)
         if purpose.lower() == StudyKind.THREAT:
             return {**kwargs, "purpose": StudyKind.THREAT, "opponent_id": self._opponent(name)}
         kwargs["purpose"] = purpose.lower() if purpose.lower() in _NAMED else purpose
 
-        possessive = _POSSESSIVE.match(name)
-        if possessive is not None:
-            owner = self.search_or_raise(possessive["owner"].strip())
-            return {**kwargs, "item": self._worn_item(owner, possessive["item"].strip())}
+        owner_name, mark, item_name = name.partition(_POSSESSIVE_MARK)
+        if mark and owner_name.strip() and item_name.strip():
+            owner = self.search_or_raise(owner_name.strip())
+            return {**kwargs, "item": self._worn_item(owner, item_name.strip())}
         found = self.search_or_raise(name)
         if resolve_actor_sheet(found) is None and _item_of(found) is not None:
             return {**kwargs, "item": found}

@@ -290,6 +290,25 @@ def _everything_read(sight: SightValues, face: FaceRead) -> SightRead:
     )
 
 
+def _findable_hidden(
+    viewer_sheet: CharacterSheet, sight: SightValues, face: FaceRead
+) -> list[Finding]:
+    """The hidden things on ``face`` that a sense the viewer has up could read."""
+    if not sight.senses:
+        return []
+    return [
+        f for f in hidden_findings(face.sheet, face.pronouns) if findable(viewer_sheet, sight, f)
+    ]
+
+
+def _aura_past_veil(aura: str, level: int, sight: SightValues, target_sheet: CharacterSheet) -> str:
+    """The aura reading if the roll and aura sight beat the target's aura veil, else blank."""
+    if not aura:
+        return ""
+    veil = sight_levels(sight_values(target_sheet).aura_veil)
+    return aura if level + sight_levels(sight.aura_sight) - veil > READS_ABOVE else ""
+
+
 def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
     """What a look the player chose shows of ``face``, and what her senses read (#5423).
 
@@ -311,15 +330,7 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
     aura = _aura_words(target_sheet) if sight.aura_sight > 0 else ""
     scars_up = sight.scar_sight > 0 and any(m.eye_line or m.sight_line for m in face.scar_marks)
     perks = _perk_lines(face) if sight.perk_sight > 0 else []
-    hidden = (
-        [
-            f
-            for f in hidden_findings(target_sheet, face.pronouns)
-            if findable(viewer_sheet, sight, f)
-        ]
-        if sight.senses
-        else []
-    )
+    hidden = _findable_hidden(viewer_sheet, sight, face)
     if not (revealable or aura or scars_up or perks or hidden):
         return SightRead(reveal=NOTHING_REVEALED)
 
@@ -336,10 +347,7 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
         if revealable
         else NOTHING_REVEALED
     )
-    if aura:
-        veil = sight_levels(sight_values(target_sheet).aura_veil)
-        if level + sight_levels(sight.aura_sight) - veil <= READS_ABOVE:
-            aura = ""
+    aura = _aura_past_veil(aura, level, sight, target_sheet)
     scars = (
         _scar_lines(face, reveal)
         if scars_up and level + sight_levels(sight.scar_sight) > READS_ABOVE
@@ -649,6 +657,19 @@ def _item_level(item: ItemInstance) -> int:
     return _UNHELD_ITEM_LEVEL if wearer is None else get_character_path_level(wearer.character)
 
 
+def _item_answer(item: ItemInstance, finding: Finding) -> str:
+    """What a successful study of one finding on ``item`` reads: credits or an enchantment."""
+    from world.items.services.crafted_display import credit_sentences  # noqa: PLC0415
+
+    if finding.kind == StudyKind.CREDITS:
+        return " ".join(credit_sentences(item))
+    if finding.template is None:
+        return ""
+    text = finding.template.sight_text.strip()
+    name = finding.template.name
+    return f"{name}: {text}" if text else f"{name}."
+
+
 def study_item(
     viewer_sheet: CharacterSheet,
     item: ItemInstance,
@@ -661,8 +682,6 @@ def study_item(
     The caller has established that the viewer can see the item. An enchantment on a piece
     someone else is wearing is invasive: its wearer may notice, once per scene.
     """
-    from world.items.services.crafted_display import credit_sentences  # noqa: PLC0415
-
     sight = sight_values(viewer_sheet)
     wanted = [
         f
@@ -683,12 +702,9 @@ def study_item(
             _notice_wearer(viewer_sheet, wearer, discreet=discreet)
         if not reads(result, viewer_sheet, sight, finding):
             continue
-        if finding.kind == StudyKind.CREDITS:
-            answers.append(" ".join(credit_sentences(item)))
-        elif finding.template is not None:
-            text = finding.template.sight_text.strip()
-            name = finding.template.name
-            answers.append(f"{name}: {text}" if text else f"{name}.")
+        answer = _item_answer(item, finding)
+        if answer:
+            answers.append(answer)
     if not answers:
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     return StudyResult(success=True, message="\n".join(answers))
