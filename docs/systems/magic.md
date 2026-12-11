@@ -1788,7 +1788,7 @@ from #2668 and read by no display surface, no relationship derivation and no gap
 a technique whose only authored effect was a treatment described itself as having none —
 it is the fifth list (`treatments`) and its own clause, *"Treats Bleeding."* A capability
 grant is what one cast can do (#5503, ADR-5503): knowing the technique gives none of it.
-The clause reads *"flight when cast."* and the frontend chip names the capability alone.
+The clause reads *"Flight when cast."* and the frontend chip names the capability alone.
 From #3682 to #5503 a grant was standing possession, the clause read *"Knowing it grants
 flight."* and the chip was labelled `Known:`.
 
