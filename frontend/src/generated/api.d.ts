@@ -39847,7 +39847,13 @@ export interface components {
        *     surface the affordance.
        */
       readonly can_steal: boolean;
-      /** @description The crafted mechanical line + persona credits, or None (#2878). */
+      /**
+       * @description The crafted mechanical line + persona credits, or None (#2878).
+       *
+       *     The credits show only to someone they name (#5423). The viewer is ``viewer_sheet``
+       *     from the context, else the character carrying the piece: the inventory endpoints
+       *     show a player only her own items.
+       */
       readonly crafted_provenance: string | null;
       readonly custom_name: string;
       readonly custom_description: string;
