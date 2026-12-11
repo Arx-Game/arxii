@@ -59,7 +59,11 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import CapabilityTypeFactory
 from world.consent.factories import SocialConsentCategoryFactory
-from world.magic.factories import TechniqueCapabilityGrantFactory, TechniqueFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -274,6 +278,8 @@ class _TheQuarryFace(_TheLantern):
             intensity_multiplier=Decimal(0),
         )
         grant_technique(persona_of(self.ysmay), climber)
+        # Climbing by Spider Step casts it (#5503), paid from her anima.
+        CharacterAnimaFactory(character=self.ysmay.sheet_data, current=20, maximum=20)
         self.success = CheckOutcome.objects.get(name="Success")
         self.failure = CheckOutcome.objects.get(name="Failure")
         self.botch = CheckOutcome.objects.get(name="Critical Failure")
