@@ -926,11 +926,11 @@ class CreaturePrimumFactory(factory.django.DjangoModelFactory):
     amount = 10
 
 
-class PrimumCallUpFactory(factory.django.DjangoModelFactory):
-    """A call-up owned by a caster. Pass ``caster=None, scene=<Scene>`` for a scene's."""
+class PrimumConjuringFactory(factory.django.DjangoModelFactory):
+    """A conjuring owned by a caster. Pass ``caster=None, scene=<Scene>`` for a scene's."""
 
     class Meta:
-        model = "arxii.PrimumCallUp"
+        model = "arxii.PrimumConjuring"
 
     room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
     substance = factory.SubFactory(SubstanceFactory)

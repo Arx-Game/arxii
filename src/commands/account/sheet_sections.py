@@ -501,7 +501,7 @@ def _render_magic_section(command: Command) -> list[str]:
 
     Mirrors the web Magic tab — both faces read ``_build_magic``. The sheet describes; the
     scene does: this lists gifts, techniques, motif, and aura — casting/weaving stays with
-    the in-scene commands (``cast``, ``weave``, ``ritual``).
+    the in-scene commands (``cast``, ``thread weave``, ``ritual``).
     """
     from world.character_sheets.serializers import (  # noqa: PLC0415
         _build_magic,
@@ -801,6 +801,14 @@ def _render_known_section(command: Command) -> list[str]:
     return lines
 
 
+def _render_request_section(command: Command) -> list[str]:
+    """``sheet/request``: submit, cancel, approve or deny sheet-update requests (#2628)."""
+    from commands.sheet_request import SheetRequestDesk  # noqa: PLC0415
+
+    character = _viewer_sheet(command).character
+    return SheetRequestDesk(character, command.args or "").run()
+
+
 SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
     "known": _render_known_section,
     "secret": _render_secret_section,
@@ -822,6 +830,7 @@ SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
     "kin": _render_family_section,
     "house": _render_house_section,
     "status": _render_status_section,
+    "request": _render_request_section,
 }
 
 # Canonical section names shown in the bare-``sheet`` footer (deduped; one per real section).
@@ -839,4 +848,5 @@ SECTION_NAMES: tuple[str, ...] = (
     "family",
     "house",
     "status",
+    "request",
 )

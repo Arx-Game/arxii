@@ -166,7 +166,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
 - **Post-CG public conversion (#2361):** a `CONVERSION` ceremony repoints
   `WorshipDeclaration.public_being`, via either a PC-officiated rite the convert
   must accept (`WorshipConversionOffer`, mirrors the Seance offer — player-reachable
-  through REST `/api/ceremonies/conversion-offers/`, the telnet `conversion` command,
+  through REST `/api/ceremonies/conversion-offers/`, the telnet `accept conversion`/`decline conversion` commands,
   and the web `ConversionOfferBanner`/`ConversionOfferDialog`, all mirroring the
   Seance offer's own delivery surfaces) or a self-officiated solo rite (no other PC
   needed). The heart-vs-lip-service choice (`public_is_sincere`) is private,

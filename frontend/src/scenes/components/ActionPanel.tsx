@@ -18,7 +18,7 @@ import { fetchScene, sceneKeys } from '../queries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
-import { GiftCallUpRow } from './GiftCallUpRow';
+import { GiftConjureRow } from './GiftConjureRow';
 import { ActionResultNotes } from './ActionResultNotes';
 import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
 import { showActionResultNotes } from './showActionResultNotes';
@@ -1025,7 +1025,7 @@ export function ActionPanel({ sceneId }: Props) {
                   )}
 
                   {!castLedgerResult && characterId != null && (
-                    <GiftCallUpRow
+                    <GiftConjureRow
                       characterId={characterId}
                       initiatorPersonaId={initiatorPersonaId}
                     />

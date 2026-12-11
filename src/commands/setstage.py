@@ -28,17 +28,17 @@ class CmdSetStage(ArxCommand):
     standing in the room to stage.
 
     Usage:
-      setstage                       -- show this room's positions
-      setstage list                  -- list all position blueprints
-      setstage <name|id>             -- instantiate <name|id> into this room
-      setstage <name|id> replace     -- replace existing positions
+      stage positions                       -- show this room's positions
+      stage positions list                  -- list all position blueprints
+      stage positions <name|id>             -- instantiate <name|id> into this room
+      stage positions <name|id> replace     -- replace existing positions
 
     The words "list" and "replace" are reserved: a blueprint literally named
     "list" must be invoked by id, and "replace" cannot be used as a blueprint
     name invoked by name.
     """
 
-    key = "setstage"
+    key = "stage positions"
     aliases: list[str] = []
     locks = "cmd:all()"
     help_category = "Building"
@@ -48,7 +48,7 @@ class CmdSetStage(ArxCommand):
         """Parse ``<name|id> [replace]`` into SetTheStageAction kwargs."""
         raw = (self.args or "").strip()
         if not raw:
-            msg = "Set the stage with which blueprint? (setstage list to see them.)"
+            msg = "Set the stage with which blueprint? (stage positions list to see them.)"
             raise CommandError(msg)
 
         parts = raw.split()
@@ -57,13 +57,13 @@ class CmdSetStage(ArxCommand):
             parts = parts[:-1]
 
         if not parts:
-            msg = "Set the stage with which blueprint? (setstage list to see them.)"
+            msg = "Set the stage with which blueprint? (stage positions list to see them.)"
             raise CommandError(msg)
 
         blueprint = self.resolve_by_name_or_id(
             PositionBlueprint,
             " ".join(parts),
-            not_found_msg="No such blueprint. (setstage list to see them.)",
+            not_found_msg="No such blueprint. (stage positions list to see them.)",
         )
         return {"blueprint_id": blueprint.pk, "replace": replace}
 

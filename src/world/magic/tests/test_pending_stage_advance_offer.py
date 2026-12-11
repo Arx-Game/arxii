@@ -451,7 +451,7 @@ class SoulTetherStageAdvancePromptNoSharedSceneTests(TestCase):
     """When no shared active scene exists, soul_tether_stage_advance_prompt must not
     write a PendingStageAdvanceOffer row (scene FK is NOT NULL; co-location check
     would be impossible without it).  The in-memory PROMPT_PLAYER offer is still
-    recorded so the Sineater can respond via the @reply path if they wish."""
+    recorded so the Sineater can respond via the prompt reply path if they wish."""
 
     def setUp(self) -> None:
         wire_soul_tether_content()

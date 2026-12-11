@@ -1,6 +1,6 @@
 """Progression telnet commands — training allocation and unlock purchase.
 
-``training`` and ``progression`` are thin telnet shells over the same
+``train skill`` and ``progression`` are thin telnet shells over the same
 ``dispatch_player_action`` seam the web ViewSets use. All business logic lives in
 ``ManageTrainingAction``, ``PurchaseUnlockAction``, and the read-only service
 functions they call.
@@ -95,23 +95,23 @@ class CmdTraining(DispatchCommand):
     """Manage your weekly skill-training allocations.
 
     Usage:
-        training                       - list current allocations and AP budget
-        training list                  - same as bare ``training``
-        training add skill=<id> ap=<n> [mentor=<id>]
-        training add spec=<id> ap=<n> [mentor=<id>]
-        training update id=<id> ap=<n> [mentor=<id>]
-        training remove id=<id>
-        training requests              - who asked you to teach, and who you teach
-        training accept <n>            - agree to teach request number <n>
-        training decline <n>           - decline request number <n>
-        training stop <name>[/<skill>] - stop teaching a student
+        train skill                       - list current allocations and AP budget
+        train skill list                  - same as bare ``train skill``
+        train skill add skill=<id> ap=<n> [mentor=<id>]
+        train skill add spec=<id> ap=<n> [mentor=<id>]
+        train skill update id=<id> ap=<n> [mentor=<id>]
+        train skill remove id=<id>
+        train skill requests              - who asked you to teach, and who you teach
+        train skill accept <n>            - agree to teach request number <n>
+        train skill decline <n>           - decline request number <n>
+        train skill stop <name>[/<skill>] - stop teaching a student
 
     ``spec`` is an alias for ``specialization``. Omitting ``mentor`` on update
     leaves the mentor unchanged; ``mentor=`` (empty) clears it. Naming a mentor only
     asks her: the training counts as unmentored until she agrees.
     """
 
-    key = "training"
+    key = "train skill"
     locks = "cmd:all()"
 
     _VALID_SUBVERBS = {
@@ -142,7 +142,7 @@ class CmdTraining(DispatchCommand):
 
         if self._subverb not in self._VALID_SUBVERBS:
             options = ", ".join(sorted(self._VALID_SUBVERBS))
-            self.msg(f"Unknown training command '{self._subverb}'. Try: {options}.")
+            self.msg(f"Unknown train skill command '{self._subverb}'. Try: {options}.")
             return
 
         if self._subverb == _SUBVERB_REQUESTS:
@@ -267,17 +267,17 @@ class CmdTraining(DispatchCommand):
         else:
             number = _require_positive_int(self._rest.strip() or None, "request number")
             if number > len(rows.requests):
-                msg = f"No request number {number}. Type training requests to see them."
+                msg = f"No request number {number}. Type train skill requests to see them."
                 raise CommandError(msg)
             row = rows.requests[number - 1]
         return {"answer": self._subverb, "allocation_id": row.allocation_id}
 
     def _student_row(self, students: list[Any]) -> Any:
-        """The one student a ``training stop <name>[/<skill>]`` line names."""
+        """The one student a ``train skill stop <name>[/<skill>]`` line names."""
         name, _, skill = self._rest.partition("/")
         name, skill = name.strip().lower(), skill.strip().lower()
         if not name:
-            msg = "Usage: training stop <name>[/<skill>]"
+            msg = "Usage: train skill stop <name>[/<skill>]"
             raise CommandError(msg)
         matches = [
             row
@@ -291,7 +291,7 @@ class CmdTraining(DispatchCommand):
             skills = ", ".join(row.skill_name for row in matches)
             msg = (
                 f"You teach {matches[0].student_name} more than one skill ({skills}). "
-                f"Type training stop {matches[0].student_name}/<skill>."
+                f"Type train skill stop {matches[0].student_name}/<skill>."
             )
             raise CommandError(msg)
         return matches[0]

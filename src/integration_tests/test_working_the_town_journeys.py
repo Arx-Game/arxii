@@ -1,4 +1,4 @@
-"""Journeys through the town (#3657, tranche 14): ``hire``, ``game``, ``craft``,
+"""Journeys through the town (#3657, tranche 14): ``hire``, ``wager``, ``craft``,
 ``network``, ``identify`` and ``travel``.
 
 Ysmay works the town; Hobb and Maud are the people she meets there. Each journey
@@ -242,25 +242,27 @@ class PlayingAtTheTable(JourneyCase):
         self.telnet(self.hobb, "places join The Rowdy Table")
 
     def test_a_hand_is_played_and_the_pot_paid(self) -> None:
-        self.assertIn("There's no open game here.", self.telnet(self.ysmay, "game"))
+        self.assertIn("There's no open game here.", self.telnet(self.ysmay, "wager"))
         self.assertIn(
-            "There's no open game here. Start one with 'game open <name>=<ante>'.",
-            self.telnet(self.hobb, "game roll"),
+            "There's no open game here. Start one with 'wager open <name>=<ante>'.",
+            self.telnet(self.hobb, "wager roll"),
         )
         self.assertIn(
             f"You open a game of {DICE_GAME_NAME} at The Rowdy Table (ante 10).",
-            self.telnet(self.ysmay, f"game open {DICE_GAME_NAME}=10"),
+            self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10"),
         )
         self.assertShownRow(self.hobb, f"opens a game of {DICE_GAME_NAME} at the table (ante 10")
         self.assertEqual(balance_of(self.ysmay), 90)
         self.assertIn(
             "You need another player at the table before you can roll.",
-            self.telnet(self.ysmay, "game roll"),
+            self.telnet(self.ysmay, "wager roll"),
         )
-        self.assertIn("You're already seated at that table.", self.telnet(self.ysmay, "game join"))
-        self.assertIn("You ante 10 coppers and join the game.", self.telnet(self.hobb, "game join"))
+        self.assertIn("You're already seated at that table.", self.telnet(self.ysmay, "wager join"))
+        self.assertIn(
+            "You ante 10 coppers and join the game.", self.telnet(self.hobb, "wager join")
+        )
         self.assertEqual(balance_of(self.hobb), 90)
-        told = strip_ansi(self.telnet(self.hobb, "game"))
+        told = strip_ansi(self.telnet(self.hobb, "wager"))
         self.assertIn(f"{DICE_GAME_NAME} at The Rowdy Table: ante 10, pot 20.", told)
         self.assertIn("Ysmay: waiting", told)
         self.assertIn("Hobb: waiting", told)
@@ -269,62 +271,62 @@ class PlayingAtTheTable(JourneyCase):
         with patch(
             "world.tavern_games.services._TABLE_RNG.randint", side_effect=lambda *_a: next(rolls)
         ):
-            self.assertIn("You roll a 2!", self.telnet(self.ysmay, "game roll"))
-            self.assertIn("You've already rolled this hand.", self.telnet(self.ysmay, "game roll"))
-            self.assertIn("Ysmay: rolled 2", strip_ansi(self.telnet(self.hobb, "game")))
-            self.assertIn("You roll a 6!", self.telnet(self.hobb, "game roll"))
+            self.assertIn("You roll a 2!", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn("You've already rolled this hand.", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn("Ysmay: rolled 2", strip_ansi(self.telnet(self.hobb, "wager")))
+            self.assertIn("You roll a 6!", self.telnet(self.hobb, "wager roll"))
         self.assertShownRow(self.ysmay, f"Hobb wins the pot of 20 coppers at {DICE_GAME_NAME}!")
         session = GameSession.objects.get()
         self.assertEqual(session.state, GameSessionState.RESOLVED)
         self.assertEqual(session.pot, 0)
         self.assertEqual(balance_of(self.ysmay), 90)
         self.assertEqual(balance_of(self.hobb), 110)
-        self.assertIn("There's no open game here.", self.telnet(self.ysmay, "game"))
+        self.assertIn("There's no open game here.", self.telnet(self.ysmay, "wager"))
 
     def test_leaving_refunds_and_the_table_has_its_rules(self) -> None:
-        self.telnet(self.ysmay, f"game open {DICE_GAME_NAME}=15")
-        self.telnet(self.hobb, "game join")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=15")
+        self.telnet(self.hobb, "wager join")
         self.assertEqual(balance_of(self.hobb), 85)
         self.assertIn(
-            "You leave the table and take back your ante.", self.telnet(self.hobb, "game leave")
+            "You leave the table and take back your ante.", self.telnet(self.hobb, "wager leave")
         )
         self.assertEqual(balance_of(self.hobb), 100)
-        self.assertIn("You aren't seated at that table.", self.telnet(self.hobb, "game leave"))
+        self.assertIn("You aren't seated at that table.", self.telnet(self.hobb, "wager leave"))
         session = GameSession.objects.get()
         self.assertEqual(session.pot, 15)
-        self.telnet(self.ysmay, "game leave")
+        self.telnet(self.ysmay, "wager leave")
         self.assertEqual(GameSession.objects.get().state, GameSessionState.ABANDONED)
         self.assertEqual(balance_of(self.ysmay), 100)
 
         for line, reply in (
-            ("game open Not A Real Game=10", "No such game: 'Not A Real Game'."),
-            (f"game open {DICE_GAME_NAME}=ten", "The ante must be a whole number of coppers."),
-            (f"game open {DICE_GAME_NAME}", "Usage: game open <game name>=<ante>"),
-            ("game frob", "Usage:\n  game  |  game open <game name>=<ante>"),
-            (f"game open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
-            ("game join", "There's no open game here."),
+            ("wager open Not A Real Game=10", "No such game: 'Not A Real Game'."),
+            (f"wager open {DICE_GAME_NAME}=ten", "The ante must be a whole number of coppers."),
+            (f"wager open {DICE_GAME_NAME}", "Usage: wager open <game name>=<ante>"),
+            ("wager frob", "Usage:\n  wager  |  wager open <game name>=<ante>"),
+            (f"wager open {DICE_GAME_NAME}=900", "That ante is outside the game's allowed range."),
+            ("wager join", "There's no open game here."),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line))
         self.assertEqual(GameSession.objects.count(), 1)
 
         # The weekly loss cap counts every ante, refunded or not.
         fund(self.ysmay, 900)
-        self.telnet(self.ysmay, f"game open {DICE_GAME_NAME}=300")
-        self.telnet(self.ysmay, "game leave")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=300")
+        self.telnet(self.ysmay, "wager leave")
         self.assertEqual(balance_of(self.ysmay), 1000)
         self.assertIn(
             "That ante would push you past your weekly loss cap for the week.",
-            self.telnet(self.ysmay, f"game open {DICE_GAME_NAME}=300"),
+            self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=300"),
         )
 
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)
-        self.assertIn("You aren't at a place.", self.telnet(maud, "game"))
+        self.assertIn("You aren't at a place.", self.telnet(maud, "wager"))
         self.telnet(maud, "places join The Rowdy Table")
-        self.telnet(self.ysmay, f"game open {DICE_GAME_NAME}=10")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
         fund(maud, 5)
         self.assertIn(
-            "You don't have the coppers to cover the ante.", self.telnet(maud, "game join")
+            "You don't have the coppers to cover the ante.", self.telnet(maud, "wager join")
         )
         self.assertEqual(balance_of(maud), 5)
         self.assertEqual(GameSession.objects.get().pot, 10)
@@ -336,7 +338,7 @@ class PlayingAtTheTable(JourneyCase):
         self.telnet(self.hobb, "places join The Settle")
         self.assertIn(
             "There is no room here for a coin game - this isn't a social hub.",
-            self.telnet(self.hobb, f"game open {DICE_GAME_NAME}=10"),
+            self.telnet(self.hobb, f"wager open {DICE_GAME_NAME}=10"),
         )
 
 

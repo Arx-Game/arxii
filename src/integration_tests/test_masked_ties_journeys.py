@@ -217,5 +217,5 @@ class MaskedTieJourneyTests(_StagCase):
         self.unmask()
         self.told("relationship declare Rook=Friend")
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
-        told = self.told("weave resonance=Ruin track=Stag/Friend")
+        told = self.told("thread weave resonance=Ruin track=Stag/Friend")
         self.assertIn("You have no 'Friend' relationship with Stag.", told)

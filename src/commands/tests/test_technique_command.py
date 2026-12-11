@@ -1,9 +1,9 @@
 """Tests for CmdTechnique — the staff technique-authoring workbench (#1496).
 
 TDD coverage per the task brief:
-- ``technique draft <name>`` starts a draft; ``technique show`` displays it.
+- ``gm technique draft <name>`` starts a draft; ``gm technique show`` displays it.
 - A non-staff caller is DENIED by the lock (perm check on the command).
-- ``technique author`` on a complete draft creates a Technique.
+- ``gm technique author`` on a complete draft creates a Technique.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ class CmdTechniqueLockTests(TestCase):
 
 
 class CmdTechniqueDraftShowTests(TestCase):
-    """``technique draft <name>`` creates a draft; ``technique show`` renders it."""
+    """``gm technique draft <name>`` creates a draft; ``gm technique show`` renders it."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -118,7 +118,7 @@ class CmdTechniqueDraftShowTests(TestCase):
 
 
 class CmdTechniqueAuthorTests(TestCase):
-    """``technique author`` on a complete draft creates a Technique (staff path)."""
+    """``gm technique author`` on a complete draft creates a Technique (staff path)."""
 
     @classmethod
     def setUpTestData(cls) -> None:

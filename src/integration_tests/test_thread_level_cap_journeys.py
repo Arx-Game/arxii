@@ -7,7 +7,7 @@ minimum) is a thread level, so a crossing is reached at 30, never at 3. And a th
 never rises past ten times its owner's level: a level-4 character's threads stop at 40.
 
 Ysmay imbues through the real telnet path: ``ritual Rite of Imbuing`` then
-``imbue thread=<id> amount=<n>``. The expected numbers come from the rules the magic
+``thread imbue thread=<id> amount=<n>``. The expected numbers come from the rules the magic
 docs state: from stored level L the next level costs ``max((L - 9) x 100, 1)``
 development points; each tenth stored level is an XP boundary the thread must have
 paid for (paid up front here, so only resonance gates the imbue); the level cap is
@@ -98,7 +98,7 @@ class _ThreadCase(JourneyCase):
     def imbue(self, thread: Thread, amount: int) -> str:
         self.fund(amount)
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
-        told = self.telnet(self.ysmay, f"imbue thread={thread.pk} amount={amount}")
+        told = self.telnet(self.ysmay, f"thread imbue thread={thread.pk} amount={amount}")
         thread.refresh_from_db()
         return told
 

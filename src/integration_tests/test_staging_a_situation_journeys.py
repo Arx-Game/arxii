@@ -37,25 +37,25 @@ class StagingASituation(JourneyCase):
 
     def test_a_junior_gm_sets_the_situation_and_staff_may_too(self) -> None:
         self.assertIn(
-            "Set which situation? (setsituation <name|id>)",
-            self.telnet(self.ravenna, "setsituation"),
+            "Set which situation? (stage situation <name|id>)",
+            self.telnet(self.ravenna, "stage situation"),
         )
         self.assertIn(
-            "No such situation template.", self.telnet(self.ravenna, "setsituation Low Tide")
+            "No such situation template.", self.telnet(self.ravenna, "stage situation Low Tide")
         )
-        self.assertIn("GM trust required.", self.telnet(self.ysmay, "setsituation Rising Water"))
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage situation Rising Water"))
         self.assertIn(
-            "Requires Junior GM or higher.", self.telnet(self.hobb, "setsituation Rising Water")
+            "Requires Junior GM or higher.", self.telnet(self.hobb, "stage situation Rising Water")
         )
         self.assertFalse(SituationInstance.objects.filter(template=self.rising_water).exists())
 
-        self.telnet(self.ravenna, "setsituation Rising Water")
+        self.telnet(self.ravenna, "stage situation Rising Water")
         self.assertTrue(
             SituationInstance.objects.filter(
                 template=self.rising_water, location=self.cellar
             ).exists()
         )
-        self.telnet(self.marrow, f"setsituation {self.rising_water.pk}")
+        self.telnet(self.marrow, f"stage situation {self.rising_water.pk}")
         self.assertEqual(
             SituationInstance.objects.filter(
                 template=self.rising_water, location=self.cellar
@@ -64,11 +64,11 @@ class StagingASituation(JourneyCase):
         )
 
     def test_the_catalog_is_browsed_by_anyone_the_game_trusts_a_little(self) -> None:
-        self.assertIn("GM trust required.", self.telnet(self.ysmay, "setsituation find Water"))
-        told = self.telnet(self.hobb, "setsituation find Water")
+        self.assertIn("GM trust required.", self.telnet(self.ysmay, "stage situation find Water"))
+        told = self.telnet(self.hobb, "stage situation find Water")
         self.assertIn("Situations matching 'Water':", told)
         self.assertIn(f"[{self.rising_water.pk}] Rising Water", told)
-        told = self.telnet(self.ravenna, "setsituation find Gate")
+        told = self.telnet(self.ravenna, "stage situation find Gate")
         self.assertIn("No situation templates matched 'Gate'.", told)
         self.assertIn(f"[{self.barred_gate.pk}] Barred Gate (level 2)", told)
 
@@ -76,37 +76,38 @@ class StagingASituation(JourneyCase):
         # templates; browsing never places anything.
         SituationKindFactory(name="Chase", minimum_gm_level=GMLevel.STARTING)
         self.assertIn(
-            "Kind: Chase (min tier: Starting GM)", self.telnet(self.hobb, "setsituation find Chase")
+            "Kind: Chase (min tier: Starting GM)",
+            self.telnet(self.hobb, "stage situation find Chase"),
         )
-        told = self.telnet(self.hobb, "setsituation find")
+        told = self.telnet(self.hobb, "stage situation find")
         self.assertIn("Kind: Chase", told)
         self.assertNotIn("Rising Water", told)
         self.assertIn(
             "No situation kind matched 'Nothing' at your GM tier.",
-            self.telnet(self.hobb, "setsituation find Nothing"),
+            self.telnet(self.hobb, "stage situation find Nothing"),
         )
         self.assertEqual(SituationInstance.objects.count(), 0)
 
     def test_one_challenge_is_placed_on_a_named_thing_and_shifted_a_band(self) -> None:
         self.assertIn(
-            "Usage: setsituation challenge <name|id>=<target name>",
-            self.telnet(self.ravenna, "setsituation challenge Barred Gate"),
+            "Usage: stage situation challenge <name|id>=<target name>",
+            self.telnet(self.ravenna, "stage situation challenge Barred Gate"),
         )
         self.assertIn(
             "No such challenge template.",
-            self.telnet(self.ravenna, "setsituation challenge Portcullis=the gate"),
+            self.telnet(self.ravenna, "stage situation challenge Portcullis=the gate"),
         )
         self.assertIn(
             "Name what embodies the challenge (e.g. 'the barred gate').",
-            self.telnet(self.ravenna, "setsituation challenge Barred Gate="),
+            self.telnet(self.ravenna, "stage situation challenge Barred Gate="),
         )
         self.assertIn(
             "Requires Junior GM or higher.",
-            self.telnet(self.hobb, "setsituation challenge Barred Gate=the barred gate"),
+            self.telnet(self.hobb, "stage situation challenge Barred Gate=the barred gate"),
         )
         self.assertFalse(ChallengeInstance.objects.exists())
 
-        told = self.telnet(self.ravenna, "setsituation challenge Barred Gate=the barred gate")
+        told = self.telnet(self.ravenna, "stage situation challenge Barred Gate=the barred gate")
         self.assertIn("Barred Gate placed on the barred gate (level 2).", told)
         placed = ChallengeInstance.objects.get(template=self.barred_gate)
         self.assertIsNone(placed.situation_instance)
@@ -117,7 +118,7 @@ class StagingASituation(JourneyCase):
 
         told = self.telnet(
             self.ravenna,
-            "setsituation challenge Barred Gate=the far gate setback=they braced it",
+            "stage situation challenge Barred Gate=the far gate setback=they braced it",
         )
         self.assertIn("Barred Gate placed on the far gate (level 5)", told)
         self.assertIn("Setback makes it level 5: they braced it", told)
@@ -129,7 +130,7 @@ class StagingASituation(JourneyCase):
 
         told = self.telnet(
             self.marrow,
-            "setsituation challenge Barred Gate=the rusted gate edge=the hinges are half-rusted",
+            "stage situation challenge Barred Gate=the rusted gate edge=the hinges are half-rusted",
         )
         self.assertIn("Barred Gate placed on the rusted gate (level 0)", told)
         rusted = ChallengeInstance.objects.get(target_object__db_key="the rusted gate")
@@ -141,7 +142,7 @@ class StagingASituation(JourneyCase):
             "Shift with edge or setback, not both.",
             self.telnet(
                 self.ravenna,
-                "setsituation challenge Barred Gate=the gate edge=rusted setback=braced",
+                "stage situation challenge Barred Gate=the gate edge=rusted setback=braced",
             ),
         )
         self.assertEqual(ChallengeInstance.objects.count(), 3)
@@ -153,14 +154,14 @@ class StagingASituation(JourneyCase):
             "Already at the hardest band.",
             self.telnet(
                 self.ravenna,
-                "setsituation challenge Sealed Vault=the vault door setback=and it is warded",
+                "stage situation challenge Sealed Vault=the vault door setback=and it is warded",
             ),
         )
         self.assertFalse(ChallengeInstance.objects.exists())
 
         ChallengeTemplateFactory(name="Hidden Seam", discovery_type=DiscoveryType.DISCOVERABLE)
         told = self.telnet(
-            self.ravenna, "setsituation challenge Hidden Seam=the seam in the panelling"
+            self.ravenna, "stage situation challenge Hidden Seam=the seam in the panelling"
         )
         self.assertIn("(hidden until discovered).", told)
         seam = ChallengeInstance.objects.get(target_object__db_key="the seam in the panelling")
@@ -189,7 +190,7 @@ class StagingASituation(JourneyCase):
         result = self.web(self.ravenna, "place_challenge", target_object_name="the gate")
         self.assertFalse(result.detail.success)
         self.assertIn(
-            "Place which challenge? (try `setsituation find <term>`)", result.detail.message
+            "Place which challenge? (try `stage situation find <term>`)", result.detail.message
         )
         result = self.web(
             self.ravenna, "place_challenge", challenge_template_id=999999, target_object_name="x"

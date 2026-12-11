@@ -2473,7 +2473,7 @@ def _build_enhancement_index(
         get_runtime_technique_stats,
         get_soulfray_warning,
     )
-    from world.magic.services.substance import plan_substance_call_up  # noqa: PLC0415
+    from world.magic.services.substance import plan_substance_conjuring  # noqa: PLC0415
     from world.magic.services.techniques import anima_cost_multiplier  # noqa: PLC0415
     from world.scenes.action_availability import AvailableEnhancement  # noqa: PLC0415
 
@@ -2499,9 +2499,9 @@ def _build_enhancement_index(
             continue
         if technique.pk not in stats_cache:
             stats = get_runtime_technique_stats(technique, character)
-            # #5125: a call-up of her gift's substance (to Trace only) rides the cost before
+            # #5125: a conjuring of her gift's substance (to Trace only) rides the cost before
             # control, as in the cast's own cost function. No gift thread: no substance query.
-            plan = plan_substance_call_up(
+            plan = plan_substance_conjuring(
                 character=character,
                 gift=technique.gift,
                 room=character.location,
@@ -2509,12 +2509,12 @@ def _build_enhancement_index(
                 to_trace_only=True,
                 with_lines=False,
             )
-            stats_cache[technique.pk] = (stats.intensity, stats.control, plan.call_up_anima)
-        intensity, control, call_up_anima = stats_cache[technique.pk]
+            stats_cache[technique.pk] = (stats.intensity, stats.control, plan.conjure_anima)
+        intensity, control, conjure_anima = stats_cache[technique.pk]
 
         if anima is not None:
             cost = calculate_effective_anima_cost(
-                base_cost=technique.anima_cost + call_up_anima,
+                base_cost=technique.anima_cost + conjure_anima,
                 intensity_level=intensity,
                 control_level=control,
                 current_anima=anima.current,

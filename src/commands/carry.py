@@ -20,7 +20,7 @@ class CmdCarry(ArxCommand):
 
     The target must be here and out cold (or dead). Player characters must
     have consented to body handling. While you carry them, they come with
-    you when you move; use ``setdown`` to put them down.
+    you when you move; use ``carry release`` to put them down.
     """
 
     key = "carry"
@@ -37,10 +37,10 @@ class CmdSetDown(ArxCommand):
     """Set down the body you are carrying.
 
     Usage:
-      setdown
+      carry release
     """
 
-    key = "setdown"
+    key = "carry release"
     aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "General"

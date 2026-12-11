@@ -140,9 +140,9 @@ Details: `docs/systems/roster.md`'s "Telnet Surface (#2122)" section, `docs/syst
 ## Built — Account-First Block/Mute (#1278, #2996)
 
 The OOC safety floor: `world.scenes.Block`/`Mute`, extended from persona-scoped to
-**account-first by default** (#2996) — `+block`/`+mute` and the web control now block/mute
+**account-first by default** (#2996) — `block`/`mute` and the web control now block/mute
 every character the target's player currently plays unless the caller opts into the narrower
-advanced persona-only shape (`+block/persona`, `+mute/persona`, or `account_level: false` on
+advanced persona-only shape (`block/persona`, `mute/persona`, or `account_level: false` on
 the create serializers). One query seam per primitive — `block_services.account_block_active`
 / `blocked_player_ids_for` and `mute_services.account_muted` / `muted_player_ids_for` — is the
 only thing every OOC delivery surface calls; no per-surface reimplementation. A push fan-out

@@ -1205,7 +1205,7 @@ granting resonance. A row holds `character_sheet`, `resonance`, `amount`, `sourc
 `outfit_item_facet` (a check constraint ties the FK to the source), `accrued_at` and `harvested_at`.
 A row with no `harvested_at` is waiting. Nothing reads the waiting rows as a balance, and
 `waiting_trickles(sheet)` sums them for display (the "waiting for your anima ritual" figure on the
-"Your resonances" panel and in telnet `resonances`), so there is one store and no counter to drift.
+"Your resonances" panel and in telnet `resonance kindled`), so there is one store and no counter to drift.
 
 An anima ritual with a partner harvests them (`harvest_trickles`, `services/ritual_bond.py`). The
 harvest runs on every ritual that reaches `apply_ritual_bond`, success or failure, because the trickle

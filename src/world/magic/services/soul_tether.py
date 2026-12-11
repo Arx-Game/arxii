@@ -11,7 +11,7 @@ FlowDefinition + SERVICE step):
 - soul_tether_redirect_handler: drains Hollow on CORRUPTION_ACCRUING (§5).
 - soul_tether_stage_advance_prompt: fires PROMPT_PLAYER on
   CONDITION_STAGE_ADVANCE_CHECK_ABOUT_TO_FIRE (§8).
-- resolve_stage_advance_prompt: Sineater @reply resolution for the
+- resolve_stage_advance_prompt: Sineater prompt reply resolution for the
   stage-advance prompt (§8).
 """
 
@@ -1558,7 +1558,7 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
         3. Returns immediately — the resist check fires at its unmodified difficulty.
 
         The Sineater calls ``resolve_stage_advance_prompt(offer_id, units)`` later
-        (via the web API or ``@reply`` command) to deduct Hollow + add Strain.
+        (via the web API or ``prompt reply`` command) to deduct Hollow + add Strain.
         The commitment is noted as a retroactive resource for the current arc;
         it does NOT change the already-resolved check.
 

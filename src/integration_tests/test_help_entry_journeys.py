@@ -571,9 +571,9 @@ class TelnetSetHelpTests(HelpEntryCase):
         )
 
     def test_staff_add_a_new_entry_and_a_player_reads_it(self) -> None:
-        said = self.telnet(self.warden, "sethelp Species;kind = What your character is.")
+        said = self.telnet(self.warden, "sethelp Species;ancestry = What your character is.")
         self.assertIn("Species", said)
-        row = self.api(self.player).get(ENTRIES, {"name": "kind"}).data["results"][0]
+        row = self.api(self.player).get(ENTRIES, {"name": "ancestry"}).data["results"][0]
         self.assertEqual(row["name"], "Species")
         self.give_a_telnet_screen()
         self.assertIn("What your character is.", self.telnet(self.brenna, "help species"))

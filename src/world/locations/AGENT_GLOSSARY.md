@@ -55,5 +55,5 @@ itself is documented in `src/world/locations/CLAUDE.md`.
 - **Sheltered axis** — a reading an enclosure keeps the weather out of
   (`ENCLOSURE_SHELTERED_AXES`): a roof the wet, walls the wet, wind and lighting. Since
   #5018 sheltering drops only the weather layer's rows (`weather:` sources) and the climate
-  base; the room's own rows (a builder's, a style's, a decoration's, a call-up, a GM's mark)
+  base; the room's own rows (a builder's, a style's, a decoration's, a conjuring, a GM's mark)
   still count. _Avoid:_ blocked axis, indoor axis.

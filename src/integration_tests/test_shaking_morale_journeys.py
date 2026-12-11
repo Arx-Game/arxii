@@ -146,7 +146,7 @@ class AuthoringAMoraleEffect(JourneyCase):
         self.assertContains(page, 'name="morale_effect-0-base_morale" value="30"')
 
     def test_authoring_a_draft_whose_morale_row_removes_nothing_is_refused(self) -> None:
-        """A draft carrying an all-zero morale row is refused at ``technique author``.
+        """A draft carrying an all-zero morale row is refused at ``gm technique author``.
 
         The workbench has no morale subcommand, so the row is set through the draft
         service; the authoring itself goes through the telnet command handler.
@@ -159,17 +159,17 @@ class AuthoringAMoraleEffect(JourneyCase):
         self.account_of(warden).permissions.add("Builder")
         gift = GiftFactory()
         effect_type = EffectTypeFactory()
-        self.telnet(warden, "technique draft Hollow Threat")
+        self.telnet(warden, "gm technique draft Hollow Threat")
         self.telnet(
             warden,
-            f"technique set gift={gift.pk} effect_type={effect_type.pk} action_category=physical"
+            f"gm technique set gift={gift.pk} effect_type={effect_type.pk} action_category=physical"
             " tier=1 intensity=2 control=2 anima_cost=1",
         )
         set_draft_morale_effect(
             TechniqueDraft.objects.get(character=warden.sheet_data), base_morale=0
         )
 
-        said = self.telnet(warden, "technique author")
+        said = self.telnet(warden, "gm technique author")
 
         self.assertIn(TechniqueDraftMoraleRemovesNothing().user_message, said)
         self.assertFalse(Technique.objects.filter(name="Hollow Threat").exists())
@@ -181,9 +181,9 @@ class AuthoringAMoraleEffect(JourneyCase):
         warden = self.make_player("Warden", room=room)
         self.account_of(warden).permissions.add("Builder")
         damage_type = DamageTypeFactory()
-        self.telnet(warden, "technique draft Hollow Threat")
+        self.telnet(warden, "gm technique draft Hollow Threat")
 
-        said = self.telnet(warden, f"technique damage add type={damage_type.pk} size=gigantic")
+        said = self.telnet(warden, f"gm technique damage add type={damage_type.pk} size=gigantic")
 
         self.assertIn("'size' must be one of: ", said)
         self.assertIn("large", said)

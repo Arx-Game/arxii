@@ -46,7 +46,7 @@ Submodules (see Scope 6 §4.4):
   DriftConversionCap (#4733)
 - substance: Substance, SubstanceRelation, PrimumStep, SubstancePowerStep, HarvestOutcome
   (#5125)
-- primum: PlacePrimum, CreaturePrimum, PrimumCallUp, PrimumSighting (#5125)
+- primum: PlacePrimum, CreaturePrimum, PrimumConjuring, PrimumSighting (#5125)
 - place_conditions: SceneConditionStage (#3771, #5347)
 - perks: ThreadPerk, ThreadPerkLimit, ThreadPerkConfig, ThreadPerkHolding and the two cast
   payload tables (#4458)
@@ -219,7 +219,7 @@ from world.magic.models.prepared_text import CharacterCrossingText, CharacterSur
 from world.magic.models.primum import (
     CreaturePrimum,
     PlacePrimum,
-    PrimumCallUp,
+    PrimumConjuring,
     PrimumSighting,
 )
 from world.magic.models.progression_milestone import MagicProgressionMilestone
@@ -499,7 +499,7 @@ __all__ = [
     "PresentationEndorsement",
     # reincarnation
     "PriceComponentRequirement",
-    "PrimumCallUp",
+    "PrimumConjuring",
     "PrimumSighting",
     "PrimumStep",
     # burn parts of a thread pull (#5347)

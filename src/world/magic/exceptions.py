@@ -662,7 +662,7 @@ class DuplicateTechniqueName(MagicError):
 
 
 class NoActiveTechniqueDraft(MagicError):
-    user_message = "You have no technique draft. Start one with `technique draft <name>`."
+    user_message = "You have no technique draft. Start one with `gm technique draft <name>`."
 
 
 class TechniqueDraftIncomplete(MagicError):

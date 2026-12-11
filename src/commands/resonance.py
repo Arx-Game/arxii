@@ -60,6 +60,7 @@ class CmdResonance(ArxCommand):
         resonance                  - list your claimed resonances (balance + lifetime earned)
         resonance history          - your last 10 resonance grants, newest first
         resonance history <name>   - same, narrowed to one claimed resonance
+        resonance kindled          - which resonances are kindled, how strongly, and why
     """
 
     key = "resonance"

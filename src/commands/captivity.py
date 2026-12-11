@@ -1,6 +1,6 @@
 """Staff/GM telnet surface for the captivity system (#1500).
 
-``demandransom`` raises a crowdfundable ransom for a held captive: it creates a
+``gm ransom`` raises a crowdfundable ransom for a held captive: it creates a
 RANSOM Project standing in the captive's cell that anyone may ``project/donate``
 toward, freeing them the instant it's funded. Thin over
 ``world.captivity.ransom_project.demand_ransom_project`` — the same service the
@@ -16,8 +16,8 @@ from world.scenes.known_faces import person_named_anywhere
 
 _USAGE = (
     "Usage:\n"
-    "  demandransom <captive>            - demand the default ransom\n"
-    "  demandransom <captive> = <amount> - demand <amount> coppers"
+    "  gm ransom <captive>            - demand the default ransom\n"
+    "  gm ransom <captive> = <amount> - demand <amount> coppers"
 )
 
 
@@ -29,11 +29,11 @@ class CmdDemandRansom(ArxCommand):
     fully funded.
 
     Usage:
-      demandransom <captive>
-      demandransom <captive> = <amount>
+      gm ransom <captive>
+      gm ransom <captive> = <amount>
     """
 
-    key = "demandransom"
+    key = "gm ransom"
     locks = "cmd:perm(Admin)"
     help_category = "Staff"
     action = None

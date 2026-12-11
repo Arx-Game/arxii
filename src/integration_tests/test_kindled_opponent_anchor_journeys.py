@@ -108,7 +108,7 @@ class SeeingTheBondKindleItAndDrawingOnIt(_OpponentBonded):
         self.assertEqual(rows["Wrath"]["strength_name"], "Blazing")
         self.assertEqual(rows["Wrath"]["reasons"], [self.reason])
         self.assertFalse(rows["Calm"]["kindled"])
-        lines = self.telnet(self.brannoc, "resonances").splitlines()
+        lines = self.telnet(self.brannoc, "resonance kindled").splitlines()
         self.assertIn(f"  {self.reason}", lines)
         self.assertTrue(any("Wrath" in line and "Blazing" in line for line in lines))
 

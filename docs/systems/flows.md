@@ -110,7 +110,7 @@ Combine with other predicates (`damage_type`, `source.ref.affinity`, `has_proper
 
 ### Player prompts (Twisted Deferred, no DB rows)
 
-`flows/execution/prompts.py` keeps a module-level dict of `(account_id, prompt_key) -> (Deferred, default_answer)`. `PROMPT_PLAYER` flow steps register a prompt and return a Deferred; the player answers via the `@reply` account command (`resolve_pending_prompt`) or the prompt times out (`timeout_pending_prompt` fires the Deferred with `default_answer`). Prompt state is process-local and ephemeral — restart of the Evennia portal drops in-flight prompts to their defaults.
+`flows/execution/prompts.py` keeps a module-level dict of `(account_id, prompt_key) -> (Deferred, default_answer)`. `PROMPT_PLAYER` flow steps register a prompt and return a Deferred; the player answers via the `prompt reply` account command (`resolve_pending_prompt`) or the prompt times out (`timeout_pending_prompt` fires the Deferred with `default_answer`). Prompt state is process-local and ephemeral — restart of the Evennia portal drops in-flight prompts to their defaults.
 
 ### AE topology
 
@@ -172,7 +172,7 @@ Defined in `flows.consts.FlowActionChoices`. The reactive-layer additions are:
 |--------|---------|
 | `CANCEL_EVENT` | Mark the current `FlowStack` as cancelled — `emit_event` stops processing remaining triggers and the calling service function should bail |
 | `MODIFY_PAYLOAD` | Mutate a field on the (mutable) PRE-event payload — e.g. `set min: 0` clamps damage |
-| `PROMPT_PLAYER` | Suspend flow, register a Deferred, resume when player replies via `@reply` |
+| `PROMPT_PLAYER` | Suspend flow, register a Deferred, resume when player replies via `prompt reply` |
 | `EMIT_FLOW_EVENT` | Emit an event from inside a flow. Routes through `emit_event()` — the same single unified dispatch path used by service functions and typeclass hooks. Pass `parent_stack=` so the recursion cap follows the originating chain |
 | `EMIT_FLOW_EVENT_FOR_EACH` | Variant that emits once per item in a context list. Each emission goes through `emit_event()`; each gets its own `FlowStack` so per-item cancellation doesn't leak |
 

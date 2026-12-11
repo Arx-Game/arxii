@@ -822,7 +822,8 @@ class AWitnessProposesAndThePoserDecides(_Attested):
 
 
 class EndorsingByTelnet(_Attested):
-    """The endorsement commands a player types: ``poses``, ``endorse pose``, ``endorse entry``.
+    """The endorsement commands a player types: ``endorse poses``,
+    ``endorse pose``, ``endorse entry``.
 
     Brannoc has two poses in the scene, a plain one (#1) and his entrance (#2), and holds Fury.
     """
@@ -853,7 +854,7 @@ class EndorsingByTelnet(_Attested):
         )
 
     def test_poses_lists_each_pose_with_the_number_endorse_takes(self) -> None:
-        told = self.telnet(self.ilsa, "poses Brannoc")
+        told = self.telnet(self.ilsa, "endorse poses Brannoc")
 
         self.assertIn("Endorseable poses from Brannoc in this scene:", told)
         self.assertIn("#1: polishes the cracked bell.", told)
@@ -907,7 +908,7 @@ class EndorsingByTelnet(_Attested):
         self.ilsa.move_to(elsewhere, quiet=True)
         self.brannoc.move_to(elsewhere, quiet=True)
 
-        told = self.telnet(self.ilsa, "poses Brannoc")
+        told = self.telnet(self.ilsa, "endorse poses Brannoc")
 
         self.assertIn("There is no active scene here.", told)
 

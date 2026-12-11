@@ -449,7 +449,7 @@ def seed_gift_substance_spec(*, username: str) -> SubstanceSpecSeed:  # noqa: PL
 
     Her gift's substance is shadow (the room's lighting falling); she holds 10 of its
     resonance and 30 anima; her technique costs 4 at intensity 6 and control 6, so outside
-    a fight her control covers a one-step call-up. The account is also the scene's GM, so
+    a fight her control covers a one-step conjuring. The account is also the scene's GM, so
     the Stage tab offers "Present here".
     """
     from django.db import transaction  # noqa: PLC0415

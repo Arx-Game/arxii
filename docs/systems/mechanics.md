@@ -98,7 +98,7 @@ Traps, instantiated at a location by a staff-triggered Action.
     from `target_object_name`, then delegating to the existing
     `instantiate_challenge()`). All wrapped in one `transaction.atomic()` block.
 - **Trigger:** `SetSituationAction` (`actions/definitions/situations.py`) +
-  `CmdSetSituation` (`commands/setsituation.py`, telnet key `setsituation`) —
+  `CmdSetSituation` (`commands/setsituation.py`, telnet key `stage situation`) —
   gated on `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass
   preserved, #2117), in-scene verb mirroring `SetTheStageAction`/`CmdSetStage`
   (STARTING tier). No duplicate-instantiation guard (intentional — see
@@ -761,7 +761,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   target menu and every dispatch check, so a forged ref for an object across the room is
   refused like one never offered.
 - **Cast at a volatile object** - see `magic.md`, "Cast at a volatile object".
-- **Telnet** - `setoff <object> [= <action>]` (`commands/set_off.py`, `CmdSetOff`) is thin
+- **Telnet** - `apply <capability> to <object>` (`commands/set_off.py`, `CmdSetOff`) is thin
   over `dispatch_player_action`.
 - **Admin** - the Volatile object kind builder edits a `Property`, its `PropertyDetonation`
   and the `Application` rows for it on one page (`web/admin/volatile_kind_builder/`; see

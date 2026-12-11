@@ -284,7 +284,7 @@ All models registered with appropriate admin interfaces:
 Persistent weekly training plans map Action Points to development-point gains for a single
 skill or specialization. All mutations run through `ManageTrainingAction`
 (`actions/definitions/progression.py`, registry key `manage_training`) and are reached by both
-the web API and the telnet `training` command.
+the web API and the telnet `train skill` command.
 
 ### Models
 
@@ -379,17 +379,17 @@ Defined in `commands/progression.py`:
 
 ```
 training                           — list allocations and weekly AP budget
-training add skill=<id> ap=<n> [mentor=<id>]
-training add spec=<id> ap=<n> [mentor=<id>]
-training update id=<id> [ap=<n>] [mentor=<id>]
-training remove id=<id>
-training requests                  — who asked you to teach (numbered) and who you teach
-training accept <n> | decline <n>  — answer request number <n>
-training stop <name>[/<skill>]     — stop teaching a student
+train skill add skill=<id> ap=<n> [mentor=<id>]
+train skill add spec=<id> ap=<n> [mentor=<id>]
+train skill update id=<id> [ap=<n>] [mentor=<id>]
+train skill remove id=<id>
+train skill requests                  — who asked you to teach (numbered) and who you teach
+train skill accept <n> | decline <n>  — answer request number <n>
+train skill stop <name>[/<skill>]     — stop teaching a student
 ```
 
 `spec` is an alias for `specialization`. Omitting `mentor` on update leaves it unchanged;
-`mentor=` (empty) clears the mentor. `training requests` lists the account's whole list: every request
+`mentor=` (empty) clears the mentor. `train skill requests` lists the account's whole list: every request
 addressed to any character the account may answer for, each naming which character was asked.
 
 ### Cron

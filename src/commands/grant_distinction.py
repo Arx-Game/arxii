@@ -18,8 +18,8 @@ from actions.definitions.distinctions import GMAwardDistinctionAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
-_USAGE = "Usage: grant_distinction <character>=<distinction slug>[,rank]"
-_USAGE_REMOVE = "Usage: grant_distinction/remove <character>=<distinction slug>"
+_USAGE = "Usage: gm grant distinction <character>=<distinction slug>[,rank]"
+_USAGE_REMOVE = "Usage: gm grant distinction/remove <character>=<distinction slug>"
 _REMOVE_ACTION = "remove"
 
 
@@ -38,13 +38,13 @@ class CmdGrantDistinction(ArxCommand):
     Requires JUNIOR-tier GM trust or higher (or staff).
 
     Usage:
-      grant_distinction <character>=<distinction slug>[,rank]
-      grant_distinction/remove <character>=<distinction slug>
+      gm grant distinction <character>=<distinction slug>[,rank]
+      gm grant distinction/remove <character>=<distinction slug>
     """
 
-    key = "grant_distinction"
+    key = "gm grant distinction"
     takes_switches = True
-    aliases = ["grantdistinction"]
+    aliases = []
     locks = "cmd:all()"
     help_category = "Staff"
     action = GMAwardDistinctionAction()

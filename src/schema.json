@@ -421,63 +421,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/BoonOptions'
           description: ''
-  /api/action-requests/call-up-offers/:
-    get:
-      operationId: action_requests_call_up_offers_list
-      description: |-
-        Her gifts whose substance she can call up here with no technique (#5018).
-
-        Same ``?initiator_persona=<id>`` contract as ``castable-techniques``. Priced by her
-        own control; never filtered by anima. Calling one up dispatches the
-        ``call_up_substance`` REGISTRY action.
-      parameters:
-      - in: query
-        name: initiator
-        schema:
-          type: number
-      - in: query
-        name: initiator_persona
-        schema:
-          type: integer
-        description: Persona id (owned by the requester) to list call-ups for.
-        required: true
-      - in: query
-        name: role
-        schema:
-          type: string
-          enum:
-          - incoming
-          - outgoing
-        description: |-
-          Request direction relative to the requesting account's played characters.
-
-          * `incoming` - Incoming
-          * `outgoing` - Outgoing
-      - in: query
-        name: scene
-        schema:
-          type: number
-      - in: query
-        name: status
-        schema:
-          type: string
-      - in: query
-        name: target
-        schema:
-          type: number
-      tags:
-      - action-requests
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CallUpOffer'
-          description: ''
   /api/action-requests/cast/:
     post:
       operationId: action_requests_cast_create
@@ -561,6 +504,63 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CastableTechnique'
+          description: ''
+  /api/action-requests/conjure-offers/:
+    get:
+      operationId: action_requests_conjure_offers_list
+      description: |-
+        Her gifts whose substance she can conjure here with no technique (#5018).
+
+        Same ``?initiator_persona=<id>`` contract as ``castable-techniques``. Priced by her
+        own control; never filtered by anima. Calling one up dispatches the
+        ``conjure_substance`` REGISTRY action.
+      parameters:
+      - in: query
+        name: initiator
+        schema:
+          type: number
+      - in: query
+        name: initiator_persona
+        schema:
+          type: integer
+        description: Persona id (owned by the requester) to list conjurings for.
+        required: true
+      - in: query
+        name: role
+        schema:
+          type: string
+          enum:
+          - incoming
+          - outgoing
+        description: |-
+          Request direction relative to the requesting account's played characters.
+
+          * `incoming` - Incoming
+          * `outgoing` - Outgoing
+      - in: query
+        name: scene
+        schema:
+          type: number
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: target
+        schema:
+          type: number
+      tags:
+      - action-requests
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConjureOffer'
           description: ''
   /api/action-targets/:
     get:
@@ -17982,7 +17982,7 @@ paths:
         POST ``/api/gm/demand-ransom/`` with ``{captivity_id, amount?}``. Creates a
         RANSOM project standing in the captive's cell that anyone may donate toward;
         the captive is freed the instant it is fully funded. The same
-        ``demand_ransom_project`` service backs the telnet ``demandransom`` command.
+        ``demand_ransom_project`` service backs the telnet ``gm ransom`` command.
       tags:
       - gm
       security:
@@ -17995,7 +17995,7 @@ paths:
       operationId: gm_discovery_retrieve
       description: |-
         GET /api/gm/discovery/?q=&risk=: the catalog browse the web GM panel
-        and the beat form use (#3564). Same search as telnet ``setsituation find``;
+        and the beat form use (#3564). Same search as telnet ``stage situation find``;
         kinds above the caller's tier never appear. Read-only, never writes a pool.
       parameters:
       - in: query
@@ -51937,7 +51937,7 @@ components:
         Create a block: the player's own face, the target face, and a required reason.
 
         ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-        by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+        by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
         advanced opt-out (``account_level: false``).
       properties:
         blocker_persona:
@@ -51960,7 +51960,7 @@ components:
         Create a block: the player's own face, the target face, and a required reason.
 
         ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-        by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+        by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
         advanced opt-out (``account_level: false``).
       properties:
         blocker_persona:
@@ -53249,58 +53249,6 @@ components:
       - organization
       - presumed_importance
       - rank_name
-    CallUpFightOffer:
-      type: object
-      description: Her gift's substance she can call up this round, beside Dig deep
-        (#5018); read-only.
-      properties:
-        offers:
-          type: array
-          items:
-            $ref: '#/components/schemas/CallUpOffer'
-        called_up_this_round:
-          type: boolean
-          description: Whether she has already called up her gift this round (once
-            a round).
-      required:
-      - called_up_this_round
-      - offers
-    CallUpOffer:
-      type: object
-      description: |-
-        One gift whose substance she can call up with no technique, priced now (#5018).
-
-        Never a gate: shown and pressable whatever her anima.
-      properties:
-        gift_id:
-          type: integer
-          readOnly: true
-        label:
-          type: string
-          readOnly: true
-        effective_cost:
-          type: integer
-          readOnly: true
-        already_present:
-          type: boolean
-          readOnly: true
-        can_call_up:
-          type: boolean
-          readOnly: true
-        cost_line:
-          type: string
-          readOnly: true
-        balance_line:
-          type: string
-          readOnly: true
-      required:
-      - already_present
-      - balance_line
-      - can_call_up
-      - cost_line
-      - effective_cost
-      - gift_id
-      - label
     CanHonor:
       type: object
       description: |-
@@ -57977,6 +57925,58 @@ components:
       description: |-
         * `group_vote` - Group Vote
         * `joint` - Joint
+    ConjureFightOffer:
+      type: object
+      description: Her gift's substance she can conjure this round, beside Dig deep
+        (#5018); read-only.
+      properties:
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConjureOffer'
+        conjured_this_round:
+          type: boolean
+          description: Whether she has already conjured her gift this round (once
+            a round).
+      required:
+      - conjured_this_round
+      - offers
+    ConjureOffer:
+      type: object
+      description: |-
+        One gift whose substance she can conjure with no technique, priced now (#5018).
+
+        Never a gate: shown and pressable whatever her anima.
+      properties:
+        gift_id:
+          type: integer
+          readOnly: true
+        label:
+          type: string
+          readOnly: true
+        effective_cost:
+          type: integer
+          readOnly: true
+        already_present:
+          type: boolean
+          readOnly: true
+        can_conjure:
+          type: boolean
+          readOnly: true
+        cost_line:
+          type: string
+          readOnly: true
+        balance_line:
+          type: string
+          readOnly: true
+      required:
+      - already_present
+      - balance_line
+      - can_conjure
+      - cost_line
+      - effective_cost
+      - gift_id
+      - label
     ConnectionKindEnum:
       enum:
       - raised_by
@@ -74870,7 +74870,7 @@ components:
         Create/update a mute with IC/OOC scope.
 
         ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-        with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+        with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
         advanced opt-out (``account_level: false``).
       properties:
         muted_persona:
@@ -74892,7 +74892,7 @@ components:
         Create/update a mute with IC/OOC scope.
 
         ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-        with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+        with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
         advanced opt-out (``account_level: false``).
       properties:
         muted_persona:
@@ -85154,9 +85154,9 @@ components:
           - $ref: '#/components/schemas/DigDeepOffer'
           nullable: true
           readOnly: true
-        call_up:
+        conjure:
           allOf:
-          - $ref: '#/components/schemas/CallUpFightOffer'
+          - $ref: '#/components/schemas/ConjureFightOffer'
           nullable: true
           readOnly: true
         strike_weapons:
@@ -85175,11 +85175,11 @@ components:
       - active_conditions
       - aftermath
       - audere_state
-      - call_up
       - character_name
       - character_sheet_id
       - character_status
       - compulsion
+      - conjure
       - control_modifier
       - current_position
       - current_square
@@ -102208,7 +102208,7 @@ components:
         kind:
           type: string
           readOnly: true
-          description: heading | source | power | call_up | blocked | needs (an unmet
+          description: heading | source | power | conjure | blocked | needs (an unmet
             restriction).
         text:
           type: string
@@ -102224,7 +102224,7 @@ components:
         detail:
           type: string
           readOnly: true
-          description: A call-up line's right-hand cost; blank otherwise.
+          description: A conjuring line's right-hand cost; blank otherwise.
         stage:
           readOnly: true
           nullable: true

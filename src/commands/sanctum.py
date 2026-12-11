@@ -250,7 +250,7 @@ class CmdSanctum(DispatchCommand):
     def _args_weave(self, parsed: dict[str, str]) -> dict[str, Any]:
         """Resolve weave kwargs: sanctum, slot_kind.
 
-        Slot check happens before room resolution so ``weave`` with no args
+        Slot check happens before room resolution so ``thread weave`` with no args
         surfaces a usage error even when there's no local Sanctum.
         """
         from world.magic.constants import SanctumSlotKind  # noqa: PLC0415

@@ -1349,7 +1349,7 @@ tether (`world/magic/services/impulses.py`).
 - **Display.** From the stage `CorruptionConfig.intrusive_thoughts_stage` (default 1) the corruption
   condition is shown as "Intrusive Thoughts: <resonance>"; from `compulsion_stage` (default 2) as
   "Compulsion: <resonance>". This is `corruption_display_name`, used by the condition serializers (the
-  owner's and the observers'), `mire_carried_by`, telnet `resonances` and the Soul Tether panel.
+  owner's and the observers'), `mire_carried_by`, telnet `resonance kindled` and the Soul Tether panel.
   It is display only: no template is renamed, nothing in the database changes, and it is never a lookup
   key.
 - **Intrusive Thoughts.** When something the resonance cares about is present in a scene (an authored

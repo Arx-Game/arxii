@@ -7,28 +7,24 @@ honoree, and either spouse's account answers it here (or via the web).
 
 from commands.command import ArxCommand
 
-_SUBVERB_OFFERS = "offers"
-_SUBVERB_LIST = "list"
-_SUBVERB_ACCEPT = "accept"
-_SUBVERB_DECLINE = "decline"
-_BARE_SUBVERBS = frozenset({"", _SUBVERB_OFFERS, _SUBVERB_LIST})
-_RESPOND_SUBVERBS = frozenset({_SUBVERB_ACCEPT, _SUBVERB_DECLINE})
+_ACCEPT_KEY = "accept wedding"
+_DECLINE_KEY = "decline wedding"
 
 
 class CmdWedding(ArxCommand):
     """Answer a pending wedding's consent prompt.
 
     Usage:
-        wedding                    - list your pending wedding consent offers
-        wedding offers             - same as bare `wedding`
-        wedding accept <id>        - consent to the marriage
-        wedding decline <id>       - decline (aborts the whole ceremony)
+        accept wedding              - list your pending wedding consent offers
+        accept wedding <id>         - consent to the marriage
+        decline wedding <id>        - decline (aborts the whole ceremony)
 
     Both spouses must accept before the officiant can complete the rite;
     the union and marriage pact are not created until then.
     """
 
-    key = "wedding"
+    key = _ACCEPT_KEY
+    aliases = [_DECLINE_KEY]
     locks = "cmd:all()"
     help_category = "Social"
     action = None
@@ -36,19 +32,13 @@ class CmdWedding(ArxCommand):
     def func(self) -> None:
         from actions.definitions.ceremonies import RespondWeddingConsentOfferAction  # noqa: PLC0415
 
-        raw = (self.args or "").strip()
-        parts = raw.split(maxsplit=1)
-        subverb = parts[0].lower() if parts else _SUBVERB_OFFERS
-        rest = parts[1].strip() if len(parts) > 1 else ""
-
-        if subverb in _BARE_SUBVERBS:
-            self._show_offers()
-            return
-        if subverb not in _RESPOND_SUBVERBS:
-            self.msg("Usage: wedding [offers|accept <id>|decline <id>]")
-            return
+        rest = (self.args or "").strip()
+        accepting = self.cmdstring != _DECLINE_KEY
         if not rest:
-            self.msg(f"Usage: wedding {subverb} <id>")
+            if accepting:
+                self._show_offers()
+            else:
+                self.msg("Usage: decline wedding <id>")
             return
         try:
             offer_id = int(rest)
@@ -59,7 +49,7 @@ class CmdWedding(ArxCommand):
             actor=None,
             account=self.account,
             offer_id=offer_id,
-            accept=(subverb == _SUBVERB_ACCEPT),
+            accept=accepting,
         )
         if result.message:
             self.msg(result.message)
