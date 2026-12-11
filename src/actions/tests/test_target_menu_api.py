@@ -229,10 +229,10 @@ class TargetMenuAPITests(TestCase):
         rows = self.entries(initial)
         assert [row["label"] for row in initial["entries"]][:5] == [
             "Look",
+            "Study",
             "Drop",
             "Equip",
             "Give",
-            "Put in",
         ]
         assert {"get", "steal", "unequip", "set_container_policy", "activate_permit"}.isdisjoint(
             rows
@@ -338,7 +338,7 @@ class TargetMenuAPITests(TestCase):
         self.exit.location = self.remote
         assert not self.dispatch(exits["traverse_exit"]).data["success"]
         row = self.make_item("Row only", row_only=True)
-        assert set(self.entries(self.read(target=row))) == {"look_at_item"}
+        assert set(self.entries(self.read(target=row))) == {"look_at_item", "study_item"}
         assert self.dispatch(self.entries(self.read(target=row))["look_at_item"]).data["success"]
         assert row.game_object is None
 
