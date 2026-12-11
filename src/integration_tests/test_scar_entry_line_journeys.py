@@ -54,8 +54,8 @@ from world.stealth.services import is_sneaking, start_sneaking
 from world.traits.factories import CheckOutcomeFactory
 
 BRACES_LINE = "Only {name} and {deeds} can go in braces."
-OWN_LINE_ALONE = "An entry line for the bearer needs an entry line."
-LIBRARY_KEEPS_ITS_LINE = "A Mage Scar from the library keeps its own entry line."
+OWN_LINE_ALONE = "The bearer's line needs a room entry line too."
+LIBRARY_KEEPS_ITS_LINE = "A Mage Scar from the library cannot take an entry line."
 CANDLES = "The candles gutter as {name} steps in."
 
 
