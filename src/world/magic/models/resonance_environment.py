@@ -420,7 +420,7 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
         validators=[MaxValueValidator(100)],
         help_text=(
             "Largest discount (a place of matching magic) or surcharge (a hostile place) on "
-            "calling up, as a percent. The place's magnitude sets it, up to this. 0 to 100."
+            "conjuring, as a percent. The place's magnitude sets it, up to this. 0 to 100."
         ),
     )
     unmet_surroundings_penalty_pct = models.PositiveSmallIntegerField(
@@ -450,12 +450,12 @@ class ResonanceEnvironmentConfig(SharedMemoryModel):
             "thread scales it."
         ),
     )
-    substance_call_up_anima = models.PositiveSmallIntegerField(
-        verbose_name="Anima to call up Primum",
+    substance_conjure_anima = models.PositiveSmallIntegerField(
+        verbose_name="Anima to conjure Primum",
         default=3,
         help_text=(
-            "Anima one call-up costs, raising the place's Primum by one step. Shared by every "
-            "caster who calls it up together; never refused for lack of anima."
+            "Anima one conjuring costs, raising the place's Primum by one step. Shared by every "
+            "caster who conjures it together; never refused for lack of anima."
         ),
     )
     harvest_check_type = models.ForeignKey(

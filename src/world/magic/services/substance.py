@@ -1,18 +1,18 @@
-"""Calling up a gift's substance, and the power its Primum adds to a cast (#5018, #5125).
+"""Conjuring a gift's substance, and the power its Primum adds to a cast (#5018, #5125).
 
 A fire gift works through fire. A caster with a GIFT thread on a gift that has a substance
 draws on every source of Primum that counts for her (``primum.cast_points``): the place's
-stock and call-ups of her own substance and of related or opposed ones, and the Primum items
+stock and conjurings of her own substance and of related or opposed ones, and the Primum items
 she carries. The points add into one bonus on the authored curve, scaled by her thread.
 
-Calling up raises the place's Primum of her substance by one step for one shared anima cost
-(``ResonanceEnvironmentConfig.substance_call_up_anima``). A cast in a place with none of her
-substance calls it up automatically, but only to the first step (Trace). She can also call it
-up with no technique (``CallUpSubstanceAction``), and a scene's GM can mark it present for the
-scene (``MarkSubstancePresentAction``). A call-up is a ``PrimumCallUp`` row: hers vanishes when
+Conjuring raises the place's Primum of her substance by one step for one shared anima cost
+(``ResonanceEnvironmentConfig.substance_conjure_anima``). A cast in a place with none of her
+substance conjures it automatically, but only to the first step (Trace). She can also conjure
+it with no technique (``ConjureSubstanceAction``), and a scene's GM can mark it present for the
+scene (``MarkSubstancePresentAction``). A conjuring is a ``PrimumConjuring`` row: hers vanishes when
 she leaves or goes offline, the GM's when the scene ends.
 
-Never a refusal for anima: nothing here checks her anima. A call-up she cannot afford goes
+Never a refusal for anima: nothing here checks her anima. A conjuring she cannot afford goes
 through ``deduct_anima`` and the soulfray path like any expensive cast. No resonance is read
 or written here.
 """
@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.magic.constants import ResonanceValence, SubstanceRelationKind
-from world.magic.models import PrimumCallUp, PrimumStep, Substance
+from world.magic.models import PrimumConjuring, PrimumStep, Substance
 from world.magic.services.primum import (
     apportion_power,
     cast_points,
@@ -37,10 +37,10 @@ from world.magic.services.primum import (
     total_points,
 )
 from world.magic.types.substance import (
-    CallUpOffer,
+    ConjureOffer,
     MarkOutcome,
     SubstanceBlock,
-    SubstanceCallUp,
+    SubstanceConjuring,
     SubstancePlan,
     SurroundingsKind,
     SurroundingsLine,
@@ -78,7 +78,7 @@ def _place_shift_pct(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
     config: ResonanceEnvironmentConfig,
 ) -> int:
-    """How much a place's own magic moves a call-up's cost: aligned cheaper, opposed dearer."""
+    """How much a place's own magic moves a conjuring's cost: aligned cheaper, opposed dearer."""
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         evaluate_resonance_environment,
     )
@@ -103,14 +103,14 @@ def _room_profile(room: ObjectDB) -> RoomProfile | None:  # noqa: OBJECTDB_PARAM
         return None
 
 
-def _call_up_target(
+def _conjure_target(
     steps: list[PrimumStep], amount: int, *, to_trace_only: bool
 ) -> tuple[int | None, str]:
-    """The amount a call-up raises the place to, or None, and why nothing when it is blocked.
+    """The amount a conjuring raises the place to, or None, and why nothing when it is blocked.
 
     The cast path raises a place below the first step to that step and leaves any other place
     alone. The no-technique path raises the place to the start of the next step; at the top
-    step (or with no steps) nothing more can be called up.
+    step (or with no steps) nothing more can be conjured.
     """
     if to_trace_only:
         if steps and amount < steps[0].starts_at:
@@ -122,7 +122,7 @@ def _call_up_target(
     return following.starts_at, SubstanceBlock.NONE
 
 
-def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, no natural grouping
+def plan_substance_conjuring(  # noqa: PLR0913 - keyword-only reads of one plan, no natural grouping
     *,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     gift: Gift | None,
@@ -132,17 +132,17 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
     with_lines: bool = True,
     lines_cache: dict[tuple[int, int], tuple[SourcePoints, ...]] | None = None,
 ) -> SubstancePlan:
-    """What calling up ``gift``'s substance in ``room`` would take and do. Pure read.
+    """What conjuring ``gift``'s substance in ``room`` would take and do. Pure read.
 
-    The cast card, the cast's charge, its power lines and the no-technique call-up all read
+    The cast card, the cast's charge, its power lines and the no-technique conjuring all read
     this plan. ``anima_multiplier`` is what her control over her intensity multiplies the
-    call-up's anima by (``anima_cost_multiplier``): below 1 control takes that share off, and at
-    0 the call-up is free. ``to_trace_only`` is the cast
-    path: it calls up only where the place holds less than the first step. ``with_lines=False``
-    skips the power-line queries for a caller that only reads the call-up (the enhancement
-    index, the combat call-up offers); ``lines`` is then empty. ``lines_cache`` is a dict the
+    conjuring's anima by (``anima_cost_multiplier``): below 1 control takes that share off, and at
+    0 the conjuring is free. ``to_trace_only`` is the cast
+    path: it conjures only where the place holds less than the first step. ``with_lines=False``
+    skips the power-line queries for a caller that only reads the conjuring (the enhancement
+    index, the combat conjuring offers); ``lines`` is then empty. ``lines_cache`` is a dict the
     caller keeps for one character in one room while pricing many techniques (the action
-    list, the cast list): the lines are read once per gift and call-up and reused.
+    list, the cast list): the lines are read once per gift and conjuring and reused.
     """
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         get_resonance_environment_config,
@@ -158,20 +158,20 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
         return SubstancePlan()
     profile = _room_profile(room)
     amount = place_amount(room, substance)
-    call_up_amount = 0
+    conjure_amount = 0
     if profile is None:
         blocked = SubstanceBlock.NO_PLACE
     else:
-        target, blocked = _call_up_target(
+        target, blocked = _conjure_target(
             list(PrimumStep.objects.all()), amount, to_trace_only=to_trace_only
         )
         if target is not None:
-            call_up_amount = max(target - held_amount(room, substance), 0)
-    call_up_anima = shift = 0
-    if call_up_amount:
+            conjure_amount = max(target - held_amount(room, substance), 0)
+    conjure_anima = shift = 0
+    if conjure_amount:
         config = get_resonance_environment_config()
         shift = _place_shift_pct(character, room, config)
-        call_up_anima = math.ceil(config.substance_call_up_anima * (100 + shift) / 100)
+        conjure_anima = math.ceil(config.substance_conjure_anima * (100 + shift) / 100)
     return SubstancePlan(
         substance=substance,
         gift=thread.target_gift,
@@ -179,13 +179,13 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
         room=room,
         room_profile=profile,
         current_amount=amount,
-        call_up_amount=call_up_amount,
+        conjure_amount=conjure_amount,
         blocked=blocked,
-        call_up_anima=call_up_anima,
+        conjure_anima=conjure_anima,
         anima_multiplier=anima_multiplier,
         place_shift_pct=shift,
         lines=(
-            _plan_lines(character, gift, room, call_up_amount, lines_cache) if with_lines else ()
+            _plan_lines(character, gift, room, conjure_amount, lines_cache) if with_lines else ()
         ),
     )
 
@@ -194,14 +194,14 @@ def _plan_lines(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     gift: Gift,
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room
-    call_up_amount: int,
+    conjure_amount: int,
     lines_cache: dict[tuple[int, int], tuple[SourcePoints, ...]] | None,
 ) -> tuple[SourcePoints, ...]:
-    """The plan's power lines, read once per (gift, call-up) when the caller keeps a cache."""
-    key = (gift.pk, call_up_amount)
+    """The plan's power lines, read once per (gift, conjuring) when the caller keeps a cache."""
+    key = (gift.pk, conjure_amount)
     if lines_cache is not None and key in lines_cache:
         return lines_cache[key]
-    lines = tuple(cast_points(character, gift, room, extra_place_amount=call_up_amount))
+    lines = tuple(cast_points(character, gift, room, extra_place_amount=conjure_amount))
     if lines_cache is not None:
         lines_cache[key] = lines
     return lines
@@ -218,7 +218,7 @@ def _thread_multiplier(plan: SubstancePlan) -> Decimal:
 
 
 def substance_power(plan: SubstancePlan) -> int:
-    """The power the plan's Primum sources add together, after any call-up it makes.
+    """The power the plan's Primum sources add together, after any conjuring it makes.
 
     The points sum into one value on the authored curve (capped there), then her GIFT
     thread scales it. 0 for an empty plan or a plan with no lines.
@@ -243,40 +243,42 @@ def source_power_lines(plan: SubstancePlan) -> list[tuple[SourcePoints, int]]:
     return [(line, share) for line, share in zip(plan.lines, shares, strict=True) if share]
 
 
-def apply_substance_plan(plan: SubstancePlan, *, sheet: CharacterSheet) -> SubstanceCallUp | None:
-    """Write what a call-up does: her ``PrimumCallUp`` row and the room's line (#5125).
+def apply_substance_plan(
+    plan: SubstancePlan, *, sheet: CharacterSheet
+) -> SubstanceConjuring | None:
+    """Write what a conjuring does: her ``PrimumConjuring`` row and the room's line (#5125).
 
     Anima is charged by the caller (the cast's one ``deduct_anima``, or the no-technique
     action's), never here. The room line names her by the face she presents.
     """
-    if not plan.calls_up or plan.substance is None or plan.room_profile is None:
+    if not plan.conjures or plan.substance is None or plan.room_profile is None:
         return None
     from world.scenes.narrator import narrate_room_outcome  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     with transaction.atomic():
-        row, created = PrimumCallUp.objects.get_or_create(
+        row, created = PrimumConjuring.objects.get_or_create(
             room_profile=plan.room_profile,
             substance=plan.substance,
             caster=sheet,
-            defaults={"amount_added": plan.call_up_amount},
+            defaults={"amount_added": plan.conjure_amount},
         )
         if not created:
             # Read as a value under lock, never from the identity-mapped instance.
             current = (
-                PrimumCallUp.objects.select_for_update()
+                PrimumConjuring.objects.select_for_update()
                 .filter(pk=row.pk)
                 .values_list("amount_added", flat=True)
                 .get()
             )
-            row.amount_added = current + plan.call_up_amount
+            row.amount_added = current + plan.conjure_amount
             row.save(update_fields=["amount_added"])
     if plan.room is not None:
         name = active_persona_for_sheet(sheet).name
         narrate_room_outcome(
             plan.room, f"{name} begins to manifest {plan.substance.name} in the area."
         )
-    return SubstanceCallUp(label=plan.label, anima=plan.uncovered_anima, room_changed=True)
+    return SubstanceConjuring(label=plan.label, anima=plan.uncovered_anima, room_changed=True)
 
 
 def clear_caster_substance(
@@ -284,8 +286,8 @@ def clear_caster_substance(
     *,
     keep_room: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> int:
-    """Delete what she called up, everywhere but ``keep_room`` (she left, or went offline)."""
-    rows = PrimumCallUp.objects.filter(caster=sheet)
+    """Delete what she conjured, everywhere but ``keep_room`` (she left, or went offline)."""
+    rows = PrimumConjuring.objects.filter(caster=sheet)
     if keep_room is not None:
         profile = _room_profile(keep_room)
         if profile is not None:
@@ -296,7 +298,7 @@ def clear_caster_substance(
 
 def clear_scene_substance_marks(scene: Scene) -> int:
     """Delete every substance mark the scene's GM set (the scene ended)."""
-    deleted, _ = PrimumCallUp.objects.filter(scene=scene).delete()
+    deleted, _ = PrimumConjuring.objects.filter(scene=scene).delete()
     return deleted
 
 
@@ -311,13 +313,13 @@ def mark_substance_present(
     """Mark ``substance`` present in ``room`` for ``scene`` (or remove the mark). Returns a
     plain outcome word: ``marked``, ``already``, ``removed``, ``no_place``.
 
-    The mark is a scene ``PrimumCallUp`` holding just what raises the place to the first step
+    The mark is a scene ``PrimumConjuring`` holding just what raises the place to the first step
     (Trace), read without the mark itself, so removing it puts the place back as it was.
     """
     profile = _room_profile(room)
     if profile is None:
         return MarkOutcome.NO_PLACE
-    marks = PrimumCallUp.objects.filter(room_profile=profile, substance=substance, scene=scene)
+    marks = PrimumConjuring.objects.filter(room_profile=profile, substance=substance, scene=scene)
     if not present:
         marks.delete()
         return MarkOutcome.REMOVED
@@ -329,7 +331,7 @@ def mark_substance_present(
         return MarkOutcome.ALREADY
     needed = first.starts_at - held_without
     if mark is None:
-        PrimumCallUp.objects.create(
+        PrimumConjuring.objects.create(
             room_profile=profile, substance=substance, scene=scene, amount_added=needed
         )
     else:
@@ -340,13 +342,13 @@ def mark_substance_present(
 
 def scene_substance_marks(scene: Scene) -> list[Substance]:
     """The substances marked present in ``scene`` (for the GM's list)."""
-    return list(Substance.objects.filter(call_ups__scene=scene).distinct())
+    return list(Substance.objects.filter(conjurings__scene=scene).distinct())
 
 
 def surroundings_lines(plan: SubstancePlan) -> list[SurroundingsLine]:
     """The lines a cast card shows for its plan, under its cost (#5125).
 
-    A call-up line when the cast calls her substance up, then a heading ("Fire around you"),
+    A conjuring line when the cast conjures her substance, then a heading ("Fire around you"),
     one line per source with its points, and one total line with the power. A lone source she
     has not perceived (opposed or related) shows its power directly under "Around you", with no
     total. A substance she has not perceived is never named: its line reads "Something here ...".
@@ -355,12 +357,12 @@ def surroundings_lines(plan: SubstancePlan) -> list[SurroundingsLine]:
     if plan.is_empty:
         return []
     lines: list[SurroundingsLine] = []
-    if plan.calls_up:
+    if plan.conjures:
         uncovered = plan.uncovered_anima
         lines.append(
             SurroundingsLine(
-                kind=SurroundingsKind.CALL_UP,
-                text=_call_up_text(plan),
+                kind=SurroundingsKind.CONJURE,
+                text=_conjure_text(plan),
                 anima=uncovered,
                 detail="free, your control covers it" if uncovered == 0 else f"{uncovered} anima",
             )
@@ -411,7 +413,7 @@ def _hint_texts(plan: SubstancePlan) -> list[str]:
     taper bites): each extra source adds less. A perceived related
     substance among the sources, with nothing opposed or hidden: she draws strength from it but
     cannot move it. The related hint ignores her own substance's lines, since a cast with none
-    of it here calls it up to the first step on its own.
+    of it here conjures it to the first step on its own.
     """
     sources = plan.lines
     texts: list[str] = []
@@ -433,13 +435,13 @@ def _hint_texts(plan: SubstancePlan) -> list[str]:
     return texts
 
 
-def _call_up_text(plan: SubstancePlan) -> str:
-    """ "Calls up fire", noting when the place's own magic moves the cost."""
-    text = f"Calls up {plan.label}"
+def _conjure_text(plan: SubstancePlan) -> str:
+    """ "Conjures fire", noting when the place's own magic moves the cost."""
+    text = f"Conjures {plan.label}"
     if plan.place_shift_pct < 0:
-        return f"{text}, the place makes it cheaper"
+        return f"{text} more cheaply here"
     if plan.place_shift_pct > 0:
-        return f"{text}, the place makes it dearer"
+        return f"{text} at greater cost here"
     return text
 
 
@@ -459,12 +461,12 @@ def substance_gift_ids(character: ObjectDB) -> set[int]:  # noqa: OBJECTDB_PARAM
     return covered
 
 
-def call_up_offers(
+def conjure_offers(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     *,
     lethal: bool = True,
-) -> list[CallUpOffer]:
-    """Every substance of her own gifts she can call up with no technique, priced now.
+) -> list[ConjureOffer]:
+    """Every substance of her own gifts she can conjure with no technique, priced now.
 
     One per substance her GIFT threads work through; a related substance is never offered.
     Priced by her own control alone (``get_runtime_caster_stats``): outside a fight the social
@@ -502,9 +504,9 @@ def call_up_offers(
         .first()
         or 0
     )
-    offers: list[CallUpOffer] = []
+    offers: list[ConjureOffer] = []
     for thread in candidates:
-        plan = plan_substance_call_up(
+        plan = plan_substance_conjuring(
             character=character,
             gift=thread.target_gift,
             room=character.location,
@@ -514,21 +516,21 @@ def call_up_offers(
         if plan.is_empty:
             continue
         cost = calculate_effective_anima_cost(
-            base_cost=plan.call_up_anima,
+            base_cost=plan.conjure_anima,
             intensity_level=stats.intensity,
             control_level=stats.control,
             current_anima=current,
             lethal=lethal,
         )
         uncapped = calculate_effective_anima_cost(
-            base_cost=plan.call_up_anima,
+            base_cost=plan.conjure_anima,
             intensity_level=stats.intensity,
             control_level=stats.control,
             current_anima=current,
             lethal=True,
         )
         offers.append(
-            CallUpOffer(
+            ConjureOffer(
                 plan=plan,
                 effective_cost=cost.effective_cost,
                 current_anima=current,

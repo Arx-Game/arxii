@@ -21,7 +21,7 @@ call to the shared service — which owns all consent logic.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 
@@ -299,10 +299,10 @@ class CmdEntrance(ConsentRequestCommand):
     They must accept or deny.
 
     Usage:
-        entrance <character>
+        enthrall <character>
     """
 
-    key = "entrance"
+    key = "enthrall"
     action_key = "entrance"
 
 
@@ -402,19 +402,13 @@ class _RespondCommand(ArxCommand):
         return qs.order_by("-id").first()
 
 
-class CmdAccept(_RespondCommand):
-    """Accept a pending game prompt, or consent to a pending action against you.
+class _PromptResponseCommand(_RespondCommand):
+    """Base for ``accept`` and ``decline``: answer a registered offer or a consent request.
 
-    The game will tell you what to type when a prompt is available.
-
-    Usage:
-        accept                   - list pending offers, or check for consent requests
-        accept <keyword> [args]  - accept via a registered offer handler
-        accept [request_id]      - consent to a pending social action (numeric id)
+    A leading keyword (or bare, with an offer pending) goes to the registered offer
+    handlers; a numeric id (or bare, with no offer pending) answers the pending consent
+    request through ``_RespondCommand``.
     """
-
-    key = "accept"
-    decision = ConsentDecision.ACCEPT
 
     def _execute(self) -> None:
         args = (self.args or "").strip()
@@ -446,18 +440,47 @@ class CmdAccept(_RespondCommand):
         if offer is None:
             msg = f"You have no pending {handler.label} offer."
             raise CommandError(msg)
-        return handler.accept(offer, self.caller, rest.strip())
+        return self._answer(handler, offer, rest.strip())
+
+    def _answer(self, handler: Any, offer: Any, rest: str) -> str:
+        """The handler's reply once the offer is answered."""
+        raise NotImplementedError
 
 
-class CmdDeny(_RespondCommand):
-    """Deny a pending action targeting you.
+class CmdAccept(_PromptResponseCommand):
+    """Accept a pending game prompt, or consent to a pending action against you.
+
+    The game will tell you what to type when a prompt is available.
 
     Usage:
-        deny [request_id]
+        accept                   - list pending offers, or check for consent requests
+        accept <keyword> [args]  - accept via a registered offer handler
+        accept [request_id]      - consent to a pending social action (numeric id)
     """
 
-    key = "deny"
+    key = "accept"
+    decision = ConsentDecision.ACCEPT
+
+    def _answer(self, handler: Any, offer: Any, rest: str) -> str:
+        return handler.accept(offer, self.caller, rest)
+
+
+class CmdDecline(_PromptResponseCommand):
+    """Decline a pending game prompt, or deny a pending action targeting you.
+
+    Usage:
+        decline                   - list pending offers, or check for consent requests
+        decline <keyword>         - decline the offer of that type
+        decline [request_id]      - deny a pending social action (numeric id)
+        decline/blacklist [id]    - deny it and bar that actor from actions of its kind
+    """
+
+    key = "decline"
+    aliases = ["deny"]
     decision = ConsentDecision.DENY
+
+    def _answer(self, handler: Any, offer: Any, rest: str) -> str:
+        return handler.decline(offer, self.caller)
 
 
 class _FeedingCommand(ConsentRequestCommand):

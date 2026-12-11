@@ -568,18 +568,20 @@ class OpeningAWindow(JourneyCase):
         return ExitProfile.objects.get(objectdb=self.window).is_open
 
     def test_the_tenant_opens_and_closes_it(self) -> None:
-        self.assertIn("Open which exit?", self.telnet(self.ysmay, "open"))
-        self.assertIn("Close which exit?", self.telnet(self.ysmay, "close"))
-        self.assertIn("Could not find an exit called 'gate'.", self.telnet(self.ysmay, "open gate"))
-        self.assertIn("That is not a window.", self.telnet(self.ysmay, "open door"))
+        self.assertIn("Open which exit?", self.telnet(self.ysmay, "window open"))
+        self.assertIn("Close which exit?", self.telnet(self.ysmay, "window close"))
         self.assertIn(
-            "You don't have standing in that room.", self.telnet(self.hobb, "open window")
+            "Could not find an exit called 'gate'.", self.telnet(self.ysmay, "window open gate")
+        )
+        self.assertIn("That is not a window.", self.telnet(self.ysmay, "window open door"))
+        self.assertIn(
+            "You don't have standing in that room.", self.telnet(self.hobb, "window open window")
         )
         self.assertFalse(self.window_open())
 
-        self.assertIn("You open window.", self.telnet(self.ysmay, "open window"))
+        self.assertIn("You open window.", self.telnet(self.ysmay, "window open window"))
         self.assertTrue(self.window_open())
-        self.assertIn("You close window.", self.telnet(self.ysmay, "close window"))
+        self.assertIn("You close window.", self.telnet(self.ysmay, "window close window"))
         self.assertFalse(self.window_open())
 
         result = self.web(self.ysmay, "open_window", exit=self.window)

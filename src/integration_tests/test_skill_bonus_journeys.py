@@ -113,7 +113,7 @@ class ASkillBonusFromACard(JourneyCase):
         # 5 x 2 AP x path level 1 = 10 development points; 11 -> 12 costs 10.
         self.assertIn(
             f"Training allocation set for {self.sailing.name}.",
-            self.telnet(self.rhoswen, f"training add skill={self.sailing.pk} ap=2"),
+            self.telnet(self.rhoswen, f"train skill add skill={self.sailing.pk} ap=2"),
         )
         run_weekly_skill_cron()
         row = self.sheet_row()

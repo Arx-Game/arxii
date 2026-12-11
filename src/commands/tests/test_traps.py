@@ -19,7 +19,7 @@ def _make_cmd(caller, args: str) -> CmdDisarm:
     cmd = CmdDisarm()
     cmd.caller = caller
     cmd.args = args
-    cmd.raw_string = f"disarm {args}".strip()
+    cmd.raw_string = f"trap disarm {args}".strip()
     return cmd
 
 
@@ -113,4 +113,4 @@ class CmdDisarmCmdsetRegistrationTests(TestCase):
         cmdset = CharacterCmdSet()
         cmdset.at_cmdset_creation()
         keys = {c.key for c in cmdset.commands}
-        self.assertIn("disarm", keys)
+        self.assertIn("trap disarm", keys)

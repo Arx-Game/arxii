@@ -1,11 +1,11 @@
-"""Telnet ``canonreview`` command (#2003) — staff canon-review queue surface.
+"""Telnet ``canon`` command (#2003) — staff canon-review queue surface.
 
 Thin layer over ``world.stories.services.canon_review`` (the same service the
 web ``CanonReviewViewSet`` calls). Staff-only (``perm(Admin)``). Subverbs:
 
-- ``canonreview list`` — pending reviews (oldest first).
-- ``canonreview clear <id> [notes=...]`` — approve a PENDING review.
-- ``canonreview changes <id> notes=...`` — send a review back with notes.
+- ``canon list`` — pending reviews (oldest first).
+- ``canon clear <id> [notes=...]`` — approve a PENDING review.
+- ``canon changes <id> notes=...`` — send a review back with notes.
 
 No business logic in the command — authorization is replicated inline to match
 the API's ``IsAdminUser`` exactly, never looser.
@@ -24,11 +24,11 @@ if TYPE_CHECKING:
 
 _USAGE = (
     "Usage:\n"
-    "  canonreview list                       - pending reviews (oldest first)\n"
-    "  canonreview clear <id> [notes=<text>]   - approve a pending review\n"
-    "  canonreview changes <id> notes=<text>   - request changes with notes"
+    "  canon list                       - pending reviews (oldest first)\n"
+    "  canon clear <id> [notes=<text>]   - approve a pending review\n"
+    "  canon changes <id> notes=<text>   - request changes with notes"
 )
-_CHANGES_USAGE = "Usage: canonreview changes <id> notes=<text>"
+_CHANGES_USAGE = "Usage: canon changes <id> notes=<text>"
 _MULTIWORD_KEYS = frozenset({"notes"})
 
 
@@ -36,13 +36,13 @@ class CmdCanonReview(ArxCommand):
     """Staff canon-review queue (#2003).
 
     Usage:
-      canonreview list
-      canonreview clear <id> [notes=<text>]
-      canonreview changes <id> notes=<text>
+      canon list
+      canon clear <id> [notes=<text>]
+      canon changes <id> notes=<text>
     """
 
-    key = "canonreview"
-    aliases = ("canonreviews",)
+    key = "canon"
+    aliases = ()
     locks = "cmd:perm(Admin)"
     help_category = "Staff"
     action = None

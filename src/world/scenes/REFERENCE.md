@@ -59,8 +59,8 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   mutes created before #2996, no data migration) — plus `account_level` (bool). `set_mute` gained the
   `account_level` opt-in (escalate-only on update, mirroring `share_block_account_wide`'s one-way
   semantics — a plain IC/OOC scope toggle never downgrades an existing account-level mute). Now
-  defaults `True` from `+mute`/`MuteViewSet.create` too, for symmetry with Block's Decision 1 default
-  — persona-narrow stays reachable via `+mute/persona` or `account_level: false`.
+  defaults `True` from `mute`/`MuteViewSet.create` too, for symmetry with Block's Decision 1 default
+  — persona-narrow stays reachable via `mute/persona` or `account_level: false`.
   `mute_services.account_muted`/`muted_player_ids_for` are the account-first query seams (single-pair
   + batched), mirroring `account_block_active`/`blocked_player_ids_for` — one-way throughout: an
   account-level mute only ever narrows the *muter's* own reads (journal feed, mail, event invites,

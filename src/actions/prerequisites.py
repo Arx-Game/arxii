@@ -107,15 +107,9 @@ class HoldsCapabilityPrerequisite(Prerequisite):
         # A TRAIT-thread grant of this capability stays exactly as dark here as it would
         # under the ambient default — correct, since no trait is demonstrably in play at
         # a generic gate like this one.
-        # NOTE: involved_objects is carried for future use / parity with the pull
-        # path's PullActionContext shape, but is currently UNREAD when this context
-        # reaches world.magic.services.resonance._anchor_ambiently_active (used via
-        # get_effective_capability_value -> _technique_capability_values) — its
-        # SANCTUM arm reads character.location directly rather than
-        # ctx.involved_objects, by design (see that function's docstring: "test
-        # real state, not caller assertion"). See world.conditions.services'
-        # get_effective_capability_value for the matching note at its own ambient
-        # construction site.
+        # NOTE: the oracle no longer reads action_ctx: the technique term it fed was
+        # removed in #5503 (a technique gives a capability only by being cast,
+        # ADR-5503). It is still passed so a future context-reading term gets it.
         action_ctx = PullActionContext(
             involved_objects=(actor.location.pk,) if actor.location else (),
             target=target,
@@ -403,7 +397,8 @@ class MinimumGMLevelPrerequisite(Prerequisite):
 
     Generalizes the staff-bypass + ``gm_level_index`` compare proven in
     ``world.combat.scaling.validate_stakes_requirement`` into a reusable
-    Prerequisite for table-running GM tools (setstage/setsituation/pemit/grant_item).
+    Prerequisite for table-running GM tools (stage positions, stage situation, pemit,
+    gm grant item).
 
     A missing ``GMProfile`` always fails -- even against a ``STARTING``
     requirement -- since ``STARTING`` still means "approved GM," not "any

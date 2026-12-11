@@ -85,8 +85,8 @@ class CharacterStateAllegianceFullVerbTests(TestCase):
         result = self.captain_state.get_display_allegiance(looker=self.wren_state)
         expected = (
             "Enthralled (Fond, stage 2 of 3), from Wren: about 4 hours left.\n"
-            "You can: settle captain hale, retain captain hale, sendaway captain hale, "
-            "cast <technique> at captain hale"
+            "You can: sway settle captain hale, sway retain captain hale, "
+            "sway dismiss captain hale, cast <technique> at captain hale"
         )
         self.assertEqual(result, expected)
 
@@ -94,12 +94,12 @@ class CharacterStateAllegianceFullVerbTests(TestCase):
         result = self.captain_state.get_display_allegiance(looker=self.tamsin_state)
         expected = (
             "Enthralled (Fond, stage 2 of 3), from Wren: about 4 hours left.\n"
-            "You can: settle captain hale, cast <technique> at captain hale"
+            "You can: sway settle captain hale, cast <technique> at captain hale"
         )
         self.assertEqual(result, expected)
 
     def test_outranked_calmer_still_sees_sendaway(self) -> None:
-        """#4091 final review: sendaway uses the send_away action's own predicate,
+        """#4091 final review: sway dismiss uses the send_away action's own predicate,
         not only the designating instance, so Tamsin's Calm under Wren's charm
         still offers her the verb the action would accept."""
         calm = ConditionTemplateFactory(
@@ -116,8 +116,8 @@ class CharacterStateAllegianceFullVerbTests(TestCase):
         )
         result = self.captain_state.get_display_allegiance(looker=self.tamsin_state)
         self.assertIn("Enthralled (Fond, stage 2 of 3), from Wren", result)
-        self.assertIn("sendaway captain hale", result)
-        self.assertNotIn("retain captain hale", result)
+        self.assertIn("sway dismiss captain hale", result)
+        self.assertNotIn("sway retain captain hale", result)
 
     def test_omitted_from_return_appearance_when_no_hold(self) -> None:
         from world.conditions.services import remove_condition
@@ -130,7 +130,7 @@ class CharacterStateAllegianceFullVerbTests(TestCase):
     def test_included_in_return_appearance_when_held(self) -> None:
         result = self.captain_state.return_appearance(looker=self.wren_state)
         self.assertIn("Enthralled (Fond, stage 2 of 3), from Wren: about 4 hours left.", result)
-        self.assertIn("You can: settle captain hale", result)
+        self.assertIn("You can: sway settle captain hale", result)
 
 
 class CharacterStateAllegianceVisibilityTests(TestCase):
@@ -228,7 +228,7 @@ class CharacterStateAllegianceNamelessTests(TestCase):
     def test_nameless_charm_offers_companion_promote_not_retain(self) -> None:
         result = self.target_state.get_display_allegiance(looker=self.wren_state)
         self.assertIn("companion promote", result)
-        self.assertNotIn("retain", result)
+        self.assertNotIn("sway retain", result)
 
     def test_nameless_charm_offers_no_settle(self) -> None:
         # Settle is persona-backed only (ruling R2) -- a nameless body has none.
@@ -236,9 +236,9 @@ class CharacterStateAllegianceNamelessTests(TestCase):
         # so check the verb line's tokens, not the whole result.)
         result = self.target_state.get_display_allegiance(looker=self.wren_state)
         verb_line = result.splitlines()[-1]
-        self.assertNotIn("settle ", verb_line)
+        self.assertNotIn("sway settle ", verb_line)
 
     def test_nameless_charm_still_offers_sendaway_and_cast(self) -> None:
         result = self.target_state.get_display_allegiance(looker=self.wren_state)
-        self.assertIn("sendaway", result)
+        self.assertIn("sway dismiss", result)
         self.assertIn("cast <technique> at", result)

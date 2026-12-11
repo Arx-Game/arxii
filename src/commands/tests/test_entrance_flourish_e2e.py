@@ -63,14 +63,14 @@ class EntranceFlourishJourneyTest(TestCase):
         cmd = CmdEnter()
         cmd.caller = self.character
         cmd.args = ""
-        cmd.raw_string = "enter"
+        cmd.raw_string = "entry"
         cmd.func()
 
     def _run_flourish(self, arg: str) -> None:
         cmd = CmdFlourish()
         cmd.caller = self.character
         cmd.args = arg
-        cmd.raw_string = f"flourish {arg}"
+        cmd.raw_string = f"entry flourish {arg}"
         cmd.func()
 
     def _received_messages(self) -> list[str]:
@@ -194,7 +194,7 @@ class CmdEnterTechniqueGrammarTests(TestCase):
         cmd = CmdEnter()
         cmd.caller = self.caller_char
         cmd.args = args
-        cmd.raw_string = f"enter {args}".strip()
+        cmd.raw_string = f"entry {args}".strip()
         return cmd
 
     def test_bare_enter_returns_empty_kwargs(self) -> None:

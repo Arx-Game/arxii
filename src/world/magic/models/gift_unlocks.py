@@ -275,6 +275,16 @@ class GiftAcquisitionConfig(SharedMemoryModel):
             "A teacher with 50 rating reduces difficulty by 10 at divisor 5."
         ),
     )
+    lesson_difficulty_level = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Difficulty of the roll a weaving lesson or a taught Gift unlock makes for bonus "
+            "development points. Authored as a level (0 = no difficulty): the roll meets "
+            "that level's baseline. A teacher lowers it by their rating divided by the "
+            "teacher skill divisor above."
+        ),
+    )
 
     class Meta:
         verbose_name = "Gift Acquisition Config"

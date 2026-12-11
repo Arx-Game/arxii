@@ -273,7 +273,7 @@ from actions.definitions.gift_acquisition import (
     AcceptThreadWeavingOfferAction,
     PurchaseGiftUnlockAction,
 )
-from actions.definitions.gift_substance import CallUpSubstanceAction
+from actions.definitions.gift_substance import ConjureSubstanceAction
 from actions.definitions.gm_adjudication import (
     GMApplyConditionAction,
     GMAwardAction,
@@ -1024,7 +1024,7 @@ _ALL_ACTIONS: list[Action] = [
     GMListSubstancesAction(),
     KindleResonanceAction(),
     GMListKindlingAction(),
-    CallUpSubstanceAction(),
+    ConjureSubstanceAction(),
     HarvestPrimumAction(),
     EndorseAnimaRitualAction(),
     AttuneAnimaRitualAction(),

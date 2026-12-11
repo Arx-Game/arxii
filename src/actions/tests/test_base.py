@@ -372,7 +372,7 @@ class ActionRegistryTests(TestCase):
             "stage_property",
             "stage_substance",
             "gm_list_substances",
-            "call_up_substance",
+            "conjure_substance",
             "remove_encounter_participant",
             "resolve_encounter_round",
             "set_active_persona",

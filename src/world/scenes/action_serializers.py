@@ -329,8 +329,8 @@ class CastableTechniqueSerializer(serializers.Serializer):
     # Lets the standalone-cast UI offer a Soulfray consent toggle up front, the
     # same fee PlayerAction.reactive_anima_cost exposes for the Guard panel.
     reactive_anima_cost = serializers.SerializerMethodField()
-    # #5018: what the cast costs here, with any call-up of her gift's substance, and the
-    # surroundings lines (call-up, power, unmet restriction), priced by the cast's own
+    # #5018: what the cast costs here, with any conjuring of her gift's substance, and the
+    # surroundings lines (conjuring, power, unmet restriction), priced by the cast's own
     # cost function so the panel agrees with the charge.
     cast_preview = serializers.SerializerMethodField()
 
@@ -1007,12 +1007,12 @@ class ActionResolutionSerializer(serializers.Serializer):
     gate_results = StepResultSerializer(many=True)
 
 
-class SubstanceCallUpSerializer(serializers.Serializer):
-    """What a cast's call-up of her gift's substance spent (#5018)."""
+class SubstanceConjuringSerializer(serializers.Serializer):
+    """What a cast's conjuring of her gift's substance spent (#5018)."""
 
     label = serializers.CharField()
     anima = serializers.IntegerField()
-    blocked = serializers.CharField(help_text="Why nothing was called up: no_place, or blank.")
+    blocked = serializers.CharField(help_text="Why nothing was conjured: no_place, or blank.")
 
 
 class PowerPartSerializer(serializers.Serializer):
@@ -1034,9 +1034,9 @@ class TechniqueResultSerializer(serializers.Serializer):
     anima_spent = serializers.SerializerMethodField()
     soulfray_stage = serializers.SerializerMethodField()
     mishap_label = serializers.SerializerMethodField()
-    # #5018: what calling up her gift's substance took on this cast, if anything (null for
+    # #5018: what conjuring her gift's substance took on this cast, if anything (null for
     # anyone but the caster's player).
-    substance_call_up = serializers.SerializerMethodField()
+    substance_conjuring = serializers.SerializerMethodField()
     # #5123: the sentences an unsettled caster is told about her focus on this cast, the
     # same ones telnet prints (empty when she was settled, and for anyone but her player).
     focus_lines = serializers.SerializerMethodField()
@@ -1139,15 +1139,15 @@ class TechniqueResultSerializer(serializers.Serializer):
         player_id = _initiator_player_id(self.context, action_request)
         return player_id is not None and request.user.pk == player_id
 
-    @extend_schema_field(SubstanceCallUpSerializer(allow_null=True))
-    def get_substance_call_up(self, obj: object) -> dict | None:
+    @extend_schema_field(SubstanceConjuringSerializer(allow_null=True))
+    def get_substance_conjuring(self, obj: object) -> dict | None:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415
 
-        if not isinstance(obj, TechniqueUseResult) or obj.substance_call_up is None:
+        if not isinstance(obj, TechniqueUseResult) or obj.substance_conjuring is None:
             return None
         if not self._reads_as_caster():
             return None
-        return SubstanceCallUpSerializer(obj.substance_call_up).data
+        return SubstanceConjuringSerializer(obj.substance_conjuring).data
 
     def get_anima_spent(self, obj: object) -> int | None:
         from world.magic.types import TechniqueUseResult  # noqa: PLC0415

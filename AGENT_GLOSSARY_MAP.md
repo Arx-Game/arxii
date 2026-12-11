@@ -10,14 +10,14 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 - [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
 - [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Conjuring and Present (#5018, #5125, #5406), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,
   Personalized name; and Prepared Text (#4101); and Cosmetic Mage Scar (#4501); and Magical training points and Teaching fit (#4659,
   ADR-4659-B; replaced the #4457 Magic skill floor); and Thread level / level cap (#4585; one scale since #5091); and Drift, Drift correction, Conversion offer,
   Rite of settling (#4733, #5124); and Thread retune (#4735, slice 6 of #4672, reshaped by #5123); and the several-resonances terms (#5123,
-  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Abyss terms (#5347, ADR-5347-A and B): Safe amount, Surplus, Containment roll, Infection, Forced burn (players read and type "burn" for every burn, ruling 2026-12-06; _Avoid_: stoke), Affinity edge, Thread-share kindling, Crowded aura; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill); and the magic check terms (#5394, ADR-5394): Magic check (the roll of a technique: the Path's stats and the technique skill; _Avoid_: cast, cast check, personal check), Path stat, Path's magic skill, and Anima Check (now only the anima ritual's own stat and skill); and Damage size (#5424, ADR-5424-B)
+  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Abyss terms (#5347, ADR-5347-A and B): Safe amount, Surplus, Containment roll, Infection, Forced burn (players read and type "burn" for every burn, ruling 2026-12-06; _Avoid_: stoke), Affinity edge, Thread-share kindling, Crowded aura; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill); and the magic check terms (#5394, ADR-5394): Magic check (the roll of a technique: the Path's stats and the technique skill; _Avoid_: cast, cast check, personal check), Path stat, Path's magic skill, and Anima Check (now only the anima ritual's own stat and skill); and Damage size (#5424, ADR-5424-B); and Lesson bonus (#4456, ADR-4456)
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
   (_Avoid_: vow rider, vow switch); and Focus pick (a thread perk made for a vow, #4458) and Combat style (#4759, ADR-4759)
@@ -321,7 +321,14 @@ pass/fail. _Avoid_: loot table, success/failure flag.
 
 **Capability**:
 A gating ability that determines whether a character may attempt or benefit from
-something, granted by techniques, conditions, or progression. _Avoid_: permission, perk.
+something, granted by conditions, progression, or a technique's cast. _Avoid_: permission, perk.
+
+**Capability grant** (#5503, ADR-5503):
+What one cast of a technique can do; knowing the technique gives none of it. An action the
+grant opens casts the technique and pays its anima; a lasting power is a cast's applied
+condition; a species-wide one is the species grant's benefit condition. _Avoid_: "passive
+technique", "standing grant". Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md)
+("Capability grant").
 
 **Challenge / ChallengeInstance**:
 A **Challenge** is the authored obstacle definition resolved through checks; a
@@ -453,7 +460,7 @@ or switch-sides flips an existing `ENEMY`. One `CombatOpponent` model covers bot
 on). Faction is a standoffs term: how a group views a character (see the standoffs glossary).
 
 **Summon** (in-combat):
-An `ALLY` `CombatOpponent` conjured during combat by a technique
+An `ALLY` `CombatOpponent` summoned during combat by a technique
 (`CombatOpponent.allegiance=ALLY`, `summoned_by` FK → `CharacterSheet`,
 `bond_expires_round`). It attacks `ENEMY` opponents via
 `CombatOpponentAction.opponent_targets`. The per-app glossary (combat) has
@@ -466,7 +473,7 @@ A consent-prompted GM invitation moving a player to the GM's scene room —
 `SummonPlayerAction` creates a `gm.GMSummonOffer`; the target accepts
 (`AcceptGMSummonAction`, moves them) or declines (`DeclineGMSummonAction`,
 no-op) — never a unilateral GM move. DISTINCT from in-combat **Summon** above
-(that's a conjured `CombatOpponent`, not a player relocation). _Avoid_:
+(that's a summoned `CombatOpponent`, not a player relocation). _Avoid_:
 teleport, GM-fiat move (implies no consent gate).
 
 **Intangibility** (conditions gate):
@@ -556,13 +563,13 @@ A character's animating magical reserve (`CharacterAnima`) drawn on to perform r
 weave threads. _Avoid_: mana, energy.
 
 **Ambient Activation** (#2708, ADR-0169):
-The test for whether a thread contributes *passively* to a capability — strictly stricter
+The test for whether a thread contributes, uncast, to a capability — strictly stricter
 than anchor-in-action: a thread pull may be authorised by player assertion because it is
 paid for; a free passive contribution costs nothing, so it must be demonstrable (real worn
 items, real current room, the technique/trait actually in play). _Avoid_: "passive anchor
 check", "auto-pull". Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md)
-("Ambient Activation"); capability-oracle framing (the `action_ctx` param it feeds) in
-[conditions AGENT_GLOSSARY](src/world/conditions/AGENT_GLOSSARY.md) ("Agency oracle").
+("Ambient Activation"); it feeds the availability oracle's uncast preview of a technique
+grant (ADR-5503).
 
 **Designation / designated condition** (#4122, #4739):
 A nullable config FK naming which `ConditionTemplate` *is* Soulfray, Audere, Audere Majora,

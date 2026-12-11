@@ -766,19 +766,21 @@ class IntensityTierAdmin(admin.ModelAdmin):
 
 
 class TechniqueCapabilityGrantInline(admin.TabularInline):
-    """Standing possession, NOT a cast effect (ADR-0248).
+    """What one cast of the technique can do (#5503, ADR-5503).
 
-    Knowing the technique grants the capability; casting it does nothing extra
-    with these rows. A capability boost that should arrive *on cast* is authored
-    as an applied condition carrying a ``ConditionCapabilityEffect`` instead.
+    Knowing the technique gives none of it: an action the grant opens casts the
+    technique, and the cast's power sets the value. A capability that should last
+    past the use is authored as an applied condition carrying a
+    ``ConditionCapabilityEffect``; a species-wide one is the species grant's
+    benefit condition.
     """
 
     model = TechniqueCapabilityGrant
     formset = OneRowPerFormSet
     extra = 1
     autocomplete_fields = ["capability"]
-    verbose_name = "Capability Grant (standing, from knowing it)"
-    verbose_name_plural = "Capability Grants (standing, from knowing it)"
+    verbose_name = "Capability grant (what one cast does)"
+    verbose_name_plural = "Capability grants (what one cast does)"
 
 
 class TechniqueAppliedConditionInline(admin.TabularInline):
@@ -3134,6 +3136,7 @@ from world.magic.models import (  # noqa: E402
     FallRedemptionConfig,
     FallRedemptionRecord,
     GhostTutelage,
+    LessonOutcomeAward,
     ResonanceConversion,
     TrainingOutcomeAward,
 )
@@ -3257,6 +3260,17 @@ class TrainingOutcomeAwardAdmin(admin.ModelAdmin):
     """Staff-tunable dev-point multiplier per outcome tier (#2727)."""
 
     list_display = ["outcome_tier", "dev_point_multiplier"]
+    ordering = ["outcome_tier__success_level"]
+
+
+@admin.register(LessonOutcomeAward)
+class LessonOutcomeAwardAdmin(admin.ModelAdmin):
+    """Bonus development points a lesson's roll awards per outcome tier (#4456).
+
+    A result with no row awards none. The XP price of a lesson is never changed by the roll.
+    """
+
+    list_display = ["outcome_tier", "bonus_development_points"]
     ordering = ["outcome_tier__success_level"]
 
 
@@ -4450,7 +4464,7 @@ class ResonanceEnvironmentConfigForm(forms.ModelForm):
             "unmet_surroundings_penalty_pct",
             "substance_related_share_pct",
             "substance_power_cap",
-            "substance_call_up_anima",
+            "substance_conjure_anima",
             "harvest_check_type",
             "harvest_skill",
             "harvest_thread_bonus",
@@ -4503,7 +4517,7 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
     _PRIMUM_FIELDS = (
         "substance_related_share_pct",
         "substance_power_cap",
-        "substance_call_up_anima",
+        "substance_conjure_anima",
         "harvest_check_type",
         "harvest_skill",
         "harvest_thread_bonus",

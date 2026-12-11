@@ -304,7 +304,8 @@ pools, not capabilities), Willpower (meta-stat for all fatigue), Luck (fortune/h
 
 **Wiring existing social techniques (from Pass 2):**
 
-Each social technique grants 2 social capabilities via `TechniqueCapabilityGrant`.
+Each social technique grants 2 social capabilities via `TechniqueCapabilityGrant`,
+counted when the technique is cast for the action (#5503, ADR-5503).
 Uses `base_value=5, intensity_multiplier=1.0` — at intensity 2 (the Pass 2 value),
 capability value = 7.
 

@@ -345,7 +345,7 @@ invention).
 - **Proposal pipeline** — `ProposeCheckAction` routes a structured `CheckProposal`
   (`world.player_submissions`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff
   inbox; adoption (authoring the real `CheckType`) stays a separate manual act.
-- **Telnet** (`commands/scene_checks.py`): `check`/`callcheck`. **Web:**
+- **Telnet** (`commands/scene_checks.py`): `check`/`check call`. **Web:**
   `SelfCheckPanel`/`CheckCallPromptCard` + a `Call For Check` tab on
   `GMAdjudicationPanel`.
 
@@ -478,6 +478,14 @@ Built capability and challenge content layer exercising the full pipeline end-to
   a property not on the challenge (e.g., Solve/analysis+mechanical on a door with locked/solid/breakable)
   are correctly filtered out. Approaches must be designed with property overlap in mind.
 
+### Casting a technique for an approach — DONE (#5503)
+
+An approach a technique's capability opens casts that technique when taken: `resolve_challenge`
+runs `world.mechanics.technique_casts.cast_for_roll`, which pays anima and rolls with the grant's
+value at the cast's power. Knowing the technique gives the capability no standing value
+(ADR-5503). The action list names the cost ("Climb the face (2 anima)") and never hides an
+approach for lack of anima. Missions and support moves cast the same way.
+
 ### Phase 8: Bare-Object Affordances & GM Stage-Prop — DONE (#2503)
 
 Closed the last mile from "a character has a granted capability" to "the world actually
@@ -544,7 +552,7 @@ amendment to ADR-0124.
   `PropertyDetonation.amplify_percent` / 100. Any other source deals the pool's damage for
   the check's outcome tier. The blast faces the same devastating-action test as a cast, so
   spectacle credits the setter.
-- **Surfaces** - Telnet `setoff <object>`; "Set off" rows on the combat screen; volatile
+- **Surfaces** - Telnet `apply <capability> to <object>`; "Set off" rows on the combat screen; volatile
   objects drawn on the battle map; the staff Volatile object kind builder that edits a
   property, its detonation and its applications on one page and links each default
   challenge template to the property.

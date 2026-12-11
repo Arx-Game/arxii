@@ -6,28 +6,24 @@ character at all (a retired honoree answering their own offer).
 
 from commands.command import ArxCommand
 
-_SUBVERB_OFFERS = "offers"
-_SUBVERB_LIST = "list"
-_SUBVERB_ACCEPT = "accept"
-_SUBVERB_DECLINE = "decline"
-_BARE_SUBVERBS = frozenset({"", _SUBVERB_OFFERS, _SUBVERB_LIST})
-_RESPOND_SUBVERBS = frozenset({_SUBVERB_ACCEPT, _SUBVERB_DECLINE})
+_ACCEPT_KEY = "accept seance"
+_DECLINE_KEY = "decline seance"
 
 
 class CmdSeance(ArxCommand):
     """Answer a pending seance's call to speak again.
 
     Usage:
-        seance                    - list your pending seance offers
-        seance offers             - same as bare `seance`
-        seance accept <id>        - answer the seance's call
-        seance decline <id>       - decline the seance's call
+        accept seance              - list your pending seance offers
+        accept seance <id>         - answer the seance's call
+        decline seance <id>        - decline the seance's call
 
     A retired character's account still receives these; you don't need to
     be playing anyone to answer.
     """
 
-    key = "seance"
+    key = _ACCEPT_KEY
+    aliases = [_DECLINE_KEY]
     locks = "cmd:all()"
     help_category = "Social"
     action = None
@@ -35,19 +31,13 @@ class CmdSeance(ArxCommand):
     def func(self) -> None:
         from actions.definitions.ceremonies import RespondSeanceOfferAction  # noqa: PLC0415
 
-        raw = (self.args or "").strip()
-        parts = raw.split(maxsplit=1)
-        subverb = parts[0].lower() if parts else _SUBVERB_OFFERS
-        rest = parts[1].strip() if len(parts) > 1 else ""
-
-        if subverb in _BARE_SUBVERBS:
-            self._show_offers()
-            return
-        if subverb not in _RESPOND_SUBVERBS:
-            self.msg("Usage: seance [offers|accept <id>|decline <id>]")
-            return
+        rest = (self.args or "").strip()
+        accepting = self.cmdstring != _DECLINE_KEY
         if not rest:
-            self.msg(f"Usage: seance {subverb} <id>")
+            if accepting:
+                self._show_offers()
+            else:
+                self.msg("Usage: decline seance <id>")
             return
         try:
             offer_id = int(rest)
@@ -58,7 +48,7 @@ class CmdSeance(ArxCommand):
             actor=None,
             account=self.account,
             offer_id=offer_id,
-            accept=(subverb == _SUBVERB_ACCEPT),
+            accept=accepting,
         )
         if result.message:
             self.msg(result.message)

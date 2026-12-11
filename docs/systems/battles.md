@@ -1133,7 +1133,7 @@ FLED/ABANDONED have no automatic mechanical effect. `BattlePlace.controlled_by` 
 never touched by this wiring — front capture stays a deliberate HOLD declaration.
 
 A battle participant can also erupt into a front-bound encounter via a
-technique entrance (#2225): `enter <technique>[=<target>]` dispatches
+technique entrance (#2225): `entry <technique>[=<target>]` dispatches
 `EntranceAction._execute_technique_entrance`, which calls
 `_resolve_battle_context` to detect whether the actor is an active
 `BattleParticipant` stationed at a `BattlePlace` whose battle's scene matches

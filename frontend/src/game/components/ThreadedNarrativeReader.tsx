@@ -369,7 +369,6 @@ interface ThreadedNarrativeReaderProps {
   /** Only a historical reference has a later page; the live feed ends at now. */
   hasLaterPage?: boolean;
   fetchLaterPage?: () => void;
-  retention?: { retained: number; evicted: number; warning: boolean; gap: boolean };
   onAvatarClick?: (persona: PoseUnitAvatarClickPersona) => void;
   onAddTarget?: (name: string) => void;
   onAttachAction?: (action: ActionAttachmentInfo) => void;
@@ -453,7 +452,6 @@ export function ThreadedNarrativeReader({
   fetchNextPage,
   hasLaterPage,
   fetchLaterPage,
-  retention,
   onAvatarClick,
   onAddTarget,
   onAttachAction,
@@ -1327,29 +1325,6 @@ export function ThreadedNarrativeReader({
       }}
     >
       <div className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,0.75rem)] px-4 py-4">
-        {retention?.gap && (
-          <div
-            className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm"
-            role="status"
-            data-testid="narrative-retention-gap"
-          >
-            <strong>Some live history is no longer in this tab.</strong> {retention.evicted}{' '}
-            temporary pose{retention.evicted === 1 ? '' : 's'} were evicted to keep browser memory
-            bounded.
-            {hasNextPage
-              ? ' Load earlier history to recover older retained poses.'
-              : ' Use History search to recover retained poses.'}
-          </div>
-        )}
-        {retention?.warning && !retention.gap && (
-          <div
-            className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm"
-            role="status"
-            data-testid="narrative-retention-warning"
-          >
-            This tab is nearing its adjustable live-history memory budget.
-          </div>
-        )}
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {/* realThreadGroups, not groups (#3759 Wave 9 fix-round-1 re-review

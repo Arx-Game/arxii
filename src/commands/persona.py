@@ -40,11 +40,10 @@ class CmdPersona(DispatchCommand):
         persona profile <name> [concept=… quote=… background=…]
                               - view or author a cover identity's own (fabricated) bio
         persona <name>        - switch your active face to the named persona
-        wear-face <name>      - alias for persona <name>
     """
 
     key = "persona"
-    aliases = ["wear-face"]
+    aliases = []
     locks = "cmd:all()"
 
     _name: str = ""

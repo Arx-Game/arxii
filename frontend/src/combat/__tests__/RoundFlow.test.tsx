@@ -58,7 +58,7 @@ function makeParticipant(id: number, name: string): Participant {
     dodge_plan: null,
     compulsion: null,
     dig_deep: null,
-    call_up: null,
+    conjure: null,
     strike_weapons: null,
     rally_eases: null,
   };

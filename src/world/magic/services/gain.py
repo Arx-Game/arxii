@@ -307,7 +307,8 @@ def resonance_grant_history_for_sheet(
 
 
 def pose_number_in_scene(endorser_sheet: CharacterSheet, interaction: Interaction) -> int | None:
-    """The number ``poses <char>`` and ``endorse pose`` give ``interaction`` for ``endorser_sheet``
+    """The number ``endorse poses <char>`` and ``endorse pose``
+    give ``interaction`` for ``endorser_sheet``
     (its position among the poses its face made in the scene), or None when it has no scene or
     the endorser cannot see it."""
     scene = interaction.scene
@@ -325,7 +326,7 @@ def waiting_picks_from(
     """The picks made as ``witness_face`` that wait on ``poser_sheet``'s poses in ``scene``, as
     ``(pose number, pick)`` pairs in pose order (#5327).
 
-    The pose number is the one ``poses`` gives the witness and the proposal line quotes, so
+    The pose number is the one ``endorse poses`` gives the witness and the proposal line quotes, so
     ``endorse accept <witness> #N`` names a pick by who proposed it and on which pose. A pick
     the witness made under another face is not theirs to answer by this name (#5403).
     """

@@ -58,9 +58,9 @@ excerpts from them are the rules and traps that apply when editing the files nam
   You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s
   own default stays persona-narrow (`account_level=False`, unchanged for internal/test callers), but
   the player-facing entry points (`CmdBlock`/`CmdMute`, `BlockViewSet.create`/`MuteViewSet.create`)
-  now pass/default `account_level=True` — `+block`/`+mute` and the web controls are account-first by
+  now pass/default `account_level=True` — `block`/`mute` and the web controls are account-first by
   default; the narrower persona-only shape stays reachable as an explicit advanced opt-out
-  (`+block/persona`, `+mute/persona`, or `account_level: false` on the create serializers).
+  (`block/persona`, `mute/persona`, or `account_level: false` on the create serializers).
   `block_services.account_block_active`/`blocked_player_ids_for` (#2996) are the account-first query
   seam — a single-pair check and a batched-ids sibling for queryset `.exclude()` call sites — every
   OOC surface calls, never reimplementing the check: mail, journal reactions, event invites, kudos

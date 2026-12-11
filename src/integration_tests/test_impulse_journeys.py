@@ -160,7 +160,7 @@ class ASineatersMireAtTheFirstStage(ImpulseJourneyCase):
         self.assertEqual(self.penalty(self.corvin), 0)
 
         # The resonances panel shows it too.
-        panel = self.telnet(self.corvin, "resonances")
+        panel = self.telnet(self.corvin, "resonance kindled")
         self.assertIn("Impulses", panel)
         self.assertIn("Intrusive Thoughts: Ruin - here now", panel)
 

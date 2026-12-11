@@ -378,8 +378,15 @@ and check type from the mechanism or task.
 
 ## Techniques as Capability Sources
 
-A **Technique** is a specific way to USE a Gift. It grants the character
+A **Technique** is a specific way to USE a Gift. Casting it grants the character
 Capabilities and potentially enables new Actions through those Capabilities.
+
+> **[BUILT & WIRED, #5503, ADR-5503]** Knowing a technique gives none of its
+> Capabilities. An action a grant opens casts the technique, pays its anima and
+> counts the grant's value at that cast's power
+> (`world.mechanics.technique_casts.cast_for_roll`). A lasting power is the cast's
+> applied condition; a species-wide one is the species grant's benefit condition.
+> The agency oracle (`get_effective_capability_value`) reads no technique grant.
 
 A Gift like "Shadow Magic" is broad and abstract. Techniques make it concrete:
 - "Shadow Barrier" grants `barrier` (effect Properties: `shadow`)
@@ -1103,7 +1110,7 @@ Both must pass for the Capability to be available.
 
 **Location:** `world/magic`.
 
-**`TechniqueCapabilityGrant`**:
+**`TechniqueCapabilityGrant`** (what one cast can do, #5503, ADR-5503):
 - `technique` FK to `Technique`
 - `capability` FK to `CapabilityType`
 - `base_value` (integer, default 0) — flat Capability contribution

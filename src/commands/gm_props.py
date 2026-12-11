@@ -39,12 +39,13 @@ _SUBVERBS: dict[str, str] = {
 _USAGE = (
     "Usage: stage prop <item template name> | stage property <property name> [=<target>] | "
     "stage present <substance> | stage absent <substance> | "
-    "stage kindle <character>=<resonance>[:<strength>]."
+    "stage kindle <character>=<resonance>[:<strength>] | "
+    "stage positions <blueprint> | stage situation <name>."
 )
 
 
 class CmdStage(DispatchCommand):
-    """GM improv: conjure a prop, or tag an object with a property, mid-scene.
+    """GM improv: create a prop, or tag an object with a property, mid-scene.
 
     Usage:
         stage prop <item template name>
@@ -54,6 +55,9 @@ class CmdStage(DispatchCommand):
         stage kindle <character>=<resonance>[:<strength>]
                                     (kindle their resonance for this scene; the strength
                                     is its name or rank, the weakest when left out)
+        stage positions [list|<blueprint> [replace]]   (lay a position blueprint over the room)
+        stage situation [find <term>|<name>|challenge <name>=<target>]
+                                    (place authored scenario content in the room)
     """
 
     key = "stage"

@@ -1,4 +1,4 @@
-"""Telnet ``technique`` command — staff/GM technique authoring workbench (#1496).
+"""Telnet ``gm technique`` command — staff/GM technique authoring workbench (#1496).
 
 Staff-locked (``cmd:perm(Builder)``) subcommand namespace that drives the
 draft → set → payloads → price → author flow.  Each subcommand is a thin shell
@@ -7,21 +7,21 @@ the Task-2 ``AuthorTechniqueAction``.
 
 Grammar::
 
-    technique draft <name>
-    technique show
-    technique set <field>=<value> [<field>=<value> …]
-    technique restrict add|remove <name or id>
-    technique grant add capability=<n> base=<n> mult=<f>
-    technique grant remove <row-id>
-    technique damage add type=<n> base=<n> mult=<f>
-    technique damage remove <row-id>
-    technique condition add template=<n> severity=<n> [duration=<n>]
-    technique condition remove <row-id>
-    technique dispel add template=<n> [target=self|ally|enemy] [minsl=<n>] [allstacks=yes|no]
-    technique dispel remove <row-id>
-    technique price
-    technique author
-    technique discard
+    gm technique draft <name>
+    gm technique show
+    gm technique set <field>=<value> [<field>=<value> …]
+    gm technique restrict add|remove <name or id>
+    gm technique grant add capability=<n> base=<n> mult=<f>
+    gm technique grant remove <row-id>
+    gm technique damage add type=<n> base=<n> mult=<f>
+    gm technique damage remove <row-id>
+    gm technique condition add template=<n> severity=<n> [duration=<n>]
+    gm technique condition remove <row-id>
+    gm technique dispel add template=<n> [target=self|ally|enemy] [minsl=<n>] [allstacks=yes|no]
+    gm technique dispel remove <row-id>
+    gm technique price
+    gm technique author
+    gm technique discard
 """
 
 from __future__ import annotations
@@ -39,25 +39,26 @@ if TYPE_CHECKING:
     from world.magic.models import TechniqueDraft
 
 _USAGE = (
-    "technique draft <name>          - start/replace draft\n"
-    "  technique show                  - show current draft + live price\n"
-    "  technique set <field>=<v> ...   - set one or more draft fields\n"
+    "gm technique draft <name>          - start/replace draft\n"
+    "  gm technique show                  - show current draft + live price\n"
+    "  gm technique set <field>=<v> ...   - set one or more draft fields\n"
     "    (fields: name, description, gift, effect_type,\n"
     "             action_category, tier, intensity, control, anima_cost,\n"
     "             consequence_pool)\n"
     "    (put name= / description= LAST; they consume the rest of the line)\n"
-    "  technique restrict add|remove <name>\n"
-    "  technique grant add capability=<n> base=<n> mult=<f>\n"
-    "  technique grant remove <row-id>\n"
-    "  technique damage add type=<n> base=<n> mult=<f>\n"
-    "  technique damage remove <row-id>\n"
-    "  technique condition add template=<n> severity=<n> [duration=<n>]\n"
-    "  technique condition remove <row-id>\n"
-    "  technique dispel add template=<n> [target=self|ally|enemy] [minsl=<n>] [allstacks=yes|no]\n"
-    "  technique dispel remove <row-id>\n"
-    "  technique price                 - dry-run budget check\n"
-    "  technique author                - author the technique (staff path)\n"
-    "  technique discard               - discard current draft"
+    "  gm technique restrict add|remove <name>\n"
+    "  gm technique grant add capability=<n> base=<n> mult=<f>\n"
+    "  gm technique grant remove <row-id>\n"
+    "  gm technique damage add type=<n> base=<n> mult=<f>\n"
+    "  gm technique damage remove <row-id>\n"
+    "  gm technique condition add template=<n> severity=<n> [duration=<n>]\n"
+    "  gm technique condition remove <row-id>\n"
+    "  gm technique dispel add template=<n> [target=self|ally|enemy] [minsl=<n>]"
+    " [allstacks=yes|no]\n"
+    "  gm technique dispel remove <row-id>\n"
+    "  gm technique price                 - dry-run budget check\n"
+    "  gm technique author                - author the technique (staff path)\n"
+    "  gm technique discard               - discard current draft"
 )
 
 _SET_FIELDS = frozenset(
@@ -91,7 +92,7 @@ class CmdTechnique(ArxCommand):
     for the ``author`` step.
     """
 
-    key = "technique"
+    key = "gm technique"
     locks = "cmd:perm(Builder)"
     help_category = "Staff"
     action = None  # multi-subcommand; no single backing Action
@@ -248,10 +249,10 @@ class CmdTechnique(ArxCommand):
 
         name = rest.strip()
         if not name:
-            msg = "Usage: technique draft <name>"
+            msg = "Usage: gm technique draft <name>"
             raise CommandError(msg)
         draft = start_technique_draft(self._get_sheet(), name=name)
-        self.caller.msg(f"Draft started: '{draft.name}'. Use |wtechnique set|n to configure it.")
+        self.caller.msg(f"Draft started: '{draft.name}'. Use |wgm technique set|n to configure it.")
 
     @staticmethod
     def _draft_grant_lines(draft: TechniqueDraft) -> list[str]:
@@ -339,7 +340,7 @@ class CmdTechnique(ArxCommand):
         from world.magic.services.technique_draft import set_draft_fields  # noqa: PLC0415
 
         if not rest:
-            msg = "Usage: technique set <field>=<value> [<field>=<value> …]"
+            msg = "Usage: gm technique set <field>=<value> [<field>=<value> …]"
             raise CommandError(msg)
         parsed = self._parse_set_kwargs(rest)
         fields = self._resolve_set_fields(parsed)
@@ -404,7 +405,7 @@ class CmdTechnique(ArxCommand):
             elif key in ("tier", "intensity", "control", "anima_cost"):
                 fields[key] = self._int_required(value, key)
         if not fields:
-            msg = "No valid fields found. Usage: technique set <field>=<value> …"
+            msg = "No valid fields found. Usage: gm technique set <field>=<value> …"
             raise CommandError(msg)
         return fields
 
@@ -456,11 +457,11 @@ class CmdTechnique(ArxCommand):
         action_part = tokens[0].lower() if tokens else ""
         name_part = tokens[1].strip() if len(tokens) > 1 else ""
         if not action_part or not name_part:
-            msg = "Usage: technique restrict add|remove <name or id>"
+            msg = "Usage: gm technique restrict add|remove <name or id>"
             raise CommandError(msg)
         action, name = action_part, name_part
         if action not in ("add", "remove"):
-            msg = "Usage: technique restrict add|remove <name or id>"
+            msg = "Usage: gm technique restrict add|remove <name or id>"
             raise CommandError(msg)
         draft = self._get_draft()
         restriction = self.resolve_by_name_or_id(
@@ -482,8 +483,8 @@ class CmdTechnique(ArxCommand):
         )
 
         usage = (
-            "Usage: technique grant add capability=<n> base=<n> mult=<f>"
-            " | technique grant remove <row-id>"
+            "Usage: gm technique grant add capability=<n> base=<n> mult=<f>"
+            " | gm technique grant remove <row-id>"
         )
         action, args = self._split_payload_action(rest, usage)
         draft = self._get_draft()
@@ -514,7 +515,7 @@ class CmdTechnique(ArxCommand):
                 args, remove_fn=remove_draft_capability_grant, label="Capability grant"
             )
         else:
-            msg = "Usage: technique grant add|remove …"
+            msg = "Usage: gm technique grant add|remove …"
             raise CommandError(msg)
 
     def _handle_damage(self, rest: str) -> None:
@@ -526,8 +527,8 @@ class CmdTechnique(ArxCommand):
         )
 
         usage = (
-            "Usage: technique damage add type=<n> size=<size name>"
-            " | technique damage remove <row-id>"
+            "Usage: gm technique damage add type=<n> size=<size name>"
+            " | gm technique damage remove <row-id>"
         )
         action, args = self._split_payload_action(rest, usage)
         draft = self._get_draft()
@@ -552,7 +553,7 @@ class CmdTechnique(ArxCommand):
                 args, remove_fn=remove_draft_damage_profile, label="Damage profile"
             )
         else:
-            msg = "Usage: technique damage add|remove …"
+            msg = "Usage: gm technique damage add|remove …"
             raise CommandError(msg)
 
     def _handle_condition(self, rest: str) -> None:
@@ -564,8 +565,8 @@ class CmdTechnique(ArxCommand):
         )
 
         usage = (
-            "Usage: technique condition add template=<n> severity=<n> [duration=<n>]"
-            " | technique condition remove <row-id>"
+            "Usage: gm technique condition add template=<n> severity=<n> [duration=<n>]"
+            " | gm technique condition remove <row-id>"
         )
         action, args = self._split_payload_action(rest, usage)
         draft = self._get_draft()
@@ -598,7 +599,7 @@ class CmdTechnique(ArxCommand):
                 args, remove_fn=remove_draft_applied_condition, label="Applied condition"
             )
         else:
-            msg = "Usage: technique condition add|remove …"
+            msg = "Usage: gm technique condition add|remove …"
             raise CommandError(msg)
 
     def _handle_dispel(self, rest: str) -> None:
@@ -611,8 +612,8 @@ class CmdTechnique(ArxCommand):
         )
 
         usage = (
-            "Usage: technique dispel add template=<n> [target=self|ally|enemy]"
-            " [minsl=<n>] [allstacks=yes|no] | technique dispel remove <row-id>"
+            "Usage: gm technique dispel add template=<n> [target=self|ally|enemy]"
+            " [minsl=<n>] [allstacks=yes|no] | gm technique dispel remove <row-id>"
         )
         action, args = self._split_payload_action(rest, usage)
         draft = self._get_draft()
@@ -659,7 +660,7 @@ class CmdTechnique(ArxCommand):
                 args, remove_fn=remove_draft_removed_condition, label="Dispel row"
             )
         else:
-            msg = "Usage: technique dispel add|remove …"
+            msg = "Usage: gm technique dispel add|remove …"
             raise CommandError(msg)
 
     def _handle_price(self) -> None:

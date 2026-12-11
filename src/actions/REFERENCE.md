@@ -350,9 +350,9 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `services.random_scene`), `SetPathIntentAction` / `ClearPathIntentAction` (keys
   `"set_path_intent"` / `"clear_path_intent"`; wrap `set_path_intent` / `clear_path_intent`
   in the new `world.progression.services.path_intent` module). Shared by telnet
-  `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`) / `CmdRandomScene` (`randomscene`, alias
-  `rscene`) / `CmdPathIntent` (`pathintent`) and the web `ClaimKudosView` / the nomination
-  views / `RandomSceneViewSet` / `PathIntentViewSet`; closes the ADR-0001 "web bypasses
+  `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`) / `CmdRandomScene` (`rscene`, alias
+  `randomscene`) and the web `ClaimKudosView` / the nomination
+  views / `RandomSceneViewSet` / `PathIntentViewSet` (the path intent is `durance intent`); closes the ADR-0001 "web bypasses
   actions" gap for these reward capabilities. Every one is typed through the handler in
   `integration_tests/test_earning_your_keep_journeys.py` (#3657 tranche 12), as are
   `progression.py`'s `ManageTrainingAction` / `PurchaseUnlockAction` (and, #5326, `AnswerMentoringAction`, key `answer_mentoring`: a mentor's accept, decline or stop, answering as an account, with `account` a server-supplied kwarg the REST view passes and telnet leaves to the actor's own account), whose unknown-id
@@ -449,7 +449,8 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   `offer_id`; wraps `accept_technique_offer` — the acquisition step, implicitly acquires
   the gift on the first technique learned from it), `AcceptThreadWeavingOfferAction`
   (`"accept_thread_weaving_offer"`, kwarg `offer_id`; wraps the pre-existing
-  `accept_thread_weaving_unlock`, giving it telnet parity — the web
+  `accept_thread_weaving_unlock` (which also rolls the lesson's bonus development points, #4456),
+  giving it telnet parity — the web
   `ThreadWeavingTeachingOfferViewSet.accept` now dispatches through this same Action
   instead of calling the service directly). Shared by telnet `CmdLearn`
   (`commands/gift_learning.py`) and two new web endpoints (`POST
@@ -503,7 +504,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   active LAB `RoomFeatureInstance` for the actor's room, gates on the same
   owner/tenant standing as install/upgrade (`can_modify_room_features`), and charges
   the actor's purse in coppers. Both gated by `_resolve_active_persona` +
-  `can_modify_room_features`. Shared by telnet `CmdLabStation` (`station <subverb>`,
+  `can_modify_room_features`. Shared by telnet `CmdLabStation` (`lab <subverb>`,
   `src/commands/crafting_station.py`) and the web `LabStationViewSet`
   (`/api/items/lab-stations/`);
   `domains.py` (#2239, #696 gaps 5+6) - eight REGISTRY actions, all `target_type=SELF`,
@@ -642,7 +643,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   Suggestion (see `world/magic/CLAUDE.md` "Dramatic Moment Suggestion") fire whenever
   the real success level becomes known: immediately (inline resolution), at combat
   round resolution (hostile, `CombatRoundAction.from_entrance`), or at consent-accept
-  (`SceneActionRequest.originated_as_entrance`). Reached via telnet `enter
+  (`SceneActionRequest.originated_as_entrance`). Reached via telnet `entry
   <technique>[=<target>]` and the web `EntranceTechniqueAttachment` popover, both via
   `action.run()`; `dramatic_moments.py`'s `ConfirmDramaticMomentSuggestionAction` /
   `DismissDramaticMomentSuggestionAction` (account-authorized, mirroring
@@ -942,7 +943,7 @@ and the model for any later per-target menu (items, room objects, exits).
   `definitions/allegiance.py`) and "Take into service" (`charm_asset` key,
   `definitions/charm_asset.py`) target a persona the actor holds an allegiance hold over
   (charmed, turned, or calmed). Both gate on the one shared predicate,
-  `world.npc_services.allegiance.actor_holds_sway_present`, that telnet's `sendaway`/`retain`
+  `world.npc_services.allegiance.actor_holds_sway_present`, that telnet's `sway dismiss`/`retain`
   and the won-over digest row's own flags also consult, so the menu, telnet, and the digest
   never disagree about whether the hold is still live and the actor is still in the room.
 

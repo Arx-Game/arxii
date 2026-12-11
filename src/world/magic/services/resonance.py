@@ -46,7 +46,9 @@ from world.magic.services.pull_effects import get_pull_effects_for_thread
 from world.magic.services.resonance_checks import (
     FULL_WORTH_PERCENT,
     act_stat,
+    gain_bonus_clause,
     roll_gain_bonus,
+    roll_imbue_bonus,
     roll_spend_worth,
 )
 from world.magic.services.thread_rows import payer_level_read
@@ -742,9 +744,18 @@ def spend_resonance_for_imbuing(
     _charge_imbue_ap(character_sheet)
 
     starting_level = thread.level
+    bonus_points = 0
+    bonus_percent = 0
     if amount:
+        # #4456: the paying resonance's affinity skill rolls the bonus check once, after the
+        # action point charge and in its transaction. It only ever adds to the one for one;
+        # the bonus grows the thread, never the resonance row.
+        bonus_percent = roll_imbue_bonus(character_sheet, resonance.affinity).percent
+        bonus_points = amount * bonus_percent // 100
+        if not bonus_points:
+            bonus_percent = 0  # a share that rounds to no point is not reported as one
         cr.balance -= amount
-        thread.developed_points += amount
+        thread.developed_points += amount + bonus_points
         add_to_resonance_row(thread, resonance, amount)
 
     blocked_by: str = "NONE"
@@ -787,12 +798,15 @@ def spend_resonance_for_imbuing(
 
     return ThreadImbueResult(
         resonance_spent=amount,
-        developed_points_added=amount,
+        developed_points_added=amount + bonus_points,
         levels_gained=thread.level - starting_level,
         new_level=thread.level,
         new_developed_points=thread.developed_points,
         blocked_by=blocked_by,  # type: ignore[arg-type]
         blocked_requirement_messages=blocked_requirement_messages,
+        bonus_developed_points=bonus_points,
+        bonus_percent=bonus_percent,
+        bonus_line=gain_bonus_clause(resonance.affinity, bonus_percent),
     )
 
 
