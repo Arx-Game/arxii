@@ -84,7 +84,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "taunt",
         "Taunting",
         # PLACEHOLDER (agent-drafted player-facing copy, #5328): the owner rewrites it.
-        "Mockery, gloating and taunts meant to wound or provoke you.",
+        "Mockery, gloating, and taunts meant to wound or provoke you.",
         21,
         # Open until a player closes it. The blacklist refuses in every mode, so this
         # behaves as Everyone does (owner ruling 2026-12-11: everything on by default for

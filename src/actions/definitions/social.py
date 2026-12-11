@@ -216,7 +216,7 @@ class TauntAction(_SocialTemplateAction):
     name: str = "Taunt"
     icon: str = "target"
     template_name: str = "Taunt"
-    description: str = "Needle them with mockery, gloating or scorn until they are provoked."
+    description: str = "Needle them with mockery, gloating, or scorn until they are provoked."
 
     def check_availability(
         self,
