@@ -22,6 +22,10 @@ The expected numbers come from the spec, not from what the code printed:
 The seeds are the game's own (the social check, social combat, social action and consent
 clusters in the order the cluster list runs them), so what a journey reads is what a fresh
 database holds. The rolls are forced outcomes.
+
+Each class is one situation built once, in ``setUpTestData`` (the shape the boss-fight
+scenario uses): the class keeps primary keys only, the last line flushes the idmapper, and
+each accessor below re-fetches by key. A test then changes one piece inside its own savepoint.
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ from decimal import Decimal
 
 from django.test import override_settings
 from django.urls import reverse
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status as http_status
 
 from commands import pending_actions
@@ -57,7 +63,15 @@ from world.combat.factories import (
     SurgeTuningFactory,
     ThreatPoolEntryFactory,
 )
-from world.combat.models import CombatRoundAction, SocialManeuverConfig, ThreatRecord
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatParticipant,
+    CombatRoundAction,
+    SocialManeuverConfig,
+    SurgeTuning,
+    ThreatRecord,
+)
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.social_combat_content import (
     INTIMIDATED_SEED_TEMPLATE_NAME,
@@ -75,12 +89,15 @@ from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.consent.models import SocialConsentBlacklist
 from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement
+from world.progression.seeds import seed_social_engagement_kudos_category
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
+from world.scenes import action_services
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.models import Scene
 from world.scenes.pending_actions import attempt_line
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.social_actions import seed_social_action_content
@@ -120,21 +137,26 @@ def outcome(name: str) -> CheckOutcome:
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the sample conditions and designation gate on #2698
 class _TauntWorld(JourneyCase):
-    """The game's own seeds, then Mira, Tomas and Hobb on The Road.
+    """The game's own seeds, then Mira, Tomas and Hobb on The Road, built once per class.
 
     Staff have designated Taunted, which carries a real Composure penalty and is
     self-shakeable. The seeds run in the cluster list's order: the social checks, the
     relationships, social combat (the Taunt check, Taunted and Intimidate's condition), the
-    social actions and the consent groups.
+    social actions and the consent groups. A subclass adds its own situation in
+    ``build_situation``, which runs before the identity map is flushed.
     """
 
-    def setUp(self) -> None:
-        super().setUp()
+    road_pk: int
+    mira_pk: int
+    tomas_pk: int
+    hobb_pk: int
+    taunted_pk: int
+    intimidated_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         CheckSystemSetupFactory.create()
-        self.failure = outcome("Failure")
-        self.partial = outcome("Partial Success")
-        self.success = outcome("Success")
-        self.critical = outcome("Critical Success")
         CheckTypeFactory(name="Composure")
         seed_social_check_content()
         seed_social_relationship_content()
@@ -142,26 +164,93 @@ class _TauntWorld(JourneyCase):
         seed_social_action_content()
         seed_social_consent_categories()
         # An accepted action awards the social-engagement kudos, which the SQLite tier lacks.
-        self.seed_social_engagement()
-        self.composure = CheckType.objects.get(name="Composure")
-        self.taunted = ConditionTemplate.objects.get(name=TAUNTED_SEED_TEMPLATE_NAME)
-        self.intimidated = ConditionTemplate.objects.get(name=INTIMIDATED_SEED_TEMPLATE_NAME)
+        seed_social_engagement_kudos_category()
+        taunted = ConditionTemplate.objects.get(name=TAUNTED_SEED_TEMPLATE_NAME)
         ConditionCheckModifierFactory(
-            condition=self.taunted, check_type=self.composure, modifier_value=TAUNTED_PENALTY
+            condition=taunted,
+            check_type=CheckType.objects.get(name="Composure"),
+            modifier_value=TAUNTED_PENALTY,
         )
-        self.road = self.make_room("The Road")
-        self.mira = self.make_player("Mira", room=self.road)
-        self.tomas = self.make_player("Tomas", room=self.road)
-        self.hobb = self.make_player("Hobb", room=self.road)
-        for player in (self.mira, self.tomas):
+        road = cls.make_room("The Road")
+        mira = cls.make_player("Mira", room=road)
+        tomas = cls.make_player("Tomas", room=road)
+        hobb = cls.make_player("Hobb", room=road)
+        for player in (mira, tomas):
             CharacterVitals.objects.create(
                 character_sheet=player.sheet_data, health=100, max_health=100, base_max_health=100
             )
+        cls.road_pk, cls.mira_pk, cls.tomas_pk, cls.hobb_pk = road.pk, mira.pk, tomas.pk, hobb.pk
+        cls.taunted_pk = taunted.pk
+        cls.intimidated_pk = ConditionTemplate.objects.get(name=INTIMIDATED_SEED_TEMPLATE_NAME).pk
+        cls.build_situation()
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
+
+    @classmethod
+    def build_situation(cls) -> None:
+        """What a subclass adds to The Road: its scene or its fight."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The memo of the kudos row is module-level; a test must not inherit another's.
+        action_services._SOCIAL_ENGAGEMENT_CATEGORY = None
+        self.addCleanup(setattr, action_services, "_SOCIAL_ENGAGEMENT_CATEGORY", None)
         self.watch(self.mira, self.tomas, self.hobb)
         # One cooldown map serves every typed action; a journey acts several times in a row.
         pending_actions._LAST_ACTED.clear()
 
-    def taunt_check_rating_for_mira(self) -> None:
+    # -- accessors: every one re-fetches by key -------------------------------------------
+
+    @staticmethod
+    def _object(pk: int) -> ObjectDB:
+        return ObjectDB.objects.get(pk=pk)
+
+    @property
+    def road(self) -> ObjectDB:
+        return self._object(self.road_pk)
+
+    @property
+    def mira(self) -> ObjectDB:
+        return self._object(self.mira_pk)
+
+    @property
+    def tomas(self) -> ObjectDB:
+        return self._object(self.tomas_pk)
+
+    @property
+    def hobb(self) -> ObjectDB:
+        return self._object(self.hobb_pk)
+
+    @property
+    def taunted(self) -> ConditionTemplate:
+        return ConditionTemplate.objects.get(pk=self.taunted_pk)
+
+    @property
+    def intimidated(self) -> ConditionTemplate:
+        return ConditionTemplate.objects.get(pk=self.intimidated_pk)
+
+    @property
+    def composure(self) -> CheckType:
+        return CheckType.objects.get(name="Composure")
+
+    @property
+    def failure(self) -> CheckOutcome:
+        return outcome("Failure")
+
+    @property
+    def partial(self) -> CheckOutcome:
+        return outcome("Partial Success")
+
+    @property
+    def success(self) -> CheckOutcome:
+        return outcome("Success")
+
+    @property
+    def critical(self) -> CheckOutcome:
+        return outcome("Critical Success")
+
+    @classmethod
+    def taunt_check_rating_for_mira(cls) -> None:
         """Mira's Taunt check is her presence stat alone, so her rating is ``PRESENCE``."""
         presence = StatTraitFactory(name="presence")
         PointConversionRange.objects.get_or_create(
@@ -171,7 +260,8 @@ class _TauntWorld(JourneyCase):
         )
         taunt_check = SocialManeuverConfig.objects.get(pk=1).taunt_check_type
         CheckTypeTraitFactory(check_type=taunt_check, trait=presence, weight=Decimal("1.0"))
-        CharacterTraitValueFactory(character=self.mira.sheet_data, trait=presence, value=PRESENCE)
+        mira = ObjectDB.objects.get(pk=cls.mira_pk)
+        CharacterTraitValueFactory(character=mira.sheet_data, trait=presence, value=PRESENCE)
 
     def composure_modifier(self, character) -> int:
         """The modifier total the character's next Composure roll would carry."""
@@ -184,13 +274,26 @@ class _TauntWorld(JourneyCase):
 class TauntingInAScene(_TauntWorld):
     """The Road in a scene of talk: Mira, Tomas and Hobb are player characters, Tam an NPC."""
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.tam = self.make_player("Tam", room=self.road)
-        self.tam.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
-        self.scene = SceneFactory(room=self.road)
-        for player in (self.mira, self.tomas, self.hobb, self.tam):
-            SceneParticipationFactory(scene=self.scene, account=self.account_of(player))
+    tam_pk: int
+    scene_pk: int
+
+    @classmethod
+    def build_situation(cls) -> None:
+        road = ObjectDB.objects.get(pk=cls.road_pk)
+        tam = cls.make_player("Tam", room=road)
+        tam.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        scene = SceneFactory(room=road)
+        for pk in (cls.mira_pk, cls.tomas_pk, cls.hobb_pk, tam.pk):
+            SceneParticipationFactory(scene=scene, account=ObjectDB.objects.get(pk=pk).db_account)
+        cls.tam_pk, cls.scene_pk = tam.pk, scene.pk
+
+    @property
+    def tam(self) -> ObjectDB:
+        return self._object(self.tam_pk)
+
+    @property
+    def scene(self):
+        return Scene.objects.get(pk=self.scene_pk)
 
     def listed(self, viewer, target) -> set[str]:
         """The names of the scene actions ``viewer``'s menu for ``target`` lists."""
@@ -378,36 +481,64 @@ class TauntingInAFight(_TauntWorld):
     # takes the forced outcome before the surge roll does.
     CURVE_START_ROUND = 50
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.curve = EscalationCurveFactory(
-            start_round=self.CURVE_START_ROUND, surge_narration="{character} surges."
+    encounter_pk: int
+    mira_seat_pk: int
+    tomas_seat_pk: int
+    captain_pk: int
+    tuning_pk: int
+
+    @classmethod
+    def build_situation(cls) -> None:
+        road = ObjectDB.objects.get(pk=cls.road_pk)
+        mira = ObjectDB.objects.get(pk=cls.mira_pk)
+        tomas = ObjectDB.objects.get(pk=cls.tomas_pk)
+        curve = EscalationCurveFactory(
+            start_round=cls.CURVE_START_ROUND, surge_narration="{character} surges."
         )
-        self.encounter = CombatEncounterFactory(
+        encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
-            room=self.road,
-            escalation_curve=self.curve,
+            room=road,
+            escalation_curve=curve,
         )
-        self.mira_seat = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.mira.sheet_data,
-            status=ParticipantStatus.ACTIVE,
+        mira_seat = CombatParticipantFactory(
+            encounter=encounter, character_sheet=mira.sheet_data, status=ParticipantStatus.ACTIVE
         )
-        self.tomas_seat = CombatParticipantFactory(
-            encounter=self.encounter,
-            character_sheet=self.tomas.sheet_data,
-            status=ParticipantStatus.ACTIVE,
+        tomas_seat = CombatParticipantFactory(
+            encounter=encounter, character_sheet=tomas.sheet_data, status=ParticipantStatus.ACTIVE
         )
-        self.captain = CombatOpponentFactory(encounter=self.encounter, name="Bandit Captain")
-        self.taunt_check_rating_for_mira()
-        begin_engagement(self.tomas, EngagementType.COMBAT, source=self.encounter)
-        begin_engagement(self.mira, EngagementType.COMBAT, source=self.encounter)
-        self.tuning = SurgeTuningFactory(
-            trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED, check_type=self.composure
+        captain = CombatOpponentFactory(encounter=encounter, name="Bandit Captain")
+        cls.taunt_check_rating_for_mira()
+        begin_engagement(tomas, EngagementType.COMBAT, source=encounter)
+        begin_engagement(mira, EngagementType.COMBAT, source=encounter)
+        tuning = SurgeTuningFactory(
+            trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,
+            check_type=CheckType.objects.get(name="Composure"),
         )
-        for roll in (self.failure, self.partial, self.success, self.critical):
-            SurgeDegreeBandFactory(tuning=self.tuning, outcome=roll, intensity=RATTLE_INTENSITY)
+        for name in ("Failure", "Partial Success", "Success", "Critical Success"):
+            SurgeDegreeBandFactory(tuning=tuning, outcome=outcome(name), intensity=RATTLE_INTENSITY)
+        cls.encounter_pk, cls.captain_pk, cls.tuning_pk = encounter.pk, captain.pk, tuning.pk
+        cls.mira_seat_pk, cls.tomas_seat_pk = mira_seat.pk, tomas_seat.pk
+
+    @property
+    def encounter(self) -> CombatEncounter:
+        return CombatEncounter.objects.get(pk=self.encounter_pk)
+
+    @property
+    def mira_seat(self) -> CombatParticipant:
+        return CombatParticipant.objects.get(pk=self.mira_seat_pk)
+
+    @property
+    def tomas_seat(self) -> CombatParticipant:
+        return CombatParticipant.objects.get(pk=self.tomas_seat_pk)
+
+    @property
+    def captain(self) -> CombatOpponent:
+        return CombatOpponent.objects.get(pk=self.captain_pk)
+
+    @property
+    def tuning(self) -> SurgeTuning:
+        return SurgeTuning.objects.get(pk=self.tuning_pk)
 
     def resolve(self, roll: CheckOutcome):
         """Resolve the round with the first roll the round makes coming up ``roll``."""
@@ -439,14 +570,8 @@ class TauntingInAFight(_TauntWorld):
     def captain_taunted(self) -> int:
         return self.taunted_on_object(self.captain.objectdb)
 
-    @staticmethod
-    def taunted_on_object(obj) -> int:
-        return (
-            ConditionInstance.objects.filter(target=obj, condition__name=TAUNTED_SEED_TEMPLATE_NAME)
-            .values_list("severity", flat=True)
-            .first()
-            or 0
-        )
+    def taunted_on_object(self, obj) -> int:
+        return held_severity(obj, self.taunted)
 
     # -- at an opponent ------------------------------------------------------------------
 
