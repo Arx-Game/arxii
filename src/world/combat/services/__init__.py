@@ -250,7 +250,9 @@ from world.combat.services.declarations.sustained_declaration import (
 )
 from world.combat.services.declarations.taunt import (
     _resolve_taunt,
+    apply_taunted,
     declare_taunt,
+    join_and_declare_taunt,
 )
 from world.combat.services.declarations.use_item import (
     _resolve_use_item,
@@ -780,6 +782,7 @@ __all__ = [
     "apply_interpose_outcome",
     "apply_position_cover",
     "apply_rampart_interception",
+    "apply_taunted",
     "assess_break_bar",
     "begin_declaration_phase",
     "caught_by_detonation",
@@ -832,6 +835,7 @@ __all__ = [
     "increment_probing",
     "is_combat_npc_typeclass",
     "join_and_declare_rally",
+    "join_and_declare_taunt",
     "join_encounter",
     "leave_encounter",
     "maybe_pause_encounter_for_disconnect",

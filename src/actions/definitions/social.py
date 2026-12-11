@@ -16,17 +16,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ObjectDoesNotExist
+
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
 from actions.target_resolution import character_in_front_of
-from actions.types import TargetFilters, TargetType
+from actions.types import ActionResult, TargetFilters, TargetType
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models import ActionTemplate
     from actions.prerequisites import Prerequisite
-    from actions.types import ActionContext, ActionResult, PendingActionResolution
+    from actions.types import ActionContext, PendingActionResolution
     from flows.scene_data_manager import SceneDataManager
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import Technique
@@ -189,6 +191,257 @@ class IntimidateAction(_SocialTemplateAction):
     icon: str = "skull"
     template_name: str = "Intimidate"
     description: str = "Coerce through force of presence, threats, or physical dominance."
+
+
+_TAUNT_NOT_IN_THE_FIGHT = "They are not in this fight."
+
+
+@dataclass
+class TauntAction(_SocialTemplateAction):
+    """Taunt: mock, gloat at or provoke someone, in a scene or a fight (#5328).
+
+    One action. Outside a fight it is a scene request the target answers (the request flow
+    owns it, as it does Intimidate). While the taunter or the target is in a fight it is the
+    round's declared action, and a taunter outside the fight who taunts someone in it joins
+    it in the same step, as Rally does (#3771). Either way a success leaves the designated
+    Taunted condition on the target (``SocialManeuverConfig.taunt_success_condition``).
+
+    Kwargs: ``opponent_id`` (an opponent in her fight, to draw its aggro),
+    ``ally_participant_id`` (another fighter, who rolls Composure against the taunt), or
+    ``target`` (the character from telnet) / ``target_persona_id`` (the web), which may name
+    either in a fight. Exactly one target.
+    """
+
+    key: str = "taunt"
+    name: str = "Taunt"
+    icon: str = "target"
+    template_name: str = "Taunt"
+    description: str = "Needle them with mockery, gloating or scorn until it gets under their skin."
+
+    def check_availability(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict[str, Any] | None = None,
+        *,
+        pending_inputs: frozenset[str] = frozenset(),
+    ):
+        """Read the target's consent settings even when the fight names her by fighter.
+
+        The combat panel and ``combat taunt`` name a fighter by her seat, not her face.
+        Her face is read from the seat so the one consent prerequisite gates both paths.
+        """
+        kwargs = (context or {}).get("kwargs", {})
+        persona_id = _fighter_persona_id(kwargs)
+        if persona_id is not None:
+            context = {**(context or {}), "kwargs": {**kwargs, "target_persona_id": persona_id}}
+        return super().check_availability(actor, target, context, pending_inputs=pending_inputs)
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+            NOT_IN_ACTIVE_ROUND_MESSAGE,
+            _active_combat_participant,
+        )
+        from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+        fighting = _active_combat_participant(
+            actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
+        )
+        if fighting is not None:
+            if fighting.encounter.status != RoundStatus.DECLARING:
+                return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+            return _declare_taunt_in_fight(fighting, kwargs)
+        joined = _taunt_a_fighter(actor, kwargs)
+        if joined is not None:
+            return joined
+        if kwargs.get("opponent_id") is not None or kwargs.get("ally_participant_id") is not None:
+            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
+        _template, result = self._resolve_template(actor, context, **kwargs)
+        _lay_taunted_after_roll(actor, kwargs, result)
+        return result
+
+
+def _taunt_target_character(kwargs: dict[str, Any]) -> ObjectDB | None:
+    """The character a taunt names by ``target`` or a persona id, or None."""
+    from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
+
+    target = kwargs.get("target")
+    if target is not None and not isinstance(target, int):
+        return target
+    persona_id = target if isinstance(target, int) else kwargs.get("target_persona_id")
+    if persona_id is None:
+        return None
+    return resolve_persona_pk_to_character(persona_id)
+
+
+def _fighter_persona_id(kwargs: dict[str, Any]) -> int | None:
+    """The face a fighter named by seat answers to, or None when the kwargs name none.
+
+    A taunt that already carries a persona id is read as it stands.
+    """
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if kwargs.get("target_persona_id") is not None:
+        return None
+    sheet = None
+    seat_id = kwargs.get("ally_participant_id")
+    if seat_id is not None:
+        seat = (
+            CombatParticipant.objects.filter(pk=seat_id).select_related("character_sheet").first()
+        )
+        sheet = None if seat is None else seat.character_sheet
+    else:
+        target = kwargs.get("target")
+        if target is not None and not isinstance(target, int):
+            sheet = target.character_sheet
+    if sheet is None:
+        return None
+    try:
+        return active_persona_for_sheet(sheet).pk
+    except ObjectDoesNotExist:
+        return None
+
+
+def _fight_target(participant: Any, kwargs: dict[str, Any]) -> Any:
+    """The opponent or fighter a taunt names in ``participant``'s fight, or a refusal string."""
+    from actions.definitions.combat_maneuvers import (  # noqa: PLC0415
+        _NO_SUCH_ALLY_MSG,
+        _NO_SUCH_OPPONENT_MSG,
+        _TAUNT_ONE_TARGET_MSG,
+        _resolve_ally,
+        _resolve_opponent,
+    )
+    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
+
+    opponent_id = kwargs.get("opponent_id")
+    ally_id = kwargs.get("ally_participant_id")
+    named = _taunt_target_character(kwargs) if opponent_id is None and ally_id is None else None
+    if sum(x is not None for x in (opponent_id, ally_id, named)) != 1:
+        return _TAUNT_ONE_TARGET_MSG
+    if ally_id is not None:
+        return _resolve_ally(participant, ally_id) or _NO_SUCH_ALLY_MSG
+    if opponent_id is not None:
+        return _resolve_opponent(participant, opponent_id) or _NO_SUCH_OPPONENT_MSG
+    sheet = named.character_sheet
+    fighter = (
+        None
+        if sheet is None
+        else CombatParticipant.objects.filter(
+            encounter=participant.encounter, character_sheet=sheet
+        ).first()
+    )
+    if fighter is not None:
+        return fighter
+    opponent = CombatOpponent.objects.filter(
+        encounter=participant.encounter, objectdb=named, status=OpponentStatus.ACTIVE
+    ).first()
+    return opponent or _TAUNT_NOT_IN_THE_FIGHT
+
+
+def _taunt_name(target: Any) -> str:
+    """What the taunter reads for her target: an opponent's name, a fighter's face."""
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.combat.surge_rolls import persona_name_of  # noqa: PLC0415
+
+    return persona_name_of(target) if isinstance(target, CombatParticipant) else target.name
+
+
+def _declare_taunt_in_fight(participant: Any, kwargs: dict[str, Any]) -> ActionResult:
+    """The fight's Taunt: declared now as the round's action, rolled when the round resolves."""
+    from world.combat.services import declare_taunt  # noqa: PLC0415
+
+    target = _fight_target(participant, kwargs)
+    if isinstance(target, str):
+        return ActionResult(success=False, message=target)
+    try:
+        declare_taunt(participant, target)
+    except ValueError as err:
+        return ActionResult(success=False, message=str(err))
+    return ActionResult(success=True, message=f"You taunt {_taunt_name(target)}.")
+
+
+def _fighter_in_a_fight(named: ObjectDB) -> Any:
+    """The fighter or opponent in a running fight that ``named`` is, or None."""
+    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    sheet = named.character_sheet
+    if sheet is not None:
+        context = resolve_combat_round_context(sheet)
+        return None if context is None else context.participant
+    return (
+        CombatOpponent.objects.filter(
+            objectdb=named,
+            status=OpponentStatus.ACTIVE,
+            encounter__status__in={RoundStatus.DECLARING, RoundStatus.RESOLVING},
+        )
+        .select_related("encounter")
+        .first()
+    )
+
+
+def taunt_is_a_fight_move(actor: ObjectDB, target: ObjectDB) -> bool:
+    """Whether a taunt of ``target`` by ``actor`` is the fight's Taunt, not a scene request.
+
+    True while the taunter is fighting or the target is in a fight (#5328). Telnet's
+    ``taunt <name>`` reads this to pick its path.
+    """
+    from actions.definitions.combat_maneuvers import _active_combat_participant  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    fighting = _active_combat_participant(
+        actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
+    )
+    return fighting is not None or _fighter_in_a_fight(target) is not None
+
+
+def _taunt_a_fighter(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | None:
+    """A taunter outside the fight who taunts someone in it joins and declares (#5328).
+
+    None when the named target is in no fight, which leaves the taunt a scene request.
+    """
+    from actions.definitions.combat_maneuvers import JOINED_FIGHT_MESSAGE  # noqa: PLC0415
+    from world.combat.services import join_and_declare_taunt  # noqa: PLC0415
+
+    named = _taunt_target_character(kwargs)
+    target = None if named is None else _fighter_in_a_fight(named)
+    if target is None:
+        return None
+    sheet = actor.character_sheet
+    if sheet is None:
+        return ActionResult(success=False, message="You have no character to join with.")
+    encounter = target.encounter
+    if encounter.room_id is not None and encounter.room != actor.location:
+        return ActionResult(success=False, message="There is no encounter to join here.")
+    try:
+        join_and_declare_taunt(encounter, sheet, target)
+    except ValueError as err:
+        return ActionResult(success=False, message=str(err))
+    return ActionResult(
+        success=True, message=f"{JOINED_FIGHT_MESSAGE} You taunt {_taunt_name(target)}."
+    )
+
+
+def _lay_taunted_after_roll(actor: ObjectDB, kwargs: dict[str, Any], result: ActionResult) -> None:
+    """Leave Taunted on the target of a scene taunt that rolled a success (#5328)."""
+    from world.combat.services import apply_taunted  # noqa: PLC0415
+
+    resolution = (result.data or {}).get("resolution")
+    main = None if resolution is None else resolution.main_result
+    if main is None or main.check_result.success_level < 1:
+        return
+    target = _taunt_target_character(kwargs)
+    if target is not None:
+        apply_taunted(target, source_character=actor, severity=main.check_result.success_level)
 
 
 @dataclass
@@ -841,7 +1094,7 @@ class RestoreSenseAction(_SocialTemplateAction):
     name: str = "Calm"
     icon: str = "heart-pulse"
     template_name: str = "Calm"
-    description: str = "Talk a berserk ally down through force of personality and connection."
+    description: str = "Talk someone down from a rage or a wound to their pride."
 
     def dispatch_effects(
         self,
@@ -953,6 +1206,7 @@ class ResolveFlourishOfferAction(Action):
 
 # Module-level singletons — registered in actions/registry.py
 intimidate = IntimidateAction()
+taunt = TauntAction()
 persuade = PersuadeAction()
 deceive = DeceiveAction()
 flirt = FlirtAction()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     CombatManeuver,
@@ -13,6 +15,7 @@ from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAc
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
+from world.combat.services.encounter.participant import join_encounter, refuse_join
 from world.combat.services.encounter.threat import accumulate_threat
 from world.combat.services.techniques.kindled_deed import award_unrolled
 from world.combat.surge_rolls import (
@@ -27,6 +30,73 @@ from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
 from world.scenes.constants import RoundStatus
 
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+    from world.combat.models import CombatEncounter
+
+
+def apply_taunted(
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - an NPC opponent's object or a character
+    *,
+    source_character: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the taunter, any object
+    severity: int,
+) -> bool:
+    """Lay the designated Taunted condition on ``target`` at ``severity`` (#5328).
+
+    The one place every successful Taunt lays it, in a scene or a fight, on a player
+    character or an NPC. The condition is found through
+    ``SocialManeuverConfig.taunt_success_condition``, never by name; an unset designation
+    is listed on the Required content dashboard and lays nothing. Returns whether a
+    condition was applied.
+    """
+    from world.conditions.services import apply_condition  # noqa: PLC0415
+
+    taunted = get_social_maneuver_config().taunt_success_condition
+    if taunted is None or severity < 1:
+        return False
+    result = apply_condition(
+        target,
+        taunted,
+        severity=severity,
+        source_character=source_character,
+        source_description="Taunted.",
+    )
+    return result.success
+
+
+def _taunt_targets(
+    encounter: CombatEncounter,
+    target: CombatOpponent | CombatParticipant,
+    *,
+    taunter: CombatParticipant | None,
+) -> tuple[CombatOpponent | None, CombatParticipant | None]:
+    """Check ``target`` can be taunted in ``encounter``: (opponent, ally), one of them set.
+
+    ``taunter`` is None for a character who has not joined the fight yet.
+
+    Raises:
+        ValueError: The target cannot be taunted, in the rules' own words.
+    """
+    from world.vitals.services import is_dead  # noqa: PLC0415
+
+    if isinstance(target, CombatParticipant):
+        if taunter is not None and target.pk == taunter.pk:
+            msg = "Cannot taunt yourself."
+            raise ValueError(msg)
+        if target.encounter_id != encounter.pk or target.status != ParticipantStatus.ACTIVE:
+            msg = "Taunt target must be an active participant in this encounter."
+            raise ValueError(msg)
+        if is_dead(target.character_sheet):
+            msg = "Cannot taunt: the target is dead."
+            raise ValueError(msg)
+        return None, target
+    if target.encounter_id != encounter.pk or target.status != OpponentStatus.ACTIVE:
+        msg = "Taunt target must be an active opponent in this encounter."
+        raise ValueError(msg)
+    return target, None
+
 
 def declare_taunt(
     participant: CombatParticipant,
@@ -36,11 +106,13 @@ def declare_taunt(
 
     Against an opponent, TAUNT rolls a wits/Persuasion(Intimidation) check at round-tick
     against the target's Composure; on success it accumulates threat on the existing
-    ``ThreatRecord`` seam, biasing the NPC's target selection toward the taunter.
+    ``ThreatRecord`` seam, biasing the NPC's target selection toward the taunter, and leaves
+    the designated Taunted condition on the opponent (#5328).
     Against another player character it stores the target on ``focused_ally_target`` and
     the resolution turns the taunter's check rating into a potency the target rolls Composure
-    against (a rolled surge, #4737). This function only records the declaration, and
-    refuses nothing a taunted player character later declares.
+    against (a rolled surge, #4737); a failed roll also leaves her Taunted (#5328). This
+    function only records the declaration, and refuses nothing a taunted player character
+    later declares.
     """
     from world.vitals.services import is_dead  # noqa: PLC0415
 
@@ -60,24 +132,7 @@ def declare_taunt(
         msg = "Cannot taunt: character is dead."
         raise ValueError(msg)
 
-    opponent_target: CombatOpponent | None = None
-    ally_target: CombatParticipant | None = None
-    if isinstance(target, CombatParticipant):
-        if target.pk == participant.pk:
-            msg = "Cannot taunt yourself."
-            raise ValueError(msg)
-        if target.encounter_id != encounter.pk or target.status != ParticipantStatus.ACTIVE:
-            msg = "Taunt target must be an active participant in this encounter."
-            raise ValueError(msg)
-        if is_dead(target.character_sheet):
-            msg = "Cannot taunt: the target is dead."
-            raise ValueError(msg)
-        ally_target = target
-    else:
-        if target.encounter_id != encounter.pk or target.status != OpponentStatus.ACTIVE:
-            msg = "Taunt target must be an active opponent in this encounter."
-            raise ValueError(msg)
-        opponent_target = target
+    opponent_target, ally_target = _taunt_targets(encounter, target, taunter=participant)
 
     action, _ = upsert_round_action(
         participant,
@@ -100,6 +155,39 @@ def declare_taunt(
         },
     )
     return action
+
+
+def join_and_declare_taunt(
+    encounter: CombatEncounter,
+    character_sheet: CharacterSheet,
+    target: CombatOpponent | CombatParticipant,
+) -> CombatRoundAction:
+    """Join the fight ``target`` is in and declare a Taunt at them (#5328).
+
+    Taunting someone who is in a fight puts the taunter in it, as a Rally does (#3771).
+    Every refusal the join or the declaration can raise is checked before the join writes
+    anything, so a refused taunter neither joins nor declares.
+
+    Raises:
+        ValueError: The join or the Taunt is refused.
+    """
+    from world.vitals.services import is_dead  # noqa: PLC0415
+
+    refuse_join(encounter, character_sheet)
+    if encounter.status != RoundStatus.DECLARING:
+        msg = (
+            f"Cannot taunt: encounter status is "
+            f"'{encounter.get_status_display()}', expected 'Declaring'."
+        )
+        raise ValueError(msg)
+    if is_dead(character_sheet):
+        msg = "Cannot taunt: character is dead."
+        raise ValueError(msg)
+    if isinstance(target, CombatParticipant) and target.character_sheet_id == character_sheet.pk:
+        msg = "Cannot taunt yourself."
+        raise ValueError(msg)
+    _taunt_targets(encounter, target, taunter=None)
+    return declare_taunt(join_encounter(encounter, character_sheet), target)
 
 
 def _resolve_taunt_on_participant(
@@ -154,6 +242,13 @@ def _resolve_taunt_on_participant(
         rank_gap=result.rank_difference if result.chart is not None else None,
         check_result=result,
     )
+    # A Composure roll she fails leaves her Taunted at the depth of the failure (#5328).
+    if result.success_level <= -1:
+        apply_taunted(
+            target.character_sheet.character,
+            source_character=participant.character_sheet.character,
+            severity=-result.success_level,
+        )
 
 
 def _resolve_taunt(
@@ -184,6 +279,13 @@ def _resolve_taunt(
                 participant,
                 success_level * TAUNT_THREAT_PER_LEVEL,
             )
+            # The NPC is left Taunted at the taunter's success level (#5328).
+            if target.objectdb is not None:
+                apply_taunted(
+                    target.objectdb,
+                    source_character=participant.character_sheet.character,
+                    severity=success_level,
+                )
     elif action.focused_ally_target is not None:
         _resolve_taunt_on_participant(participant, action.focused_ally_target)
         # #5124: the taunter rolls nothing against a player character (the target rolls).

@@ -7211,10 +7211,12 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description Declare a taunting maneuver against an opponent or an ally (#2015, #4737).
+     * @description Declare the round's Taunt at an opponent or another fighter (#2015, #4737, #5328).
      *
      *     Requires exactly one of ``opponent_id`` (an active opponent, drawing its aggro)
-     *     or ``participant_id`` (an active ally, goaded into a rolled surge).
+     *     or ``participant_id`` (another fighter, who rolls Composure against it). The same
+     *     ``taunt`` action a scene uses declares it, so a fighter who has closed Taunting
+     *     refuses it with her consent line.
      */
     post: operations['combat_taunt_create'];
     delete?: never;

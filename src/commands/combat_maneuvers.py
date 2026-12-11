@@ -40,7 +40,7 @@ _SUBVERBS: dict[str, str] = {
     "rally": "rally",
     "digdeep": "combat_dig_deep",
     "demoralize": "combat_demoralize",
-    "taunt": "combat_taunt",
+    "taunt": "taunt",
     "parley": "combat_parley",
     "mark": "combat_mark",
     "dodge": "combat_dodge",
@@ -154,7 +154,8 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
                                      free dig deep from an ally's rally); once a round;
                                      a kindled resonance you name makes the surge larger
         combat demoralize <opp>     - break an opponent's nerve (morale damage)
-        combat taunt <opp|ally>      - draw an NPC's aggro, or goad an ally into a surge
+        combat taunt <name>         - mock or provoke someone; in a fight, draw a foe's
+                                     attention or rattle another fighter
         combat parley <opp>          - talk a wavering foe down mid-fight
         combat mark <opp>           - mark a foe for your covenant-mates this round
         combat dodge [<place>|here|off] - where you land if you dodge this round
@@ -846,7 +847,7 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
             "interpose [ally] [with <technique>] [into <dest>] [soulfray], "
             "succor <ally>, "
             "use <item> [on <target>], "
-            "rally <ally>, demoralize <opp>, taunt <opp|ally>, parley <opp>, mark <opp>, "
+            "rally <ally>, demoralize <opp>, taunt <name>, parley <opp>, mark <opp>, "
             "charge <opp> with <technique>, joust with <technique>, "
             "engage <opp>, disengage, "
             "join, leave, ready, "

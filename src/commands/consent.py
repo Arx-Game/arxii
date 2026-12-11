@@ -193,6 +193,39 @@ class CmdIntimidate(ConsentRequestCommand):
     action_key = "intimidate"
 
 
+class CmdTaunt(ConsentRequestCommand):
+    """Mock or provoke someone; in a fight, draw a foe's attention or rattle another fighter.
+
+    Outside a fight they must accept or deny. In a fight it is the round's declared action.
+
+    Usage:
+        taunt <name> [aim=<what for>]
+    """
+
+    key = "taunt"
+    action_key = "taunt"
+
+    def _execute(self) -> None:
+        from actions.definitions.social import taunt_is_a_fight_move  # noqa: PLC0415
+        from actions.registry import get_action  # noqa: PLC0415
+
+        raw, _being, _line = split_invocation((self.args or "").strip())
+        raw, _aim = self._extract_aim(raw)
+        raw, *_pull = self._extract_pull_keywords(raw)
+        name = raw.strip()
+        if not name:
+            msg = "Whom do you want to taunt?"
+            raise CommandError(msg)
+        target = self.search_or_raise(name)
+        if not taunt_is_a_fight_move(self.caller, target):
+            super()._execute()
+            return
+        # A fight's taunt is declared, not asked for: the one action does it.
+        result = get_action(self.action_key).run(actor=self.caller, target=target)
+        if result.message:
+            self.send_result(result.message, failed=not result.success)
+
+
 class CmdPersuade(ConsentRequestCommand):
     """Attempt to persuade another character (they must accept or deny).
 

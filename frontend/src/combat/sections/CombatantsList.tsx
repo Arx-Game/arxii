@@ -169,8 +169,8 @@ function HpBar({ health, maxHealth, className }: HpBarProps) {
 }
 
 /** One ally-targeted maneuver offered by a participant row's click-menu (#4737). */
-const ALLY_MANEUVERS: { key: 'combat_taunt'; label: string }[] = [
-  { key: 'combat_taunt', label: 'Taunt' },
+const ALLY_MANEUVERS: { key: 'taunt'; label: string }[] = [
+  { key: 'taunt', label: 'Taunt' },
 ];
 
 interface AllyMenuProps {
@@ -354,12 +354,12 @@ function moraleStateLabel(state: string | null | undefined): string {
 
 /** One opponent-targeted maneuver offered by the click-menu (#3381). */
 const OPPONENT_MANEUVERS: {
-  key: 'combat_taunt' | 'combat_demoralize' | 'combat_parley' | 'combat_mark';
+  key: 'taunt' | 'combat_demoralize' | 'combat_parley' | 'combat_mark';
   label: string;
   /** The compulsion payload's key for this maneuver; Mark is free, so it has none. */
   compulsionKey?: string;
 }[] = [
-  { key: 'combat_taunt', label: 'Taunt', compulsionKey: 'taunt' },
+  { key: 'taunt', label: 'Taunt', compulsionKey: 'taunt' },
   { key: 'combat_demoralize', label: 'Demoralize', compulsionKey: 'demoralize' },
   { key: 'combat_parley', label: 'Parley', compulsionKey: 'parley' },
   { key: 'combat_mark', label: 'Mark' },

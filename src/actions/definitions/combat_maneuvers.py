@@ -1052,55 +1052,6 @@ class DemoralizeAction(Action):
 
 
 @dataclass
-class TauntAction(Action):
-    """Taunt an opponent or another player character (wraps ``declare_taunt``).
-
-    Name an opponent with ``opponent_id`` to draw its aggro, or an ally with
-    ``ally_participant_id`` to goad them into a rolled surge (#4737). Exactly one.
-    """
-
-    key: str = "combat_taunt"
-    name: str = "Taunt"
-    icon: str = "target"
-    category: str = "combat"
-    action_category: ActionCategory = ActionCategory.SOCIAL
-    target_type: TargetType = TargetType.SINGLE
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        opponent_id: int | None = None,
-        ally_participant_id: int | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        from world.combat.services import declare_taunt  # noqa: PLC0415
-        from world.scenes.constants import RoundStatus  # noqa: PLC0415
-
-        participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
-        if participant is None:
-            return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
-        if (opponent_id is None) == (ally_participant_id is None):
-            return ActionResult(success=False, message=_TAUNT_ONE_TARGET_MSG)
-        target: CombatOpponent | CombatParticipant | None
-        if ally_participant_id is not None:
-            target = _resolve_ally(participant, ally_participant_id)
-            if target is None:
-                return ActionResult(success=False, message=_NO_SUCH_ALLY_MSG)
-            success_message = "You taunt your ally."
-        else:
-            target = _resolve_opponent(participant, opponent_id)
-            if target is None:
-                return ActionResult(success=False, message=_NO_SUCH_OPPONENT_MSG)
-            success_message = "You taunt your foe."
-        try:
-            declare_taunt(participant, target)
-        except ValueError as err:
-            return ActionResult(success=False, message=str(err))
-        return ActionResult(success=True, message=success_message)
-
-
-@dataclass
 class ParleyAction(Action):
     """Parley with an opponent — talk them down (wraps ``declare_parley``)."""
 
