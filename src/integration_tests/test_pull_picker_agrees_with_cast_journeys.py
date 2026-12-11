@@ -191,6 +191,35 @@ class ChoosingAPullForACast(JourneyCase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self.balance(), 9)
 
+    def test_an_organization_thread_off_the_organizations_business_is_still_a_paid_pull(
+        self,
+    ) -> None:
+        """#2731 turns the organization thread's free boost off away from the organization's
+        business; the paid pull stays as it was: offered and charged anywhere (ADR-0169)."""
+        from world.societies.factories import OrganizationFactory
+
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.ORGANIZATION,
+            resonance=self.resonance,
+            tier=1,
+            flat_bonus_amount=3,
+        )
+        thread = ThreadFactory(
+            owner=self.ysmay.sheet_data,
+            resonance=self.resonance,
+            target_kind=TargetKind.ORGANIZATION,
+            target_organization=OrganizationFactory(),
+            target_trait=None,
+            level=10,
+        )
+
+        row = self.picker_rows()[thread.pk]
+        response = self.cast_with_pull_on(thread)
+
+        self.assertTrue(row["applicable"])
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.balance(), 9)
+
     def sanctum_thread_in(self, room):
         from evennia_extensions.factories import RoomProfileFactory
         from world.magic.constants import SanctumSlotKind

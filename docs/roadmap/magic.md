@@ -765,6 +765,16 @@ bump never lands where the ladder's own tiers actually sit.
 - Full detail: `docs/systems/conditions.md`'s "Capability magnitude curve" section,
   `docs/systems/magic.md`'s "Capability Magnitude Curve — Technique & Thread Grants"
   section, and `docs/adr/0169-capability-magnitude-curves-geometrically-with-contextual-power.md`.
+- **The ORGANIZATION thread's free boost (#2731 — BUILT, ADR-2731)**: the arm that #2708
+  deferred is built. An organization thread's tier-0 boost works free while the character
+  is on the organization's business, one shared check
+  (`world.societies.on_business.is_on_organization_business`) that a Court vow's engagement
+  now reads too: a place the organization holds, a person it has an opinion of (friend or
+  foe, or its head's regard), or a mission it commissioned or an active story that names
+  it as a subject (`StoryProtectedSubject`; every organization a story names counts). The paid pull is unchanged. Not authored yet: the tier-0
+  `ThreadPullEffect` rows an organization thread's boost reads (staff content, no rows
+  ship in the repo).
+
 ## Cast observation — style-driven concealment (#2710 — BUILT, 2026-07-26)
 
 "How absolute is subtle casting" (#2700's follow-on, now that style hangs off the

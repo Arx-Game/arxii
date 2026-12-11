@@ -2748,7 +2748,8 @@ style's skill while it counts), the same context `commit_combat_pull` validates 
 threads against. So a pull committed with a clash contribution on one technique adds
 nothing to a cast of an unrelated technique that round, and the reverse; a GIFT,
 relationship, facet or organization thread is always in a cast's action and reaches every
-cast. The readers that go through it: `_sum_active_flat_bonuses` (technique resolution and
+cast. This describes the paid side only: the organization thread's free boost is a
+separate test, true only while she is on the organization's business (#2731, ADR-2731). The readers that go through it: `_sum_active_flat_bonuses` (technique resolution and
 the enchanted Strike's technique roll), `CombatTechniqueResolver._sum_intensity_bump_pulls`
 (the cast's `COMBAT_PULL` power-ledger stage), `compute_intensity_for_clash` (the clash
 floor), and a clash contribution's own roll and power (`commit_to_clash`, which before
@@ -7430,17 +7431,20 @@ function**, not a shared one with an `ambient=` flag. A pull is paid for, so
 the action graph (GIFT, RELATIONSHIP_*); a free passive contribution costs nothing, so
 every arm of `_anchor_ambiently_active` tests real state instead — a GIFT arm checks the
 involved technique's actual gift, a SANCTUM arm checks the character's actual current
-room, a FACET arm checks actually-worn items. Nine arms total (COVENANT_ROLE, TECHNIQUE,
-GIFT, TRAIT, SANCTUM, RELATIONSHIP_TRACK, RELATIONSHIP_CAPSTONE, FACET, MANTLE);
-`ORGANIZATION` deliberately returns `False` (needs-design follow-up — `PullActionContext`
-carries no org/mission marker yet). The canonical case this predicate exists to catch: a
+room, a FACET arm checks actually-worn items. Ten arms total (COVENANT_ROLE, TECHNIQUE,
+GIFT, TRAIT, SANCTUM, RELATIONSHIP_TRACK, RELATIONSHIP_CAPSTONE, FACET, MANTLE, ORGANIZATION);
+the `ORGANIZATION` arm (#2731) is true while the character is on the organization's business,
+`world.societies.on_business.is_on_organization_business` (a place it holds, a person it has
+an opinion of, a mission it commissioned, or a story that names it as a subject; ADR-2731). The paid pull
+`_anchor_in_action` is unchanged and still treats an organization thread as always involved.
+The canonical case this predicate exists to catch: a
 pyromancer's fire-gift thread must not raise their ability to climb a wall.
 
 `get_effective_capability_value(sheet, capability, *, action_ctx=None)` (the agency
 oracle, `world/conditions/services.py`) threads an optional real `PullActionContext`
 through to the technique-grant power derivation above. Full detail (severity-scaling fix
 on `ConditionCapabilityEffect`, the ambient-default fallback and its `TRAIT`-thread
-limitation, the ORGANIZATION deferral, the two-grant-path disambiguation) lives in
+limitation, the ORGANIZATION arm, the two-grant-path disambiguation) lives in
 `docs/systems/conditions.md`'s "Capability magnitude curve" section and
 `docs/adr/0169-capability-magnitude-curves-geometrically-with-contextual-power.md`.
 

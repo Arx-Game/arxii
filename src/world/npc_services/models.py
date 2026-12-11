@@ -16,6 +16,8 @@ fields + the real effect handler body.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -25,6 +27,7 @@ from core.managers import ArxSharedMemoryManager
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.contributors.models import CreditedContent
 from world.npc_services.constants import (
     DrawMode,
@@ -1236,7 +1239,7 @@ REGARD_MAX = 1000
 regard_validators = [MinValueValidator(REGARD_MIN), MaxValueValidator(REGARD_MAX)]
 
 
-class NpcRegard(DiscriminatorMixin, SharedMemoryModel):
+class NpcRegard(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel):
     """A notable NPC's signed opinion of a persona, an Organization, or a Society.
 
     General opinion axis — positive is favor, negative is hostility. There is
@@ -1250,6 +1253,11 @@ class NpcRegard(DiscriminatorMixin, SharedMemoryModel):
     because Postgres never treats ``NULL = NULL`` as a match — a single
     constraint across all three nullable columns would let duplicates through.
     """
+
+    # The holder's ``cached_active_regards_held`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("holder_persona", "cached_active_regards_held")
+    ]
 
     DISCRIMINATOR_FIELD = "target_type"
     DISCRIMINATOR_MAP = {

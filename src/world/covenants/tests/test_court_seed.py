@@ -5,13 +5,12 @@ a master NPC sheet, a convened COURT covenant with that master as leader, a
 servant holding a themed COURT role whose thread pulls a combat FLAT_BONUS, the
 master's NPCRole fronting the Court's backing Organization, and an ACTIVE Court
 mission the servant is a participant on. The whole point is that the engagement
-predicate ``has_active_court_mission`` returns True for the seeded servant.
+check ``is_on_organization_business`` returns True for the seeded servant.
 """
 
 from django.test import TestCase
 
 from world.covenants.constants import CovenantType
-from world.covenants.court_missions import has_active_court_mission
 from world.covenants.factories import (
     CourtPactFactory,
     make_court_with_mission,
@@ -21,6 +20,7 @@ from world.covenants.models import CharacterCovenantRole, CourtPact, CovenantRol
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.models import ThreadPullEffect
 from world.missions.constants import MissionStatus
+from world.societies.on_business import is_on_organization_business
 
 
 class WireCourtRolePowersCatalogTests(TestCase):
@@ -117,8 +117,5 @@ class MakeCourtWithMissionTests(TestCase):
 
     def test_engagement_predicate_true_for_servant(self):
         self.assertTrue(
-            has_active_court_mission(
-                character_sheet=self.seed.servant_sheet,
-                covenant=self.seed.covenant,
-            )
+            is_on_organization_business(self.seed.servant_sheet, self.seed.covenant.organization)
         )

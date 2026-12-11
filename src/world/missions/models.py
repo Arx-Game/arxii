@@ -1837,11 +1837,16 @@ class MissionInstance(SharedMemoryModel):
         return f"{self.template.name} ({self.status})"
 
 
-class MissionParticipant(SharedMemoryModel):
+class MissionParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """A character taking part in a :class:`MissionInstance`.
 
     Exactly one participant per instance is the contract holder.
     """
+
+    # The sheet's ``cached_mission_participations`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character", "cached_mission_participations")
+    ]
 
     instance = models.ForeignKey(
         MissionInstance,

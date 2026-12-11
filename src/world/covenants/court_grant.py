@@ -31,10 +31,10 @@ def completed_court_mission_count(
 ) -> int:
     """Count of this servant's COMPLETE MissionInstance rows for covenant's org.
 
-    Mirrors has_active_court_mission's org-match (world/covenants/court_missions.py)
-    but counts COMPLETE instead of filtering ACTIVE. Lazy-imports world.missions to
-    avoid a covenants -> missions import cycle (same reason has_active_court_mission
-    lazy-imports it).
+    Matches a mission to the Court the way ``is_on_organization_business`` does
+    (``world/societies/on_business.py``): the offering NPC's role fronts for the
+    covenant's organization. Counts COMPLETE instead of reading ACTIVE. Lazy-imports
+    world.missions to avoid a covenants -> missions import cycle.
     """
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInstance  # noqa: PLC0415

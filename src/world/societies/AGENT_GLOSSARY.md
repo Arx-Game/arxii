@@ -55,6 +55,15 @@ _Avoid_: target organization, affected org.
 Staff-authored, one-directional: organization F follows organization D's reputation changes by a share (1 to 50 percent), the same way as an **ally**, the opposite way as a **rival**. One step only. Not an `OrgPact` (player diplomacy made in play).
 _Avoid_: enemy, alliance (that is `OrgPact`), faction link.
 
+**On the organization's business** (`is_on_organization_business`, #2731, ADR-2731):
+Whether a character is doing an organization's work right now: true while she is in a place it
+holds, with a person it has an opinion of (friend or foe, or its head's regard), or on a
+mission it commissioned or a story that names it as a subject (`StoryProtectedSubject`; every
+organization a story names counts). One check that an organization thread's free boost and a Court
+servant's engagement both read. The Court's own wording for the same thing is "on the master's
+business".
+_Avoid_: on a mission for the organization (a mission is only one of the three ways), org activity.
+
 **Principle Axes**:
 The six −5..+5 value axes — mercy, method, status, change, allegiance, power — that define a Society's (or Organization's) moral character; archetype vectors dot-product against them to produce reputation deltas.
 _Avoid_: alignment, morals, stats.

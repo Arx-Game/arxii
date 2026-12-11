@@ -704,6 +704,23 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         ``ThreadPerkShown`` save or delete (``PopsParentRowsMixin``)."""
         return list(self.shown_perks.order_by("pk"))
 
+    @PrunedCachedProperty
+    def cached_organization_reputations(self) -> list:
+        """This face's reputation row with each organization, loaded once (#2731). Only a
+        primary or established face has any. Cleared by any ``OrganizationReputation`` save
+        or delete (``PopsParentRowsMixin``)."""
+        return list(self.organization_reputations.all())
+
+    @PrunedCachedProperty
+    def cached_active_regards_held(self) -> list:
+        """The opinions of other faces this one holds now, loaded once (#2731). Ended rows
+        are left out. Cleared by any ``NpcRegard`` save or delete."""
+        from world.npc_services.constants import RegardTargetType  # noqa: PLC0415
+
+        return list(
+            self.regards_held.filter(target_type=RegardTargetType.PERSONA, ended_at__isnull=True)
+        )
+
     @property
     def details_box_or_none(self) -> DetailsBox | None:
         """This face's details box, or None, from ``cached_details_box``."""

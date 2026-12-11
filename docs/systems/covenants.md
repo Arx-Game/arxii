@@ -831,17 +831,22 @@ Raises `CourtGulfViolationError` if `power_tier_of_sheet(servant) >= power_tier_
 no class level counts as level 1).
 This check runs before the `MentorBondConfig` gate so it fires even without a seeded config.
 
-### Mission-driven engagement (`world.covenants.court_missions`)
+### Business-driven engagement (`world.societies.on_business`, #2731)
 
-`has_active_court_mission(*, character_sheet, covenant) -> bool` — single `.exists()` query;
-True iff the character participates in an ACTIVE `MissionInstance` whose
-`source_offer.role.faction_affiliation_id` matches `covenant.organization_id`. A `NULL`
-`source_offer` (legacy/staff-seeded runs) never matches — correct behavior.
+`is_on_organization_business(character_sheet, covenant.organization) -> bool` is the one
+test, shared with the organization thread's free boost (ADR-2731). It is true when any one
+of three holds: a place the Court holds (owned room, a tenant or trustee lease, or an area),
+a person she is dealing with whom the Court has an opinion of (its reputation for that
+persona outside the Unknown band, or a nonzero `NpcRegard` held by the Court's leader), or an
+active mission whose offer's NPC role fronts the Court (`faction_affiliation`), or an active
+story that names the Court's organization as a subject (an active `StoryProtectedSubject`). A `NULL` `source_offer` (a room-trigger run)
+never matches. The leader is the Court's one head: the opinion source is the Court's own
+`leader.primary_persona`.
 
-`can_engage_membership` (COURT branch in `world/covenants/handlers.py`) gates engagement on this
-predicate. `_auto_engage_court` in `services.py` auto-engages newly inducted Court servants when
-the predicate is satisfied. Battle covenants use `not is_dormant` as their gate; the Court
-mission-gate is new dedicated machinery.
+`can_engage_membership` (COURT branch in `world/covenants/handlers.py`) gates engagement on
+this function. `_auto_engage_court` in `services.py` auto-engages Court servants when it holds.
+Battle covenants use `not is_dormant` as their gate. Before #2731 the Court's gate was an
+active Court mission alone (`court_missions.has_active_court_mission`, removed).
 
 ### Continuous vow enforcement (#2051)
 
@@ -1786,8 +1791,8 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 - Magic (`COVENANT_ROLE` Thread anchor cap = `current_level × 10`, bounded for COURT roles by
   `CourtPact.granted_pull_cap` via `_bound_covenant_role_cap_by_court_grant`; `MentorsVowRitualFactory`;
   `spend_resonance_for_imbuing` hooks `fire_subrole_discoveries` after each imbue)
-- Missions (`has_active_court_mission` queries `MissionInstance` + `NPCServiceOffer` + `NPCRole`
-  + `faction_affiliation` to gate COURT engagement)
+- Societies (`is_on_organization_business` reads missions, stories, locations, reputation and
+  `NpcRegard` to gate COURT engagement; #2731)
 - Mechanics (`covenant_role_bonus` in modifier walk; `level_override` via `bond_adjusted_level`)
 - Items (`gear_archetype` on `ItemTemplate`)
 - Combat (level terms for attack, defense, toughness and damage; the combat style's
@@ -1815,7 +1820,6 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 - `discovery.py` — `fire_subrole_discoveries` (sub-role discovery beat)
 - `mentorship.py` — `effective_combat_level` and Mentor's Vow math; `assert_membership_level_allowed`
   (COURT gulf arm)
-- `court_missions.py` — `has_active_court_mission` (mission-driven engagement predicate)
 - `power_tier.py` — `power_tier_for_level` (gulf enforcement helper)
 - `factories.py` — `seed_resonance_subrole_slice`, `SubroleCovenantRoleFactory`
 - `treasury.py` — `covenant_treasury`, `deposit_covenant_funds`,

@@ -657,14 +657,14 @@ functions**, not one function with an `ambient=` flag: `_anchor_in_action` lets 
 *assert* involvement for anchor kinds with no anchor in the action graph (GIFT,
 RELATIONSHIP_*) because a pull is paid for; a free passive contribution costs nothing,
 so assertion is not enough — every arm of `_anchor_ambiently_active` tests real state.
-Nine arms: COVENANT_ROLE (delegates to `_anchor_in_action` — engagement is already
+Ten arms: COVENANT_ROLE (delegates to `_anchor_in_action` — engagement is already
 demonstrable), TECHNIQUE, GIFT (via `_gift_in_action`, narrowed per-call to
 `ctx.involved_techniques`), TRAIT, SANCTUM (character's actual current room),
 RELATIONSHIP_TRACK / RELATIONSHIP_CAPSTONE (`_relationship_target_present`), FACET
 (actually-worn items via `character.equipped_items.item_facets_for`), and MANTLE
-(`_mantle_worn`). **ORGANIZATION deliberately returns `False`** — its ratified rule
-("tied to organization missions or activities") needs a marker `PullActionContext` does
-not carry; a needs-design follow-up off #2708, not a gap. The canonical failure this
+(`_mantle_worn`), and ORGANIZATION (#2731: true while she is on the organization's
+business, `world.societies.on_business.is_on_organization_business`; the paid pull
+`_anchor_in_action` still treats an organization thread as always involved). The canonical failure this
 predicate prevents: a pyromancer's fire-gift thread must never raise their ability to
 climb a wall.
 

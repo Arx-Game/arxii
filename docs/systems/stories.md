@@ -171,6 +171,14 @@ Top-level campaign container.
 | `active_gms` | M2M → gm.GMProfile | |
 | `primary_table` | FK → gm.GMTable (nullable) | Lead GM's table; used for AGM claim permission check |
 
+**Organizations a story touches (#2731).** A story names an organization by giving it a
+`StoryProtectedSubject` row (`subject_kind=FACTION`, `subject_organization` set; story-level or
+beat-level), the same rows custody protection reads. While the story is ACTIVE, each of its
+active participants is on the business of every organization it names this way, any number of
+them (`world.societies.on_business`, owner ruling 2026-12-11: "Any named org counts"). There is
+no organization field on `Story` itself. `Story.cached_active_protected_subjects` holds the
+active rows; `StoryProtectedSubject` clears it on save and delete (`PopsParentRowsMixin`).
+
 ---
 
 ### GM ↔ Player Visibility Contract

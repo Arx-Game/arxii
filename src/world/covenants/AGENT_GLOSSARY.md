@@ -54,13 +54,15 @@ via `release_court_pact`; queried via `active_court_pact_for`.
 _Avoid_: mentor bond, patron, indenture.
 
 **Court mission / mission-driven engagement**:
-The engagement gate for a Court servant: `can_engage_membership` is True iff EITHER (a)
-`has_active_court_mission(character_sheet, covenant)` — the character is a
-participant in an ACTIVE `MissionInstance` whose `source_offer.role.faction_affiliation`
-matches the Court's backing organization — OR (b)
-`has_regarded_target_present(character_sheet, covenant)` — a persona the
-Court's leader holds a nonzero `NpcRegard` opinion of (favorable or hostile) is
-co-present in the servant's current scene (#1717). Both are scene-wide, not
+The engagement gate for a Court servant: `can_engage_membership` is
+`is_on_organization_business(character_sheet, covenant.organization)`
+(`world/societies/on_business.py`, #2731), the same check an organization thread's free
+boost uses. It is True when the servant stands in a room the Court's organization holds,
+shares her scene or fight with a person the organization has an opinion of (its reputation
+outside the Unknown band, or a nonzero `NpcRegard` held by the Court's leader, favorable or
+hostile; #1717), or is a participant in an ACTIVE mission whose
+`source_offer.role.faction_affiliation` matches the Court's organization, or in an active
+story that names that organization as a subject (`StoryProtectedSubject`). The check is scene-wide, not
 per-technique or per-target — a servant may only engage their Court role while
 on active business for the Court's org, or while someone their master cares
 about is right there with them.
