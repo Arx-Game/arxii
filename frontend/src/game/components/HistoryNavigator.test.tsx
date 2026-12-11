@@ -16,7 +16,9 @@ function renderWithClient(ui: React.ReactElement) {
 function conversation(overrides = {}) {
   return {
     ref: { kind: 'room' as const, key: 'scene:412' },
-    title: 'Scene 412',
+    title: 'The Lantern Hour',
+    participants: ['Ysmay', 'Hobb'],
+    excerpt: 'The lamps gutter low.',
     availability: 'retained' as const,
     canRead: true,
     canSend: false,
@@ -59,16 +61,19 @@ describe('HistoryNavigator', () => {
       'caravan',
       expect.any(String),
       undefined,
-      undefined
+      undefined,
+      expect.objectContaining({ relevant: true })
     );
   });
 
-  it('shows a Next page control when the conversations page has an after cursor', async () => {
+  it('shows an Older conversations control when the page has a before cursor', async () => {
     vi.spyOn(playQueries, 'fetchPlayConversations').mockResolvedValue({
       results: [
         {
           ref: { kind: 'room', key: 'scene:1' },
-          title: 'Scene 1',
+          title: 'The Lantern Hour',
+          participants: [],
+          excerpt: '',
           availability: 'retained',
           canRead: true,
           canSend: false,
@@ -78,12 +83,12 @@ describe('HistoryNavigator', () => {
           directUnread: 0,
         },
       ],
-      before: null,
-      after: 'cursor-token',
+      before: 'cursor-token',
+      after: null,
       snapshot: '2026-01-01T00:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
-    expect(await screen.findByRole('button', { name: /next page/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /older conversations/i })).toBeInTheDocument();
   });
 
   it('resets the conversations cursor to page 1 when the From date filter changes', async () => {
@@ -92,7 +97,9 @@ describe('HistoryNavigator', () => {
       results: [
         {
           ref: { kind: 'room', key: 'scene:1' },
-          title: 'Scene 1',
+          title: 'The Lantern Hour',
+          participants: [],
+          excerpt: '',
           availability: 'retained',
           canRead: true,
           canSend: false,
@@ -102,17 +109,17 @@ describe('HistoryNavigator', () => {
           directUnread: 0,
         },
       ],
-      before: null,
-      after: 'cursor-token',
+      before: 'cursor-token',
+      after: null,
       snapshot: '2026-01-01T00:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
 
-    // Page forward: click Next page, which sets the cursor.
-    await user.click(await screen.findByRole('button', { name: /next page/i }));
+    // Page back: click Older conversations, which sets the cursor.
+    await user.click(await screen.findByRole('button', { name: /older conversations/i }));
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-        expect.objectContaining({ after: 'cursor-token' })
+        expect.objectContaining({ before: 'cursor-token' })
       )
     );
 
@@ -122,11 +129,8 @@ describe('HistoryNavigator', () => {
     const fromInput = screen.getByLabelText(/from/i);
     await user.type(fromInput, '2026-01-15');
 
-    await waitFor(() =>
-      expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-        expect.objectContaining({ after: undefined })
-      )
-    );
+    // Back on the newest page, with the way to older ones offered again.
+    expect(await screen.findByRole('button', { name: /older conversations/i })).toBeInTheDocument();
   });
 
   it('does not reset the cursor on an unrelated re-render (only on a genuine filter change)', async () => {
@@ -135,7 +139,9 @@ describe('HistoryNavigator', () => {
       results: [
         {
           ref: { kind: 'room', key: 'scene:1' },
-          title: 'Scene 1',
+          title: 'The Lantern Hour',
+          participants: [],
+          excerpt: '',
           availability: 'retained',
           canRead: true,
           canSend: false,
@@ -145,16 +151,16 @@ describe('HistoryNavigator', () => {
           directUnread: 0,
         },
       ],
-      before: null,
-      after: 'cursor-token',
+      before: 'cursor-token',
+      after: null,
       snapshot: '2026-01-01T00:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
 
-    await user.click(await screen.findByRole('button', { name: /next page/i }));
+    await user.click(await screen.findByRole('button', { name: /older conversations/i }));
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-        expect.objectContaining({ after: 'cursor-token' })
+        expect.objectContaining({ before: 'cursor-token' })
       )
     );
 
@@ -164,7 +170,7 @@ describe('HistoryNavigator', () => {
     await user.type(screen.getByRole('textbox', { name: /search history/i }), 'caravan');
 
     expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ after: 'cursor-token' })
+      expect.objectContaining({ before: 'cursor-token' })
     );
   });
 
@@ -181,7 +187,9 @@ describe('HistoryNavigator', () => {
       results: [
         {
           ref: { kind: 'room', key: 'scene:1' },
-          title: 'Scene 1',
+          title: 'The Lantern Hour',
+          participants: [],
+          excerpt: '',
           availability: 'retained',
           canRead: true,
           canSend: false,
@@ -191,16 +199,16 @@ describe('HistoryNavigator', () => {
           directUnread: 0,
         },
       ],
-      before: null,
-      after: 'cursor-token',
+      before: 'cursor-token',
+      after: null,
       snapshot: '2026-01-01T00:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
 
-    await user.click(await screen.findByRole('button', { name: /next page/i }));
+    await user.click(await screen.findByRole('button', { name: /older conversations/i }));
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-        expect.objectContaining({ after: 'cursor-token' })
+        expect.objectContaining({ before: 'cursor-token' })
       )
     );
     const callsBeforeFilterChange = vi.mocked(playQueries.fetchPlayConversations).mock.calls.length;
@@ -210,7 +218,7 @@ describe('HistoryNavigator', () => {
 
     await waitFor(() =>
       expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
-        expect.objectContaining({ after: undefined })
+        expect.objectContaining({ before: undefined })
       )
     );
     // Every fetch fired since the filter change already carries the reset
@@ -221,7 +229,7 @@ describe('HistoryNavigator', () => {
       .mock.calls.slice(callsBeforeFilterChange);
     expect(callsAfterFilterChange.length).toBeGreaterThan(0);
     for (const [params] of callsAfterFilterChange) {
-      expect(params).toEqual(expect.objectContaining({ after: undefined }));
+      expect(params).toEqual(expect.objectContaining({ before: undefined }));
     }
   });
 
@@ -239,7 +247,7 @@ describe('HistoryNavigator', () => {
       snapshot: '2026-06-14T12:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
-    expect(await screen.findByText('Scene 412')).toBeInTheDocument();
+    expect(await screen.findByText('The Lantern Hour')).toBeInTheDocument();
     expect(fetchThreads).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole('button', { name: /threads/i }));
     await waitFor(() => expect(fetchThreads).toHaveBeenCalled());
@@ -278,7 +286,7 @@ describe('HistoryNavigator', () => {
     expect(onOpenReference).toHaveBeenCalledWith({
       kind: 'room',
       key: 'scene:412',
-      title: 'Scene 412',
+      title: 'The Lantern Hour',
       poseId: '11',
       timestamp: '2026-06-14T10:00:00Z',
     });
@@ -292,7 +300,7 @@ describe('HistoryNavigator', () => {
       snapshot: '2026-06-14T12:00:00Z',
     });
     renderWithClient(<HistoryNavigator />);
-    expect(await screen.findByText('Scene 412')).toBeInTheDocument();
+    expect(await screen.findByText('The Lantern Hour')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /threads/i })).not.toBeInTheDocument();
   });
 
@@ -351,5 +359,79 @@ describe('HistoryNavigator', () => {
       expect(screen.queryByText(/Every pose here stands on its own/i)).not.toBeInTheDocument()
     );
     expect(screen.queryByRole('button', { name: /threads/i })).not.toBeInTheDocument();
+  });
+
+  // Regression for #5482: History opened on every public scene the viewer could read.
+  it("asks only for the viewer's own history until she opens the rest", async () => {
+    const user = userEvent.setup();
+    renderWithClient(<HistoryNavigator />);
+    await waitFor(() =>
+      expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
+        expect.objectContaining({ relevant: true })
+      )
+    );
+    await user.click(screen.getByRole('button', { name: /show all my accessible history/i }));
+    await waitFor(() =>
+      expect(playQueries.fetchPlayConversations).toHaveBeenLastCalledWith(
+        expect.objectContaining({ relevant: undefined, all: true })
+      )
+    );
+  });
+
+  // Regression for #5482: a conversation read "Scene 412".
+  it('names a conversation, who spoke in it and what was last said', async () => {
+    vi.spyOn(playQueries, 'fetchPlayConversations').mockResolvedValue({
+      results: [conversation()],
+      before: null,
+      after: null,
+      snapshot: '2026-06-14T12:00:00Z',
+    });
+    renderWithClient(<HistoryNavigator />);
+    expect(await screen.findByText('The Lantern Hour')).toBeInTheDocument();
+    expect(screen.getByText('Ysmay, Hobb')).toBeInTheDocument();
+    expect(screen.getByText('The lamps gutter low.')).toBeInTheDocument();
+  });
+
+  // Regression for #5482: a failed page showed text and no way to try again.
+  it('offers a Try again control on a failed page and loads it again', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(playQueries, 'fetchPlayConversations')
+      .mockRejectedValueOnce(new playQueries.PlayFetchError(500))
+      .mockResolvedValue({
+        results: [conversation()],
+        before: null,
+        after: null,
+        snapshot: '2026-06-14T12:00:00Z',
+      });
+    renderWithClient(<HistoryNavigator />);
+    expect(await screen.findByText(/History is unavailable right now/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByText('The Lantern Hour')).toBeInTheDocument();
+  });
+
+  it('returns to the newest page when the cursor has gone stale', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(playQueries, 'fetchPlayConversations')
+      .mockResolvedValueOnce({
+        results: [conversation()],
+        before: 'older-cursor',
+        after: null,
+        snapshot: '2026-06-14T12:00:00Z',
+      })
+      .mockRejectedValueOnce(
+        new playQueries.PlayFetchError(400, { code: 'invalid_cursor', retry: 'reload' })
+      )
+      .mockResolvedValue({
+        results: [conversation()],
+        before: null,
+        after: null,
+        snapshot: '2026-06-14T12:00:00Z',
+      });
+    renderWithClient(<HistoryNavigator />);
+    await user.click(await screen.findByRole('button', { name: /older conversations/i }));
+    expect(await screen.findByText(/This history page is stale/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /try again/i }));
+    // Back on the newest page, with the way to older ones offered again.
+    expect(await screen.findByRole('button', { name: /older conversations/i })).toBeInTheDocument();
   });
 });

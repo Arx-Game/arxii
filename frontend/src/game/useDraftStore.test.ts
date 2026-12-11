@@ -459,4 +459,50 @@ describe('useDraftStore', () => {
       expect(result.current.storageUnavailable).toBe(false);
     });
   });
+
+  // Regression for #5482: a temporary scene keeps no log, but its draft was written to
+  // sessionStorage and survived a reload.
+  describe('a temporary scene (#5482)', () => {
+    const temporaryKey = { ...key, conversationKey: 'scene:9', memoryOnly: true };
+
+    it('never writes the draft to sessionStorage', () => {
+      const { result } = renderHook(() => useDraftStore(temporaryKey));
+      act(() => result.current.setContent('Silas leans in.'));
+      act(() => {
+        result.current.beginSend();
+      });
+
+      expect(sessionStorage.length).toBe(0);
+      expect(result.current.draft.content).toBe('Silas leans in.');
+    });
+
+    it('keeps the draft when the composer is remounted in the same tab', () => {
+      const first = renderHook(() => useDraftStore(temporaryKey));
+      act(() => first.result.current.setContent('Silas leans in.'));
+      first.unmount();
+
+      const second = renderHook(() => useDraftStore(temporaryKey));
+      expect(second.result.current.draft.content).toBe('Silas leans in.');
+    });
+
+    it('moves a draft written before the scene was known out of sessionStorage', () => {
+      const { result, rerender } = renderHook(
+        ({ memoryOnly }) => useDraftStore({ ...key, conversationKey: 'scene:9', memoryOnly }),
+        { initialProps: { memoryOnly: false } }
+      );
+      act(() => result.current.setContent('Silas leans in.'));
+      expect(sessionStorage.length).toBe(1);
+
+      rerender({ memoryOnly: true });
+
+      expect(sessionStorage.length).toBe(0);
+      expect(result.current.draft.content).toBe('Silas leans in.');
+    });
+
+    it('loses nothing a stored scene would keep: a stored scene still writes to storage', () => {
+      const { result } = renderHook(() => useDraftStore(key));
+      act(() => result.current.setContent('Silas nods.'));
+      expect(sessionStorage.getItem(draftStorageKey(key))).not.toBeNull();
+    });
+  });
 });

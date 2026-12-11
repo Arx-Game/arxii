@@ -767,6 +767,20 @@ pose of the endorsee), a dramatic-moment tag, and reactions and reaction windows
 Each page refetches the row through `GET /api/interactions/{id}/` (which fills entry endorsers
 without `?scene=`) and patches it into the scene feed cache. (#4508)
 
+### A scene-less line carries its room (#5482)
+
+`Interaction.room` (nullable FK to `RoomProfile`, `SET_NULL`, no reverse accessor) is set by
+`create_interaction` and `record_interaction` for a row written with no scene
+(`interaction_services.room_profile_of(character.location)`), and left null for a scene row.
+The play reader's conversation key for a scene-less line without a place or whisper is
+`room:<id>`, so two rooms no longer pool into one "General conversation"; the old key `room`
+now means "no scene, no place and no room recorded". Rows written before the column keep a null
+room, are labelled honestly, and are not backfilled: play state is resettable, and a backfill
+could only guess. The rail and the live push (`conversation_for`) still key every scene-less
+line `room`, since the rail is built per session from one room. The column was added after
+partitioning (ADR-0308) with a plain `AddField`, and `tools/check_partition_sql_drift.py` lists
+`room_id` in `POST_PARTITION_COLUMNS`.
+
 ### An ephemeral scene writes no line (#5373)
 
 An `EPHEMERAL` scene (`Scene.is_ephemeral`) stores no content. `record_interaction` and the
@@ -1021,8 +1035,23 @@ cached list directly or clear it via `related_cache_fields`/`RelatedCacheClearin
 `cached_primary_persona` is the one exception, with no write-side invalidation wired at all — a
 PRIMARY persona is effectively immutable once created, so no write site needs to clear it.
 
-- `GET /api/play/conversations/` - Authorized conversation summaries (one row per room/scene/
-  whisper/OOC-channel grouping), cursor-paginated 30/page.
+- `GET /api/play/conversations/` (#3759, #5482) - Authorized conversation summaries, one row per
+  scene, place, whisper set or scene-less room, **newest first**. The first page is the newest 300
+  authorized lines grouped into conversations; `before` pages back to older ones and `after`
+  pages forward again, on the same signed `(timestamp, id)` cursor, so lines that share a
+  timestamp are seen once. A conversation that straddles a page edge appears on both pages, each
+  with the lines that page holds. Each row carries a real `title`, up to four `participants`
+  (latest speaker first, per-viewer masks through `build_persona_display_map`) and an `excerpt`
+  of the newest line (`play_titles.ConversationNames`). A scene is named only when
+  `Scene.objects.viewable_by(user)` shows it; otherwise it reads "Private scene" (no name
+  leaks), and a scene with no name reads "Untitled scene". A place reads "<place> in <room>", a
+  whisper "Whisper with <names>", a scene-less room "<room> (no scene)", and an older scene-less
+  line with no room recorded "Earlier talk outside a scene (room not recorded)". `relevant=1`
+  (what the History panel sends by default) keeps what the viewer wrote, was addressed in or
+  received, plus every line of a scene she took part in; the panel's "Show all my accessible
+  history" toggle drops it. A `character` filter also exists and is not wired to a control.
+  `GET /api/play/search/` is newest first on the same cursor and titles each hit by its
+  conversation, with the `speaker`.
 - `GET /api/play/threads/` (#3759, #3772, #3787) - Server-grouped, cursor-paginated
   (20/page) exchange summaries for one `conversation`, each carrying a per-account unread
   count via `read_state_services.has_read`. Returns **exchanges only**: an interaction
@@ -2339,6 +2368,32 @@ guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
 that would let a client distinguish a wrong table id from a table it isn't seated at.
 
+### Unread of a temporary scene's lines (#5482)
+
+A temporary line has a negative id built from its send time, so a newer line has the MORE
+negative id. `frontend/src/scenes/arrivalOrder.ts` (`isNewerThan`, `newestId`) is the one place
+that says which of two lines arrived later, and `countUnread`, `isUnreadChipInteraction`,
+`sessionAttention`'s `sinceId` cut, `markThreadSeen` and the scene baseline all use it. A mark a
+stored line left reads as older than any temporary line, so a temporary scene is never hidden by
+the mark of the one before it. The rule that marks a thread read (one second after it is
+selected) is unchanged.
+
+### Retention of live lines (#5482)
+
+A line a player has seen never loses its text, and the reader shows no notice about memory
+(owner ruling 2026-12-10: "we should not be truncating text in scenes. Ever"). What may leave
+the tab is only what the server can give back (`isRefetchable` in
+`frontend/src/game/narrativeRetention.ts`: a row of a stored scene, with a positive id).
+
+- **Stored scene rows** are bounded: Redux keeps the metadata of up to 2,000 live rows, and
+  `narrativeBodyCache` the text of up to 500 of them (20 MiB), least recently read first. A row
+  whose text was let go (`hasLostBody`) is left out of the live rows, and `useSceneInteractions`
+  reads the scene's REST history again (once per set of such rows, `framesToReload`). The REST
+  pages hold it, with its text, and older ones page in through "Load earlier history".
+- **Temporary scene rows** (negative ids, no server log) and **quiet room rows** (no scene; the
+  live reader has no paged history behind them) are never evicted: their bodies are pinned in the
+  cache and their metadata stays in Redux, until the scene or room changes.
+
 ### Frontend draft-safety contract
 
 **Source:** `frontend/src/game/useDraftStore.ts`, `frontend/src/hooks/useGameSocket.ts`,
@@ -2363,6 +2418,16 @@ closed-then-reopened tab. Key points:
   of truth for "what mode this send actually goes out under" once a
   `pending`/`rejected`/`unknown` draft exists — never read a live mode prop
   separately at dispatch time.
+- **A temporary scene's draft is memory-only (#5482).** `DraftKey.memoryOnly` (set by
+  `CommandInput` while `SceneDetail.is_ephemeral` is true) keeps the draft in a module-local
+  map: it survives a remount of the composer in the same tab and never reaches
+  `sessionStorage`, so a reload loses it. A draft written before the scene turned out to be
+  temporary is moved out of storage by `useDraftStore`'s effect.
+- **Prose is acknowledged before it is cleared (#5482).** A pose outside a scene goes as the
+  registry `pose` action with a `client_request_id` and clears on the matching
+  `ACTION_RESULT`, like say, whisper and table talk. A whisper to a name the room does not
+  hold, and table talk from no table, are refused with the text kept; neither is sent raw.
+  Typed commands (`/look`, `page ...`) stay fire-and-forget.
 - **Single source of truth for composer text (#3784).** `draft.content` IS the
   textarea's value in `CommandInput.tsx` — the composer holds no parallel local
   string and no `arx:play-draft:v1:<scope>` row. Everything that clears or restores

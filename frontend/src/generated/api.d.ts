@@ -20952,7 +20952,13 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET authorized conversation summaries for the play navigator. */
+    /**
+     * @description GET authorized conversation summaries for the play navigator.
+     *
+     *     A page is the newest 300 lines the viewer may read, grouped by conversation and listed
+     *     newest first; ``before`` pages back to older lines and ``after`` forward again (#5482).
+     *     A conversation that straddles a page edge shows on both pages with the lines each holds.
+     */
     get: operations['play_conversations_retrieve'];
     put?: never;
     post?: never;
@@ -39063,6 +39069,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description Detail endpoint always returns full content (#2087 — opt-in backfill).
        *
@@ -39358,6 +39366,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The interaction's content, blanked when the persona is muted (#2087).
        *
@@ -39595,6 +39605,8 @@ export interface components {
       scene?: number | null;
       /** @description Sub-location where this interaction occurred */
       place?: number | null;
+      /** @description The room a scene-less line was written in (#5482), so conversations in different rooms stay apart. Null for a line in a scene (the scene holds it) and for lines written before this column existed. */
+      room?: number | null;
       /**
        * @description The type of IC interaction
        *

@@ -14,7 +14,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0182_per_face_invitations"),
+        ("arxii", "0183_interaction_room"),
     ]
 
     operations = [
