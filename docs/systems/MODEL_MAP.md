@@ -1746,6 +1746,7 @@
 - `request_revisions(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Request revisions on an application.`
 - `require_draft_complete(draft: 'CharacterDraft') -> 'None' - Raise DraftIncompleteError unless every non-Review stage is complete.`
 - `resolve_fallback_starting_room() -> 'ObjectDB | None' - The canonical fallback starting room, or ``None`` if it was never seeded (#3818).`
+- `restart_draft(draft: 'CharacterDraft') -> 'None' - Delete ``draft`` so its player can start again, withdrawing a live application first.`
 - `resubmit_draft(application: 'DraftApplication', *, comment: 'str' = '') -> 'None' - Resubmit a draft application after revisions.`
 - `route_for_beginning(beginning: 'Beginnings | None') -> 'OriginTemplate | None' - The beginning's family route (#4395): its one active ``OriginTemplate``, or None.`
 - `select_origin_template(draft: 'CharacterDraft', template: 'OriginTemplate') -> 'None' - Choose the draft's Upbringing; a change resets everything downstream of it (#3617).`
@@ -8248,6 +8249,7 @@
 ### Service Functions
 - `attach_check_cards(character: 'ObjectDB', actions: 'Sequence[AvailableAction]', location: 'ObjectDB', *, extra_modifiers: 'int' = 0) -> 'None' - Fill ``check_card`` on each of ``actions`` whose prerequisite is met.`
 - `begin_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'CharacterEngagement' - Ensure the character has an engagement; create one if none exists.`
+- `castable_technique_sources(character: 'ObjectDB', capability_id: 'int', *, sources: 'list[CapabilitySource] | None' = None) -> 'list[CapabilitySource]' - The known techniques ``character`` could cast for ``capability_id``, strongest first.`
 - `coherence_cache_scope() - Context manager that memoizes ``motif_coherence_bonus`` per (sheet, resonance).`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `covenant_level_bonus(sheet: 'object', target: 'ModifierTarget') -> 'int' - Sum the authored covenant-level passive bonus across engaged PRIMARY`
