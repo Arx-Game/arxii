@@ -82,7 +82,7 @@
   `execution_kind=SERVICE` invokes a registered service function path;
   `execution_kind=FLOW` invokes a `FlowDefinition`;
   `execution_kind=CEREMONY` creates a `PendingRitualEffect` that a finisher
-  command (`weave`, `imbue`) later consumes to complete the ritual;
+  command (`thread weave`, `thread imbue`) later consumes to complete the ritual;
   `execution_kind=SCENE_ACTION` fires a check via `RitualCheckConfig`.
   The two canonical CEREMONY rituals are **Rite of Weaving** (finisher:
   `CmdWeaveThread` / `WeaveThreadAction`) and **Rite of Imbuing** (finisher:
@@ -371,7 +371,7 @@ attachments (both the primary persona's authored identity tags and runtime
 ### Substances and Primum (#5018, #5125, ADR-5018, ADR-5125)
 (`models/substance.py`); a major gift points at one (`Gift.substance`, null on a minor gift,
 `primum.gift_substance` walks the lineage), and places (`PlacePrimum`), creature kinds
-(`CreaturePrimum`), call-ups (`PrimumCallUp`), sightings (`PrimumSighting`, which also
+(`CreaturePrimum`), conjurings (`PrimumConjuring`), sightings (`PrimumSighting`, which also
 - **Harvest writes under lock.** `harvest` takes from a source inside `select_for_update`, and a
   slain creature yields once in total (`CombatOpponent.primum_harvested_at`). Primum is only ever
   harvested from a lair or a slain creature. Every attempt, good roll or bad, spends
@@ -383,7 +383,7 @@ attachments (both the primary persona's authored identity tags and runtime
 
 ### Magical skills (#4450, ADR-4450)
 
-- **Models:** `MagicActivity` (`constants.py`, 23 kinds of roll), `MagicActivitySkill`
+- **Models:** `MagicActivity` (`constants.py`, 25 kinds of roll), `MagicActivitySkill`
   (`models/magic_activity.py`: activity, skill, weight; unique per pair), `TechniqueStyle.skill`
   (#5002: the casting style carries the cast skill; `Path.technique_skill` and
   `Gift.technique_skill` are gone), `Technique.skill` (override),
@@ -566,9 +566,9 @@ message and an HTTP 400 `{"detail": …}` on the web endpoint below, never a 500
   another route) the same way. Success `data`:
   `{technique_id, outcome_name, points_before, points_after, total_required,
   technique_acquired, self_study}`.
-- **Telnet** — `CmdTrain` (`commands/training.py`, key `train`, verified free).
-  `train <technique>[=<ap>]` resolves the technique by name and dispatches the
-  action; bare `train` lists the caller's open `TechniqueProgress` meters (name,
+- **Telnet** — `CmdTrain` (`commands/training.py`, key `train technique`).
+  `train technique <technique>[=<ap>]` resolves the technique by name and dispatches the
+  action; bare `train technique` lists the caller's open `TechniqueProgress` meters (name,
   progress/total, teacher-or-dash) — a read path, no dispatch.
 - **Web** — `TechniqueProgressViewSet` (`views_technique_progress.py`, routed at
   `/api/magic/technique-progress/` in `urls.py`). `list` returns the scoped
@@ -1807,7 +1807,7 @@ the complementary half of the entrance moment).
 **Action wiring (`actions/definitions/social.py`):**
 - `EntranceAction` calls `maybe_create_entry_flourish_offer` on success; gated by
   `ActionTemplate.grants_entry_flourish`. When an offer is created, the actor receives
-  a telnet prompt: `"Use |wflourish <resonance>|n to declare your entrance."`
+  a telnet prompt: `"Use |wentry flourish <resonance>|n to declare your entrance."`
 - `ResolveFlourishOfferAction` (key `"resolve_entry_flourish"`) — telnet + web converge
   here; calls `resolve_entry_flourish_offer(offer, resonance=resonance)` and stores the
   result under `ActionResult.data["entry_flourish_result"]`.
@@ -1818,7 +1818,7 @@ the complementary half of the entrance moment).
   technique is attached.
 
 **Telnet commands (`commands/social/entrance_flourish.py`):**
-- `CmdEnter` — thin telnet wrapper that dispatches `EntranceAction`.
+- `CmdEnter` (`entry`) — thin telnet wrapper that dispatches `EntranceAction`.
 - `CmdFlourish` — thin telnet wrapper that resolves a pending offer via
   `ResolveFlourishOfferAction`.
 
@@ -1827,7 +1827,7 @@ the complementary half of the entrance moment).
   `PendingEntryFlourishOfferViewSet` (account-scoped, read-only).
 - `POST /api/magic/entry-flourish/respond/` — `EntryFlourishRespondView`; body
   `{offer_id, resonance_id}`; dispatches through `ResolveFlourishOfferAction` (same
-  seam as the telnet `flourish` command); picker data reads the resonance catalog
+  seam as the telnet `entry flourish` command); picker data reads the resonance catalog
   (`useResonanceCatalog`) and `CharacterResonanceViewSet` to list held resonances first (#5308).
 
 **Exceptions (`exceptions.py`):**
@@ -1847,7 +1847,7 @@ the complementary half of the entrance moment).
 
 ### Technique Entrance (#2183, ADR-0113)
 
-- **Dispatch:** telnet `enter <technique>[=<target>]` (`CmdEnter`,
+- **Dispatch:** telnet `entry <technique>[=<target>]` (`CmdEnter`,
   `commands/social/entrance_flourish.py`) and the web `EntranceTechniqueAttachment`
   popover both reach `EntranceAction._execute_technique_entrance`
   (`actions/definitions/social.py`) via `action.run()`. The web REST caller
@@ -2422,7 +2422,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   situation only suggests (`fed_tier`) and the act is recorded for a mark (next section). Seams are named
   in `docs/systems/magic.md`. A rollless act earns at `lowest_success_outcome()`.
 - **Surfaces.** `GET /api/magic/kindled-resonances/` (`views_kindling.py`; its response carries an
-  `impulses` list beside `results`, see "Corruption impulses"), telnet `resonances`,
+  `impulses` list beside `results`, see "Corruption impulses"), telnet `resonance kindled`,
   `GET /api/magic/reflectables/` (`views_reflection.py`) and telnet `reflect`, `pose/reflect`,
   `journal/reflect`. Reflections and the rite are in "Drift correction and the rite of settling"
   above. The model map and `docs/systems/INDEX.md` list the signatures.
@@ -2505,7 +2505,7 @@ the tether.
 - **Display only.** `corruption_display_name(instance_or_template, stage_order, resonance=None)` names a
   corruption condition "Intrusive Thoughts: <resonance>" from `intrusive_thoughts_stage` and "Compulsion:
   <resonance>" from `compulsion_stage`; the condition serializers (`condition_display_name`, owner and
-  observer), `mire_carried_by`, telnet `resonances` and the Soul Tether panel use it. No template is renamed
+  observer), `mire_carried_by`, telnet `resonance kindled` and the Soul Tether panel use it. No template is renamed
 - **Reading and applying.** `impulses_now(sheet)` returns an `Impulse` per resonance the character carries
   corruption in at the Intrusive Thoughts stage or above (`present` = `kindled_for(...).fed_tier` is set,
   that is, an authored situation of the resonance holds; `text`, `reasons`, `is_compulsion`) and writes
@@ -2514,7 +2514,7 @@ the tether.
   by a `COMPULSION_INDULGING_SOURCES` grant since the scene began (`earned_in_scene`), lays `compulsion_condition` at severity
   `stage - compulsion_stage + 1` (keeping a higher one) and lifts it when nothing compels any more. It is
   called explicitly: after a pose posts (web `_refresh_impulses_after_pose`, telnet pose), before a cast's
-  modifiers are gathered, and when the kindled panel or telnet `resonances` is shown.
+  modifiers are gathered, and when the kindled panel or telnet `resonance kindled` is shown.
 - **Giving in.** `grant_resonance` calls `give_in_to_compulsion(grant, row)`: for a grant whose source is in
   `COMPULSION_INDULGING_SOURCES` (`constants.py`; `KINDLED_DEED`, an authored choice she took, and
   `MARKED_ACT`, a gain her player marked (#5327), so she lifts it by marking, not by merely acting; an Anima

@@ -1,7 +1,7 @@
-"""Types for calling up a gift's substance (#5018, #5125): the plan a call-up reads and what it did.
+"""Types for conjuring a gift's substance (#5018, #5125): the plan a conjuring reads, what it did.
 
 A plan is a pure read: the cast card, the cast's charge, the power lines and the no-technique
-call-up all read the same plan, so what a player is shown is what she pays.
+conjuring all read the same plan, so what a player is shown is what she pays.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ class SubstanceBlock:
     """Why a plan calls nothing up although she asked to raise the place. Never a refusal."""
 
     NONE = ""
-    #: The place has no room profile to hold a call-up.
+    #: The place has no room profile to hold a conjuring.
     NO_PLACE = "no_place"
-    #: The place already holds her substance at the top step; nothing more can be called up.
+    #: The place already holds her substance at the top step; nothing more can be conjured.
     AT_TOP = "at_top"
 
 
@@ -38,7 +38,7 @@ class SurroundingsKind:
     HEADING = "heading"
     #: One source of Primum with its signed points in ``amount``.
     SOURCE = "source"
-    CALL_UP = "call_up"
+    CONJURE = "conjure"
     BLOCKED = "blocked"
     NEEDS = "needs"
     #: A plain sentence under the total that explains it (text only).
@@ -56,11 +56,11 @@ class MarkOutcome:
 
 @dataclass(frozen=True)
 class SubstancePlan:
-    """What calling up a gift's substance in one room would take and do (#5125).
+    """What conjuring a gift's substance in one room would take and do (#5125).
 
     ``substance`` is ``None`` for an empty plan: the gift has no substance, the caster has no
     GIFT thread on it, or she stands nowhere. An empty plan changes nothing. ``lines`` are the
-    cast's Primum sources with any call-up already counted in the place.
+    cast's Primum sources with any conjuring already counted in the place.
     """
 
     substance: Substance | None = None
@@ -68,13 +68,13 @@ class SubstancePlan:
     thread_level: int = 0
     room: ObjectDB | None = None
     room_profile: RoomProfile | None = None
-    #: The Primum of her substance in the place now, before any call-up.
+    #: The Primum of her substance in the place now, before any conjuring.
     current_amount: int = 0
-    #: The Primum the call-up adds (0 when nothing is called up).
-    call_up_amount: int = 0
+    #: The Primum the conjuring adds (0 when nothing is conjured).
+    conjure_amount: int = 0
     blocked: str = SubstanceBlock.NONE
-    #: Anima the call-up adds before her control multiplies it (0 when nothing is called up).
-    call_up_anima: int = 0
+    #: Anima the conjuring adds before her control multiplies it (0 when nothing is conjured).
+    conjure_anima: int = 0
     #: What her control over her intensity multiplies the cost by (``anima_cost_multiplier``).
     anima_multiplier: Decimal = Decimal(1)
     #: Percent the place's own magic moves the cost: negative cheaper, positive dearer.
@@ -86,24 +86,24 @@ class SubstancePlan:
         return self.substance is None
 
     @property
-    def calls_up(self) -> bool:
+    def conjures(self) -> bool:
         """True when this plan raises the place (and costs what it says)."""
-        return self.call_up_amount > 0 and not self.blocked
+        return self.conjure_amount > 0 and not self.blocked
 
     @property
     def already_present(self) -> bool:
         """She has her substance here already and the plan raises nothing."""
-        return not self.is_empty and not self.blocked and self.call_up_amount == 0
+        return not self.is_empty and not self.blocked and self.conjure_amount == 0
 
     @property
     def uncovered_anima(self) -> int:
-        """The anima the call-up costs once her control has multiplied it."""
-        return math.ceil(self.call_up_anima * self.anima_multiplier)
+        """The anima the conjuring costs once her control has multiplied it."""
+        return math.ceil(self.conjure_anima * self.anima_multiplier)
 
     @property
     def covered_anima(self) -> int:
-        """How much of ``call_up_anima`` her control takes off."""
-        return max(self.call_up_anima - self.uncovered_anima, 0)
+        """How much of ``conjure_anima`` her control takes off."""
+        return max(self.conjure_anima - self.uncovered_anima, 0)
 
     @property
     def label(self) -> str:
@@ -111,13 +111,13 @@ class SubstancePlan:
 
 
 @dataclass(frozen=True)
-class SubstanceCallUp:
-    """What a call-up actually spent and did, for result lines (#5018, #5125)."""
+class SubstanceConjuring:
+    """What a conjuring actually spent and did, for result lines (#5018, #5125)."""
 
     label: str
     anima: int
     room_changed: bool
-    #: Why nothing was called up although she asked (``SubstanceBlock``); blank when it was.
+    #: Why nothing was conjured although she asked (``SubstanceBlock``); blank when it was.
     blocked: str = ""
 
 
@@ -127,7 +127,7 @@ class SurroundingsLine:
 
     ``kind``: ``heading`` (text only), ``source`` (signed points in ``amount``), ``power``
     (signed power in ``amount``: the total, or a lone unperceived opposing source),
-    ``call_up`` (``anima``; 0 means control covers it), ``blocked``, or ``needs`` (a
+    ``conjure`` (``anima``; 0 means control covers it), ``blocked``, or ``needs`` (a
     technique's unmet surroundings restriction).
     """
 
@@ -135,7 +135,7 @@ class SurroundingsLine:
     text: str
     amount: int = 0
     anima: int = 0
-    #: The right-hand cost for a call-up line ("free, your control covers it", "3 anima");
+    #: The right-hand cost for a conjuring line ("free, your control covers it", "3 anima");
     #: blank for the other kinds.
     detail: str = ""
     #: A ``hint`` line about a place that tests casts (#3771): the stage it speaks about.
@@ -143,8 +143,8 @@ class SurroundingsLine:
 
 
 @dataclass(frozen=True)
-class CallUpOffer:
-    """One gift she can call up the substance of with no technique, priced now (#5018).
+class ConjureOffer:
+    """One gift she can conjure the substance of with no technique, priced now (#5018).
 
     ``effective_cost`` is what she would be charged (her own control taken off, and capped
     at her anima in a non-lethal fight). Never a gate: an offer is shown and pressable
@@ -166,7 +166,7 @@ class CallUpOffer:
 
     @property
     def anima_after(self) -> int:
-        if not self.plan.calls_up:
+        if not self.plan.conjures:
             return self.current_anima
         return max(self.current_anima - self.effective_cost, 0)
 
@@ -182,10 +182,10 @@ class CallUpOffer:
     @property
     def cost_line(self) -> str:
         if self.plan.blocked == SubstanceBlock.AT_TOP:
-            return f"no more {self.plan.label} can be called up here"
+            return f"no more {self.plan.label} can be conjured here"
         if self.plan.blocked == SubstanceBlock.NO_PLACE:
             return "this place cannot hold it"
-        if not self.plan.calls_up:
+        if not self.plan.conjures:
             return f"{self.plan.label} is already here"
         if self.effective_cost == 0:
             return "free, your control covers it"

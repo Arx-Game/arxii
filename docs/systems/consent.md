@@ -146,6 +146,7 @@ is what a player who set no rule on the group or above it gets (#5412):
 | `antagonism` | All Antagonism | none (root) | Friends and my whitelist | The umbrella. Framing a character and declaring disfavor read this row itself (#5412). |
 | `romantic` | Romantic | none (root) | Everyone | Flirt, Seduce (`refusable_from_npcs=True`, #4418; Seduce joined in #5412) |
 | `hostile` | Hostile | `antagonism` | Everyone except my blacklist | Intimidate |
+| `taunt` | Taunting | `antagonism` | Everyone except my blacklist | Taunt, in a scene and in a fight against a player character (#5328) |
 | `blackmail` | Blackmail | `antagonism` | Everyone except my blacklist | Blackmail |
 | `drain` | Feeding & Draining | `antagonism` | Everyone except my blacklist | Feed, Drain |
 | `boon` | Boon Asks | `antagonism` | Everyone except my blacklist | Boon, Con a Boon, Charm a Boon, Menace a Boon |
@@ -162,7 +163,7 @@ Previously a group under All Antagonism took the root's default, so every antago
 read "Friends and my whitelist" and enforcing them would have closed Intimidate, Persuade and
 Deceive between strangers. Now each group uses its own default, so the social groups are open
 to everyone except the player's blacklist until the player closes them, and one rule on All
-Antagonism still covers all ten groups beneath it. The seed sets a default only when it
+Antagonism still covers all eleven groups beneath it. The seed sets a default only when it
 creates a row, so production and every populated database keep the rows they have until staff
 edit them in the admin (`/admin/arxii/socialconsentcategory/`; the list shows `parent` and
 `default_mode`).
@@ -240,7 +241,7 @@ from world.consent.services import consent_blocks_targeting, theft_category
 rule, so a child group's own `default_mode` was an authored field the code ignored (ADR-0113).
 Now `chain[0].default_mode`, the group's own, applies when the player set no rule on the group
 or on any group above it. A player rule on any ancestor still wins, nearest first, so a
-player's All Antagonism rule still covers all ten groups beneath it. No query is added. The
+player's All Antagonism rule still covers all eleven groups beneath it. No query is added. The
 Privacy page resolves the same way (`resolveEffectiveMode` in
 `frontend/src/consent/consentModes.ts`).
 

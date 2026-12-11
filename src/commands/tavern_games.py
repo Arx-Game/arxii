@@ -1,11 +1,11 @@
-"""Telnet ``game`` command: tavern games coin-stakes gambling (#3292).
+"""Telnet ``wager`` command: tavern games coin-stakes gambling (#3292).
 
 Grammar:
-    game                    - show the open table (if any) at your current place
-    game open <game>=<ante> - open a table at your current place
-    game join               - ante in and take a seat at the open table there
-    game roll                - roll the dice for the current hand
-    game leave                - leave the table, taking back your ante
+    wager                   - show the open table (if any) at your current place
+    wager open <game>=<ante> - open a table at your current place
+    wager join               - ante in and take a seat at the open table there
+    wager roll                - roll the dice for the current hand
+    wager leave                - leave the table, taking back your ante
 
 Thin wrapper: every mutation dispatches the matching REGISTRY action from
 ``actions.definitions.tavern_games`` - the same seam the web Place-bar game
@@ -23,13 +23,15 @@ if TYPE_CHECKING:
     from world.scenes.place_models import Place
     from world.tavern_games.models import GameSession
 
-_USAGE = "Usage:\n  game  |  game open <game name>=<ante>\n  game join  |  game roll  |  game leave"
+_USAGE = (
+    "Usage:\n  wager  |  wager open <game name>=<ante>\n  wager join  |  wager roll  |  wager leave"
+)
 
 
 class CmdGame(ArxCommand):
     """Play a curated coin-stakes tavern game at your current Place."""
 
-    key = "game"
+    key = "wager"
     locks = "cmd:all()"
     help_category = "Social"
 
@@ -39,7 +41,7 @@ class CmdGame(ArxCommand):
         subverb = parts[0].lower() if parts else ""
         rest = parts[1].strip() if len(parts) > 1 else ""
         handler = {
-            # Bare ``game`` reads the table; away from any place it refuses like the
+            # Bare ``wager`` reads the table; away from any place it refuses like the
             # verbs do (#3657 tranche 14: it had raised past the handler instead).
             "": lambda _rest: self._show(),
             "open": self._do_open,
@@ -81,7 +83,7 @@ class CmdGame(ArxCommand):
             .first()
         )
         if session is None:
-            msg = "There's no open game here. Start one with 'game open <name>=<ante>'."
+            msg = "There's no open game here. Start one with 'wager open <name>=<ante>'."
             raise CommandError(msg)
         return session
 
@@ -115,7 +117,7 @@ class CmdGame(ArxCommand):
         try:
             name_part, ante_part = args.split("=", 1)
         except ValueError as exc:
-            msg = "Usage: game open <game name>=<ante>"
+            msg = "Usage: wager open <game name>=<ante>"
             raise CommandError(msg) from exc
         name = name_part.strip()
         try:

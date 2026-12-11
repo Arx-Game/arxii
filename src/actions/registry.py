@@ -132,7 +132,6 @@ from actions.definitions.combat_maneuvers import (
     RevertComboAction,
     StrikeAction,
     SuccorAction,
-    TauntAction,
     UpgradeComboAction,
     UseItemManeuverAction,
 )
@@ -274,7 +273,7 @@ from actions.definitions.gift_acquisition import (
     AcceptThreadWeavingOfferAction,
     PurchaseGiftUnlockAction,
 )
-from actions.definitions.gift_substance import CallUpSubstanceAction
+from actions.definitions.gift_substance import ConjureSubstanceAction
 from actions.definitions.gm_adjudication import (
     GMApplyConditionAction,
     GMAwardAction,
@@ -621,6 +620,7 @@ from actions.definitions.social import (
     restore_sense,
     seduce,
     settle,
+    taunt,
 )
 from actions.definitions.speaker_queue import (
     AdvanceSpeakerQueueAction,
@@ -970,7 +970,6 @@ _ALL_ACTIONS: list[Action] = [
     DisengageAction(),
     DigDeepAction(),
     DemoralizeAction(),
-    TauntAction(),
     ParleyAction(),
     MarkAction(),
     DodgePlanAction(),
@@ -1025,7 +1024,7 @@ _ALL_ACTIONS: list[Action] = [
     GMListSubstancesAction(),
     KindleResonanceAction(),
     GMListKindlingAction(),
-    CallUpSubstanceAction(),
+    ConjureSubstanceAction(),
     HarvestPrimumAction(),
     EndorseAnimaRitualAction(),
     AttuneAnimaRitualAction(),
@@ -1112,6 +1111,7 @@ _ALL_ACTIONS: list[Action] = [
     org_appeal_resolve_action,
     org_appeal_withdraw_action,
     intimidate,
+    taunt,
     persuade,
     deceive,
     flirt,
@@ -1527,6 +1527,7 @@ SOCIAL_ACTIONS_BY_TEMPLATE_NAME: dict[str, Action] = {
     a.template_name: a
     for a in (
         intimidate,
+        taunt,
         persuade,
         deceive,
         flirt,

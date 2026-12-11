@@ -1,4 +1,4 @@
-"""Journeys for taunting by name (#4737): a foe draws aggro, an ally is goaded.
+"""Journeys for taunting by name (#4737): a foe draws aggro, a fighter rolls Composure.
 
 Mira and Tomas are played fighters in one declaring round-1 encounter in "The Road", against
 a Bandit Captain. `combat taunt <name>` takes either kind of name through the command
@@ -57,7 +57,7 @@ class TauntingByName(JourneyCase):
     def test_combat_taunt_ally_by_name_declares(self) -> None:
         out = self.telnet(self.mira, "combat taunt Tomas")
 
-        self.assertIn("You taunt your ally.", out)
+        self.assertIn("You taunt Tomas.", out)
         action = self._taunt_action()
         self.assertEqual(action.focused_ally_target, self.tomas_seat)
         self.assertIsNone(action.focused_opponent_target)
@@ -65,7 +65,7 @@ class TauntingByName(JourneyCase):
     def test_combat_taunt_opponent_still_works(self) -> None:
         out = self.telnet(self.mira, "combat taunt Bandit Captain")
 
-        self.assertIn("You taunt your foe.", out)
+        self.assertIn("You taunt Bandit Captain.", out)
         action = self._taunt_action()
         self.assertEqual(action.focused_opponent_target, self.captain)
         self.assertIsNone(action.focused_ally_target)
@@ -89,7 +89,7 @@ class TauntingByName(JourneyCase):
         self.assertIsNone(self._taunt_action())
 
     def test_the_web_dispatch_takes_an_ally_too(self) -> None:
-        result = self.web(self.mira, "combat_taunt", ally_participant_id=self.tomas_seat.pk)
+        result = self.web(self.mira, "taunt", ally_participant_id=self.tomas_seat.pk)
 
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(self._taunt_action().focused_ally_target, self.tomas_seat)
@@ -97,7 +97,7 @@ class TauntingByName(JourneyCase):
     def test_naming_both_targets_is_refused(self) -> None:
         result = self.web(
             self.mira,
-            "combat_taunt",
+            "taunt",
             ally_participant_id=self.tomas_seat.pk,
             opponent_id=self.captain.pk,
         )
@@ -148,7 +148,7 @@ class TauntingByName(JourneyCase):
         response = self._post_taunt({"participant_id": self.mira_seat.pk})
 
         self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST)
-        self.assertNotIn("yourself", response.content.decode())
+        self.assertEqual(response.json(), {"detail": "Cannot taunt yourself."})
         self.assertIsNone(self._taunt_action())
 
     def test_a_participant_of_another_encounter_is_a_404(self) -> None:

@@ -16,10 +16,10 @@ class CmdOpenWindow(ArxCommand):
     """Open a window exit in your current room.
 
     Usage:
-      open <exit name>
+      window open <exit name>
     """
 
-    key = "open"
+    key = "window open"
     locks = "cmd:all()"
     action = OpenWindowAction()
 
@@ -37,10 +37,10 @@ class CmdCloseWindow(ArxCommand):
     """Close a window exit in your current room.
 
     Usage:
-      close <exit name>
+      window close <exit name>
     """
 
-    key = "close"
+    key = "window close"
     locks = "cmd:all()"
     action = CloseWindowAction()
 

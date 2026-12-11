@@ -81,7 +81,7 @@ export interface RunnableBeatEntry {
 
 /**
  * GM discovery catalog browse (#3564), GET /api/gm/discovery/?q=&risk=.
- * Same search as telnet `setsituation find`; kinds above the caller's
+ * Same search as telnet `stage situation find`; kinds above the caller's
  * tier never appear.
  */
 export type DiscoveryResult = components['schemas']['DiscoveryResult'];

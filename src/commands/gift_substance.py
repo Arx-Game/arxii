@@ -1,8 +1,8 @@
-"""Calling up a gift's substance with no technique (#5018, #5125): the ``callup`` command.
+"""Conjuring a gift's substance with no technique (#5018, #5125): the ``conjure`` command.
 
-Thin over ``CallUpSubstanceAction`` (``actions/definitions/gift_substance.py``), the same
-seam the web "Call up fire" buttons dispatch. Bare ``callup`` lists her gifts with what
-each would cost here; ``callup <substance>`` calls it up; ``callup/confirm <substance>``
+Thin over ``ConjureSubstanceAction`` (``actions/definitions/gift_substance.py``), the same
+seam the web "Conjure fire" buttons dispatch. Bare ``conjure`` lists her gifts with what
+each would cost here; ``conjure <substance>`` conjures it; ``conjure/confirm <substance>``
 goes ahead past the soulfray warning.
 """
 
@@ -20,39 +20,39 @@ if TYPE_CHECKING:
 _CONFIRM_SWITCH = "confirm"
 
 
-class CmdCallUp(DispatchCommand):
-    """Call up your gift's substance around you, with no technique.
+class CmdConjure(DispatchCommand):
+    """Conjure your gift's substance around you, with no technique.
 
     Usage:
-        callup                      (list your gifts and what each costs here)
-        callup <substance>          (for example: callup fire)
-        callup/confirm <substance>  (go ahead past the soulfray warning)
+        conjure                      (list your gifts and what each costs here)
+        conjure <substance>          (for example: conjure fire)
+        conjure/confirm <substance>  (go ahead past the soulfray warning)
 
-    Each call-up raises the Primum here by one step, for everyone while you stay. In a
+    Each conjuring raises the Primum here by one step, for everyone while you stay. In a
     fight it is an immediate act, once a round, and not your action for the round.
     """
 
-    key = "callup"
+    key = "conjure"
     switch_options = (_CONFIRM_SWITCH,)
     takes_switches = True
     locks = "cmd:all()"
 
     def func(self) -> None:
-        """Bare ``callup`` lists; anything else dispatches."""
+        """Bare ``conjure`` lists; anything else dispatches."""
         if not (self.args or "").strip():
             self._list_offers()
             return
         super().func()
 
     def _list_offers(self) -> None:
-        from world.magic.services.substance import call_up_offers  # noqa: PLC0415
+        from world.magic.services.substance import conjure_offers  # noqa: PLC0415
 
-        offers = call_up_offers(self.caller)
+        offers = conjure_offers(self.caller)
         if not offers:
-            self.msg("You hold no gift whose substance you can call up.")
+            self.msg("You hold no gift whose substance you can conjure.")
             return
         for offer in offers:
-            if offer.plan.calls_up:
+            if offer.plan.conjures:
                 self.msg(f"Your gift: {offer.plan.label} ({offer.cost_line} here)")
             else:
                 self.msg(f"Your gift: {offer.plan.label} ({offer.cost_line})")
@@ -60,7 +60,7 @@ class CmdCallUp(DispatchCommand):
     def resolve_action_ref(self) -> ActionRef:
         from actions.types import ActionRef  # noqa: PLC0415
 
-        return ActionRef(backend=ActionBackend.REGISTRY, registry_key="call_up_substance")
+        return ActionRef(backend=ActionBackend.REGISTRY, registry_key="conjure_substance")
 
     def resolve_action_args(self) -> dict[str, Any]:
         return {

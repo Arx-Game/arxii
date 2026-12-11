@@ -425,7 +425,7 @@ Built:
   `{name}` or `{deeds}` stays silent while she sneaks, and a nameless line still fires. A scar
   line has no chance roll and no conditions.
 - **Who writes it.** A player writes it in the resolve form ("Entry line", "Entry line for the
-  bearer") or with telnet `magescar resolve ... entry=... ownentry=...` while writing her scar from
+  bearer") or with telnet `scar resolve ... entry=... ownentry=...` while writing her scar from
   scratch. Staff write it as plain fields on the scar's admin page and correct or clear a player's
   line there.
 - **How often.** A line waits in the room it fired in (60 minutes, a placeholder), kept in memory by the room (owner ruling on PR #5505), and her several scars send
@@ -460,16 +460,16 @@ nothing wrote them, so no facet-gated perk could ever qualify. Built:
 
 What #5018 built, in one PR (seven parts). Parts 1 and 2 were reshaped by #5125 (ADR-5125,
 next section): a substance is now one shared `Substance` row, not a per-gift mapping, and a
-call-up is priced as one step for one shared anima cost with no resonance charge.
+conjuring is priced as one step for one shared anima cost with no resonance charge.
 
 1. **Stronger and weaker.** Every cast of a gift by a caster with a GIFT thread on it gains or
    loses power from the substance in the place, scaled by her thread level ("Shadow around
    you", then one line per source and "Shadow adds").
-2. **Her cast calls it up.** Where the substance is missing, the cast calls it up (now only
+2. **Her cast conjures it.** Where the substance is missing, the cast conjures it (now only
    to Trace): its anima rides the cast's own cost before control, so social-scene casts usually
    stay free. The room changes for everyone while she stays. Never refused for anima.
-3. **No technique.** "Your gift" on the scene panel, Call up beside Dig deep in a fight
-   (once a round, not her action), telnet `callup`.
+3. **No technique.** "Your gift" on the scene panel, Conjure beside Dig deep in a fight
+   (once a round, not her action), telnet `conjure`.
 4. **Other surroundings.** A DESIGN restriction may need a reading its gift does not make;
    unmet, a heavy named roll penalty, never a refusal.
 5. **Walls keep weather's darkness out.** A walled room drops weather-sourced lighting.
@@ -522,7 +522,7 @@ Design record #5121. Built in one PR, in this order:
    substance she has not perceived reads "Something here works against your ice" or "Something
    here strengthens your ice". Her own gift's substance is always perceived. The room panel
    lists "You sense" and `look` ends with the sentence.
-4. **Calling up.** One step, one shared anima cost, one generated room line.
+4. **Conjuring.** One step, one shared anima cost, one generated room line.
 5. **Harvesting.** Anyone with the new harvest skill rolls a check; a matching GIFT thread
    adds `harvest_thread_bonus x thread_level_multiplier`; every attempt, good roll or bad, costs
    `harvest_ap_cost` action points and `harvest_fatigue_cost` physical fatigue. Only perceived Primum in a lair or on
@@ -533,7 +533,7 @@ Design record #5121. Built in one PR, in this order:
    a cast (see `docs/systems/items.md` "Crafting with Primum").
 7. **Every technique of a major gift always carries its substance's property**, derived on read.
 
-`[ABSENT]` by decision (not alpha): spending Primum to raise a Gift thread or to call up a
+`[ABSENT]` by decision (not alpha): spending Primum to raise a Gift thread or to conjure a
 substance in a cast. Remains for staff: authoring the substances, relations, lairs, creature
 Primum, the harvest check, skill and outcome rows, and tuning the starter steps and curve.
 Detail: `docs/systems/magic.md` "Substances and Primum"; journeys in `docs/testing/journeys.md`.
@@ -1119,7 +1119,7 @@ caster's personal Anima Check.
 - Check engine: `ExtraTraitTerm` and a keyword-only `extra_traits` on the roll functions
   (`docs/systems/checks.md`). Terms score like extra check type rows, develop once per trait per
   roll, and join the roll's involved traits.
-- Models: `MagicActivity` (23 kinds of roll), `MagicActivitySkill`, `Path.technique_skill`,
+- Models: `MagicActivity` (25 kinds of roll), `MagicActivitySkill`, `Path.technique_skill`,
   `Gift.technique_skill` (Minor Gifts only, DB constraint), `Technique.skill`,
   `ConditionCategory.adds_loss_of_self_skills`. Schema-only migrations, no placeholder rows.
 - `world/magic/services/magic_skills.py`: the technique skill order (technique override, then the
@@ -1137,11 +1137,29 @@ caster's personal Anima Check.
 *Changed since by #5394:* creation has no Anima Check at all, no magic check rolls the caster's
 personal check, and the terms of a magic check are the technique skill and the Path's stats.
 
-**Follow-ups, filed separately:** #4456 (fixed-value magic becomes checks that scale a cost or
-benefit by result tier), #4457 (Traditions train the magical skills; Orphans lack them, built as
+**Follow-ups, filed separately:** #4456 (built, see "Imbuing and lessons roll a check" below), #4457 (Traditions train the magical skills; Orphans lack them, built as
 slice 3 below), #4458 (resonance-flavoured options on threads in magical skills). **Open tuning
 question:** trained casters' results shift upward against today's difficulty bands; check after
 play.
+
+## Imbuing and lessons roll a check (#4456, ADR-4456, BUILT 2026-12-10)
+
+The two magical acts that gave one fixed result are checks now. **Built:**
+- Imbuing: the Rite of Imbuing rolls the bonus check from #5308 once, with the paying
+  resonance's affinity skill, and reads `ResonanceCheckAward.gain_bonus_percent`. The bonus only
+  adds (`amount * percent // 100` more development points on the thread; the resonance row keeps
+  the amount poured) and the action point cost stays flat. `roll_imbue_bonus`,
+  `ThreadImbueResult.bonus_developed_points` and `bonus_percent`.
+- Lessons: a weaving lesson and a taught Gift unlock keep their fixed XP price and roll afterwards.
+  `MagicActivity.THREAD_WEAVING` and `GIFT_LEARNING` map the skills; `LessonOutcomeAward` sets the
+  development points per outcome tier; `GiftAcquisitionConfig.lesson_difficulty_level` sets the
+  difficulty; the roll reuses the "Technique Training" check type and the same teacher help as
+  technique training. `award_lesson_bonus` (`services/lesson_bonus.py`). A lesson with no mapped
+  skill, or a Gift unlock with no teacher, rolls nothing.
+- Surfaces: the imbue result line reads the existing gain sentence; the lesson lines and the web
+  answers carry `bonus_development_points`, and the accept dialog shows the line as a toast.
+- Required content: `lesson-outcome-awards`. Nothing is seeded: until staff author the table rows and
+  map skills, every lesson and imbue behaves as before.
 
 ## Magical skills, slice 3: Traditions train them (#4457, ADR-4457-A, BUILT 2026-10-21)
 
@@ -1250,7 +1268,7 @@ no magical skill is self-study: the Traditions' teachers decide.
   `TrainingAllocation.mentor_accepted_at` records her agreement, and a mentor who has not agreed counts as no
   mentor everywhere. She answers from her own account's list (the player of her character now, the creator of
   her roster entry when nobody plays her, or staff; never the student's player), so a game master who holds an
-  NPC answers for it: telnet `training requests|accept|decline|stop` and the training viewset's `mentoring/`,
+  NPC answers for it: telnet `train skill requests|accept|decline|stop` and the training viewset's `mentoring/`,
   `accept-mentoring/`, `decline-mentoring/` and `stop-mentoring/` routes. The web screens for it are the next
   task in this PR.
 - Journeys: `integration_tests/test_traditions_teach_journeys.py`, plus rows in
@@ -1517,7 +1535,7 @@ A mixed character is the normal case. Built, as one PR:
   thread's level, a second resonance `DriftConfig.second_resonance_level_step` lower (never beating
   the leader), a held resonance with no imbued row pays and gives no perks. The pull preview lists
   every held resonance's perks per thread, and the pull dialog's Pay with list and Inspect perks
-  show them. Telnet `pull=<thread>:<resonance>`, `imbue ... resonance=`.
+  show them. Telnet `pull=<thread>:<resonance>`, `thread imbue ... resonance=`.
 - **Unsettled replaces drift.** `CharacterAuraShare.settled_percent` is who the character is
   (set at creation from the picks, one Primal and at most one Celestial or Abyssal since #5231, nudged by the Glimpse, moved by accepting). (This
   work also gave a Sineater a Mire share with its own allowance, `CharacterResonance.mire_lifetime`;
@@ -1570,7 +1588,7 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
   the scene; the click-to-accept, atone and decline paths are gone.
 - **Surfaces.** Admin (situations on the Resonance and Affinity pages, one Kindling config page),
   the "Your resonances" panel, the Reflecting on row, the sheet's reflections card and the rite
-  dialog, telnet `resonances`, `reflect`, `pose/reflect`, `journal/reflect`, `aura settle`.
+  dialog, telnet `resonance kindled`, `reflect`, `pose/reflect`, `journal/reflect`, `aura settle`.
 - **Not built (by design).** No GM is needed for kindling; a Rally or GM kindling never earns by
   itself; nothing is earned for an outcome alone. Staff must author the situations: until they do,
   nothing is kindled.
@@ -1709,7 +1727,7 @@ Soulfray. A non-lethal cast clamps her pool at 0 and no life force is drawn, but
 she lacked still counts (`deduct_anima` returns it), with the severity bounded below the
 first death-risk stage. A cast always leaves her at 0 when it adds severity, so the anima-0
 stage's cap no longer binds on a cast's own severity. The cast card, the combat gate,
-telnet and the gift call-up now warn ahead of the cast: a cast that costs more anima than she
+telnet and the gift conjuring now warn ahead of the cast: a cast that costs more anima than she
 has names the Soulfray stage its shortfall would leave her in and asks her to accept it
 (`get_soulfray_warning(requested_cost=, anima=)`). The blink movement list, round context,
 waiting strikes, the dodge check-in and prayer still read only the stage she is in.
@@ -1784,7 +1802,7 @@ Built as one PR (the numbered parts were the build order):
   only confirms.
 - **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual` rows. An anima ritual,
   successful or not, harvests them as one `TRICKLE_HARVEST` grant per resonance with one bonus check per
-  affinity, and the ritual line and the "Your resonances" panel (and telnet `resonances`) say what waits.
+  affinity, and the ritual line and the "Your resonances" panel (and telnet `resonance kindled`) say what waits.
   A harvest earns no pledge favor.
 - **Spending has a worth.** A pull rolls one worth check per paying affinity and scales every effect it
   bought; a kindled cast rolls one for its resonance. The result sets `ResonanceCheckAward.spend_worth_percent`,
@@ -1862,7 +1880,7 @@ Built as one PR (the numbered steps of the spec were the build order; one schema
   themes should name a resonance, with a theme row each; a help-text description with good and bad examples
   for each resonance; and the `KindledDeedAward` and `earn_percent` tuning, which now size a mark. Tracked in
   an `authoring` issue.
-- **Not built (by design).** Gloat, taunt and mock social actions (their own issue), fatigue pools for
+- **Not built (by design).** Gloat and mock as separate social actions (the owner ruled they are one Taunt, built in #5328), fatigue pools for
   game-run monsters, code that detects cruelty or selflessness, any option that makes an action stronger for
   being cruel, and a claim for leftover shares.
 

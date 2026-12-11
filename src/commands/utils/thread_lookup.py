@@ -1,6 +1,6 @@
 """Resolve a player-typed thread among the character's own (#5123).
 
-One lookup for every verb that names a thread: ``imbue thread=``, ``cast ... pull=`` and
+One lookup for every verb that names a thread: ``thread imbue thread=``, ``cast ... pull=`` and
 whatever follows. A thread is found by its own name, else by its anchor's name (a Gift
 thread is minted with no name, so it answers to its Gift's name), else by its number. The
 ``threads`` verb prints the name a player can type with ``thread_label``.

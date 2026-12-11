@@ -2382,6 +2382,7 @@ class TestDesignationProbes(TestCase):
             "social-maneuver-demoralize-check",
             "social-maneuver-parley-check",
             "social-maneuver-rally-success-condition",
+            "social-maneuver-taunt-success-condition",
         )
         for key in keys:
             self.assertFalse(self._present(key), key)
@@ -2393,6 +2394,7 @@ class TestDesignationProbes(TestCase):
             demoralize_check_type=CheckTypeFactory(),
             parley_check_type=CheckTypeFactory(),
             rally_success_condition=ConditionTemplateFactory(),
+            taunt_success_condition=ConditionTemplateFactory(),
         )
         for key in keys:
             self.assertTrue(self._present(key), key)

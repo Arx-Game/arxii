@@ -7,7 +7,7 @@ Thin commands over the four registry actions in
 ``JoinStoryRoomAction`` / ``LeaveStoryRoomAction`` (open to any character
 with a sheet — authorization is the grant itself, checked inside the
 service). Locks are ``cmd:all()`` throughout; real authorization lives in
-the actions/services, the same seam ``setstage.py`` uses.
+the actions/services, the same seam ``setstage.py`` (``stage positions``) uses.
 """
 
 from __future__ import annotations
@@ -27,29 +27,25 @@ from world.gm.models import StoryRoomGrant
 # Shared lock string for story-room commands (authorization lives in the actions).
 _ALL_LOCK = "cmd:all()"
 
-_CLOSE_SUBVERB = "close"
-_SCENEROOM_USAGE = "Usage: sceneroom <name> = <description> | sceneroom close <#room-id>"
+_CLOSE_KEY = "storyroom close"
+_SCENEROOM_USAGE = "Usage: storyroom open <name> = <description> | storyroom close <#room-id>"
 
 
 class CmdSceneRoom(ArxCommand):
-    """Spin up or close a temporary GM-owned scene room.
+    """Open or close a temporary GM-owned scene room.
 
     Usage:
-      sceneroom <name> = <description>   -- spin up a new scene room
-      sceneroom close <#room-id>         -- close a scene room you own
-
-    The word "close" is reserved as the first token: a room literally named
-    "close" must still be created with the ``=`` form (``sceneroom close =
-    <description>``), since the presence of ``=`` is what routes to
-    spin-up rather than close.
+      storyroom open <name> = <description>   -- open a new scene room
+      storyroom close <#room-id>              -- close a scene room you own
     """
 
-    key = "sceneroom"
+    key = "storyroom open"
+    aliases = [_CLOSE_KEY]
     locks = _ALL_LOCK
     help_category = "Building"
 
     def func(self) -> None:
-        """Route to spin-up or close; surface ``CommandError`` as a player message."""
+        """Route to open or close; surface ``CommandError`` as a player message."""
         try:
             self._execute()
         except CommandError as err:
@@ -58,17 +54,12 @@ class CmdSceneRoom(ArxCommand):
 
     def _execute(self) -> None:
         raw = (self.args or "").strip()
-        if not raw:
+        if self.cmdstring == _CLOSE_KEY:
+            self._do_close(raw)
+            return
+        if not raw or "=" not in raw:
             raise CommandError(_SCENEROOM_USAGE)
-        if "=" in raw:
-            self._do_spin_up(raw)
-            return
-        parts = raw.split(maxsplit=1)
-        if parts[0].lower() == _CLOSE_SUBVERB:
-            rest = parts[1].strip() if len(parts) > 1 else ""
-            self._do_close(rest)
-            return
-        raise CommandError(_SCENEROOM_USAGE)
+        self._do_spin_up(raw)
 
     def _do_spin_up(self, raw: str) -> None:
         name, _, description = raw.partition("=")
@@ -93,14 +84,14 @@ class CmdJoinRoom(ArxCommand):
     """Join a story or temp scene room you've been granted access to.
 
     Usage:
-      joinroom               -- list rooms you may join
-      joinroom <#id|name>    -- join one (name matches your own grants only)
+      storyroom join               -- list rooms you may join
+      storyroom join <#id|name>    -- join one (name matches your own grants only)
 
     If several of your granted rooms share a name, the lowest-id one is
     picked -- join by #id to disambiguate.
     """
 
-    key = "joinroom"
+    key = "storyroom join"
     locks = _ALL_LOCK
     help_category = "Building"
     action = JoinStoryRoomAction()
@@ -113,7 +104,7 @@ class CmdJoinRoom(ArxCommand):
             return {"room_id": int(room_id_raw)}
         grant = grants.filter(room__objectdb__db_key__iexact=raw).order_by("room_id").first()
         if grant is None:
-            msg = "No such room among your grants. (joinroom to see them.)"
+            msg = "No such room among your grants. (storyroom join to see them.)"
             raise CommandError(msg)
         return {"room_id": grant.room.objectdb_id}
 
@@ -149,10 +140,10 @@ class CmdLeaveRoom(ArxCommand):
     """Leave the story room you're currently in, returning to where you joined from.
 
     Usage:
-      leaveroom
+      storyroom leave
     """
 
-    key = "leaveroom"
+    key = "storyroom leave"
     locks = _ALL_LOCK
     help_category = "Building"
     action = LeaveStoryRoomAction()

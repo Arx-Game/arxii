@@ -174,7 +174,7 @@ WEATHER_EXPOSURE_AXES: frozenset[StatKey] = frozenset({StatKey.WET, StatKey.WIND
 # what comes from outside: the weather layer's rows (``weather:`` sources) and, for WET/WIND,
 # the regional climate base. A room's own rows still count indoors (#5018, rulings 19 and 22):
 # a builder's flooded cellar stays wet under its roof, a crypt style stays dark inside its
-# walls, and a caster's called-up water or a GM's mark counts too. SEALED matches WALLED for
+# walls, and a caster's conjured water or a GM's mark counts too. SEALED matches WALLED for
 # weather — its extra value (temperature insulation) is a later fixtures/style slice.
 ENCLOSURE_SHELTERED_AXES: dict[RoomEnclosure, frozenset[StatKey]] = {
     RoomEnclosure.OPEN_AIR: frozenset(),

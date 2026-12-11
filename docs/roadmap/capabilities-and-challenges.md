@@ -345,7 +345,7 @@ invention).
 - **Proposal pipeline** — `ProposeCheckAction` routes a structured `CheckProposal`
   (`world.player_submissions`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff
   inbox; adoption (authoring the real `CheckType`) stays a separate manual act.
-- **Telnet** (`commands/scene_checks.py`): `check`/`callcheck`. **Web:**
+- **Telnet** (`commands/scene_checks.py`): `check`/`check call`. **Web:**
   `SelfCheckPanel`/`CheckCallPromptCard` + a `Call For Check` tab on
   `GMAdjudicationPanel`.
 
@@ -552,13 +552,14 @@ amendment to ADR-0124.
   `PropertyDetonation.amplify_percent` / 100. Any other source deals the pool's damage for
   the check's outcome tier. The blast faces the same devastating-action test as a cast, so
   spectacle credits the setter.
-- **Surfaces** - Telnet `setoff <object>`; "Set off" rows on the combat screen; volatile
+- **Surfaces** - Telnet `apply <capability> to <object>`; "Set off" rows on the combat screen; volatile
   objects drawn on the battle map; the staff Volatile object kind builder that edits a
   property, its detonation and its applications on one page and links each default
   challenge template to the property.
-- **Still open** - Equipment as a capability source (#4445), so a carried torch or crowbar
-  cannot yet set an object off; discovering a hidden volatile object with a check;
-  chain reactions.
+- **Carried tools (#4445)** - A carried torch is a setter too: an item's
+  `ItemCapabilityGrant` is an `ITEM` capability source, so a character carrying a torch
+  (in her hands or in a bag) is offered "Set off" with no fire of her own.
+- **Still open** - Discovering a hidden volatile object with a check; chain reactions.
 
 ## Cross-System Integration
 
@@ -667,7 +668,7 @@ catch ends the plummet with no impact and places the faller safely). See
 These need resolution before or during implementation of later phases:
 
 1. ~~**Consequence randomization**~~ — RESOLVED. Yes, weighted randomization. The generic consequence pipeline uses `select_weighted()` with per-consequence weights within each outcome tier; outcome-display data is built by callers via `build_outcome_display()` from the full resolved pool.
-2. **Equipment capability source** — exact model for how items grant Capabilities (dedicated model like TechniqueCapabilityGrant, or Properties on items matched via Applications?)
+2. ~~**Equipment capability source**~~ — RESOLVED (#4445, ADR-4445). A dedicated `ItemCapabilityGrant` on a kind of item (or one item), read from everything she carries, bags included. The source is `CapabilitySourceType.ITEM`, named for the item and marked with its template's properties; both oracles count it, the agency oracle at the best item value. A capability that comes from a condition, gear's included, stays on the condition (owner ruling 2026-12-11): it is a different thing from a tool's grant.
 3. ~~**Difficulty tuning**~~ — RESOLVED. Rank-based calculation via `preview_check_difficulty()`. Uses the same CheckRank pipeline as actual checks. Actions where the ResultChart has no Success outcome (rank difference -7 and below) are listed labelled IMPOSSIBLE rather than hidden (#4593, slice (a) of #4551).
 4. **Discovery mechanics** — how do characters discover hidden Challenges? Current ChallengeInstance.is_revealed flag exists but no discovery service
 5. **Situation lifecycle** — creation is resolved (GM-triggered via `SetSituationAction`/`CmdSetSituation`, #1895); activation/cleanup (when do instances deactivate or disappear?) is still open. (See Phase 5.7)

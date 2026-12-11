@@ -78,6 +78,7 @@ class PurchaseGiftUnlockAction(Action):
     ) -> ActionResult:
         from world.magic.models import GiftUnlock  # noqa: PLC0415
         from world.magic.services.gift_acquisition import spend_xp_on_gift_unlock  # noqa: PLC0415
+        from world.magic.services.lesson_bonus import lesson_bonus_clause  # noqa: PLC0415
         from world.roster.models import RosterTenure  # noqa: PLC0415
 
         sheet = _actor_sheet(actor)
@@ -102,14 +103,23 @@ class PurchaseGiftUnlockAction(Action):
             return ActionResult(success=False, message="Unknown gift_unlock_id.")
 
         try:
-            receipt = spend_xp_on_gift_unlock(sheet, unlock, teacher=teacher)
+            lesson = spend_xp_on_gift_unlock(sheet, unlock, teacher=teacher)
         except _ACQUISITION_EXC as exc:
             return ActionResult(success=False, message=_acquisition_error_message(exc))
 
+        receipt = lesson.receipt
+        message = f"Unlocked {unlock.gift.name} for {receipt.xp_spent} XP."
+        bonus_clause = lesson_bonus_clause(lesson.bonus)
+        if bonus_clause:
+            message += f" {bonus_clause}"
         return ActionResult(
             success=True,
-            message=f"Unlocked {unlock.gift.name} for {receipt.xp_spent} XP.",
-            data={"gift_unlock_id": unlock.pk, "receipt_id": receipt.pk},
+            message=message,
+            data={
+                "gift_unlock_id": unlock.pk,
+                "receipt_id": receipt.pk,
+                "bonus_development_points": lesson.bonus.total_points,
+            },
         )
 
 
@@ -193,6 +203,7 @@ class AcceptThreadWeavingOfferAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.magic.models import ThreadWeavingTeachingOffer  # noqa: PLC0415
+        from world.magic.services.lesson_bonus import lesson_bonus_clause  # noqa: PLC0415
         from world.magic.services.threads import accept_thread_weaving_unlock  # noqa: PLC0415
 
         sheet = _actor_sheet(actor)
@@ -209,12 +220,21 @@ class AcceptThreadWeavingOfferAction(Action):
             return ActionResult(success=False, message="Unknown offer_id.")
 
         try:
-            purchase = accept_thread_weaving_unlock(sheet, offer)
+            lesson = accept_thread_weaving_unlock(sheet, offer)
         except _ACQUISITION_EXC as exc:
             return ActionResult(success=False, message=_acquisition_error_message(exc))
 
+        purchase = lesson.receipt
+        message = f"Learned to weave {offer.unlock} for {purchase.xp_spent} XP."
+        bonus_clause = lesson_bonus_clause(lesson.bonus)
+        if bonus_clause:
+            message += f" {bonus_clause}"
         return ActionResult(
             success=True,
-            message=f"Learned to weave {offer.unlock} for {purchase.xp_spent} XP.",
-            data={"offer_id": offer.pk, "purchase_id": purchase.pk},
+            message=message,
+            data={
+                "offer_id": offer.pk,
+                "purchase_id": purchase.pk,
+                "bonus_development_points": lesson.bonus.total_points,
+            },
         )

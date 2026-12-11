@@ -30,7 +30,7 @@ class PoseEndorseAction(Action):
         resonance: Resonance — which resonance to award; optional when the pose's author
             reached for one (#5308), which is then the resonance awarded
         confirm: bool — False = preview, True = commit (default False)
-        pose_number: int | None — the pose's number as ``poses`` lists it, for the reply line
+        pose_number: int | None — the pose's number as ``endorse poses`` lists it, for the reply
         change_pick: bool — when True and the endorser already has a pick waiting for the poser
             on this pose, change it to ``resonance`` instead of refusing (telnet sets it)
 
@@ -192,7 +192,7 @@ class AnswerPoseProposalAction(Action):
     kwargs:
         endorsement: PoseEndorsement -- the waiting pick
         accept: bool -- True to accept, False to decline
-        pose_number: int | None -- the pose's number as ``poses`` lists it, for the reply line
+        pose_number: int | None -- the pose's number as ``endorse poses`` lists it, for the reply
     """
 
     key: str = "answer_pose_proposal"
@@ -258,7 +258,7 @@ class WithdrawPoseEndorsementAction(Action):
 
     kwargs:
         endorsement: PoseEndorsement -- the endorsement to take back
-        pose_number: int | None -- the pose's number as ``poses`` lists it, for the reply line
+        pose_number: int | None -- the pose's number as ``endorse poses`` lists it, for the reply
     """
 
     key: str = "withdraw_pose_endorsement"

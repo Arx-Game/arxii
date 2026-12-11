@@ -674,7 +674,7 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
 class NewPerksOpenAfterAnImbueTests(JourneyCase):
     """Imbuing a thread from 29 with 2000 points says so when a perk opens at 30.
 
-    Ysmay types ``ritual Rite of Imbuing`` and then ``imbue thread=<id> amount=2000``. The
+    Ysmay types ``ritual Rite of Imbuing`` and then ``thread imbue thread=<id> amount=2000``. The
     points table gives 40 at level 29 and 50 from level 30 up, so the climb earns 10. The
     next level from 29 costs (29 - 9) x 100 = 2000 development points.
     """
@@ -705,7 +705,7 @@ class NewPerksOpenAfterAnImbueTests(JourneyCase):
         ThreadLevelUnlock.objects.create(thread=thread, unlocked_level=30, xp_spent=0)
         ThreadPerkFactory(value=2, min_thread_level=perk_level)
         self.telnet(ysmay, "ritual Rite of Imbuing")
-        told = self.telnet(ysmay, f"imbue thread={thread.pk} amount=2000")
+        told = self.telnet(ysmay, f"thread imbue thread={thread.pk} amount=2000")
         thread.refresh_from_db()
         self.assertEqual(thread.level, 30)
         return told

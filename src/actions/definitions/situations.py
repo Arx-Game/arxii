@@ -29,7 +29,7 @@ from world.mechanics.situation_services import (
     instantiate_situation,
 )
 
-_CHALLENGE_CATALOG_HINT = "Place which challenge? (try `setsituation find <term>`)"
+_CHALLENGE_CATALOG_HINT = "Place which challenge? (try `stage situation find <term>`)"
 _NO_SUCH_CHALLENGE = "That challenge template does not exist."
 _TARGET_NAME_REQUIRED = "Name what embodies the challenge (e.g. 'the barred gate')."
 _TARGET_NAME_MAX_LENGTH = 100

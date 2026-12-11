@@ -1264,6 +1264,8 @@ class MagicActivity(models.TextChoices):
     PUSHING_HARD = "pushing_hard", "Pushing hard by burning resonance"
     KEEPING_FOCUS = "keeping_focus", "Keeping focus against carried drift"
     SINEATING = "sineating", "Performing Sineating"
+    THREAD_WEAVING = "thread_weaving", "Thread weaving"
+    GIFT_LEARNING = "gift_learning", "Gift learning"
 
 
 # Names of the three canonical Affinity rows. Looked up by the

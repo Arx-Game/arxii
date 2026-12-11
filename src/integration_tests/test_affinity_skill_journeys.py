@@ -323,7 +323,7 @@ class AReachedPoseIsEndorsedAndPaysTheReach(_AScene):
         grant = ResonanceGrant.objects.get(source=GainSource.POSE_ENDORSEMENT)
         self.assertEqual((grant.resonance, grant.amount, grant.bonus_percent), (self.mercy, 30, 50))
         # What she sees: Mercy is on her resonance list, in the panel and on telnet.
-        self.assertIn("Mercy", self.telnet(self.mirelle, "resonances"))
+        self.assertIn("Mercy", self.telnet(self.mirelle, "resonance kindled"))
         self.assertIn("Mercy", self.panel_names())
 
     def test_a_pose_that_reached_for_nothing_asks_the_endorser_which_resonance(self) -> None:
@@ -361,7 +361,7 @@ class AReachedPoseIsEndorsedAndPaysTheReach(_AScene):
 
         self.assertEqual(self.mercy_row().balance, 30)
         self.assertIn("Mercy", self.panel_names())
-        self.assertIn("Mercy", self.telnet(self.mirelle, "resonances"))
+        self.assertIn("Mercy", self.telnet(self.mirelle, "resonance kindled"))
 
 
 class TheVillainsDaysArePiledUpAndHarvestedByHerRitual(_Skills, _RitualWithAPartner):

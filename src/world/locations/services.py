@@ -503,7 +503,7 @@ def _felt_reading_for_axis(
 
     A sheltered axis (``ENCLOSURE_SHELTERED_AXES``) keeps the weather out, not the room's
     own: the climate base and every ``weather:`` row drop, while builder, style, decoration,
-    call-up and GM-mark rows still count (#5018, rulings 19 and 22).
+    conjuring and GM-mark rows still count (#5018, rulings 19 and 22).
     """
     sheltered = stat_key in ctx.sheltered_axes
     base = _axis_base(ctx, stat_key)
@@ -579,7 +579,7 @@ def felt_reading(
     """A room's felt reading on one axis, optionally without one source's row (#5018).
 
     ``exclude_source`` names a modifier ``source`` to leave out (exact match), so a writer
-    that owns that row (a caster's call-up, a GM's mark) can read the room as it would be
+    that owns that row (a caster's conjuring, a GM's mark) can read the room as it would be
     without it and set its row to just what it needs.
     """
     exclude = models.Q(source=exclude_source) if exclude_source else None

@@ -359,7 +359,7 @@ own, else the nearest worse) and writes it through the same `apply_dramatic_surg
 which adds the band's `control_change` to `control_modifier` in the same save and keeps
 the outcome, potency and applied condition on the `DramaticSurgeRecord`. The surged
 player's character is sent a roll caption once the round's transaction commits
-(`Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Goaded`); the
+(`Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Rattled`); the
 record also keeps a `cause` line (who taunted or rallied, or the wound), and the round
 payload's `surge_beats` carries the roll fields and the cause for the surged player's owner,
 GMs and staff only (a bystander gets the generic beat, and none when it is empty). A band that scales to 0 intensity with no
@@ -388,7 +388,7 @@ control change or condition it is written without the room's "power surges" line
 A rolled kind surges once per round per subject (`DramaticSurgeRecord.repeat_round`),
 unlike the other kinds' once per encounter (ADR-4737), and, like every surge, only in an
 encounter with an escalation curve (ADR-0098). Not built: implore and challenge verbs,
-a Pressure card and a targeting lock; on a player character a compulsion such as Goaded
+a Pressure card and a targeting lock; on a player character a compulsion
 is an authored debuff condition attached to a band, never a declaration lock. The rest of #4727 (strain and steeling, emotional
 conditions and vows, the Audere control step) is not built.
 

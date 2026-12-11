@@ -331,7 +331,7 @@ What shipped:
   sneak stance (#3288, ADR-0228) produces the same `Concealed` condition. No
   darkness system yet.
 - **`CmdUse` telnet command** (`src/commands/evennia_overrides/items.py`) — grammars:
-  `use <item>` and `use <item> on <target>`. Alias: `apply`.
+  `use <item>` and `use <item> on <target>`.
 
 ## Inventory Service Functions (DONE)
 

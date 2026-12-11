@@ -161,13 +161,13 @@ check. Code names written before the ruling keep their spelling (`resolve_cast_c
 Full reference: `docs/systems/magic.md` "Substances and Primum". `Substance` is one shared list
 (`models/substance.py`); a major gift points at one (`Gift.substance`, null on a minor gift,
 `primum.gift_substance` walks the lineage), and places (`PlacePrimum`), creature kinds
-(`CreaturePrimum`), call-ups (`PrimumCallUp`), sightings (`PrimumSighting`, which also
+(`CreaturePrimum`), conjurings (`PrimumConjuring`), sightings (`PrimumSighting`, which also
 holds a sighted resonance, #3771) and items (`ItemSubstance`, in `world/items/`) all name it. Rules for code in this area:
 
 - **Compare rows, never names.** A rule reads a substance row and its `SubstanceRelation` rows
   (`relation_kinds_for`), never a gift or a substance by name, and relations never chain.
 - **Reads are `primum.py`, writes are not.** `cast_points` returns one `SourcePoints` per source,
-  `points_to_power` runs the staff curve, `plan_substance_call_up` is the one pure plan the card,
+  `points_to_power` runs the staff curve, `plan_substance_conjuring` is the one pure plan the card,
   the charge and the ledger read. Missing tuning (no steps, no curve, no harvest check) adds no
   line or answers in one plain sentence; it never raises out of a cast.
 - **Creatures never feed a cast.** `cast_points` reads the place and her equipped items only; a
@@ -175,7 +175,7 @@ holds a sighted resonance, #3771) and items (`ItemSubstance`, in `world/items/`)
 - **Never name Primum the caster has not perceived.** A source of another substance that is not
   in `perceived_substance_ids` reads "Something here works against your <own>" or "Something
   here strengthens your <own>" on the card and the ledger (`SourcePoints.hidden`).
-- **Anima is never a refusal.** A call-up past her anima goes through `deduct_anima` and the
+- **Anima is never a refusal.** A conjuring past her anima goes through `deduct_anima` and the
   soulfray path; no resonance is read or written.
 - **A technique's substance property is derived on read** through
   `effect_property_ids_by_technique`; never store it or offer a tick.
@@ -194,6 +194,10 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   passes both the `check_type` and `extra_traits` to the roll, and the `CastCheck` to its thread
   pull context. If it awards a kindled deed, it passes `extra_traits` to the award too, so the
   bonus resonance check borrows the Path's stat (#5394).
+- **Lessons (#4456):** a weaving lesson's and a Gift unlock's skills are mapped like any
+  activity (`THREAD_WEAVING`, `GIFT_LEARNING`). A lesson's roll sets bonus development points
+  after the unlock and never changes an XP price. A mapped skill the check type also weights counts
+  once, at the larger weight (`_roll_terms` in `services/lesson_bonus.py`).
 - **Path stats (#5394):** `Path.stats` are set by staff in the Path admin, one per stage
   number, never by a migration or a seeder. The Required content row `path-stat-counts` lists
   an active Path whose count differs from its stage number.
@@ -445,7 +449,7 @@ drives every downstream consequence (flourish, disposition, the Dramatic Moment 
 above). See `docs/systems/magic.md`'s "Technique Entrance" section for the full deferral
 matrix table; the summary:
 
-- **Dispatch:** telnet `enter <technique>[=<target>]` (`CmdEnter`,
+- **Dispatch:** telnet `entry <technique>[=<target>]` (`CmdEnter`,
   `commands/social/entrance_flourish.py`) and the web `EntranceTechniqueAttachment`
   popover both reach `EntranceAction._execute_technique_entrance`
   (`actions/definitions/social.py`) via `action.run()`. The web REST caller
@@ -618,7 +622,7 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
 - **Display only.** `corruption_display_name(instance_or_template, stage_order, resonance=None)` names a
   corruption condition "Intrusive Thoughts: <resonance>" from `intrusive_thoughts_stage` and "Compulsion:
   <resonance>" from `compulsion_stage`; the condition serializers (`condition_display_name`, owner and
-  observer), `mire_carried_by`, telnet `resonances` and the Soul Tether panel use it. No template is renamed
+  observer), `mire_carried_by`, telnet `resonance kindled` and the Soul Tether panel use it. No template is renamed
   and it is never a lookup key. **This `Compulsion` is a name on a corruption condition; it is not the
   control-loss `Compulsion` model in `world/conditions/models.py`** (forbidden actions and resist bands on a
   condition template). The corruption Compulsion is a display name plus a penalty condition, and `refresh_impulses`

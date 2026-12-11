@@ -25,6 +25,7 @@ from world.magic.constants import (
     ANCHOR_CAP_COVENANT_LEVEL_MULTIPLIER,
     ANCHOR_CAP_FACET_DIVISOR,
     PATH_LEVEL_CAP_MULTIPLIER,
+    MagicActivity,
     TargetKind,
     VitalBonusTarget,
 )
@@ -51,6 +52,7 @@ from world.magic.models import (
 from world.magic.services.thread_rows import write_resonance_rows
 from world.magic.types import ThreadSurvivabilitySaves, ThreadXPLockProspect
 from world.magic.types.pull import pull_payer
+from world.magic.types.training import LessonPurchase
 from world.progression.services.dev_cost import dp_cost_for_step
 
 if TYPE_CHECKING:
@@ -1262,7 +1264,7 @@ def compute_thread_weaving_xp_cost(
 def accept_thread_weaving_unlock(
     learner: CharacterSheet,
     offer: ThreadWeavingTeachingOffer,
-) -> CharacterThreadWeavingUnlock:
+) -> LessonPurchase[CharacterThreadWeavingUnlock]:
     """Accept a ThreadWeavingTeachingOffer on behalf of a learner (Spec A §6.1).
 
     Mirrors ``CodexTeachingOffer.accept`` but implemented as a module-level
@@ -1272,7 +1274,11 @@ def accept_thread_weaving_unlock(
     2. Verify learner has enough XP; raise ``XPInsufficient`` if not.
     3. Deduct learner XP and record an ``XPTransaction``.
     4. Consume teacher's banked AP.
-    5. Create and return the ``CharacterThreadWeavingUnlock`` row.
+    5. Create the ``CharacterThreadWeavingUnlock`` row.
+    6. Roll the lesson's check for bonus development points (#4456). The roll never
+       touches the XP price; it returns nothing when staff mapped no skill to weaving.
+
+    Returns the row and the bonus together.
 
     Gold transfer is TODO (matching codex's deferred economy TODO).
     Learner AP is NOT spent — ``ThreadWeavingUnlock`` has no ``learn_cost``
@@ -1316,7 +1322,16 @@ def accept_thread_weaving_unlock(
     )
     # Invalidate the cached handler so the next read sees the new unlock (ADR-0093).
     learner.character.weaving_unlocks.invalidate()
-    return purchase
+
+    from world.magic.services.lesson_bonus import award_lesson_bonus  # noqa: PLC0415
+
+    bonus = award_lesson_bonus(
+        learner,
+        MagicActivity.THREAD_WEAVING,
+        teacher=offer.teacher,
+        label=f"Weaving lesson: {unlock}",
+    )
+    return LessonPurchase(receipt=purchase, bonus=bonus)
 
 
 # =============================================================================

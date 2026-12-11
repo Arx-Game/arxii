@@ -2416,6 +2416,42 @@ def _probe_social_rally_success_condition() -> ProbeResult:
     )
 
 
+def _probe_social_taunt_success_condition() -> ProbeResult:
+    """`SocialManeuverConfig.taunt_success_condition` names Taunted (#5328)."""
+    config = _social_maneuver_config()
+    return _designation_result(
+        config is not None,
+        None if config is None else config.taunt_success_condition_id,
+        config_label=_SOCIAL_CONFIG_LABEL,
+        field_label="Taunt success condition",
+    )
+
+
+def _probe_taunt_action_check() -> ProbeResult:
+    """The Taunt action row exists and rolls the check the fight designates (#5328).
+
+    A scene taunt and a fight's taunt are one action, so a scene taunt must roll the check
+    set on the social maneuver configuration. With the designation unset there is nothing to
+    compare it to, and that gap is the designation probe's to list.
+    """
+    from actions.models import ActionTemplate  # noqa: PLC0415
+
+    template = ActionTemplate.objects.for_action(key="taunt", name="Taunt")
+    if template is None:
+        return ProbeResult(present=False, detail="No Taunt action row exists.")
+    config = _social_maneuver_config()
+    designated_id = None if config is None else config.taunt_check_type_id
+    if designated_id is not None and template.check_type_id != designated_id:
+        return ProbeResult(
+            present=False,
+            detail=(
+                "The Taunt action rolls a different check from the one the social maneuver "
+                "configuration sets for a fight's taunt."
+            ),
+        )
+    return ProbeResult(present=True)
+
+
 def _probe_rallied_tuning_check() -> ProbeResult:
     """Rally rolls the Rallied surge tuning's check type (#4739, Ruling 7).
 
@@ -2859,8 +2895,9 @@ def _probe_resonance_bonus_check() -> ProbeResult:
     """The resonance gain config names a bonus check type (#5308).
 
     Consumer: `world/magic/services/resonance_checks.py _roll_bonus_check()`, read by every
-    earned gain, pull and kindled cast. With `ResonanceGainConfig.bonus_check_type` unset it
-    rolls nothing: every gain pays its plain amount and every pull is worth 100 percent.
+    earned gain, pull, kindled cast and Rite of Imbuing. With `ResonanceGainConfig.bonus_check_type`
+    unset it rolls nothing: every gain pays its plain amount, every pull is worth 100 percent
+    and every imbue gives exactly one thread point for each resonance point.
     """
     from world.magic.services.gain import get_resonance_gain_config  # noqa: PLC0415
 
@@ -2877,8 +2914,8 @@ def _probe_resonance_check_awards() -> ProbeResult:
     """Every outcome tier has a resonance check award (#5308).
 
     Consumer: `world/magic/services/resonance_checks.py _award_for()`. A roll that lands on a
-    tier with no `ResonanceCheckAward` row adds nothing to a gain and leaves a pull worth 100
-    percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
+    tier with no `ResonanceCheckAward` row adds nothing to a gain or an imbue and leaves a pull
+    worth 100 percent, so the probe lists each `CheckOutcome` with no row, the same tier query the
     Sineating probe uses. A tier above Critical Success needs no row (#5381): with none of
     its own it reads the nearest lower success tier's.
     """
@@ -2896,6 +2933,33 @@ def _probe_resonance_check_awards() -> ProbeResult:
             present=False,
             missing=missing,
             detail=f"No resonance check award for outcome(s): {', '.join(missing)}.",
+        )
+    return ProbeResult(present=True)
+
+
+def _probe_lesson_outcome_awards() -> ProbeResult:
+    """Every outcome tier has a lesson outcome award (#4456).
+
+    Consumer: `world/magic/services/lesson_bonus.py award_lesson_bonus()`. A lesson roll that
+    lands on a tier with no `LessonOutcomeAward` row awards no development points, so the probe
+    lists each `CheckOutcome` with no row, the same tier query the resonance award probe uses.
+    A tier above Critical Success needs no row: with none of its own it reads the nearest lower
+    success tier's.
+    """
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
+    from world.magic.models import LessonOutcomeAward  # noqa: PLC0415
+
+    missing = tuple(
+        tiers_needing_a_row()
+        .exclude(pk__in=LessonOutcomeAward.objects.values("outcome_tier_id"))
+        .order_by("success_level")
+        .values_list("name", flat=True)
+    )
+    if missing:
+        return ProbeResult(
+            present=False,
+            missing=missing,
+            detail=f"No lesson outcome award for outcome(s): {', '.join(missing)}.",
         )
     return ProbeResult(present=True)
 
@@ -4037,6 +4101,33 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="SocialManeuverConfig",
         ),
         ContentDependency(
+            key="social-maneuver-taunt-success-condition",
+            label="Taunt success condition set on the social maneuver configuration",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/combat/services/declarations/taunt.py apply_taunted(), read by the "
+                "scene Taunt (world/scenes/taunt_resolver.py) and by a fight's Taunt"
+            ),
+            consequence=(
+                "A successful Taunt leaves nothing on its target: there is no Taunted "
+                "condition to give, in a scene or in a fight."
+            ),
+            probe=CustomProbe(fn=_probe_social_taunt_success_condition),
+            admin_model="SocialManeuverConfig",
+        ),
+        ContentDependency(
+            key="taunt-action-check",
+            label="Taunt action rolls the check a fight's taunt rolls",
+            tier=DependencyTier.REQUIRED,
+            consumer="actions/definitions/social.py TauntAction (the scene Taunt's template)",
+            consequence=(
+                "A scene taunt cannot be asked of anyone, or rolls a different check from a "
+                "fight's taunt, so one action behaves as two."
+            ),
+            probe=CustomProbe(fn=_probe_taunt_action_check),
+            admin_model="ActionTemplate",
+        ),
+        ContentDependency(
             key="rallied-tuning-check",
             label="Rally's check (the Rallied surge tuning)",
             tier=DependencyTier.REQUIRED,
@@ -4235,10 +4326,14 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="technique-training-check-type",
             label="Technique Training check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/magic/services/technique_training.py resolve_training_check()",
+            consumer=(
+                "world/magic/services/technique_training.py resolve_training_check(), "
+                "world/magic/services/lesson_bonus.py award_lesson_bonus()"
+            ),
             consequence=(
                 "Training a technique crashes with CheckType.DoesNotExist instead "
-                "of rolling the Technique Training check."
+                "of rolling the Technique Training check, and a weaving lesson or a "
+                "taught Gift unlock rolls nothing and awards no development points."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(TECHNIQUE_TRAINING_CHECK_TYPE_NAME,)),
         ),
@@ -4552,6 +4647,25 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 label="SocialConsentCategory",
                 filters=(("key__iexact", "makeover"),),
                 absent_detail="No SocialConsentCategory row with key='makeover'.",
+            ),
+        ),
+        ContentDependency(
+            key="taunt-social-consent-category",
+            label="Taunting consent category",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/seeds/consent.py _TEMPLATE_CATEGORY_MAP - the Taunt social action is "
+                "tagged with it. Looked up by `key`, not `name`."
+            ),
+            consequence=(
+                "A player cannot close Taunting, and the Taunt action is gated only by the "
+                "master switch. Create it with key='taunt' under All Antagonism and tag the "
+                "Taunt action with it; the seed makes the same row on an empty database."
+            ),
+            probe=FilteredRowProbe(
+                label="SocialConsentCategory",
+                filters=(("key__iexact", "taunt"),),
+                absent_detail="No SocialConsentCategory row with key='taunt'.",
             ),
         ),
         # --- CustomProbe: composite invariants a name/existence probe can't express ------
@@ -4880,9 +4994,10 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "ResonanceGainConfig.bonus_check_type"
             ),
             consequence=(
-                "Players' earned resonance pays its plain amount and every thread pull is "
-                "worth full strength: a trained villain, hero or mirror gains and pulls no "
-                "better than an untrained one, until staff set the check type."
+                "Players' earned resonance pays its plain amount, every thread pull is "
+                "worth full strength and every imbue gives one thread point for each "
+                "resonance point: a trained villain, hero or mirror gains, pulls and imbues "
+                "no better than an untrained one, until staff set the check type."
             ),
             probe=CustomProbe(fn=_probe_resonance_bonus_check),
             admin_model="ResonanceGainConfig",
@@ -4894,11 +5009,24 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consumer="world/magic/services/resonance_checks.py _award_for()",
             consequence=(
                 "A bonus check that lands on an outcome tier with no award adds nothing to "
-                "the player's gain and leaves their pull at full strength, so a good or bad "
-                "roll at that tier changes nothing."
+                "the player's gain or imbue and leaves their pull at full strength, so a good "
+                "or bad roll at that tier changes nothing."
             ),
             probe=CustomProbe(fn=_probe_resonance_check_awards),
             admin_model="ResonanceCheckAward",
+        ),
+        ContentDependency(
+            key="lesson-outcome-awards",
+            label="A lesson outcome award for every outcome tier",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/lesson_bonus.py award_lesson_bonus()",
+            consequence=(
+                "A weaving lesson or a taught Gift unlock whose roll lands on an outcome tier "
+                "with no award gives no development points, so a good or bad roll at that tier "
+                "changes nothing. The XP price is the same either way."
+            ),
+            probe=CustomProbe(fn=_probe_lesson_outcome_awards),
+            admin_model="LessonOutcomeAward",
         ),
         ContentDependency(
             key="affinity-skills",
@@ -5363,7 +5491,9 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consequence=(
                 "A magical roll on that check type counts the Magic skill twice when the "
                 "magic skill settings add it too. The same holds for the bonus resonance "
-                "check (it adds the affinity's skill) and the settling rite's check."
+                "check (it adds the affinity's skill, in an imbue as in a gain) and the "
+                "settling rite's check. A weaving or Gift lesson counts such a skill once, "
+                "at the larger of the two weights, so a lesson roll is safe either way."
             ),
             probe=CustomProbe(fn=_probe_check_types_weight_no_magic_skill),
             admin_model="CheckType",

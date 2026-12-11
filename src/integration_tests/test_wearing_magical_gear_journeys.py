@@ -25,6 +25,8 @@ service, the one writer that raises a thread's level.
   anima; with 1 anima the blink still goes through and her Soulfray grows. Dodging with it
   charges the same 3 anima. Without the cloak there is no blink.
 - Others looking at her conditions in a fight never see the cloak's name; she does.
+- Staff may give a gear condition a capability row, raising or lowering: a capability a
+  condition gives is the condition's, wherever the condition comes from (#4445 owner ruling).
 
 Expected values come from the spec (#5074 decisions 1 to 4, the scenarios), the mantle rule
 that a thread's stored level runs ten to one with a mantle level (a thread at 30 has reached
@@ -37,11 +39,12 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
+from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from actions.player_interface import get_player_actions
 from evennia_extensions.factories import ObjectDBFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_fields, untouched_post
 from world.areas.positioning.constants import CreatureTraversal
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
@@ -76,7 +79,12 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
     SoulfrayTemplateFactory,
 )
-from world.conditions.models import CapabilityType, ConditionInstance, ConditionTemplate
+from world.conditions.models import (
+    CapabilityType,
+    ConditionCapabilityEffect,
+    ConditionInstance,
+    ConditionTemplate,
+)
 from world.conditions.services import apply_condition, has_condition
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -533,3 +541,35 @@ class WhoSeesTheCloaksName(_TheCellar):
 
         self.assertEqual(self.seen_by(self.ondrelle, self.ondrelle), [CLOAK])
         self.assertEqual(self.seen_by(hobb, self.ondrelle), [""])
+
+
+class AGearConditionMayRaiseACapability(_TheCloakRoom):
+    """A capability a condition gives stays on the condition, even one gear gives (#4445)."""
+
+    def add_capability_row(self, capability: CapabilityType, value: int) -> Any:
+        """Post Shadowed's admin page with one ``capability`` row added at ``value``."""
+        url = reverse("admin:arxii_conditiontemplate_change", args=[self.shadowed.pk])
+        page = self.client.get(url)
+        data = untouched_post(page)
+        for inline in page.context["inline_admin_formsets"]:
+            formset = inline.formset
+            if formset.model is not ConditionCapabilityEffect:
+                continue
+            index = len(formset.forms)
+            data[f"{formset.prefix}-TOTAL_FORMS"] = str(index + 1)
+            for name, field_value in untouched_fields(formset.empty_form).items():
+                data[name.replace("__prefix__", str(index))] = field_value
+            data[f"{formset.prefix}-{index}-capability"] = str(capability.pk)
+            data[f"{formset.prefix}-{index}-value"] = str(value)
+        return self.client.post(url, data)
+
+    def test_a_raising_row_on_a_gear_condition_is_saved(self) -> None:
+        self.sign_in_staff()
+
+        glow = CapabilityTypeFactory(name="glow", innate_baseline=0)
+
+        saved = self.add_capability_row(glow, BLINK_VALUE)
+
+        self.assertEqual(saved.status_code, 302, saved.content[:800])
+        row = ConditionCapabilityEffect.objects.get(condition=self.shadowed, capability=glow)
+        self.assertEqual(row.value, BLINK_VALUE)

@@ -14,8 +14,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
-from commands.consent import CmdAccept
-from commands.offer_response import CmdDecline
+from commands.consent import CmdAccept, CmdDecline
 from commands.tests.message_capture import message_text
 from world.conditions.models import ConditionInstance
 from world.magic.audere import AudereThreshold, PendingAudereOffer

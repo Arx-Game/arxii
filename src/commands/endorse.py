@@ -1,6 +1,6 @@
 """Telnet endorsement commands — thin shells over the endorsement Actions (#1340).
 
-CmdPoses:  ``poses <char>``                           — list visible poses
+CmdPoses:  ``endorse poses <char>``                           — list visible poses
 CmdEndorse: ``endorse pose <char> [#N] resonance=<name> [confirm]``
             ``endorse entry <char> resonance=<name>``
             ``endorse style <char> resonance=<name>``
@@ -44,14 +44,14 @@ class CmdPoses(ArxCommand):
     """List endorseable poses from a character in the current scene.
 
     Syntax:
-        poses <character name>
+        endorse poses <character name>
 
     Shows all poses from <character> in the active scene that you are
     allowed to endorse, with their stable absolute position numbers.
     Use these numbers with ``endorse pose <char> #N resonance=<name>``.
     """
 
-    key = "poses"
+    key = "endorse poses"
     locks = "cmd:all()"
     action = None  # listing command — no action
 
@@ -68,7 +68,7 @@ class CmdPoses(ArxCommand):
 
         char_name = (self.args or "").strip()
         if not char_name:
-            msg = "Whose poses? (poses <character name>)"
+            msg = "Whose poses? (endorse poses <character name>)"
             raise CommandError(msg)
 
         face = face_named_here(self, char_name)
@@ -121,7 +121,7 @@ class CmdEndorse(ArxCommand):
 
     On a pose whose author named no resonance, the resonance you pick waits for the author to
     accept it, and pays only if they do. Type the command again with another resonance to
-    change your pick. Use ``poses <char>`` to see the numbers.
+    change your pick. Use ``endorse poses <char>`` to see the numbers.
     A pose whose author reached for a resonance (``pose/reach``) is endorsed for that
     resonance, so you leave ``resonance=`` off: the first invocation shows a preview of the
     pose, and ``confirm`` commits. Scene-entry and style endorsements are one-shot.
@@ -271,7 +271,7 @@ class CmdEndorse(ArxCommand):
         if not poses:
             msg = (
                 f"No endorseable poses from {char_name} visible to you in this scene. "
-                "Use 'poses <char>' to check."
+                "Use 'endorse poses <char>' to check."
             )
             raise CommandError(msg)
         if pose_n not in pose_map:
@@ -335,7 +335,8 @@ class CmdEndorse(ArxCommand):
 
     def _withdraw(self, tokens: list[str]) -> None:
         """``endorse withdraw <char> [#N]``: take back the caller's own endorsement of one of
-        <char>'s poses (the pose number ``poses <char>`` gives; #1 when none is named), until
+        <char>'s poses (the pose number ``endorse poses <char>`` gives; #1 when none is named),
+        until
         the weekly settlement pays it."""
         from actions.definitions.endorsements import WithdrawPoseEndorsementAction  # noqa: PLC0415
         from world.magic.models import PoseEndorsement  # noqa: PLC0415

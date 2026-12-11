@@ -1,7 +1,7 @@
 """Telnet face of scene check invocation (#3295): self-checks, GM calls, proposals.
 
 ``check`` (player-facing) covers discovery, self-invocation, answering/declining a
-GM's call, and proposing a new catalog entry. ``callcheck`` (GM-gated) covers the
+GM's call, and proposing a new catalog entry. ``check call`` (GM-gated) covers the
 call itself. Both are thin ``action.run()`` dispatchers over
 ``actions/definitions/scene_checks.py`` -- catalog-only resolution lives there
 (``world.checks.catalog_invocation``), never here. ``check find``/``check`` (bare)
@@ -27,7 +27,7 @@ _USAGE_CHECK = (
     " | check propose <name>=<intent> | check answer <call-id> [/invoke <being>[=<line>]]"
     " | check decline <call-id>"
 )
-_USAGE_CALLCHECK = "Usage: callcheck <name>=<target1>,<target2>,... [at <band>]"
+_USAGE_CALLCHECK = "Usage: check call <name>=<target1>,<target2>,... [at <band>]"
 _SUBVERB_FIND = "find"
 _SUBVERB_PROPOSE = "propose"
 _SUBVERB_ANSWER = "answer"
@@ -169,14 +169,14 @@ class CmdCallCheck(ArxCommand):
     Call for a catalog check from one or more co-located characters.
 
     Usage:
-      callcheck <name>=<target1>,<target2>,... [at <band>]
+      check call <name>=<target1>,<target2>,... [at <band>]
 
     Requires Junior GM trust or higher. Each named target gets a room-visible
     prompt and answers (or declines) it themselves via `check answer`/`check
     decline`.
     """
 
-    key = "callcheck"
+    key = "check call"
     locks = "cmd:all()"
     help_category = "GM"
 

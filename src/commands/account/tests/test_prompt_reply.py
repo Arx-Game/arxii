@@ -1,4 +1,4 @@
-"""Tests for the @reply command."""
+"""Tests for the prompt reply command."""
 
 from unittest.mock import MagicMock
 
@@ -49,13 +49,13 @@ class CmdPromptReplyTests(TestCase):
         """When only the key is provided (no answer), usage is shown."""
         cmd = self._make_cmd("only-key")
         cmd.func()
-        self.caller.msg.assert_called_once_with("Usage: @reply <prompt-key> <answer>")
+        self.caller.msg.assert_called_once_with("Usage: prompt reply <prompt-key> <answer>")
 
     def test_empty_args_shows_usage(self) -> None:
         """When args is empty, usage is shown."""
         cmd = self._make_cmd("")
         cmd.func()
-        self.caller.msg.assert_called_once_with("Usage: @reply <prompt-key> <answer>")
+        self.caller.msg.assert_called_once_with("Usage: prompt reply <prompt-key> <answer>")
 
     def test_answer_with_spaces_is_passed_whole(self) -> None:
         """An answer containing spaces is passed in full (split on first whitespace only)."""

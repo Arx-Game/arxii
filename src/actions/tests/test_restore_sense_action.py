@@ -114,6 +114,7 @@ class RestoreSenseActionEffectTest(TestCase):
         successful_check.success_level = 1
 
         with (
+            patch("actions.effects.conditions.has_condition", return_value=True),
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
             patch("actions.effects.conditions.perform_check", return_value=successful_check),
             patch("actions.effects.conditions.remove_condition", return_value=True) as mock_remove,
@@ -133,6 +134,7 @@ class RestoreSenseActionEffectTest(TestCase):
         failed_check.success_level = -1
 
         with (
+            patch("actions.effects.conditions.has_condition", return_value=True),
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
             patch("actions.effects.conditions.perform_check", return_value=failed_check),
             patch("actions.effects.conditions.remove_condition") as mock_remove,
@@ -144,24 +146,21 @@ class RestoreSenseActionEffectTest(TestCase):
         mock_remove.assert_not_called()
 
     def test_non_berserk_target_is_graceful_noop(self) -> None:
-        """Non-Berserk target: remove_condition returns False; no exception."""
+        """Non-Berserk target: no roll is spent and nothing is removed; no exception."""
         target = MagicMock()
         context = self._make_context(target=target)
 
-        successful_check = MagicMock()
-        successful_check.success_level = 1
-
         with (
-            patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
-            patch("actions.effects.conditions.perform_check", return_value=successful_check),
-            patch("actions.effects.conditions.remove_condition", return_value=False) as mock_remove,
+            patch("actions.effects.conditions.has_condition", return_value=False),
+            patch("actions.effects.conditions.perform_check") as mock_roll,
+            patch("actions.effects.conditions.remove_condition") as mock_remove,
         ):
             enh = ActionEnhancement.objects.filter(base_action_key="restore_sense").first()
             self.assertIsNotNone(enh)
-            # Should not raise even though condition is absent
             apply_effects(enh, context)
 
-        mock_remove.assert_called_once_with(target, self.berserk)
+        mock_roll.assert_not_called()
+        mock_remove.assert_not_called()
 
     def test_no_target_skips_entirely(self) -> None:
         """When context.target is None, handler exits without calling remove_condition."""

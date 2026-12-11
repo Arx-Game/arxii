@@ -14,7 +14,7 @@ from actions.definitions.alterations import ResolveAlterationAction
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
-#: The argument names ``magescar resolve`` reads.
+#: The argument names ``scar resolve`` reads.
 _KEYS = (
     "name|player|observer|weakness|weak_mag|res_mag|social_mag|visible|spot|parent|template"
     "|entry|ownentry"
@@ -28,10 +28,10 @@ class CmdMageScar(ArxCommand):
     """List and resolve pending Mage Scars.
 
     Usage:
-        magescar
-        magescar list
-        magescar resolve <id> template=<library_id>
-        magescar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
+        scar
+        scar list
+        scar resolve <id> template=<library_id>
+        scar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
                            [weakness=<damage_type>] weak_mag=<n> res_mag=<n>
                            social_mag=<n> visible=yes|no [parent=<template_id>]
                            [spot=<body_spot>] [entry=<line>] [ownentry=<line>]
@@ -39,14 +39,14 @@ class CmdMageScar(ArxCommand):
     A value runs up to the next ``key=``, so a description or an entry line may hold spaces.
     """
 
-    key = "magescar"
+    key = "scar"
     locks = "cmd:all()"
     action = ResolveAlterationAction()
 
     def func(self) -> None:
         """Route ``list`` and ``resolve`` subcommands."""
         args = (self.args or "").strip()
-        usage_msg = "Usage: magescar [list|resolve <id> ...]"
+        usage_msg = "Usage: scar [list|resolve <id> ...]"
         try:
             if not args or args.lower().startswith("list"):
                 self._handle_list()
@@ -93,7 +93,7 @@ class CmdMageScar(ArxCommand):
         """Resolve a pending alteration by library entry or scratch fields."""
         head, _, tail = rest.partition(" ")
         if not head:
-            msg = "Resolve which pending alteration? Usage: magescar resolve <id> ..."
+            msg = "Resolve which pending alteration? Usage: scar resolve <id> ..."
             raise CommandError(msg)
         try:
             pending_id = int(head)

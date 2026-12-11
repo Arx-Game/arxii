@@ -214,7 +214,7 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
     def test_answering_a_gms_call_counts_them(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
         self.gear_up()
-        self.telnet(self.ravenna, "callcheck Climbing=Ysmay at trivial")
+        self.telnet(self.ravenna, "check call Climbing=Ysmay at trivial")
         call = CheckCall.objects.get(check_type=self.climbing)
 
         with rolls_seen() as rolls:

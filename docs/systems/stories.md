@@ -1288,7 +1288,7 @@ dispatches `ClaimGroupStoryRequestAction`.
 **Leak analysis** (binding — see the issue's spec for the full table): the request
 `message` is broadcast to the whole (staff-vetted) GM pool, same trust posture as other
 GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral — a
-pre-existing gap (`join_table`), not widened here; a member can `gmtable leave` /
+pre-existing gap (`join_table`), not widened here; a member can `gm table leave` /
 `covenant leave` afterward. Covenant identity in the open queue is not new exposure
 (already public via the covenant list/detail pages).
 
@@ -1402,7 +1402,7 @@ cap row refuses); staff bypass unconditionally.
 - **Web verbs**: `CanonReviewViewSet` (`/api/canon-reviews/`) — staff-only
   `list`/`retrieve` + `clear` (approve) and `changes` (request changes) detail
   actions.
-- **Telnet**: `canonreview list|clear <id> [notes=...]|changes <id> notes=...`
+- **Telnet**: `canon list|clear <id> [notes=...]|changes <id> notes=...`
   (staff, `perm(Admin)`), and `story impact <story-id>=<tier>` /
   `story review-status <story-id>` (Lead GM).
 - **Notifications**: `clear_canon_review` / `request_changes` fan out a SYSTEM

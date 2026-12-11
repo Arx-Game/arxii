@@ -78,7 +78,7 @@ This is the first full management surface for a major Spec A model family. It se
 - `near_xp_lock_threads(character_sheet, within=100) -> list[ThreadXPLockProspect]`
 - `threads_blocked_by_cap(character_sheet) -> list[Thread]`
 - `compute_thread_weaving_xp_cost(unlock, learner) -> int`
-- `accept_thread_weaving_unlock(learner, offer) -> CharacterThreadWeavingUnlock`
+- `accept_thread_weaving_unlock(learner, offer) -> LessonPurchase[CharacterThreadWeavingUnlock]` (`.receipt` is the unlock row, `.bonus` the lesson's roll, #4456)
 - `preview_resonance_pull(character_sheet, tier, threads, *, combat_encounter=None, ..., payers=None) -> PullPreviewResult` (#5123: no single pull resonance; each thread's payer)
 - `spend_resonance_for_pull(character_sheet, tier, threads, action_context, ..., payers=None) -> ResonancePullResult` (#5123)
 

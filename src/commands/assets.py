@@ -9,15 +9,15 @@ class CmdIntroduce(ArxCommand):
     """Introduce one of your assets to a co-present ally.
 
     Usage:
-        introduce <asset name>=<ally name>
+        asset introduce <asset name>=<ally name>
 
     Creates a co-ownership NPCAsset for the ally, allowing them to task
     the same NPC independently. Both you and the ally must be in the
     same room.
     """
 
-    key = "introduce"
-    aliases = ["introduce_asset"]
+    key = "asset introduce"
+    aliases = []
     locks = "cmd:all()"
     help_category = "Social"
 
@@ -31,7 +31,7 @@ class CmdIntroduce(ArxCommand):
         )
 
         if not self.args or "=" not in self.args:
-            self.msg("Usage: introduce <asset name>=<ally name>")
+            self.msg("Usage: asset introduce <asset name>=<ally name>")
             return
 
         asset_name, ally_name = self.args.split("=", 1)
@@ -39,7 +39,7 @@ class CmdIntroduce(ArxCommand):
         ally_name = ally_name.strip()
 
         if not asset_name or not ally_name:
-            self.msg("Usage: introduce <asset name>=<ally name>")
+            self.msg("Usage: asset introduce <asset name>=<ally name>")
             return
 
         # Resolve the asset: search the caller's owned assets by asset_persona name.

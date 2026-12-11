@@ -1230,7 +1230,7 @@ nothing for them (no deed, no worship repoint — mirrors a declined Seance
 offer). The offer's own delivery surfaces mirror the Seance offer's byte for
 byte: REST `/api/ceremonies/conversion-offers/` (`ConversionOfferViewSet`,
 list + `accept`/`decline`, accept body takes optional `sincere`), telnet
-`conversion` command (`commands/conversion.py`, offers/accept/decline — telnet
+`accept conversion`/`decline conversion` command (`commands/conversion.py`, offers/accept/decline — telnet
 accept is always sincere, since there's no syntax slot for the choice there),
 and the web `ConversionOfferBanner`/`ConversionOfferDialog`
 (`frontend/src/ceremonies/`, mounted in `Layout.tsx` next to
@@ -1325,9 +1325,9 @@ for CORONATION (resolved by name; `is_staff_fiat` derives from
 (`commands/ceremonies.py`, switch or space subverbs —
 `ceremony/wedding <a>,<b>[=<being>]`, `ceremony/coronation <honoree>=<title>`,
 `ceremony/conversion <convert>[=<being>]` since #3657 tranche 16);
-`wedding` family (`commands/wedding.py`, mirrors `commands/seance.py`'s
-`offers`/`accept`/`decline` shape) answers a pending `WeddingConsentOffer`;
-`conversion` family (`commands/conversion.py`, same shape) answers a pending
+`accept wedding`/`decline wedding` family (`commands/wedding.py`, mirrors `commands/seance.py`'s
+`accept`/`decline` shape) answers a pending `WeddingConsentOffer`;
+`accept conversion`/`decline conversion` family (`commands/conversion.py`, same shape) answers a pending
 `WorshipConversionOffer`. Web: read API `/api/ceremonies/ceremonies/`
 (filter `location__objectdb` for the game-view room card,
 `frontend/src/ceremonies/CeremonyRoomCard.tsx`); verbs ride the generic

@@ -127,7 +127,7 @@ class InvokeCatalogCheckAction(Action):
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.SENIOR)`` — the ad-hoc check
     is a staff/senior stopgap for impromptu moments no authored situation covers.
     Player GMs below SENIOR trust should use ``SetSituationAction``
-    (``setsituation``), where checks emerge from authored situations with pre-set
+    (``stage situation``), where checks emerge from authored situations with pre-set
     outcomes (ADR-0110).
 
     Two modes, discriminated by the ``target`` kwarg:

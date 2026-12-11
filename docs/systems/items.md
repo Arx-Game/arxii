@@ -178,15 +178,51 @@ theft tracking, and provenance queries for items that matter.
 
 ---
 
+## Capability grants: a carried item gives a capability (#4445) [BUILT & WIRED]
+
+`ItemCapabilityGrant` (`world/items/models.py`) is how gear that gives a capability
+directly (a torch, a crowbar) gives it (ADR-4445). A capability that comes from a condition
+stays on the condition (see "Worn conditions" below): the two are different things. A row
+names a kind of item (`item_template`: every torch) or one item (`item_instance`), never both
+(a `CheckConstraint`), plus `capability` (PROTECT) and `value` (on the capability ladder, at
+least 1). One row per owner and capability. Staff author rows in the "Capabilities it gives"
+inline on every item template page (all-kinds and the four family pages) and on the item
+instance page.
+
+- **Carried is enough.** `get_capability_sources_for_character` reads
+  `_get_item_sources` (`world/mechanics/services.py`): every item in
+  `character.carried_items.everything()` (her inventory plus the contents of the containers
+  she carries, bags in bags included; cached with the inventory and cleared by the same
+  `invalidate()` every inventory writer calls). Held, worn or packed makes no difference.
+- **The source.** One `CapabilitySourceType.ITEM` source per kind of item (or one item) and
+  capability. `source_name` is the item's display name and `source_id` its pk, so the roll
+  record reads "<capability>: <item>" ("Fire: Torch"). Its marks (`effect_property_ids`) are
+  the template's `ItemTemplateProperty` rows, never the item's runtime object properties.
+- **Value.** A grant on a kind of item is multiplied by the item's quality tier
+  `stat_multiplier` (rounded as weapon damage is); an item with no tier and a grant on one item
+  count at the authored value. Two items of one kind give one source at
+  the better value; a torch and a lantern are two sources.
+- **Both oracles.** The agency oracle (`get_effective_capability_value`) adds the best item
+  value per capability (`item_capability_values`), never the sum. A condition that lowers a
+  capability (a debuff) lowers each item source of it too, as it lowers a condition's.
+- **Cost.** A tool's roll bonus is free; a crowbar used to climb in a fight costs
+  physical fatigue, as any non-technique source does. Only a gear condition with an anima
+  cost pays anima (ADR-5074).
+- **Caches.** `ItemTemplate.cached_capability_grants`, `ItemTemplate.cached_default_properties`
+  and `ItemInstance.cached_capability_grants` are `PrunedCachedProperty` lists popped by the
+  rows' own writes (`PopsParentRowsMixin`). A repeat read makes no query.
+
 ## Worn conditions: magical gear puts a condition on its wearer (#5074) [BUILT & WIRED]
 
 `ItemWornCondition` (`world/items/models.py`, next to `ItemStyle`) is a plain row: this
 item gives its wearer this `ConditionTemplate` (`item_instance`, `condition` PROTECT,
-nullable `mantle_level`, unique per item and condition). The condition carries everything
-the item does (check bonuses, resistances, capabilities, and the properties that reach
-applications), so gear has no capability path of its own. Staff author the rows in an inline
-on the item's admin page. Armor, crafted bonuses, facets and mantle passives keep their own
-paths and stay free while worn.
+nullable `mantle_level`, unique per item and condition). The condition carries the item's
+check bonuses, resistances, capabilities and the properties that reach applications. A
+capability a condition gives is the condition's, wherever the condition comes from: any
+condition may raise or lower one, a gear condition included, and the admin refuses neither
+(owner ruling 2026-12-11, ADR-4445). A capability an item gives directly is an
+`ItemCapabilityGrant` (above) instead. Staff author the rows in an inline on the item's
+admin page. Armor, crafted bonuses, facets and mantle passives keep their own paths and stay free while worn.
 
 - **Reconcile.** `reconcile_worn_conditions(sheet, apply_rows=())`
   (`world/items/services/worn_conditions.py`) is called by `equip_item` (naming the rows of
@@ -548,7 +584,7 @@ web dispatcher go through the same prerequisites and service call.
 - **execute():** calls `use_item(item_instance=..., user=actor, target=<validated or None>)`.
 
 Telnet: `CmdUse` (`src/commands/evennia_overrides/items.py`), grammar:
-`use <item>` / `use <item> on <target>`. Alias: `apply`.
+`use <item>` / `use <item> on <target>`.
 
 ### is_usable Serializer Field
 `ItemInstanceReadSerializer` exposes `is_usable` (a `SerializerMethodField`) equal to
@@ -741,11 +777,11 @@ obvious. These are complete actions handled by `InteractionType` + flavor text +
 functions. They don't need the capability pipeline.
 
 ### Capability-Granting Items (Capability Pipeline)
-Fire wands, lockpicks, grappling hooks. These don't have a standalone "use" action —
-"use fire wand" is meaningless without context. Instead, these items are capability
-sources. A fire wand grants `fire_generation`. When a character is in a room with a
-flammable challenge, "burn barricade (via fire wand)" appears as an available action
-because the wand is a capability source matching an Application.
+Torches, crowbars, grappling hooks, fire wands. These don't have a standalone "use"
+action — "use fire wand" is meaningless without context. Instead, these items are capability
+sources through `ItemCapabilityGrant` (above). A torch grants Fire. When a character carrying
+one is near a flammable challenge or a pool of oil, the approach appears as an available
+action because the torch is a capability source matching an Application.
 
 **"Use" InteractionType should NOT exist for capability-granting items.** Those items
 express their usefulness through the capabilities they grant, not through a generic
@@ -1393,16 +1429,14 @@ station's durability. Both REGISTRY, `target_type=SELF`.
 | `POST /api/items/lab-stations/upgrade/` | Dispatches `StartRoomFeatureProjectAction` |
 | `POST /api/items/lab-stations/<feature_instance_id>/repair/` | Dispatches `RepairLabStationAction` |
 
-Telnet: `CmdLabStation` (`station`, `src/commands/crafting_station.py`) — `station`
-(status hub), `station install [level=<n>]`, `station upgrade level=<n>`,
-`station repair points=<n>`.
+Telnet: `CmdLabStation` (`lab`, `src/commands/crafting_station.py`) — `lab`
+(status hub), `lab install [level=<n>]`, `lab upgrade level=<n>`,
+`lab repair points=<n>`.
 
 ---
 
 ## What's Not Yet Built
 
-- **ItemCapabilityGrant model** — links items to capabilities (parallel to TechniqueCapabilityGrant)
-- **Equipment source collector** — `_get_equipment_sources()` for `get_capability_sources_for_character()`
 - **Unified action aggregation** — frontend layer merging challenge actions, item interactions, and basic actions
 - **Real perception/visibility system** — `_is_visible_to` in `prerequisites.py` is a same-location
   MVP proxy; perception, stealth, and darkness mechanics will replace it

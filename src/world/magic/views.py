@@ -1845,7 +1845,7 @@ class RitualPerformView(APIView):
         return None
 
     def _run_imbue_finisher(self, sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> Response:
-        """Fuse the telnet ``imbue`` finisher onto a web-hosted Rite of Imbuing.
+        """Fuse the telnet ``thread imbue`` finisher onto a web-hosted Rite of Imbuing.
 
         The canonical rite is CEREMONY-kind: performing it only mints the
         PendingRitualEffect the telnet finisher consumes. The web is the
@@ -1924,7 +1924,7 @@ class RitualPerformView(APIView):
             )
 
         # The canonical Rite of Imbuing is CEREMONY-kind: performing it only
-        # mints the PendingRitualEffect the telnet ``imbue`` finisher consumes.
+        # mints the PendingRitualEffect the telnet ``thread imbue`` finisher consumes.
         # The web is the "specialized host UI" (Ritual.client_hosted) and sends
         # one POST — fuse the finisher here so thread/amount actually apply
         # (2026-07 audit: without this the pending effect was created and the
@@ -1989,12 +1989,15 @@ class ThreadWeavingTeachingOfferViewSet(viewsets.ReadOnlyModelViewSet):
             context={"request": request, "offer": offer},
         )
         serializer.is_valid(raise_exception=True)
-        char_unlock = serializer.save()
+        accepted = serializer.save()
+        char_unlock = accepted.unlock
         return Response(
             {
                 "id": char_unlock.pk,
                 "unlock_id": char_unlock.unlock_id,
                 "xp_spent": char_unlock.xp_spent,
+                "message": accepted.message,
+                "bonus_development_points": accepted.bonus_development_points,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -3014,6 +3017,8 @@ class PurchaseGiftUnlockView(APIView):
                 fields={
                     "gift_unlock_id": serializers.IntegerField(),
                     "receipt_id": serializers.IntegerField(),
+                    "message": serializers.CharField(),
+                    "bonus_development_points": serializers.IntegerField(),
                 },
             )
         },
@@ -3033,7 +3038,7 @@ class PurchaseGiftUnlockView(APIView):
         )
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(result.data, status=status.HTTP_201_CREATED)
+        return Response({**result.data, "message": result.message}, status=status.HTTP_201_CREATED)
 
 
 class AcceptTechniqueOfferView(APIView):

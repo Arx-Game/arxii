@@ -397,7 +397,8 @@ class MinimumGMLevelPrerequisite(Prerequisite):
 
     Generalizes the staff-bypass + ``gm_level_index`` compare proven in
     ``world.combat.scaling.validate_stakes_requirement`` into a reusable
-    Prerequisite for table-running GM tools (setstage/setsituation/pemit/grant_item).
+    Prerequisite for table-running GM tools (stage positions, stage situation, pemit,
+    gm grant item).
 
     A missing ``GMProfile`` always fails -- even against a ``STARTING``
     requirement -- since ``STARTING`` still means "approved GM," not "any

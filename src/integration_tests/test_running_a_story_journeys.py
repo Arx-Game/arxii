@@ -381,16 +381,16 @@ class CallingTheCanon(_StoryTable):
         self.assertIn(
             f"Pending canon reviews:\n  [{review.pk}] The Lantern Debt — tier regional "
             "(status pending)",
-            self.telnet(marrow, "canonreview list"),
+            self.telnet(marrow, "canon list"),
         )
         self.assertIn(
-            "Usage: canonreview changes <id> notes=<text>",
-            self.telnet(marrow, f"canonreview changes {review.pk}"),
+            "Usage: canon changes <id> notes=<text>",
+            self.telnet(marrow, f"canon changes {review.pk}"),
         )
-        self.assertIn("No canon review #999999.", self.telnet(marrow, "canonreview clear 999999"))
+        self.assertIn("No canon review #999999.", self.telnet(marrow, "canon clear 999999"))
         self.assertIn(
             f"Canon review #{review.pk} returned with changes for The Lantern Debt.",
-            self.telnet(marrow, f"canonreview changes {review.pk} notes=Narrow the scope"),
+            self.telnet(marrow, f"canon changes {review.pk} notes=Narrow the scope"),
         )
         review.refresh_from_db()
         self.assertEqual(review.status, CanonReviewStatus.CHANGES_REQUESTED)
@@ -404,9 +404,9 @@ class CallingTheCanon(_StoryTable):
         second = CanonReview.objects.get(story=self.story, status=CanonReviewStatus.PENDING)
         self.assertIn(
             f"Canon review #{second.pk} cleared for The Lantern Debt.",
-            self.telnet(marrow, f"canonreview clear {second.pk} notes=Fine by me"),
+            self.telnet(marrow, f"canon clear {second.pk} notes=Fine by me"),
         )
-        self.assertIn("No pending canon reviews.", self.telnet(marrow, "canonreview list"))
+        self.assertIn("No pending canon reviews.", self.telnet(marrow, "canon list"))
         self.assertIn(
             "Canon review: CLEARED",
             self.telnet(self.ravenna, f"story review-status {self.story.pk}"),
@@ -456,23 +456,27 @@ class OpeningASceneRoom(JourneyCase):
 
     def test_a_room_is_spun_up_entered_left_and_closed(self) -> None:
         self.assertIn(
-            "GM trust required.", self.telnet(self.hobb, "sceneroom The Old Mill = A ruined mill.")
+            "GM trust required.",
+            self.telnet(self.hobb, "storyroom open The Old Mill = A ruined mill."),
         )
-        self.assertIn("Usage: sceneroom", self.telnet(self.ravenna, "sceneroom"))
+        self.assertIn("Usage: storyroom", self.telnet(self.ravenna, "storyroom open"))
 
-        told = self.telnet(self.ravenna, "sceneroom The Old Mill = A ruined mill, long abandoned.")
+        told = self.telnet(
+            self.ravenna, "storyroom open The Old Mill = A ruined mill, long abandoned."
+        )
         instance = InstancedRoom.objects.get(gm_owner=self.gm_profile)
         mill = instance.room.objectdb
         mill_id = mill.pk  # closing the room deletes it, and a deleted row's pk reads None
         self.assertIn(f"The Old Mill spun up (#{instance.room.pk}); grant characters access.", told)
 
-        self.assertIn("You have no story room grants.", self.telnet(self.ysmay, "joinroom"))
+        self.assertIn("You have no story room grants.", self.telnet(self.ysmay, "storyroom join"))
         self.assertIn(
-            "You have no invitation to that room.", self.telnet(self.ysmay, f"joinroom {mill.pk}")
+            "You have no invitation to that room.",
+            self.telnet(self.ysmay, f"storyroom join {mill.pk}"),
         )
         self.assertIn(
-            "No such room among your grants. (joinroom to see them.)",
-            self.telnet(self.ysmay, "joinroom Nowhere"),
+            "No such room among your grants. (storyroom join to see them.)",
+            self.telnet(self.ysmay, "storyroom join Nowhere"),
         )
 
         result = self.web(self.ravenna, "grant_story_room", room_id=mill.pk, character_name="Ysmay")
@@ -480,26 +484,35 @@ class OpeningASceneRoom(JourneyCase):
         self.assertEqual(result.detail.message, "Ysmay may now join The Old Mill.")
 
         self.assertIn(
-            f"Rooms you may join:\n  #{mill.pk} The Old Mill", self.telnet(self.ysmay, "joinroom")
+            f"Rooms you may join:\n  #{mill.pk} The Old Mill",
+            self.telnet(self.ysmay, "storyroom join"),
         )
-        self.assertIn("You join The Old Mill.", self.telnet(self.ysmay, "joinroom The Old Mill"))
+        self.assertIn(
+            "You join The Old Mill.", self.telnet(self.ysmay, "storyroom join The Old Mill")
+        )
         self.ysmay.refresh_from_db()
         self.assertEqual(self.ysmay.location, mill)
-        self.assertIn("You leave.", self.telnet(self.ysmay, "leaveroom"))
+        self.assertIn("You leave.", self.telnet(self.ysmay, "storyroom leave"))
         self.assertEqual(self.ysmay.location, self.lantern)
-        self.assertIn("You're not in a story room.", self.telnet(self.ysmay, "leaveroom"))
+        self.assertIn("You're not in a story room.", self.telnet(self.ysmay, "storyroom leave"))
 
         # Two grants sharing a name: the lower room id wins, every time.
-        self.telnet(self.ravenna, "sceneroom The Old Mill = The other mill, across the stream.")
+        self.telnet(
+            self.ravenna, "storyroom open The Old Mill = The other mill, across the stream."
+        )
         twin = InstancedRoom.objects.exclude(pk=instance.pk).get(gm_owner=self.gm_profile)
         self.web(self.ravenna, "grant_story_room", room_id=twin.room.pk, character_name="Ysmay")
-        self.assertIn("You join The Old Mill.", self.telnet(self.ysmay, "joinroom The Old Mill"))
+        self.assertIn(
+            "You join The Old Mill.", self.telnet(self.ysmay, "storyroom join The Old Mill")
+        )
         self.assertEqual(self.ysmay.location.pk, min(mill.pk, twin.room.pk))
-        self.assertIn("You leave.", self.telnet(self.ysmay, "leaveroom"))
-        self.assertIn("Usage: sceneroom", self.telnet(self.ravenna, "sceneroom close x"))
+        self.assertIn("You leave.", self.telnet(self.ysmay, "storyroom leave"))
+        self.assertIn("Usage: storyroom", self.telnet(self.ravenna, "storyroom close x"))
 
-        self.assertIn("You join The Old Mill.", self.telnet(self.ysmay, f"joinroom #{mill.pk}"))
-        self.assertIn("GM trust required.", self.telnet(self.hobb, f"sceneroom close {mill.pk}"))
-        self.assertIn("Scene room closed.", self.telnet(self.ravenna, f"sceneroom close {mill.pk}"))
+        self.assertIn(
+            "You join The Old Mill.", self.telnet(self.ysmay, f"storyroom join #{mill.pk}")
+        )
+        self.assertIn("GM trust required.", self.telnet(self.hobb, f"storyroom close {mill.pk}"))
+        self.assertIn("Scene room closed.", self.telnet(self.ravenna, f"storyroom close {mill.pk}"))
         self.assertEqual(self.ysmay.location, self.lantern)
-        self.assertIn("No such room.", self.telnet(self.ravenna, f"sceneroom close {mill_id}"))
+        self.assertIn("No such room.", self.telnet(self.ravenna, f"storyroom close {mill_id}"))

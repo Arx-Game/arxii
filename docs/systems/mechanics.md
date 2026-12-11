@@ -98,7 +98,7 @@ Traps, instantiated at a location by a staff-triggered Action.
     from `target_object_name`, then delegating to the existing
     `instantiate_challenge()`). All wrapped in one `transaction.atomic()` block.
 - **Trigger:** `SetSituationAction` (`actions/definitions/situations.py`) +
-  `CmdSetSituation` (`commands/setsituation.py`, telnet key `setsituation`) —
+  `CmdSetSituation` (`commands/setsituation.py`, telnet key `stage situation`) —
   gated on `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` (staff bypass
   preserved, #2117), in-scene verb mirroring `SetTheStageAction`/`CmdSetStage`
   (STARTING tier). No duplicate-instantiation guard (intentional — see
@@ -761,7 +761,7 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   target menu and every dispatch check, so a forged ref for an object across the room is
   refused like one never offered.
 - **Cast at a volatile object** - see `magic.md`, "Cast at a volatile object".
-- **Telnet** - `setoff <object> [= <action>]` (`commands/set_off.py`, `CmdSetOff`) is thin
+- **Telnet** - `apply <capability> to <object>` (`commands/set_off.py`, `CmdSetOff`) is thin
   over `dispatch_player_action`.
 - **Admin** - the Volatile object kind builder edits a `Property`, its `PropertyDetonation`
   and the `Application` rows for it on one page (`web/admin/volatile_kind_builder/`; see
@@ -771,6 +771,27 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   application's `ChallengeApproach` on that template. `ChallengeTemplateProperty` and
   `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
   fight already in progress.
+
+## Capability sources [BUILT & WIRED]
+
+`get_capability_sources_for_character` (`services.py`) is the availability oracle: one
+`CapabilitySource` per source, never summed, each with its marks (`effect_property_ids`) for
+`source_matches_application`. `CapabilitySourceType` (`constants.py`) names five kinds:
+
+- `TECHNIQUE` (`_get_technique_sources`): a known technique's grant, marked with the
+  technique's own properties.
+- `TRAIT` (`_get_trait_sources`): trained ability, no marks; availability only.
+- `CONDITION` (`_get_condition_sources`): one per active condition instance, marked with its
+  template's and stage's properties; lowering conditions are taken off these.
+- `MODIFIER` (`_get_modifier_sources`): the sheet's `CharacterModifier` rows aimed at the
+  capability (species gifts, distinctions, alternate forms), summed, no marks.
+- `ITEM` (`_get_item_sources`, #4445): one per kind of carried item (or one item) and
+  capability, from `ItemCapabilityGrant`, at the best quality-scaled value, named for the item
+  and marked with its template's properties. A capability a condition gives, gear's
+  included, stays a `CONDITION` source.
+  Read from cached rows: a repeat read makes no query. The agency oracle
+  (`world.conditions.services.get_effective_capability_value`) adds the best item value per
+  capability (`item_capability_values`). See items.md "Capability grants".
 
 ## API Endpoints
 

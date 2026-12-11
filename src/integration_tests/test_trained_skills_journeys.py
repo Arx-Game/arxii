@@ -120,7 +120,7 @@ class TrainingASkillByTheWeek(_TrainedSkillCase):
 
         self.assertIn(
             f"Training allocation set for {self.skill.name}.",
-            self.telnet(self.ysmay, f"training add skill={self.skill.pk} ap=2"),
+            self.telnet(self.ysmay, f"train skill add skill={self.skill.pk} ap=2"),
         )
         # 5 x 2 AP x path level 1 = 10 development points; 11 -> 12 costs 10.
         run_weekly_skill_cron()
@@ -136,7 +136,7 @@ class TrainingASkillByTheWeek(_TrainedSkillCase):
 
     def test_a_tick_that_buys_part_of_a_level_changes_neither(self) -> None:
         self.made_with(self.skill, 11)
-        self.telnet(self.ysmay, f"training add skill={self.skill.pk} ap=1")
+        self.telnet(self.ysmay, f"train skill add skill={self.skill.pk} ap=1")
         run_weekly_skill_cron()  # 5 of the 10 points a level costs
         self.assertSheetAndRollAgree(self.skill, 11)
 
@@ -223,7 +223,7 @@ class OneWeeklyRustPass(_TrainedSkillCase):
         trained = SkillFactory()
         self.made_with(trained, 11)
         self.made_with(self.skill, 12)
-        self.telnet(self.ysmay, f"training add skill={trained.pk} ap=1")
+        self.telnet(self.ysmay, f"train skill add skill={trained.pk} ap=1")
         run_weekly_skill_cron()
 
         self.week_turns()

@@ -1,4 +1,4 @@
-"""Serializers for a gift's substance (#5018, #5125): cast-card lines and call-up offers."""
+"""Serializers for a gift's substance (#5018, #5125): cast-card lines and conjuring offers."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ class SurroundingsLineSerializer(serializers.Serializer):
 
     kind = serializers.CharField(
         read_only=True,
-        help_text="heading | source | power | call_up | blocked | needs (an unmet restriction).",
+        help_text="heading | source | power | conjure | blocked | needs (an unmet restriction).",
     )
     text = serializers.CharField(read_only=True)
     amount = serializers.IntegerField(
@@ -21,7 +21,7 @@ class SurroundingsLineSerializer(serializers.Serializer):
     )
     anima = serializers.IntegerField(read_only=True)
     detail = serializers.CharField(
-        read_only=True, help_text="A call-up line's right-hand cost; blank otherwise."
+        read_only=True, help_text="A conjuring line's right-hand cost; blank otherwise."
     )
     stage = serializers.ChoiceField(
         choices=PlaceStage.choices,
@@ -31,8 +31,8 @@ class SurroundingsLineSerializer(serializers.Serializer):
     )
 
 
-class CallUpOfferSerializer(serializers.Serializer):
-    """One gift whose substance she can call up with no technique, priced now (#5018).
+class ConjureOfferSerializer(serializers.Serializer):
+    """One gift whose substance she can conjure with no technique, priced now (#5018).
 
     Never a gate: shown and pressable whatever her anima.
     """
@@ -41,6 +41,6 @@ class CallUpOfferSerializer(serializers.Serializer):
     label = serializers.CharField(read_only=True, source="plan.label")
     effective_cost = serializers.IntegerField(read_only=True)
     already_present = serializers.BooleanField(read_only=True, source="plan.already_present")
-    can_call_up = serializers.BooleanField(read_only=True, source="plan.calls_up")
+    can_conjure = serializers.BooleanField(read_only=True, source="plan.conjures")
     cost_line = serializers.CharField(read_only=True)
     balance_line = serializers.CharField(read_only=True)

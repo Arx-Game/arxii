@@ -13,7 +13,7 @@ from world.magic.constants import GiftKind, SubstanceDirection, SubstanceRelatio
 from world.magic.factories import (
     GiftFactory,
     PlacePrimumFactory,
-    PrimumCallUpFactory,
+    PrimumConjuringFactory,
     SubstanceFactory,
     SubstanceRelationFactory,
 )
@@ -102,11 +102,11 @@ class PlacePrimumTests(TestCase):
             PlacePrimumFactory(capacity=5, stored_amount=6)
 
 
-class PrimumCallUpTests(TestCase):
-    def test_call_up_needs_exactly_one_owner(self) -> None:
+class PrimumConjuringTests(TestCase):
+    def test_conjure_needs_exactly_one_owner(self) -> None:
         scene = SceneFactory()
-        PrimumCallUpFactory(scene=None)
-        PrimumCallUpFactory(caster=None, scene=scene)
+        PrimumConjuringFactory(scene=None)
+        PrimumConjuringFactory(caster=None, scene=scene)
         for owned_by_caster, owned_by_scene in [(False, False), (True, True)]:
             with (
                 self.subTest(caster=owned_by_caster, scene=owned_by_scene),
@@ -118,7 +118,7 @@ class PrimumCallUpTests(TestCase):
                     kwargs["caster"] = None
                 if owned_by_scene:
                     kwargs["scene"] = scene
-                PrimumCallUpFactory(**kwargs)
+                PrimumConjuringFactory(**kwargs)
 
 
 class PrimumTemplateTests(TestCase):

@@ -317,7 +317,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         with self.captureOnCommitCallbacks(execute=True):
             told = self.telnet(
                 self.rook,
-                f"magescar resolve {self.pending.pk} scratch name=Candle Ward "
+                f"scar resolve {self.pending.pk} scratch name=Candle Ward "
                 f"player={'warm wax ' * 6}observer={'guttering flame ' * 4}"
                 f"entry={CANDLES}",
             )

@@ -1,15 +1,15 @@
-"""Calling up a gift's substance with no technique (#5018, #5125).
+"""Conjuring a gift's substance with no technique (#5018, #5125).
 
 A fire caster raises the place's Primum of fire by one step: no roll, no power of its own,
 only the place's Primum (for everyone, while she stays) and a room line naming her. It costs
 one shared anima amount, priced by her own control alone, so outside a fight it is usually
-free. At the top step nothing more can be called up.
+free. At the top step nothing more can be conjured.
 
 In a fight it is an immediate act, once a round, never the round's declared action: the
 shape of Dig deep (``DigDeepAction``), with its own once-a-round marker
-(``CharacterEngagement.last_called_up_round``). REGISTRY actions are never round-declared.
+(``CharacterEngagement.last_conjured_round``). REGISTRY actions are never round-declared.
 
-Never refused, greyed out or hidden for lack of anima (owner ruling, #5023): a call-up past
+Never refused, greyed out or hidden for lack of anima (owner ruling, #5023): a conjuring past
 her anima goes through ``deduct_anima`` and the soulfray path. When she already carries
 soulfray and the move costs anima, the first press shows the existing soulfray warning and
 asks for confirmation (``confirm_soulfray_risk``), as a cast does.
@@ -32,12 +32,12 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
     from world.combat.models import CombatParticipant
-    from world.magic.types.substance import CallUpOffer
+    from world.magic.types.substance import ConjureOffer
 
-NO_GIFT_MESSAGE = "You hold no gift whose substance you can call up."
-WHICH_GIFT_MESSAGE = "Which gift's substance? Name it (for example: callup shadow)."
-ALREADY_THIS_ROUND_MESSAGE = "You have already called up your gift this round."
-NOT_DECLARING_MESSAGE = "Wait for the next round to open before calling up your gift."
+NO_GIFT_MESSAGE = "You hold no gift whose substance you can conjure."
+WHICH_GIFT_MESSAGE = "Name the substance to conjure, as in: conjure shadow"
+ALREADY_THIS_ROUND_MESSAGE = "You have already conjured this round."
+NOT_DECLARING_MESSAGE = "Wait for the next round to open before you conjure."
 
 
 def _sheet(actor: ObjectDB):  # noqa: OBJECTDB_PARAM - the acting character
@@ -68,8 +68,8 @@ def fight_participant(actor: ObjectDB) -> CombatParticipant | None:  # noqa: OBJ
 
 
 def _pick_offer(
-    offers: list[CallUpOffer], gift_id: int | None, substance: str
-) -> CallUpOffer | None:
+    offers: list[ConjureOffer], gift_id: int | None, substance: str
+) -> ConjureOffer | None:
     if gift_id is not None:
         return next((o for o in offers if o.gift_id == int(gift_id)), None)
     if substance:
@@ -79,7 +79,7 @@ def _pick_offer(
 
 
 def _mark_round(participant: CombatParticipant) -> str | None:
-    """Lock her engagement and take this round's call-up; a refusal message if spent."""
+    """Lock her engagement and take this round's conjuring; a refusal message if spent."""
     from world.combat.dig_deep import combat_engagement_of  # noqa: PLC0415
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
@@ -91,24 +91,24 @@ def _mark_round(participant: CombatParticipant) -> str | None:
     marker = (
         CharacterEngagement.objects.select_for_update()
         .filter(pk=engagement.pk)
-        .values_list("last_called_up_round", flat=True)
+        .values_list("last_conjured_round", flat=True)
         .get()
     )
     if marker == round_number:
         return ALREADY_THIS_ROUND_MESSAGE
-    engagement.last_called_up_round = round_number
-    engagement.save(update_fields=["last_called_up_round"])
+    engagement.last_conjured_round = round_number
+    engagement.save(update_fields=["last_conjured_round"])
     return None
 
 
 def _charge_and_apply(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-    offer: CallUpOffer,
+    offer: ConjureOffer,
     participant: CombatParticipant | None,
     *,
     lethal: bool,
 ) -> ActionResult:
-    """Take this round's call-up (in a fight), charge it, and write it. One transaction."""
+    """Take this round's conjuring (in a fight), charge it, and write it. One transaction."""
     from world.magic.models import CharacterAnima, SoulfrayConfig  # noqa: PLC0415
     from world.magic.services.anima import deduct_anima  # noqa: PLC0415
     from world.magic.services.soulfray import accumulate_soulfray  # noqa: PLC0415
@@ -135,17 +135,17 @@ def _charge_and_apply(
     cost_text = "free" if offer.effective_cost == 0 else f"{offer.effective_cost} anima"
     return ActionResult(
         success=True,
-        message=f"You call up {offer.plan.label}. Cost: {cost_text}.",
+        message=f"You conjure {offer.plan.label}. Cost: {cost_text}.",
         data={"cost": offer.effective_cost, "gift_id": offer.gift_id},
     )
 
 
 @dataclass
-class CallUpSubstanceAction(Action):
-    """Call up her gift's substance with no technique: the place's Primum rises a step."""
+class ConjureSubstanceAction(Action):
+    """Conjure her gift's substance with no technique: the place's Primum rises a step."""
 
-    key: str = "call_up_substance"
-    name: str = "Call up your gift"
+    key: str = "conjure_substance"
+    name: str = "Conjure from your gift"
     icon: str = "sparkles"
     category: str = "magic"
     target_type: TargetType = TargetType.SELF
@@ -161,14 +161,14 @@ class CallUpSubstanceAction(Action):
     ) -> ActionResult:
         from world.magic.models import CharacterAnima  # noqa: PLC0415
         from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
-        from world.magic.services.substance import call_up_offers  # noqa: PLC0415
+        from world.magic.services.substance import conjure_offers  # noqa: PLC0415
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
         if _sheet(actor) is None:
             return ActionResult(success=False, message=NO_GIFT_MESSAGE)
         participant = fight_participant(actor)
         lethal = participant.encounter.is_lethal if participant is not None else True
-        offers = call_up_offers(actor, lethal=lethal)
+        offers = conjure_offers(actor, lethal=lethal)
         if not offers:
             return ActionResult(success=False, message=NO_GIFT_MESSAGE)
         offer = _pick_offer(offers, gift_id, substance)
@@ -177,11 +177,11 @@ class CallUpSubstanceAction(Action):
         label = offer.plan.label
         if offer.plan.blocked == SubstanceBlock.AT_TOP:
             return ActionResult(
-                success=False, message=f"No more {label} can be called up here.", data={"cost": 0}
+                success=False, message=f"No more {label} can be conjured here.", data={"cost": 0}
             )
-        if not offer.plan.calls_up:
+        if not offer.plan.conjures:
             return ActionResult(
-                success=False, message=f"You cannot call up {label}: {offer.cost_line}."
+                success=False, message=f"You cannot conjure {label}: {offer.cost_line}."
             )
         if participant is not None and participant.encounter.status != RoundStatus.DECLARING:
             return ActionResult(success=False, message=NOT_DECLARING_MESSAGE)
@@ -199,7 +199,7 @@ class CallUpSubstanceAction(Action):
                 message=(
                     warning.shortfall_line
                     or (
-                        f"Calling up {label} will cost {offer.effective_cost} anima and may "
+                        f"Conjuring {label} will cost {offer.effective_cost} anima and may "
                         "worsen your condition."
                     )
                 ),

@@ -27,7 +27,7 @@ from world.magic.constants import (
 from world.magic.models import (
     Gift,
     PlacePrimum,
-    PrimumCallUp,
+    PrimumConjuring,
     PrimumStep,
     Substance,
     SubstancePowerStep,
@@ -150,24 +150,24 @@ def _profile(room: ObjectDB) -> RoomProfile | None:
 def _held_amounts(
     profile: RoomProfile, now: datetime | None, substance_ids: Sequence[int] | None = None
 ) -> dict[int, int]:
-    """Substance pk to authored stock plus call-ups in ``profile``'s place, floors not applied."""
+    """Substance pk to authored stock plus conjurings in ``profile``'s place, floors not applied."""
     places = PlacePrimum.objects.filter(room_profile=profile)
-    call_ups = PrimumCallUp.objects.filter(room_profile=profile)
+    conjurings = PrimumConjuring.objects.filter(room_profile=profile)
     if substance_ids is not None:
         places = places.filter(substance_id__in=substance_ids)
-        call_ups = call_ups.filter(substance_id__in=substance_ids)
+        conjurings = conjurings.filter(substance_id__in=substance_ids)
     held: dict[int, int] = {}
     for place in places:
         held[place.substance_id] = held.get(place.substance_id, 0) + place.current_amount(now)
-    for row in call_ups.values("substance_id").annotate(total=Sum("amount_added")):
+    for row in conjurings.values("substance_id").annotate(total=Sum("amount_added")):
         held[row["substance_id"]] = held.get(row["substance_id"], 0) + row["total"]
     return held
 
 
 def held_amount(room: ObjectDB, substance: Substance, *, now: datetime | None = None) -> int:
-    """The Primum of ``substance`` ``room`` actually holds: stock and call-ups, no floor.
+    """The Primum of ``substance`` ``room`` actually holds: stock and conjurings, no floor.
 
-    A call-up raising the place to an amount adds the difference from this, not from
+    A conjuring raising the place to an amount adds the difference from this, not from
     ``place_amount``, whose ordinary-condition floor is not held Primum. A room with no
     ``RoomProfile`` holds nothing.
     """
@@ -180,7 +180,7 @@ def held_amount(room: ObjectDB, substance: Substance, *, now: datetime | None = 
 def place_amount(
     room: ObjectDB, substance: Substance, *, extra: int = 0, now: datetime | None = None
 ) -> int:
-    """The Primum of ``substance`` in ``room``: stock, call-ups and ``extra``.
+    """The Primum of ``substance`` in ``room``: stock, conjurings and ``extra``.
 
     A room whose ordinary condition leans the way ``substance`` grows reads at least the first
     step's start. A room with no ``RoomProfile`` holds nothing, so reads just ``extra``.
@@ -250,7 +250,7 @@ def cast_points(
     """Every source of Primum a cast of ``gift`` draws on, with signed points.
 
     One line per substance in ``room`` that counts and has points, and one per equipped item.
-    ``extra_place_amount`` is added to the gift's own substance in the place (a call-up made
+    ``extra_place_amount`` is added to the gift's own substance in the place (a conjuring made
     for this cast). A gift with no substance, or no Primum steps, gives no lines.
     """
     own = gift_substance(gift)
@@ -272,7 +272,7 @@ def _cast_place_amounts(
     steps: Sequence[PrimumStep],
     extra_place_amount: int,
 ) -> dict[int, int]:
-    """Substance pk to the Primum in ``room`` for this cast, the call-up added to ``own``."""
+    """Substance pk to the Primum in ``room`` for this cast, the conjuring added to ``own``."""
     if room is None:
         return {own.pk: extra_place_amount} if extra_place_amount else {}
     return room_substance_amounts(room, steps=steps, extra={own.pk: extra_place_amount})

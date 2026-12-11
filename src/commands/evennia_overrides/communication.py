@@ -281,7 +281,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base]
         ):
             return (
                 "You're hidden (appearing offline), so you can only page people on your "
-                "allowlist. Use 'unhide' to come back online first."
+                "allowlist. Use 'online' to come back online first."
             )
         # (b) A hidden target is unreachable to anyone off their allowlist — the SAME message
         #     as if they were simply offline, so quiet mode never leaks.

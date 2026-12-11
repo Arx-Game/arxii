@@ -88,12 +88,14 @@ def handle_remove_condition_on_check(
     """Remove a condition from the target, gated by a check roll.
 
     Steps:
-    1. Skip if no target
+    1. Skip if no target, or if the target does not hold the condition: a row with nothing
+       to lift spends no roll, so a Calm with a row per condition rolls once per condition
+       the target carries (#5328)
     2. Resolve target difficulty from resistance_check_type or fixed value
     3. Roll attacker's check_type vs resolved difficulty
-    4. On success: remove condition (graceful no-op if target lacks it)
+    4. On success: remove condition
     """
-    if context.target is None:
+    if context.target is None or not has_condition(context.target, config.condition):
         return
 
     # Resolve difficulty
@@ -111,6 +113,5 @@ def handle_remove_condition_on_check(
         extra_traits=_technique_skill_terms(context, config),
     )
 
-    # Remove condition on success; remove_condition returns False if absent (graceful)
     if result.success_level > 0:
         remove_condition(context.target, config.condition)

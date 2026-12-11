@@ -27,7 +27,7 @@ from world.magic.constants import (
 from world.magic.factories import (
     GiftFactory,
     PlacePrimumFactory,
-    PrimumCallUpFactory,
+    PrimumConjuringFactory,
     PrimumSightingFactory,
     SubstanceFactory,
     SubstanceRelationFactory,
@@ -79,11 +79,11 @@ class StepAndPlaceAmountTests(TestCase):
         PrimumStep.objects.all().delete()
         self.assertIsNone(step_for(500))
 
-    def test_place_amount_adds_call_ups_and_extra(self) -> None:
+    def test_place_amount_adds_conjurings_and_extra(self) -> None:
         PlacePrimumFactory(
             room_profile=self.profile, substance=self.fire, capacity=20, stored_amount=7
         )
-        PrimumCallUpFactory(room_profile=self.profile, substance=self.fire, amount_added=5)
+        PrimumConjuringFactory(room_profile=self.profile, substance=self.fire, amount_added=5)
         self.assertEqual(place_amount(self.room, self.fire), 12)
         self.assertEqual(place_amount(self.room, self.fire, extra=3), 15)
         self.assertEqual(place_amount(self.room, self.shadow), 0)

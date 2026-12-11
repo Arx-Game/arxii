@@ -1,5 +1,5 @@
 /**
- * "Your gift" (#5018): call up a gift's substance with no technique, as a small touch of
+ * "Your gift" (#5018): conjure a gift's substance with no technique, as a small touch of
  * play (the room dims around her). One button per gift, with what it costs here. Never
  * disabled or hidden for anima: past her anima it goes through deficit and soulfray, and
  * when she carries soulfray the server asks for one confirmation, shown here.
@@ -11,17 +11,17 @@ import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { Button } from '@/components/ui/button';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
-import { useCallUpOffers } from '../actionQueries';
-import type { CallUpOffer } from '../actionTypes';
+import { useConjureOffers } from '../actionQueries';
+import type { ConjureOffer } from '../actionTypes';
 
-interface GiftCallUpRowProps {
+interface GiftConjureRowProps {
   characterId: number;
   initiatorPersonaId: number | null;
 }
 
-export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRowProps) {
+export function GiftConjureRow({ characterId, initiatorPersonaId }: GiftConjureRowProps) {
   const queryClient = useQueryClient();
-  const { data: offers = [] } = useCallUpOffers(initiatorPersonaId);
+  const { data: offers = [] } = useConjureOffers(initiatorPersonaId);
   const dispatch = useDispatchPlayerAction(characterId);
   const [confirming, setConfirming] = useState<{ giftId: number; message: string } | null>(null);
 
@@ -29,9 +29,9 @@ export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRow
     return null;
   }
 
-  const callUp = async (offer: CallUpOffer, confirm: boolean) => {
+  const conjure = async (offer: ConjureOffer, confirm: boolean) => {
     const result = await dispatch.mutateAsync({
-      ref: { backend: 'registry', registry_key: 'call_up_substance' },
+      ref: { backend: 'registry', registry_key: 'conjure_substance' },
       kwargs: { gift_id: offer.gift_id, confirm_soulfray_risk: confirm },
     });
     const data = (result.data ?? {}) as { needs_soulfray_confirm?: boolean };
@@ -46,12 +46,12 @@ export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRow
       const { message } = result;
       toastAfterWheel(() => toast.success(message));
     }
-    void queryClient.invalidateQueries({ queryKey: ['call-up-offers'] });
+    void queryClient.invalidateQueries({ queryKey: ['conjure-offers'] });
     void queryClient.invalidateQueries({ queryKey: ['castable-techniques'] });
   };
 
   return (
-    <div className="space-y-1 rounded border border-muted p-2" data-testid="gift-call-up-row">
+    <div className="space-y-1 rounded border border-muted p-2" data-testid="gift-conjure-row">
       <p className="text-xs font-semibold">Your gift</p>
       {offers.map((offer) => (
         <div key={offer.gift_id} className="space-y-1">
@@ -60,9 +60,9 @@ export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRow
               size="sm"
               variant="secondary"
               disabled={dispatch.isPending}
-              onClick={() => void callUp(offer, false)}
+              onClick={() => void conjure(offer, false)}
             >
-              Call up {offer.label}
+              Conjure {offer.label}
             </Button>
             <span
               className={
@@ -82,9 +82,9 @@ export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRow
                 size="sm"
                 variant="destructive"
                 disabled={dispatch.isPending}
-                onClick={() => void callUp(offer, true)}
+                onClick={() => void conjure(offer, true)}
               >
-                Call it up anyway
+                Conjure it anyway
               </Button>
             </div>
           )}

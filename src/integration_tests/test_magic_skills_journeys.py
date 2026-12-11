@@ -749,10 +749,13 @@ class AnEnhancedActionsConditionEffect(JourneyCase):
         self.hobb = self.make_player("Hobb", room=room)
 
     def fire(self, enhancement: ActionEnhancement) -> CheckCapture:
+        # The remove handler rolls only for a target who holds the condition (#5328).
+        held = ConditionTemplateFactory()
+        ConditionInstanceFactory(target=self.hobb, condition=held)
         RemoveConditionOnCheckConfig.objects.create(
             enhancement=enhancement,
             check_type=CheckTypeFactory(),
-            condition=ConditionTemplateFactory(),
+            condition=held,
             target_difficulty=10,
         )
         context = ActionContext(

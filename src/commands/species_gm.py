@@ -12,13 +12,13 @@ class CmdMakeShade(ArxCommand):
     """Make a character a Shade (GM tool).
 
     Usage:
-      makeshade <character>
+      gm shade <character>
 
     Grants the undead condition and its economy anchor: no natural anima
     recovery, a daily leak, and the ability to drain essence from others.
     """
 
-    key = "makeshade"
+    key = "gm shade"
     aliases: ClassVar[list[str]] = []
     locks = "cmd:all()"
     help_category = "GM"

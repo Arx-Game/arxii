@@ -115,6 +115,7 @@ def _resolve_npc_taunt_on_target(
     """
     from world.combat.constants import SurgeTriggerKind  # noqa: PLC0415
     from world.combat.interaction_services import render_taunt_narration  # noqa: PLC0415
+    from world.combat.services.declarations.taunt import apply_taunted  # noqa: PLC0415
     from world.combat.surge_rolls import (  # noqa: PLC0415
         apply_rolled_surge,
         persona_name_of,
@@ -152,6 +153,13 @@ def _resolve_npc_taunt_on_target(
         rank_gap=result.rank_difference if result.chart is not None else None,
         check_result=result,
     )
+    # The same act as a player character's taunt: a failed Composure roll leaves Taunted (#5328).
+    if result.success_level <= -1:
+        apply_taunted(
+            target_participant.character_sheet.character,
+            source_character=opponent.objectdb,
+            severity=-result.success_level,
+        )
 
 
 def _npc_outgoing_damage(

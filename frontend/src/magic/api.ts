@@ -515,6 +515,8 @@ export async function imbueThread(body: ImbueRequest): Promise<ImbueResponse> {
     result?: {
       resonance_spent?: number;
       developed_points_added?: number;
+      bonus_developed_points?: number;
+      bonus_percent?: number;
       levels_gained?: number;
       new_level?: number;
       new_developed_points?: number;
@@ -526,6 +528,8 @@ export async function imbueThread(body: ImbueRequest): Promise<ImbueResponse> {
     message: raw.message,
     resonance_spent: raw.result?.resonance_spent,
     developed_points_added: raw.result?.developed_points_added,
+    bonus_developed_points: raw.result?.bonus_developed_points,
+    bonus_percent: raw.result?.bonus_percent,
     levels_gained: raw.result?.levels_gained,
     new_level: raw.result?.new_level,
     new_developed_points: raw.result?.new_developed_points,

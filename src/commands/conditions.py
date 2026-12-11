@@ -258,32 +258,6 @@ class CmdNudge(ArxCommand):
         raise CommandError(_NO_SUCH_NUDGE_MSG.format(name))
 
 
-class CmdRevealCondition(ArxCommand):
-    """Reveal a subtle condition affecting someone.
-
-    Usage:
-        reveal <target>
-
-    Makes a check to detect if the target is under a subtle behavior-altering
-    effect they may not be aware of.
-    """
-
-    key = "reveal"
-    help_category = "Conditions"
-
-    def func(self) -> None:
-        from actions.definitions.conditions import reveal_condition  # noqa: PLC0415
-
-        if not self.args.strip():
-            self.msg("Usage: reveal <target>")
-            return
-        target = self.caller.search(self.args.strip())
-        if target is None:
-            return
-        result = reveal_condition.run(self.caller, target=target)
-        self.msg(result.message)
-
-
 class CmdRally(ArxCommand):
     """Rally someone to fight off a behavior-altering condition.
 

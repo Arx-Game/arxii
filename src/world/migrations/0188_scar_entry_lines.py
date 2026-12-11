@@ -5,9 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0183_interaction_room"),
-    ]
+    dependencies = [("arxii", "0187_socialmaneuverconfig_taunt_success_condition")]
 
     operations = [
         migrations.RemoveField(

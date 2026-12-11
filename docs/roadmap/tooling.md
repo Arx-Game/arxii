@@ -70,7 +70,7 @@ vault replies printing a persona's type and an organization's realm, all fixed i
 place. Tranche 3 (scenes) began 2026-10-16 with journeys for running a scene,
 speaking in the room, rolling at the table and reacting to a pose
 (`integration_tests/test_playing_a_scene_journeys.py`); they found `scene start
-<name>` dropping its name, a GM's `callcheck` never prompting a telnet target, and
+<name>` dropping its name, a GM's `check call` never prompting a telnet target, and
 `whisper` and `mutter` answering their speaker with nothing, all fixed in place. Its
 second step (2026-10-17) adds journeys for wearing another face, keeping someone out,
 turning down the noise, taking the floor and narrating in private
@@ -80,7 +80,7 @@ with no session, and `pemit` answering its narrator with nothing, both fixed in 
 Tranche 4 (stories) began 2026-10-17 with journeys for running a story (the player's
 listing and beats while her Lead GM marks, resolves, promotes and completes), calling the
 canon (impact, review-status, surrender) and opening a scene room
-(`integration_tests/test_running_a_story_journeys.py`); they found `leaveroom` in an
+(`integration_tests/test_running_a_story_journeys.py`); they found `storyroom leave` in an
 ordinary room answering "no invitation", fixed in place. Its second step (2026-10-17)
 adds journeys for protecting what a story needs and clearing another GM to touch it,
 crossing two stories at one event, pacing a beat by its clock and a player's treasured
@@ -92,7 +92,7 @@ story command test modules typed by calling `Cmd.func()` (`test_story_command`,
 `test_story_custody_command`, `test_story_clock_command`, `test_story_room_commands`,
 `test_story_gm_lifecycle_e2e`, `test_canon_review_command`, 135 tests) is now typed
 through the handler in the story journeys, which gained every subject kind, the
-clearance fan-out, the staff canon queue (`canonreview`), the hidden beat, title
+clearance fan-out, the staff canon queue (`canon`), the hidden beat, title
 resolution and the twin-named scene rooms on the way; the event journey speaks before
 `event start` to pin the cache fix on that path too. The ledger is
 `docs/testing/ledger/commands.csv` (those six rows confirmed `R`; the rest still the
@@ -103,7 +103,7 @@ and `test_blocking_commands` (76 tests) are removed, `test_cmd_page` keeps only 
 form descriptor, and `test_scene_gm_enrollment_e2e` is held for the combat ledger; the
 journeys gained the round pacing (mode, knobs, interpose, succor, the force-resolve
 guard), the entrance reaction, event grandeur, persona name collisions and the page
-rules (an unplayed character, the roster, `hide` and the allow-list both ways). The page
+rules (an unplayed character, the roster, `offline` and the allow-list both ways). The page
 journey found a hidden player's allow-list never letting anyone through (the check
 compared the puppeting character's pk against account ids), and the pacing journey
 found a strict round that had seen one `scene interpose` or `scene succor` unable to
@@ -192,7 +192,7 @@ the harness: `look <name>'s <thing>`, `look <thing> in <bag>`, hidden bearers an
 `wear outfit` (`LookingAtThings`, `DressingAndPacking`), `home`/`home/set`/`recall`
 (`test_coming_home_journeys.py`), `friend`/`friends`/`unfriend`/`friend/all`
 (`KeepingAFriendsList`), `intimidate`/`accept`/`deny`/`accept/<band>`/`deny/blacklist`
-(`PressingSomeoneInAScene`), the covenant usages and `gm dashboard`/`gm claim`/`gmidle` in
+(`PressingSomeoneInAScene`), the covenant usages and `gm dashboard`/`gm claim`/`gm idle` in
 the gathering journey, and `gm suggest` in the staging journey. One fix in place: a plain
 `look <absent name>` still answered "Could not find" twice (the plain-look branch ran
 Evennia's loud search before raising its own error; the tranche 8 fix had reached every
@@ -205,8 +205,8 @@ hand-built modules whose verbs a journey already named: `test_setsituation_comma
 action's `run` mocked) and `test_relationships_command` (29 tests) are removed. Their lines
 moved onto the harness: the `outfit` namespace in full (`KeepingAWardrobe`, in the handling
 journey) and the `relationship` namespace in full (a new
-`integration_tests/test_keeping_ties_journeys.py`), `afk` and the unrostered `hide` in the
-faces journey, `setsituation find` by kind and bare in the staging journey, a plain object
+`integration_tests/test_keeping_ties_journeys.py`), `afk` and the unrostered `offline` in the
+faces journey, `stage situation find` by kind and bare in the staging journey, a plain object
 handed to `grant_item` in the handling journey. Three fixes in place, all the loud-search
 shape: `CmdRelationship` resolved its target and its `show` argument loudly (two "Could not
 find" lines), `CmdOutfit` searched its wardrobe and item dbrefs loudly ("Could not find
@@ -216,14 +216,14 @@ journeys assert the one typed line. Tranche 11 (2026-10-19) rules the GM desk gr
 `test_gm_prompt_commands` (15, with `get_active_scene` and `narrate_privately` patched),
 `test_gmtrust_command` (17, every caller a `MagicMock`), `test_gmtable_command` (14),
 `test_moment_command` (22) and `test_gemit_command` (5) are removed. A new journey module,
-`integration_tests/test_minding_the_gm_desk_journeys.py`, types `gmtable` (create, list,
-members, invite, kick, archive, transfer, every gate), `gmtrust` (show, evidence, promote with
+`integration_tests/test_minding_the_gm_desk_journeys.py`, types `gm table` (create, list,
+members, invite, kick, archive, transfer, every gate), `gm trust` (show, evidence, promote with
 the level-change row), `gm prompts` / `gm prompt send|dismiss|done` with `emit/prompt` and
 `pemit/prompt` against the real scene and the real on-commit release, `moment`
 (suggestions, confirm, dismiss, tag, tag list, the mute, the cap) and `gemit` behind the real
 `perm(Admin)` lock. Two fixes in place: a prompt's authored room line released on close
 reached the web feed only (`broadcast_scene_emit`'s scene-scoped push sent no text line;
-a telnet onlooker heard nothing, the `callcheck` shape again), and `moment` sent every refusal
+a telnet onlooker heard nothing, the `check call` shape again), and `moment` sent every refusal
 as a bare untyped line the web cannot place (its `func` override skipped the base command's
 typed `error` and structured frame) while `moment tag <absent name>` sent only Evennia's bare
 line (the loud-search shape); the override now refuses the way the base does and the search
@@ -234,10 +234,10 @@ is quiet. Tranche 12 (2026-10-19) rules the progression and journal groups:
 `test_gift_learning_command` (10) and `test_training_command` (9) are removed. A new journey
 module, `integration_tests/test_earning_your_keep_journeys.py`, types `journal` (write, list,
 edit, respond with the retort consent, disposition), `goal` (add, set, log, the weekly gate and
-the cap), `kudos`, `nominate` (a real pose in a real scene), `randomscene` (a claim with real
-scene evidence, a reroll), `pathintent`, `rest`, `training` (the shared weekly budget, another
+the cap), `kudos`, `nominate` (a real pose in a real scene), `rscene` (a claim with real
+scene evidence, a reroll), `durance intent`, `rest`, `train skill` (the shared weekly budget, another
 player's row), `progression` (an unlock bought with real XP, the breakthrough refusals),
-`learn` and `train` (a gift unlocked, a meter opened from Hobb's offer, the unconfigured
+`learn` and `train technique` (a gift unlocked, a meter opened from Hobb's offer, the unconfigured
 training check named), `tidings` (her circles, a mask, another face, the square's board and
 crier) and `account` / `roster` through the puppet. Three fixes in place: Evennia's staff
 `@accounts` carried an `@account` alias, and a cmdset merge treats a shared alias as the same
@@ -245,13 +245,13 @@ command, so the player's `account` (and with it `account email`, the telnet path
 email) was "not available" to anyone puppeting a character; a kudos claim too small to pay
 anything wrote the claim and rolled it back, which left the idmapper-shared balance short
 until the cache flushed (the check now runs before any write); and an unknown id on
-`training` or `progression unlock` answered with the ORM's own "matching query does not
+`train skill` or `progression unlock` answered with the ORM's own "matching query does not
 exist" line (each is now a sentence of its own). Tranche 13 (2026-10-19) rules the
 buildings group: `test_door` (7, every action's `run` mocked), `test_builder_stock_commands`
 (18), `test_desc_command` (10), `test_portals_command` (4) and `test_functionary_command` (6,
 a `MagicMock` caller) are removed. A new journey module,
 `integration_tests/test_keeping_a_house_journeys.py`, types `lock`/`unlock` (a tenant and a
-guest at a real gate, the guest kept out and let through), `pick` and `break` (the authored
+guest at a real gate, the guest kept out and let through), `door pick` and `door break` (the authored
 Lockpicking check, the room lines, the deeds), `desc`, `desc/edit` through the real line
 editor, `@set <obj>/desc`, `@name` on a room, a character, an item, a companion and an object,
 `@sethome` with and without a tenancy, a player with no builder verb at all and Evennia's
@@ -261,7 +261,7 @@ the standing and the kinds, and `functionary` place/list/remove. One fix in plac
 reads the character's own permissions, so a staff account puppeting an ordinary character
 was refused; it now asks the account, the way a `perm()` lock does.
 
-Tranche 14 moved the town onto the harness: `hire`, `game`, `craft`, `network`, `identify`
+Tranche 14 moved the town onto the harness: `hire`, `wager`, `craft`, `network`, `identify`
 and `travel`. The seven hand-built modules (`test_hire_command`, `test_tavern_games`,
 `test_crafting`, `test_network_command`, `test_identification`, `test_travel_command` and
 `test_fatigue_command`, whose `rest` tranche 12 had already typed) are removed; the new
@@ -272,13 +272,13 @@ a listener posted and collected from, a mask rolled against with the seeded chec
 walk over real public rooms with the scheduler stood in for. Five fixes in place, every
 one a line a player met: `hire` read `caller.session`, which a character does not have,
 so every `hire` typed in play raised; `hire <role> as <npc>` could never find a persona
-and greeted a named one by the role's name; bare `game` away from a Place and an ante a
+and greeted a named one by the role's name; bare `wager` away from a Place and an ante a
 purse could not cover both raised past the command; the craft verbs said nothing on
 success or failure; agent names read "Wren (Established)" wherever `str(persona)` was
 used, the tasking API included.
 
 Tranche 15 moved the GM grants and staging group, the mission party and the house's domains
-onto the harness: `setstage`, `grant_distinction`, `mission invite|accept|decline`,
+onto the harness: `stage positions`, `grant_distinction`, `mission invite|accept|decline`,
 `+grievance` and `domain`. The five hand-built modules (`test_setstage_command`,
 `test_grant_distinction`, `test_mission_invite_command`, `test_grievance_command` and
 `test_domain_command`) are removed; the new
@@ -286,7 +286,7 @@ onto the harness: `setstage`, `grant_distinction`, `mission invite|accept|declin
 handler against real rows: a position blueprint cloned into the room and restaged, a
 distinction awarded with the character's own XP, a mission contract's invitation accepted
 and declined, a learned secret answered with a real conflict swing, a house's holdings,
-steward, projects and stature. Five fixes in place: `setstage` staged the room and said
+steward, projects and stature. Five fixes in place: `stage positions` staged the room and said
 nothing; `grant_distinction`, `mission invite` and `domain appoint` said Evennia's bare
 "Could not find" and then nothing of their own; `grant_distinction` at a distinction's
 highest rank charged XP and reported an award for a no-op; `domain offices` named the
@@ -294,7 +294,7 @@ house through `str(org)`; and `domain`'s usage line lost its "holding", "improve
 "stature" to Evennia's colour codes on telnet (a bare `|h`, `|i` or `|s`), which the
 tracing probe's stripped transcript showed as "officesoldingmprove".
 
-Tranche 16 moved the worship group onto the harness: `ceremony`, `conversion`, `pray`,
+Tranche 16 moved the worship group onto the harness: `ceremony`, `accept conversion`, `pray`,
 `vision` and `sphinx`. The four hand-built modules (`test_ceremony_command`,
 `test_conversion_command`, `test_worship_commands` and `test_sphinx_command`) are removed;
 the new `integration_tests/test_keeping_the_faith_journeys.py` types each verb through the
@@ -312,7 +312,7 @@ could not be opened from telnet at all (`ceremony/conversion`); and the conversi
 telnet and web alike, kept listing an offer whose rite had already closed.
 
 Tranche 17 moved the things a character keeps onto the harness: `companion`, `form`,
-`ship` and `station`. The four hand-built modules (`test_companion_command`,
+`ship` and `lab`. The four hand-built modules (`test_companion_command`,
 `test_ship_command`, `test_crafting_station` and `test_form_command`, 95 tests) are
 removed; the new `integration_tests/test_keeping_what_is_yours_journeys.py` types each
 verb through the handler against real rows: a hawk and a wolf bound on real Bind Attempt
@@ -329,7 +329,7 @@ companion of two words; and a ship read "Sloop (building 12)" on its status line
 its project descriptions.
 
 Tranche 18 moved a character's own affairs onto the harness: `accuse`, `deed`, `consent`,
-`search` and the window verbs `open`/`close`. The five hand-built modules
+`search` and the window verbs `window open`/`window close`. The five hand-built modules
 (`test_accuse_command`, `test_consent_preferences`, `test_deed_commands`,
 `test_investigation` and `test_windows`, 37 tests) are removed; the new
 `integration_tests/test_minding_your_own_affairs_journeys.py` types each verb through
@@ -685,7 +685,7 @@ are per-`GMLevel` (`GMLevelCap.max_story_areas`/`max_story_rooms_per_area`,
 staff-tunable). 13 GM-authored REGISTRY actions
 (`category="story_builder"`, `src/actions/definitions/story_builder.py`) plus 2
 player-side join/leave actions (`category="story_rooms"`, no GM standing
-required); telnet play verbs only (`sceneroom`/`joinroom`/`leaveroom`,
+required); telnet play verbs only (`storyroom open`/`storyroom close`/`storyroom join`/`storyroom leave`,
 `src/commands/story_rooms.py`) — canvas authoring stays web-only (epic Decision
 2), landing on the `/gm/story-builder` frontend page and the read-only
 `StoryBuilderViewSet` (`/api/gm/story-areas/`, `IsGMOrStaff`). Story areas/rooms
