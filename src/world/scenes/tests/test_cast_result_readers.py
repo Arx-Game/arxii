@@ -7,7 +7,7 @@ from world.magic.constants import PlaceCardStyle, PlaceStage
 from world.magic.factories import AffinityFactory
 from world.magic.types import TechniqueUseResult
 from world.magic.types.place_conditions import PlaceLine, PlaceResist, ResistResult
-from world.magic.types.substance import SubstanceCallUp
+from world.magic.types.substance import SubstanceConjuring
 from world.magic.types.techniques import AnimaCostResult
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_serializers import TechniqueResultSerializer
@@ -27,7 +27,7 @@ class CastResultReaderTests(TestCase):
             anima_cost=AnimaCostResult(
                 base_cost=3, effective_cost=3, control_delta=0, current_anima=10, deficit=0
             ),
-            substance_call_up=SubstanceCallUp(label="fire", anima=2, room_changed=False),
+            substance_conjuring=SubstanceConjuring(label="fire", anima=2, room_changed=False),
             worth_by_affinity={affinity.pk: 130},
         )
 
@@ -43,15 +43,15 @@ class CastResultReaderTests(TestCase):
         return TechniqueResultSerializer(self.result, context=context).data
 
     @tag("regression")
-    def test_only_the_casters_player_reads_the_worth_line_and_the_call_up(self) -> None:
+    def test_only_the_casters_player_reads_the_worth_line_and_the_conjure(self) -> None:
         """Regression for #3771. The target who accepts a cast read both."""
         caster = self.read_by(self.caster_account)
         target = self.read_by(self.target_account)
 
         self.assertIn("worth 130 percent", caster["worth_line"])
-        self.assertEqual(caster["substance_call_up"]["anima"], 2)
+        self.assertEqual(caster["substance_conjuring"]["anima"], 2)
         self.assertEqual(target["worth_line"], "")
-        self.assertIsNone(target["substance_call_up"])
+        self.assertIsNone(target["substance_conjuring"])
 
     @tag("regression")
     def test_each_place_line_carries_its_card_style(self) -> None:

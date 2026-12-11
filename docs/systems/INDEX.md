@@ -42,19 +42,19 @@
   and an item's `ItemSubstance` all point at; `SubstanceRelation` authors related and opposed
   pairs once. Tuning rows: `PrimumStep`, `SubstancePowerStep`, `HarvestOutcome`, and the
   `substance_*` and `harvest_*` columns on `ResonanceEnvironmentConfig`. Transient:
-  `PrimumCallUp`, `PrimumSighting`. Services: `world/magic/services/primum.py`
+  `PrimumConjuring`, `PrimumSighting`. Services: `world/magic/services/primum.py`
   (`gift_substance`, `place_amount`, `step_for`, `cast_points`, `points_to_power`),
-  `substance.py` (`plan_substance_call_up`, `substance_power`, `apply_substance_plan`,
-  `call_up_offers`, `mark_substance_present`, `clear_caster_substance`,
+  `substance.py` (`plan_substance_conjuring`, `substance_power`, `apply_substance_plan`,
+  `conjure_offers`, `mark_substance_present`, `clear_caster_substance`,
   `clear_scene_substance_marks`), `primum_perception.py` (`perceived_substance_ids`, `reveal`,
   `sensed_primum`, `clear_sightings`), `harvest.py` (`harvest_offers`, `harvest`),
   `substance_relations.py` (`relation_kinds_for`), and `world/items/services/primum_items.py`
   (`item_substance_rows`, `mint_primum_items`, `stamp_primum_substances`);
   `get_runtime_caster_stats` (`services/techniques.py`). Effect `EffectType.REVEAL_PRIMUM`.
-  Actions `call_up_substance`, `stage_substance`, `gm_list_substances`, `harvest_primum`;
-  telnet `callup`, `stage present|absent`, `extract` (the field-food `harvest` is separate);
-  REST `GET /api/action-requests/call-up-offers/`, the `primum` block of `room_state`, the
-  combat opponent's `harvest_offers`, the item's `carries`; combat participant `call_up`.
+  Actions `conjure_substance`, `stage_substance`, `gm_list_substances`, `harvest_primum`;
+  telnet `conjure`, `stage present|absent`, `extract` (the field-food `harvest` is separate);
+  REST `GET /api/action-requests/conjure-offers/`, the `primum` block of `room_state`, the
+  combat opponent's `harvest_offers`, the item's `carries`; combat participant `conjure`.
   `Restriction.surroundings_stat/min/max` + `services/surroundings.py` (heavy named penalty,
   never a refusal). Spending Primum on a thread or a cast is `[ABSENT]` (not alpha). Details:
   [magic.md](magic.md) "Substances and Primum" and [items.md](items.md) "Crafting with
@@ -148,7 +148,7 @@
   her own characters as mentor, and naming a mentor only asks her (nothing about her is checked). A mentor must
   agree (ruled 2026-11-28): `TrainingAllocation.mentor_accepted_at`, `world/skills/mentoring.py`
   (`accept_mentoring`, `decline_mentoring`, `stop_mentoring`, `mentoring_for_account`, `answerable_allocation_ids`),
-  `AnswerMentoringAction`, telnet `training requests|accept|decline|stop` and the training viewset's `mentoring/`,
+  `AnswerMentoringAction`, telnet `train skill requests|accept|decline|stop` and the training viewset's `mentoring/`,
   `accept-mentoring/`, `decline-mentoring/` and `stop-mentoring/` routes; a mentor who has not agreed counts as no
   mentor. `process_weekly_training` asks again for every standing allocation and skips a stale one with one
   narrative line and no AP spent. A course in a governed skill is refused at authoring (`SkillCourseOfferDetails.clean`) and at
@@ -281,7 +281,7 @@
   `TrickleAccrual` rows (`TrickleSource`) instead of granting; an anima ritual harvests them
   (`harvest_trickles` in `services/ritual_bond.py`, `GainSource.TRICKLE_HARVEST`, `HarvestedTrickle`,
   `AnimaRitualPerformance.outward_bonus_outcome` and `outward_bonus_percent`), and `waiting_trickles(sheet)`
-  feeds the `waiting_trickle` field of `GET /api/magic/kindled-resonances/` and telnet `resonances`. The
+  feeds the `waiting_trickle` field of `GET /api/magic/kindled-resonances/` and telnet `resonance kindled`. The
   settling rite adds the skill of the affinity it converts toward. Journeys:
   `test_affinity_skill_journeys`; properties: `fuzz/test_affinity_skill_properties`. Details:
   [magic.md](magic.md) "Affinity skills and the bonus resonance check" and
@@ -571,7 +571,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `ResonanceGainConfig.entry_flourish_grant` (default 10). The #904
     reaction-window framework is peer-only and was rejected for this use.
   - **Technique Entrance + Dramatic Moment Suggestion (#2183, ADR-0113):** a "make an
-    entrance" whose check IS a technique cast (`enter <technique>[=<target>]` /
+    entrance" whose check IS a technique cast (`entry <technique>[=<target>]` /
     `EntranceAction._execute_technique_entrance`) — one roll drives flourish +
     disposition + a GM-facing recognition nudge instead of a separate social check.
     `DramaticMomentType.suggest_on_technique_entrance` / `.suggestion_min_success_level`
@@ -1021,7 +1021,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   - **Impulses (#5177):** `services/impulses.py` (`corruption_display_name`, `impulses_now`,
     `refresh_impulses`, `earned_in_scene`, `give_in_to_compulsion`), `CorruptionConfig` stage fields and
     `compulsion_condition`, `Resonance.impulse_text`, `ImpulseShown`, `CorruptionSource.INDULGED`;
-    the `impulses` list on `GET /api/magic/kindled-resonances/` and telnet `resonances`; React
+    the `impulses` list on `GET /api/magic/kindled-resonances/` and telnet `resonance kindled`; React
     `KindledResonancesPanel`.
   - VITAL_BONUS routing: `recompute_max_health_with_threads(character_sheet) -> int`,
     `apply_damage_reduction_from_threads(character, damage_amount) -> int`.
@@ -1463,7 +1463,7 @@ allocations that convert AP to development points.
   `award_points`, which parks a skill at 19/29/39/49 and counts from its current rating. One
   weekly rust pass (the rollover's) spares a skill used or trained that week.
 - **Actions:** `ManageTrainingAction` (`registry_key="manage_training"`) — shared by
-  web `TrainingAllocationViewSet` and telnet `training` command
+  web `TrainingAllocationViewSet` and telnet `train skill` command
 - **Cron:** `run_weekly_skill_cron()` (training only) registered as `skills.weekly_training` in
   `world/game_clock/tasks.py`
 - **Weekly AP budget (shared with ties, #3957):** `create_training_allocation` /
@@ -1553,7 +1553,7 @@ Check resolution engine — converts trait values to ranks and rolls against res
   a story NPC uses the template on them; `mirrored_outcome(outcome)` reads that outcome from
   the NPC's side. Required content sentinel `npc-resist-checks`. See [checks.md](checks.md).
 - **Models:** `CheckCategory` (`is_social`, #5381: staff tick it, and a crashout on a check in a social category pays from the social fatigue pool), `CheckType`, `CheckTypeTrait`, `CheckTypeAspect`, `CheckTypeCapabilityModifier` (#2505 — curated authored `(check_type, capability)` weight, `related_name="capability_modifiers"`), `CheckCall`/`CheckCallTarget` (#3295 — a GM's room-visible request that named targets roll a catalog check; one `CheckCallTarget` row per target, `status` PENDING/ANSWERED/DECLINED)
-- **Scene check invocation (#3295, ADR-restating #2118's firewall):** every check anyone rolls in a scene is an authored `CheckType` at a `DifficultyChoice` band — never a freeform stat/skill/difficulty invention. `world.checks.catalog_invocation` is the shared resolve/find/band-validation core, consumed by the SENIOR ad-hoc `InvokeCatalogCheckAction` (#2118) and three new REGISTRY actions in `actions/definitions/scene_checks.py`: `SceneSelfCheckAction` (key `scene_self_check`, any player, SELF-only, rolls through `perform_check_with_modifiers` with the room's active scene so worn items, buffs, conditions and distinctions count (#4629), broadcasts to the room via `record_interaction`/`render_challenge_outcome_narration`), `CallForCheckAction` (key `call_for_check`, JUNIOR+ GM, creates a `CheckCall` + `CheckCallTarget` rows), `AnswerCheckCallAction`/`DeclineCheckCallAction` (keys `answer_check_call`/`decline_check_call` — a target's one-tap response; answering dispatches the same self-check core bound to the call's own check/band). None of these select, compose, or fire a `ConsequenceOutcome`/consequence pool. Telnet: `check`/`callcheck` (`commands/scene_checks.py`). Web: `SelfCheckPanel`/`CheckCallPromptCard` (`frontend/src/scenes/components/`) + a `CallForCheckTab` on `GMAdjudicationPanel`. When the catalog lacks a fitting check, `ProposeCheckAction` (key `propose_check_type`) routes a structured `CheckProposal` (`world.player_submissions.models`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff inbox via `submit_check_proposal` — it never creates a live `CheckType` row; adoption is a separate manual staff act.
+- **Scene check invocation (#3295, ADR-restating #2118's firewall):** every check anyone rolls in a scene is an authored `CheckType` at a `DifficultyChoice` band — never a freeform stat/skill/difficulty invention. `world.checks.catalog_invocation` is the shared resolve/find/band-validation core, consumed by the SENIOR ad-hoc `InvokeCatalogCheckAction` (#2118) and three new REGISTRY actions in `actions/definitions/scene_checks.py`: `SceneSelfCheckAction` (key `scene_self_check`, any player, SELF-only, rolls through `perform_check_with_modifiers` with the room's active scene so worn items, buffs, conditions and distinctions count (#4629), broadcasts to the room via `record_interaction`/`render_challenge_outcome_narration`), `CallForCheckAction` (key `call_for_check`, JUNIOR+ GM, creates a `CheckCall` + `CheckCallTarget` rows), `AnswerCheckCallAction`/`DeclineCheckCallAction` (keys `answer_check_call`/`decline_check_call` — a target's one-tap response; answering dispatches the same self-check core bound to the call's own check/band). None of these select, compose, or fire a `ConsequenceOutcome`/consequence pool. Telnet: `check`/`check call` (`commands/scene_checks.py`). Web: `SelfCheckPanel`/`CheckCallPromptCard` (`frontend/src/scenes/components/`) + a `CallForCheckTab` on `GMAdjudicationPanel`. When the catalog lacks a fitting check, `ProposeCheckAction` (key `propose_check_type`) routes a structured `CheckProposal` (`world.player_submissions.models`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff inbox via `submit_check_proposal` — it never creates a live `CheckType` row; adoption is a separate manual staff act.
 - **Seeded check types:** `Composure` (willpower-weighted; resistance-specific — seeded via `create_resistance_check_types()` in `checks/factories.py`; used by `compute_resist_increment`)
 - **Key Functions:** `perform_check(character, check_type, target_difficulty, extra_modifiers) -> CheckResult`, `get_rollmod(character) -> int`, `compute_check_rating(character, check_type, extra_modifiers=0) -> int` (pre-roll total points, no dice roll — the one answer for "what does this character bring to this check"), `compute_resist_increment(defender_character, resist_effort_level, *, level_override=None, award_development=False) -> int` (#2707, ADR-0166: routes through `compute_check_rating` on the Composure CheckType, so it now carries the defender's full rating — trait, specialization, aspect, and capability points, but NOT perk points, since `compute_check_rating` takes no `situation_ctx` and `_situational_perk_check_bonus` short-circuits to 0 without one — plus the effort modifier, plus every modifier the defender carries on a Composure roll (#4720, ADR-4720: `collect_check_modifiers` with no scene, `extra_modifiers_total`; a `poise` modifier raises it, a condition's Composure penalty lowers it), clamped ≥ 0; the ACTIVE half of an opposed check. `level_override` SUBSTITUTES for the defender's resolved level so a `CombatOpponent`'s authored `level` reaches the resist path. `award_development=True` (#3066, opt-in, scene call sites only) awards the defender check-based dp for a player-declared resist effort via the same chokepoint `perform_check` uses internally), `level_opposition(check_type, *, level, character=None) -> int` (#2707, ADR-0166, #5093: the PASSIVE half — an NPC's difficulty is its level's CHECK baseline plus, when `character` is given, the acting check's aspects scored against the defender's Path (each match a share of one level's width) and the defender's active condition modifiers at their derived value, so a debuff lowers it; a player character (`is_player_character`) who is the obstacle counts as her full check total instead, `compute_obstacle_rating(character, check_type, *, extra_modifiers=0, level_override=None, stat_override=None)`, which `compute_resist_increment` is on Composure plus effort, and every other obstacle, sheeted NPC or not, counts as its level's baseline; `level_points(level)` is the character's level term, `CheckScaleConfig.level_share` x the baseline; deliberately exclusive with `compute_resist_increment` — a call site uses one or the other, never both, since an active rating already contains level points; combat's clash roll is the deliberate exception that opposes neither, staying at `target_difficulty=0` since a clash grades two rolls against each other instead)
 - **Result-chart shape (#4593, slice (a) of #4551):** fifteen charts, rank difference -8 to +6; every "at least X" chance is non-decreasing across differences (data migration `0284` repaired charts -4 and -2 of production), charts -6 and -5 keep 1% and 5% Success, charts -7 (no Success, small Partial Success) and -8 (failures only) are the impossible zone, both named "Impossible", and a check read there is listed to the player with the difficulty word Impossible instead of dropped from the available-actions lists. See `docs/systems/checks.md`, "Result charts".
@@ -3564,9 +3564,9 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
   - `NominateAction` / `WithdrawNominationAction` (`"nominate"` / `"withdraw_nomination"`) — nominating a character for good RP off a pose or journal (#1348 seam, #3738 replaced the vote budget)
   - `ClaimRandomSceneAction` / `RerollRandomSceneAction` (`"claim_random_scene"` / `"reroll_random_scene"`) — weekly random-scene bounty claims/rerolls (#1348)
   - `SetPathIntentAction` / `ClearPathIntentAction` (`"set_path_intent"` / `"clear_path_intent"`) — declare/clear preferred next path for Audere Majora (#1348)
-- **New service module (#1348):** `world.progression.services.path_intent` — `set_path_intent(sheet, path)` / `clear_path_intent(sheet)`; single seam for `PathIntentViewSet` + `CmdPathIntent`
+- **New service module (#1348):** `world.progression.services.path_intent` — `set_path_intent(sheet, path)` / `clear_path_intent(sheet)`; single seam for `PathIntentViewSet` + `durance intent`
 - **Telnet Commands:** `progression unlocks`, `progression unlock class=<id>`, `progression unlock thread=<id> level=<n>` (in `commands/progression.py`);
-  `kudos`, `nominate`, `randomscene` (alias `rscene`), `pathintent` (in `commands/progression_rewards.py`, #1348, #3738);
+  `kudos`, `nominate`, `rscene` (alias `randomscene`) (in `commands/progression_rewards.py`, #1348, #3738);
   `durance [status|intent|convene]` (in `commands/durance.py`, #1700)
 - **`award_kudos` real-time push + privacy guard (#2161):** every `award_kudos` call
   schedules `notify_kudos_received` via `transaction.on_commit`, pushing a `kudos_received`
@@ -3917,7 +3917,7 @@ to the room. Pure chance at MVP (no skill input); server-side `randint`.
   narration via `world.scenes.interaction_services`
 - **Surfaces:** 4 REGISTRY actions (`tavern_game_open`/`_join`/`_roll`/
   `_leave`); `/api/tavern-games/` (`games/` read-only catalog, `sessions/`
-  read + open/join/roll/leave custom actions); telnet `game` namespace; web
+  read + open/join/roll/leave custom actions); telnet `wager` namespace; web
   Place-bar game widget; seeds cluster `tavern_games`
 - **Source:** `src/world/tavern_games/`
 - **Details:** [tavern-games.md](tavern-games.md)
@@ -4247,7 +4247,7 @@ GM at a given level may author (#2000, ADR-0097).
   Never raises — a bug here logs and returns `None` rather than aborting the beat
   mark/episode resolve/story completion/feedback submission that triggered it.
   **`find_situations(*, query, risk, actor_level_index) -> DiscoveryResult`**
-  (#3564): the one catalog search behind telnet `setsituation find` and
+  (#3564): the one catalog search behind telnet `stage situation find` and
   `GET /api/gm/discovery/`; kinds always come from `SituationKind.objects
   .cached_all()` filtered to `actor_level_index`, templates and challenges only
   when `query` is non-empty (capped `FIND_RESULT_LIMIT = 15`), fits/guides/pool
@@ -4333,9 +4333,9 @@ GM at a given level may author (#2000, ADR-0097).
   entirely (the Atlas, #3477/#3533, replaced the grid-first canvas). See
   `docs/roadmap/tooling.md`'s "GM onboarding moves to the Hall" entry and
   `gm-system.md`'s Phase 9.
-- **Telnet:** `CmdGMTable` (`gmtable`) — table admin parity. `CmdGMTrust` (`gmtrust`,
-  #2000) — `gmtrust show [account]` (self-service; naming another is staff-only),
-  `gmtrust evidence <account>` (staff-only), `gmtrust promote <account>=<level>
+- **Telnet:** `CmdGMTable` (`gm table`) — table admin parity. `CmdGMTrust` (`gm trust`,
+  #2000) — `gm trust show [account]` (self-service; naming another is staff-only),
+  `gm trust evidence <account>` (staff-only), `gm trust promote <account>=<level>
   reason=<why>` (staff-only; `reason` required) — thin over the same `promote_gm` /
   `gm_evidence_summary` services the web actions call. `gm dashboard` gains an
   "Open group requests: N" line + `gm claim <request-id>` (#2119), dispatching
@@ -4523,7 +4523,7 @@ GM at a given level may author (#2000, ADR-0097).
   via `world.gm.services.submit_catalog_suggestion`, gated additionally on
   `PROPOSAL_KIND_MIN_LEVEL[proposal_kind]` (Decision 9) — refuses a below-tier
   `proposal_kind` with a level-appropriate message; staff bypass every gate. Both
-  actions live in `actions/definitions/gm_catalog.py`. Telnet: `setsituation find
+  actions live in `actions/definitions/gm_catalog.py`. Telnet: `stage situation find
   <term>` (extends `commands/setsituation.py`, mirroring `gm check find`'s
   shape) and `gm suggest <kind>=<text>` (`commands/gm_ops.py`'s
   `CmdGMDashboard`, kind one of
@@ -4571,7 +4571,7 @@ GM at a given level may author (#2000, ADR-0097).
   `ChallengeInstance.effective_severity`. Band-shift helpers are shared with
   `InvokeCatalogCheckAction` via `actions/definitions/gm_shift.py`.
   `FindSituationAction` also searches `ChallengeTemplate` now, so one browse surface
-  covers both placement verbs. Telnet: `setsituation challenge
+  covers both placement verbs. Telnet: `stage situation challenge
   <template>=<target name> [edge=<why>|setback=<why>]`. **Web (#3070):**
   `GMAdjudicationPanel`'s Situation tab dispatches `set_situation`
   (`situation_template_id`) or `place_challenge` (`challenge_template_id` +
@@ -4625,10 +4625,10 @@ GM at a given level may author (#2000, ADR-0097).
   (`has_character_occupants`/`has_non_exit_contents`) so the story-builder module's
   stranding/occupancy guards don't reach into private members. **Telnet**
   (`commands/story_rooms.py`, play verbs only — canvas authoring stays web-only per
-  epic Decision 2): `sceneroom <name> = <description>` / `sceneroom close <#id>`
+  epic Decision 2): `storyroom open <name> = <description>` / `storyroom close <#id>`
   (GM lifecycle, thin over `SpinUpSceneRoomAction`/`CloseSceneRoomAction`),
-  `joinroom [<#id>|<name>]` (bare form lists the caller's own grants),
-  `leaveroom`. **API:** `StoryBuilderViewSet` (`/api/gm/story-areas/`,
+  `storyroom join [<#id>|<name>]` (bare form lists the caller's own grants),
+  `storyroom leave`. **API:** `StoryBuilderViewSet` (`/api/gm/story-areas/`,
   `IsGMOrStaff`, read-only — mutations go through action dispatch) reuses
   `world.areas.builder_views.area_manager_payload` (extracted from
   `WorldBuilderViewSet.manager`, #2449) for `GET .../<id>/manager/`, attaching
@@ -4652,7 +4652,7 @@ GM at a given level may author (#2000, ADR-0097).
   exact character the grant names. Frontend: `/story-rooms`
   (`frontend/src/story-rooms/`) — a Join/Leave button per grant row,
   dispatching the same `join_story_room`/`leave_story_room` REGISTRY actions
-  telnet's `joinroom`/`leaveroom` already used; linked from
+  telnet's `storyroom join`/`storyroom leave` already used; linked from
   `ProfileDropdown`'s general (non-staff) menu section.
 - **GM story-NPC on-ramp (#3426):** `mint_story_npc`
   (`world.roster.services.staff_characters`) — JUNIOR+ `GMProfile` (staff bypass) +
@@ -5166,7 +5166,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - **Models** (`speaker_queue_models.py`): `SpeakerQueue` (one active per room, UniqueConstraint on `is_active=True`; FK room PROTECT, scene SET_NULL for auto-clear, opened_by persona), `SpeakerQueueEntry` (ordered membership; FK queue CASCADE + persona CASCADE; position 1=current speaker; unique per queue+persona).
   - **Services** (`speaker_queue_services.py`): `open_queue`, `close_queue`, `join_queue`, `leave_queue`, `advance_queue`, `skip_speaker`, `get_active_queue`, `queue_entries`, `clear_queue_on_scene_finish`, `remove_persona_from_room_queues`.
   - **Actions** (`actions/definitions/speaker_queue.py`): 6 REGISTRY actions — `open_speaker_queue`, `close_speaker_queue`, `join_speaker_queue`, `leave_speaker_queue`, `advance_speaker_queue`, `skip_speaker`. All `target_type=SELF`, `category="scenes"`.
-  - **Telnet** (`commands/speaker_queue.py`): `CmdLine` (`line`) — subverb-routed: `line open|close|join|leave|next|skip <name>`.
+  - **Telnet** (`commands/speaker_queue.py`): `CmdLine` (`queue`) — subverb-routed: `queue open|close|join|leave|next|skip <name>`.
   - **Web** (`speaker_queue_views.py`): `SpeakerQueueViewSet` — read + `open`/`close`/`join`/`leave`/`advance`/`skip` action endpoints.
   - **Frontend** (`scenes/components/SpeakerQueueBar.tsx`): Inline scene panel component, mirrors `PlaceBar`.
   - **Auto-cleanup:** Scene finish (`finish_scene_full`), departure (`Room.at_object_leave`), disconnect (`Character.at_post_unpuppet`).
@@ -5945,8 +5945,8 @@ register as additional kinds.
   `WeeklyTrainingCapExceeded`/`MagicError` (mapped to failure `ActionResult`s) or a
   bare `ValueError` (mapped the same way) when the meter's technique arrived by
   another route while the meter sat open (a staff grant, a `TechniqueGrant` item).
-  **Telnet:** `CmdTrain` (`commands/training.py`, key `"train"`) — `train <technique>
-  [=<ap>]` dispatches the action by resolved `technique_id`; bare `train` lists the
+  **Telnet:** `CmdTrain` (`commands/training.py`, key `"train"`) — `train technique <technique>
+  [=<ap>]` dispatches the action by resolved `technique_id`; bare `train technique` lists the
   caller's `TechniqueProgress` meters (name, progress/total, teacher-or-dash) with no
   dispatch. **Web:** `TechniqueProgressViewSet`
   (`world/magic/views_technique_progress.py`, routed at
@@ -7352,7 +7352,7 @@ registering a service strategy + per-kind details model.
   - **Placement is situation-driven** (ADR-0199): the authored blueprint is
     `mechanics.SituationTrapLink`, and `instantiate_situation` mints an armed `Trap` per
     link. There is no standalone trap catalog row and no `place_trap` verb; a GM places
-    traps with `set_situation` (telnet `setsituation <name|id>`).
+    traps with `set_situation` (telnet `stage situation <name|id>`).
   - **GM management** (#3002, `actions/definitions/traps.py`): `list_room_traps`,
     `arm_trap` and `gm_disarm_trap`, telnet `gm trap list|arm <id>|disarm <id>`. Each is
     gated on `MinimumGMLevelPrerequisite(JUNIOR)`, and each resolves the trap strictly
@@ -7394,7 +7394,7 @@ registering a service strategy + per-kind details model.
     `TrapsBlock` (`frontend/src/game/components/room-panel/TrapsBlock.tsx`) in `RoomPanel`,
     reading `useRoomTrapsQuery` (`frontend/src/room_features/`) and dispatching
     `disarm_trap` via the standard registry-action seam; a failed disarm's consequence
-    message surfaces through the same toast as a success. Telnet: `disarm <trap name>`
+    message surfaces through the same toast as a success. Telnet: `trap disarm <trap name>`
     (`commands/traps.py`, `CmdDisarm`) resolves by name among the traps visible to the
     caller (same leak rule as the ViewSet) and dispatches `DisarmTrapAction` directly.
 - **`PreparedGround`** (`world.room_features.models`, #2646): a room a character has
@@ -7789,7 +7789,7 @@ attempts, with a coppers-only repair economy.
   that reaches the roll; `CraftingQuote.station_status` surfaces a read-only
   snapshot. See [items.md](items.md) for the full pipeline.
 - **TELNET+WEB:** `StartRoomFeatureProjectAction` / `RepairLabStationAction`
-  (`actions/definitions/room_features.py`); `CmdLabStation` (`station`,
+  (`actions/definitions/room_features.py`); `CmdLabStation` (`lab`,
   `commands/crafting_station.py`) and `LabStationViewSet`
   (`/api/items/lab-stations/`) converge on the same Actions.
 - **Source:** `src/world/items/crafting/station.py`.
@@ -8114,9 +8114,9 @@ Items, equipment, inventory, and currency. Spec D PR1 shipped facets, equip/uneq
   multiply per visible slot, prestige per-piece, legend pierces concealment;
   `compute_worn_visibility` + `RevealAction`/`reveal`. See docs/systems/items.md.
 
-- **#2862-review gap closures (#2869 follow-through):** telnet `endure`/`retreat`
+- **#2862-review gap closures (#2869 follow-through):** telnet `hazard endure`/`hazard retreat`
   (hazard prompt answers — the prompt now names them), `turf` / `turf push <crew>`
-  (turf status + the war's opening move), `makeshade <character>` (GM tool; the only
+  (turf status + the war's opening move), `gm shade <character>` (GM tool; the only
   caller `apply_shade_undeath` has ever had), the `inventory` burden line
   (encumbrance was invisible before), the `weather` and `justice_laws` seed clusters
   (`world/seeds/weather_content.py`, `world/seeds/justice_laws.py` — the latter is
@@ -8596,7 +8596,7 @@ holder is never notified a claim exists.
   per-observer detection via `ConditionInstance.detected_by`) — see ADR-0083 for the OOC
   unseen-observer transparency guarantee this composes with. Stealth witness-reduction (#1464) and
   disguise-piercing (forms) remain deferred automated producers of concealment/detection.
-  Telnet: `CmdUse` (`use <item>` / `use <item> on <target>`, alias `apply`).
+  Telnet: `CmdUse` (`use <item>` / `use <item> on <target>`).
 - **Exceptions:** `FacetAlreadyAttached`, `FacetCapacityExceeded`, `StyleAlreadyAttached`,
   `StyleCapacityExceeded`, `SlotConflict`, `SlotIncompatible`, `ItemNotUsable`,
   `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`,
@@ -10737,7 +10737,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   aimed at) and as a cast target (`PlayerAction.volatile_object_options`, sent back as
   `volatile_object_target_id`); the declared set-off shows pressed and named from
   `declared_set_off`; `BattleMap` draws volatile objects at their spots with their
-  description. Telnet: `setoff <object> [= <action>]` (`commands/set_off.py`) and
+  description. Telnet: `apply <capability> to <object>` (`commands/set_off.py`) and
   `cast <technique> at <object>`.
 - **Web (#2207/#2210):** a "Guard" panel in `YourTurn` (`frontend/src/combat/sections/
   YourTurn.tsx`) — a ward select (any-ally default or a named participant) plus an
@@ -11424,7 +11424,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   tranche 16, a closed rite's offer had stayed listed while its answer was refused).
   Actions: `conversion_offer_respond`; telnet `ceremony/conversion <convert>[=<being>]`
   opens the rite (tranche 16: the subverb was missing, so telnet could not mint an
-  offer) and `conversion` (offers/accept/decline, telnet accept is always sincere — the
+  offer) and `accept conversion`/`decline conversion` (offers/accept/decline, telnet accept is always sincere — the
   lip-service choice is web-only); API `/api/ceremonies/conversion-offers/` (list + accept/decline,
   `WorshipConversionOfferSerializer`, `accept` body takes optional `sincere`); frontend
   `ConversionOfferBanner`/`ConversionOfferDialog` (mounted in `Layout.tsx` next to
@@ -11439,8 +11439,8 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   a later coronation for a DIFFERENT title still stands) is minted at FINISH, never OPEN, so an
   abandoned attempt never blocks a retry. Neither type mints extra flat prestige beyond the
   shared honoree-renown pass — event grandeur (#2357) is the prestige-influx lever. Actions:
-  `wedding_consent_respond`; telnet `ceremony/wedding`, `ceremony/coronation`, `wedding`
-  (offers/accept/decline, mirrors `seance`). Divorce (`initiate_divorce`, unilateral, both
+  `wedding_consent_respond`; telnet `ceremony/wedding`, `ceremony/coronation`, `accept wedding`/`decline wedding`
+  (offers/accept/decline, mirrors `accept seance`). Divorce (`initiate_divorce`, unilateral, both
   spouses' personal prestige hit, initiator steeper) lives in `docs/systems/houses.md`'s pacts
   section — it is a house-pact concern, not a ceremony.
 - **Seance (#2393)**: `SeanceManifestationOffer` (one per honoree, PENDING/ACCEPTED/DECLINED)
@@ -11450,7 +11450,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `finish_ceremony`/`abandon_ceremony`, unpuppets any manifested RETIRED honoree). Retired-login
   bypass lives on `Account.can_puppet_for_seance` — deliberately NOT merged into
   `can_puppet_character`/`get_available_characters` (see ADR-0147). Actions:
-  `seance_offer_respond`; telnet `seance` (offers/accept/decline); API
+  `seance_offer_respond`; telnet `accept seance`/`decline seance` (offers/accept/decline); API
   `/api/ceremonies/seance-offers/` (list + accept/decline); frontend `SeanceOfferBanner`.
 - **Integration**: `GhostWindowPrerequisite` third container (open funeral, or an open
   ACCEPTED seance, at the ghost's location, #2393); `_dead_owner_trusts` corpse-handler
@@ -11550,7 +11550,7 @@ combat, poison, spells, exhaustion, and any damage source.
   makeover-precedent allowlist default); NPCs open. Robbing a downed body:
   steal-path-only reach widening in `flows.service_functions.inventory`
   (`_unconscious_holder_reachable` — worn gear excluded; theft consent unchanged).
-  Surfaces: `carry_body`/`set_down_body` actions, telnet `carry <name>`/`setdown`.
+  Surfaces: `carry_body`/`set_down_body` actions, telnet `carry <name>`/`carry release`.
 
 - **Models:** `CharacterVitals` (OneToOne on CharacterSheet; fields: `life_state`
   (`CharacterLifeState`: ALIVE/DEAD — the binary mortality axis), `health`, `max_health`,

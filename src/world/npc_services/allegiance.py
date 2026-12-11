@@ -165,7 +165,7 @@ def actor_holds_sway_present(
     co-located right now (#4091 task 12 fix round 1).
 
     ONE predicate, shared by the won-over row flag (``won_over_rows``), the persona
-    menu, telnet (``sendaway``/``retain``), and the ``send_away``/``charm_asset``
+    menu, telnet (``sway dismiss``/``sway retain``), and the ``send_away``/``charm_asset``
     action prerequisites — they used to disagree (the digest flag ignored whether
     the holder was still in the room; the ``charm_asset`` prerequisite didn't check
     presence at all).

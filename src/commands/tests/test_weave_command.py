@@ -47,7 +47,7 @@ class CmdWeaveThreadTests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"weave {args}"
+        cmd.raw_string = f"thread weave {args}"
         cmd.func()
 
     def test_weave_creates_thread(self) -> None:
@@ -132,7 +132,7 @@ class CmdWeaveThreadRelationshipTrackTests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"weave {args}"
+        cmd.raw_string = f"thread weave {args}"
         cmd.func()
 
     def test_weave_creates_relationship_track_thread(self) -> None:
@@ -202,7 +202,7 @@ class CmdWeaveThreadRelationshipCapstoneTests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"weave {args}"
+        cmd.raw_string = f"thread weave {args}"
         cmd.func()
 
     def test_weave_creates_capstone_thread_by_id(self) -> None:
@@ -254,7 +254,7 @@ class CmdWeaveThreadAnchorResolutionTests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = self.character
         cmd.args = args
-        cmd.raw_string = f"weave {args}"
+        cmd.raw_string = f"thread weave {args}"
         return cmd
 
     def test_resolve_facet_anchor_by_id(self) -> None:

@@ -108,7 +108,7 @@ class _BandCapCase(JourneyCase):
         """She plans ``ap`` AP of training (5 points each at level 1) and the week ticks."""
         self.assertIn(
             f"Training allocation set for {self.skill.name}.",
-            self.telnet(self.ysmay, f"training add skill={self.skill.pk} ap={ap}"),
+            self.telnet(self.ysmay, f"train skill add skill={self.skill.pk} ap={ap}"),
         )
         run_weekly_skill_cron()
         return DevelopmentTransaction.objects.filter(

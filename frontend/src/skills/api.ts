@@ -2,7 +2,7 @@
  * API functions for the deliberate skill training surface (#3045).
  *
  * All writes dispatch through `ManageTrainingAction` server-side (the same
- * seam telnet's `training` command uses) — see world.skills.views.
+ * seam telnet's `train skill` command uses) — see world.skills.views.
  */
 
 import { apiFetch } from '@/evennia_replacements/api';

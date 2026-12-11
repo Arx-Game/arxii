@@ -10,7 +10,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 - [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
 - [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Conjuring and Present (#5018, #5125, #5406), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,
@@ -460,7 +460,7 @@ or switch-sides flips an existing `ENEMY`. One `CombatOpponent` model covers bot
 on). Faction is a standoffs term: how a group views a character (see the standoffs glossary).
 
 **Summon** (in-combat):
-An `ALLY` `CombatOpponent` conjured during combat by a technique
+An `ALLY` `CombatOpponent` summoned during combat by a technique
 (`CombatOpponent.allegiance=ALLY`, `summoned_by` FK → `CharacterSheet`,
 `bond_expires_round`). It attacks `ENEMY` opponents via
 `CombatOpponentAction.opponent_targets`. The per-app glossary (combat) has
@@ -473,7 +473,7 @@ A consent-prompted GM invitation moving a player to the GM's scene room —
 `SummonPlayerAction` creates a `gm.GMSummonOffer`; the target accepts
 (`AcceptGMSummonAction`, moves them) or declines (`DeclineGMSummonAction`,
 no-op) — never a unilateral GM move. DISTINCT from in-combat **Summon** above
-(that's a conjured `CombatOpponent`, not a player relocation). _Avoid_:
+(that's a summoned `CombatOpponent`, not a player relocation). _Avoid_:
 teleport, GM-fiat move (implies no consent gate).
 
 **Intangibility** (conditions gate):

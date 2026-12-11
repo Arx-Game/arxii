@@ -364,7 +364,7 @@ def run_entrance_success_hooks(  # noqa: PLR0913 - cohesive entrance-hook params
 
         offer = maybe_create_entry_flourish_offer(actor, scene)
         if offer is not None:
-            prompt = "Use |wflourish <resonance>|n to declare your entrance."
+            prompt = "Use |wentry flourish <resonance>|n to declare your entrance."
 
     if success_level is not None:
         actor_sheet = resolve_actor_sheet(actor)
@@ -404,7 +404,7 @@ def _apply_entrance_flourish_offer(
     scene = loc.active_scene if loc is not None and hasattr(loc, "active_scene") else None
     offer = maybe_create_entry_flourish_offer(actor, scene)
     if offer is not None:
-        prompt = "Use |wflourish <resonance>|n to declare your entrance."
+        prompt = "Use |wentry flourish <resonance>|n to declare your entrance."
         result.message = f"{result.message}\n{prompt}" if result.message else prompt
 
 
@@ -468,7 +468,7 @@ class EntranceAction(_SocialTemplateAction):
         entry_interaction_id: int | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        """Technique-driven combat entrance (#2183) — the ``enter <technique>`` path.
+        """Technique-driven combat entrance (#2183) — the ``entry <technique>`` path.
 
         Mirrors ``CastTechniqueAction.execute`` (scene/persona/technique/target
         resolution, soulfray ``PendingCast`` gating) but routes the outcome through
@@ -912,7 +912,9 @@ class SettleAction(_SocialTemplateAction):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
 
-        return _ActionResult(success=False, message="Settle someone from the scene: settle <name>.")
+        return _ActionResult(
+            success=False, message="Settle someone from the scene: sway settle <name>."
+        )
 
 
 @dataclass

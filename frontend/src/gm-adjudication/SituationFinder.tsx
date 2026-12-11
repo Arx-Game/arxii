@@ -1,7 +1,7 @@
 /**
  * SituationFinder: kind-first browse over the GM discovery catalog (#3564).
  *
- * Mirrors telnet's `setsituation find`: search returns situation kinds first
+ * Mirrors telnet's `stage situation find`: search returns situation kinds first
  * (each carrying the checks that fit it, difficulty guidance for the current
  * risk, and pool guidance), then loose situation templates and challenges.
  * Kinds above the caller's tier never appear server-side, so there is no

@@ -18,23 +18,23 @@ class CmdMageScar(ArxCommand):
     """List and resolve pending Mage Scars.
 
     Usage:
-        magescar
-        magescar list
-        magescar resolve <id> template=<library_id>
-        magescar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
+        scar
+        scar list
+        scar resolve <id> template=<library_id>
+        scar resolve <id> [scratch] name=<name> player=<desc> observer=<desc>
                            [weakness=<damage_type>] weak_mag=<n> res_mag=<n>
                            social_mag=<n> visible=yes|no [parent=<template_id>]
                            [spot=<body_spot>]
     """
 
-    key = "magescar"
+    key = "scar"
     locks = "cmd:all()"
     action = ResolveAlterationAction()
 
     def func(self) -> None:
         """Route ``list`` and ``resolve`` subcommands."""
         args = (self.args or "").strip()
-        usage_msg = "Usage: magescar [list|resolve <id> ...]"
+        usage_msg = "Usage: scar [list|resolve <id> ...]"
         try:
             if not args or args.lower().startswith("list"):
                 self._handle_list()
@@ -81,7 +81,7 @@ class CmdMageScar(ArxCommand):
         """Resolve a pending alteration by library entry or scratch fields."""
         tokens = rest.split()
         if not tokens:
-            msg = "Resolve which pending alteration? Usage: magescar resolve <id> ..."
+            msg = "Resolve which pending alteration? Usage: scar resolve <id> ..."
             raise CommandError(msg)
         try:
             pending_id = int(tokens[0])

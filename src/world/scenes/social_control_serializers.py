@@ -14,7 +14,7 @@ class BlockCreateSerializer(serializers.Serializer):
     """Create a block: the player's own face, the target face, and a required reason.
 
     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-    by default, same as ``+block``; the persona-narrow shape stays reachable as an explicit
+    by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
     advanced opt-out (``account_level: false``).
     """
 
@@ -53,7 +53,7 @@ class MuteCreateSerializer(serializers.Serializer):
     """Create/update a mute with IC/OOC scope.
 
     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-    with ``+mute``'s new default; the persona-narrow shape stays reachable as an explicit
+    with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
     advanced opt-out (``account_level: false``).
     """
 

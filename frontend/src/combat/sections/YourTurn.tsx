@@ -43,7 +43,7 @@ import {
   NO_TARGET_TECHNIQUE_KEY,
   type Compulsion,
 } from '@/combat/components/CompulsionBanner';
-import { CallUpInFight } from '@/combat/components/CallUpInFight';
+import { ConjureInFight } from '@/combat/components/ConjureInFight';
 import { DigDeep } from '@/combat/components/DigDeep';
 import { RallyDeclaration } from '@/combat/components/RallyDeclaration';
 import { ConditionRow } from '@/conditions/components/ConditionRow';
@@ -3434,9 +3434,9 @@ export function YourTurn({
         />
       )}
 
-      {myParticipantSelf?.call_up && (
-        <CallUpInFight
-          offer={myParticipantSelf.call_up}
+      {myParticipantSelf?.conjure && (
+        <ConjureInFight
+          offer={myParticipantSelf.conjure}
           isLocked={readOnly || !isDeclaringPhase}
           dispatchAction={dispatchAction}
           onDispatched={refreshEncounter}

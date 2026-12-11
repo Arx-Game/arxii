@@ -258,7 +258,7 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         cmd = CmdWeaveThread()
         cmd.caller = character
         cmd.args = f"resonance={self.resonance.name} trait={self.trait.pk} name=Ember of Endurance"
-        cmd.raw_string = f"weave {cmd.args}"
+        cmd.raw_string = f"thread weave {cmd.args}"
         cmd.func()
 
         thread = Thread.objects.get(owner=self.sheet, name="Ember of Endurance")
@@ -292,7 +292,7 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         cmd_imbue = CmdImbue()
         cmd_imbue.caller = character
         cmd_imbue.args = "thread=Ember of Endurance amount=10"
-        cmd_imbue.raw_string = f"imbue {cmd_imbue.args}"
+        cmd_imbue.raw_string = f"thread imbue {cmd_imbue.args}"
         cmd_imbue.func()
 
         thread.refresh_from_db()

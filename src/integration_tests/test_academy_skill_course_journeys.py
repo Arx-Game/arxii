@@ -1002,7 +1002,7 @@ class ASelfTaughtCharacterOnTheUnboundEntry(_AcademyCourseCase):
         )
 
     def test_she_trains_villainy_alone_only_with_the_distinction_and_the_week_pays_it(self) -> None:
-        add = f"training add skill={self.villainy.pk} ap=3"
+        add = f"train skill add skill={self.villainy.pk} ap=3"
 
         # Without the distinction she is refused, exactly as anyone else is.
         self.assertIn(TEACHER_LINE.format(skill="Villainy"), self.telnet(self.ysmay, add))

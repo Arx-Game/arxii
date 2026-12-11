@@ -352,7 +352,7 @@ class ImbuingWithAResonance(JourneyCase):
 
     def imbue(self, tail: str) -> str:
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
-        return strip_ansi(self.telnet(self.ysmay, f"imbue thread={self.thread.pk} {tail}"))
+        return strip_ansi(self.telnet(self.ysmay, f"thread imbue thread={self.thread.pk} {tail}"))
 
     def test_imbue_with_resonance(self) -> None:
         told = self.imbue("amount=3 resonance=ember")
@@ -398,7 +398,9 @@ class ImbuingWithAResonance(JourneyCase):
         self.assertEqual(gift_thread.name, "")  # no name of its own: the Gift's name is it
 
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
-        told = strip_ansi(self.telnet(self.ysmay, "imbue thread=flame amount=3 resonance=ember"))
+        told = strip_ansi(
+            self.telnet(self.ysmay, "thread imbue thread=flame amount=3 resonance=ember")
+        )
 
         self.assertIn("You complete the rite, imbuing Flame.", told)
         self.assertEqual(self.balance(self.ember), 10 - 3)
@@ -420,7 +422,7 @@ class ImbuingWithAResonance(JourneyCase):
         )
 
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
-        told = strip_ansi(self.telnet(self.ysmay, "imbue thread=Flame amount=3"))
+        told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
         self.assertIn("More than one thread answers to 'Flame'", told)
         self.assertIn(f"number {gift_thread.pk} is Veil", told)
@@ -439,7 +441,9 @@ class ImbuingWithAResonance(JourneyCase):
 
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
         told = strip_ansi(
-            self.telnet(self.ysmay, f"imbue thread={gift_thread.pk} amount=3 resonance=ember")
+            self.telnet(
+                self.ysmay, f"thread imbue thread={gift_thread.pk} amount=3 resonance=ember"
+            )
         )
 
         self.assertIn("You complete the rite, imbuing Flame.", told)
@@ -458,7 +462,7 @@ class ImbuingWithAResonance(JourneyCase):
         )
 
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
-        told = strip_ansi(self.telnet(self.ysmay, "imbue thread=Flame amount=3"))
+        told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
         self.assertIn("More than one thread answers to 'Flame'", told)
         self.assertIn(f"number {first.pk} is Veil", told)

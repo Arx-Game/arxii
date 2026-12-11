@@ -5,7 +5,7 @@
 **Depends on:**
 - Resonance Pivot Spec A (DONE) — Thread model, `RELATIONSHIP_CAPSTONE` anchor kind, `is_soul_tether` storage fields, `ThreadPullEffect` / `Ritual` / `RitualComponentRequirement` machinery, soft-retire (`retired_at`), per-character handlers (`character.threads`, `character.resonances`).
 - Scope #5 Magical Alteration Resolution (DONE) — `PendingAlteration` lifecycle, constrained-authoring pattern.
-- Scope #5.5 Reactive Foundations (DONE) — `emit_event`, `cancel_event`, `MODIFY_PAYLOAD`, `PROMPT_PLAYER` flow steps and `@reply` resolution.
+- Scope #5.5 Reactive Foundations (DONE) — `emit_event`, `cancel_event`, `MODIFY_PAYLOAD`, `PROMPT_PLAYER` flow steps and `prompt reply` resolution.
 - Scope #6 Soulfray Recovery & Decay (DONE) — generalized `passive_decay_per_day` on `ConditionTemplate`, stage-entry conditions, `decay_condition_severity`, scheduler tick patterns, Treatment.
 - Scope #7 Corruption (DONE) — `accrue_corruption` with `redirect_origin` parameter, `reduce_corruption` primitive, `CORRUPTION_ACCRUING` and `CONDITION_STAGE_ADVANCE_CHECK_ABOUT_TO_FIRE` reactive events, `is_protagonism_locked` aggregator, (the Atonement Rite once listed here was removed in #4751), severity-driven stage advancement with HOLD_OVERFLOW + resist check.
 
@@ -464,11 +464,11 @@ def on_stage_advance_check_about_to_fire(payload):
     # PROMPT_PLAYER suspends the resist check via Twisted Deferred (Spec 5.5)
 ```
 
-When the Sineater `@reply`s with their commitment, the bonus is added to the resist check via `MODIFY_PAYLOAD` on `current_bonus`, the appropriate amount drains from the Hollow, and Strain severity is added to the Sineater's Tether Strain ConditionInstance (§6.1). The resist check then resumes.
+When the Sineater `prompt reply`s with their commitment, the bonus is added to the resist check via `MODIFY_PAYLOAD` on `current_bonus`, the appropriate amount drains from the Hollow, and Strain severity is added to the Sineater's Tether Strain ConditionInstance (§6.1). The resist check then resumes.
 
 ### 8.2 Decline path
 
-If the Sineater declines (`@reply 0`) or isn't reachable, the resist check proceeds unchanged. The Sinner's stage advance fires per Scope 7's normal logic. This is by design — the dramatic prompt is opt-in, and a decline produces a real narrative consequence (the Sinner advances). Both choices have IC weight.
+If the Sineater declines (`prompt reply <key> 0`) or isn't reachable, the resist check proceeds unchanged. The Sinner's stage advance fires per Scope 7's normal logic. This is by design — the dramatic prompt is opt-in, and a decline produces a real narrative consequence (the Sinner advances). Both choices have IC weight.
 
 ---
 
@@ -1044,7 +1044,7 @@ These are decisions the spec deliberately leaves for implementation, where data 
 | `accrue_corruption` / `reduce_corruption` with `SINEATING_CARRIED`, `SINEATING`, `MIRE_SETTLED` sources | #5177 | §7.3 Sineating, §7.5 settling the Mire |
 | `reduce_corruption()` | Scope 7 §3.3 | Spec B §9.4 rescue ritual, §7.3 Sineating |
 | `is_protagonism_locked` aggregator | Scope 7 §3.6 | Naturally handled by `reduce_corruption` cleanup |
-| `PROMPT_PLAYER` flow step + `@reply` | Scope 5.5 | Spec B §8.1 |
+| `PROMPT_PLAYER` flow step + `prompt reply` | Scope 5.5 | Spec B §8.1 |
 | `MODIFY_PAYLOAD` flow step | Scope 5.5 | Spec B §8.1 (resist-check bonus) |
 | `Thread`, `ThreadPullEffect`, `Ritual`, `RitualComponentRequirement` | Spec A | Spec B §4, §10, §12, §9 |
 | `RELATIONSHIP_CAPSTONE` `target_kind` and `is_soul_tether` storage | Spec A §5, §2.2 | Spec B §4 |

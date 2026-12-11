@@ -152,7 +152,7 @@ class StagingAProp(JourneyCase):
             "No item template named 'Nothing'.", self.telnet(self.ysmay, "stage prop Nothing")
         )
         self.assertIn(
-            "You conjure Improv Torch into being.",
+            "Created Improv Torch in this room.",
             self.telnet(self.ysmay, "stage prop Improv Torch"),
         )
         torch = self.staged_torch()
@@ -202,7 +202,7 @@ class StagingAProp(JourneyCase):
         marrow = self.make_player("Marrow", room=self.make_room("The Back Stair"))
         staff(self, marrow)
         self.assertIn(
-            "You conjure Improv Torch into being.", self.telnet(marrow, "stage prop Improv Torch")
+            "Created Improv Torch in this room.", self.telnet(marrow, "stage prop Improv Torch")
         )
         self.assertEqual(ItemInstance.objects.filter(template=self.torch).count(), 3)
 

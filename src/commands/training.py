@@ -1,8 +1,8 @@
-"""Telnet `train` command (#2739) — dispatches TrainTechniqueAction.
+"""Telnet `train technique` command (#2739) — dispatches TrainTechniqueAction.
 
 Modeled on CmdTravel (commands/travel.py): overrides func() directly rather
 than the base ArxCommand._execute() single-action-dispatch recipe, since bare
-`train` needs a meter-listing read path with no action dispatch, and
+`train technique` needs a meter-listing read path with no action dispatch, and
 resolving the technique name to a technique_id needs custom logic before
 dispatch. No business logic lives here — meter listing is a plain read, and
 the session itself is entirely `TrainTechniqueAction`'s.
@@ -19,12 +19,12 @@ class CmdTrain(ArxCommand):
     """Invest AP in a technique training session, or list your meters.
 
     Usage:
-      train                    - list your in-progress technique meters
-      train <technique>        - train, investing the default AP
-      train <technique>=<ap>   - train, investing a specific amount of AP
+      train technique                    - list your in-progress technique meters
+      train technique <technique>        - train, investing the default AP
+      train technique <technique>=<ap>   - train, investing a specific amount of AP
     """
 
-    key = "train"
+    key = "train technique"
     locks = "cmd:all()"
 
     def func(self) -> None:
@@ -66,7 +66,7 @@ class CmdTrain(ArxCommand):
         name_part, _sep, ap_part = raw.partition("=")
         name = name_part.strip()
         if not name:
-            msg = "Usage: train <technique>[=<ap>]."
+            msg = "Usage: train technique <technique>[=<ap>]."
             raise CommandError(msg)
 
         ap_to_invest = None

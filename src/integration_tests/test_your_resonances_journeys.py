@@ -1,6 +1,6 @@
 """Journey for the "Your resonances" panel (#5124): what is kindled, how strongly and why.
 
-The scene sidebar and the combat rail read it through the API; telnet ``resonances`` prints
+The scene sidebar and the combat rail read it through the API; telnet ``resonance kindled`` prints
 the same list. A condition the character bears that matches a resonance's feeling kindles it.
 Kindling only strengthens her magic and suggests a resonance beside an act she took (#5327):
 the panel lists no amount and nothing here pays.
@@ -102,7 +102,7 @@ class SeeingWhatIsKindled(JourneyCase):
         # #5308: what her days piled up waits for her anima ritual, on both surfaces.
         TrickleAccrualFactory(character_sheet=self.sheet, resonance=self.wonder, amount=3)
         TrickleAccrualFactory(character_sheet=self.sheet, resonance=self.wonder, amount=4)
-        told = self.telnet(self.mira, "resonances")
+        told = self.telnet(self.mira, "resonance kindled")
         self.assertEqual(
             told.splitlines(),
             [
@@ -141,7 +141,7 @@ class SeeingWhatTheSituationKindles(JourneyCase):
     def _both(self) -> tuple[dict, list[str]]:
         response = self.api(self.account_of(self.mira)).get(URL, {"character_sheet": self.sheet.pk})
         rows = {row["name"]: row for row in response.json()["results"]}
-        return rows, self.telnet(self.mira, "resonances").splitlines()
+        return rows, self.telnet(self.mira, "resonance kindled").splitlines()
 
     def test_an_opponent_her_thread_is_tied_to_kindles_it_only_in_the_fight(self) -> None:
         overseer = CharacterSheetFactory()
@@ -230,7 +230,7 @@ class SeeingWhatThePeopleSheLovesKindle(JourneyCase):
         response = self.api(self.account_of(self.mira)).get(URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200, response.content)
         rows = {row["name"]: row for row in response.json()["results"]}
-        return rows, self.telnet(self.mira, "resonances").splitlines()
+        return rows, self.telnet(self.mira, "resonance kindled").splitlines()
 
     def test_a_loved_one_in_danger_kindles_the_resonances_of_the_thread_and_no_other(self) -> None:
         rows, lines = self._both()
@@ -304,7 +304,7 @@ class SeeingWhatACovenantInBadShapeKindles(JourneyCase):
         response = self.api(self.account_of(self.mira)).get(URL, {"character_sheet": self.sheet.pk})
         self.assertEqual(response.status_code, 200, response.content)
         rows = {row["name"]: row for row in response.json()["results"]}
-        return rows, self.telnet(self.mira, "resonances").splitlines()
+        return rows, self.telnet(self.mira, "resonance kindled").splitlines()
 
     def test_their_combined_health_below_the_share_kindles_the_covenant_threads_resonance(
         self,

@@ -12,10 +12,8 @@ from typing import ClassVar
 from actions.definitions.progression_rewards import (
     ClaimKudosAction,
     ClaimRandomSceneAction,
-    ClearPathIntentAction,
     NominateAction,
     RerollRandomSceneAction,
-    SetPathIntentAction,
     WithdrawNominationAction,
 )
 from commands.command import ArxCommand
@@ -178,13 +176,13 @@ class CmdRandomScene(ArxCommand):
     """View, claim, and reroll your weekly random-scene targets.
 
     Usage:
-      randomscene                 - list your weekly targets
-      randomscene claim <id>      - claim a target you have shared a scene with
-      randomscene reroll <id>     - reroll a target slot (once per week)
+      rscene                 - list your weekly targets
+      rscene claim <id>      - claim a target you have shared a scene with
+      rscene reroll <id>     - reroll a target slot (once per week)
     """
 
-    key = "randomscene"
-    aliases: ClassVar[list[str]] = ["rscene"]
+    key = "rscene"
+    aliases: ClassVar[list[str]] = ["randomscene"]
     locks = _LOCK_ALL
     help_category = "Progression"
     action = None
@@ -202,7 +200,7 @@ class CmdRandomScene(ArxCommand):
             return
         sub = parts[0].lower()
         if sub not in {"claim", "reroll"} or len(parts) != _RANDOMSCENE_ARGC:  # noqa: STRING_LITERAL
-            msg = "Usage: randomscene [claim|reroll] <id>"
+            msg = "Usage: rscene [claim|reroll] <id>"
             raise CommandError(msg)
         try:
             target_id = int(parts[1])
@@ -236,56 +234,4 @@ class CmdRandomScene(ArxCommand):
             f" ({'claimed' if t.claimed else 'open'})"
             for t in targets
         )
-        self.msg("\n".join(lines))
-
-
-class CmdPathIntent(ArxCommand):
-    """Declare which path you intend to take at your next crossing.
-
-    Usage:
-      pathintent              - show your current path and the options
-      pathintent <path_id>    - declare your intended next path
-      pathintent clear        - clear your declared intent
-    """
-
-    key = "pathintent"
-    aliases: ClassVar[list[str]] = []
-    locks = _LOCK_ALL
-    help_category = "Progression"
-    action = None
-
-    def func(self) -> None:
-        try:
-            self._dispatch()
-        except CommandError as err:
-            self.msg(str(err))
-
-    def _dispatch(self) -> None:
-        raw = (self.args or "").strip()
-        if not raw:
-            self._show_options()
-            return
-        if raw.lower() == "clear":  # noqa: STRING_LITERAL
-            result = ClearPathIntentAction().run(actor=self.caller)
-            self.msg(result.message)
-            return
-        try:
-            path_id = int(raw)
-        except ValueError as exc:
-            msg = "Usage: pathintent <path_id> | pathintent clear"
-            raise CommandError(msg) from exc
-        result = SetPathIntentAction().run(actor=self.caller, path_id=path_id)
-        self.msg(result.message)
-
-    def _show_options(self) -> None:
-        from world.progression.selectors import (  # noqa: PLC0415
-            current_path_for_character,
-            next_path_options,
-        )
-
-        current = current_path_for_character(self.caller)
-        lines = [f"Current path: {current.name if current else '(none)'}", "Next-path options:"]
-        options = next_path_options(self.caller)
-        path_lines = [f"  [{p.pk}] {p.name}" for p in options]
-        lines.extend(path_lines or ["  (none available yet)"])
         self.msg("\n".join(lines))

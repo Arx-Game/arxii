@@ -8,9 +8,7 @@ import evennia_extensions.cached_property
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0183_interaction_room"),
-    ]
+    dependencies = [("arxii", "0184_rename_call_up_to_conjure")]
 
     operations = [
         migrations.CreateModel(
