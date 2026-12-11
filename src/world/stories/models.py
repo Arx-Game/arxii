@@ -7,7 +7,7 @@ from django.utils.functional import cached_property
 
 from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.battles.constants import BattleSideRole
 from world.character_sheets.types import LifecycleState
 from world.societies.constants import RenownRisk
@@ -215,19 +215,6 @@ class Story(SharedMemoryModel):
         ),
     )
 
-    organization = models.ForeignKey(
-        "arxii.Organization",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="stories_on_behalf",
-        help_text=(
-            "The organization this story is run for. While the story is active, its "
-            "participants count as on that organization's business. Leave blank for a "
-            "story run for no one."
-        ),
-    )
-
     # Ownership and management
     owners = models.ManyToManyField(
         ACCOUNT_DB_MODEL,
@@ -262,6 +249,15 @@ class Story(SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.title
+
+    @PrunedCachedProperty
+    def cached_active_protected_subjects(self) -> list:
+        """This story's active ``StoryProtectedSubject`` rows, story-level and beat-level,
+        loaded once (#2731). Each organization named as a subject here puts the story's
+        participants on that organization's business while the story is active
+        (``world.societies.on_business``). Cleared by any ``StoryProtectedSubject`` save or
+        delete (``PopsParentRowsMixin``)."""
+        return list(self.protected_subjects.filter(is_active=True))
 
     @cached_property
     def owner_account_ids(self) -> frozenset[int]:
@@ -2986,7 +2982,7 @@ class TreasuredSignoff(SharedMemoryModel):
         return f"TreasuredSignoff(beat={self.beat_id}, player={self.player_data_id}, {status})"
 
 
-class StoryProtectedSubject(SubjectMixin, SharedMemoryModel):
+class StoryProtectedSubject(PopsParentRowsMixin, SubjectMixin, SharedMemoryModel):
     """Declares that a story asset (NPC, item, faction, or freeform subject) is
     load-bearing for a story and gets GM-authorable custody protection (#2001).
 
@@ -2997,6 +2993,11 @@ class StoryProtectedSubject(SubjectMixin, SharedMemoryModel):
     by actors external to the story. See ``is_death_prevented_by_story`` in
     ``world.stories.npc_protection``.
     """
+
+    # The story's ``cached_active_protected_subjects`` list (#2731).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("story", "cached_active_protected_subjects")
+    ]
 
     story = models.ForeignKey(
         Story,

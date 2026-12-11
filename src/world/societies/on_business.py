@@ -20,13 +20,18 @@ She is on the organization's business when ANY of three things holds:
    organization names one head, so for those only the reputation counts. A person counts by the
    face they show now: a temporary mask has no reputation and counts as nobody.
 3. **Commission**: she takes part in an active mission the organization's NPC offered, or in an
-   active story run on the organization's behalf (``Story.organization``). A mission with no
-   offering NPC (a room trigger, an item or a staff seed) never counts.
+   active story that names the organization as a subject (an active ``StoryProtectedSubject``
+   row whose ``subject_organization`` is it, story-level or beat-level). A story may name any
+   number of organizations and every one counts; the owner's ruling (2026-12-11) was "Any
+   named org counts". A mission with no offering NPC (a room trigger, an item or a staff seed)
+   never counts. A beat's stakes are not read: a stake is a wager a player may opt into, not a
+   statement of whom the story touches, and reading them would walk every beat of the story.
 
 Every read comes from a cached list (``Organization.cached_ownership_rows`` and
 ``cached_tenancy_rows``, ``Persona.cached_organization_reputations`` and
 ``cached_active_regards_held``, ``CharacterSheet.cached_mission_participations``,
-``cached_story_participations``, ``cached_combat_participations``) or from the identity-mapped
+``cached_story_participations``, ``cached_combat_participations``,
+``Story.cached_active_protected_subjects``) or from the identity-mapped
 objects around her, so a repeat read costs no query. Each list is cleared by the writers of its
 rows (``PopsParentRowsMixin``, ADR-0298).
 """
@@ -51,8 +56,8 @@ def is_on_organization_business(
 ) -> bool:
     """Whether ``character_sheet`` is on ``organization``'s business right now.
 
-    True when she is in a room it holds, with a person it has an opinion of, or on a mission or
-    story given on its behalf. Only the named organization counts, never the organizations
+    True when she is in a room it holds, with a person it has an opinion of, or on a mission it
+    gave or a story that names it. Only the named organization counts, never the organizations
     below it. See the module docstring for each rule.
     """
     return (
@@ -96,7 +101,7 @@ def _in_held_room(character_sheet: CharacterSheet, organization: Organization) -
 
 
 def _on_commission(character_sheet: CharacterSheet, organization: Organization) -> bool:
-    """Whether she is on an active mission or story given on its behalf (rule 3)."""
+    """Whether she is on an active mission it gave or an active story that names it (rule 3)."""
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.stories.types import StoryStatus  # noqa: PLC0415
 
@@ -111,7 +116,10 @@ def _on_commission(character_sheet: CharacterSheet, organization: Organization) 
             return True
     return any(
         participation.story.status == StoryStatus.ACTIVE
-        and participation.story.organization_id == organization.pk
+        and any(
+            subject.subject_organization_id == organization.pk
+            for subject in participation.story.cached_active_protected_subjects
+        )
         for participation in character_sheet.cached_story_participations
     )
 

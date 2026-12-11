@@ -17,6 +17,9 @@ allies' would also count. so anyone it cares about." The spec reads an opinion a
 organization's reputation of the person outside the Unknown band (-99 to +99, the table in
 ``world/societies/CLAUDE.md``).
 
+Rule 5 (2026-12-11), for a story: "Any named org counts". Every organization a story names as a
+subject (an active ``StoryProtectedSubject``) counts, however many it names.
+
 Every example builds its own world. A Hypothesis example is rolled back when it ends, so the
 identity map is emptied before the next one is built.
 """
@@ -53,7 +56,12 @@ from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.services import set_active_persona
 from world.societies.factories import OrganizationFactory, OrganizationReputationFactory
 from world.societies.on_business import is_on_organization_business
-from world.stories.factories import StoryFactory, StoryParticipationFactory
+from world.stories.constants import StakeSubjectKind
+from world.stories.factories import (
+    StoryFactory,
+    StoryParticipationFactory,
+    StoryProtectedSubjectFactory,
+)
 from world.stories.types import StoryStatus
 
 #: The Unknown band of the reputation table: a value inside it is no opinion at all.
@@ -61,16 +69,20 @@ _UNKNOWN_BAND = range(-99, 100)
 
 _PLACES = ("none", "owned", "rented", "guest key")
 #: A mission or story that counts, and each shape that the spec says does not: a run that has
-#: ended, a run with no offering NPC (a room trigger, an item or a staff seed) and a story run
-#: for nobody.
+#: ended, a run with no offering NPC (a room trigger, an item or a staff seed), a story that
+#: names no organization, a story that names only another organization, and a story whose
+#: naming of the organization has been withdrawn. Rule 5: a story that names two organizations
+#: counts for each.
+_COUNTING_COMMISSIONS = ("mission", "story", "story naming two")
 _COMMISSIONS = (
     "none",
-    "mission",
-    "story",
+    *_COUNTING_COMMISSIONS,
     "abandoned mission",
     "mission without an offer",
     "finished story",
-    "story for nobody",
+    "story naming nobody",
+    "story naming another",
+    "story naming it no longer",
 )
 
 
@@ -103,7 +115,7 @@ def expected_on_business(situation: Situation) -> bool:
         and situation.person_reputation is not None
         and situation.person_reputation not in _UNKNOWN_BAND
     )
-    commissioned = situation.commission in ("mission", "story")
+    commissioned = situation.commission in _COUNTING_COMMISSIONS
     return in_place or with_person or commissioned
 
 
@@ -148,7 +160,7 @@ def _arrive(organization, situation: Situation):
         or situation.commission == "mission without an offer"
     ):
         _take_part_in_a_mission(sheet, organization, situation.commission)
-    elif situation.commission.endswith("story") or situation.commission == "story for nobody":
+    elif "story" in situation.commission:
         _take_part_in_a_story(sheet, organization, situation.commission)
     return sheet
 
@@ -163,12 +175,31 @@ def _take_part_in_a_mission(sheet, organization, kind: str) -> None:
     MissionParticipantFactory(instance=instance, character=sheet)
 
 
+def _name_as_subject(story, organization, *, is_active: bool = True) -> None:
+    StoryProtectedSubjectFactory(
+        story=story,
+        subject_kind=StakeSubjectKind.FACTION,
+        subject_sheet=None,
+        subject_organization=organization,
+        is_active=is_active,
+    )
+
+
 def _take_part_in_a_story(sheet, organization, kind: str) -> None:
     story = StoryFactory(
-        organization=None if kind == "story for nobody" else organization,
-        status=StoryStatus.COMPLETED if kind == "finished story" else StoryStatus.ACTIVE,
+        status=StoryStatus.COMPLETED if kind == "finished story" else StoryStatus.ACTIVE
     )
     StoryParticipationFactory(story=story, character=sheet)
+    if kind == "story naming nobody":
+        StoryProtectedSubjectFactory(story=story)  # an NPC's fate: a subject, no organization
+    elif kind == "story naming another":
+        _name_as_subject(story, OrganizationFactory())
+    elif kind == "story naming it no longer":
+        _name_as_subject(story, organization, is_active=False)
+    else:
+        if kind == "story naming two":
+            _name_as_subject(story, OrganizationFactory())
+        _name_as_subject(story, organization)
 
 
 class OnOrganizationBusiness(HypothesisTestCase):
@@ -179,6 +210,8 @@ class OnOrganizationBusiness(HypothesisTestCase):
     @example(Situation("owned", False, None, "none"))
     @example(Situation("none", True, -800, "none"))
     @example(Situation("none", False, None, "story"))
+    @example(Situation("none", False, None, "story naming two"))
+    @example(Situation("none", False, None, "story naming nobody"))
     @example(Situation("none", False, None, "abandoned mission"))
     @example(Situation("none", False, None, "mission without an offer"))
     # Nothing at all, and a guest key beside a stranger.

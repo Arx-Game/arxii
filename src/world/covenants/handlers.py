@@ -246,7 +246,8 @@ def can_engage_membership(membership: CharacterCovenantRole) -> bool:
       an organization thread's free boost uses: ``is_on_organization_business``
       for the Court's backing organization (#2731). It engages in a room the
       organization holds, beside a person it or the master has an opinion of,
-      or on a mission or story given on its behalf (#1589, #1717).
+      on a mission it gave, or in a story that names it as a subject
+      (#1589, #1717).
     - DURANCE: the character is in a room with an active scene AND at least one
       other active member of the same covenant is co-present in that room.
 

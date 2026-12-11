@@ -1176,7 +1176,7 @@ class CharacterSheet(SharedMemoryModel):
     @PrunedCachedProperty
     def cached_story_participations(self) -> list:
         """Every story this character actively takes part in, with the story joined in
-        (#2731). Whether the story is active and which organization it runs for are read off
+        (#2731). Whether the story is active and which organizations it names are read off
         the identity-mapped story. Cleared by any ``StoryParticipation`` save or delete."""
         return list(self.story_participations.filter(is_active=True).select_related("story"))
 

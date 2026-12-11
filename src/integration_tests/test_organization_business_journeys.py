@@ -6,6 +6,8 @@ bump to that power while the guild's business is hers. The owner's rulings of 20
 
 - "whenever you're in a place tied to an organization, fighting an organization's enemies, or
   doing a mission/story on behalf of an organization"
+- for a story, 2026-12-11: "Any named org counts", meaning every organization the story names
+  as a subject
 - "Functionally, this would be identical to a Covenant of the Court: doing something on behalf
   of your master means it's on"
 - "anyone your organization has an opinion of, friend or foe, so 'helping organization's
@@ -67,10 +69,14 @@ from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.services import set_active_persona
 from world.societies.factories import OrganizationFactory, OrganizationReputationFactory
 from world.societies.models import Organization
-from world.stories.constants import StoryScope
-from world.stories.factories import StoryFactory, StoryParticipationFactory
+from world.stories.constants import StakeSubjectKind
+from world.stories.factories import (
+    StoryFactory,
+    StoryParticipationFactory,
+    StoryProtectedSubjectFactory,
+)
 from world.stories.models import Story
-from world.stories.types import StoryPrivacy, StoryStatus
+from world.stories.types import StoryStatus
 from world.vitals.models import CharacterVitals
 
 CLIMBING = "climbing"
@@ -338,26 +344,83 @@ class WorkingForTheGuild(JourneyCase):
 
         self.assertOff()
 
-    def test_a_story_run_for_the_guild_lends_strength_while_it_is_active(self) -> None:
-        story = StoryFactory(organization=None)
-        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
-        self.assertOff()  # a story run for nobody
+    # A story touches an organization by naming it as a subject (``StoryProtectedSubject``).
+    # The owner's ruling of 2026-12-11: "Any named org counts". A GM names it through the
+    # protected-subjects API, the same seam the story page writes through.
 
-        story.organization = self.guild
-        story.save()
-        self.assertOn()
+    def name_as_subject(self, story: Story, organization: Organization) -> int:
+        """A staff GM names ``organization`` as a subject of ``story``; returns the row id."""
+        response = self.api(self.staff).post(
+            reverse("storyprotectedsubject-list"),
+            {
+                "story": story.pk,
+                "subject_kind": StakeSubjectKind.FACTION,
+                "subject_organization": organization.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()["id"]
+
+    @property
+    def staff(self):
+        return AccountFactory(is_staff=True)
+
+    def story_she_is_in(self) -> Story:
+        story = StoryFactory(status=StoryStatus.ACTIVE)
+        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        return story
+
+    def test_a_story_naming_the_guild_lends_strength_while_it_is_active(self) -> None:
+        story = self.story_she_is_in()
+        self.assertOff()  # a story that names nobody
+
+        self.name_as_subject(story, self.guild)
+        self.assertOn()  # same session: the write clears her cached commissions
 
         story.status = StoryStatus.COMPLETED
         story.save()
         self.assertOff()
 
-    def test_a_story_set_back_to_nobody_stops_lending_strength(self) -> None:
-        story = StoryFactory(organization=self.guild)
-        StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+    def test_a_story_that_stops_naming_the_guild_stops_lending_strength(self) -> None:
+        story = self.story_she_is_in()
+        subject_id = self.name_as_subject(story, self.guild)
         self.assertOn()
 
-        story.organization = None
-        story.save()
+        url = reverse("storyprotectedsubject-detail", kwargs={"pk": subject_id})
+        self.assertEqual(self.api(self.staff).delete(url).status_code, 204)
+        self.assertOff()
+
+    def test_a_story_naming_two_organizations_puts_her_on_the_business_of_both(self) -> None:
+        story = self.story_she_is_in()
+        self.name_as_subject(story, self.guild)
+        self.name_as_subject(story, self.court.organization)
+
+        self.assertOn()
+        self.assertIn(ENGAGED, self.telnet(self.ysmay, "covenant engage"))
+
+    def test_a_story_naming_no_organization_does_nothing(self) -> None:
+        story = self.story_she_is_in()
+        # An NPC's fate and a society: subjects, but no organization among them.
+        StoryProtectedSubjectFactory(story=story)
+        StoryProtectedSubjectFactory(
+            story=story,
+            subject_kind=StakeSubjectKind.FACTION,
+            subject_sheet=None,
+            subject_society=self.guild.society,
+        )
+
+        self.assertOff()
+        self.assertIn(REFUSED, self.telnet(self.ysmay, "covenant engage"))
+
+    def test_a_story_she_left_names_the_guild_for_nobody(self) -> None:
+        story = StoryFactory(status=StoryStatus.ACTIVE)
+        participation = StoryParticipationFactory(story=story, character=self.ysmay.sheet_data)
+        self.name_as_subject(story, self.guild)
+        self.assertOn()
+
+        participation.is_active = False
+        participation.save()
         self.assertOff()
 
     # -- journey 4: a repeat read costs nothing -------------------------------------------
@@ -443,41 +506,3 @@ class WorkingForTheGuild(JourneyCase):
         evaluate_scene_engagement(character_sheet=self.ysmay.sheet_data, room=hall)
 
         self.assertTrue(self.engaged())
-
-    # -- journey 6: who sets the link ------------------------------------------------------
-
-    def test_staff_set_the_organization_a_story_runs_for_and_a_player_cannot(self) -> None:
-        story = StoryFactory(organization=None)
-        url = reverse("story-detail", kwargs={"pk": story.pk})
-
-        refused = self.api(self.account_of(self.ysmay)).patch(
-            url, {"organization": self.guild.pk}, format="json"
-        )
-        self.assertEqual(refused.status_code, 403, refused.content)
-        self.assertIsNone(Story.objects.get(pk=story.pk).organization_id)
-
-        staff = AccountFactory(is_staff=True)
-        accepted = self.api(staff).patch(url, {"organization": self.guild.pk}, format="json")
-        self.assertEqual(accepted.status_code, 200, accepted.content)
-        self.assertEqual(accepted.json()["organization"], self.guild.pk)
-        shown = self.api(staff).get(url)
-        self.assertEqual(shown.json()["organization"], self.guild.pk)
-
-    def test_a_covert_organization_is_not_named_to_a_player_who_reads_the_story(self) -> None:
-        covert = OrganizationFactory(name="The Hollow Hand", is_covert=True)
-        story = StoryFactory(
-            organization=covert, privacy=StoryPrivacy.PUBLIC, scope=StoryScope.GLOBAL
-        )
-        url = reverse("story-detail", kwargs={"pk": story.pk})
-        listing = reverse("story-list")
-
-        seen = self.api(self.account_of(self.ysmay)).get(url)
-        self.assertEqual(seen.status_code, 200, seen.content)
-        self.assertIsNone(seen.json()["organization"])
-        searched = self.api(self.account_of(self.ysmay)).get(listing, {"organization": covert.pk})
-        self.assertEqual(searched.json()["results"], [])
-
-        staff = AccountFactory(is_staff=True)
-        self.assertEqual(self.api(staff).get(url).json()["organization"], covert.pk)
-        found = self.api(staff).get(listing, {"organization": covert.pk}).json()["results"]
-        self.assertEqual([row["id"] for row in found], [story.pk])

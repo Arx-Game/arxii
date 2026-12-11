@@ -61,8 +61,8 @@ boost uses. It is True when the servant stands in a room the Court's organizatio
 shares her scene or fight with a person the organization has an opinion of (its reputation
 outside the Unknown band, or a nonzero `NpcRegard` held by the Court's leader, favorable or
 hostile; #1717), or is a participant in an ACTIVE mission whose
-`source_offer.role.faction_affiliation` matches the Court's organization or an active story
-run on its behalf. The check is scene-wide, not
+`source_offer.role.faction_affiliation` matches the Court's organization, or in an active
+story that names that organization as a subject (`StoryProtectedSubject`). The check is scene-wide, not
 per-technique or per-target — a servant may only engage their Court role while
 on active business for the Court's org, or while someone their master cares
 about is right there with them.
