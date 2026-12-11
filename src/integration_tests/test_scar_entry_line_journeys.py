@@ -285,6 +285,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
             ({"entry_line": "The candles gutter as {they} step in."}, BRACES_LINE),
             ({"entry_line": "{name.key} steps in."}, BRACES_LINE),
             ({"own_entry_line": "The flames lean toward you."}, OWN_LINE_ALONE),
+            ({"entry_line": "w" * 501}, "An entry line holds at most 500 characters."),
         ):
             with self.subTest(extra=extra):
                 refused = self.resolve(**extra)
