@@ -282,15 +282,17 @@ def _taunt_target_character(kwargs: dict[str, Any]) -> ObjectDB | None:
 def _fighter_persona_id(kwargs: dict[str, Any]) -> int | None:
     """The face a fighter named by seat answers to, or None when the kwargs name none.
 
-    A taunt that already carries a persona id is read as it stands.
+    A seat wins over a persona id sent beside it: the declaration lands on the seat, so the
+    seat's face is the one whose settings are read. A taunt that names no seat and already
+    carries a persona id is read as it stands.
     """
     from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    if kwargs.get("target_persona_id") is not None:
+    seat_id = kwargs.get("ally_participant_id")
+    if seat_id is None and kwargs.get("target_persona_id") is not None:
         return None
     sheet = None
-    seat_id = kwargs.get("ally_participant_id")
     if seat_id is not None:
         seat = (
             CombatParticipant.objects.filter(pk=seat_id).select_related("character_sheet").first()

@@ -19,6 +19,7 @@ severity through the real commands.
 
 from __future__ import annotations
 
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -26,7 +27,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import SocialManeuverConfigFactory
 from world.combat.services import apply_taunted
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
+from world.conditions.models import ConditionInstance, ConditionTemplate
 
 # A roll's success level runs a few tiers either side of nothing.
 levels = st.integers(-4, 6)
@@ -48,8 +49,14 @@ class _TauntedDesignated(HypothesisTestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.taunted = ConditionTemplateFactory(name="Taunted Property")
-        SocialManeuverConfigFactory(taunt_success_condition=cls.taunted)
+        taunted = ConditionTemplateFactory(name="Taunted Property")
+        SocialManeuverConfigFactory(taunt_success_condition=taunted)
+        cls.taunted_pk = taunted.pk
+        flush_cache()
+
+    @property
+    def taunted(self) -> ConditionTemplate:
+        return ConditionTemplate.objects.get(pk=self.taunted_pk)
 
     def fresh_target(self):
         return CharacterSheetFactory().character
@@ -72,20 +79,9 @@ class TauntedSeverityProperties(_TauntedDesignated):
         apply_taunted(target, source_character=None, severity=first)
         apply_taunted(target, source_character=None, severity=second)
 
-        self.assertEqual(held_severity(target, self.taunted), max(first, second))
-
-    @given(severity=lands)
-    def test_the_same_taunt_twice_leaves_one_condition_at_the_same_severity(
-        self, severity: int
-    ) -> None:
-        target = self.fresh_target()
-
-        apply_taunted(target, source_character=None, severity=severity)
-        apply_taunted(target, source_character=None, severity=severity)
-
         held = ConditionInstance.objects.filter(target=target, condition=self.taunted)
         self.assertEqual(held.count(), 1)
-        self.assertEqual(held_severity(target, self.taunted), severity)
+        self.assertEqual(held_severity(target, self.taunted), max(first, second))
 
 
 class AnUnsetDesignationLeavesNothing(HypothesisTestCase):

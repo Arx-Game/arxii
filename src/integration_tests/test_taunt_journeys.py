@@ -34,6 +34,7 @@ from rest_framework import status as http_status
 
 from commands import pending_actions
 from integration_tests.harness import JourneyCase, untouched_post
+from integration_tests.test_conditions_journeys import feed_of
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.models import CheckType
 from world.checks.services import collect_check_modifiers
@@ -235,6 +236,7 @@ class TauntingInAScene(_TauntWorld):
         told = self.mira_taunts_tomas_and_he_accepts(self.success)
 
         self.assertIn("You accept the action against you.", told)
+        self.assertEqual(feed_of(self.scene), ["Mira attempts to taunt Tomas: Success"])
         self.assertEqual(self.taunted_on(self.tomas), 1)
         self.assertLess(self.composure_modifier(self.tomas), before)
         self.assertNotEqual(SceneActionRequest.objects.get().status, ActionRequestStatus.PENDING)
@@ -260,6 +262,7 @@ class TauntingInAScene(_TauntWorld):
         self.assertIn("You try to taunt Tam.", told)
         request = SceneActionRequest.objects.get()
         self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertEqual(feed_of(self.scene), ["Mira attempts to taunt Tam: Success"])
         self.assertEqual(self.taunted_on(self.tam), 1)
 
     # -- the consent group ---------------------------------------------------------------
@@ -324,6 +327,14 @@ class TauntingInAScene(_TauntWorld):
 
         self.assertEqual(held_severity(self.tomas, self.intimidated), 1)
         self.assertEqual(self.taunted_on(self.tomas), 0)
+
+    def test_a_taunted_staff_renamed_still_lands(self) -> None:
+        self.taunted.name = "Needled"
+        self.taunted.save()
+
+        self.mira_taunts_tomas_and_he_accepts(self.success)
+
+        self.assertEqual(self.taunted_on(self.tomas), 1)
 
     # -- shaking Taunted off -------------------------------------------------------------
 
@@ -543,6 +554,18 @@ class TauntingInAFight(_TauntWorld):
         self.assertEqual(response.json(), {"detail": NOT_RECEPTIVE_TOMAS})
         self.assertIsNone(self.mira_action())
 
+    def test_a_seat_sent_beside_another_fighter_s_face_is_still_read_as_the_seat(self) -> None:
+        self.telnet(self.tomas, "consent category taunt=friends")
+        hobb_face = self.hobb.sheet_data.primary_persona.pk
+
+        result = self.web(
+            self.mira, "taunt", ally_participant_id=self.tomas_seat.pk, target_persona_id=hobb_face
+        )
+
+        self.assertFalse(result.detail.success)
+        self.assertIn(NOT_RECEPTIVE_TOMAS, result.detail.message)
+        self.assertIsNone(self.mira_action())
+
     def test_closed_taunting_does_not_stop_a_taunt_at_an_opponent(self) -> None:
         self.telnet(self.mira, "consent category taunt=friends")
 
@@ -638,6 +661,17 @@ class StaffAuthorTaunted(_TauntWorld):
         self.assertEqual(refused.status_code, http_status.HTTP_200_OK)
         self.assertIn("taunt_success_condition", refused.context["adminform"].form.errors)
         self.assertEqual(self.designated(), self.kept)
+
+    def test_the_stage_page_refuses_a_feeding_stage_on_the_designated_condition(self) -> None:
+        stage = ConditionStageFactory(condition=self.taunted, intensity_per_round=0)
+        url = reverse("admin:arxii_conditionstage_change", args=[stage.pk])
+        data = untouched_post(self.client.get(url))
+        data["intensity_per_round"] = "2"
+
+        refused = self.client.post(url, data)
+
+        self.assertEqual(refused.status_code, http_status.HTTP_200_OK)
+        self.assertIn("intensity_per_round", refused.context["adminform"].form.errors)
 
     def test_the_dashboard_lists_an_unset_designation(self) -> None:
         SocialManeuverConfigFactory(taunt_success_condition=None)

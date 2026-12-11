@@ -1098,6 +1098,8 @@ class TechniqueEnhancedConditionEffectTests(ActivityTermTestCase):
             "target_difficulty": 10,
         }
         if remove:
+            # The handler rolls only for a condition the target carries.
+            ConditionInstanceFactory(target=context.target, condition=fields["condition"])
             handler, config = (
                 handle_remove_condition_on_check,
                 RemoveConditionOnCheckConfig(**fields),
