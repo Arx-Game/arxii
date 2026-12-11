@@ -255,7 +255,11 @@ def roll_once(
 
 def face_roll_once(key: LookKey, target_sheet: CharacterSheet) -> tuple[LookResult | None, bool]:
     """``roll_once`` for a face: at the target's level, eased by the viewer's eye for the kind
-    of disguise worn (calls 83, 84)."""
+    of disguise worn (calls 83, 84). A stored roll is read without working out the ease, so a
+    repeat look makes no query."""
+    stored = key.stored()
+    if stored is not None:
+        return stored, False
     target = target_sheet.character
     return roll_once(
         key,
