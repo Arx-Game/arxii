@@ -4,8 +4,7 @@ import factory
 import factory.django as factory_django
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.locations.constants import LocationParentType
-from world.narrative.constants import ConditionType, NarrativeCategory
+from world.narrative.constants import ConditionType, EntryLineParent, NarrativeCategory
 from world.narrative.models import (
     AmbientEmit,
     AmbientEmoteCondition,
@@ -62,7 +61,7 @@ class AmbientEmoteLineFactory(factory_django.DjangoModelFactory):
     class Meta:
         model = AmbientEmoteLine
 
-    parent_type = LocationParentType.ROOM
+    parent_type = EntryLineParent.ROOM
     room_profile = factory.SubFactory("evennia_extensions.factories.RoomProfileFactory")
     area = None
     arriver_body = factory.Sequence(lambda n: f"PLACEHOLDER ambient line {n}")

@@ -54,3 +54,16 @@ class ConditionConnector(models.TextChoices):
 
     AND = "and", "All conditions"
     OR = "or", "Any condition"
+
+
+class EntryLineParent(models.TextChoices):
+    """What an entry line (``AmbientEmoteLine``) belongs to: an area, a room or a Mage Scar.
+
+    The area and room values match ``world.locations.constants.LocationParentType``, so a room
+    or area line is stored the same as before #5422. A scar line fires when the scar's bearer
+    arrives anywhere (#5422).
+    """
+
+    AREA = "area", "Area"
+    ROOM = "room", "Room"
+    SCAR = "scar", "Mage Scar"

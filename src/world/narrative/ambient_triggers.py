@@ -184,7 +184,7 @@ def resync_room_ambient_triggers(
     database. Runs one ensure per group; authoring-time cost, not a hot path.
     """
     from flows.models import Trigger  # noqa: PLC0415
-    from world.locations.constants import LocationParentType  # noqa: PLC0415
+    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
     from world.narrative.models import AmbientEmoteLine  # noqa: PLC0415
 
     if reports is None:
@@ -192,7 +192,7 @@ def resync_room_ambient_triggers(
 
     room_lines = list(
         AmbientEmoteLine.objects.filter(
-            parent_type=LocationParentType.ROOM, room_profile=profile, is_active=True
+            parent_type=EntryLineParent.ROOM, room_profile=profile, is_active=True
         )
     )
     room_groups = _grouped_line_ids(room_lines)
@@ -207,7 +207,7 @@ def resync_room_ambient_triggers(
     if profile.area_id:
         area_lines = list(
             AmbientEmoteLine.objects.filter(
-                parent_type=LocationParentType.AREA, area_id=profile.area_id, is_active=True
+                parent_type=EntryLineParent.AREA, area_id=profile.area_id, is_active=True
             ).select_related("area")
         )
         for key, (compiled, line_ids) in _grouped_line_ids(area_lines).items():
