@@ -218,30 +218,24 @@ def gear_condition_with_cost(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the user's game object, as use_technique
     movement: MovementSource,
 ) -> ConditionInstance | None:
-    """The condition behind a magical item grant that is this movement's source, when staff
-    set it a per-use anima cost (#5074, #4445).
-
-    The source is an ``ITEM`` source whose grant runs through a worn condition
-    (``gear_condition_id``); the condition is the one she holds from that same item. None
-    for any other source (a plain tool pays as any non-technique source does), and for a
-    character with no anima pool, who pays fatigue.
-    """
+    """The condition a worn item gave her that is this movement's source, when staff set it
+    a per-use anima cost (#5074); None for any other source, and for a character with no
+    anima pool, who pays fatigue as any other non-technique source does."""
+    from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.mechanics.constants import CapabilitySourceType  # noqa: PLC0415
 
-    source = movement.source
-    if source.source_type != CapabilitySourceType.ITEM or source.gear_condition_id is None:
+    if movement.source.source_type != CapabilitySourceType.CONDITION:
         return None
     if not CharacterAnima.objects.filter(character_id=character.pk).exists():
         return None
-    return next(
-        (
-            instance
-            for instance in character.conditions.active()
-            if instance.source_item_id == source.source_id
-            and instance.condition_id == source.gear_condition_id
-            and instance.condition.reactive_anima_cost > 0
-        ),
-        None,
+    return (
+        ConditionInstance.objects.filter(
+            pk=movement.source.source_id,
+            source_item__isnull=False,
+            condition__reactive_anima_cost__gt=0,
+        )
+        .select_related("condition")
+        .first()
     )
 
 

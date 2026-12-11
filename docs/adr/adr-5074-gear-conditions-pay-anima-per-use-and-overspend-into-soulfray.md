@@ -8,4 +8,4 @@
 
 > Status: accepted · Amends: #5066 decision 17 for gear-sourced conditions · Source: issue #5074, owner rulings 2026-11-20 · verify against `src/world/combat/services/movement_use.py` (`gear_condition_with_cost`, `_use_gear_power`) and `src/world/items/services/worn_conditions.py`
 >
-> Amended by ADR-4445: a gear power's capability comes from its item grant, run through the worn condition; the per-use anima rule is unchanged and reads the grant's condition.
+> Note from ADR-4445: gear that gives a capability directly (a torch, a crowbar) now has its own grant, `ItemCapabilityGrant`, beside this route. This ADR is unchanged: a capability that comes from a condition stays on the condition, and the per-use anima rule applies to it.

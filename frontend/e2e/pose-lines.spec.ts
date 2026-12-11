@@ -303,6 +303,8 @@ test.describe('a pose is a prose line (#4128)', () => {
             {
               ref: { kind: 'room', key: 'scene:412' },
               title: 'Scene 412',
+              participants: [],
+              excerpt: '',
               availability: 'retained',
               canRead: true,
               canSend: false,

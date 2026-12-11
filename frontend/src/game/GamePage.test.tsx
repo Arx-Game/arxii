@@ -157,6 +157,7 @@ vi.mock('@/gm/npcs/queries', async (importOriginal) => ({
 // exercises the effect's own contract via `connectMock`.
 const connectMock = vi.fn(() => Promise.resolve());
 const sendMock = vi.fn();
+const executeActionMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: connectMock,
@@ -164,7 +165,7 @@ vi.mock('@/hooks/useGameSocket', () => ({
     sendConsole: vi.fn(),
     disconnect: vi.fn(),
     disconnectAll: vi.fn(),
-    executeAction: vi.fn(),
+    executeAction: executeActionMock,
     requestRoomState: vi.fn(),
   }),
 }));
@@ -498,6 +499,8 @@ describe('GamePage', () => {
     mockUseDreamState.mockReturnValue({ data: undefined, isLoading: false });
     mockUseEncounterForScene.mockReturnValue({ data: null, isLoading: false, isError: false });
     connectMock.mockClear();
+    executeActionMock.mockClear();
+    sendMock.mockClear();
   });
 
   afterEach(() => {
@@ -540,7 +543,13 @@ describe('GamePage', () => {
     const textarea = screen.getByRole('textbox');
     fireEvent.change(textarea, { target: { value: 'hello everyone' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
-    expect(sendMock).toHaveBeenCalledWith(ACTIVE_NAME, 'pose hello everyone');
+    // A pose goes as the pose action with a request id, so the text stays until the server
+    // answers (#5482).
+    expect(executeActionMock).toHaveBeenCalledWith(ACTIVE_NAME, 'pose', {
+      text: 'hello everyone',
+      client_request_id: expect.any(String),
+    });
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it('shows game interface when authenticated', () => {

@@ -106,7 +106,7 @@ if TYPE_CHECKING:
         ModifierBreakdown as CheckModifierBreakdown,
     )
     from world.classes.models import Aspect
-    from world.conditions.models import ConditionInstance, DamageType
+    from world.conditions.models import DamageType
     from world.covenants.models import CovenantRole
     from world.covenants.style_fit import StyleGearReach
     from world.items.models import EquippedItem, ItemCapabilityGrant, ItemInstance
@@ -2008,8 +2008,8 @@ def _get_item_sources(
     (``CharacterCarriedItemsHandler.everything``). A grant on a kind of item counts once
     however many of that kind she carries, at the best item's quality-scaled value, and the
     source is named for that item. The source carries the template's properties as marks.
-    A magical grant (``while_condition`` set) counts only while she holds that condition
-    from that item, and adds the condition's and its stage's properties to the marks.
+    A capability a condition gives, such as gear that makes its wearer Shadowed, is not an
+    item grant: it stays a ``CONDITION`` source (``_get_condition_sources``, #5074).
 
     Reads cached rows only: a repeat read makes no query.
     """
@@ -2018,13 +2018,10 @@ def _get_item_sources(
     except AttributeError:
         return []  # only a character carries things; another object gives nothing
     items = [item for item in carried.everything() if item.destroyed_at is None]
-    if not items:
-        return []
-    from_items = _gear_conditions_by_item(character)
-    best: dict[tuple[str, int, int, int | None], CapabilitySource] = {}
+    best: dict[tuple[str, int, int], CapabilitySource] = {}
     for item in items:
         for grant in (*item.template.cached_capability_grants, *item.cached_capability_grants):
-            source = _item_source(item, grant, from_items)
+            source = _item_source(item, grant)
             if source is None:
                 continue
             owner = (
@@ -2032,38 +2029,14 @@ def _get_item_sources(
                 if grant.item_template_id is not None
                 else ("item", item.pk)
             )
-            key = (*owner, grant.capability_id, grant.while_condition_id)
+            key = (*owner, grant.capability_id)
             if key not in best or source.value > best[key].value:
                 best[key] = source
     return list(best.values())
 
 
-def _gear_conditions_by_item(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the carrier's game object
-) -> dict[tuple[int, int], ConditionInstance]:
-    """Her active gear conditions, keyed by (item pk, condition template pk), from the
-    cached condition handler."""
-    return {
-        (instance.source_item_id, instance.condition_id): instance
-        for instance in character.conditions.active()
-        if instance.source_item_id is not None
-    }
-
-
-def _item_source(
-    item: ItemInstance,
-    grant: ItemCapabilityGrant,
-    from_items: dict[tuple[int, int], ConditionInstance],
-) -> CapabilitySource | None:
+def _item_source(item: ItemInstance, grant: ItemCapabilityGrant) -> CapabilitySource | None:
     """The source ``grant`` gives on ``item``, or None when it gives nothing now."""
-    marks = {row.property_id for row in item.template.cached_default_properties}
-    if grant.while_condition_id is not None:
-        instance = from_items.get((item.pk, grant.while_condition_id))
-        if instance is None:
-            return None
-        marks |= instance.condition.cached_property_ids
-        if instance.current_stage_id is not None:
-            marks |= instance.current_stage.cached_property_ids
     value = item.capability_grant_value(grant)
     if value <= 0:
         return None
@@ -2074,8 +2047,9 @@ def _item_source(
         source_type=CapabilitySourceType.ITEM,
         source_name=item.display_name,
         source_id=item.pk,
-        effect_property_ids=sorted(marks),
-        gear_condition_id=grant.while_condition_id,
+        effect_property_ids=sorted(
+            row.property_id for row in item.template.cached_default_properties
+        ),
     )
 
 

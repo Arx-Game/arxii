@@ -2,10 +2,9 @@
 
 Staff author two kinds of gear (the names, conditions and numbers here are invented):
 
-- **Shadowed Cloak** gives its wearer **Shadowed**: a permanent condition that carries the
-  property ``teleport``. Staff set Shadowed's per-use anima cost to 3. The cloak gives
-  ``traversal`` 10 through its item grant tied to Shadowed (#4445), so the grant counts only
-  while she holds Shadowed from the cloak.
+- **Shadowed Cloak** gives its wearer **Shadowed**: a permanent condition that raises
+  ``traversal`` by 10 and carries the property ``teleport``. Staff set Shadowed's per-use
+  anima cost to 3.
 - **Ember Mantle** is a mantle with five levels. Its item gives **Ember-touched** to a wearer
   attuned to level 1 and **Kindled Stride** to a wearer attuned to level 3.
 
@@ -26,8 +25,8 @@ service, the one writer that raises a thread's level.
   anima; with 1 anima the blink still goes through and her Soulfray grows. Dodging with it
   charges the same 3 anima. Without the cloak there is no blink.
 - Others looking at her conditions in a fight never see the cloak's name; she does.
-- Staff cannot give a gear condition a capability of its own: the admin refuses a raising
-  capability row on Shadowed and points them at the item (#4445).
+- Staff may give a gear condition a capability row, raising or lowering: a capability a
+  condition gives is the condition's, wherever the condition comes from (#4445 owner ruling).
 
 Expected values come from the spec (#5074 decisions 1 to 4, the scenarios), the mantle rule
 that a thread's stored level runs ten to one with a mantle level (a thread at 30 has reached
@@ -75,6 +74,7 @@ from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType, FoundationalCapability
 from world.conditions.factories import (
     CapabilityTypeFactory,
+    ConditionCapabilityEffectFactory,
     ConditionCategoryFactory,
     ConditionTemplateFactory,
     SoulfrayTemplateFactory,
@@ -88,7 +88,6 @@ from world.conditions.models import (
 from world.conditions.services import apply_condition, has_condition
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
-    ItemCapabilityGrantFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
     ItemWornConditionFactory,
@@ -181,19 +180,12 @@ class _TheCloakRoom(JourneyCase):
         self.traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
         self.teleport = PropertyFactory(name="teleport")
         self.shadowed = gear_condition(SHADOWED, reactive_anima_cost=CLOAK_ANIMA)
-        self.shadowed.properties.add(self.teleport)
-        self.cloak = self.enchant(wearable(self.ysmay, CLOAK))
-
-    def enchant(self, cloak: ItemInstance) -> ItemInstance:
-        """Staff make ``cloak`` give Shadowed, and traversal through Shadowed (#4445)."""
-        ItemWornConditionFactory(item_instance=cloak, condition=self.shadowed)
-        ItemCapabilityGrantFactory(
-            item_instance=cloak,
-            capability=self.traversal,
-            value=BLINK_VALUE,
-            while_condition=self.shadowed,
+        ConditionCapabilityEffectFactory(
+            condition=self.shadowed, capability=self.traversal, value=BLINK_VALUE
         )
-        return cloak
+        self.shadowed.properties.add(self.teleport)
+        self.cloak = wearable(self.ysmay, CLOAK)
+        ItemWornConditionFactory(item_instance=self.cloak, condition=self.shadowed)
 
 
 class AnEnchantedCloak(_TheCloakRoom):
@@ -444,7 +436,8 @@ class _TheCellar(_TheCloakRoom):
 
     def put_on_cloak(self, character: ObjectDB) -> None:
         """Hand the character a Shadowed Cloak of their own and wear it."""
-        self.enchant(wearable(character, CLOAK))
+        cloak = wearable(character, CLOAK)
+        ItemWornConditionFactory(item_instance=cloak, condition=self.shadowed)
         self.telnet(character, f"wear {CLOAK}")
 
     def anima(self, character: ObjectDB) -> int:
@@ -550,8 +543,8 @@ class WhoSeesTheCloaksName(_TheCellar):
         self.assertEqual(self.seen_by(hobb, self.ondrelle), [""])
 
 
-class AGearConditionCannotRaiseACapability(_TheCloakRoom):
-    """Staff put a magical item's capability on the item, never on its condition (#4445)."""
+class AGearConditionMayRaiseACapability(_TheCloakRoom):
+    """A capability a condition gives stays on the condition, even one gear gives (#4445)."""
 
     def add_capability_row(self, value: int) -> Any:
         """Post Shadowed's admin page with one capability row added at ``value``."""
@@ -570,16 +563,11 @@ class AGearConditionCannotRaiseACapability(_TheCloakRoom):
             data[f"{formset.prefix}-{index}-value"] = str(value)
         return self.client.post(url, data)
 
-    def test_a_raising_row_is_refused_and_a_lowering_one_saved(self) -> None:
+    def test_a_raising_row_on_a_gear_condition_is_saved(self) -> None:
         self.sign_in_staff()
 
-        refused = self.add_capability_row(BLINK_VALUE)
-
-        self.assertContains(refused, "Gear gives this condition. Put the capability on the item")
-        self.assertFalse(ConditionCapabilityEffect.objects.filter(condition=self.shadowed))
-
-        saved = self.add_capability_row(-2)
+        saved = self.add_capability_row(BLINK_VALUE)
 
         self.assertEqual(saved.status_code, 302, saved.content[:800])
         (row,) = ConditionCapabilityEffect.objects.filter(condition=self.shadowed)
-        self.assertEqual(row.value, -2)
+        self.assertEqual(row.value, BLINK_VALUE)

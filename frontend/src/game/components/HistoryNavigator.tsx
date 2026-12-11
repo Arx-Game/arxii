@@ -15,6 +15,12 @@ interface HistoryNavigatorProps {
   }) => void;
 }
 
+/** One step of paging: toward older conversations (`before`) or newer ones (`after`). */
+interface PageRequest {
+  direction: 'before' | 'after';
+  cursor: string;
+}
+
 // Hoisted to module scope so each class string fits the 100-char line limit on
 // its own; Prettier reflows an inline multi-line JSX attribute back into one
 // long line, which it will not then re-wrap (see ConversationThreadList.tsx's
@@ -43,8 +49,10 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
   const [to, setTo] = useState('');
   const [kind, setKind] = useState<'all' | 'room' | 'whisper'>('all');
   const [showAllHistory, setShowAllHistory] = useState(false);
-  const [conversationsCursor, setConversationsCursor] = useState<string | undefined>(undefined);
-  const [searchCursor, setSearchCursor] = useState<string | undefined>(undefined);
+  // History opens on the newest conversations; a page is reached by walking back
+  // (`before`) to older ones or forward (`after`) to the newer ones just left.
+  const [conversationsPage, setConversationsPage] = useState<PageRequest | undefined>(undefined);
+  const [searchPage, setSearchPage] = useState<PageRequest | undefined>(undefined);
   // At most one conversation's threads are open at a time: the three sidebar
   // modes share one scroll container, and several expanded lists at once turn
   // the History pane into a wall of nested lists (#3772).
@@ -55,35 +63,37 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
     d.setDate(d.getDate() - 90);
     return d.toISOString().slice(0, 10);
   }, []);
+  // The default is the viewer's own history; the toggle below opens every conversation
+  // she may read.
+  const relevant = showAllHistory ? undefined : true;
   const conversations = useQuery({
-    queryKey: ['play-conversations', from, to, kind, showAllHistory, conversationsCursor],
+    queryKey: ['play-conversations', from, to, kind, showAllHistory, conversationsPage],
     queryFn: () =>
       fetchPlayConversations({
         from: from || (showAllHistory ? undefined : ninetyDaysAgo),
         to: to || undefined,
         all: showAllHistory,
+        relevant,
         ...(kind === 'all' ? {} : { kind }),
-        after: conversationsCursor,
+        before: conversationsPage?.direction === 'before' ? conversationsPage.cursor : undefined,
+        after: conversationsPage?.direction === 'after' ? conversationsPage.cursor : undefined,
       }),
     staleTime: 30_000,
   });
   const search = useQuery({
-    queryKey: ['play-search', submitted, from, to, kind, searchCursor],
+    queryKey: ['play-search', submitted, from, to, kind, showAllHistory, searchPage],
     queryFn: () =>
-      searchCursor
-        ? fetchPlaySearch(
-            submitted,
-            from || ninetyDaysAgo,
-            to || undefined,
-            kind === 'all' ? undefined : kind,
-            { after: searchCursor }
-          )
-        : fetchPlaySearch(
-            submitted,
-            from || ninetyDaysAgo,
-            to || undefined,
-            kind === 'all' ? undefined : kind
-          ),
+      fetchPlaySearch(
+        submitted,
+        from || ninetyDaysAgo,
+        to || undefined,
+        kind === 'all' ? undefined : kind,
+        {
+          ...(relevant ? { relevant } : {}),
+          before: searchPage?.direction === 'before' ? searchPage.cursor : undefined,
+          after: searchPage?.direction === 'after' ? searchPage.cursor : undefined,
+        }
+      ),
     enabled: submitted.length >= 2,
     staleTime: 30_000,
   });
@@ -102,7 +112,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
         onSubmit={(event) => {
           event.preventDefault();
           setSubmitted(query.trim());
-          setSearchCursor(undefined);
+          setSearchPage(undefined);
         }}
       >
         <label className="sr-only" htmlFor="history-search">
@@ -133,7 +143,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
                 // query changes (see its `queryKey` below -- `kind` only
                 // scopes `search`), synchronously with the change rather than
                 // one render later via an effect.
-                setConversationsCursor(undefined);
+                setConversationsPage(undefined);
               }}
               className="mt-1 block w-full rounded border bg-background px-2 py-1 text-sm"
             />
@@ -145,7 +155,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
               value={to}
               onChange={(event) => {
                 setTo(event.target.value);
-                setConversationsCursor(undefined);
+                setConversationsPage(undefined);
               }}
               className="mt-1 block w-full rounded border bg-background px-2 py-1 text-sm"
             />
@@ -166,11 +176,24 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
         </label>
       </form>
       {search.isError && (
-        <p className="text-sm text-muted-foreground">
-          {search.error instanceof PlayFetchError && search.error.retry
-            ? 'This search page is stale. Reload history and try again.'
-            : 'Search is unavailable right now.'}
-        </p>
+        <div className="space-y-1">
+          <p className="text-sm text-muted-foreground">
+            {search.error instanceof PlayFetchError && search.error.retry
+              ? 'This search page is stale. Reload history and try again.'
+              : 'Search is unavailable right now.'}
+          </p>
+          <button
+            type="button"
+            className="rounded border px-2 py-1 text-xs hover:bg-accent"
+            onClick={() =>
+              search.error instanceof PlayFetchError && search.error.retry
+                ? setSearchPage(undefined)
+                : void search.refetch()
+            }
+          >
+            Try again
+          </button>
+        </div>
       )}
       {search.isLoading && <p className="text-sm text-muted-foreground">Searching…</p>}
       {submitted.length >= 2 && !search.isLoading && search.data?.results.length === 0 && (
@@ -192,16 +215,27 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
           }
         >
           <span className="block text-sm font-medium">{result.title}</span>
-          <span className="mt-1 block text-xs text-muted-foreground">{result.excerpt}</span>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {result.speaker}: {result.excerpt}
+          </span>
         </button>
       ))}
-      {search.data?.after && (
+      {search.data?.before && (
         <button
           type="button"
           className="block w-full rounded border p-2 text-center text-sm hover:bg-accent"
-          onClick={() => setSearchCursor(search.data?.after ?? undefined)}
+          onClick={() => setSearchPage({ direction: 'before', cursor: search.data?.before ?? '' })}
         >
-          Next search page
+          Older matches
+        </button>
+      )}
+      {searchPage && search.data?.after && (
+        <button
+          type="button"
+          className="block w-full rounded border p-2 text-center text-sm hover:bg-accent"
+          onClick={() => setSearchPage({ direction: 'after', cursor: search.data?.after ?? '' })}
+        >
+          Newer matches
         </button>
       )}
       <div className="border-t pt-3">
@@ -210,7 +244,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
           className="mb-2 text-xs underline"
           onClick={() => {
             setShowAllHistory((v) => !v);
-            setConversationsCursor(undefined);
+            setConversationsPage(undefined);
           }}
         >
           {showAllHistory ? 'Show recent only' : 'Show all my accessible history'}
@@ -219,11 +253,24 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
           <CalendarDays className="h-3 w-3" /> Recent conversations
         </h3>
         {conversations.isError && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {conversations.error instanceof PlayFetchError && conversations.error.retry
-              ? 'This history page is stale. Reload and try again.'
-              : 'History is unavailable right now.'}
-          </p>
+          <div className="mt-2 space-y-1">
+            <p className="text-sm text-muted-foreground">
+              {conversations.error instanceof PlayFetchError && conversations.error.retry
+                ? 'This history page is stale. Reload and try again.'
+                : 'History is unavailable right now.'}
+            </p>
+            <button
+              type="button"
+              className="rounded border px-2 py-1 text-xs hover:bg-accent"
+              onClick={() =>
+                conversations.error instanceof PlayFetchError && conversations.error.retry
+                  ? setConversationsPage(undefined)
+                  : void conversations.refetch()
+              }
+            >
+              Try again
+            </button>
+          </div>
         )}
         {conversations.isLoading && (
           <p className="mt-2 text-sm text-muted-foreground">Loading history…</p>
@@ -248,6 +295,16 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
                 }
               >
                 <span className="block font-medium">{conversation.title}</span>
+                {conversation.participants.length > 0 && (
+                  <span className="block text-xs text-muted-foreground">
+                    {conversation.participants.join(', ')}
+                  </span>
+                )}
+                {conversation.excerpt && (
+                  <span className="block truncate text-xs italic text-muted-foreground">
+                    {conversation.excerpt}
+                  </span>
+                )}
                 <span className="text-xs text-muted-foreground">
                   {conversation.unread ? `${conversation.unread} new · ` : ''}
                   {conversation.availability === 'temporary' ? 'Temporary · not saved' : 'Retained'}
@@ -300,21 +357,37 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
             </div>
           );
         })}
-        {!conversations.isLoading && !conversations.data?.results.length && (
-          <p className="mt-2 text-sm text-muted-foreground">No earlier conversations.</p>
-        )}
-        {conversations.data?.after && (
+        {!conversations.isLoading &&
+          !conversations.isError &&
+          !conversations.data?.results.length && (
+            <p className="mt-2 text-sm text-muted-foreground">No earlier conversations.</p>
+          )}
+        {conversations.data?.before && (
           <button
             type="button"
             className="mt-2 block w-full rounded border p-2 text-center text-sm hover:bg-accent"
-            onClick={() => setConversationsCursor(conversations.data?.after ?? undefined)}
+            onClick={() =>
+              setConversationsPage({
+                direction: 'before',
+                cursor: conversations.data?.before ?? '',
+              })
+            }
           >
-            {/* "Next page" (#3759 review fold-in), not "Load more" -- this
-                REPLACES the current page rather than appending to it (only
-                conversations.data?.results renders), which "Load more" would
-                misleadingly imply. Accumulating via useInfiniteQuery would be
-                a bigger change than this fold-in warrants. */}
-            Next page
+            Older conversations
+          </button>
+        )}
+        {conversationsPage && conversations.data?.after && (
+          <button
+            type="button"
+            className="mt-2 block w-full rounded border p-2 text-center text-sm hover:bg-accent"
+            onClick={() =>
+              setConversationsPage({
+                direction: 'after',
+                cursor: conversations.data?.after ?? '',
+              })
+            }
+          >
+            Newer conversations
           </button>
         )}
       </div>

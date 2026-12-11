@@ -1526,7 +1526,7 @@ class ItemInstance(SharedMemoryModel):
     def capability_grant_value(self, grant: ItemCapabilityGrant) -> int:
         """What ``grant`` is worth on this item (#4445): a plain grant on its kind of item
         scaled by this item's quality tier, anything else at its authored value."""
-        if grant.item_template_id is None or grant.while_condition_id is not None:
+        if grant.item_template_id is None:
             return grant.value
         return round(grant.value * self._quality_multiplier())
 
@@ -2262,13 +2262,12 @@ class ItemWornCondition(SharedMemoryModel):
     """A condition this item puts on whoever wears it (#5074).
 
     Staff author "this item gives its wearer this condition", optionally only to a
-    wearer attuned to a mantle level. The condition carries the item's check bonuses,
-    resistances, debuffs and properties, and gates its magic: a capability the item gives
-    lives on an ``ItemCapabilityGrant`` tied to this condition (``while_condition``), which
-    counts only while the wearer holds the condition from this item and pays its per-use
-    anima cost (#4445, ADR-4445). The condition itself may lower a capability but never
-    raise one. The wearer holds the condition while the item is equipped in any slot; it
-    ends when the item comes off
+    wearer attuned to a mantle level. The condition carries everything the item does
+    (check bonuses, resistances, capabilities and the properties that reach
+    applications). A capability a condition gives is the condition's, wherever the
+    condition comes from, and is a different thing from a capability an item gives
+    directly (``ItemCapabilityGrant``, #4445, ADR-4445). The wearer holds the condition
+    while the item is equipped in any slot; it ends when the item comes off
     (``world.items.services.worn_conditions.reconcile_worn_conditions``). A plain row,
     not an ``ItemAttachment``: nothing reads an applier, quality or time for it.
     """
@@ -2330,27 +2329,8 @@ class ItemWornCondition(SharedMemoryModel):
                 "A technique, variant or miracle applies this condition. "
                 "Choose one that only gear gives."
             )
-        elif self.condition_id is not None and condition_raises_a_capability(self.condition_id):
-            errors["condition"] = GEAR_CONDITION_RAISES_CAPABILITY
         if errors:
             raise ValidationError(errors)
-
-
-#: Admin refusal: a gear condition may lower a capability but never raise one (#4445).
-GEAR_CONDITION_RAISES_CAPABILITY = (
-    "This condition raises a capability. Put the capability on the item instead."
-)
-
-
-def condition_raises_a_capability(condition_id: int) -> bool:
-    """Whether the condition template, or any of its stages, raises a capability (#4445)."""
-    from django.db.models import Q  # noqa: PLC0415
-
-    from world.conditions.models import ConditionCapabilityEffect  # noqa: PLC0415
-
-    return ConditionCapabilityEffect.objects.filter(
-        Q(condition_id=condition_id) | Q(stage__condition_id=condition_id), value__gt=0
-    ).exists()
 
 
 #: Admin refusal: a capability grant names a kind of item or one item (#4445).
@@ -2367,13 +2347,14 @@ class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
     oracle reads it as an ``ITEM`` capability source named for the item and marked with
     its template's properties; the agency oracle adds the best item value per capability.
 
-    Magical gear builds on the same row: ``while_condition`` names the condition the item
-    puts on its wearer (``ItemWornCondition``). Such a grant counts only while the carrier
-    holds that condition from this item, so wearing and attunement still decide, and each
-    use of a movement or dodge power from it pays the condition's anima cost (ADR-5074).
+    It is for gear that gives a capability directly (a torch, a crowbar). A capability that
+    comes from a condition (a cloak that makes its wearer Shadowed) stays on the
+    condition's ``ConditionCapabilityEffect``, the #5074 route (``ItemWornCondition``), and
+    is a different thing: any condition may raise or lower a capability wherever it comes
+    from.
 
     A grant on a kind of item is scaled by the item's quality tier ``stat_multiplier``; a
-    grant on one item, and a magical grant, count at the authored value.
+    grant on one item counts at the authored value.
     """
 
     item_template = models.ForeignKey(
@@ -2404,18 +2385,6 @@ class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
             "item's quality multiplies it."
         ),
     )
-    while_condition = models.ForeignKey(
-        "arxii.ConditionTemplate",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="item_capability_grants",
-        help_text=(
-            "Magic only. The grant works only while the carrier holds this condition from "
-            "this item, and each use pays its anima cost. Blank: carrying the item is enough."
-        ),
-    )
-
     parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
         ("item_template", "cached_capability_grants"),
         ("item_instance", "cached_capability_grants"),
@@ -2436,19 +2405,14 @@ class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
                 check=models.Q(value__gte=1),
                 name="items_capabilitygrant_value_positive",
             ),
-            # One row per (kind or item, capability, condition); a blank condition counts
-            # as a value (nulls_distinct=False). Each is partial on its own owner, so the
-            # other owner's blank column never makes two unrelated rows collide.
+            # One row per kind of item (or item) and capability. A blank owner column never
+            # collides: NULLs are distinct, so the other owner's rows are not compared.
             models.UniqueConstraint(
-                fields=["item_template", "capability", "while_condition"],
-                condition=models.Q(item_template__isnull=False),
-                nulls_distinct=False,
+                fields=["item_template", "capability"],
                 name="items_capabilitygrant_unique_template",
             ),
             models.UniqueConstraint(
-                fields=["item_instance", "capability", "while_condition"],
-                condition=models.Q(item_instance__isnull=False),
-                nulls_distinct=False,
+                fields=["item_instance", "capability"],
                 name="items_capabilitygrant_unique_instance",
             ),
         ]
@@ -2458,25 +2422,12 @@ class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
         return f"{owner}: {self.capability} {self.value}"
 
     def clean(self) -> None:
-        """Refuse a row naming both a kind and an item, and a condition the item does not
-        put on its wearer. A row naming neither is the database's to refuse: an admin
-        inline on a page still being added has no owner yet."""
+        """Refuse a row naming both a kind and an item. A row naming neither is the
+        database's to refuse: an admin inline on a page still being added has no owner
+        yet."""
         super().clean()
         if self.item_template_id is not None and self.item_instance_id is not None:
             raise ValidationError(GRANT_NAMES_BOTH)
-        if self.while_condition_id is None or (
-            self.item_template_id is None and self.item_instance_id is None
-        ):
-            return
-        rows = ItemWornCondition.objects.filter(condition_id=self.while_condition_id)
-        if self.item_template_id is not None:
-            rows = rows.filter(item_instance__template_id=self.item_template_id)
-        else:
-            rows = rows.filter(item_instance_id=self.item_instance_id)
-        if not rows.exists():
-            raise ValidationError(
-                {"while_condition": "This item does not put that condition on its wearer."}
-            )
 
 
 class Outfit(SharedMemoryModel):

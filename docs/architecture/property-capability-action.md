@@ -105,7 +105,7 @@ Property sources on a character at query time:
 - **Temporary**: active Conditions with Property M2M, including the condition a worn item
   gives its wearer (#5074, `ItemWornCondition`)
 - **Carried items** (#4445): a carried item's capability source carries its template's
-  properties (`ItemTemplateProperty`) as marks, plus its worn condition's for a magical grant
+  properties (`ItemTemplateProperty`) as marks
 - Properties from these sources are unioned — no conflicts, just aggregation
 
 ### Capabilities: What Characters Can Do
@@ -202,8 +202,9 @@ These are calculated at query time, not stored as separate records.
 
 **Items** grant Capabilities when carried (#4445, ADR-4445): one `ItemCapabilityGrant` per
 kind of item or per item, read from her inventory and the bags in it. A torch grants Fire
-with the `fire` mark its template carries. Magical gear ties its grant to the condition the
-item puts on its wearer, so it counts only while worn and pays that condition's anima cost.
+with the `fire` mark its template carries. Gear that gives a condition (a cloak that makes
+its wearer Shadowed) is a different thing: the capability stays on the condition's
+`ConditionCapabilityEffect`, and the condition pays its own anima cost (#5074).
 
 **Species** and **Distinctions** grant innate Capabilities (not yet built).
 

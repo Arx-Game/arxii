@@ -11,6 +11,7 @@ Public API
 - establish_mentor_bond(*, covenant, mentor_sheet, sidekick_sheet) -> MentorBond
 - dissolve_mentor_bond(bond) -> None
 - assert_membership_level_allowed(*, covenant, character_sheet) -> None
+- power_tier_of_sheet(sheet) -> int
 
 Adjustment rule
 ---------------
@@ -58,6 +59,18 @@ def _raw_primary_level(sheet: CharacterSheet) -> int:
     )
 
     return get_character_path_level(sheet.character)
+
+
+def power_tier_of_sheet(sheet: CharacterSheet) -> int:
+    """Return the power tier of a sheet's raw primary class level (min tier is 1).
+
+    One reader for both the Court induction gulf and the Court master check in
+    ``Covenant.clean`` (#4439), so the two cannot disagree about who is powerful
+    enough to lead.
+    """
+    from world.covenants.power_tier import power_tier_for_level  # noqa: PLC0415
+
+    return power_tier_for_level(_raw_primary_level(sheet))
 
 
 def is_bond_graduated(bond: MentorBond) -> bool:
@@ -332,7 +345,6 @@ def assert_membership_level_allowed(
     from world.covenants.constants import CovenantType  # noqa: PLC0415
     from world.covenants.exceptions import CourtGulfViolationError, VowGateError  # noqa: PLC0415
     from world.covenants.models import MentorBond, MentorBondConfig  # noqa: PLC0415
-    from world.covenants.power_tier import power_tier_for_level  # noqa: PLC0415
 
     # Court covenants enforce a >=1 power-tier gulf: the servant must be strictly
     # below the leader's tier. This check runs BEFORE the MentorBondConfig gate so
@@ -341,9 +353,7 @@ def assert_membership_level_allowed(
         leader = covenant.leader
         if leader is None:
             raise CourtGulfViolationError
-        servant_level = _raw_primary_level(character_sheet)
-        leader_level = _raw_primary_level(leader)
-        if power_tier_for_level(servant_level) >= power_tier_for_level(leader_level):
+        if power_tier_of_sheet(character_sheet) >= power_tier_of_sheet(leader):
             raise CourtGulfViolationError
         return
 

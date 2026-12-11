@@ -1367,8 +1367,8 @@ stats need combat balance; transfer service functions are independent.
 - Default authoring is empty → no live numeric change until staff author rows
   in `CovenantRoleBonus`. **[BUILT & WIRED — pending staff content]**
 - `ItemCapabilityGrant` model — items as capability sources, parallel to
-  `TechniqueCapabilityGrant`; carried is enough, magical gear ties its grant to its worn
-  condition. **[BUILT & WIRED — #4445, ADR-4445]**
+  `TechniqueCapabilityGrant`; carried is enough; a capability from a worn condition stays
+  on the condition. **[BUILT & WIRED — #4445, ADR-4445]**
 - `_get_item_sources` extension to `get_capability_sources_for_character` (source type
   `ITEM`), and the agency oracle's item term. **[BUILT & WIRED — #4445]**
 

@@ -3523,7 +3523,6 @@
   - alternate_self_emergences <- forms.AlternateSelf
   - hidden_features <- forms.HiddenFeature
   - worn_on_items <- items.ItemWornCondition
-  - item_capability_grants <- items.ItemCapabilityGrant
   - ward_reactions <- room_features.RoomWardDetails
   - defense_progression_projects <- room_features.DefenseProgressionDetails
   - miracleappliedcondition_applied <- worship.MiracleAppliedCondition
@@ -5526,7 +5525,6 @@
   - item_template -> items.ItemTemplate [FK] (nullable)
   - item_instance -> items.ItemInstance [FK] (nullable)
   - capability -> conditions.CapabilityType [FK]
-  - while_condition -> conditions.ConditionTemplate [FK] (nullable)
 
 ### ItemCheckModifier
 **Foreign Keys:**
@@ -10282,6 +10280,7 @@
   - writer_account -> evennia.AccountDB [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - place -> scenes.Place [FK] (nullable)
+  - room -> evennia_extensions.RoomProfile [FK] (nullable)
   - language -> species.Language [FK] (nullable)
   - fury_committed -> magic.FuryTier [FK] (nullable)
   - attributed_companion -> companions.Companion [FK] (nullable)

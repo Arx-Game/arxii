@@ -526,11 +526,6 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         per-instance to drop here.
         """
         super().save_related(request, form, formsets, change)
-        # The properties are saved after the condition and its stages, so the marks an
-        # item grant reads off them are dropped here, not by the rows' own saves (#4445).
-        form.instance.__dict__.pop("cached_property_ids", None)
-        for stage in form.instance.cached_stages:
-            stage.__dict__.pop("cached_property_ids", None)
         from world.magic.services.technique_effects import (  # noqa: PLC0415
             bump_technique_catalog_revision,
         )
@@ -557,12 +552,6 @@ class ConditionStageAdmin(admin.ModelAdmin):
     @admin.display(boolean=True, description="Has Thumbnail")
     def has_thumbnail(self, obj):
         return bool(obj.thumbnail)
-
-    def save_related(self, request, form, formsets, change):
-        """Drop the stage's cached property ids: the M2M is saved after the row, so its
-        own save cannot (#4445)."""
-        super().save_related(request, form, formsets, change)
-        form.instance.__dict__.pop("cached_property_ids", None)
 
     def get_search_results(self, request, queryset, search_term):
         """Autocomplete honours the requesting admin's own narrowed field (#4089): the

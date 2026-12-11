@@ -87,8 +87,8 @@ class ItemCapabilityGrantInline(admin.TabularInline):
     fk_name = "item_template"
     formset = OneRowPerFormSet
     extra = 0
-    fields = ["capability", "value", "while_condition"]
-    autocomplete_fields = ["capability", "while_condition"]
+    fields = ["capability", "value"]
+    autocomplete_fields = ["capability"]
     verbose_name = "Capability it gives"
     verbose_name_plural = "Capabilities it gives"
 

@@ -296,33 +296,14 @@ class AStaffMemberGivesTheCrowbarForce(_ATorchInHerPack):
         self.assertFalse(ItemCapabilityGrant.objects.filter(item_template=self.crowbar_kind))
         self.assertFalse(self.can_pry(self.ysmay))
 
-    def test_one_crowbar_cannot_run_its_force_through_a_condition_it_does_not_give(self) -> None:
-        unrelated = ConditionTemplateFactory(name="Steady grip")
-        url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
-
-        refused = self.post_a_row(
-            url,
-            ItemCapabilityGrant,
-            {
-                "capability": str(self.force.pk),
-                "value": str(CROWBAR_FORCE),
-                "while_condition": str(unrelated.pk),
-            },
-        )
-
-        self.assertEqual(refused.status_code, 200)
-        self.assertContains(refused, "This item does not put that condition on its wearer.")
-        self.assertFalse(ItemCapabilityGrant.objects.filter(item_instance=self.crowbar))
-
-    def test_a_crowbar_cannot_wear_a_condition_that_raises_a_capability(self) -> None:
+    def test_a_crowbar_may_give_a_condition_that_raises_a_capability(self) -> None:
+        """A capability a condition gives is the condition's: gear may give such a
+        condition, and the grant on the item is a different thing (#4445)."""
         mighty = ConditionTemplateFactory(name="Mighty")
         ConditionCapabilityEffectFactory(condition=mighty, capability=self.force, value=3)
         url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
 
-        refused = self.post_a_row(url, ItemWornCondition, {"condition": str(mighty.pk)})
+        saved = self.post_a_row(url, ItemWornCondition, {"condition": str(mighty.pk)})
 
-        self.assertEqual(refused.status_code, 200)
-        self.assertContains(
-            refused, "This condition raises a capability. Put the capability on the item instead."
-        )
-        self.assertFalse(ItemWornCondition.objects.filter(item_instance=self.crowbar))
+        self.assertEqual(saved.status_code, 302, saved.content[:800])
+        self.assertTrue(ItemWornCondition.objects.filter(item_instance=self.crowbar))

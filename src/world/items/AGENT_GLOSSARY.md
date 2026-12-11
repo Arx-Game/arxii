@@ -261,5 +261,5 @@ A condition an item puts on whoever wears it (`ItemWornCondition`: the item, the
 _Avoid_: enchantment (a facet is imagery and a flat bonus), item buff, gear power
 
 **Capability grant (item)** (#4445, ADR-4445):
-A capability an item gives whoever carries it (`ItemCapabilityGrant`): a kind of item (every torch) or one item, the capability, and its value. Carried is enough, in her hands, worn or in a bag she carries. It is the item's capability source (`CapabilitySourceType.ITEM`), named for the item on her roll ("Fire: Torch") and marked with the template's properties. A magical grant names the worn condition it runs through (`while_condition`), which gates it and charges each use the condition's anima cost.
+A capability an item gives whoever carries it (`ItemCapabilityGrant`): a kind of item (every torch) or one item, the capability, and its value. Carried is enough, in her hands, worn or in a bag she carries. It is the item's capability source (`CapabilitySourceType.ITEM`), named for the item on her roll ("Fire: Torch") and marked with the template's properties. It is for gear that gives a capability directly; a capability a worn condition gives stays on the condition (**Worn condition**, above), a different thing.
 _Avoid_: equipment source (an item in a pouch is not equipment), item capability effect, tool power

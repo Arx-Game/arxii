@@ -787,8 +787,8 @@ conjured barrier, keeps them). Declaring an object action in a READY-pace fight 
   capability (species gifts, distinctions, alternate forms), summed, no marks.
 - `ITEM` (`_get_item_sources`, #4445): one per kind of carried item (or one item) and
   capability, from `ItemCapabilityGrant`, at the best quality-scaled value, named for the item
-  and marked with its template's properties; a magical grant only while she holds its
-  `while_condition` from that item, adding the condition's marks and `gear_condition_id`.
+  and marked with its template's properties. A capability a condition gives, gear's
+  included, stays a `CONDITION` source.
   Read from cached rows: a repeat read makes no query. The agency oracle
   (`world.conditions.services.get_effective_capability_value`) adds the best item value per
   capability (`item_capability_values`). See items.md "Capability grants".

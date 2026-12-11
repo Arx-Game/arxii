@@ -522,15 +522,14 @@ class ItemWornConditionInline(admin.TabularInline):
 
 
 class ItemCapabilityGrantForItemInline(admin.TabularInline):
-    """The capabilities this one item gives whoever carries it (#4445). A magical item's
-    grant names the condition the item puts on its wearer, saved above it first."""
+    """The capabilities this one item gives whoever carries it (#4445)."""
 
     model = ItemCapabilityGrant
     fk_name = "item_instance"
     formset = OneRowPerFormSet
     extra = 0
-    fields = ["capability", "value", "while_condition"]
-    autocomplete_fields = ["capability", "while_condition"]
+    fields = ["capability", "value"]
+    autocomplete_fields = ["capability"]
     verbose_name = "Capability it gives"
     verbose_name_plural = "Capabilities it gives"
 

@@ -242,7 +242,6 @@ class ItemCapabilityGrantFactory(factory.django.DjangoModelFactory):
     item_instance = None
     capability = factory.SubFactory("world.conditions.factories.CapabilityTypeFactory")
     value = 5
-    while_condition = None
 
 
 class EquippedItemFactory(factory.django.DjangoModelFactory):

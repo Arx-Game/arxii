@@ -180,13 +180,14 @@ theft tracking, and provenance queries for items that matter.
 
 ## Capability grants: a carried item gives a capability (#4445) [BUILT & WIRED]
 
-`ItemCapabilityGrant` (`world/items/models.py`) is the one path an item gives a capability
-by, mundane or magical (ADR-4445). A row names a kind of item (`item_template`: every torch)
-or one item (`item_instance`), never both (a `CheckConstraint`), plus `capability` (PROTECT),
-`value` (on the capability ladder, at least 1) and a nullable `while_condition`
-(`ConditionTemplate`, PROTECT). One row per owner, capability and condition (a blank
-condition counts as a value). Staff author rows in the "Capabilities it gives" inline on
-every item template page (all-kinds and the four family pages) and on the item instance page.
+`ItemCapabilityGrant` (`world/items/models.py`) is how gear that gives a capability
+directly (a torch, a crowbar) gives it (ADR-4445). A capability that comes from a condition
+stays on the condition (see "Worn conditions" below): the two are different things. A row
+names a kind of item (`item_template`: every torch) or one item (`item_instance`), never both
+(a `CheckConstraint`), plus `capability` (PROTECT) and `value` (on the capability ladder, at
+least 1). One row per owner and capability. Staff author rows in the "Capabilities it gives"
+inline on every item template page (all-kinds and the four family pages) and on the item
+instance page.
 
 - **Carried is enough.** `get_capability_sources_for_character` reads
   `_get_item_sources` (`world/mechanics/services.py`): every item in
@@ -198,39 +199,30 @@ every item template page (all-kinds and the four family pages) and on the item i
   record reads "<capability>: <item>" ("Fire: Torch"). Its marks (`effect_property_ids`) are
   the template's `ItemTemplateProperty` rows, never the item's runtime object properties.
 - **Value.** A grant on a kind of item is multiplied by the item's quality tier
-  `stat_multiplier` (rounded as weapon damage is); an item with no tier, a grant on one item
-  and a magical grant count at the authored value. Two items of one kind give one source at
+  `stat_multiplier` (rounded as weapon damage is); an item with no tier and a grant on one item
+  count at the authored value. Two items of one kind give one source at
   the better value; a torch and a lantern are two sources.
 - **Both oracles.** The agency oracle (`get_effective_capability_value`) adds the best item
   value per capability (`item_capability_values`), never the sum. A condition that lowers a
   capability (a debuff) lowers each item source of it too, as it lowers a condition's.
-- **Magical gear.** A grant with `while_condition` counts only while the carrier holds that
-  condition with `source_item` set to the same item, so wearing and attunement still decide
-  (a mantle in her pack gives nothing). It adds the condition's and its current stage's
-  properties to the marks and sets `CapabilitySource.gear_condition_id`, which
-  `gear_condition_with_cost` reads to charge each movement or dodge use the condition's
-  anima cost (ADR-5074). `clean()` refuses a condition the item (or, for a template row, no
-  item of that kind) puts on its wearer.
-- **Cost.** A plain tool's roll bonus is free; a crowbar used to climb in a fight costs
-  physical fatigue, as any non-technique source does.
+- **Cost.** A tool's roll bonus is free; a crowbar used to climb in a fight costs
+  physical fatigue, as any non-technique source does. Only a gear condition with an anima
+  cost pays anima (ADR-5074).
 - **Caches.** `ItemTemplate.cached_capability_grants`, `ItemTemplate.cached_default_properties`
   and `ItemInstance.cached_capability_grants` are `PrunedCachedProperty` lists popped by the
-  rows' own writes (`PopsParentRowsMixin`); `ConditionTemplate.cached_property_ids` and
-  `ConditionStage.cached_property_ids` are dropped by the condition admin's `save_related`
-  and the Power Builder. A repeat read makes no query.
+  rows' own writes (`PopsParentRowsMixin`). A repeat read makes no query.
 
 ## Worn conditions: magical gear puts a condition on its wearer (#5074) [BUILT & WIRED]
 
 `ItemWornCondition` (`world/items/models.py`, next to `ItemStyle`) is a plain row: this
 item gives its wearer this `ConditionTemplate` (`item_instance`, `condition` PROTECT,
 nullable `mantle_level`, unique per item and condition). The condition carries the item's
-check bonuses, resistances, debuffs and properties, and gates its magic: a capability the
-item gives lives on its `ItemCapabilityGrant`, tied to the condition (#4445, above). A gear
-condition may lower a capability but never raise one: the admin refuses a raising
-`ConditionCapabilityEffect` on a condition an item gives, and an `ItemWornCondition` naming
-a condition that raises one. No data migration moved existing rows: production held no item
-worn-condition rows (2026-12-10 dump) and the owner ruled none needed. Staff author the rows in an inline on the item's admin page. Armor, crafted
-bonuses, facets and mantle passives keep their own paths and stay free while worn.
+check bonuses, resistances, capabilities and the properties that reach applications. A
+capability a condition gives is the condition's, wherever the condition comes from: any
+condition may raise or lower one, a gear condition included, and the admin refuses neither
+(owner ruling 2026-12-11, ADR-4445). A capability an item gives directly is an
+`ItemCapabilityGrant` (above) instead. Staff author the rows in an inline on the item's
+admin page. Armor, crafted bonuses, facets and mantle passives keep their own paths and stay free while worn.
 
 - **Reconcile.** `reconcile_worn_conditions(sheet, apply_rows=())`
   (`world/items/services/worn_conditions.py`) is called by `equip_item` (naming the rows of

@@ -268,8 +268,33 @@ class Covenant(SharedMemoryModel):
         if self.covenant_type == CovenantType.COURT:
             if self.leader_id is None:
                 raise ValidationError({"leader": "Court covenants require a leader."})
+            self._clean_leader_can_have_servants()
         elif self.leader_id is not None:
             raise ValidationError({"leader": "Only Court covenants may set a leader."})
+
+    def _clean_leader_can_have_servants(self) -> None:
+        """Raise when the master sits at power tier 1: no servant could be sworn in.
+
+        The induction gulf wants every servant at least one tier below the master and
+        tier 1 is the lowest, so a tier 1 master heads a dead Court (#4439). Reads the
+        tier through the same helper the gulf uses so the two cannot disagree.
+        """
+        from world.covenants.mentorship import power_tier_of_sheet  # noqa: PLC0415
+        from world.progression.models.unlocks import TIER_ONE_MAX_LEVEL  # noqa: PLC0415
+        from world.progression.services.skill_development import (  # noqa: PLC0415
+            get_character_path_level,
+        )
+
+        leader = self.leader
+        if power_tier_of_sheet(leader) > 1:
+            return
+        level = get_character_path_level(leader.character)
+        msg = (
+            f"The master has primary class level {level}, which is power tier 1. "
+            "A Court needs servants at least one power tier lower, so give the master "
+            f"a primary class level above {TIER_ONE_MAX_LEVEL} and save again."
+        )
+        raise ValidationError({"leader": msg})
 
     def clean(self) -> None:
         super().clean()

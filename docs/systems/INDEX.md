@@ -1850,16 +1850,16 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `reconcile_worn_conditions` / `reconcile_item_wearers` / `release_worn_conditions`
   (`world/items/services/worn_conditions.py`) are called from `equip_item`, `unequip_item`,
   `spend_resonance_for_imbuing`, the item admin and the delete paths. A gear condition may
-  lower a capability but never raise one; the item's capability lives on its
-  `ItemCapabilityGrant` tied to the condition (#4445). Each movement and dodge use of such a
-  grant charges the condition's `reactive_anima_cost` and overspends into Soulfray
+  raise or lower a capability like any other condition; an item that gives a capability
+  directly uses `ItemCapabilityGrant` instead (#4445). Each movement and dodge use of a
+  gear condition's power charges the condition's `reactive_anima_cost` and overspends into Soulfray
   (`gear_condition_with_cost`, `world/combat/services/movement_use.py`). See
   [items.md](items.md) "Worn conditions" and [conditions.md](conditions.md) "Gear conditions".
 - **Item capability grants (#4445, ADR-4445):** `ItemCapabilityGrant` (`world/items/models.py`):
   a kind of item or one item gives a capability to whoever carries it, bags included
   (`CharacterCarriedItemsHandler.everything`). `_get_item_sources` /
   `item_capability_values` (`world/mechanics/services.py`) feed both capability oracles as
-  `CapabilitySourceType.ITEM` sources; a magical grant runs through its `while_condition`.
+  `CapabilitySourceType.ITEM` sources.
   See [items.md](items.md) "Capability grants".
 - **Source:** `src/world/conditions/`
 - **Details:** [conditions.md](conditions.md)
@@ -5150,6 +5150,11 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   read-marking POST, is the exception — it doesn't gate reads at all, it privately records the
   calling account's own read state and is never serialized to any other viewer. See scenes.md's
   "Play API (narrative reader)" section.
+- **History titles and a scene-less line's room (#5482):** `world/scenes/play_titles.py`
+  (`ConversationNames`) gives each History row a real title, participants and excerpt through the
+  viewer's own scene access and masks; `Interaction.room` (FK `RoomProfile`, set by
+  `interaction_services.room_profile_of`) keeps conversations in different rooms apart. The
+  conversations list is newest first and pages back on the same signed cursor.
 - **Cross-device attention counting (#3774):** `account_attention(*, account, entries) ->
   AccountAttention` (`world/scenes/attention_services.py`) answers what is waiting for each of an
   account's characters, in five queries total, none per character/row; it deliberately never calls
@@ -8859,7 +8864,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     Unique `(covenant, tier)` and `(covenant, name)`.
   - **`Covenant.leader`** (#1589) — FK → `character_sheets.CharacterSheet`
     (`null=True`, `on_delete=SET_NULL`). Required for COURT covenants, forbidden for others.
-    Identifies the master character.
+    Identifies the master character. The master may be a worshipped being's avatar sheet
+    (#4439); `Covenant.clean` refuses a master at power tier 1.
   - **`CourtPact`** (#1589) — per-(Court covenant, servant) sworn-fealty bond. Fields:
     `covenant` FK (PROTECT), `servant_sheet` FK → `CharacterSheet` (PROTECT),
     `granted_pull_cap` (PositiveSmallIntegerField — master-set thread-pull ceiling,
@@ -11478,8 +11484,10 @@ rite; the being becomes her patron. Full doc: `docs/systems/pacts.md`; ADR-4341.
   (`accept_pact`); telnet `pact`, `pact/renounce <being>`, `pledge/close/accept`; web
   `PactCard` in the sheet's worship section; admin Pacts section on the Being Service builder
   and the pledge's "Pact offered at the close" field.
-- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), a being
-  leading a Court (#4439), commitments that trigger on their own (#4440).
+- **A being leads a Court (#4439):** the avatar sheet is the Court master; stacking with Chosen
+  and pact is allowed (ADR-4439-A).
+- **Not built** (own issues): follower pacts (#4437), spirit companions (#4438), commitments
+  that trigger on their own (#4440).
 
 ### Wills & Estate Settlement (#1985)
 Death opens a settlement window; the estate executes through the first of three doors —
