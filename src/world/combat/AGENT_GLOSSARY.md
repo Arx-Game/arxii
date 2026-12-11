@@ -65,8 +65,12 @@ The social-combat maneuver by which a PC breaks an opponent's nerve — rolling 
 _Avoid_: intimidate (that name is the CheckType), frighten, cow
 
 **Taunt**:
-The social-combat maneuver by which a PC draws an NPC's aggro by rolling wits + Persuasion + Intimidation to accumulate threat on the existing `ThreatRecord` seam, biasing the NPC's target selection toward the taunter next round. Aimed at another player character it is instead one roll, the target's: the **Taunt Potency** is the taunter's check rating for the Taunt check type (no dice, nothing spent), the target rolls the tuned check (Composure) against it and gets a **Rolled surge** (`TAUNT_RECEIVED`) (#4737).
+One `taunt` action for a scene and a fight (#5328). In a scene it is a request the target answers, rolling the Taunt check. In a fight it is the round's declared maneuver, by which a PC draws an NPC's aggro by rolling wits + Persuasion + Intimidation to accumulate threat on the existing `ThreatRecord` seam, biasing the NPC's target selection toward the taunter next round. Aimed at another player character it is instead one roll, the target's: the **Taunt Potency** is the taunter's check rating for the Taunt check type (no dice, nothing spent), the target rolls the tuned check (Composure) against it and gets a **Rolled surge** (`TAUNT_RECEIVED`) (#4737). A taunt that lands leaves **Taunted** on its target: in a scene the taunter's Success or better, in a fight a Success at an opponent or a failed Composure roll by a fighter (also an NPC's authored taunt).
 _Avoid_: mock, aggro (colloquial). Not **Provoke** (below): Taunt biases an NPC's choice through threat, Provoke removes the choice.
+
+**Taunted** (#5328):
+The condition staff designate on `SocialManeuverConfig.taunt_success_condition` and a landed **Taunt** leaves on its target, at the taunter's success level in a scene or the target's failed Composure level in a fight. Staff author its name and text. It lands at once, so the configuration refuses one whose category alters behaviour, that cannot be broken free of, or with a stage that feeds intensity. Break Free, Rally and Calm shake it off. Intimidate leaves its own separate condition, never Taunted.
+_Avoid_: Goaded, Humiliated (that name stays with the justice punishment)
 
 **Provoke** (#4584):
 A condition with `ConditionTemplate.forces_attack_on_source` on an NPC opponent: it attacks only the condition's source (`source_character`), from the round after the condition lands (the hard form of Taunt's soft threat bias). An active engagement lock wins; a source who is down, untargetable or out of the fight leaves the opponent choosing as normal; charmed, turned and summoned opponents ignore it. Read by `select_npc_actions` through `provoking_instances_by_target`.
@@ -237,7 +241,7 @@ The authored `SurgeTuning` row for one rolled surge kind (unique per `trigger_ki
 _Avoid_: surge config, surge rule
 
 **Degree Band** (#4737):
-A `SurgeDegreeBand` row: what one roll outcome does for one Surge Tuning (`intensity`, `control_change`, an optional `condition`). One band per outcome; a roll with no band of its own takes the nearest worse band, or the lowest. A better outcome never gives a lower beneficial number, checked as a set on save (`surge_bands.validate_surge_bands`, the model `clean` and the admin inline formset). A compulsion such as Goaded is an ordinary authored `ConditionTemplate` attached to a band; it is a debuff with its own effects, not a code term and not a targeting lock. A band's condition is a cost unless it is a **Feeding Condition** (#4739): that one is a benefit, and a band on a failed roll (success level below 1) may not carry it.
+A `SurgeDegreeBand` row: what one roll outcome does for one Surge Tuning (`intensity`, `control_change`, an optional `condition`). One band per outcome; a roll with no band of its own takes the nearest worse band, or the lowest. A better outcome never gives a lower beneficial number, checked as a set on save (`surge_bands.validate_surge_bands`, the model `clean` and the admin inline formset). A compulsion is an ordinary authored `ConditionTemplate` attached to a band; it is a debuff with its own effects, not a code term and not a targeting lock. A band's condition is a cost unless it is a **Feeding Condition** (#4739): that one is a benefit, and a band on a failed roll (success level below 1) may not carry it.
 _Avoid_: tier, step, result row
 
 **Feeding Condition** (#4739, ADR-4737 amendment):

@@ -718,6 +718,14 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   and the round payload gives the roll to the surged player, a GM and staff and nobody else.
   Inert until staff author `SurgeTuning`/`SurgeDegreeBand` rows (and, for the hurt-ally
   surge, the flow and trigger definition rows); see `combat-build-history.md`.
+- **One Taunt for a scene and a fight (#5328), journey-proven (`test_taunt_journeys`,
+  `test_taunt_properties`).** `taunt` is one registry action: a scene request the target
+  answers, or the round's declared maneuver (a taunter outside the fight joins it in one
+  step). A landed taunt leaves the staff-designated Taunted (`SocialManeuverConfig.taunt_success_condition`),
+  at the success level in a scene, at a Success against an opponent, or at the negated level
+  when a fighter (or an NPC's authored taunt entry's target) fails Composure. A fight's taunt
+  at a player character now reads her Taunting consent group. Inert until staff author Taunted,
+  the Taunt row and the group (the Required content dashboard lists each); see `docs/adr/adr-5328-one-taunt-action-for-scenes-and-fights.md`.
 - **Emotional conditions feed intensity (#4739, slice 3 of #4727), journey-proven
   (`test_emotional_condition_journeys`).** Each round opening, a player character whose
   conditions' current stages set `intensity_per_round` gains their sum as one

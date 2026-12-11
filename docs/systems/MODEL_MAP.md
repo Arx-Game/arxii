@@ -2987,6 +2987,7 @@
   - demoralize_check_type -> checks.CheckType [FK] (nullable)
   - parley_check_type -> checks.CheckType [FK] (nullable)
   - rally_success_condition -> conditions.ConditionTemplate [FK] (nullable)
+  - taunt_success_condition -> conditions.ConditionTemplate [FK] (nullable)
 
 ### SpectacleConfig
 
@@ -3086,6 +3087,7 @@
 - `apply_interpose_outcome(pre_payload: 'DamagePreApplyPayload', result: 'ChallengeResolutionResult', *, interposer_sheet: 'CharacterSheet | None' = None) -> 'None' - Map a graded interpose resolution onto *pre_payload*.`
 - `apply_position_cover(character: 'Character', damage: 'int', damage_type: 'DamageType | None') -> 'int' - Subtract attack-cover from damage.`
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
+- `apply_taunted(target: 'ObjectDB', *, source_character: 'ObjectDB | None', severity: 'int') -> 'bool' - Lay the designated Taunted condition on ``target`` at ``severity`` (#5328).`
 - `assess_break_bar(encounter: 'CombatEncounter', action_outcomes: 'list[ActionOutcome]') -> 'None' - Assess break-bar depletion for all boss opponents with a break bar (#2642).`
 - `begin_declaration_phase(encounter: 'CombatEncounter') -> 'None' - Advance round_number by 1 and set status to DECLARING.`
 - `caught_by_detonation(encounter: 'CombatEncounter', position: 'Position') -> 'list[CombatOpponent]' - Every ACTIVE, ENEMY-allegiance opponent whose objectdb occupies *position*.`
@@ -3138,6 +3140,7 @@
 - `increment_probing(opponent: 'CombatOpponent', amount: 'int') -> 'None' - Add ``amount`` to an opponent's probing counter (clamped at zero) and persist.`
 - `is_combat_npc_typeclass(objectdb: 'ObjectDB') -> 'bool' - Return True iff the ObjectDB's typeclass is the CombatNPC class.`
 - `join_and_declare_rally(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', ally: 'CombatParticipant') -> 'CombatRoundAction' - Join the fight ``ally`` is in and declare a Rally on them (#3771).`
+- `join_and_declare_taunt(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Join the fight ``target`` is in and declare a Taunt at them (#5328).`
 - `join_encounter(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Allow a PC to join an active combat encounter.`
 - `leave_encounter(participant: 'CombatParticipant') -> 'None' - Allow a participant to voluntarily leave an Open Encounter between rounds.`
 - `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`

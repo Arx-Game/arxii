@@ -92,7 +92,7 @@ TAUNT_POTENCY = 14
 BOND_DEPTH = 10
 HURT_POTENCY_BASE = 5
 HURT_POTENCY_PER_DEPTH = 1
-GOADED_PENALTY = -10
+RATTLED_PENALTY = -10
 # Mira's Taunt check is her "presence" stat alone, weight 1, at one point per stat level
 # (the conversion range below), so her rating is the stat value plus the level term. This
 # scene authors no CHECK level baselines, so the level term is 0 (a level term is a share of
@@ -183,13 +183,13 @@ class _SurgeField(JourneyCase):
         SurgeDegreeBandFactory(tuning=tuning, outcome=self.success, intensity=success)
         return tuning
 
-    def author_goaded(self, check_type):
+    def author_rattled(self, check_type):
         """A debuff condition whose penalty applies to ``check_type`` rolls."""
-        goaded = ConditionTemplateFactory(name="Goaded")
+        rattled = ConditionTemplateFactory(name="Rattled")
         ConditionCheckModifierFactory(
-            condition=goaded, check_type=check_type, modifier_value=GOADED_PENALTY
+            condition=rattled, check_type=check_type, modifier_value=RATTLED_PENALTY
         )
-        return goaded
+        return rattled
 
     def give_mira_a_taunt_check(self) -> None:
         """Mira's Taunt check: her presence stat alone, so her rating is ``TAUNT_RATING``.
@@ -356,7 +356,7 @@ class BeingTauntedByAnNpc(_SurgeField):
         self.assertTold(self.tomas, "[Composure")
         self.assertTold(self.tomas, "Mira surges.")
         # What the roll did stays Mira's own: no potency, intensity, control or condition.
-        for secret in ("potency", "Intensity", "control", "Goaded"):
+        for secret in ("potency", "Intensity", "control", "Rattled"):
             self.assertNotTold(self.tomas, secret)
             self.assertNotIn(secret, str(frame))
         self.assertTold(self.mira, "[Composure")
@@ -411,7 +411,7 @@ class BeingTauntedByAnotherPlayer(_SurgeField):
 
     def test_the_potency_is_the_taunter_s_rating_and_tomas_is_shown_the_roll(self) -> None:
         told = self.telnet(self.mira, "combat taunt Tomas")
-        self.assertIn("You taunt your ally.", told)
+        self.assertIn("You taunt Tomas.", told)
 
         self.resolve(self.partial)
 
@@ -477,7 +477,7 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
             partial=PARTIAL_INTENSITY,
             success=SUCCESS_INTENSITY,
             partial_control=-1,
-            partial_condition=self.author_goaded(self.composure),
+            partial_condition=self.author_rattled(self.composure),
             check_type=self.composure,
         )
 
@@ -497,9 +497,9 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
 
         self.resolve(self.partial)
 
-        goaded = self.tuning.bands.get(outcome=self.partial).condition
+        rattled = self.tuning.bands.get(outcome=self.partial).condition
         self.assertTrue(
-            ConditionInstance.objects.filter(target=self.mira, condition=goaded).exists()
+            ConditionInstance.objects.filter(target=self.mira, condition=rattled).exists()
         )
         self.assertLess(self.composure_penalty(self.mira, self.composure), before)
         self.assertEqual(self.intensity(self.mira), PARTIAL_INTENSITY)
@@ -508,7 +508,7 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
         )
         self.assertTold(self.mira, "[Composure")
         self.assertTold(
-            self.mira, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded"
+            self.mira, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Rattled"
         )
 
     def test_a_failed_roll_to_a_player_s_taunt_leaves_his_next_composure_check_lower(self) -> None:
@@ -517,9 +517,9 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
 
         self.resolve(self.partial)
 
-        goaded = self.tuning.bands.get(outcome=self.partial).condition
+        rattled = self.tuning.bands.get(outcome=self.partial).condition
         self.assertTrue(
-            ConditionInstance.objects.filter(target=self.tomas, condition=goaded).exists()
+            ConditionInstance.objects.filter(target=self.tomas, condition=rattled).exists()
         )
         self.assertLess(self.composure_penalty(self.tomas, self.composure), before)
         self.assertEqual(
@@ -527,7 +527,7 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
         )
         self.assertTold(self.tomas, "[Composure")
         self.assertTold(
-            self.tomas, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded"
+            self.tomas, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Rattled"
         )
         # Mira, who taunted, carries no penalty.
         self.assertEqual(self.composure_penalty(self.mira, self.composure), 0)
@@ -539,7 +539,7 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
 
         self.assertFalse(ConditionInstance.objects.filter(target=self.tomas).exists())
         self.assertEqual(self.composure_penalty(self.tomas, self.composure), 0)
-        self.assertNotTold(self.tomas, "Goaded")
+        self.assertNotTold(self.tomas, "Rattled")
 
 
 class TheRoundPayloadShowsTheRollToTheRightPeople(_SurgeField):
@@ -555,7 +555,7 @@ class TheRoundPayloadShowsTheRollToTheRightPeople(_SurgeField):
             partial=PARTIAL_INTENSITY,
             success=SUCCESS_INTENSITY,
             partial_control=-1,
-            partial_condition=self.author_goaded(self.composure),
+            partial_condition=self.author_rattled(self.composure),
             check_type=self.composure,
         )
         self.gm = AccountFactory(username="surge_gm")
@@ -583,7 +583,7 @@ class TheRoundPayloadShowsTheRollToTheRightPeople(_SurgeField):
             self.assertEqual(beat["outcome"], "Partial")
             self.assertEqual(beat["potency"], TAUNT_POTENCY)
             self.assertEqual(beat["control_change"], -1)
-            self.assertEqual(beat["condition"], "Goaded")
+            self.assertEqual(beat["condition"], "Rattled")
             self.assertEqual(beat["trigger_kind"], SurgeTriggerKind.TAUNT_RECEIVED)
             self.assertEqual(beat["amount"], PARTIAL_INTENSITY)
             self.assertEqual(beat["narration"], "Mira surges.")

@@ -20,6 +20,7 @@ SEEDED_DEFAULTS = {
     "romantic": ConsentMode.EVERYONE,
     "general": ConsentMode.EVERYONE,
     "hostile": ConsentMode.ALL_BUT_BLACKLIST,
+    "taunt": ConsentMode.ALL_BUT_BLACKLIST,
     "manipulative": ConsentMode.ALL_BUT_BLACKLIST,
     "blackmail": ConsentMode.ALL_BUT_BLACKLIST,
     "drain": ConsentMode.ALL_BUT_BLACKLIST,
@@ -56,7 +57,7 @@ class BlackmailConsentCategoryTests(TestCase):
         self.assertIsNone(root.parent_id)
         # Every detriment-capable category hangs under All Antagonism (#2170), so a player's
         # one setting on the root closes every group beneath it.
-        for key in ("hostile", "blackmail", "manipulative", "theft", "boon", "drain"):
+        for key in ("hostile", "taunt", "blackmail", "manipulative", "theft", "boon", "drain"):
             leaf = SocialConsentCategory.objects.get(key=key)
             self.assertEqual(leaf.parent_id, root.pk, msg=f"{key} should hang under All Antagonism")
 

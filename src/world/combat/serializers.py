@@ -2913,8 +2913,8 @@ class TauntTargetSerializer(serializers.Serializer):
     """Write serializer for declaring a taunt (#2015, #4737).
 
     Name exactly one target: ``opponent_id`` (a ``CombatOpponent``, draws its aggro) or
-    ``participant_id`` (a ``CombatParticipant``, goads that player character into a rolled
-    surge). Encounter membership is checked in the view (``get_object_or_404``) and in
+    ``participant_id`` (a ``CombatParticipant``, who rolls Composure against the taunt).
+    Encounter membership is checked in the view (``get_object_or_404``) and in
     ``declare_taunt``.
     """
 

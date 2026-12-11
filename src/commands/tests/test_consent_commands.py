@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from commands.consent import CmdIntimidate, CmdSeduce, ConsentRequestCommand
+from commands.consent import CmdIntimidate, CmdSeduce, CmdTaunt, ConsentRequestCommand
 
 
 class AllSocialCommandsRegisteredTests(TestCase):
@@ -31,6 +31,7 @@ class AllSocialCommandsRegisteredTests(TestCase):
 
         expected = {
             "intimidate": CmdIntimidate,
+            "taunt": CmdTaunt,
             "persuade": CmdPersuade,
             "deceive": CmdDeceive,
             "flirt": CmdFlirt,

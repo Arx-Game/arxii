@@ -1300,6 +1300,16 @@ condition_id, terminal_resolver)` takes the designated id. Seed helpers:
 `designate_audere_conditions` (magic test factories), and the Berserk seed / factory, which
 make `FuryConfig` pk=1 when absent.
 | Inspired (Rally success) | `SocialManeuverConfig.rally_success_condition` | `world.combat.services.encounter.config.get_social_maneuver_config()` |
+| Taunted (a landed Taunt, #5328) | `SocialManeuverConfig.taunt_success_condition` | `world.combat.services.declarations.taunt.apply_taunted()` (scene resolver, fight Taunt, an NPC's authored taunt) |
+
+Taunted lands at once, so the configuration refuses a condition whose category alters
+behaviour or is not self-shakeable, one that cannot be broken free of, and one with a stage
+that feeds intensity (`SocialManeuverConfig.clean`, and `ConditionStage.clean` for a stage added
+later). It reaches Break Free and Rally by those same category and break-free fields, and Calm
+through an authored `RemoveConditionOnCheckConfig` row on Calm's `restore_sense` enhancement
+(`ensure_calm_removal`, the Berserk pattern; staff add one for the Taunted they author, and the
+handler rolls only when the target holds the condition). Intimidate's own condition is a
+separate staff-authored `APPLY_CONDITION` effect on its Success consequence.
 
 ## Admin
 

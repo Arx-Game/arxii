@@ -23,6 +23,7 @@ class SocialManeuverConfigTests(TestCase):
         self.assertEqual(SocialManeuverConfig.objects.count(), 1)
         self.assertIsNone(first.taunt_check_type_id)
         self.assertIsNone(first.rally_success_condition_id)
+        self.assertIsNone(first.taunt_success_condition_id)
 
 
 class ConditionFedRecordConstraintTests(TestCase):

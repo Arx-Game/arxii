@@ -7211,10 +7211,12 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description Declare a taunting maneuver against an opponent or an ally (#2015, #4737).
+     * @description Declare the round's Taunt at an opponent or another fighter (#2015, #4737, #5328).
      *
      *     Requires exactly one of ``opponent_id`` (an active opponent, drawing its aggro)
-     *     or ``participant_id`` (an active ally, goaded into a rolled surge).
+     *     or ``participant_id`` (another fighter, who rolls Composure against it). The same
+     *     ``taunt`` action a scene uses declares it, so a fighter who has closed Taunting
+     *     refuses it with her consent line.
      */
     post: operations['combat_taunt_create'];
     delete?: never;
@@ -56887,8 +56889,8 @@ export interface components {
      * @description Write serializer for declaring a taunt (#2015, #4737).
      *
      *     Name exactly one target: ``opponent_id`` (a ``CombatOpponent``, draws its aggro) or
-     *     ``participant_id`` (a ``CombatParticipant``, goads that player character into a rolled
-     *     surge). Encounter membership is checked in the view (``get_object_or_404``) and in
+     *     ``participant_id`` (a ``CombatParticipant``, who rolls Composure against the taunt).
+     *     Encounter membership is checked in the view (``get_object_or_404``) and in
      *     ``declare_taunt``.
      */
     TauntTargetRequest: {

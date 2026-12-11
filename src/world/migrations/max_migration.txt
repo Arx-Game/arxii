@@ -1,1 +1,1 @@
-0186_item_capability_grants
+0187_socialmaneuverconfig_taunt_success_condition

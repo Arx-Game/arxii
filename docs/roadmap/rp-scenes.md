@@ -47,7 +47,7 @@ The core RP experience — how players interact in scenes. Arx II replaces arcan
 ### Scene Actions — DONE (PR #348)
 - **Models:** SceneActionRequest (consent flow for targeted actions)
 - **Services:** Action request creation, consent handling, resolution
-- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py
+- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py. Taunt (#5328) is also the fight's declared taunt: one `taunt` action, a Taunting consent group under All Antagonism, and a designated Taunted condition left on a landed taunt (`docs/systems/INDEX.md`, "One Taunt").
 - **Frontend:** ActionPanel, ConsentPrompt, PersonaContextMenu components
 - **Constants:** SceneActionRequestStatus, SceneActionType
 

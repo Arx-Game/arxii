@@ -59,6 +59,7 @@ from commands.consent import (
     CmdPersuade,
     CmdRestoreSense,
     CmdSeduce,
+    CmdTaunt,
 )
 from commands.consent_preferences import CmdConsent
 from commands.consider import CmdConsider
@@ -357,6 +358,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdReact,
             CmdJudgePresentation,
             CmdIntimidate,
+            CmdTaunt,
             CmdAccept,
             CmdDecline,
             CmdPersuade,

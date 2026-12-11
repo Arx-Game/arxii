@@ -9752,15 +9752,16 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   effect (base 100, a percentage) scales the intensity by value / 100, `apply_rolled_surge(vow_scaled=True)`, #4739, #4783), and a hurt bonded ally
   (`escalation.apply_ally_hurt_surge`, fired by `ally_hurt_spike_handler` from the
   `escalation_spike_on_damage` room trigger, wound-scaled). Surfaces: `TauntAction`
-  (`opponent_id` XOR `ally_participant_id`), REST `taunt` (`participant_id` XOR
-  `opponent_id`), telnet `combat taunt <opponent or ally>`, `surge_beats` roll fields
+  (`actions.definitions.social`, key `taunt`, the one Taunt of a scene and a fight, #5328;
+  `opponent_id` XOR `ally_participant_id` in a fight), REST `taunt` (`participant_id` XOR
+  `opponent_id`, dispatching the same action), telnet `combat taunt <name>` and `taunt <name>`, `surge_beats` roll fields
   (outcome, potency, control_change, condition, roll, cause) for the surged player's owner,
   GMs and staff (a bystander gets only `id` and `narration`, and no beat at all when the
   narration is empty), the round log (the cause line over the roll caption, which reads
-  `Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Goaded`,
+  `Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Rattled`,
   with "bond difficulty" and "(the wound scaled it)" for a hurt ally, and
   `· surge +N` after the intensity when a rallier's surge intensity added N), an ally taunt in the
-  Combatants row menu and a "Taunting <name>" badge in Your Turn. On a player character a compulsion such as Goaded is a
+  Combatants row menu and a "Taunting <name>" badge in Your Turn. On a player character a compulsion is a
   debuff `ConditionTemplate` a band applies (owner call 2026-10-27), never a declaration
   lock. Not built: implore and challenge verbs, a Pressure card, a targeting lock. Journeys:
   `integration_tests/test_surge_rolls_journeys.py`, `test_taunt_targets_journeys.py`.
@@ -9842,7 +9843,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `SocialManeuverConfig` (singleton pk=1, `world/combat/models.py`) holds
   `taunt_check_type` (the taunter's own check; the target's composure roll is the
   `TAUNT_RECEIVED` tuning's check), `demoralize_check_type`, `parley_check_type` and
-  `rally_success_condition` (Inspired), each a nullable PROTECT FK. Rally's own check is the
+  `rally_success_condition` (Inspired) and `taunt_success_condition` (Taunted, #5328), each a
+  nullable PROTECT FK. Rally's own check is the
   `RALLIED` `SurgeTuning.check_type`, not a field here. Read through
   `world.combat.services.encounter.config.get_social_maneuver_config()` (cached singleton,
   created empty if missing). Rally rolls only the `RALLIED` tuning's check (no tuning: no
@@ -9851,8 +9853,25 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   designated check through `_social_verb_success_level(participant, check_type | None,
   action, target)`, where an unset or inactive check rolls nothing (success level 0). No
   row is found by name. Required content rows: `social-maneuver-taunt-check`,
-  `-demoralize-check`, `-parley-check`, `-rally-success-condition`, `rallied-tuning-check`,
-  and `emotional-condition-on-failure-band`.
+  `-demoralize-check`, `-parley-check`, `-rally-success-condition`,
+  `-taunt-success-condition`, `taunt-action-check`, `taunt-social-consent-category`,
+  `rallied-tuning-check`, and `emotional-condition-on-failure-band`.
+  **One Taunt (#5328) [BUILT & WIRED]:** the scene Taunt (an ActionTemplate row, key `taunt`,
+  consent group `taunt` "Taunting" under All Antagonism) and the fight's Taunt are one registry
+  action. A landed taunt calls `apply_taunted(target, source_character=, severity=)`
+  (`world/combat/services/declarations/taunt.py`), which reads
+  `taunt_success_condition` and lays nothing while it is unset. In a scene the severity is the
+  taunter's success level (the `taunt` resolver, `world/scenes/taunt_resolver.py`, after the
+  roll, for a player's answer and an NPC resolved at once); in a fight a Success at an
+  opponent leaves Taunted on its object at the success level (and threat), and a Composure
+  roll a fighter fails (also an NPC's authored taunt entry) leaves it at the negated level.
+  The fight path reads the target's consent settings through the same
+  `SocialConsentPrerequisite` (`TauntAction.check_availability` derives the face from the
+  seat). Telnet `taunt <name>` (`CmdTaunt`). Sample content seeds `<taunted>` and
+  `<intimidated>` (self-shakeable, with a Calm removal row each); Intimidate leaves
+  `<intimidated>`, never Taunted. Production has no sample rows and no migration seeds them
+  (`check-migration-seed-data` forbids it): staff author Taunted, the Taunt row and the
+  Taunting group, and the Required content dashboard lists each until they do.
 - **Effect-palette / allegiance / intangibility services (#1584):**
   - `combatants_hostile_to(actor) -> tuple[list[CombatParticipant], list[CombatOpponent]]` —
     returns the sets of `CombatParticipant`s and `CombatOpponent`s that are hostile to the

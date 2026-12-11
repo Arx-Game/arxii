@@ -426,6 +426,12 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   nothing. One request is one tagged check, on its first roll. `resolved_difficulty`
   stays what the target chose: the tag's difficulty step is added only to the roll. See
   `docs/systems/quirks.md`, "The check context".
+- **Taunt (#5328).** `taunt` is a social template action (`TauntAction`, template `Taunt`, consent
+  group `taunt`) that is also the fight's declared taunt. In a scene it is an ordinary request; the
+  `taunt` resolver (`world/scenes/taunt_resolver.py`, registered through `register_resolver`)
+  lays the designated Taunted on the target at the taunter's success level once the roll
+  lands, for a player character's answer and for an NPC resolved at once. See
+  `docs/systems/INDEX.md`, "One Taunt".
 - **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
   2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
   interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,

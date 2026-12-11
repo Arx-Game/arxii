@@ -565,7 +565,7 @@ describe('CombatantsList', () => {
     });
 
     it.each([
-      ['combat_taunt', 'Taunt'],
+      ['taunt', 'Taunt'],
       ['combat_demoralize', 'Demoralize'],
       ['combat_parley', 'Parley'],
       ['combat_mark', 'Mark'],
@@ -631,7 +631,7 @@ describe('CombatantsList', () => {
       expect(await screen.findByTestId('opponent-combat_parley-10')).toHaveTextContent(
         'ParleyForbiddenDaunting(−3)'
       );
-      expect(screen.getByTestId('opponent-combat_taunt-10')).toHaveTextContent('TauntHard(−1)');
+      expect(screen.getByTestId('opponent-taunt-10')).toHaveTextContent('TauntHard(−1)');
       expect(screen.getByTestId('opponent-combat_mark-10')).toHaveTextContent(/^Mark$/);
       expect(screen.getByTestId('opponent-combat_demoralize-10')).toHaveTextContent(/^Demoralize$/);
     });
@@ -648,11 +648,11 @@ describe('CombatantsList', () => {
       });
 
       await user.click(screen.getByTestId('opponent-menu-trigger-10'));
-      await user.click(await screen.findByTestId('opponent-combat_taunt-10'));
+      await user.click(await screen.findByTestId('opponent-taunt-10'));
 
       expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
       expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-        registryKey: 'combat_taunt',
+        registryKey: 'taunt',
         kwargs: { opponent_id: 10 },
       });
     });
@@ -670,7 +670,7 @@ describe('CombatantsList', () => {
       });
 
       await user.click(screen.getByTestId('opponent-menu-trigger-10'));
-      await user.click(await screen.findByTestId('opponent-combat_taunt-10'));
+      await user.click(await screen.findByTestId('opponent-taunt-10'));
 
       await waitFor(() => {
         expect(toastErrorMock).toHaveBeenCalledWith('Too far away to taunt.');
@@ -722,7 +722,7 @@ describe('CombatantsList', () => {
       });
 
       await user.click(screen.getByTestId('opponent-menu-trigger-10'));
-      await screen.findByTestId('opponent-combat_taunt-10');
+      await screen.findByTestId('opponent-taunt-10');
       expect(screen.queryByTestId('opponent-combat_engage-10')).not.toBeInTheDocument();
       expect(screen.queryByTestId('opponent-combat_disengage-10')).not.toBeInTheDocument();
     });
@@ -1042,11 +1042,11 @@ describe('ally taunt menu', () => {
     });
 
     await user.click(screen.getByTestId('participant-menu-trigger-2'));
-    await user.click(await screen.findByTestId('participant-combat_taunt-2'));
+    await user.click(await screen.findByTestId('participant-taunt-2'));
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledTimes(1);
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
-      registryKey: 'combat_taunt',
+      registryKey: 'taunt',
       kwargs: { ally_participant_id: 2 },
     });
   });
@@ -1080,7 +1080,7 @@ describe('ally taunt menu', () => {
     });
 
     await user.click(screen.getByTestId('participant-menu-trigger-2'));
-    await user.click(await screen.findByTestId('participant-combat_taunt-2'));
+    await user.click(await screen.findByTestId('participant-taunt-2'));
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith('Cannot taunt yourself.');
