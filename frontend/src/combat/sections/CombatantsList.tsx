@@ -169,9 +169,7 @@ function HpBar({ health, maxHealth, className }: HpBarProps) {
 }
 
 /** One ally-targeted maneuver offered by a participant row's click-menu (#4737). */
-const ALLY_MANEUVERS: { key: 'taunt'; label: string }[] = [
-  { key: 'taunt', label: 'Taunt' },
-];
+const ALLY_MANEUVERS: { key: 'taunt'; label: string }[] = [{ key: 'taunt', label: 'Taunt' }];
 
 interface AllyMenuProps {
   participant: Participant;
