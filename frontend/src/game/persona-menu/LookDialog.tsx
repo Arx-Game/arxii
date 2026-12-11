@@ -84,7 +84,7 @@ function CastNote({ message, chips }: { message: string; chips: string[] }) {
 
 /** The named questions the Study menu asks, beside a general study and the sights. */
 const STUDY_PURPOSES: { purpose: string; label: string }[] = [
-  { purpose: 'identity', label: 'Identity' },
+  { purpose: 'identity', label: 'Who this is' },
   { purpose: 'mood', label: 'Mood' },
 ];
 
@@ -115,7 +115,7 @@ function StudyMenu({
             key={sight.technique_id}
             onSelect={() => onStudy({ technique_id: sight.technique_id })}
           >
-            With {sight.name}
+            Study with {sight.name}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

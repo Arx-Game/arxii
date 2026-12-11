@@ -423,7 +423,7 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
     await user.click(await screen.findByRole('button', { name: 'Study' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'With <sight>' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Study with <sight>' }));
 
     expect(await screen.findByText('<stage description>')).toBeInTheDocument();
     expect(screen.queryByText('<telnet instruction>')).not.toBeInTheDocument();
@@ -474,7 +474,7 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
     await user.click(await screen.findByRole('button', { name: 'Study' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'With <sight>' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Study with <sight>' }));
 
     expect(await screen.findByText('<cast line>')).toBeInTheDocument();
     expect(screen.queryByText('<sight chip>')).not.toBeInTheDocument();
@@ -623,8 +623,8 @@ describe('PersonaMenu', () => {
     await screen.findByRole('menu');
     // Look, Glance and View sheet come first; Study is the fourth item.
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
-    await screen.findByText('Identity');
-    await user.click(screen.getByText('Identity'));
+    await screen.findByText('Who this is');
+    await user.click(screen.getByText('Who this is'));
 
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'study' },
