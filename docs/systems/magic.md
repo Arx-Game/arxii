@@ -3812,7 +3812,9 @@ page, the condition page's sight text, and an edit-only page for `CharacterScarL
 
 **A scar's entry line (#5422).** A Mage Scar carries two text fields,
 `MagicalAlterationTemplate.entry_line` (what the room reads when the bearer arrives) and
-`own_entry_line` (what she reads). Delivery and the wait, which each room keeps in memory
+`own_entry_line` (what she reads). The two lines are prose (`core_management/prose_fields.py`), so
+`MagicalAlterationTemplate` is now `CreditedContent` and records who wrote a library scar's lines.
+Delivery and the wait, which each room keeps in memory
 (`SCAR_ENTRY_LINE_WAIT_MINUTES = 60`, a placeholder, in `world/magic/constants.py`), are in
 `docs/systems/narrative.md`. `resolve_pending_alteration(..., entry_line="", own_entry_line="")`
 writes them on a scratch scar. `MagicalAlterationTemplate.clean()` and the serializer share

@@ -6890,6 +6890,8 @@
 
 ### MagicalAlterationTemplate
 **Foreign Keys:**
+  - written_by -> contributors.ContentContributor [FK] (nullable)
+  - reviewed_by -> contributors.ContentContributor [FK] (nullable)
   - condition_template -> conditions.ConditionTemplate [OneToOne]
   - origin_affinity -> magic.Affinity [FK]
   - origin_resonance -> magic.Resonance [FK]

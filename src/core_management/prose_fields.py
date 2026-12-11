@@ -58,6 +58,8 @@ PROSE_FIELD_NAMES = frozenset(
         "description_guidance",
         "description_reversed",
         "description_template",
+        # #5422: a Mage Scar's entry lines, what the room and the bearer read on arrival.
+        "entry_line",
         "epilogue",
         "example",
         "fit_notes",
@@ -75,6 +77,7 @@ PROSE_FIELD_NAMES = frozenset(
         "capture_cell_description",
         "capture_clue_description",
         "cg_hint",
+        "own_entry_line",
         "own_wording",
         "parentage_note",
         "instance_description",

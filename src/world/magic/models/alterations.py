@@ -17,6 +17,7 @@ from django.db.models import Q
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin
+from world.contributors.models import CreditedContent
 from world.items.constants import BodyRegion
 from world.magic.constants import (
     SCAR_ENTRY_LINE_MAX_LENGTH,
@@ -28,7 +29,7 @@ from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.techniques import Technique
 
 
-class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
+class MagicalAlterationTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """Template for a Mage Scar (permanent magical alteration).
 
     Mage-specific metadata layered on top of a ConditionTemplate. A Mage
