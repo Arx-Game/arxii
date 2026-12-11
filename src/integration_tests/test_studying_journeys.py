@@ -423,6 +423,14 @@ class StudyingAPerson(StudyingScenario):
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         self.assertEqual(LookResult.objects.filter(viewer=self.mira.sheet_data).count(), 1)
 
+        # A guess reads the stored miss: a wrong name still misses, and the right one reads
+        # a level higher and places her, with no new roll.
+        with force_every_check_outcome(self.success) as capture:
+            self.assertIn(CANT_PLACE, self.told(self.mira, "identify Grey Fox=Hobb"))
+            self.assertNotIn(CANT_PLACE, self.told(self.mira, "identify Grey Fox=Sable"))
+        self.assertEqual(capture.calls, [])
+        self.assertEqual(PersonaDiscovery.objects.count(), 1)
+
 
 class StudyingAThing(StudyingScenario):
     def test_only_the_people_a_credit_names_read_it_and_a_study_reads_it(self) -> None:
