@@ -218,6 +218,14 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
             get_effective_capability_value(self.ysmay.sheet_data, self.fire), TORCH_FIRE - SOAKED
         )
 
+    def test_a_gm_puppet_with_no_sheet_still_has_an_action_list(self) -> None:
+        puppet = create_object(
+            "typeclasses.characters.Character", key="Narrator", location=self.house
+        )
+
+        self.assertEqual(get_capability_sources_for_character(puppet), [])
+        self.assertIsInstance(get_player_actions(puppet), list)
+
     def test_a_repeat_read_of_what_she_carries_makes_no_query(self) -> None:
         self.assertEqual(item_capability_values(self.ysmay), {self.fire.pk: TORCH_FIRE})
 

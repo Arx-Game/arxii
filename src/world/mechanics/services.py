@@ -1926,7 +1926,7 @@ def _get_condition_sources(
         # No CharacterSheet → no capability mods from conditions can be derived;
         # capabilities are character-specific and conditions on a sheet-less
         # object don't materialize as CharacterModifier rows.
-        return []
+        return [], {}
     contributions = condition_capability_contributions(sheet)
     debuffs: dict[int, int] = {}
     for contribution in contributions:
