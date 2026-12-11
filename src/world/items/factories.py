@@ -18,6 +18,7 @@ from world.items.models import (
     FashionStyleBonus,
     GarmentMitigation,
     InteractionType,
+    ItemCapabilityGrant,
     ItemFacet,
     ItemInstance,
     ItemStyle,
@@ -221,6 +222,27 @@ class ItemWornConditionFactory(factory.django.DjangoModelFactory):
         "world.conditions.factories.ConditionTemplateFactory",
         default_duration_type=DurationType.PERMANENT,
     )
+
+
+class ItemCapabilityGrantFactory(factory.django.DjangoModelFactory):
+    """Factory for ItemCapabilityGrant (#4445): a capability an item gives its carrier.
+
+    Pass ``item_template`` (every item of that kind) or ``item_instance`` (one item); the
+    template defaults to a fresh one only when neither is given.
+    """
+
+    class Meta:
+        model = ItemCapabilityGrant
+
+    item_template = factory.Maybe(
+        "item_instance",
+        yes_declaration=None,
+        no_declaration=factory.SubFactory(ItemTemplateFactory),
+    )
+    item_instance = None
+    capability = factory.SubFactory("world.conditions.factories.CapabilityTypeFactory")
+    value = 5
+    while_condition = None
 
 
 class EquippedItemFactory(factory.django.DjangoModelFactory):

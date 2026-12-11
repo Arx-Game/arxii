@@ -27,6 +27,7 @@ from world.items.constants import GearArchetype
 from world.items.models import (
     DisguiseKitEffect,
     GarmentMitigation,
+    ItemCapabilityGrant,
     ItemCheckModifier,
     ItemTemplateAppearanceEffect,
     ItemTemplateProperty,
@@ -77,6 +78,19 @@ class ItemCheckModifierInline(admin.TabularInline):
     autocomplete_fields = ["check_type"]
     verbose_name = "Check Modifier"
     verbose_name_plural = "Check Modifiers"
+
+
+class ItemCapabilityGrantInline(admin.TabularInline):
+    """The capabilities every item of this kind gives whoever carries it (#4445)."""
+
+    model = ItemCapabilityGrant
+    fk_name = "item_template"
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = ["capability", "value", "while_condition"]
+    autocomplete_fields = ["capability", "while_condition"]
+    verbose_name = "Capability it gives"
+    verbose_name_plural = "Capabilities it gives"
 
 
 class ItemTemplatePropertyInline(admin.TabularInline):

@@ -3231,8 +3231,14 @@ def get_effective_capability_value(
     action_ctx: "PullActionContext | None" = None,
 ) -> int:
     """Effective capability value = innate baseline + CharacterModifier contributions
-    (distinctions/species/equipment via ModifierTarget.target_capability) + raw
-    condition contributions + the best (max) known-technique grant, floored at 0.
+    (distinctions, species gifts and alternate forms via ModifierTarget.target_capability)
+    + raw condition contributions + the best (max) known-technique grant + the best (max)
+    carried-item grant, floored at 0.
+
+    **Items (#4445):** the item term is the best value among the ``ITEM`` sources the
+    availability oracle reads (``world.mechanics.services.item_capability_values``), so both
+    oracles agree. The best, never the sum: two torches, or a torch and a lantern, count
+    once at the stronger.
 
     Distinct from get_capability_value (condition-only): this is the agency/requirement
     value — intrinsic capacity (identity) impaired by transient state.
@@ -3324,8 +3330,19 @@ def get_effective_capability_value(
         capability.pk, 0
     )
     pull_value = _active_pull_capability_grants(character_sheet).get(capability.pk, 0)
+    # world.mechanics.services imports this module.
+    from world.mechanics.services import item_capability_values  # noqa: PLC0415
+
+    item_value = item_capability_values(character_sheet.character).get(capability.pk, 0)
     return max(
-        0, baseline + modifier_total + condition_total + grant_floor + technique_value + pull_value
+        0,
+        baseline
+        + modifier_total
+        + condition_total
+        + grant_floor
+        + technique_value
+        + pull_value
+        + item_value,
     )
 
 

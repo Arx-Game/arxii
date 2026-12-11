@@ -849,6 +849,15 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         return list(self.conditiondamagedealtmodifier_set.all())
 
     @cached_property
+    def cached_property_ids(self) -> frozenset[int]:
+        """The properties this condition carries (#4445): a magical item grant's marks.
+
+        Staff edit them on the condition's admin page and the Power Builder; both drop
+        this (``ConditionTemplateAdmin.save_related``, ``_set_properties``).
+        """
+        return frozenset(self.properties.values_list("pk", flat=True))
+
+    @cached_property
     def reactive_handler(self) -> ConditionTemplateReactiveHandler:
         from world.conditions.handlers import ConditionTemplateReactiveHandler  # noqa: PLC0415
 
@@ -1048,6 +1057,15 @@ class ConditionStage(
         ``ConditionDamageDealtModifier.related_cache_fields``.
         """
         return list(self.conditiondamagedealtmodifier_set.all())
+
+    @cached_property
+    def cached_property_ids(self) -> frozenset[int]:
+        """The properties this stage carries (#4445): a magical item grant's marks.
+
+        A stage's own save clears it; the condition's admin page drops it after saving its
+        inlines' properties (``ConditionTemplateAdmin.save_related``).
+        """
+        return frozenset(self.properties.values_list("pk", flat=True))
 
 
 class ConditionStageOnEntry(SharedMemoryModel):
@@ -1256,6 +1274,25 @@ class ConditionCapabilityEffect(NaturalKeyMixin, ConditionOrStageEffect):
         if self.stage:
             return f"{self.stage.condition.name} ({self.stage.name}): {self.capability.name}"
         return f"{self.condition.name}: {self.capability.name}"
+
+    def clean(self) -> None:
+        """Refuse a raising row on a condition gear gives (#4445): an item's capability
+        lives on its ``ItemCapabilityGrant``, tied to the condition. Lowering is fine."""
+        super().clean()
+        if self.value <= 0:
+            return
+        condition_id = self.condition_id
+        if condition_id is None and self.stage_id is not None:
+            condition_id = self.stage.condition_id
+        if (
+            condition_id is not None
+            and ConditionTemplate.objects.filter(
+                pk=condition_id, worn_on_items__isnull=False
+            ).exists()
+        ):
+            raise ValidationError(
+                {"value": "Gear gives this condition. Put the capability on the item instead."}
+            )
 
 
 class ConditionModifierEffect(NaturalKeyMixin, ConditionOrStageEffect, DerivedAmountMixin):

@@ -81,7 +81,7 @@ from world.covenants.models import (
 )
 from world.distinctions.models import Distinction, DistinctionCrashoutCondition
 from world.forms.models import AlternateSelf, HiddenFeature
-from world.items.models import ItemTemplateProperty, ItemWornCondition
+from world.items.models import ItemCapabilityGrant, ItemTemplateProperty, ItemWornCondition
 from world.magic.audere import AudereThreshold
 from world.magic.audere_majora import (
     AudereMajoraFaithVariantAppliedCondition,
@@ -208,6 +208,13 @@ def _vow_effect_label(row: Any) -> str:
 
 def _worn_item_label(row: ItemWornCondition) -> str:
     """The item that gives the condition, by its own name (#5074)."""
+    return row.item_instance.display_name
+
+
+def _capability_grant_label(row: ItemCapabilityGrant) -> str:
+    """The kind of item, or the one item, whose grant runs through the condition (#4445)."""
+    if row.item_template_id is not None:
+        return row.item_template.name
     return row.item_instance.display_name
 
 
@@ -919,6 +926,17 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         Reads.PROPERTY,
         _fixed("a condition laid on others that carries it does not feed a shared feeling"),
         label=_fixed("Kindling config"),
+    ),
+    ReaderSource(
+        "item capability",
+        ItemCapabilityGrant,
+        "while_condition",
+        Reads.CONDITION,
+        lambda row: f"gives {row.capability.name} {row.value} while she holds it from the item",
+        label=_capability_grant_label,
+        related=("capability", "item_template", "item_instance__template"),
+        # A row per item can exist (one special crowbar), as for worn items.
+        read_by_query=True,
     ),
 )
 

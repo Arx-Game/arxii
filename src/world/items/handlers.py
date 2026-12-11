@@ -253,13 +253,18 @@ class CharacterCarriedItemsHandler:
     equipped items (an equipped item's game_object is also located on
     the wearer).
 
-    Mutators (pick up / drop / give / transfer) must call
-    ``character.carried_items.invalidate()`` so the next read re-fetches.
+    Mutators (pick up / drop / give / transfer, and putting an item in or taking it out
+    of a container) must call ``character.carried_items.invalidate()`` so the next read
+    re-fetches.
+
+    ``everything()`` adds what is inside the containers she carries, bags in bags
+    included (#4445): carrying an item in her pack is enough for it to give a capability.
     """
 
     def __init__(self, character: ObjectDB) -> None:
         self._character = character
         self._cached: list[ItemInstance] | None = None
+        self._everything: list[ItemInstance] | None = None
 
     @property
     def _items(self) -> list[ItemInstance]:
@@ -350,8 +355,35 @@ class CharacterCarriedItemsHandler:
                 return item
         return None
 
+    def everything(self) -> list[ItemInstance]:
+        """Every item she carries: her inventory plus the contents of the containers in it,
+        however deep (#4445). Cached with the inventory; one query per level of nesting
+        below a carried container, none when she carries no container."""
+        if self._everything is None:
+            from world.items.models import ItemInstance  # noqa: PLC0415
+
+            found = list(self._items)
+            seen = {item.pk for item in found}
+            frontier = [item.pk for item in found if item.template.is_container]
+            while frontier:
+                inner = [
+                    item
+                    for item in ItemInstance.objects.filter(
+                        contained_in_id__in=frontier
+                    ).select_related("template", "quality_tier", "game_object")
+                    if item.pk not in seen
+                ]
+                found.extend(inner)
+                seen.update(item.pk for item in inner)
+                frontier = [item.pk for item in inner if item.template.is_container]
+            self._everything = found
+        if not all(row.pk for row in self._everything):
+            self._everything = [row for row in self._everything if row.pk]
+        return list(self._everything)
+
     def invalidate(self) -> None:
         self._cached = None
+        self._everything = None
 
 
 class CharacterSheetOutfitsHandler:

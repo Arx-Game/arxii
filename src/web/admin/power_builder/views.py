@@ -232,6 +232,8 @@ def _set_properties(owner: object, current: set[int], wanted: set[int]) -> bool:
         owner.properties.remove(*(current - wanted))
     if wanted - current:
         owner.properties.add(*(wanted - current))
+    # A condition's marks are cached for the item grants that read them (#4445).
+    owner.__dict__.pop("cached_property_ids", None)
     return True
 
 

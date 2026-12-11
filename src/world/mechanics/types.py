@@ -189,10 +189,13 @@ class CapabilitySource:
     capability_id: int
     value: int
     source_type: CapabilitySourceType
-    source_name: str  # e.g., "Flame Lance", "Strength"
-    source_id: int
+    source_name: str  # e.g., "Flame Lance", "Strength", "Torch"
+    source_id: int  # an ITEM source's is the carried ItemInstance's pk
     effect_property_ids: list[int] = field(default_factory=list)
     prerequisite: Prerequisite | None = None
+    # An ITEM source from a magical grant: the condition the item puts on its wearer, which
+    # gates the grant and charges each use its anima cost (#4445, ADR-5074).
+    gear_condition_id: int | None = None
 
 
 @dataclass

@@ -34,6 +34,7 @@ from world.items.models import (
     GemGrade,
     GemInstanceDetails,
     InteractionType,
+    ItemCapabilityGrant,
     ItemInstance,
     ItemLineage,
     ItemStyle,
@@ -63,6 +64,7 @@ from world.items.template_admin_parts import (
     DisguiseKitEffectInline,
     FamilyGearArchetypeFilter,
     GarmentMitigationInline,
+    ItemCapabilityGrantInline,
     ItemCheckModifierInline,
     ItemTemplateAdminBase,
     ItemTemplateAppearanceEffectInline,
@@ -333,6 +335,7 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
         DisguiseKitEffectInline,
         ItemCheckModifierInline,
         ItemTemplatePropertyInline,
+        ItemCapabilityGrantInline,
     ]
 
 
@@ -405,7 +408,12 @@ class WeaponTemplateAdmin(_FamilyAdminBase):
         _FAMILY_RESONANCE,
         CREDIT_FIELDSET,
     ]
-    inlines = [TemplateSlotInline, ItemCheckModifierInline, ItemTemplatePropertyInline]
+    inlines = [
+        TemplateSlotInline,
+        ItemCheckModifierInline,
+        ItemTemplatePropertyInline,
+        ItemCapabilityGrantInline,
+    ]
 
 
 @admin.register(ArmorTemplate)
@@ -427,6 +435,7 @@ class ArmorTemplateAdmin(_FamilyAdminBase):
         GarmentMitigationInline,
         ItemCheckModifierInline,
         ItemTemplatePropertyInline,
+        ItemCapabilityGrantInline,
     ]
 
 
@@ -461,6 +470,7 @@ class ShieldTemplateAdmin(_FamilyAdminBase):
         GarmentMitigationInline,
         ItemCheckModifierInline,
         ItemTemplatePropertyInline,
+        ItemCapabilityGrantInline,
     ]
 
     readonly_fields = ["shield_gear_archetype"]
@@ -491,6 +501,7 @@ class WornTemplateAdmin(_FamilyAdminBase):
         GarmentMitigationInline,
         ItemCheckModifierInline,
         ItemTemplatePropertyInline,
+        ItemCapabilityGrantInline,
     ]
 
 
@@ -508,6 +519,20 @@ class ItemWornConditionInline(admin.TabularInline):
     formset = OneRowPerFormSet
     extra = 0
     autocomplete_fields = ["condition"]
+
+
+class ItemCapabilityGrantForItemInline(admin.TabularInline):
+    """The capabilities this one item gives whoever carries it (#4445). A magical item's
+    grant names the condition the item puts on its wearer, saved above it first."""
+
+    model = ItemCapabilityGrant
+    fk_name = "item_instance"
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = ["capability", "value", "while_condition"]
+    autocomplete_fields = ["capability", "while_condition"]
+    verbose_name = "Capability it gives"
+    verbose_name_plural = "Capabilities it gives"
 
 
 class ItemLineageInline(admin.TabularInline):
@@ -717,7 +742,12 @@ class ItemInstanceAdmin(admin.ModelAdmin):
             },
         ),
     ]
-    inlines = [ItemStyleInline, ItemWornConditionInline, ItemLineageInline]
+    inlines = [
+        ItemStyleInline,
+        ItemWornConditionInline,
+        ItemCapabilityGrantForItemInline,
+        ItemLineageInline,
+    ]
 
     def save_formset(
         self, request: HttpRequest, form: ModelForm, formset: BaseInlineFormSet, change: bool

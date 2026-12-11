@@ -839,6 +839,23 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.interaction_bindings.select_related("interaction_type").all())
 
+    @PrunedCachedProperty
+    def cached_capability_grants(self) -> list[ItemCapabilityGrant]:
+        """The capabilities every item of this kind gives its carrier (#4445).
+
+        A grant's ``save()`` and ``delete()`` pop it (``ItemCapabilityGrant``'s
+        ``parent_cached_rows``), so a staff edit reaches every carried item at once.
+        """
+        return list(self.capability_grants.select_related("capability"))
+
+    @PrunedCachedProperty
+    def cached_default_properties(self) -> list[ItemTemplateProperty]:
+        """The properties this kind of item declares (#4445): a carried tool's marks.
+
+        ``ItemTemplateProperty``'s ``save()`` and ``delete()`` pop it.
+        """
+        return list(self.default_properties.all())
+
 
 class ItemTemplateFamilyManager(NaturalKeyManager):
     """The item templates of one family: those whose gear archetype it lists (#5041).
@@ -911,7 +928,7 @@ class WornTemplate(ItemTemplate):
         verbose_name_plural = "clothing and jewelry templates"
 
 
-class ItemTemplateProperty(NaturalKeyMixin, SharedMemoryModel):
+class ItemTemplateProperty(PopsParentRowsMixin, NaturalKeyMixin, SharedMemoryModel):
     """Declares a Property this item template carries by default.
 
     Mirrors ``mechanics.ChallengeTemplateProperty`` and ``mechanics.ObjectProperty``:
@@ -935,6 +952,11 @@ class ItemTemplateProperty(NaturalKeyMixin, SharedMemoryModel):
     value = models.PositiveIntegerField(default=1)
 
     objects = NaturalKeyManager()
+
+    #: A write pops the template's cached property list (#4445).
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("item_template", "cached_default_properties"),
+    ]
 
     class NaturalKeyConfig:
         fields = ["item_template", "property"]
@@ -1491,6 +1513,22 @@ class ItemInstance(SharedMemoryModel):
     @property
     def effective_weapon_damage_type(self) -> DamageType | None:
         return self.template.weapon_damage_type
+
+    @PrunedCachedProperty
+    def cached_capability_grants(self) -> list[ItemCapabilityGrant]:
+        """The capabilities this one item gives its carrier (#4445).
+
+        A grant's ``save()`` and ``delete()`` pop it (``ItemCapabilityGrant``'s
+        ``parent_cached_rows``).
+        """
+        return list(self.capability_grants.select_related("capability"))
+
+    def capability_grant_value(self, grant: ItemCapabilityGrant) -> int:
+        """What ``grant`` is worth on this item (#4445): a plain grant on its kind of item
+        scaled by this item's quality tier, anything else at its authored value."""
+        if grant.item_template_id is None or grant.while_condition_id is not None:
+            return grant.value
+        return round(grant.value * self._quality_multiplier())
 
 
 class TemplateInteraction(SharedMemoryModel):
@@ -2224,10 +2262,13 @@ class ItemWornCondition(SharedMemoryModel):
     """A condition this item puts on whoever wears it (#5074).
 
     Staff author "this item gives its wearer this condition", optionally only to a
-    wearer attuned to a mantle level. The condition carries everything the item does
-    (check bonuses, resistances, capabilities and the properties that reach
-    applications), so gear has no capability path of its own. The wearer holds the
-    condition while the item is equipped in any slot; it ends when the item comes off
+    wearer attuned to a mantle level. The condition carries the item's check bonuses,
+    resistances, debuffs and properties, and gates its magic: a capability the item gives
+    lives on an ``ItemCapabilityGrant`` tied to this condition (``while_condition``), which
+    counts only while the wearer holds the condition from this item and pays its per-use
+    anima cost (#4445, ADR-4445). The condition itself may lower a capability but never
+    raise one. The wearer holds the condition while the item is equipped in any slot; it
+    ends when the item comes off
     (``world.items.services.worn_conditions.reconcile_worn_conditions``). A plain row,
     not an ``ItemAttachment``: nothing reads an applier, quality or time for it.
     """
@@ -2289,8 +2330,158 @@ class ItemWornCondition(SharedMemoryModel):
                 "A technique, variant or miracle applies this condition. "
                 "Choose one that only gear gives."
             )
+        elif self.condition_id is not None and condition_raises_a_capability(self.condition_id):
+            errors["condition"] = GEAR_CONDITION_RAISES_CAPABILITY
         if errors:
             raise ValidationError(errors)
+
+
+#: Admin refusal: a gear condition may lower a capability but never raise one (#4445).
+GEAR_CONDITION_RAISES_CAPABILITY = (
+    "This condition raises a capability. Put the capability on the item instead."
+)
+
+
+def condition_raises_a_capability(condition_id: int) -> bool:
+    """Whether the condition template, or any of its stages, raises a capability (#4445)."""
+    from django.db.models import Q  # noqa: PLC0415
+
+    from world.conditions.models import ConditionCapabilityEffect  # noqa: PLC0415
+
+    return ConditionCapabilityEffect.objects.filter(
+        Q(condition_id=condition_id) | Q(stage__condition_id=condition_id), value__gt=0
+    ).exists()
+
+
+#: Admin refusal: a capability grant names a kind of item or one item (#4445).
+GRANT_NAMES_BOTH = "Choose a kind of item or one item, not both."
+
+
+class ItemCapabilityGrant(PopsParentRowsMixin, SharedMemoryModel):
+    """A capability an item gives whoever carries it (#4445, ADR-4445).
+
+    The one path items reach capabilities by. A row names a kind of item
+    (``item_template``: every torch) or one item (``item_instance``: one special crowbar),
+    never both. Carrying the item is enough: held, worn, loose in her inventory or inside
+    a bag she carries (``CharacterCarriedItemsHandler.everything``). The availability
+    oracle reads it as an ``ITEM`` capability source named for the item and marked with
+    its template's properties; the agency oracle adds the best item value per capability.
+
+    Magical gear builds on the same row: ``while_condition`` names the condition the item
+    puts on its wearer (``ItemWornCondition``). Such a grant counts only while the carrier
+    holds that condition from this item, so wearing and attunement still decide, and each
+    use of a movement or dodge power from it pays the condition's anima cost (ADR-5074).
+
+    A grant on a kind of item is scaled by the item's quality tier ``stat_multiplier``; a
+    grant on one item, and a magical grant, count at the authored value.
+    """
+
+    item_template = models.ForeignKey(
+        ItemTemplate,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="capability_grants",
+        help_text="Every item of this kind gives the capability. Leave blank for one item.",
+    )
+    item_instance = models.ForeignKey(
+        _ITEM_INSTANCE_FK,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="capability_grants",
+        help_text="Only this item gives the capability. Leave blank for a kind of item.",
+    )
+    capability = models.ForeignKey(
+        "arxii.CapabilityType",
+        on_delete=models.PROTECT,
+        related_name="item_grants",
+    )
+    value = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "How much of the capability the item adds to a roll. On a kind of item, the "
+            "item's quality multiplies it."
+        ),
+    )
+    while_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="item_capability_grants",
+        help_text=(
+            "Magic only. The grant works only while the carrier holds this condition from "
+            "this item, and each use pays its anima cost. Blank: carrying the item is enough."
+        ),
+    )
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("item_template", "cached_capability_grants"),
+        ("item_instance", "cached_capability_grants"),
+    ]
+
+    class Meta:
+        verbose_name = "capability it gives"
+        verbose_name_plural = "capabilities it gives"
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    models.Q(item_template__isnull=False, item_instance__isnull=True)
+                    | models.Q(item_template__isnull=True, item_instance__isnull=False)
+                ),
+                name="items_capabilitygrant_template_xor_instance",
+            ),
+            models.CheckConstraint(
+                check=models.Q(value__gte=1),
+                name="items_capabilitygrant_value_positive",
+            ),
+            # One row per (kind or item, capability, condition); a blank condition counts
+            # as a value, so each owner gets a pair: one with a condition, one without.
+            models.UniqueConstraint(
+                fields=["item_template", "capability", "while_condition"],
+                name="items_capabilitygrant_unique_template_condition",
+            ),
+            models.UniqueConstraint(
+                fields=["item_template", "capability"],
+                condition=models.Q(while_condition__isnull=True),
+                name="items_capabilitygrant_unique_template_plain",
+            ),
+            models.UniqueConstraint(
+                fields=["item_instance", "capability", "while_condition"],
+                name="items_capabilitygrant_unique_instance_condition",
+            ),
+            models.UniqueConstraint(
+                fields=["item_instance", "capability"],
+                condition=models.Q(while_condition__isnull=True),
+                name="items_capabilitygrant_unique_instance_plain",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        owner = self.item_template if self.item_template_id else self.item_instance
+        return f"{owner}: {self.capability} {self.value}"
+
+    def clean(self) -> None:
+        """Refuse a row naming both a kind and an item, and a condition the item does not
+        put on its wearer. A row naming neither is the database's to refuse: an admin
+        inline on a page still being added has no owner yet."""
+        super().clean()
+        if self.item_template_id is not None and self.item_instance_id is not None:
+            raise ValidationError(GRANT_NAMES_BOTH)
+        if self.while_condition_id is None or (
+            self.item_template_id is None and self.item_instance_id is None
+        ):
+            return
+        rows = ItemWornCondition.objects.filter(condition_id=self.while_condition_id)
+        if self.item_template_id is not None:
+            rows = rows.filter(item_instance__template_id=self.item_template_id)
+        else:
+            rows = rows.filter(item_instance_id=self.item_instance_id)
+        if not rows.exists():
+            raise ValidationError(
+                {"while_condition": "This item does not put that condition on its wearer."}
+            )
 
 
 class Outfit(SharedMemoryModel):

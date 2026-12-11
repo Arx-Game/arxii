@@ -526,6 +526,11 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         per-instance to drop here.
         """
         super().save_related(request, form, formsets, change)
+        # The properties are saved after the condition and its stages, so the marks an
+        # item grant reads off them are dropped here, not by the rows' own saves (#4445).
+        form.instance.__dict__.pop("cached_property_ids", None)
+        for stage in form.instance.cached_stages:
+            stage.__dict__.pop("cached_property_ids", None)
         from world.magic.services.technique_effects import (  # noqa: PLC0415
             bump_technique_catalog_revision,
         )
