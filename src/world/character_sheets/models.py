@@ -806,14 +806,6 @@ class CharacterSheet(SharedMemoryModel):
             " character; the stream counts entries newer than it as 'since your last visit'."
         ),
     )
-    scar_line_fired_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text=(
-            "When one of this character's Mage Scar entry lines last fired (#5422). One wait"
-            " covers all her scars. Play state: runtime only."
-        ),
-    )
 
     # Mission cap (#686 — applies to NPC-mediated missions only; trigger-based
     # mission offers from rooms/items explicitly bypass this cap)

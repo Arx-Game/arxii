@@ -335,8 +335,10 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
     Attach point is Area or Room (``parent_type``, most-specific-wins **per condition
     group** — see ``core_management.grid_import._install_ambient_triggers``), mirroring
     ``world.locations.LocationValueOverride``. A third parent is a Mage Scar (#5422): the
-    line fires wherever the scar's bearer arrives, with a wait kept per bearer
-    (``CharacterSheet.scar_line_fired_at``), not on ``last_fired_at``.
+    line fires wherever the scar's bearer arrives.
+
+    A line's wait is kept in memory by the room it fired in (``Room.line_cooldowns``,
+    ``world.narrative.line_cooldowns``), never on the row (#5505).
     """
 
     DISCRIMINATOR_FIELD = "parent_type"
@@ -401,12 +403,9 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
     )
     cooldown_minutes = models.PositiveIntegerField(
         default=0,
-        help_text="Re-fire throttle after this line fires, scoped to the line itself.",
-    )
-    last_fired_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text="Runtime only — never exported to the lore repo grid bundle.",
+        help_text=(
+            "Minutes this line waits, in the room it fired in, before it can fire there again."
+        ),
     )
     is_active = models.BooleanField(default=True)
 

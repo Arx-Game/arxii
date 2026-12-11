@@ -3813,7 +3813,7 @@ page, the condition page's sight text, and an edit-only page for `CharacterScarL
 
 **A scar's entry line (#5422).** A Mage Scar can carry entry lines (`AmbientEmoteLine` with
 `parent_type="scar"`, `MagicalAlterationTemplate.entry_lines`): what the room reads when the bearer
-arrives, and what she reads. Delivery and the per-bearer wait are in `docs/systems/narrative.md`.
+arrives, and what she reads. Delivery and the wait, which each room keeps in memory, are in `docs/systems/narrative.md`.
 `resolve_pending_alteration(..., entry_line="", own_entry_line="")` writes a scratch scar's line
 with the player defaults (chance 100, wait `SCAR_ENTRY_LINE_WAIT_MINUTES = 60`, a placeholder) and
 runs `resync_scar_line_triggers` before `apply_condition`. `validate_alteration_resolution` runs

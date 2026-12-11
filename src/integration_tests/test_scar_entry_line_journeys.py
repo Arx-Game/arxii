@@ -9,10 +9,12 @@ the owner's rules and the approved spec's inferences, never from what the code p
 - The line names the face the bearer wears.
 - A line that uses {name} or {deeds} stays silent while she sneaks in. A line that names
   nobody still fires.
-- One wait covers all of a bearer's scar lines, and it is hers alone: another bearer of the
-  same scar is not held back by her.
-- A line needs someone there to read it, so walking through an empty room does not use up
-  the wait. Nothing is sent for someone else's arrival.
+- A line waits in the room it fired in, and only there (owner ruling on PR #5505: the room
+  records in memory when lines fired). Another room reads it on her arrival; a second bearer
+  of the same library scar sends it in another room; it fires again in the first room once
+  its wait has passed. Her several scars send one line per arrival between them.
+- A line needs someone there to read it, so walking through an empty room does not start a
+  wait. Nothing is sent for someone else's arrival.
 
 Rook is the bearer. Ysmay waits in the taproom and Wren in the library.
 """
@@ -20,8 +22,10 @@ Rook is the bearer. Ysmay waits in the taproom and Wren in the library.
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.urls import reverse
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
@@ -143,20 +147,27 @@ class ScarEntryLineScenario(JourneyCase):
         with self.captureOnCommitCallbacks(execute=True):
             return self.web(character or self.rook, "resolve_alteration", **fields).detail
 
+    def setUp(self) -> None:
+        super().setUp()
+        # The game's clock for this journey: every walk happens at it, and a wait passes by
+        # moving it on. The rooms remember when their lines fired against it.
+        self.clock = timezone.now()
+
     def walk(self, character, room, *, sneaking: bool = False) -> None:
         """Walk ``character`` into ``room`` with a real move; a sneak always passes."""
         if sneaking and not is_sneaking(character):
             self.assertTrue(start_sneaking(character))
         outcome = CheckOutcomeFactory(name="<Unseen>", success_level=1)
-        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(outcome):
+        with (
+            patch("django.utils.timezone.now", return_value=self.clock),
+            self.captureOnCommitCallbacks(execute=True),
+            force_check_outcome(outcome),
+        ):
             character.move_to(room)
 
-    def let_the_wait_pass(self, character) -> None:
-        """Move the bearer's last scar line back past the longest wait."""
-        sheet = character.sheet_data
-        if sheet.scar_line_fired_at is not None:
-            sheet.scar_line_fired_at -= timedelta(minutes=SCAR_ENTRY_LINE_WAIT_MINUTES + 1)
-            sheet.save(update_fields=["scar_line_fired_at"])
+    def let_the_wait_pass(self) -> None:
+        """Move the clock on past a scar line's wait."""
+        self.clock += timedelta(minutes=SCAR_ENTRY_LINE_WAIT_MINUTES + 1)
 
     # -- what the game sent ------------------------------------------------------
 
@@ -222,7 +233,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         self.assertEqual(self.lines_for(self.ysmay), ["Every flame in the room bows low."])
         self.assertNotTold(self.ysmay, rook_name)
 
-    def test_walking_through_rooms_sends_the_line_once_per_wait(self) -> None:
+    def test_the_line_waits_in_the_room_it_fired_in_and_fires_again_after(self) -> None:
         self.assertTrue(self.resolve(entry_line=CANDLES).success)
         rook_name = active_persona_for_sheet(self.rook.sheet_data).display_ic()
         sent = f"The candles gutter as {rook_name} steps in."
@@ -230,16 +241,18 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         self.walk(self.rook, self.hall)
         self.walk(self.rook, self.taproom)
         self.walk(self.rook, self.library)
+        self.walk(self.rook, self.taproom)
 
+        # The empty hall started no wait; each room with a reader read the line once.
         self.assertEqual(self.lines_for(self.ysmay), [sent])
-        self.assertEqual(self.lines_for(self.wren), [])
-
-        self.let_the_wait_pass(self.rook)
-        self.walk(self.rook, self.hall)
-        self.walk(self.rook, self.library)
         self.assertEqual(self.lines_for(self.wren), [sent])
 
-    def test_two_bearers_of_one_library_scar_do_not_hold_each_other_back(self) -> None:
+        self.let_the_wait_pass()
+        self.walk(self.rook, self.hall)
+        self.walk(self.rook, self.taproom)
+        self.assertEqual(self.lines_for(self.ysmay), [sent, sent])
+
+    def test_two_bearers_of_one_library_scar_wait_per_room(self) -> None:
         scar = self.library_scar("A hush of wax and smoke follows {name}.", cooldown_minutes=60)
         hobb = self.make_player("Hobb", room=self.street)
         self.bear(self.rook, scar)
@@ -248,15 +261,18 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         hobb_name = active_persona_for_sheet(hobb.sheet_data).display_ic()
 
         self.walk(self.rook, self.taproom)
-        self.walk(hobb, self.taproom)
+        self.walk(hobb, self.library)
 
         self.assertEqual(
-            self.lines_for(self.ysmay),
-            [
-                f"A hush of wax and smoke follows {rook_name}.",
-                f"A hush of wax and smoke follows {hobb_name}.",
-            ],
+            self.lines_for(self.ysmay), [f"A hush of wax and smoke follows {rook_name}."]
         )
+        self.assertEqual(
+            self.lines_for(self.wren), [f"A hush of wax and smoke follows {hobb_name}."]
+        )
+
+        # The line is still waiting in the taproom, so Hobb walking in there sends nothing.
+        self.walk(hobb, self.taproom)
+        self.assertEqual(len(self.lines_for(self.ysmay)), 1)
 
     def test_someone_elses_arrival_does_not_set_off_her_line(self) -> None:
         self.assertTrue(self.resolve(entry_line=CANDLES).success)
@@ -264,21 +280,22 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         self.walk(self.rook, self.library)
         sent = [f"The candles gutter as {rook_name} steps in."]
         self.assertEqual(self.lines_for(self.wren), sent)
-        self.let_the_wait_pass(self.rook)
+        self.let_the_wait_pass()
 
         self.walk(self.ysmay, self.library)
 
         self.assertEqual(self.lines_for(self.wren), sent)
         self.assertEqual(self.lines_for(self.ysmay), [])
 
-    def test_three_cosmetic_scars_send_one_line_in_all(self) -> None:
+    def test_three_cosmetic_scars_send_one_line_per_arrival(self) -> None:
         for body in ("The candles gutter.", "Frost feathers the window.", "A bell hums once."):
             self.bear(self.rook, self.library_scar(body, cooldown_minutes=60))
 
         self.walk(self.rook, self.taproom)
         self.walk(self.rook, self.library)
 
-        self.assertEqual(len(self.lines_for(self.ysmay)) + len(self.lines_for(self.wren)), 1)
+        self.assertEqual(len(self.lines_for(self.ysmay)), 1)
+        self.assertEqual(len(self.lines_for(self.wren)), 1)
 
     def test_refusals_write_nothing_and_telnet_writes_the_line(self) -> None:
         for extra, refusal in (
@@ -371,7 +388,7 @@ class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.client.post(line_url, turned_off).status_code, 302)
 
-        self.let_the_wait_pass(self.rook)
+        self.let_the_wait_pass()
         self.walk(self.rook, self.street)
         self.walk(self.rook, self.taproom)
         self.assertEqual(len(self.lines_for(self.ysmay)), 1)

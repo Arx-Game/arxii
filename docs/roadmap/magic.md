@@ -426,8 +426,9 @@ Built:
 - **Who writes it.** A player writes it in the resolve form ("Entry line", "Entry line for the
   bearer") or with telnet `magescar resolve ... entry=... ownentry=...` while writing her scar from
   scratch. Staff write it on the scar's admin page and correct or turn off a player's line there.
-- **How often.** One wait covers all of a bearer's scar lines (60 minutes for a player's line, a
-  placeholder), and it is hers alone. A line fires only with someone in the room to read it and
+- **How often.** A line waits in the room it fired in (60 minutes for a player's line, a
+  placeholder), kept in memory by the room (owner ruling on PR #5505), and her several scars send
+  one line per arrival between them. A line fires only with someone in the room to read it and
   while her scar condition is active.
 - **A fix on the way.** A room line whose slot could not be filled was sent with the raw `{name}`
   or an empty deeds gap; now nothing is sent.

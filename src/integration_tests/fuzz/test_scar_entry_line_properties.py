@@ -6,7 +6,8 @@ The rules, from the issue's talk-throughs and the approved spec's inferences:
     uses {name} or {deeds} stays silent while she sneaks." (ADR-0228: sneaking hides who.)
     2026-12-04: "unless the conditions are met for it triggering we don't want to force it",
     so a line whose slot cannot be filled sends nothing, never the raw slot.
-    Inference 1: one wait covers all of a bearer's scars, and it is hers alone.
+    PR #5505, 2026-12-11: the room records in memory when its lines fired, so a line waits in
+    the room it fired in, and nowhere else. Her several scars send one line per arrival.
     Inference 2: a line needs someone there to read it.
     Inference 10: a scar whose condition is suppressed sends no line.
 
@@ -18,7 +19,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
-from itertools import pairwise
 from unittest.mock import patch
 
 from django.utils import timezone
@@ -173,17 +173,16 @@ steps = st.lists(
 )
 
 
-class OneScarLinePerBearerPerWait(HypothesisTestCase):
+class OneScarLinePerWaitInEachRoom(HypothesisTestCase):
     """Bearers with several scars walk through empty and occupied rooms as the clock runs.
 
-    Each line is sent when, and only when, its conditions are met.
+    Each line is sent when, and only when, its conditions are met: a reader in the room, an
+    active scar whose line is not waiting in that room, and the bearer not waiting there.
     """
 
     @settings(max_examples=15, deadline=None)
     @given(plan=steps)
-    def test_lines_are_a_wait_apart_and_each_had_a_reader_and_an_active_scar(
-        self, plan: list[Step]
-    ) -> None:
+    def test_a_line_fires_exactly_when_it_is_due_in_that_room(self, plan: list[Step]) -> None:
         _concealment()
         empty = JourneyCase.make_room("Empty Hall")
         taproom = JourneyCase.make_room("Taproom")
@@ -203,7 +202,10 @@ class OneScarLinePerBearerPerWait(HypothesisTestCase):
                 instances[(bearer.pk, index)] = result.instance
 
         clock = timezone.now()
-        fired: dict[int, list] = {bearer.pk: [] for bearer in bearers}
+        wait = timedelta(minutes=WAIT_MINUTES)
+        # When each wait ends: (room, scar index) for a line, (room, bearer) for a bearer.
+        line_ends: dict[tuple[int, int], object] = {}
+        bearer_ends: dict[tuple[int, int], object] = {}
         suppressed: set[tuple[int, int]] = set()
         outcome = CheckOutcomeFactory(name="<Unseen>", success_level=1)
         for step in plan:
@@ -220,12 +222,16 @@ class OneScarLinePerBearerPerWait(HypothesisTestCase):
             if bearer.location == room:
                 room = start
             readers = [obj for obj in room.contents if obj.character_sheet is not None]
-            last = fired[bearer.pk][-1] if fired[bearer.pk] else None
-            # A line fires whenever its conditions are met: a reader, an active scar, the wait.
+            ready = [
+                index
+                for index in range(len(scars))
+                if (bearer.pk, index) not in suppressed
+                and clock >= line_ends.get((room.pk, index), clock)
+            ]
             due = (
                 bool(readers)
-                and any((bearer.pk, index) not in suppressed for index in range(len(scars)))
-                and (last is None or clock - last >= timedelta(minutes=WAIT_MINUTES))
+                and bool(ready)
+                and clock >= bearer_ends.get((room.pk, bearer.pk), clock)
             )
             before = NarrativeMessage.objects.count()
             with (
@@ -237,20 +243,20 @@ class OneScarLinePerBearerPerWait(HypothesisTestCase):
             new = list(NarrativeMessage.objects.order_by("pk")[before:])
             assert bool(new) == due
             if new:
-                _assert_a_rightful_line(new, readers, bearer, scars, suppressed)
-                fired[bearer.pk].append(clock)
-
-        for times in fired.values():
-            for earlier, later in pairwise(times):
-                assert later - earlier >= timedelta(minutes=WAIT_MINUTES)
+                index = _assert_a_rightful_line(new, readers, bearer, scars, ready)
+                line_ends[(room.pk, index)] = clock + wait
+                bearer_ends[(room.pk, bearer.pk)] = clock + wait
 
 
-def _assert_a_rightful_line(new: list, readers: list, bearer, scars: list, suppressed: set) -> None:
-    """One line, sent to a room with a reader in it, from a scar that is not suppressed."""
+def _assert_a_rightful_line(new: list, readers: list, bearer, scars: list, ready: list) -> int:
+    """One line, sent to a room with a reader in it, from a scar whose line was ready there.
+
+    Returns the index of the scar that sent it.
+    """
     assert readers
     assert len(new) == 1
     note = new[0].ooc_note
     assert f"borne by {bearer.key} (#{bearer.pk})" in note
-    for index, scar in enumerate(scars):
-        if f"(#{scar.pk})" in note:
-            assert (bearer.pk, index) not in suppressed
+    [index] = [index for index, scar in enumerate(scars) if f"(#{scar.pk})" in note]
+    assert index in ready
+    return index

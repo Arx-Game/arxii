@@ -5492,8 +5492,9 @@ General-purpose IC message delivery — GM/Staff/automated messages to character
   and a line whose slot cannot be filled is not sent (#5422). `entry_line_problem(text)` refuses
   any other word in braces. A line can also belong to a Mage Scar (#5422): `parent_type` is
   `EntryLineParent` (area/room/scar), `AmbientEmoteLine.scar` FK, `resync_scar_line_triggers(scar)`
-  derives the scar's triggers into its condition's `reactive_triggers`, and the wait is the
-  bearer's own `CharacterSheet.scar_line_fired_at`.
+  derives the scar's triggers into its condition's `reactive_triggers`. Every entry line waits
+  in the room it fired in: `Room.line_cooldowns` (`narrative/line_cooldowns.py`, `LineCooldowns`,
+  `line_key`, `scar_bearer_key`), in memory only, the cooldown mechanism for lines (PR #5505).
   Dispatched via the existing Flows/Triggers `MOVED` event: at grid-bundle import
   (`core_management.grid_import._install_ambient_triggers`), lines are grouped by their compiled,
   identical condition set, and each distinct group gets one DERIVED `TriggerDefinition`/

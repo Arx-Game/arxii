@@ -13,7 +13,6 @@ subject to cooldown and a fire-chance roll, then delivers.
 
 from __future__ import annotations
 
-from datetime import timedelta
 import random
 import re
 from typing import TYPE_CHECKING
@@ -28,14 +27,14 @@ from world.narrative.constants import (
     EntryLineParent,
     NarrativeCategory,
 )
+from world.narrative.line_cooldowns import line_key, scar_bearer_key
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from evennia.objects.models import ObjectDB
 
     from flows.models import Trigger
+    from typeclasses.rooms import Room
     from world.character_sheets.models import CharacterSheet
 
 #: Where a species condition reads from: the species the face presents, never the real one
@@ -276,17 +275,6 @@ def _scar_condition_is_active(trigger: Trigger) -> bool:
     return is_active_at(instance, timezone.now())
 
 
-def _fireable(
-    lines: list[AmbientEmoteLine], last_fired_at: datetime | None, now: datetime
-) -> list[AmbientEmoteLine]:
-    """The lines whose wait has passed, measured from ``last_fired_at`` (None: never fired)."""
-    return [
-        line
-        for line in lines
-        if last_fired_at is None or now >= last_fired_at + timedelta(minutes=line.cooldown_minutes)
-    ]
-
-
 def _pick_and_roll(lines: list[AmbientEmoteLine]) -> AmbientEmoteLine | None:
     """Pick one line by weight and roll its chance to fire; None when the roll fails."""
     from world.checks.outcome_utils import select_weighted  # noqa: PLC0415
@@ -299,33 +287,36 @@ def _pick_and_roll(lines: list[AmbientEmoteLine]) -> AmbientEmoteLine | None:
 
 def _deliver_scar_group(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the bearer, any typeclass with a sheet
-    room: object,
+    room: Room,
     line_ids: list[int],
     trigger: Trigger,
 ) -> bool:
     """Deliver one of a Mage Scar's entry lines for its bearer's arrival (#5422).
 
     Three things differ from a room line. Nothing is sent unless the bearer's scar condition
-    is active, nor unless another character is in the room to read it. The wait is the
-    bearer's own (``CharacterSheet.scar_line_fired_at``), one wait across all her scars, so
-    one bearer never uses up another bearer's line.
+    is active, nor unless another character is in the room to read it. Besides the line's own
+    wait in this room, the bearer waits too (``scar_bearer_key``), so her several scars send
+    one line per arrival between them; both waits live in the room's ``line_cooldowns``.
     """
     if not _scar_condition_is_active(trigger):
         return False
     bystanders = _bystander_sheets(character, room)
     if not bystanders:
         return False
-    sheet = character.character_sheet
+    cooldowns = room.line_cooldowns
     now = timezone.now()
-    lines = list(
-        AmbientEmoteLine.objects.filter(
+    if cooldowns.is_waiting(scar_bearer_key(character.pk), now):
+        return False
+    lines = [
+        line
+        for line in AmbientEmoteLine.objects.filter(
             pk__in=line_ids, parent_type=EntryLineParent.SCAR, is_active=True
         ).select_related("scar__condition_template")
-    )
-    fireable = _fireable(lines, sheet.scar_line_fired_at, now)
-    if not fireable:
+        if not cooldowns.is_waiting(line_key(line.pk), now)
+    ]
+    if not lines:
         return False
-    line = _pick_and_roll(fireable)
+    line = _pick_and_roll(lines)
     if line is None:
         return False
     scar = line.scar
@@ -338,11 +329,11 @@ def _deliver_scar_group(
             f"(#{scar.pk}), borne by {character.key} (#{character.pk}), #5422"
         ),
     )
-    # A line silenced by sneaking or an unfilled slot sent nothing, so it uses up no wait.
+    # A line silenced by sneaking or an unfilled slot sent nothing, so it starts no wait.
     if not sent:
         return False
-    sheet.scar_line_fired_at = now
-    sheet.save(update_fields=["scar_line_fired_at"])
+    cooldowns.start(line_key(line.pk), now, line.cooldown_minutes)
+    cooldowns.start(scar_bearer_key(character.pk), now, line.cooldown_minutes)
     return True
 
 
@@ -353,7 +344,8 @@ def deliver_ambient_group(
 
     Called by a derived Flow's CALL_SERVICE_FUNCTION step once its Trigger's filter has
     already matched — this function never re-decides whether the condition holds, only
-    which line (among ``line_ids``) fires, subject to cooldown and a fire-chance roll.
+    which line (among ``line_ids``) fires, subject to the line's cooldown in this room
+    (``Room.line_cooldowns``) and a fire-chance roll.
     A Mage Scar's group passes its ``trigger`` too (#5422), and goes through
     ``_deliver_scar_group``. Returns True when a line fired (for tests); False on any quiet
     exit.
@@ -367,13 +359,12 @@ def deliver_ambient_group(
     if trigger is not None:
         return _deliver_scar_group(character, room, line_ids, trigger)
 
+    cooldowns = room.line_cooldowns
     now = timezone.now()
-    lines = list(AmbientEmoteLine.objects.filter(pk__in=line_ids, is_active=True))
     fireable = [
         line
-        for line in lines
-        if line.last_fired_at is None
-        or now >= line.last_fired_at + timedelta(minutes=line.cooldown_minutes)
+        for line in AmbientEmoteLine.objects.filter(pk__in=line_ids, is_active=True)
+        if not cooldowns.is_waiting(line_key(line.pk), now)
     ]
     if not fireable:
         return False
@@ -381,12 +372,15 @@ def deliver_ambient_group(
     if line is None:
         return False
 
-    _deliver_line(
+    sent = _deliver_line(
         line,
         character,
         _bystander_sheets(character, room),
         ooc_source="Ambient room reaction (#2471)",
     )
-    line.last_fired_at = now
-    line.save(update_fields=["last_fired_at"])
+    # The wait is the line's own in this room (``line_cooldowns``), started only when it
+    # sent something: an area line waits in each of its rooms apart.
+    if not sent:
+        return False
+    cooldowns.start(line_key(line.pk), now, line.cooldown_minutes)
     return True

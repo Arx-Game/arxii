@@ -243,10 +243,10 @@ chance, conditions and sneaking rule as a room line.
   page (`save_related`) and the entry-line admin (save and delete).
 - **Delivery.** `deliver_ambient_group(..., trigger=)` sends a scar group through
   `_deliver_scar_group`. It sends nothing unless the trigger's scar condition is active and not
-  suppressed, nor unless another character with a sheet is in the room. The wait is the bearer's
-  own, `CharacterSheet.scar_line_fired_at`, one wait across all her scars measured against each
-  line's `cooldown_minutes`; `last_fired_at` stays the wait for room and area lines. A line that
-  sent nothing (silenced by sneaking, or an unfilled slot) uses up no wait. The staff-only
+  suppressed, nor unless another character with a sheet is in the room. The line waits in that
+  room (see "Line cooldowns" below), and the bearer waits there too (`scar_bearer_key`), so her
+  several scars send one line per arrival between them. A line that sent nothing (silenced by
+  sneaking, or an unfilled slot) starts no wait. The staff-only
   `ooc_note` names the line, the scar and the bearer's character.
 - **Who writes it.** A player writes it while resolving a pending scar from scratch (see
   `docs/systems/magic.md`); staff write it in the admin, on the scar's page or the entry-line page.
@@ -254,6 +254,28 @@ chance, conditions and sneaking rule as a room line.
 
 Journeys: `integration_tests/test_scar_entry_line_journeys.py`; properties:
 `integration_tests/fuzz/test_scar_entry_line_properties.py`.
+
+## Line cooldowns: how a line waits (PR #5505)
+
+The cooldown mechanism for lines. The owner asked for it on PR #5505 (2026-12-11): "why isn't it a
+dict in a room that is in memory and like records when lines fired or something and eventually
+clears? Like we'll clearly need cooldown mechanics there".
+
+- **Where.** Each room holds one `LineCooldowns` (`world/narrative/line_cooldowns.py`), reached as
+  `Room.line_cooldowns` (a `cached_property` on `typeclasses.rooms.Room`). It maps a key to the
+  moment its wait ends. It is never saved: a server restart, or the identity map dropping the room,
+  clears it, and a line may then fire early.
+- **How.** `is_waiting(key, now)` answers and forgets a wait that has ended; `start(key, now,
+  minutes)` starts one (0 minutes records nothing) and forgets every ended wait.
+- **Keys.** `line_key(line_pk)`: an entry line (room, area or scar) waits per room, for its own
+  `cooldown_minutes`, so an area line or a shared library scar line waits in each room apart.
+  `scar_bearer_key(character_pk)`: a Mage Scar's bearer waits per room for the fired line's
+  `cooldown_minutes`. Another kind of line with a cooldown adds a key function there.
+- **Before.** An entry line's wait was `AmbientEmoteLine.last_fired_at`, one per row, so an area
+  line waited in every room at once; a scar line's was `CharacterSheet.scar_line_fired_at` in the
+  first build of #5422. Both are gone (migration `0183_scar_entry_lines` drops
+  `last_fired_at`, play state, so nothing is carried). `AmbientEmit.last_fired_at` (room texture,
+  below) is a separate code path and is unchanged.
 
 ## Ambient Room Texture (#2988)
 
