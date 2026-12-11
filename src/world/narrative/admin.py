@@ -81,15 +81,46 @@ class AmbientEmoteConditionInline(admin.TabularInline):
 
 @admin.register(AmbientEmoteLine)
 class AmbientEmoteLineAdmin(admin.ModelAdmin):
-    """#2471 v2 — authored room/area-entry reactions (plain atmosphere + conditional)."""
+    """#2471 v2 — authored room/area-entry reactions (plain atmosphere + conditional).
 
-    autocomplete_fields = ["room_profile"]  # rooms are searched, never scrolled
+    A line can also belong to a Mage Scar (#5422). Saving or deleting a scar's line rebuilds
+    that scar's derived triggers.
+    """
+
+    # rooms and scars are searched, never scrolled
+    autocomplete_fields = ["room_profile", "scar"]
 
     list_display = ("__str__", "weight", "fire_chance", "cooldown_minutes", "is_active")
     list_filter = ("parent_type", "is_active")
-    search_fields = ("bystander_body", "arriver_body")
+    search_fields = ("bystander_body", "arriver_body", "scar__condition_template__name")
     raw_id_fields = ["area"]
     inlines = [AmbientEmoteConditionInline]
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        scar_ids = {form.instance.scar_id, form.initial.get("scar")} - {None}
+        _resync_scars(scar_ids)
+
+    def delete_model(self, request, obj):
+        scar_id = obj.scar_id
+        super().delete_model(request, obj)
+        _resync_scars({scar_id} - {None})
+
+    def delete_queryset(self, request, queryset):
+        scar_ids = set(queryset.exclude(scar=None).values_list("scar_id", flat=True))
+        super().delete_queryset(request, queryset)
+        _resync_scars(scar_ids)
+
+
+def _resync_scars(scar_ids: set[int]) -> None:
+    """Rebuild the derived entry-line triggers of these Mage Scars after a write (#5422)."""
+    from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
+    from world.narrative.ambient_triggers import resync_scar_line_triggers  # noqa: PLC0415
+
+    for scar in MagicalAlterationTemplate.objects.filter(pk__in=scar_ids).select_related(
+        "condition_template"
+    ):
+        resync_scar_line_triggers(scar)
 
 
 @admin.register(AmbientEmit)
