@@ -546,8 +546,8 @@ class WhoSeesTheCloaksName(_TheCellar):
 class AGearConditionMayRaiseACapability(_TheCloakRoom):
     """A capability a condition gives stays on the condition, even one gear gives (#4445)."""
 
-    def add_capability_row(self, value: int) -> Any:
-        """Post Shadowed's admin page with one capability row added at ``value``."""
+    def add_capability_row(self, capability: CapabilityType, value: int) -> Any:
+        """Post Shadowed's admin page with one ``capability`` row added at ``value``."""
         url = reverse("admin:arxii_conditiontemplate_change", args=[self.shadowed.pk])
         page = self.client.get(url)
         data = untouched_post(page)
@@ -559,15 +559,17 @@ class AGearConditionMayRaiseACapability(_TheCloakRoom):
             data[f"{formset.prefix}-TOTAL_FORMS"] = str(index + 1)
             for name, field_value in untouched_fields(formset.empty_form).items():
                 data[name.replace("__prefix__", str(index))] = field_value
-            data[f"{formset.prefix}-{index}-capability"] = str(self.traversal.pk)
+            data[f"{formset.prefix}-{index}-capability"] = str(capability.pk)
             data[f"{formset.prefix}-{index}-value"] = str(value)
         return self.client.post(url, data)
 
     def test_a_raising_row_on_a_gear_condition_is_saved(self) -> None:
         self.sign_in_staff()
 
-        saved = self.add_capability_row(BLINK_VALUE)
+        glow = CapabilityTypeFactory(name="glow", innate_baseline=0)
+
+        saved = self.add_capability_row(glow, BLINK_VALUE)
 
         self.assertEqual(saved.status_code, 302, saved.content[:800])
-        (row,) = ConditionCapabilityEffect.objects.filter(condition=self.shadowed)
+        row = ConditionCapabilityEffect.objects.get(condition=self.shadowed, capability=glow)
         self.assertEqual(row.value, BLINK_VALUE)
