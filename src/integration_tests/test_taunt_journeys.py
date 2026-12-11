@@ -459,6 +459,13 @@ class TauntingInAFight(_TauntWorld):
         self.assertGreater(self.threat_on_captain(), 0)
         self.assertEqual(self.captain_taunted(), 1)
 
+    def test_the_plain_taunt_word_names_the_captain_in_a_fight_too(self) -> None:
+        """A foe is no room object, so the typed `taunt` hands a fighter's word to the fight."""
+        told = self.telnet(self.mira, "taunt Bandit Captain")
+        self.assertIn("You taunt Bandit Captain.", told)
+
+        self.assertEqual(self.mira_action().focused_opponent_target, self.captain)
+
     def test_a_failure_at_the_captain_gives_neither(self) -> None:
         self.telnet(self.mira, "combat taunt Bandit Captain")
 

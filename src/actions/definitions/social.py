@@ -216,7 +216,7 @@ class TauntAction(_SocialTemplateAction):
     name: str = "Taunt"
     icon: str = "target"
     template_name: str = "Taunt"
-    description: str = "Needle them with mockery, gloating or scorn until it gets under their skin."
+    description: str = "Needle them with mockery, gloating or scorn until they are provoked."
 
     def check_availability(
         self,
@@ -388,6 +388,19 @@ def _fighter_in_a_fight(named: ObjectDB) -> Any:
         )
         .select_related("encounter")
         .first()
+    )
+
+
+def taunt_taker_is_fighting(actor: ObjectDB) -> bool:
+    """Whether ``actor`` holds a seat in a fight that is under way (#5328)."""
+    from actions.definitions.combat_maneuvers import _active_combat_participant  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    return (
+        _active_combat_participant(
+            actor, {RoundStatus.DECLARING, RoundStatus.RESOLVING, RoundStatus.BETWEEN_ROUNDS}
+        )
+        is not None
     )
 
 
@@ -1096,7 +1109,7 @@ class RestoreSenseAction(_SocialTemplateAction):
     name: str = "Calm"
     icon: str = "heart-pulse"
     template_name: str = "Calm"
-    description: str = "Talk someone down from a rage or a wound to their pride."
+    description: str = "Talk someone down when they are raging or their pride has been hurt."
 
     def dispatch_effects(
         self,

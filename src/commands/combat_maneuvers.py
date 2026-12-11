@@ -155,7 +155,7 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
                                      a kindled resonance you name makes the surge larger
         combat demoralize <opp>     - break an opponent's nerve (morale damage)
         combat taunt <name>         - mock or provoke someone; in a fight, draw a foe's
-                                     attention or rattle another fighter
+                                     attention to you or rattle another fighter's nerve
         combat parley <opp>          - talk a wavering foe down mid-fight
         combat mark <opp>           - mark a foe for your covenant-mates this round
         combat dodge [<place>|here|off] - where you land if you dodge this round

@@ -194,7 +194,9 @@ class CmdIntimidate(ConsentRequestCommand):
 
 
 class CmdTaunt(ConsentRequestCommand):
-    """Mock or provoke someone; in a fight, draw a foe's attention or rattle another fighter.
+    """Mock or provoke someone.
+
+    In a fight, draw a foe's attention to you or rattle another fighter's nerve.
 
     Outside a fight they must accept or deny. In a fight it is the round's declared action.
 
@@ -206,7 +208,10 @@ class CmdTaunt(ConsentRequestCommand):
     action_key = "taunt"
 
     def _execute(self) -> None:
-        from actions.definitions.social import taunt_is_a_fight_move  # noqa: PLC0415
+        from actions.definitions.social import (  # noqa: PLC0415
+            taunt_is_a_fight_move,
+            taunt_taker_is_fighting,
+        )
         from actions.registry import get_action  # noqa: PLC0415
 
         raw, _being, _line = split_invocation((self.args or "").strip())
@@ -216,6 +221,11 @@ class CmdTaunt(ConsentRequestCommand):
         if not name:
             msg = "Whom do you want to taunt?"
             raise CommandError(msg)
+        if taunt_taker_is_fighting(self.caller):
+            # A foe in a fight is no room object to search for: `combat taunt` names a foe
+            # or an ally by the fight's own roster, so the typed word hands over to it.
+            self.caller.execute_cmd(f"combat taunt {name}", session=self.session)
+            return
         target = self.search_or_raise(name)
         if not taunt_is_a_fight_move(self.caller, target):
             super()._execute()
