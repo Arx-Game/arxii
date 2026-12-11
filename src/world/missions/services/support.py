@@ -7,7 +7,8 @@ options; authored gems add to or suppress patterns. A declaration takes
 the place of the helper's pick/vote in the group flow.
 
 The fan reuses the capability oracle (``get_effective_capability_value``)
-exactly as ``challenge_options_for_character`` does, and the sanctioned
+exactly as ``challenge_options_for_character`` does, a known technique she could cast for
+the capability included (#5503, the roll then casts it), and the sanctioned
 predicate evaluator (``evaluate`` + ``CharacterPredicateContext``) exactly
 as ``MissionOption.visibility_rule`` does — no new qualification logic.
 """
@@ -23,7 +24,9 @@ from world.checks.gm_words import normal_at_own_level
 from world.checks.services import load_difficulty_tables, perform_check
 from world.checks.types import ResolutionContext
 from world.conditions.services import get_effective_capability_value
+from world.mechanics.services import castable_technique_sources
 from world.missions.services._situation import mission_situation_ctx
+from world.missions.services.challenge_options import technique_to_cast
 from world.missions.services.resolution import mission_level
 from world.missions.types import SupportMove
 from world.predicates.predicates import CharacterPredicateContext, evaluate
@@ -38,6 +41,7 @@ _ERR_UNKNOWN_SOURCE = "Unknown support source kind: {kind}"
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.checks.types import CheckResult
     from world.missions.models import (
         MissionAssistPattern,
         MissionInstance,
@@ -57,7 +61,8 @@ def _qualifier_passes(
     """Check whether a support move's qualifier passes for ``character``.
 
     Capability leg: the character must hold the capability (>0 effective value
-    via ``get_effective_capability_value``). Predicate leg: the sanctioned
+    via ``get_effective_capability_value``) or know a technique she could cast for it
+    (``castable_technique_sources``, #5503). Predicate leg: the sanctioned
     predicate tree evaluated via ``CharacterPredicateContext``. A move must
     have at least one leg (DB CHECK constraint enforces this at write time).
     """
@@ -66,7 +71,9 @@ def _qualifier_passes(
     cap_ok = True
     if capability_id is not None:
         cap = CapabilityType.objects.get(pk=capability_id)
-        cap_ok = get_effective_capability_value(character.sheet_data, cap) > 0
+        cap_ok = get_effective_capability_value(character.sheet_data, cap) > 0 or bool(
+            castable_technique_sources(character, cap.pk)
+        )
 
     pred_ok = (
         evaluate(qualifier_rule, CharacterPredicateContext(character)) if qualifier_rule else True
@@ -238,6 +245,35 @@ def _resolve_move_source(
     raise BeatActionError(_ERR_UNKNOWN_SOURCE.format(kind=source_kind))
 
 
+def _support_roll(
+    instance: MissionInstance,
+    character: ObjectDB,
+    move: MissionAssistPattern | MissionNodeSupportOption,
+) -> CheckResult:
+    """The support move's check; a cast of the technique that opened it, when one did (#5503).
+
+    The roll adds no capability value (a support roll never does); a cast's pull bonus counts.
+    """
+
+    def roll(_value: int = 0, pull_bonus: int = 0) -> CheckResult:
+        return perform_check(
+            character,
+            move.support_check_type,
+            target_difficulty=normal_at_own_level(
+                move.difficulty_level, mission_level(instance.template)
+            ),
+            extra_modifiers=pull_bonus,
+            situation_ctx=mission_situation_ctx(character, instance),
+        )
+
+    cast = technique_to_cast(character, move.capability) if move.capability_id else None
+    if cast is None:
+        return roll()
+    from world.mechanics.technique_casts import cast_for_roll  # noqa: PLC0415
+
+    return cast_for_roll(character, cast.source_id, cast.capability_id, roll)
+
+
 def _roll_and_bank(  # noqa: PLR0913
     instance: MissionInstance,
     node: MissionNode,
@@ -266,14 +302,7 @@ def _roll_and_bank(  # noqa: PLR0913
         if existing_count >= node.max_support:
             raise BeatActionError(_ERR_CAP_REACHED)
 
-        result = perform_check(
-            character,
-            move.support_check_type,
-            target_difficulty=normal_at_own_level(
-                move.difficulty_level, mission_level(instance.template)
-            ),
-            situation_ctx=mission_situation_ctx(character, instance),
-        )
+        result = _support_roll(instance, character, move)
         is_success = result.success_level >= 1
         easing_banked = move.easing if is_success else 0
 

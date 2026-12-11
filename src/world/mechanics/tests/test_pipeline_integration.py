@@ -12,7 +12,7 @@ as capabilities, prerequisites, cooperative actions, etc. are implemented.
 """
 
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase, tag
@@ -66,7 +66,6 @@ from world.magic.factories import (
     ensure_soulfray_config,
 )
 from world.magic.services import get_runtime_technique_stats, use_technique
-from world.magic.types import TechniqueUseResult
 from world.mechanics.challenge_resolution import resolve_challenge
 from world.mechanics.constants import (
     TECHNIQUE_STAT_CATEGORY_NAME,
@@ -306,6 +305,8 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
             check_type=cls.check_type,
             display_name="Heat Warp",
         )
+        # Taking a technique-opened approach casts the technique (#5503).
+        CharacterAnimaFactory(character=cls.character.sheet_data, current=50, maximum=50)
 
     def setUp(self) -> None:
         # Fresh challenge instance per test (resolution deactivates it)
@@ -939,16 +940,14 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
             is_revealed=True,
         )
 
-    def _resolve_challenge(
-        self,
-        *,
-        power: int,  # noqa: ARG002
-        ledger: object = None,  # noqa: ARG002
-        extra_modifiers: int = 0,  # noqa: ARG002
-    ) -> object:
-        """Helper that calls resolve_challenge with mocked check."""
+    def _resolve_challenge(self) -> object:
+        """Take Burn Through with the generation Flame Surge grants: a cast of it (#5503)."""
         sources = get_capability_sources_for_character(self.character)
-        gen_source = next(s for s in sources if s.capability_name == "generation")
+        gen_source = next(
+            s
+            for s in sources
+            if s.capability_name == "generation" and s.source_id == self.flow_technique.pk
+        )
         return resolve_challenge(
             self.character,
             self.challenge,
@@ -958,23 +957,16 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
 
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_full_flow_sufficient_anima(self, mock_check: object) -> None:
-        """Full technique use: cost calculated, anima deducted, challenge resolved."""
+        """Taking a technique-opened approach casts it: anima deducted, challenge resolved."""
         mock_check.return_value = self._make_check_result(
             self.success_outcome,
         )
         self.anima.current = self.anima.maximum = 50
         self.anima.save(update_fields=["current", "maximum"])
 
-        result = use_technique(
-            character=self.character,
-            technique=self.flow_technique,
-            resolve_fn=self._resolve_challenge,
-        )
+        result = self._resolve_challenge()
 
-        assert isinstance(result, TechniqueUseResult)
-        assert result.confirmed is True
-        assert result.resolution_result is not None
-        assert result.soulfray_warning is None
+        assert result.challenge_deactivated is True
 
         # Anima deducted: base 8, intensity 10, control 7, so a gap of 3 levels. The seeded
         # multiplier at a gap of 3 is 3.5, so the cost is 8 x 3.5 = 28.
@@ -997,13 +989,15 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
             has_death_risk=False,
         )
 
+        resolve_fn = Mock()
         result = use_technique(
             character=self.character,
             technique=self.flow_technique,
-            resolve_fn=self._resolve_challenge,
+            resolve_fn=resolve_fn,
             confirm_soulfray_risk=False,
         )
 
+        resolve_fn.assert_not_called()
         assert result.confirmed is False
         assert result.resolution_result is None
         assert result.soulfray_warning is not None
@@ -1017,23 +1011,16 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
         self,
         mock_check: object,
     ) -> None:
-        """Confirmed overburn fully drains anima and resolves."""
+        """A cast past her anima overspends: it fully drains anima and resolves."""
         mock_check.return_value = self._make_check_result(
             self.success_outcome,
         )
         self.anima.current = 2
         self.anima.save(update_fields=["current"])
 
-        result = use_technique(
-            character=self.character,
-            technique=self.flow_technique,
-            resolve_fn=self._resolve_challenge,
-            confirm_soulfray_risk=True,
-        )
+        result = self._resolve_challenge()
 
-        assert result.confirmed is True
-        assert result.resolution_result is not None
-        assert result.anima_cost.deficit > 0
+        assert result.challenge_deactivated is True
 
         self.anima.refresh_from_db()
         assert self.anima.current == 0
@@ -1051,15 +1038,11 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
         )
         mock_pool.return_value = None
 
-        result = use_technique(
-            character=self.character,
-            technique=self.flow_technique,
-            resolve_fn=self._resolve_challenge,
-        )
+        result = self._resolve_challenge()
 
         # Flame Surge: intensity=10, control=7, deficit=3
         mock_pool.assert_called_once_with(3)
-        assert result.resolution_result is not None
+        assert result.challenge_deactivated is True
 
     def test_high_control_technique_no_mishap(self) -> None:
         """Technique with control >= intensity produces no mishap query."""
