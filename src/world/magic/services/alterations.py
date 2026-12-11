@@ -12,6 +12,7 @@ from world.items.constants import BodyRegion
 from world.magic.constants import (
     ALTERATION_TIER_CAPS,
     MIN_ALTERATION_DESCRIPTION_LENGTH,
+    SCAR_ENTRY_LINE_MAX_LENGTH,
     AlterationKind,
     AlterationTier,
     PendingAlterationStatus,
@@ -32,11 +33,6 @@ from world.magic.types import (
 
 #: The longest sight text a player writes for a Mage Scar. The column is unbounded text.
 SCAR_SIGHT_TEXT_MAX_LENGTH = 2000
-#: The longest entry line a player writes for her own Mage Scar (#5422). A placeholder number.
-SCAR_ENTRY_LINE_MAX_LENGTH = 500
-#: How long a player-written scar line waits after any of the bearer's scar lines fires
-#: (#5422). A placeholder number; staff set the wait for each line they write.
-SCAR_ENTRY_LINE_WAIT_MINUTES = 60
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -496,6 +492,21 @@ def scar_entry_line_text_problem(text: str) -> str:
     return entry_line_problem(text)
 
 
+def scar_entry_line_field_problems(entry_line: str, own_entry_line: str) -> dict[str, str]:
+    """Each scar entry-line field's refusal, keyed by field name; empty when both can be saved.
+
+    The one set of rules for the player's resolve and staff's admin page (#5422).
+    """
+    problems = {
+        field: problem
+        for field, text in (("entry_line", entry_line), ("own_entry_line", own_entry_line))
+        if (problem := scar_entry_line_text_problem(text))
+    }
+    if own_entry_line and not entry_line:
+        problems.setdefault("own_entry_line", OWN_ENTRY_LINE_ALONE)
+    return problems
+
+
 def scar_entry_line_problems(entry_line: str, own_entry_line: str) -> list[str]:
     """Why a player cannot give her new Mage Scar these entry lines (#5422). Empty: she can.
 
@@ -643,10 +654,9 @@ def resolve_pending_alteration(  # noqa: PLR0913
             parent_template=parent_template,
             is_library_entry=is_library_entry,
             body_region=body_region if is_library_entry else "",
+            entry_line=entry_line,
+            own_entry_line=own_entry_line,
         )
-
-        if entry_line:
-            _write_scar_entry_line(alteration_template, entry_line, own_entry_line)
 
     # Apply the condition to the character (CharacterSheet.character is the ObjectDB)
     target_obj = pending.character.character
@@ -691,25 +701,6 @@ def resolve_pending_alteration(  # noqa: PLR0913
         condition_instance=result.instance,
         event=event,
     )
-
-
-def _write_scar_entry_line(
-    scar: MagicalAlterationTemplate, entry_line: str, own_entry_line: str
-) -> None:
-    """Give a player-written scar its entry line, with the player defaults, and its triggers."""
-    from world.narrative.ambient_triggers import resync_scar_line_triggers  # noqa: PLC0415
-    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
-    from world.narrative.models import AmbientEmoteLine  # noqa: PLC0415
-
-    AmbientEmoteLine.objects.create(
-        parent_type=EntryLineParent.SCAR,
-        scar=scar,
-        bystander_body=entry_line,
-        arriver_body=own_entry_line,
-        fire_chance=100,
-        cooldown_minutes=SCAR_ENTRY_LINE_WAIT_MINUTES,
-    )
-    resync_scar_line_triggers(scar)
 
 
 @transaction.atomic

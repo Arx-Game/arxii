@@ -31,20 +31,13 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
-    from flows.models.triggers import TriggerDefinition
     from world.areas.models import Area
-    from world.conditions.models import ConditionInstance
-    from world.magic.models import MagicalAlterationTemplate
 
 AMBIENT_TRIGGER_PREFIX = "moved_ambient_"
 #: The path species filters compiled to before #5403. It reads the real species.
 RETIRED_SPECIES_PATH = "character.item_data.species.name"
 SCOPE_ROOM = "room"
 SCOPE_AREA = "area"
-SCOPE_SCAR = "scar"
-#: A scar line's trigger sits on its bearer, so every arrival in her room reaches it. This
-#: filter keeps it to her own arrival (#5422).
-BEARER_ARRIVES_FILTER = {"path": "character", "op": "==", "value": "self"}
 
 
 def room_scope_key(profile: RoomProfile) -> str:
@@ -69,8 +62,8 @@ def ensure_ambient_trigger(room_objectdb: ObjectDB, trigger_def: object) -> None
     The definition's compiled filter is also copied onto the new Trigger row's
     additional_filter_condition. ``flows.emit._trigger_should_fire`` checks both the
     definition's ``base_filter_condition`` and the row's own filter, so the copy is a
-    second gate, not the only one. ``world.conditions.services._install_reactive_side_effects``
-    makes no copy, and a Mage Scar's line (#5422) relies on the definition's filter.
+    second gate, not the only one. (``world.conditions.services._install_reactive_side_effects``
+    makes no such copy.)
     """
     from flows.models import Trigger  # noqa: PLC0415
 
@@ -85,14 +78,12 @@ def ensure_ambient_trigger(room_objectdb: ObjectDB, trigger_def: object) -> None
             handler.on_trigger_added(trigger)
 
 
-def ensure_ambient_group_trigger(  # noqa: PLR0913 - a derived group needs all six
+def ensure_ambient_group_trigger(
     scope: str,
     scope_key: str,
     compiled_filter: dict | None,
     line_ids: list[int],
     reports: list[str],
-    *,
-    passes_trigger: bool = False,
 ) -> object:
     """Idempotently create (or refresh) the derived TriggerDefinition for one condition
     group (#2471 v2). Name is deterministic from (scope, scope_key, filter digest), so
@@ -112,9 +103,6 @@ def ensure_ambient_group_trigger(  # noqa: PLR0913 - a derived group needs all s
     to their own credited rows. ``FlowDefinition`` (also ``CreditedContent``) is
     only ever created-or-fetched-unchanged in this function (``get_or_create``
     with no field updates on the existing-row path), so it needs no guard.
-
-    ``passes_trigger`` makes the flow step hand ``deliver_ambient_group`` the firing
-    ``Trigger`` too: a Mage Scar's group needs it to find the bearer's scar condition (#5422).
     """
     from flows.constants import EventName  # noqa: PLC0415
     from flows.consts import FlowActionChoices  # noqa: PLC0415
@@ -129,8 +117,6 @@ def ensure_ambient_group_trigger(  # noqa: PLR0913 - a derived group needs all s
 
     flow, _ = FlowDefinition.objects.get_or_create(name=name)
     step_parameters = {"payload": "@payload", "line_ids": sorted(line_ids)}
-    if passes_trigger:
-        step_parameters["trigger"] = "@trigger"
     if not flow.steps.exists():
         FlowStepDefinitionFactory(
             flow=flow,
@@ -194,7 +180,7 @@ def resync_room_ambient_triggers(
     database. Runs one ensure per group; authoring-time cost, not a hot path.
     """
     from flows.models import Trigger  # noqa: PLC0415
-    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
+    from world.locations.constants import LocationParentType  # noqa: PLC0415
     from world.narrative.models import AmbientEmoteLine  # noqa: PLC0415
 
     if reports is None:
@@ -202,7 +188,7 @@ def resync_room_ambient_triggers(
 
     room_lines = list(
         AmbientEmoteLine.objects.filter(
-            parent_type=EntryLineParent.ROOM, room_profile=profile, is_active=True
+            parent_type=LocationParentType.ROOM, room_profile=profile, is_active=True
         )
     )
     room_groups = _grouped_line_ids(room_lines)
@@ -217,7 +203,7 @@ def resync_room_ambient_triggers(
     if profile.area_id:
         area_lines = list(
             AmbientEmoteLine.objects.filter(
-                parent_type=EntryLineParent.AREA, area_id=profile.area_id, is_active=True
+                parent_type=LocationParentType.AREA, area_id=profile.area_id, is_active=True
             ).select_related("area")
         )
         for key, (compiled, line_ids) in _grouped_line_ids(area_lines).items():
@@ -282,117 +268,3 @@ def resync_stale_species_triggers() -> list[str]:
     ):
         resync_room_ambient_triggers(profile, reports)
     return reports
-
-
-def scar_scope_key(scar: MagicalAlterationTemplate) -> str:
-    """A scar's stable trigger-name key: its pk (a player-written scar has no other key)."""
-    return f"pk{scar.pk}"
-
-
-def resync_scar_line_triggers(
-    scar: MagicalAlterationTemplate, reports: list[str] | None = None
-) -> list[str]:
-    """Re-derive a Mage Scar's entry-line triggers after a write to its lines (#5422).
-
-    Groups the scar's active lines by compiled conditions, one derived definition per group,
-    each filtered to the bearer's own arrival and passing its trigger to delivery. The
-    definitions go in the scar condition's ``reactive_triggers``, so a later application of
-    the scar installs them; stale ones come out. Every character who bears the scar now gets
-    the new Trigger rows and loses the stale ones, and the template's cached
-    ``reactive_handler`` is dropped so the next application reads the new list. Authoring-time
-    cost, never on arrival.
-    """
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.narrative.constants import EntryLineParent  # noqa: PLC0415
-    from world.narrative.models import AmbientEmoteLine  # noqa: PLC0415
-
-    if reports is None:
-        reports = []
-    template = scar.condition_template
-    lines = list(
-        AmbientEmoteLine.objects.filter(parent_type=EntryLineParent.SCAR, scar=scar, is_active=True)
-    )
-    desired = []
-    for compiled, line_ids in _grouped_line_ids(lines).values():
-        bearer_filter = (
-            BEARER_ARRIVES_FILTER
-            if compiled is None
-            else {"and": [BEARER_ARRIVES_FILTER, compiled]}
-        )
-        desired.append(
-            ensure_ambient_group_trigger(
-                SCOPE_SCAR,
-                scar_scope_key(scar),
-                bearer_filter,
-                line_ids,
-                reports,
-                passes_trigger=True,
-            )
-        )
-    desired_pks = {trigger_def.pk for trigger_def in desired}
-    prefix = f"{AMBIENT_TRIGGER_PREFIX}{SCOPE_SCAR}_"
-    current = [
-        trigger_def
-        for trigger_def in template.reactive_triggers.all()
-        if trigger_def.name.startswith(prefix)
-    ]
-    current_pks = {trigger_def.pk for trigger_def in current}
-    stale = [trigger_def for trigger_def in current if trigger_def.pk not in desired_pks]
-    added = [trigger_def for trigger_def in desired if trigger_def.pk not in current_pks]
-    if stale:
-        template.reactive_triggers.remove(*stale)
-    if added:
-        template.reactive_triggers.add(*added)
-    # The handler caches the M2M list on the identity-mapped template; the next application
-    # of the scar must see the new list.
-    template.__dict__.pop("reactive_handler", None)
-
-    _resync_bearer_triggers(
-        list(
-            ConditionInstance.objects.filter(
-                condition=template, resolved_at__isnull=True
-            ).select_related("target")
-        ),
-        desired,
-        prefix,
-    )
-    return reports
-
-
-def _resync_bearer_triggers(
-    instances: list[ConditionInstance], desired: list[TriggerDefinition], prefix: str
-) -> None:
-    """Give each bearer's scar condition exactly the desired scar-line Trigger rows."""
-    from flows.models import Trigger  # noqa: PLC0415
-
-    if not instances:
-        return
-    desired_pks = {trigger_def.pk for trigger_def in desired}
-    existing = list(
-        Trigger.objects.filter(
-            source_condition__in=instances, trigger_definition__name__startswith=prefix
-        )
-    )
-    have: set[tuple[int, int]] = set()
-    touched: dict[int, object] = {}
-    targets = {instance.pk: instance.target for instance in instances}
-    for trigger in existing:
-        if trigger.trigger_definition_id in desired_pks:
-            have.add((trigger.source_condition_id, trigger.trigger_definition_id))
-            continue
-        touched[trigger.source_condition_id] = targets[trigger.source_condition_id]
-        trigger.delete()
-    new_rows = [
-        Trigger(trigger_definition=trigger_def, obj=instance.target, source_condition=instance)
-        for instance in instances
-        for trigger_def in desired
-        if (instance.pk, trigger_def.pk) not in have
-    ]
-    if new_rows:
-        Trigger.objects.bulk_create(new_rows)
-        for row in new_rows:
-            touched[row.source_condition_id] = row.obj
-    for target in touched.values():
-        handler = target.trigger_handler
-        if handler is not None:
-            handler.invalidate()

@@ -247,9 +247,6 @@ from world.magic.specialization.models import (
     TechniqueVariantCapabilityGrant,
     TechniqueVariantDamageProfile,
 )
-from world.narrative.ambient_triggers import resync_scar_line_triggers
-from world.narrative.constants import EntryLineParent
-from world.narrative.models import AmbientEmoteLine
 
 
 class StrengthByNameMixin:
@@ -4727,40 +4724,9 @@ class MagicalAlterationTemplateAdminForm(forms.ModelForm):
         return value
 
 
-class ScarEntryLineForm(forms.ModelForm):
-    """One of a Mage Scar's entry lines (#5422): the line belongs to the scar."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.instance.parent_type = EntryLineParent.SCAR
-
-
-class ScarEntryLineInline(admin.TabularInline):
-    """The lines the room reads when this scar's bearer arrives (#5422).
-
-    Staff correct a reported player line by editing its text or turning it off.
-    """
-
-    model = AmbientEmoteLine
-    form = ScarEntryLineForm
-    fk_name = "scar"
-    extra = 0
-    verbose_name = "Entry line"
-    verbose_name_plural = "Entry lines"
-    fields = [
-        "bystander_body",
-        "arriver_body",
-        "weight",
-        "fire_chance",
-        "cooldown_minutes",
-        "is_active",
-    ]
-
-
 @admin.register(MagicalAlterationTemplate)
 class MagicalAlterationTemplateAdmin(admin.ModelAdmin):
     form = MagicalAlterationTemplateAdminForm
-    inlines = [ScarEntryLineInline]
     list_display = ["__str__", "tier", "kind", "marks_body", "body_region", "is_library_entry"]
     list_select_related = ["condition_template"]
     list_filter = ["tier", "kind", "is_library_entry", "marks_body", "body_region"]
@@ -4777,11 +4743,6 @@ class MagicalAlterationTemplateAdmin(admin.ModelAdmin):
             keep_for_this_admin_post(condition)
             condition.sight_text = form.cleaned_data["sight_text"]
             condition.save(update_fields=["sight_text"])
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        # The scar's lines are frozen into derived triggers; rebuild them after any write.
-        resync_scar_line_triggers(form.instance)
 
 
 class CharacterScarLookAdminForm(forms.ModelForm):

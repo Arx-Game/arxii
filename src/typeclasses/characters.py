@@ -1049,6 +1049,19 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
 
+            # A Mage Scar's entry line (#5422): text on her scars, sent by the room lines'
+            # delivery code, waiting in the room's memory (``Room.line_cooldowns``).
+            from typeclasses.rooms import Room
+            from world.narrative.ambient_content import deliver_scar_lines
+
+            if isinstance(self.location, Room):
+                room = self.location
+                run_safely(
+                    "scar_entry_line_on_enter",
+                    lambda: deliver_scar_lines(self, room),
+                    actor=self,
+                )
+
             # Companions follow their owner (#672 spec, Decision #9).
             def _companion_follow_on_move() -> None:
                 for companion in self.companions.active():

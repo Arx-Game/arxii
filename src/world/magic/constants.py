@@ -1438,3 +1438,10 @@ class LossRisk(models.TextChoices):
 
 #: The share of a stage pool's weight, in percent, at which its loss risk reads HIGH.
 LOSS_RISK_HIGH_PERCENT = 50
+
+
+#: The longest entry line a Mage Scar carries, the room's or the bearer's (#5422). A placeholder.
+SCAR_ENTRY_LINE_MAX_LENGTH = 500
+#: How long a Mage Scar's entry line, and its bearer, wait in a room after the line fires there
+#: (#5422, PR #5505). A placeholder number; the wait is kept in the room's memory.
+SCAR_ENTRY_LINE_WAIT_MINUTES = 60

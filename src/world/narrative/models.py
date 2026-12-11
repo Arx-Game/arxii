@@ -7,11 +7,10 @@ from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.contributors.models import CreditedContent
-from world.locations.constants import StatKey
+from world.locations.constants import LocationParentType, StatKey
 from world.narrative.constants import (
     ConditionConnector,
     ConditionType,
-    EntryLineParent,
     GemitReach,
     NarrativeCategory,
 )
@@ -334,8 +333,9 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
 
     Attach point is Area or Room (``parent_type``, most-specific-wins **per condition
     group** — see ``core_management.grid_import._install_ambient_triggers``), mirroring
-    ``world.locations.LocationValueOverride``. A third parent is a Mage Scar (#5422): the
-    line fires wherever the scar's bearer arrives.
+    ``world.locations.LocationValueOverride``. A Mage Scar's line is not one of these: it is
+    text on the scar (``MagicalAlterationTemplate.entry_line``, #5422), sent by the same
+    delivery code.
 
     A line's wait is kept in memory by the room it fired in (``Room.line_cooldowns``,
     ``world.narrative.line_cooldowns``), never on the row (#5505).
@@ -343,15 +343,14 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
 
     DISCRIMINATOR_FIELD = "parent_type"
     DISCRIMINATOR_MAP = {
-        EntryLineParent.AREA: "area",
-        EntryLineParent.ROOM: "room_profile",
-        EntryLineParent.SCAR: "scar",
+        LocationParentType.AREA: "area",
+        LocationParentType.ROOM: "room_profile",
     }
 
     parent_type = models.CharField(
         max_length=10,
-        choices=EntryLineParent.choices,
-        help_text="Selects which FK (area, room_profile or scar) is active.",
+        choices=LocationParentType.choices,
+        help_text="Selects which FK (area or room_profile) is active.",
     )
     area = models.ForeignKey(
         "arxii.Area",
@@ -366,15 +365,6 @@ class AmbientEmoteLine(DiscriminatorMixin, SharedMemoryModel):
         blank=True,
         on_delete=models.CASCADE,
         related_name="ambient_emote_lines",
-    )
-    scar = models.ForeignKey(
-        "arxii.MagicalAlterationTemplate",
-        null=True,
-        blank=True,
-        on_delete=models.CASCADE,
-        related_name="entry_lines",
-        verbose_name="Mage Scar",
-        help_text="The Mage Scar whose bearer's arrival sends this line (#5422).",
     )
 
     condition_connector = models.CharField(

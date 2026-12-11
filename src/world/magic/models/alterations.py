@@ -18,7 +18,12 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.items.constants import BodyRegion
-from world.magic.constants import AlterationKind, AlterationTier, PendingAlterationStatus
+from world.magic.constants import (
+    SCAR_ENTRY_LINE_MAX_LENGTH,
+    AlterationKind,
+    AlterationTier,
+    PendingAlterationStatus,
+)
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.techniques import Technique
 
@@ -106,6 +111,24 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
         db_default="",
         verbose_name="Spot on the body",
     )
+    # What the room reads when the bearer arrives, and what she reads (#5422). Sent by the
+    # entry-line delivery code (``world.narrative.ambient_content.deliver_scar_lines``).
+    entry_line = models.CharField(
+        max_length=SCAR_ENTRY_LINE_MAX_LENGTH,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Entry line",
+        help_text="What the room reads when the bearer arrives. Keywords: {name}, {deeds}.",
+    )
+    own_entry_line = models.CharField(
+        max_length=SCAR_ENTRY_LINE_MAX_LENGTH,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Entry line for the bearer",
+        help_text="What the bearer reads when she arrives. Needs an entry line.",
+    )
     authored_by = models.ForeignKey(
         "accounts.AccountDB",
         on_delete=models.SET_NULL,
@@ -187,6 +210,13 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
+        from world.magic.services.alterations import (  # noqa: PLC0415
+            scar_entry_line_field_problems,
+        )
+
+        entry_line_errors = scar_entry_line_field_problems(self.entry_line, self.own_entry_line)
+        if entry_line_errors:
+            raise ValidationError(entry_line_errors)
         if self.kind == AlterationKind.MAGE_SCAR:
             if self.resonance is not None or self.stage_threshold is not None:
                 msg = "MAGE_SCAR templates must not specify resonance/stage_threshold."

@@ -24,18 +24,20 @@ from world.conditions.line_filler import unknown_keyword_problem
 from world.narrative.constants import (
     ConditionConnector,
     ConditionType,
-    EntryLineParent,
     NarrativeCategory,
 )
-from world.narrative.line_cooldowns import line_key, scar_bearer_key
+from world.narrative.line_cooldowns import line_key, scar_bearer_key, scar_line_key
 from world.narrative.models import AmbientEmoteCondition, AmbientEmoteLine
+from world.narrative.types import EntryText
 
 if TYPE_CHECKING:
+    from collections.abc import Hashable
+
     from evennia.objects.models import ObjectDB
 
-    from flows.models import Trigger
     from typeclasses.rooms import Room
     from world.character_sheets.models import CharacterSheet
+    from world.magic.models import MagicalAlterationTemplate
 
 #: Where a species condition reads from: the species the face presents, never the real one
 #: (#5403). The room's bystanders receive the line.
@@ -218,36 +220,31 @@ def _bystander_sheets(
 
 
 # The arriver is a Character typeclass instance; is_sneaking takes the ObjectDB base.
-def _deliver_line(
-    line: AmbientEmoteLine,
+def _deliver_text(
+    text: EntryText,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     bystander_sheets: list[CharacterSheet],
-    *,
-    ooc_source: str,
 ) -> bool:
-    """Send the line's two voices; True when either was sent to anyone."""
+    """Send the text's two voices; True when either was sent to anyone."""
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
     from world.stealth.services import is_sneaking  # noqa: PLC0415
 
-    category = (
-        NarrativeCategory.RENOWN if _has_renown_condition(line) else NarrativeCategory.ATMOSPHERE
-    )
     # Arrivals announce but a sneaking arrival's identity stays hidden (ADR-0228, #3288), so a
     # line that identifies her (name or deeds) is not delivered to the room. A line that does
     # not still fires. The arriver's own line is addressed to her and is unaffected.
-    if _line_identifies_arriver(line.bystander_body) and is_sneaking(character):
+    if _line_identifies_arriver(text.bystander_body) and is_sneaking(character):
         bystander_body = None
     else:
-        bystander_body = _render_body(line.bystander_body, character)
-    arriver_body = _render_body(line.arriver_body, character)
+        bystander_body = _render_body(text.bystander_body, character)
+    arriver_body = _render_body(text.arriver_body, character)
     sent = False
     if bystander_body and bystander_sheets:
         sent = True
         send_narrative_message(
             recipients=bystander_sheets,
             body=bystander_body,
-            category=category,
-            ooc_note=f"{ooc_source} (bystander register).",
+            category=text.category,
+            ooc_note=f"{text.ooc_source} (bystander register).",
         )
     if arriver_body:
         arriver_sheet = character.character_sheet
@@ -256,23 +253,32 @@ def _deliver_line(
             send_narrative_message(
                 recipients=[arriver_sheet],
                 body=arriver_body,
-                category=category,
-                ooc_note=f"{ooc_source} (arriver register).",
+                category=text.category,
+                ooc_note=f"{text.ooc_source} (arriver register).",
             )
     return sent
 
 
-def _scar_condition_is_active(trigger: Trigger) -> bool:
-    """Whether the bearer's scar condition behind this trigger is active and not suppressed.
+def send_entry_text(
+    text: EntryText,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the arriver, any typeclass with a sheet
+    room: Room,
+    *,
+    wait_keys: list[Hashable],
+) -> bool:
+    """Deliver one entry line for an arrival, then start its waits in the room.
 
-    The trigger handler loads ``source_condition`` with its triggers, so this reads no rows.
+    The one delivery path for every entry line: a room or area line, and a Mage Scar's
+    text (#5422). Sneaking and an unfilled slot are handled in ``_deliver_text``. When
+    something was sent, each of ``wait_keys`` starts a wait of ``text.cooldown_minutes`` in
+    the room's ``line_cooldowns``; a line that sent nothing starts no wait.
     """
-    from world.conditions.handlers import is_active_at  # noqa: PLC0415
-
-    instance = trigger.source_condition
-    if instance is None or instance.resolved_at is not None:
-        return False
-    return is_active_at(instance, timezone.now())
+    sent = _deliver_text(text, character, _bystander_sheets(character, room))
+    if sent:
+        now = timezone.now()
+        for key in wait_keys:
+            room.line_cooldowns.start(key, now, text.cooldown_minutes)
+    return sent
 
 
 def _pick_and_roll(lines: list[AmbientEmoteLine]) -> AmbientEmoteLine | None:
@@ -285,70 +291,14 @@ def _pick_and_roll(lines: list[AmbientEmoteLine]) -> AmbientEmoteLine | None:
     return line
 
 
-def _deliver_scar_group(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the bearer, any typeclass with a sheet
-    room: Room,
-    line_ids: list[int],
-    trigger: Trigger,
-) -> bool:
-    """Deliver one of a Mage Scar's entry lines for its bearer's arrival (#5422).
-
-    Three things differ from a room line. Nothing is sent unless the bearer's scar condition
-    is active, nor unless another character is in the room to read it. Besides the line's own
-    wait in this room, the bearer waits too (``scar_bearer_key``), so her several scars send
-    one line per arrival between them; both waits live in the room's ``line_cooldowns``.
-    """
-    if not _scar_condition_is_active(trigger):
-        return False
-    bystanders = _bystander_sheets(character, room)
-    if not bystanders:
-        return False
-    cooldowns = room.line_cooldowns
-    now = timezone.now()
-    if cooldowns.is_waiting(scar_bearer_key(character.pk), now):
-        return False
-    lines = [
-        line
-        for line in AmbientEmoteLine.objects.filter(
-            pk__in=line_ids, parent_type=EntryLineParent.SCAR, is_active=True
-        ).select_related("scar__condition_template")
-        if not cooldowns.is_waiting(line_key(line.pk), now)
-    ]
-    if not lines:
-        return False
-    line = _pick_and_roll(lines)
-    if line is None:
-        return False
-    scar = line.scar
-    sent = _deliver_line(
-        line,
-        character,
-        bystanders,
-        ooc_source=(
-            f"Mage Scar entry line #{line.pk}, scar '{scar.condition_template.name}' "
-            f"(#{scar.pk}), borne by {character.key} (#{character.pk}), #5422"
-        ),
-    )
-    # A line silenced by sneaking or an unfilled slot sent nothing, so it starts no wait.
-    if not sent:
-        return False
-    cooldowns.start(line_key(line.pk), now, line.cooldown_minutes)
-    cooldowns.start(scar_bearer_key(character.pk), now, line.cooldown_minutes)
-    return True
-
-
-def deliver_ambient_group(
-    *, payload: object, line_ids: list[int], trigger: Trigger | None = None
-) -> bool:
+def deliver_ambient_group(*, payload: object, line_ids: list[int]) -> bool:
     """Pick + deliver one line from an already-matched condition group (#2471 v2).
 
     Called by a derived Flow's CALL_SERVICE_FUNCTION step once its Trigger's filter has
     already matched — this function never re-decides whether the condition holds, only
     which line (among ``line_ids``) fires, subject to the line's cooldown in this room
-    (``Room.line_cooldowns``) and a fire-chance roll.
-    A Mage Scar's group passes its ``trigger`` too (#5422), and goes through
-    ``_deliver_scar_group``. Returns True when a line fired (for tests); False on any quiet
-    exit.
+    (``Room.line_cooldowns``) and a fire-chance roll. Returns True when a line fired (for
+    tests); False on any quiet exit.
     """
     character = payload.character
     room = payload.destination
@@ -356,31 +306,96 @@ def deliver_ambient_group(
         return False
     if character.character_sheet is None:
         return False
-    if trigger is not None:
-        return _deliver_scar_group(character, room, line_ids, trigger)
 
-    cooldowns = room.line_cooldowns
     now = timezone.now()
     fireable = [
         line
         for line in AmbientEmoteLine.objects.filter(pk__in=line_ids, is_active=True)
-        if not cooldowns.is_waiting(line_key(line.pk), now)
+        if not room.line_cooldowns.is_waiting(line_key(line.pk), now)
     ]
     if not fireable:
         return False
     line = _pick_and_roll(fireable)
     if line is None:
         return False
-
-    sent = _deliver_line(
-        line,
-        character,
-        _bystander_sheets(character, room),
+    text = EntryText(
+        bystander_body=line.bystander_body,
+        arriver_body=line.arriver_body,
+        category=(
+            NarrativeCategory.RENOWN
+            if _has_renown_condition(line)
+            else NarrativeCategory.ATMOSPHERE
+        ),
+        cooldown_minutes=line.cooldown_minutes,
         ooc_source="Ambient room reaction (#2471)",
     )
-    # The wait is the line's own in this room (``line_cooldowns``), started only when it
-    # sent something: an area line waits in each of its rooms apart.
-    if not sent:
+    return send_entry_text(text, character, room, wait_keys=[line_key(line.pk)])
+
+
+def deliver_scar_lines(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the arriver, any typeclass with a sheet
+    room: Room,
+) -> bool:
+    """Send one of the arriver's Mage Scar entry lines into ``room`` (#5422, PR #5505).
+
+    Called on every arrival (``Character.at_post_move``). A scar's line is text on the scar
+    (``MagicalAlterationTemplate.entry_line`` and ``own_entry_line``), read from her active,
+    unsuppressed scar conditions, which her condition handler already holds. Nothing is sent
+    unless another character with a sheet is in the room. Her scars are tried in random order
+    until one line is sent, and one line at most per arrival: the bearer waits in the room
+    (``scar_bearer_key``) as well as the scar (``scar_line_key``), both for
+    ``SCAR_ENTRY_LINE_WAIT_MINUTES``. Delivery is the room lines' own,
+    ``send_entry_text``. Returns True when a line was sent.
+    """
+    from world.magic.constants import SCAR_ENTRY_LINE_WAIT_MINUTES  # noqa: PLC0415
+
+    if character.character_sheet is None or not _bystander_sheets(character, room):
         return False
-    cooldowns.start(line_key(line.pk), now, line.cooldown_minutes)
-    return True
+    cooldowns = room.line_cooldowns
+    now = timezone.now()
+    if cooldowns.is_waiting(scar_bearer_key(character.pk), now):
+        return False
+    ready = [
+        scar
+        for scar in _scars_with_entry_lines(character)
+        if not cooldowns.is_waiting(scar_line_key(scar.pk), now)
+    ]
+    if not ready:
+        return False
+    # A line that sends nothing (a naming line while she sneaks, {deeds} with no deeds) starts
+    # no wait and does not use up the arrival, so the next scar's line is tried.
+    random.shuffle(ready)  # NOSONAR game RNG
+    for scar in ready:
+        text = EntryText(
+            bystander_body=scar.entry_line,
+            arriver_body=scar.own_entry_line,
+            category=NarrativeCategory.ATMOSPHERE,
+            cooldown_minutes=SCAR_ENTRY_LINE_WAIT_MINUTES,
+            ooc_source=(
+                f"Mage Scar entry line, scar '{scar.condition_template.name}' (#{scar.pk}), "
+                f"borne by {character.key} (#{character.pk}), #5422"
+            ),
+        )
+        if send_entry_text(
+            text,
+            character,
+            room,
+            wait_keys=[scar_line_key(scar.pk), scar_bearer_key(character.pk)],
+        ):
+            return True
+    return False
+
+
+def _scars_with_entry_lines(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the arriver, any typeclass with a sheet
+) -> list[MagicalAlterationTemplate]:
+    """Her active, unsuppressed Mage Scars that carry an entry line, from cached rows."""
+    scars = []
+    for instance in character.conditions.active():
+        try:
+            scar = instance.condition.magical_alteration
+        except ObjectDoesNotExist:
+            continue
+        if scar.entry_line:
+            scars.append(scar)
+    return scars

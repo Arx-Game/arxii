@@ -83,16 +83,14 @@ class AmbientEmoteConditionInline(admin.TabularInline):
 class AmbientEmoteLineAdmin(admin.ModelAdmin):
     """#2471 v2 — authored room/area-entry reactions (plain atmosphere + conditional).
 
-    A line can also belong to a Mage Scar (#5422). Saving or deleting a line rebuilds the
-    derived triggers of its room, area or scar.
+    Saving or deleting a line rebuilds the derived triggers of its room or area.
     """
 
-    # rooms and scars are searched, never scrolled
-    autocomplete_fields = ["room_profile", "scar"]
+    autocomplete_fields = ["room_profile"]  # rooms are searched, never scrolled
 
     list_display = ("__str__", "weight", "fire_chance", "cooldown_minutes", "is_active")
     list_filter = ("parent_type", "is_active")
-    search_fields = ("bystander_body", "arriver_body", "scar__condition_template__name")
+    search_fields = ("bystander_body", "arriver_body")
     raw_id_fields = ["area"]
     inlines = [AmbientEmoteConditionInline]
 
@@ -114,31 +112,24 @@ def _resync_parents(lines: list[AmbientEmoteLine], initial: dict) -> None:
     """Rebuild the derived triggers of every parent these lines had, after a write.
 
     An entry line delivers only through triggers derived from its parent's lines, so an
-    admin edit is invisible until they are rebuilt (#3477; a scar's, #5422). ``initial`` holds
-    the parent a changed line had before the edit, which is rebuilt too.
+    admin edit is invisible until they are rebuilt (#3477). ``initial`` holds the parent a
+    changed line had before the edit, which is rebuilt too.
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.areas.models import Area  # noqa: PLC0415
-    from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
     from world.narrative.ambient_triggers import (  # noqa: PLC0415
         resync_area_ambient_triggers,
         resync_room_ambient_triggers,
-        resync_scar_line_triggers,
     )
 
     room_ids = {line.room_profile_id for line in lines} | {initial.get("room_profile")}
     area_ids = {line.area_id for line in lines} | {initial.get("area")}
-    scar_ids = {line.scar_id for line in lines} | {initial.get("scar")}
     for profile in RoomProfile.objects.filter(pk__in=room_ids - {None}).select_related(
         "area", "objectdb"
     ):
         resync_room_ambient_triggers(profile)
     for area in Area.objects.filter(pk__in=area_ids - {None}):
         resync_area_ambient_triggers(area)
-    for scar in MagicalAlterationTemplate.objects.filter(pk__in=scar_ids - {None}).select_related(
-        "condition_template"
-    ):
-        resync_scar_line_triggers(scar)
 
 
 @admin.register(AmbientEmit)

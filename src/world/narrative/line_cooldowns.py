@@ -8,10 +8,11 @@ passed. Nothing is written to the database, so a server restart, or the identity
 dropping the room, clears every cooldown in it; a line may then fire early, which is
 harmless.
 
-A key is anything hashable that names what waits. Entry lines (#2471, #5422) use
-:func:`line_key` for the line itself, so a line shared by several rooms (an area line, a
-library Mage Scar's line) waits in each room on its own, and :func:`scar_bearer_key` for a
-bearer, so her several scars send one line per arrival between them. Another kind of line
+A key is anything hashable that names what waits. A room or area entry line (#2471) uses
+:func:`line_key`, so an area line waits in each of its rooms on its own. A Mage Scar's line
+(#5422) uses :func:`scar_line_key`, so a library scar's line borne by several characters waits
+only in the room it fired in, and :func:`scar_bearer_key` for its bearer, so her several scars
+send one line per arrival between them. Another kind of line
 with a cooldown adds a key function of its own here and uses the same record.
 """
 
@@ -24,6 +25,11 @@ from datetime import datetime, timedelta
 def line_key(line_pk: int) -> tuple[str, int]:
     """The key an entry line waits under in a room."""
     return ("entry_line", line_pk)
+
+
+def scar_line_key(scar_pk: int) -> tuple[str, int]:
+    """The key a Mage Scar's entry line waits under in a room (its text lives on the scar)."""
+    return ("scar_line", scar_pk)
 
 
 def scar_bearer_key(character_pk: int) -> tuple[str, int]:

@@ -36,6 +36,7 @@ from world.conditions.factories import ConditionCategoryFactory, ConditionTempla
 from world.conditions.services import apply_condition
 from world.magic.constants import (
     MIN_ALTERATION_DESCRIPTION_LENGTH,
+    SCAR_ENTRY_LINE_WAIT_MINUTES,
     AlterationTier,
     PendingAlterationStatus,
 )
@@ -45,12 +46,8 @@ from world.magic.factories import (
     PendingAlterationFactory,
     ResonanceFactory,
 )
-from world.magic.models import PendingAlteration
-from world.magic.services.alterations import SCAR_ENTRY_LINE_WAIT_MINUTES
-from world.narrative.ambient_triggers import resync_scar_line_triggers
-from world.narrative.constants import EntryLineParent
-from world.narrative.factories import AmbientEmoteLineFactory
-from world.narrative.models import AmbientEmoteLine, NarrativeMessage, NarrativeMessageDelivery
+from world.magic.models import MagicalAlterationTemplate, PendingAlteration
+from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.services import active_persona_for_sheet, set_active_persona
@@ -179,20 +176,9 @@ class ScarEntryLineScenario(JourneyCase):
             .values_list("message__body", flat=True)
         )
 
-    def library_scar(self, *bodies: str, cooldown_minutes: int = 0):
-        """A staff-written library scar with these room lines, its triggers derived."""
-        scar = MagicalAlterationTemplateFactory(is_library_entry=True)
-        for body in bodies:
-            AmbientEmoteLineFactory(
-                parent_type=EntryLineParent.SCAR,
-                room_profile=None,
-                scar=scar,
-                bystander_body=body,
-                arriver_body="",
-                cooldown_minutes=cooldown_minutes,
-            )
-        resync_scar_line_triggers(scar)
-        return scar
+    def library_scar(self, body: str = ""):
+        """A staff-written library scar whose entry line is ``body``."""
+        return MagicalAlterationTemplateFactory(is_library_entry=True, entry_line=body)
 
     def bear(self, character, scar) -> None:
         with self.captureOnCommitCallbacks(execute=True):
@@ -253,7 +239,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
         self.assertEqual(self.lines_for(self.ysmay), [sent, sent])
 
     def test_two_bearers_of_one_library_scar_wait_per_room(self) -> None:
-        scar = self.library_scar("A hush of wax and smoke follows {name}.", cooldown_minutes=60)
+        scar = self.library_scar("A hush of wax and smoke follows {name}.")
         hobb = self.make_player("Hobb", room=self.street)
         self.bear(self.rook, scar)
         self.bear(hobb, scar)
@@ -289,7 +275,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
 
     def test_three_cosmetic_scars_send_one_line_per_arrival(self) -> None:
         for body in ("The candles gutter.", "Frost feathers the window.", "A bell hums once."):
-            self.bear(self.rook, self.library_scar(body, cooldown_minutes=60))
+            self.bear(self.rook, self.library_scar(body))
 
         self.walk(self.rook, self.taproom)
         self.walk(self.rook, self.library)
@@ -324,7 +310,7 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
             ).detail
         self.assertFalse(picked.success)
         self.assertIn(LIBRARY_KEEPS_ITS_LINE, picked.message)
-        self.assertFalse(AmbientEmoteLine.objects.filter(parent_type=EntryLineParent.SCAR))
+        self.assertFalse(MagicalAlterationTemplate.objects.exclude(entry_line="").exists())
         self.pending.refresh_from_db()
         self.assertEqual(self.pending.status, PendingAlterationStatus.OPEN)
 
@@ -337,33 +323,22 @@ class ScarEntryLineJourneys(ScarEntryLineScenario):
             )
 
         self.assertIn("You resolve the Mage Scar 'Candle Ward'.", told)
-        [line] = AmbientEmoteLine.objects.filter(parent_type=EntryLineParent.SCAR)
-        self.assertEqual(line.bystander_body, CANDLES)
+        scar = MagicalAlterationTemplate.objects.get(condition_template__name="Candle Ward")
+        self.assertEqual(scar.entry_line, CANDLES)
         self.walk(self.rook, self.taproom)
         self.assertEqual(len(self.lines_for(self.ysmay)), 1)
 
 
 class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
-    """Staff add a line to a library scar in the admin and turn off a reported one."""
+    """Staff write a library scar's line on its admin page and correct a reported one."""
 
-    def test_staff_add_a_line_turn_one_off_and_trace_a_delivered_line(self) -> None:
+    def test_staff_write_a_line_correct_a_reported_one_and_trace_a_delivered_line(self) -> None:
         scar = self.library_scar()
         self.bear(self.rook, scar)
         url = reverse("admin:arxii_magicalalterationtemplate_change", args=[scar.pk])
         posted = self.change_post(url)
-        posted["entry_lines-TOTAL_FORMS"] = "1"
-        posted.update(
-            {
-                "entry_lines-0-bystander_body": "The torches flare as {name} enters.",
-                "entry_lines-0-arriver_body": "",
-                "entry_lines-0-weight": "1",
-                "entry_lines-0-fire_chance": "100",
-                "entry_lines-0-cooldown_minutes": "60",
-                "entry_lines-0-is_active": "on",
-            }
-        )
-        with self.captureOnCommitCallbacks(execute=True):
-            saved = self.client.post(url, posted)
+        posted["entry_line"] = "The torches flare as {name} enters."
+        saved = self.client.post(url, posted)
         self.assertEqual(saved.status_code, 302, saved.content[:2000])
 
         self.walk(self.rook, self.taproom)
@@ -375,23 +350,27 @@ class StaffAndAScarEntryLine(AdminJourneyCase, ScarEntryLineScenario):
         self.assertIn(scar.condition_template.name, note)
         self.assertIn("Rook", note)
 
-        # Rook writes a line for a scar of her own; it is reported, and staff turn it off.
+        # Staff's own brace check on the admin page is the shared one.
+        refused = self.change_post(url)
+        refused["entry_line"] = "The torches flare as {who} enters."
+        page = self.client.post(url, refused)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, BRACES_LINE)
+
+        # Rook writes a line for a scar of her own; it is reported, and staff rewrite it.
         self.assertTrue(self.resolve(entry_line="<reported line> {name}.").success)
-        torches = AmbientEmoteLine.objects.get(scar=scar)
-        torches.is_active = False
-        torches.save(update_fields=["is_active"])
-        resync_scar_line_triggers(scar)
-        [line] = AmbientEmoteLine.objects.filter(bystander_body="<reported line> {name}.")
-        line_url = reverse("admin:arxii_ambientemoteline_change", args=[line.pk])
-        turned_off = self.change_post(line_url)
-        turned_off.pop("is_active", None)
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.client.post(line_url, turned_off).status_code, 302)
+        reported = MagicalAlterationTemplate.objects.get(entry_line="<reported line> {name}.")
+        reported_url = reverse("admin:arxii_magicalalterationtemplate_change", args=[reported.pk])
+        corrected = self.change_post(reported_url)
+        corrected["entry_line"] = "A guttering hush follows {name}."
+        self.assertEqual(self.client.post(reported_url, corrected).status_code, 302)
 
         self.let_the_wait_pass()
         self.walk(self.rook, self.street)
-        self.walk(self.rook, self.taproom)
-        self.assertEqual(len(self.lines_for(self.ysmay)), 1)
-        line.refresh_from_db()
-        self.assertEqual(line.bystander_body, "<reported line> {name}.")
-        self.assertFalse(line.is_active)
+        self.walk(self.rook, self.library)
+        [read] = self.lines_for(self.wren)
+        self.assertIn(
+            read,
+            [f"A guttering hush follows {rook_name}.", f"The torches flare as {rook_name} enters."],
+        )
+        self.assertNotIn("<reported line>", read)

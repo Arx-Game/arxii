@@ -31,9 +31,6 @@ from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import apply_condition
 from world.magic.factories import MagicalAlterationTemplateFactory
-from world.narrative.ambient_triggers import resync_scar_line_triggers
-from world.narrative.constants import EntryLineParent
-from world.narrative.factories import AmbientEmoteLineFactory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
@@ -60,18 +57,9 @@ def _concealment() -> None:
     ConditionTemplateFactory(name="Concealed", category=category)
 
 
-def _scar_with_line(body: str, *, arriver_body: str = "", cooldown: int = WAIT_MINUTES):
-    scar = MagicalAlterationTemplateFactory()
-    AmbientEmoteLineFactory(
-        parent_type=EntryLineParent.SCAR,
-        room_profile=None,
-        scar=scar,
-        bystander_body=body,
-        arriver_body=arriver_body,
-        cooldown_minutes=cooldown,
-    )
-    resync_scar_line_triggers(scar)
-    return scar
+def _scar_with_line(body: str, *, arriver_body: str = ""):
+    """A Mage Scar carrying its entry line as text, the way staff write a library scar."""
+    return MagicalAlterationTemplateFactory(entry_line=body, own_entry_line=arriver_body)
 
 
 def _bodies_for(sheet) -> list[str]:
