@@ -235,6 +235,34 @@ describe('HeritageStage', () => {
       expect(await openEntries(draft, oneBeginning, 'Beginnings')).toEqual({ open: 1, chosen: 0 });
     });
 
+    it('opens the one kind under a parent species; two kinds stay closed', async () => {
+      const kind = (id: number, name: string) => ({
+        ...mockSpeciesElf,
+        id,
+        name,
+        parent: 50,
+        parent_name: 'Fey',
+      });
+      const withKinds = (queryClient: ReturnType<typeof createTestQueryClient>) =>
+        seedQueryData(queryClient, characterCreationKeys.species(), [
+          mockSpeciesHuman,
+          kind(51, 'Sidhe'),
+          kind(52, 'Pooka'),
+        ]);
+      const allowing = (ids: number[]) => ({
+        ...mockDraftWithArea,
+        selected_beginnings: { ...mockBeginnings, allowed_species_ids: [1, ...ids] },
+      });
+      expect(await openEntries(allowing([51, 52]), withKinds, 'Fey kinds')).toEqual({
+        open: 0,
+        chosen: 0,
+      });
+      expect(await openEntries(allowing([51]), withKinds, 'Fey kinds')).toEqual({
+        open: 1,
+        chosen: 0,
+      });
+    });
+
     it('opens the one species and chooses nothing; two species stay closed', async () => {
       expect(await openEntries(mockDraftWithArea, () => {}, 'Species')).toEqual({
         open: 0,
