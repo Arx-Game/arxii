@@ -2,6 +2,8 @@
 
 from django.db import models
 
+from world import award_sizes
+
 
 class GoalStatus(models.TextChoices):
     """Status of a character goal."""
@@ -14,10 +16,7 @@ class GoalStatus(models.TextChoices):
 
 
 # XP for the 1st/2nd/3rd goal-progress log each game week; nothing after that.
-# Mirrors the shape of world.journals JOURNAL_POST_XP ([5, 2, 1]) with lower values —
-# a goal log is a lighter act than a journal post, and 1 XP is the amount this
-# surface has always claimed to award.
-GOAL_LOG_XP = [1, 1, 1]
+GOAL_LOG_XP = [award_sizes.XP_TINY] * 3
 
 # What a paid journal entry reads as in the writer's XP record. An entry that names a
 # goal is progress on it. An entry that names none is a reflection, or an entry about

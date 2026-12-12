@@ -24,6 +24,10 @@ Postgres tier, so CI runs them.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+import logging
+
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
@@ -68,6 +72,31 @@ from world.vitals.models import CharacterVitals
 
 CAST_URL = "/api/action-requests/cast/"
 BASE_LEDGER_LINE = "channeled intensity"
+
+
+@contextmanager
+def server_tracebacks() -> Iterator[list[str]]:
+    """The tracebacks of the errors the API turned into a 500 inside the block.
+
+    The test settings silence ``web.api.exceptions``, so a 500 reaches a journey as a bare
+    "Internal server error". A failed assertion carries these instead (#5513).
+    """
+    log = logging.getLogger("web.api.exceptions")
+    seen: list[str] = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(logging.Formatter().format(record))
+
+    keep = _Keep(level=logging.ERROR)
+    level = log.level
+    log.setLevel(logging.ERROR)
+    log.addHandler(keep)
+    try:
+        yield seen
+    finally:
+        log.removeHandler(keep)
+        log.setLevel(level)
 
 
 class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
@@ -143,16 +172,17 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         return perk
 
     def post_cast(self, character, technique) -> dict:
-        response = self.api(self.account_of(character)).post(
-            CAST_URL,
-            {
-                "scene": self.scene.pk,
-                "initiator_persona": character.sheet_data.primary_persona.pk,
-                "technique_id": technique.pk,
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.data)
+        with server_tracebacks() as tracebacks:
+            response = self.api(self.account_of(character)).post(
+                CAST_URL,
+                {
+                    "scene": self.scene.pk,
+                    "initiator_persona": character.sheet_data.primary_persona.pk,
+                    "technique_id": technique.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, "\n".join(tracebacks) or response.data)
         return response.json()
 
     def cast(self, character, technique=None) -> dict:
