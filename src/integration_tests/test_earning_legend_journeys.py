@@ -626,16 +626,14 @@ class ANotableFoeSeenThroughRealRounds(_Village):
         with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             resolve_round(CombatEncounter.objects.get(pk=encounter_pk))
 
-    def test_everyone_in_the_clash_gets_the_deed_even_one_who_fled_early(self) -> None:
-        players, encounter_pk, boss_pk = self._scenario()
+    def _fight_and_flee(self, players, encounter_pk: int, foe_pk: int) -> None:
+        """Round 1: two strike the foe and the third runs. Round 2: the other two run too."""
         ysmay, hobb, brenna = players
         with override_settings(SEED_SAMPLE_CONTENT=True):
             wire_flee_config()
-
-        # Round 1: two strike the boss and the third runs.
         begin_declaration_phase(CombatEncounter.objects.get(pk=encounter_pk))
-        self._strike(ysmay, boss_pk)
-        self._strike(hobb, boss_pk)
+        self._strike(ysmay, foe_pk)
+        self._strike(hobb, foe_pk)
         self.assertTrue(self.web(brenna, "combat_flee").detail.success)
         self._round(encounter_pk)
         self.assertEqual(
@@ -644,11 +642,10 @@ class ANotableFoeSeenThroughRealRounds(_Village):
             ).status,
             ParticipantStatus.FLED,
         )
-        boss = CombatOpponent.objects.get(pk=boss_pk)
-        self.assertLess(boss.health, boss.max_health)
+        foe = CombatOpponent.objects.get(pk=foe_pk)
+        self.assertLess(foe.health, foe.max_health)
         self.assertFalse(CombatEncounter.objects.get(pk=encounter_pk).completed_at)
 
-        # Round 2: the other two run as well, and the fight ends with the boss still standing.
         begin_declaration_phase(CombatEncounter.objects.get(pk=encounter_pk))
         self.assertTrue(self.web(ysmay, "combat_flee").detail.success)
         self.assertTrue(self.web(hobb, "combat_flee").detail.success)
@@ -656,6 +653,23 @@ class ANotableFoeSeenThroughRealRounds(_Village):
         encounter = CombatEncounter.objects.get(pk=encounter_pk)
         self.assertEqual(encounter.outcome, EncounterOutcome.FLED)
 
+    def test_everyone_in_the_clash_gets_the_deed_even_one_who_fled_early(self) -> None:
+        players, encounter_pk, boss_pk = self._scenario()
+        self._fight_and_flee(players, encounter_pk, boss_pk)
+
         # One deed each, the same for all three, the one who left in round 1 included.
         for hero in players:
-            self.assertEqual([d["base_value"] for d in self._deeds_of(ysmay, hero)], [WOUNDED_FOE])
+            self.assertEqual(
+                [d["base_value"] for d in self._deeds_of(players[0], hero)], [WOUNDED_FOE]
+            )
+
+    def test_a_mook_fought_the_same_way_pays_no_foe_deed(self) -> None:
+        """The same fight against a mook: wounded, the party runs, and nobody earns a deed."""
+        players, encounter_pk, mook_pk = self._scenario()
+        mook = CombatOpponent.objects.get(pk=mook_pk)
+        mook.tier = OpponentTier.MOOK
+        mook.save(update_fields=["tier"])
+        self._fight_and_flee(players, encounter_pk, mook_pk)
+
+        for hero in players:
+            self.assertEqual(self._deeds_of(players[0], hero), [])
