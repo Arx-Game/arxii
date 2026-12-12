@@ -141,7 +141,7 @@ function getThreadLabel(
 }
 
 /** Quiet-room and temporary lines have no scene feed to supply receipts. */
-export function usesPoseReceipt(row: Interaction): boolean {
+function usesPoseReceipt(row: Interaction): boolean {
   return (
     row.availability !== 'temporary' &&
     Number(row.id) > 0 &&

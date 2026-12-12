@@ -62,7 +62,7 @@ import {
 } from '@/store/gameSlice';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
-import { useThreading, getThreadKey, usesPoseReceipt } from '@/scenes/hooks/useThreading';
+import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
 import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
 import { usePlayPreferences } from './playPreferences';
@@ -365,8 +365,8 @@ function useSceneThreadStateSync({
     setReplyTarget(null);
   }, [active, sceneId, setComposerMode, setReplyTarget]);
 
-  // Selection only clears local lines and pages. Saved poses need a focused
-  // dwell on the individual pose, tracked by the reader (#5494).
+  // The filter chips, pages and temporary lines still use local selection
+  // marks. The rail ignores those marks for saved poses (#5494).
   useEffect(() => {
     if (!active || document.visibilityState === 'hidden') return;
     const seenKey = activeThreadTab ?? 'room';
@@ -376,9 +376,7 @@ function useSceneThreadStateSync({
     } else {
       maxId = newestId(
         [...allInteractions, ...ambientInteractions]
-          .filter(
-            (interaction) => !usesPoseReceipt(interaction) && getThreadKey(interaction) === seenKey
-          )
+          .filter((interaction) => getThreadKey(interaction) === seenKey)
           .map((interaction) => Number(interaction.id))
       );
     }
