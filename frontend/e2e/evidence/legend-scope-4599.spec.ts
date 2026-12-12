@@ -62,6 +62,8 @@ async function storyId(page: Page): Promise<number> {
 async function openAuthorPage(page: Page): Promise<void> {
   await signedInAsGm(page);
   await page.goto(`/stories/author/${await storyId(page)}`);
+  // The author page opens with nothing selected; the story is picked from the sidebar.
+  await page.getByText(STORY_TITLE, { exact: true }).first().click({ timeout: 30000 });
   await page.getByRole('button', { name: new RegExp(EPISODE_TITLE) }).click({ timeout: 30000 });
 }
 
@@ -81,6 +83,7 @@ test('stake form: the Scope list', async ({ page }, testInfo) => {
   await expect(panel).toBeVisible({ timeout: 30000 });
 
   const scope = panel.locator('select[data-testid^="stake-scope-"]').first();
+  await expect(scope).toBeVisible({ timeout: 30000 });
   const options = await scope.locator('option').allTextContents();
   expect(options).toEqual(REACHES);
   await scope.selectOption('regional');
@@ -111,7 +114,7 @@ test('mark beat dialog: danger declared afterwards', async ({ page }, testInfo) 
 
   // Above the GM's level: refused under the field, and the dialog stays open.
   await danger.selectOption('extreme');
-  await dialog.getByRole('button', { name: 'Mark', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Mark Beat', exact: true }).click();
   await expect(dialog.getByText(DANGER_REFUSAL)).toBeVisible({ timeout: 30000 });
   await shot(testInfo, '2b-mark-beat-dialog-refused.png', dialog);
 });
