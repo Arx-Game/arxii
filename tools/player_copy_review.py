@@ -109,12 +109,30 @@ def _ensure_commit(sha: str, pr: str | None) -> None:
     _git("fetch", "--no-tags", "--depth=1", "origin", ref)
 
 
+def pr_diff(pr: str) -> str:
+    """A PR's diff, rebuilt from the per-file patches of the files API.
+
+    ``gh pr diff`` refuses a diff over 20,000 lines; the files API pages instead.
+    A file whose patch GitHub omits (a very large one) is skipped, and said so.
+    """
+    patches = _gh(
+        "api",
+        "--paginate",
+        f"repos/{{owner}}/{{repo}}/pulls/{pr}/files",
+        "--jq",
+        '.[] | "+++ b/" + .filename + "\n" + (.patch // "")',
+    )
+    for skipped in re.findall(r"^\+\+\+ b/(.+)\n(?=\+\+\+ |\Z)", patches, re.MULTILINE):
+        print(f"no patch from GitHub for {skipped}; not read", file=sys.stderr)
+    return patches
+
+
 def resolve(target: str) -> tuple[str, str, str]:
     """Return (label, unified diff, head revision) for a PR number or a git range."""
     if target.isdigit():
         head = _gh("pr", "view", target, "--json", "headRefOid", "--jq", ".headRefOid").strip()
         _ensure_commit(head, target)
-        return f"PR #{target}", _gh("pr", "diff", target), head
+        return f"PR #{target}", pr_diff(target), head
     if ".." not in target:
         msg = f"expected a PR number or a git range like origin/main...HEAD, got {target!r}"
         raise SystemExit(msg)
@@ -160,13 +178,16 @@ def where_and_when(string: PlayerString) -> str:
     return f"`{string.path}:{string.line}` `{string.function}`: {note}"
 
 
-def render(label: str, strings: list[PlayerString]) -> str:
+def render(label: str, strings: list[PlayerString], limit: int | None = None) -> str:
     if not strings:
         return ""
+    shown = strings if limit is None else strings[:limit]
     rows = [
         f"| {index} | {_cell(where_and_when(s))} | {_cell(s.text)} |  |  |"
-        for index, s in enumerate(strings, start=1)
+        for index, s in enumerate(shown, start=1)
     ]
+    if len(shown) < len(strings):
+        rows.append(f"\n{len(strings) - len(shown)} more strings are not shown (--limit).")
     return "\n".join(
         [
             f"# Player text in {label}",
@@ -186,6 +207,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("target", help="a PR number, or a git range like origin/main...HEAD")
     parser.add_argument("--out", type=Path, help="write the table here instead of stdout")
+    parser.add_argument("--limit", type=int, help="list at most this many strings")
     args = parser.parse_args(argv)
 
     label, diff, head = resolve(args.target)
@@ -197,7 +219,7 @@ def main(argv: list[str]) -> int:
             return None
 
     strings = changed_strings(diff, read)
-    table = render(label, strings)
+    table = render(label, strings, args.limit)
     if args.out:
         args.out.write_text(table, encoding="utf-8")
         print(f"{len(strings)} player strings -> {args.out}", file=sys.stderr)
