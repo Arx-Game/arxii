@@ -41,7 +41,7 @@ env:
   MAX_ROWS: "120"
 
 jobs:
-  review:
+  player-copy:
     # Same-repo, non-draft PRs only. Fork PRs get no secrets; never switch to
     # pull_request_target to work around that.
     if: >-
