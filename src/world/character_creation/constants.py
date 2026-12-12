@@ -768,11 +768,6 @@ PERSONALIZATION_COPY_KEYS: tuple[str, ...] = (
 #: ``selected_technique_ids`` are ignored by costs, validation and finalize alike.
 TECHNIQUE_PERSONALIZATIONS_KEY = "technique_personalizations"
 
-#: ``draft_data`` key for the optional facet pick on the gift resonance (#5021): a list of
-#: up to five ``Facet`` ids. It opens facet-gated flourishes in "make it yours", and
-#: finalize ties them to the gift resonance on the new character's Motif. Free.
-GIFT_FACETS_KEY = "selected_gift_facet_ids"
-
 #: ``draft_data`` key for the gift stage's weighted resonance picks (#5123): a list of
 #: ``{"resonance_id": int, "weight": int}``. The weights spread ``DriftConfig.creation_points``
 #: across the picked resonances; finalize seeds each resonance's lifetime from its weight

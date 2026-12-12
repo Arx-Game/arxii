@@ -53,7 +53,6 @@ from world.character_creation.constants import (
     ALTER_EGO_KEY,
     BACKGROUND_KEY,
     ENEMY_REPUTATION_SEED,
-    GIFT_FACETS_KEY,
     OFFICIALLY_DEAD_FACE_NAME,
     OFFICIALLY_DEAD_KEY,
     ORGANIZATIONS_KEY,
@@ -1847,7 +1846,7 @@ def _magic(plan: _Plan) -> MagicSection | None:
     seeds, settled = _resonance_seeds(picks, tags)
     return MagicSection(
         gifts=_gifts(plan, picks),
-        motif=_motif(plan, picks),
+        motif=_motif(picks),
         magic_check=magic_check_section(plan.draft.selected_path),
         anima_ritual=None,
         aura=_aura(plan, seeds, settled, tags),
@@ -2161,25 +2160,15 @@ def _gift_entry(gift: Gift, techniques: list[TechniqueEntry]) -> GiftEntry:
     )
 
 
-def _motif(plan: _Plan, picks: MagicPicks) -> MotifSection | None:
+def _motif(picks: MagicPicks) -> MotifSection | None:
     """Mirrors ``_build_magic_motif``: the Motif ``seed_motif_from_gift_resonance`` seeds
-    with the lead resonance and the facets ``tie_creation_facets`` ties to it."""
-    from world.magic.models import Facet  # noqa: PLC0415
-
+    with the lead resonance. Creation ties no facets to it (#5204)."""
     lead = picks.lead_resonance
     if lead is None:
         return None
-    facet_ids = plan.draft.draft_data.get(GIFT_FACETS_KEY) or []
-    facets = Facet.objects.in_bulk(facet_ids) if facet_ids else {}
     return MotifSection(
         description="",
-        resonances=[
-            MotifResonanceEntry(
-                name=lead.name,
-                facets=[facets[pk].name for pk in facet_ids if pk in facets],
-                styles=[],
-            )
-        ],
+        resonances=[MotifResonanceEntry(name=lead.name, facets=[], styles=[])],
     )
 
 

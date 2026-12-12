@@ -1967,8 +1967,7 @@ character's resonances (no move semantics, unlike styles); removing the last tie
 facet that a held thread perk needs is refused until the perk is refunded; free. Service (`services/motif_facet.py`): `bind_motif_facet(sheet, facet,
 resonance)` (claimed resonance required, lazily creates `Motif`/`MotifResonance`,
 idempotent, cap from `MotifResonanceLink.clean()`), `unbind_motif_facet(sheet, facet,
-resonance)`, `motif_facet_bindings(sheet)`, `tie_creation_facets(motif_resonance,
-facet_ids)` (CG finalize). Exceptions: `StyleResonanceUnclaimed` (reused),
+resonance)`, `motif_facet_bindings(sheet)`. Exceptions: `StyleResonanceUnclaimed` (reused),
 `FacetBindingCapExceeded`, `FacetNotBound`, `FacetNeededByFlourish` (names the held perk; the class keeps its name, #4458).
 Actions (`actions/definitions/motif_facet.py`, REGISTRY): `BindMotifFacetAction`
 (`"bind_motif_facet"`) / `UnbindMotifFacetAction` (`"unbind_motif_facet"`);
@@ -1978,12 +1977,12 @@ resolved by `find_facet` (aliases and plurals count). Web: `MotifStyleViewSet`
 `POST bind-facet/` / `unbind-facet/` (`{facet_id, resonance_id}`, same `X-Character-ID`
 scoping); the Spellbook's `MotifFacetPanel`. Admin: `MotifResonanceAssociationInline` on
 `MotifResonanceAdmin` (`MotifFacetFormSet` refuses more than five rows in one save).
-**Creation:** `draft_data.selected_gift_facet_ids` (up to five, validated in
-`CharacterDraftSerializer._validate_gift_facets`, free) is picked under the Gift stage's
-Motif (`GiftFacetsField`); `creation_personalization_options(..., facet_ids=)` then also
-offers a creation-costed perk gated on a picked facet (when the perk's resonance is the
-gift resonance), and `_finalize_technique_personalizations` ties the picks to the gift
-resonance before the perk is written.
+**Creation picks no facets (#5204).** The owner ruled on 2026-11-18 that the motif leaves
+character creation, and on 2026-12-12 that its facets are defined after creation. The Gift
+stage has no Motif box and no facets control, `creation_personalization_options` offers no
+perk that has a `required_facet`, and `_finalize_technique_personalizations` seeds the Motif
+with the gift resonance and ties nothing to it. A new character ties facets with the surfaces
+above, and buys a perk that needs one in play.
 
 ### Thread perks (#4458, ADR-4458) [BUILT & WIRED]
 

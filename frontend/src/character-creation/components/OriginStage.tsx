@@ -144,7 +144,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 name={area.name}
                 tag={realmName}
                 chosen={isChosen}
-                open={isChosen}
+                open={isChosen || areas?.length === 1}
                 onChoose={() => choose(area)}
                 onSetAside={() => apply(null)}
               >

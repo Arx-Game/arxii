@@ -129,19 +129,13 @@ export const characterCreationKeys = {
   // by resonance + technique ids too, so a resonance change or a technique
   // (de)selection refetches instead of serving stale perk/form offers.
   // The gift-resonance facet picks (#5021) open facet-gated perks, so they key it too.
-  personalizationOptions: (
-    draftId: number,
-    resonanceId: number | null,
-    techniqueIds: number[],
-    facetIds: number[] = []
-  ) =>
+  personalizationOptions: (draftId: number, resonanceId: number | null, techniqueIds: number[]) =>
     [
       ...characterCreationKeys.all,
       'personalization-options',
       draftId,
       resonanceId,
       techniqueIds,
-      facetIds,
     ] as const,
   // Glimpse tag catalog (guided Glimpse flow, #2427)
   glimpseTags: (pathId?: number) =>
@@ -678,9 +672,8 @@ export function useCGTechniqueOptions(
 export function usePersonalizationOptions(draft: CharacterDraft) {
   const ids = draft.draft_data.selected_technique_ids ?? [];
   const resonanceId = leadResonanceId(draft.draft_data.gift_resonance_weights ?? []);
-  const facetIds = draft.draft_data.selected_gift_facet_ids ?? [];
   return useQuery({
-    queryKey: characterCreationKeys.personalizationOptions(draft.id, resonanceId, ids, facetIds),
+    queryKey: characterCreationKeys.personalizationOptions(draft.id, resonanceId, ids),
     queryFn: () => getPersonalizationOptions(draft.id),
     enabled: ids.length > 0,
   });

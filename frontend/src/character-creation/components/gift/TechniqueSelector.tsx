@@ -2,10 +2,11 @@
  * TechniqueSelector (#3630) — techniques as index entries, third step of the
  * Gift funnel.
  *
- * Lists the technique options (pool ∪ tradition grant) for the chosen gift, grouped
- * by category using the same Offense/Defense/Enhancement/Affliction/Utility
+ * Lists the technique options (the gift's own and the tradition's grant) for the chosen
+ * gift, grouped by category using the same Offense/Defense/Enhancement/Affliction/Utility
  * labels the old CantripSelector used for cantrip archetypes. Picks are capped
- * at `draft.starting_technique_picks` (base 1 + distinction bonus).
+ * at `draft.starting_technique_picks` (base 1 + distinction bonus); the page says how many
+ * only to a character who may take more than one (#5204). A list of one arrives open.
  */
 
 import { useEffect } from 'react';
@@ -20,6 +21,7 @@ import {
   useUpdateDraft,
 } from '../../queries';
 import type { CGTechniqueOption, CharacterDraft, DraftData } from '../../types';
+import { countNoun } from '../../utils';
 import { PersonalizationPanel } from './PersonalizationPanel';
 
 const CATEGORY_LABELS: Record<CGTechniqueOption['category'], string> = {
@@ -139,9 +141,7 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
 
   return (
     <div>
-      <p className="ledger-line" role="status">
-        {selectedIds.length} of {picks} chosen
-      </p>
+      {picks > 1 && <p className="ledger-line">Choose up to {countNoun(picks, 'technique')}</p>}
 
       {grouped.map((group) => (
         <div key={group.category}>
@@ -150,7 +150,7 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
             {group.options.map((technique) => {
               const isSelected = selectedIds.includes(technique.id);
               const closed = atBudget && !isSelected;
-              let tag = 'Pool';
+              let tag = '';
               if (closed) {
                 tag = 'Budget reached';
               } else if (technique.is_species_technique) {
@@ -165,7 +165,7 @@ export function TechniqueSelector({ draft, giftId }: TechniqueSelectorProps) {
                   tag={tag}
                   chosen={isSelected}
                   closed={closed}
-                  open={isSelected}
+                  open={isSelected || options.length === 1}
                   onChoose={() => toggle(technique.id)}
                   onSetAside={() => toggle(technique.id)}
                 >
