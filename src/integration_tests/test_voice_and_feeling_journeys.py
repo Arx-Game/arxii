@@ -10,12 +10,12 @@ hold.
 from __future__ import annotations
 
 from actions.definitions.communication import OOC_USAGE
-from actions.definitions.mood import MOOD_SENSE_CHECK_TYPE_NAME
 from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
@@ -118,12 +118,13 @@ class FeelingAndSensing(JourneyCase):
         self.assertIsNone(self.mood_of(self.ysmay))
 
     def test_sensing_a_mood_needs_the_empathy_and_a_check_and_names_its_target(self) -> None:
-        self.assertIn("Usage: sense <character>", self.telnet(self.wren, "sense"))
+        self.assertIn("Usage: sense <name>", self.telnet(self.wren, "sense"))
         self.assertIn("Could not find 'Nobody'.", self.telnet(self.wren, "sense Nobody"))
         self.assertIn("You lack the empathy to read others.", self.telnet(self.wren, "sense Ysmay"))
 
         self.give_empathy(self.wren)
-        self.assertIn("isn't yours to draw on yet", self.telnet(self.wren, "sense Ysmay"))
+        # With no Perception check authored there is no roll to read a mood on (#5423).
+        self.assertIn("You see nothing more.", self.telnet(self.wren, "sense Ysmay"))
 
         # Someone who is not here is not read.
         elsewhere = self.make_room("The Cellar")
@@ -131,44 +132,55 @@ class FeelingAndSensing(JourneyCase):
         self.assertIn("Could not find 'Bram'.", self.telnet(self.wren, "sense Bram"))
 
     def test_a_sense_reads_the_mood_on_a_success_and_misses_on_a_failure(self) -> None:
+        """A mood is a purpose of study (#5423): it reads the scene's one roll against the
+        face, raised by Empathy, and is benign, so the target is never told."""
         seed_check_resolution_tables()
-        CheckTypeFactory(name=MOOD_SENSE_CHECK_TYPE_NAME)
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         self.give_empathy(self.wren)
         self.watch(self.ysmay)
 
-        # No declared mood: the read is of a settled heart.
+        # No declared mood: nothing special reads.
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             told = self.telnet(self.wren, "sense Ysmay")
-        self.assertIn("You sense that Ysmay's feelings are settled.", told)
+        self.assertIn("You sense nothing special.", told)
 
+        # The roll is kept for the scene: a mood declared since reads on it, no new roll.
         self.telnet(self.ysmay, "feel Angry")
-        with force_check_outcome(CheckOutcome.objects.get(name="Success")):
-            told = self.telnet(self.wren, "sense Ysmay")
+        with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            told = self.telnet(self.wren, "study Ysmay for mood")
         self.assertIn("You sense that Ysmay feels angry.", told)
 
+        # Hobb's Empathy is slight, and his roll fails.
+        CharacterSpecializationValueFactory(
+            character=self.hobb.sheet_data,
+            specialization=SpecializationFactory(name="Empathy"),
+            value=1,
+        )
         with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
-            told = self.telnet(self.wren, "sense Ysmay")
-        self.assertIn("You can't get a read on them right now.", told)
+            told = self.telnet(self.hobb, "sense Ysmay")
+        self.assertIn("You see nothing more.", told)
         self.assertNotIn("angry", told)
 
         # Ysmay was never told she was read, in any outcome.
-        self.assertNotTold(self.ysmay, "sense")
         self.assertNotTold(self.ysmay, "Wren")
+        self.assertNotTold(self.ysmay, "Hobb")
 
     def test_the_web_senses_a_persona_by_id(self) -> None:
         seed_check_resolution_tables()
-        CheckTypeFactory(name=MOOD_SENSE_CHECK_TYPE_NAME)
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         self.give_empathy(self.wren)
         self.telnet(self.ysmay, "feel Angry")
         persona = self.ysmay.sheet_data.primary_persona
 
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
-            result = self.web(self.wren, "sense_mood", target_persona_id=persona.pk)
+            result = self.web(self.wren, "study", target_persona_id=persona.pk, purpose="mood")
         self.assertTrue(result.detail.success)
         self.assertEqual(result.detail.message, "You sense that Ysmay feels angry.")
 
         self.assertEqual(
-            self.web(self.hobb, "sense_mood", target_persona_id=persona.pk).detail.message,
+            self.web(
+                self.hobb, "study", target_persona_id=persona.pk, purpose="mood"
+            ).detail.message,
             "You lack the empathy to read others.",
         )
 

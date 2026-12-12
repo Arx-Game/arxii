@@ -17,7 +17,7 @@ from integration_tests.harness import JourneyCase
 from world.character_sheets.models import Gender, Pronouns
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition, remove_condition
-from world.forms.constants import LookResultKind, MarkingKind
+from world.forms.constants import MarkingKind
 from world.forms.factories import (
     CharacterFormValueFactory,
     FormTraitFactory,
@@ -365,7 +365,6 @@ class KitEditorJourneyTests(_RookWithATail):
             persona=stag,
             disguise_form=worn,
             day=timezone.localdate(),
-            kind=LookResultKind.LOOK,
             success_level=1,
         )
 

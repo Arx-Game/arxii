@@ -115,8 +115,21 @@ class AlternateSelfRevertKind(models.TextChoices):
     TALKED_DOWN = "talked_down", "Must be talked down"
 
 
-class LookResultKind(models.TextChoices):
-    """Which one-per-scene roll a ``LookResult`` records (#5403)."""
+class StudyKind(models.TextChoices):
+    """What one finding on a face or a thing is (#5423).
 
-    LOOK = "look", "Look"
-    IDENTIFY = "identify", "Identify"
+    A look with an active sense shows the first four whole. A category line in a look names
+    a hidden condition or an enchantment; studying it reads its details. Identity, mood and
+    credits are questions a study asks by name.
+    """
+
+    AURA = "aura", "Aura"
+    SCARS = "scars", "Scar detail"
+    PERKS = "perks", "Perks"
+    TRUE_NATURE = "true_nature", "True nature"
+    HIDDEN_CONDITION = "hidden_condition", "Hidden condition"
+    ENCHANTMENT = "enchantment", "Enchantment"
+    IDENTITY = "identity", "Identity"
+    MOOD = "mood", "Mood"
+    CREDITS = "credits", "Credits"
+    THREAT = "threat", "Threat"

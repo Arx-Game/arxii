@@ -53,7 +53,7 @@ from world.scenes.models import Interaction, PersonaDiscovery
 from world.secrets.factories import SecretFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.consent import seed_social_consent_categories
-from world.seeds.investigation_checks import ensure_identification_check
+from world.seeds.investigation_checks import ensure_perception_check
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.tasking.constants import TaskStatus
 from world.tasking.factories import TaskTemplateFactory
@@ -729,7 +729,7 @@ class RunningASpyNetwork(JourneyCase):
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
 
 
-CANT_PLACE = "You can't place who's really underneath"
+CANT_PLACE = "You can't place who is underneath."
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -739,7 +739,7 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        ensure_identification_check()
+        ensure_perception_check()
         self.lantern = self.make_room("The Lantern")
         self.profile = RoomProfileFactory(objectdb=self.lantern)
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
@@ -747,78 +747,71 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         self.maud = self.make_player("Maud", room=self.lantern)
         self.wat = self.make_player("Wat", room=self.lantern)
         self.success = CheckOutcomeFactory(name="Placed", success_level=2)
-        self.miss = CheckOutcomeFactory(name="Missed", success_level=0)
+        # A bare false name is Trivial at her level, a level under the look's Normal, so a
+        # roll at 0 sees through it (#5423); a miss is a level under that.
+        self.miss = CheckOutcomeFactory(name="Missed", success_level=-1)
         self.botch = CheckOutcomeFactory(name="Botched", success_level=-2)
         self.watch(self.ysmay, self.hobb, self.maud, self.wat)
 
     def test_a_mask_is_seen_through_or_not(self) -> None:
         for line, reply in (
-            ("identify", "Identify whom?"),
+            ("identify", "Usage: identify <name>[=<guess>]"),
             ("identify Nobody", "Could not find 'Nobody'."),
-            ("identify Ysmay", "Their face is their own; there is no mask to see through."),
+            ("identify Ysmay", "They wear no mask."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))
         self.telnet(self.ysmay, "persona mask Stag Mask")
-        self.assertIn(
-            "Their face is their own; there is no mask to see through.",
-            self.telnet(self.ysmay, "identify Ysmay"),
-        )
+        self.assertIn("You wear no mask.", self.telnet(self.ysmay, "identify Ysmay"))
 
         with force_check_outcome(self.miss) as capture:
             self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask"))
-        # A bare false name is Trivial at her level (1): -32 on the seeded ladder.
-        self.assertEqual(capture.target_difficulty, -32)
+        # Identify reads the look's one roll, Perception (#5423).
+        self.assertEqual(capture.check_type.name, "Perception")
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
-        # One roll against a face: asking again, or guessing now, tells the same miss (#5403).
+        # One roll against a face: asking again, or guessing a wrong name, tells the same miss.
         with force_check_outcome(self.success) as capture:
             self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask"))
-            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask=Ysmay"))
+            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask=Maud"))
         self.assertEqual(capture.calls, [])
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
-        # Naming the right person eases the look; naming the wrong one does not.
-        with force_check_outcome(self.miss) as capture:
-            self.telnet(self.maud, "identify Stag Mask=Maud")
-        self.assertEqual(capture.target_difficulty, -32)
-        with force_check_outcome(self.miss) as capture:
-            self.telnet(self.wat, "identify Stag Mask=Ysmay")
-        self.assertEqual(capture.target_difficulty, -32 - 15)
+        # Naming the right person reads the same roll a level higher, which places her.
+        with force_check_outcome(self.success) as capture:
+            self.assertIn("That is Ysmay.", self.telnet(self.wat, "identify Stag Mask=Ysmay"))
+        # Wat's roll, and Ysmay's to notice him studying her face.
+        self.assertEqual(len(capture.calls), 2)
+        self.assertEqual(PersonaDiscovery.objects.count(), 1)
 
         # A scene gives each of them a new roll.
         self.telnet(self.hobb, "scene start The Second Hour")
         with force_check_outcome(self.success):
-            self.assertIn(
-                "that's unmistakably Ysmay.", self.telnet(self.hobb, "identify Stag Mask")
-            )
-        self.assertEqual(PersonaDiscovery.objects.count(), 1)
-        self.assertIn(
-            "You already know exactly who this is.", self.telnet(self.hobb, "identify Stag Mask")
-        )
-        self.assertEqual(PersonaDiscovery.objects.count(), 1)
+            self.assertIn("That is Ysmay.", self.telnet(self.hobb, "identify Stag Mask"))
+        self.assertEqual(PersonaDiscovery.objects.count(), 2)
+        self.assertIn("You already know this face.", self.telnet(self.hobb, "identify Stag Mask"))
+        self.assertEqual(PersonaDiscovery.objects.count(), 2)
 
         FunctionaryFactory(
             role=NPCRoleFactory(name="Barkeep"), room=self.profile, name_override="Old Marta"
         )
+        # A botch names the wrong person exactly as a success names the right one.
         with force_check_outcome(self.botch):
-            self.assertIn(
-                "You'd swear that's Old Marta... but you're wrong.",
-                self.telnet(self.maud, "identify Stag Mask"),
-            )
+            self.assertIn("That is Old Marta.", self.telnet(self.maud, "identify Stag Mask"))
         # The repeat of a botch names nobody.
         with force_check_outcome(self.success):
             told = self.telnet(self.maud, "identify Stag Mask")
         self.assertIn(CANT_PLACE, told)
         self.assertNotIn("Old Marta", told)
-        self.assertEqual(PersonaDiscovery.objects.count(), 1)
+        self.assertEqual(PersonaDiscovery.objects.count(), 2)
 
-    def test_the_attempt_is_logged_without_naming_anyone(self) -> None:
+    def test_the_attempt_puts_no_line_in_the_room(self) -> None:
+        """The owner ruled out a room line for studying a face (PR #5508): only the masked
+        target may notice, privately."""
         self.telnet(self.ysmay, "persona mask Stag Mask")
         self.telnet(self.hobb, "scene start The Masked Hour")
+        before = Interaction.objects.count()
         with force_check_outcome(self.miss):
             self.telnet(self.hobb, "identify Stag Mask")
-        logged = Interaction.objects.get(content__contains="studies someone closely")
-        self.assertEqual(logged.persona, self.hobb.sheet_data.primary_persona)
-        self.assertNotIn("Ysmay", logged.content)
-        self.assertNotIn("Stag", logged.content)
+        self.assertEqual(Interaction.objects.count(), before)
+        self.assertNotIn("Hobb", self.said(self.maud))
 
 
 class FakeClock:

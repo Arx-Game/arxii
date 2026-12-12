@@ -69,22 +69,23 @@ class PersonaMenuServiceTests(django.test.TestCase):
         assert menu.notice == SELF_NOTICE
         assert [g.key for g in menu.groups] == [PersonaMenuGroupKey.PERCEPTION]
 
-    def test_quiet_room_lists_look_challenge_identify_mute_block_and_scene_empty_state(
+    def test_quiet_room_lists_look_study_challenge_mute_block_and_scene_empty_state(
         self,
     ) -> None:
-        # Demo order (#4030 fix wave): Identify sits with Challenge in the conflict
-        # group, right after it.
+        # #5423: Study sits with Look in the perception group; it took Identify's place.
         menu = build_persona_menu(self.viewer, self.persona)
-        assert [i.key for i in menu.items] == ["look", "challenge", "identify", "mute", "block"]
+        assert [i.key for i in menu.items] == ["look", "study", "challenge", "mute", "block"]
         scene_group = next(g for g in menu.groups if g.key == PersonaMenuGroupKey.SCENE)
         assert scene_group.empty_state == SCENE_EMPTY_STATE
         assert menu.scene is None
         assert menu.scene_actions == []
 
-    def test_identify_unavailable_on_an_unmasked_face_with_its_own_reason(self) -> None:
-        item = self._item("identify")
-        assert not item.available
-        assert item.reason == "Their face is their own; there is no mask to see through."
+    def test_study_is_open_on_an_unmasked_face(self) -> None:
+        # A general study needs only someone seen here; the menu's own questions (identity,
+        # mood) answer for themselves when asked.
+        item = self._item("study")
+        assert item.available
+        assert item.group == PersonaMenuGroupKey.PERCEPTION
 
     def test_look_unavailable_elsewhere_uses_the_neutral_reason(self) -> None:
         # The Who-panel case: a target genuinely elsewhere gets the absent shape --
@@ -138,7 +139,7 @@ class PersonaMenuServiceTests(django.test.TestCase):
     def test_shared_scene_adds_scene_items_and_clears_the_empty_state(self) -> None:
         SceneFactory(room=self.room, is_active=True)
         keys = [i.key for i in build_persona_menu(self.viewer, self.persona).items]
-        assert keys[:3] == ["look", "challenge", "identify"]
+        assert keys[:3] == ["look", "study", "challenge"]
         assert {"scene_succor", "scene_interpose", "treat"} <= set(keys)
         assert "give_mission" not in keys
 

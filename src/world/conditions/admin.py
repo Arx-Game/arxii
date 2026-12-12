@@ -55,9 +55,11 @@ from world.contributors.admin import CREDIT_FIELDSET
 
 @admin.register(ConditionCategory)
 class ConditionCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "is_negative", "self_shakeable", "display_order"]
+    list_display = ["name", "is_negative", "self_shakeable", "revealed_by", "display_order"]
     list_editable = ["display_order"]
     search_fields = ["name"]
+    # The sight that finds a hidden condition of this category (#5423).
+    autocomplete_fields = ["revealed_by"]
 
 
 @admin.register(CapabilityType)
@@ -295,18 +297,6 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             "Player Descriptions",
             {
                 "fields": ["player_description", "observer_description", "sight_text"],
-                "classes": ["collapse"],
-            },
-        ),
-        (
-            "Sight",
-            {
-                "fields": [
-                    "sight_reads_aura",
-                    "sight_reads_scars",
-                    "sight_reads_perks",
-                    "sight_reads_true_nature",
-                ],
                 "classes": ["collapse"],
             },
         ),

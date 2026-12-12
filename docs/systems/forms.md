@@ -56,7 +56,7 @@ from world.forms.models import (
 | `PersonaTraitDescriptor` | A face's own value or words for one trait | `persona`, `trait`, `option` (nullable: the value the face shows), `text` (may be blank); a row needs an option or text (`persona_descriptor_option_or_text`), and `clear_trait_descriptor` keeps a row that still has an option |
 | `DetailsBox` | What a non-primary persona claims | `persona` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box, and neither has a kit disguise: a kit is worn as a persona and shows that persona's box |
 | `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `corruption_condition` (a corruption condition others can see), `how` (200 characters, shown to nobody who has not passed) |
-| `LookResult` | The one stored roll against a face | `viewer`, `persona`, `disguise_form` (nullable), exactly one of `scene` or `day`, `kind` (`LookResultKind.LOOK` or `IDENTIFY`), `success_level` |
+| `LookResult` | The one stored roll against a face or a thing | `viewer`, exactly one of `persona` or `item_instance` (#5423), `disguise_form` (nullable), exactly one of `scene` or `day`, `success_level`. The look, every study and identify read it (#5423 dropped `kind`) |
 | `LookOutcomeAward` | Staff's chance per hidden detail for an outcome | an `OutcomeTierAward` with `detail_chance_percent` |
 
 ---
@@ -215,7 +215,7 @@ triggers).
 | Function | Purpose |
 |----------|---------|
 | `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |
-| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
+| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `study.read_look`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
 | `face_markings(sheet, persona=None)` | The markings a face shows and the ones beneath a worn kit, in one read (`FaceMarkings`). `visible_markings_for(..., markings=)` and `revealable_marking_keys(..., markings=)` take it so a render reads the form once. |
 | `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
 | `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
@@ -232,14 +232,14 @@ triggers).
 viewer gets one roll against a face per scene, or per day where there is no scene, stored as a
 `LookResult`.
 
-- `look_reveal(viewer_sheet, target_sheet)`: a look the player chose. Rolls only when there is
-  something to reveal and no roll is stored: Perception at Normal for the target's Path level,
+- `study.read_look(viewer_sheet, face)` (#5423; was `look_reveal`): a look the player chose.
+  Rolls only when there is something to reveal or a sense to read with, and no roll is stored: Perception at Normal for the target's Path level,
   eased by `disguise_sight_ease`, silently. When a new roll shows something the target rolls to
   notice, and on a success is told privately that the viewer's persona is looking closely.
 - `glance_reveal(...)`: every other read. Never rolls and writes nothing, and reads nothing of
   the face when the stored roll shows nothing.
-- `sight_reveal(..., success_level, draw_seed)`: the one look a cast sight answers. No roll and
-  nothing stored; the cast's success sets what shows.
+- `roll_once(key, ...)`, `face_roll_once(key, target_sheet)`: the one stored roll, made on first
+  need; a stored roll is returned before anything else is read (#5423).
 - The owner and staff read everything (`SEES_EVERYTHING`).
 - `chance_for_success_level` reads `LookOutcomeAward`; a failure shows nothing, and so does an
   outcome with no row. `drawn_detail_keys` draws each hidden detail from the stored roll, so a
@@ -247,8 +247,9 @@ viewer gets one roll against a face per scene, or per day where there is no scen
 - `forget_disguise_rolls(disguise_form)` runs when a kit is put on, so each viewer gets one
   new roll. Editing the persona a worn kit is worn as never calls it.
 
-`identify` keeps one result per face per scene or day in the same table
-(`LookResultKind.IDENTIFY`).
+Since #5423 the look, every study and `identify` share the one row; a sight raises the
+reading made on it rather than replacing the roll. What a study reads is in
+`world/forms/services/study.py` (see `appearance_and_identity.md` "Studying").
 
 ### A repeat look reads nothing (#5403)
 

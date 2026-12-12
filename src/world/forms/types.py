@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -325,3 +325,30 @@ class FaceMarkings:
     shown: list[FormMarking]
     beneath: list[FormMarking]
     said_hidden: frozenset[int]
+
+
+@dataclass(frozen=True)
+class FindingLine:
+    """One hidden thing a sense caught, as the viewer's client gets it (#5423).
+
+    ``kind`` is a ``StudyKind`` value. ``handle`` is opaque: it names the finding to a
+    study and says nothing of which condition, item or row it is. ``text`` is the category
+    line, such as "She wears an enchanted item."
+    """
+
+    kind: str
+    handle: str
+    text: str
+
+
+@dataclass(frozen=True)
+class StudyResult:
+    """What one study tells the studier (#5423).
+
+    ``findings`` are the category lines a general study turned up, each a further study.
+    ``success`` is False when nothing came clear, which reads the same as a failed roll.
+    """
+
+    success: bool
+    message: str
+    findings: list[FindingLine] = field(default_factory=list)

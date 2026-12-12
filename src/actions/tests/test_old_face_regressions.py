@@ -27,6 +27,7 @@ from world.tasking.models import OrgTask
 BY_TARGET_PERSONA_ID = (
     "look",
     "glance",
+    "study",
     "cast_technique",
     "persuade",
     "flirt",
@@ -40,10 +41,8 @@ BY_TARGET_PERSONA_ID = (
 ANSWERED_AS_ELSEWHERE = {
     "charm_asset": "They are not here.",
     "challenge": "Challenge whom?",
-    "identify": "They aren't here.",
     "rally": "They are not here.",
     "send_away": "They are not here.",
-    "sense_mood": "You lack the empathy to read others.; They aren't here.",
     "invite_to_voyage": "You aren't on a voyage.",
     "org_invite": "You must be in the same room to invite someone.",
 }
@@ -51,9 +50,8 @@ ANSWERED_AS_ELSEWHERE = {
 # Actions that also read the face as an integer ``target``, which is how the persona menu sends it.
 BY_TARGET = {
     "challenge": "You can only challenge someone in the same room.",
-    "identify": ANSWERED_AS_ELSEWHERE["identify"],
+    "study": LOOK_NOT_VISIBLE_MESSAGE,
     "rally": ANSWERED_AS_ELSEWHERE["rally"],
-    "sense_mood": ANSWERED_AS_ELSEWHERE["sense_mood"],
 }
 
 

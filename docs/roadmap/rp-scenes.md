@@ -534,6 +534,22 @@ Not built: authored sights and their gift, staff text on form traits, perks and 
 (authoring), and the ideas the spec lists as floated (a Motif link for perk text, text for a
 pulled thread, a sight that senses a gift's Primum).
 
+### Studying people and things with magical sight - DONE (#5423, ADR-5423-A)
+Built: a magical sight is a capability (aura sight, scar sight, perk sight, true sight, and the
+aura veil against aura sight) that any condition grants at a value, so a cast, worn gear, a
+species benefit or a perk can carry one, and no look uses it up. `study` is one act that reads
+the scene's one look roll for something more: the hidden conditions and worn enchantments a sense
+finds, the identity under a mask (telnet `identify`), a mood (telnet `sense`), how much of a
+threat anyone present is (consider's bands, in a fight or out of one), and a piece's credits,
+which now show only to the people they name. The look panel has a Study menu and numbered
+finding lines, the persona menu a Study submenu, and the item panel a Study button; "Cast
+{sight}" casts a sight and studies with it in one action, in one round even in a fight. An invasive study may be noticed once a scene,
+less so with `/discreet`. A clue can be gated on a sight's strength (`min_capability`).
+Details: `docs/systems/appearance_and_identity.md` "Studying", `docs/systems/conditions.md`
+"Magical sight".
+Not built: authored sight capabilities and content that grants them (authoring; the five
+capability rows are on the Required content dashboard).
+
 ### The Context of a roll: BUILT, the owner's review of the pages pending (#5381)
 
 Every roll a player sets up on the web can now say what it is about. Previously no set-up

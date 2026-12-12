@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.commands.command import Command
 
+from actions.constants import READY_FOR_ROUND_LINE
 from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.result_extraction import extract_dispatch_message_data
@@ -380,7 +381,7 @@ class DispatchCommand(ArxCommand):
     def _report_dispatch_result(self, result: DispatchResult) -> None:
         """Send a user-facing confirmation for the dispatched action."""
         if result.deferred:
-            self.msg("You ready your action for this round.")
+            self.msg(READY_FOR_ROUND_LINE)
             return
         if isinstance(result.detail, (ActionResult, ChallengeResolutionResult)):
             message, _ = extract_dispatch_message_data(result.detail)

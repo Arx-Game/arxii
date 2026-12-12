@@ -327,9 +327,14 @@ class CraftedProvenanceLineTests(TestCase):
         self.item.crafter_persona_display = maker
         self.item.designer_persona_display = designer
         self.item.save(update_fields=["crafter_persona_display", "designer_persona_display"])
-        line = crafted_provenance_line(self.item)
+        # The credits are the maker's, the designer's and the made-for person's to read
+        # (#5423); anyone else reads the item without them.
+        line = crafted_provenance_line(self.item, self.sheet)
         assert line is not None
         self.assertIn(f"Made by {maker.name}. Designed by {designer.name}.", line)
+        stranger = crafted_provenance_line(self.item, CharacterSheetFactory())
+        assert stranger is not None
+        self.assertNotIn("Made by", stranger)
 
     def test_uncrafted_item_returns_none(self) -> None:
         from world.items.services.crafted_display import crafted_provenance_line

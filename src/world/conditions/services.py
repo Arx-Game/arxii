@@ -91,6 +91,7 @@ from world.conditions.models import (
     TreatmentAttempt,
     TreatmentTemplate,
 )
+from world.conditions.sight import is_sight
 from world.conditions.types import (
     AdvancementOutcome,
     AdvancementResistFailureKind,
@@ -114,7 +115,6 @@ from world.conditions.types import (
     SeverityDecayResult,
     TreatmentContext,
     TreatmentOutcome,
-    sight_grants,
 )
 from world.game_clock.services import get_ic_now
 from world.mechanics.constants import (
@@ -1180,11 +1180,7 @@ def _is_sight_recast(template: ConditionTemplate, params: _ApplyConditionParams)
 
     A perk or vow row riding the cast that applied the sight is not a later cast.
     """
-    return (
-        params.cast_success_level is not None
-        and not params.rides_cast
-        and bool(sight_grants(template))
-    )
+    return params.cast_success_level is not None and not params.rides_cast and is_sight(template)
 
 
 def _keeps_sight_clock(
@@ -1197,7 +1193,7 @@ def _keeps_sight_clock(
     """
     return (
         _is_converted(instance, template)
-        and bool(sight_grants(template))
+        and is_sight(template)
         and not _is_sight_recast(template, params)
     )
 
@@ -1708,7 +1704,7 @@ def _end_earlier_cast_sights(
     A sight this same cast applied stays, and so does one no cast applied (a worn or
     lasting one). A cast that applies no sight ends none, and costs no query here.
     """
-    if not sight_grants(template):
+    if not is_sight(template):
         return
     cast_instances = ConditionInstance.objects.filter(
         target_id=target.pk, cast_success_level__isnull=False, resolved_at__isnull=True
@@ -1716,7 +1712,7 @@ def _end_earlier_cast_sights(
     for instance in cast_instances:
         if (target.pk, instance.condition_id) in cast_applied:
             continue
-        if sight_grants(instance.condition):
+        if is_sight(instance.condition):
             _teardown_removed_condition_instance(target, instance)
 
 
@@ -2272,7 +2268,7 @@ def _settle_into_wall_clock(
     A sight lasts ``config.sight_seconds`` however many rounds it had left (#5403): its
     count only covers the turn it lasts in a fight.
     """
-    if sight_grants(instance.condition):
+    if is_sight(instance.condition):
         seconds = config.sight_seconds
     else:
         seconds = instance.rounds_remaining * config.settled_seconds_per_round
@@ -2289,7 +2285,7 @@ def _start_sight_clock(instance: ConditionInstance) -> None:
     keeps the round count: a battle's rounds count no condition down, and a scene round
     can end with rounds left, which would leave the sight up for good.
     """
-    if instance.rounds_remaining is None or not sight_grants(instance.condition):
+    if instance.rounds_remaining is None or not is_sight(instance.condition):
         return
     sheet = _sheet_or_none(instance.target)
     if sheet is None:

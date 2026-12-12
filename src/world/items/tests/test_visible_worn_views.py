@@ -216,7 +216,7 @@ class CharacterLookWornDataTests(_VisibleWornSetupMixin, TestCase):
         result = self._look()
         assert result["success"] is True
         # A look at a character also sends its details box and any sight readings (#5403).
-        assert set(result["data"]) == {"visible_worn_items", "character_look", "sights"}
+        assert set(result["data"]) == {"visible_worn_items", "character_look", "sights", "findings"}
         assert result["data"]["visible_worn_items"] == [
             {
                 "id": self.coat.pk,

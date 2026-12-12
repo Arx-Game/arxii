@@ -36,7 +36,7 @@ from django.db import transaction
 
 from world.conditions.consent import NudgeOffer
 from world.conditions.constants import NudgeSource
-from world.conditions.sight import active_sights
+from world.conditions.sight import sight_values_by_sheet
 from world.magic.constants import TargetKind
 from world.magic.models.perks import ThreadPerkAppliedCondition, ThreadPerkDamageProfile
 from world.magic.services.condition_application import apply_technique_conditions
@@ -128,7 +128,7 @@ def tell_perk_sights_of_cast(
     location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host a cast
     scene: Scene | None,
 ) -> None:
-    """Tell each onlooker whose sight reads perks what this cast's perks show (#5403).
+    """Tell each onlooker whose perk sight is above 0 what this cast's perks show (#5403, #5423).
 
     Only the perks on the technique's thread that are active and switched on for
     ``caster_persona`` are told, under their staff names. Only a viewer who can attribute the
@@ -165,10 +165,11 @@ def tell_perk_sights_of_cast(
     from flows.service_functions.perception_registry import (  # noqa: PLC0415
         resolve_broadcast_exclusions,
     )
-    from world.magic.services.sight_reading import reads_perks  # noqa: PLC0415
     from world.scenes.mute_services import account_ids_hiding_ic_rows  # noqa: PLC0415
 
-    readers = [viewers[pk] for pk, sight in active_sights(viewers).items() if reads_perks(sight)]
+    sheets = [obj.character_sheet for obj in viewers.values()]
+    values = sight_values_by_sheet(sheet for sheet in sheets if sheet is not None)
+    readers = [viewers[pk] for pk, sight in values.items() if sight.perk_sight > 0]
     if not readers:
         return
     excluded = resolve_broadcast_exclusions(location)

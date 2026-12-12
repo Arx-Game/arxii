@@ -2,9 +2,9 @@
 
 Wren looks at Rook, who wears a mask called the Stag that claims another species. The
 expected readings are the spec's: glance shows the details box and health and never rolls;
-one look rolls once and what it found stays; clothing hides a placed Mage Scar; a cast
-sight answers the next chosen look and is then used up, while a glance and the room look
-leave it. "Look with" asks for consent when the cast would add to Soulfray. A face no
+one look rolls once and what it found stays; clothing hides a placed Mage Scar; a sight cast
+through "Study with" stays up for every look while its condition lasts (#5423), and the cast
+asks for consent when it would add to Soulfray. A face no
 longer worn is refused, the room list follows a change of face or a kit, and the web sheet
 of a masked character reads what the mask presents.
 """
@@ -17,10 +17,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.test import tag
 from evennia.utils.ansi import strip_ansi
 
-from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
-from actions.player_interface import dispatch_player_action
-from actions.types import ActionRef
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -258,19 +255,22 @@ class CastSightJourneyTests(_LookCase):
         self.assertTrue(result.detail.success, result.detail.message)
         return result.detail.data
 
-    def look_with(self, technique_id: int, **kwargs):
-        """The cast the "Look with" button sends."""
+    def study_with(self, technique_id: int, **kwargs):
+        """The cast the look panel's "Study with" choice sends (#5423)."""
         # The scene's anti-spam memory is process-wide and keyed by sheet pk.
         pending_actions._LAST_ACTED.clear()
         self.addCleanup(pending_actions._LAST_ACTED.clear)
-        ref = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="cast_technique")
         with force_check_outcome(self.success):
-            return dispatch_player_action(
-                self.wren, ref, {"technique_id": technique_id, **kwargs}
+            return self.web(
+                self.wren,
+                "study",
+                target_persona_id=self.mask.pk,
+                technique_id=technique_id,
+                **kwargs,
             ).detail
 
-    def test_a_cast_sight_answers_one_chosen_look_and_is_used_up(self) -> None:
-        with force_every_check_outcome(self.failure):
+    def test_a_sight_cast_with_a_study_stays_up_for_every_look(self) -> None:
+        with force_every_check_outcome(self.success):
             before = self.look_on_the_web()
         self.assertEqual(before["character_look"]["aura"], "")
         [choice] = before["sights"]
@@ -279,15 +279,11 @@ class CastSightJourneyTests(_LookCase):
         self.assertNotIn(SCAR_SIGHT, self.told("look Stag Mask"))
         rolls = LookResult.objects.count()
 
-        cast = self.look_with(choice["technique_id"])
-        self.assertTrue(cast.success, cast.message)
-        self.assertEqual(cast.message, RESOLVES_LINE)
+        cast = self.study_with(choice["technique_id"])
+        self.assertIn(RESOLVES_LINE, cast.message)
         self.assertTrue(cast.data["sight_applied"])
 
-        # A glance and the look at the room leave the sight up.
-        self.assertNotIn(SCAR_SIGHT, self.told("glance Stag Mask"))
-        self.told("look")
-
+        # The look reads the scene's one roll with the sight up, and rolls nothing new.
         seen = self.look_on_the_web()["character_look"]
         self.assertEqual(seen["aura"], AURA)
         self.assertEqual(
@@ -295,15 +291,18 @@ class CastSightJourneyTests(_LookCase):
         )
         self.assertEqual(LookResult.objects.count(), rolls)
 
+        # No look uses the sight up: it lasts as long as its condition.
         again = self.look_on_the_web()["character_look"]
-        self.assertEqual((again["aura"], again["scars"]), ("", []))
+        self.assertEqual((again["aura"], again["scars"]), (seen["aura"], seen["scars"]))
+        self.assertIn(f"Stag Mask {SCAR_SIGHT}", self.told("look Stag Mask"))
 
-    def test_look_with_asks_before_adding_to_soulfray(self) -> None:
+    def test_study_with_asks_before_adding_to_soulfray(self) -> None:
         _soulfray_warning_up(self.wren)
         sheet = self.wren.sheet_data
-        [choice] = self.look_on_the_web()["sights"]
+        with force_every_check_outcome(self.success):
+            [choice] = self.look_on_the_web()["sights"]
 
-        asked = self.look_with(choice["technique_id"])
+        asked = self.study_with(choice["technique_id"])
 
         self.assertFalse(asked.success)
         warning = asked.data["soulfray_warning"]
@@ -314,10 +313,9 @@ class CastSightJourneyTests(_LookCase):
         self.assertEqual(CharacterAnima.objects.get(character=sheet).current, 20)
         self.assertEqual(self.look_on_the_web()["character_look"]["aura"], "")
 
-        accepted = self.look_with(choice["technique_id"], confirm_soulfray_risk=True)
+        accepted = self.study_with(choice["technique_id"], confirm_soulfray_risk=True)
 
-        self.assertTrue(accepted.success, accepted.message)
-        self.assertEqual(accepted.message, RESOLVES_LINE)
+        self.assertIn(RESOLVES_LINE, accepted.message)
         self.assertTrue(accepted.data["sight_applied"])
         self.assertEqual(self.look_on_the_web()["character_look"]["aura"], AURA)
         # The accepted cast is not left waiting to be cast a second time. The anti-spam

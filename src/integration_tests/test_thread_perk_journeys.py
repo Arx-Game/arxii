@@ -29,7 +29,8 @@ from world.action_points.models import ActionPointConfig, ActionPointPool
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.modifier_models import ModifierLevelBaseline
-from world.checks.test_helpers import force_check_outcome
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
+from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import CharacterClassFactory
 from world.classes.services import set_primary_class_level
 from world.conditions.factories import ConditionTemplateFactory
@@ -520,6 +521,8 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
     def give_wren_a_perk_sight(self):
         """A technique that puts a sight reading perks on Wren, who stands in a scene."""
         CheckSystemSetupFactory.create()
+        # A look reads its sights on the scene's one Perception roll (#5423).
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         SceneFactory(room=self.room)
         sheet = self.wren.sheet_data
         check_type = CheckTypeFactory()
@@ -547,17 +550,22 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
         return technique
 
     def wren_reads(self) -> tuple[list[str], list[dict]]:
-        """The lines ``look Ysmay`` tells Wren, then the perks a look with the sight sends."""
-        looked = strip_ansi(self.telnet(self.wren, "look Ysmay")).splitlines()
-        pending_actions._LAST_ACTED.clear()
-        with force_check_outcome(CheckOutcome.objects.get(name="Success")):
+        """The lines ``look Ysmay`` tells Wren, then the perks a look with the sight sends.
+
+        The sight stays up once cast (#5423), so the look rolls succeed: a look reads the
+        scene's one roll against her face, and a failed one would read no perk.
+        """
+        success = CheckOutcome.objects.get(name="Success")
+        with force_every_check_outcome(success):
+            looked = strip_ansi(self.telnet(self.wren, "look Ysmay")).splitlines()
+            pending_actions._LAST_ACTED.clear()
             cast = dispatch_player_action(
                 self.wren,
                 ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="cast_technique"),
                 {"technique_id": self.sight.pk},
             ).detail
-        self.assertTrue(cast.success, cast.message)
-        result = self.web(self.wren, "look", target_persona_id=self.face.pk).detail
+            self.assertTrue(cast.success, cast.message)
+            result = self.web(self.wren, "look", target_persona_id=self.face.pk).detail
         self.assertTrue(result.success, result.message)
         return looked, result.data["character_look"]["perks"]
 

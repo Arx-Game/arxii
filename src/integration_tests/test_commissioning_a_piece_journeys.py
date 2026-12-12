@@ -180,7 +180,7 @@ class CommissioningACoat(JourneyCase):
             self.assertIn(needle, told.lower())
         gone = ItemInstance.objects.get(pk=coat.pk)
         self.assertIsNotNone(gone.destroyed_at)
-        line = crafted_provenance_line(gone)
+        line = crafted_provenance_line(gone, self.sheet)
         self.assertIn("Made by Corwen for Linnet. Designed by Linnet. Facet work by Corwen.", line)
         self.assertIn("Gone: Given up to Highwind", line)
 

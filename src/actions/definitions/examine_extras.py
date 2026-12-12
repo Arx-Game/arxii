@@ -96,7 +96,7 @@ def gather_examine_extras(observer: ObjectDB, target: ObjectDB) -> ExamineExtras
     catering = _maybe_render_catering_history(target)
     if catering is not None:
         sections.append(catering)
-    provenance = _maybe_render_crafted_provenance(target)
+    provenance = _maybe_render_crafted_provenance(target, observer)
     if provenance is not None:
         sections.append(provenance)
 
@@ -217,8 +217,10 @@ def _maybe_render_location_board_posts(room_profile, looker) -> str | None:
     return "\n".join(lines)
 
 
-def _maybe_render_crafted_provenance(obj) -> str | None:
+def _maybe_render_crafted_provenance(obj, observer=None) -> str | None:
     """The crafted mechanical line + credits for an item, or None (#2878).
+
+    The credits show only to an ``observer`` they name (#5423).
 
     "Of divine quality, quite menacing and slightly alluring. Made by X for Y.
     Designed by Z. Facet work by W." — the examine layer at the bottom of the desc, shared with
@@ -232,9 +234,11 @@ def _maybe_render_crafted_provenance(obj) -> str | None:
         return None
     if instance is None:
         return None
+    from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
     from world.items.services.crafted_display import crafted_provenance_line  # noqa: PLC0415
 
-    line = crafted_provenance_line(instance)
+    viewer_sheet = resolve_actor_sheet(observer) if observer is not None else None
+    line = crafted_provenance_line(instance, viewer_sheet)
     if line is None:
         return None
     return f"|w{line}|n"

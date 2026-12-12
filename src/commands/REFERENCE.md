@@ -1228,15 +1228,16 @@ read it when working on a specific command. The traps that apply to every comman
   tranche 14; the hand-built `tests/test_network_command.py`, whose caller was a
   `MagicMock`, is gone). Agents are named by `persona.name` on every line and in the
   API's `agent_name`: `str(persona)` reads "Wren (Established)".
-- **`identification.py`**: `CmdIdentify` (`identify <target>[=<guess>]`, #1107 slice 5) —
-  a bare `ArxCommand` delegate to `IdentifyAction` (`actions/definitions/identification.py`),
-  no consent flow (a private perception roll, ADR-0024). The target resolves through
-  `search_or_raise`, so a masked character is still named by key. Typed against a real
-  mask with the seeded Identification check forced each way, the guess ease read off the
-  check capture, and the outcome-blind scene log, in
-  `integration_tests/test_working_the_town_journeys.py` (`SeeingWhoIsUnderTheMask`, #3657
-  tranche 14; the hand-built `tests/test_identification.py`, which mocked the action, is
-  gone).
+- **`study.py`**: `CmdStudy` (`study`, aliases `identify` and `sense`, #5423) - a bare
+  `ArxCommand` delegate to `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or a
+  thing on the floor (`actions/definitions/study.py`); no consent flow (a private perception
+  roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <sight>]`, `/discreet`,
+  `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.
+  `study <name> for threat` names a fight's opponent (`opponent_id`) when one by that name is
+  here, and otherwise studies the person present.
+  The target resolves through `search_or_raise`, so a masked character is still named by key.
+  Typed in `integration_tests/test_studying_journeys.py` and
+  `integration_tests/test_working_the_town_journeys.py` (`SeeingWhoIsUnderTheMask`).
 - **`functionary.py`**: `CmdFunctionary` (`functionary`, #1766) — list/place/remove the class-1
   Functionaries standing in the caller's current room. Bare `functionary`/`functionary list`
   lists them (open); `functionary place <role>[=<name>]` and `functionary remove <role>` are

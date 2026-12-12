@@ -56,7 +56,7 @@ from world.conditions.types import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ConditionTemplate` | Condition definition (e.g., Burning, Frozen) | `name`, `category`, `description`, `player_description`, `observer_description`, duration settings, stacking settings, progression flag, removal settings (`cure_check_type`/`cure_difficulty_level`), apply-time resist-check (`resist_check_type`/`resist_difficulty_level`, #1738), combat settings (`affects_turn_order`, `draws_aggro`, and the #4584 reactive fields `forces_attack_on_source`, `source_guards_bearer`, `prevents_knockout`, and #4759's `spares_source`: an NPC carrying it spares the condition's source and that source's wards, read by NPC targeting since #4811), magical sight (`sight_reads_aura`, `sight_reads_scars`, `sight_reads_perks`, `sight_reads_true_nature`, #5403, see "Magical sight"), `sight_text` (what such a sight reads of this condition on its bearer), reactive-effect settings (`reactive_anima_cost`, and the strike-back trio `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition`, #4584), the five authored reactive lines (`retaliation_narration`, `guard_narration`, `provoke_narration`, `grace_narration`, `spent_narration`, #4587, see "Narration of reactive moments"), display settings, allegiance settings (`sets_allegiance`, `allegiance_break_check_type`, `settle_consequence_pool`, #4091, see below) |
+| `ConditionTemplate` | Condition definition (e.g., Burning, Frozen) | `name`, `category`, `description`, `player_description`, `observer_description`, duration settings, stacking settings, progression flag, removal settings (`cure_check_type`/`cure_difficulty_level`), apply-time resist-check (`resist_check_type`/`resist_difficulty_level`, #1738), combat settings (`affects_turn_order`, `draws_aggro`, and the #4584 reactive fields `forces_attack_on_source`, `source_guards_bearer`, `prevents_knockout`, and #4759's `spares_source`: an NPC carrying it spares the condition's source and that source's wards, read by NPC targeting since #4811), `sight_text` (what a study reads of this condition on its bearer, #5403, #5423; a sight itself is a capability effect, see "Magical sight"), reactive-effect settings (`reactive_anima_cost`, and the strike-back trio `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition`, #4584), the five authored reactive lines (`retaliation_narration`, `guard_narration`, `provoke_narration`, `grace_narration`, `spent_narration`, #4587, see "Narration of reactive moments"), display settings, allegiance settings (`sets_allegiance`, `allegiance_break_check_type`, `settle_consequence_pool`, #4091, see below) |
 | `ConditionStage` | Stage in a progressive condition | `condition`, `stage_order`, `name`, `rounds_to_next`, `resist_check_type`, `resist_difficulty_level`, `severity_multiplier`, `settle_consequence_pool` (#4091, overrides the template's pool at this stage), `intensity_per_round` (#4739, intensity this stage adds to the bearer's combat engagement each round; default 0. `clean()` refuses a positive value when a `SurgeDegreeBand` with an outcome below success level 1 carries the template - emotional conditions come only from a success or a choice; the Required content row `emotional-condition-on-failure-band` lists stored violations, and `world.combat.surge_bands.validate_surge_bands` refuses the band side in the admin; combat feeds it at each round opening through `world.combat.condition_surges.apply_condition_intensity_surges`, one `CONDITION_FED` surge per player character for the plain sum over active, unsuppressed, unresolved instances, ADR-4737 amendment) |
 
 **Charm / Calm content (#1590).** The `Charm` `ConditionCategory` (`alters_behavior=True`) and
@@ -151,18 +151,40 @@ That is a **settled round**. Then:
   expiry) and `sight_seconds` (default 300, how long a magical sight lasts outside a fight,
   #5403). All are untuned defaults until staff author them.
 
-**Magical sight (#5403, ADR-5403-B) [BUILT & WIRED].** A sight is a condition whose template
-grants at least one reading: the aura (`sight_reads_aura`), Mage Scar detail
-(`sight_reads_scars`), thread perks (`sight_reads_perks`) or true nature
-(`sight_reads_true_nature`). `types.SightGrant` fixes the set and `types.sight_grants(template)`
-reads it. Staff set the grants and the template's `sight_text` in the condition page's Sight
-section. A cast stamps `ConditionInstance.cast_success_level`.
+**Magical sight (#5403, #5423, ADR-5423-A) [BUILT & WIRED].** A sight is a capability on the
+capability ladder (`SightCapability` in `conditions/constants.py`): `aura_sight`, `scar_sight`,
+`perk_sight`, `true_sight`, and `aura_veil`, which opposes aura sight. Any condition grants one
+at a value through a `ConditionCapabilityEffect` row, so a technique's cast, a worn item's
+`ItemWornCondition`, a species benefit condition or a perk's condition can all put a sight up;
+a thread's passive capability grant counts too. A condition with such a row is a sight
+(`is_sight`). The five `CapabilityType` rows are content, found by name; a missing row reads as
+0 everywhere, and the Required content dashboard lists them (`sight-capability-types`). Every
+`SIGHT_POINTS_PER_LEVEL` (5, a placeholder) of a sight adds one success level to a reading
+(`sight_levels`). The four `sight_reads_*` tick boxes and `types.SightGrant` were removed in
+#5423; their values on placeholder content were deliberately discarded. A cast still stamps
+`ConditionInstance.cast_success_level`, and the template's `sight_text` is what a study of it
+reads.
 
 | Function (`conditions/sight.py`) | Purpose |
 |----------|---------|
-| `active_sight(sheet) -> ActiveSight`, `active_sights(sheet_ids)` | The sights up now, with the best success level per grant. Pure reads; suppressed, resolved and expired instances are left out. |
-| `cast_sights(sight)` | The sights a cast applied. |
-| `consume_sight(sheet)` | Removes every cast sight. Only a look the player chose to take at a character calls it; a glance and the look on entering a room leave sights up. A worn or lasting sight (no cast) is not used up. A look at yourself, or by staff, shows what a sight reads and does not call it. |
+| `sight_values(sheet) -> SightValues` | The five sight values up now: the capability's innate baseline, the conditions up on her (each effect scaled as `get_capability_status` scales it) and her thread grants. A pure read from cached rows, so a repeat read makes no query. A distinction modifier or a carried item's direct grant on a sight is not read here. |
+| `sight_values_by_sheet(sheets)` | The same for several sheets, their conditions read in one query. |
+| `sight_levels(value)` | The success levels a value adds to a reading. |
+| `is_sight(template)`, `sight_condition_q(prefix)` | Whether a condition raises a sight, as a check and as a filter. |
+| `is_up(instance, now)` | Suppressed, resolved and expired instances are left out. |
+
+No look uses a sight up (#5423 supersedes that part of ADR-5403-B): it lasts as long as its
+condition.
+
+**What reveals a category (#5423).** `ConditionCategory.revealed_by` (nullable FK to
+`CapabilityType`) names the capability that must be above 0 for a study to find a hidden
+condition of that category, or an enchantment a worn item gives. Blank means plain eyes and
+skill can find it. A condition is hidden from others when it is not `is_visible_to_others` and
+either a worn item gives it, its category alters behaviour, its category has `revealed_by`, or
+it holds a corruption resonance. `subtlety_tenths` conceals it from a study by one success
+level per full level, and a caster's opposition above the bearer's level adds to that
+(`world.forms.services.study.condition_concealment`). See `appearance_and_identity.md` for
+studying.
 
 How long a cast sight lasts: outside a combat encounter it gets a real-time expiry of
 `SettleConfig.sight_seconds` at once (a scene round does not keep a round count), and
@@ -1135,8 +1157,8 @@ off herself with `breakfree` (and an ally may help with `rally`) without them al
 behaviour. Resonance Conflict is the first. It is deliberately not `alters_behavior`, which
 drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `world/conditions/services.py` is `alters_behavior OR self_shakeable` and is used by
-`BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
-`alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
+`BreakFreeAction`, `RallyAction` and `process_break_free_tick`; a study that tells a bearer of a
+hold it found (`study/tell`, #5423) stays on `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
 
 ## Break Free rolls reach vow perks (#5353, #5354)
 
@@ -1326,7 +1348,7 @@ separate staff-authored `APPLY_CONDITION` effect on its Success consequence.
 
 All models registered with comprehensive admin interfaces:
 
-- `ConditionTemplateAdmin` - The Sight section holds the four grants and `sight_text`, and the form refuses braces that cannot be filled (#5403). Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
+- `ConditionTemplateAdmin` - `sight_text` sits in the Display section, and the form refuses braces that cannot be filled (#5403); a sight is authored as a capability effect inline (#5423). The category admin carries `revealed_by`. Full editing with 10 inlines (compulsion, stages, stat modifiers, capability effects, check modifiers, resistance modifiers, damage dealt modifiers, DoT, damage interactions, condition interactions). The admin lists its fields by hand, so a new editable `ConditionTemplate` field also needs a place in `fieldsets` (`conditions/tests/test_admin_fields.py` fails without one)
 - `ConditionStageAdmin` - Stage management with autocomplete
 - `ConditionInstanceAdmin` - Runtime debugging with state/timing/source fieldsets
 - Lookup table admins for categories, capabilities, check types, damage types

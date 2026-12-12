@@ -133,7 +133,6 @@ from commands.grant_item import CmdGrantItem
 from commands.guard import CmdGuard  # #2178
 from commands.hazard import CmdEndure, CmdRetreat  # #2846 gap close
 from commands.hire import CmdHire
-from commands.identification import CmdIdentify  # #1107
 from commands.imbue import CmdImbue
 from commands.investigation import CmdSearch  # #1866
 from commands.journals import CmdJournal
@@ -145,7 +144,7 @@ from commands.manifest import CmdManifest
 from commands.market import CmdMarket
 from commands.missions import CmdMission
 from commands.missives import CmdMissive  # #3289
-from commands.mood import CmdFeel, CmdSense  # #2994
+from commands.mood import CmdFeel  # #2994
 from commands.motif import CmdMotif
 from commands.network import CmdNetwork  # #2820
 from commands.organizations import CmdAppeal, CmdOrg
@@ -201,6 +200,7 @@ from commands.standoff import CmdStandoff
 from commands.stealth import CmdSneak
 from commands.story import CmdStory
 from commands.story_rooms import CmdJoinRoom, CmdLeaveRoom, CmdSceneRoom  # #2450
+from commands.study import CmdStudy  # #5423
 from commands.tavern_games import CmdGame  # #3292
 from commands.technique import CmdTechnique
 from commands.threads import CmdThreads
@@ -337,10 +337,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2993 — sticky spoken-language switch + weekly language training.
             CmdSpeak,
             CmdTrainLanguage,
-            # #2994 — sticky declared internal mood (silent; feel <state> / feel to clear)
-            # + the earned-empathy read of another's declared mood.
+            # #2994 — sticky declared internal mood (silent; feel <state> / feel to clear).
             CmdFeel,
-            CmdSense,
             # #2183 — dramatic-moment suggestion inbox (suggestions/confirm/dismiss).
             CmdMoment,
             CmdWeaveThread,
@@ -450,8 +448,8 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdSearch,
             # #3011 — telnet face of DisarmTrapAction; disarm a visible trap.
             CmdDisarm,
-            # #1107 slice 5 — telnet face of IdentifyAction; see through a mask/disguise.
-            CmdIdentify,
+            # #5423 — study a person or a thing; `identify` and `sense` are its aliases.
+            CmdStudy,
             # #1450 — the staff push face: hand-authored gemits scoped by reach.
             CmdGemit,
             # #2003 — staff canon-review queue (perm(Admin)).
