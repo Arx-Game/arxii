@@ -5355,7 +5355,14 @@ def rally_attempt_spent(instance: ConditionInstance, context: "RoundContext | No
 
 
 def available_rally_holds(holds, context):
-    """Lock in a stable order and recheck before rolling or spending an attempt."""
+    """Lock in a stable order and recheck before rolling or spending an attempt.
+
+    A scene round limits each helper to one Rally and records it apart from the holds, so the
+    holds' own clocks do not apply there. The holds come back in the order they were given,
+    which is the order their lines are told in.
+    """
+    from world.scenes.round_context import SceneRoundContext  # noqa: PLC0415
+
     selected = (
         ConditionInstance.objects.select_for_update()
         .filter(
@@ -5367,7 +5374,13 @@ def available_rally_holds(holds, context):
         )
         .order_by("pk")
     )
-    return tuple(hold for hold in selected if not rally_attempt_spent(hold, context))
+    live = {hold.pk: hold for hold in selected}
+    in_scene_round = isinstance(context, SceneRoundContext)
+    return tuple(
+        live[hold.pk]
+        for hold in holds
+        if hold.pk in live and (in_scene_round or not rally_attempt_spent(live[hold.pk], context))
+    )
 
 
 def stamp_rally_attempt(instance: ConditionInstance) -> None:

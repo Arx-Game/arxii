@@ -411,9 +411,7 @@ def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str
     sheet = actor.character_sheet
     context: RoundContext | None = None if sheet is None else get_active_round_context(sheet)
     if isinstance(context, SceneRoundContext):
-        refusal = _record_scene_rally(context, actor)
-        if refusal:
-            return refusal
+        return _record_scene_rally(context, actor)
     if all(rally_attempt_spent(hold, context) for hold in holds):
         return _RALLY_SPENT_MESSAGE
     for hold in holds:
@@ -602,12 +600,13 @@ def _rally_out_of_fight(
     check = rally_check(target, aimed=aimed)
     if check is None or check.hold is None:
         return ActionResult(success=False, message="They don't seem to be fighting anything.")
-    from world.conditions.services import (  # noqa: PLC0415
-        _bearer_round_context,
-        available_rally_holds,
-    )
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+    from world.conditions.services import available_rally_holds  # noqa: PLC0415
 
-    available = available_rally_holds(check.holds, _bearer_round_context(check.hold))
+    # The helper's own round decides the limit, as in ``_spend_rally_try``.
+    helper_sheet = actor.character_sheet
+    helper_round = None if helper_sheet is None else get_active_round_context(helper_sheet)
+    available = available_rally_holds(check.holds, helper_round)
     if not available or (aimed and aimed not in available):
         return ActionResult(success=False, message=_RALLY_SPENT_MESSAGE)
     refusal = _spend_rally_try(actor, available)
