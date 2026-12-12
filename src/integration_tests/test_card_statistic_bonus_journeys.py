@@ -50,13 +50,13 @@ class ACardThatChangesAStatisticOrASkill(JourneyCase):
         )
         sailing_target = ensure_skill_target(SkillFactory(name="Jb Sailing"))
         brawn_target = ensure_aspect_target(AspectFactory(name="Jb Brawn"))
-        free_points_target = ModifierTargetFactory(
+        self.free_points_target = ModifierTargetFactory(
             name="attribute_free_points", category=stat_category, spent_at_creation=True
         )
         self.giants_blood = self._card("Jb Giant's Blood", strength_target, 10)
         self.sailor = self._card("Jb Sailor", sailing_target, 10)
         self.brawler = self._card("Jb Brawler", brawn_target, 10)
-        self.generational_talent = self._card("Jb Generational Talent", free_points_target, 50)
+        self.generational_talent = self._card("Jb Generational Talent", self.free_points_target, 50)
         account = AccountFactory()
         self.draft = CharacterDraftFactory(account=account)
         self.client = self.api(account)
@@ -109,9 +109,19 @@ class ACardThatChangesAStatisticOrASkill(JourneyCase):
             self.assertEqual([source["label"] for source in row["sources"]], [card.name])
 
     def test_a_card_that_buys_statistics_points_still_widens_the_budget(self) -> None:
+        """A statistic moves in steps of 10, so bought points count in whole steps, rounded
+        toward zero (#5369): 50 gives 50, 50 and 15 make 65 and give 60, and a card that
+        takes 7 takes nothing."""
         self._hold(self.generational_talent)
         self.assertEqual(self._points(), (CREATION_BUDGET + 50, UNPLACED_AT_START + 50))
         self.assertNotIn("attribute_free_points", self._band_rows())
+
+        late_bloomer = self._card("Jb Late Bloomer", self.free_points_target, 15)
+        self._hold(self.generational_talent, late_bloomer)
+        self.assertEqual(self._points(), (CREATION_BUDGET + 60, UNPLACED_AT_START + 60))
+
+        self._hold(self._card("Jb Slow Start", self.free_points_target, -7))
+        self.assertEqual(self._points(), (CREATION_BUDGET, UNPLACED_AT_START))
 
 
 class StaffSeeTheCardsThatChangeAStatisticOrASkill(JourneyCase):

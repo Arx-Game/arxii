@@ -666,32 +666,6 @@ class DistinctionStatBonusTests(TestCase):
             assert draft.calculate_stat_budget() == 350
         assert draft.calculate_points_remaining() == 110
 
-    def test_points_a_card_buys_widen_the_budget_in_whole_stat_points(self):
-        """A card on ``attribute_free_points`` is the one that buys points to place. A
-        statistic moves in steps of 10, so the points count in whole steps, rounded toward
-        zero (#5369): +50 gives 50, a further +15 makes 65 and gives 60, and -7 alone
-        takes nothing."""
-        free_points = ModifierTargetFactory(
-            name="attribute_free_points", category=self.stat_category
-        )
-
-        def card(value: int) -> object:
-            distinction = DistinctionFactory()
-            DistinctionEffectFactory(
-                distinction=distinction, target=free_points, value_per_rank=value, description=""
-            )
-            return distinction
-
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, card(50))
-        assert draft.calculate_stat_budget() == 400
-        self._add_distinction_to_draft(draft, card(15))
-        assert draft.calculate_stat_budget() == 410
-
-        small = CharacterDraftFactory()
-        self._add_distinction_to_draft(small, card(-7))
-        assert small.calculate_stat_budget() == 350
-
 
 class CGPointsCalculationTests(TestCase):
     """Tests for CG points computation from actual data sources."""
