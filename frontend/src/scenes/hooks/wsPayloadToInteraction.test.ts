@@ -247,6 +247,18 @@ describe('mergeFeedWithLive (#5327)', () => {
     expect(merged[0].act_marks?.[0].can_undo).toBe(true);
   });
 
+  it('counts one copy of a live pose and keeps its fetched receipt across page overlap', () => {
+    const saved = { ...wsPayloadToInteraction(payload), is_unread: false };
+    const replay = { ...payload, timestamp: payload.timestamp.replace('Z', '+00:00') };
+    expect(mergeFeedWithLive([saved, saved], [replay])).toEqual([saved]);
+    expect(mergeFeedWithLive([], [payload, replay])).toHaveLength(1);
+    const other = { ...payload, timestamp: '2026-09-15T02:01:00.000001Z' };
+    expect(mergeFeedWithLive([saved], [other])).toHaveLength(2);
+    const confirmed = new Set([payload.id + ':' + payload.timestamp]);
+    const outsidePage = mergeFeedWithLive([], [replay, other], confirmed);
+    expect(outsidePage.map((row) => row.is_unread)).toEqual([false, undefined]);
+  });
+
   it('adds a live frame for a pose the feed does not hold yet', () => {
     const merged = mergeFeedWithLive([], [payload]);
     expect(merged.map((row) => row.id)).toEqual([901]);
