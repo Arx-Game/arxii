@@ -230,7 +230,7 @@
   changed_when: false
 
 # frontend/package.json has no "packageManager" field (see defaults/main.yml
-# comment) — pin/activate the pnpm major CI uses instead of "latest".
+# comment) — pin/activate the exact pnpm release CI uses instead of "latest".
 - name: Pin + activate the pnpm version corepack will use (matches CI's pin)
   ansible.builtin.command: "corepack prepare pnpm@{{ app_frontend_pnpm_version }} --activate"
   environment:
