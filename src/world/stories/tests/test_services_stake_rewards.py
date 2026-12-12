@@ -136,7 +136,8 @@ class WinRewardE2ETests(EvenniaTestCase):
         _level_sheet(sheet, 4)
         activation = activate_stakes_contract(beat, [sheet])
         self.assertTrue(activation.is_ready)
-        self.assertEqual(activation.effective_risk, RenownRisk.HIGH)
+        # #4599: the failure leads to an Extreme beat, so the contract locks at Extreme.
+        self.assertEqual(activation.effective_risk, RenownRisk.EXTREME)
 
         record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=self.win_tier)
 
@@ -195,7 +196,11 @@ class AntiFarmingGateTests(EvenniaTestCase):
         self.assertEqual(purse.balance, 0)
 
     def test_unready_activation_loss_consequences_still_fire(self):
-        """The gate only starves the payout — losing still hurts (pillar 7)."""
+        """The gate only starves the payout (pillar 7).
+
+        The contract is open and unready, so it prices nothing and a LEGEND_AWARD in its
+        loss pool stays quiet (#4599); the machine still grades the LOSS column.
+        """
         sheet, beat, progress, stake, _win = _character_story_ready_beat(
             target_level=None, money=300
         )
@@ -217,7 +222,8 @@ class AntiFarmingGateTests(EvenniaTestCase):
 
         record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=self.fail_tier)
 
-        self.assertTrue(LegendEvent.objects.exists())  # the loss pool fired
+        self.assertFalse(LegendEvent.objects.exists())
+        self.assertEqual(StakeOutcome.objects.get(stake=stake).column, StakeResolutionColumn.LOSS)
         purse = get_or_create_purse(sheet)
         purse.refresh_from_db()
         self.assertEqual(purse.balance, 0)

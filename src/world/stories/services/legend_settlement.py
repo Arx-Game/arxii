@@ -14,7 +14,7 @@ reason. The rule is written once; the extraction is written per world.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from world.societies.constants import (
     DEFAULT_FIGHT_SIZE,
@@ -73,7 +73,7 @@ def effective_scope(stake_scope: str, subject_kind: str, story_reach: str) -> st
     story whose reach was lowered after its stakes were written (#4599, part 4).
     """
     if subject_kind == StakeSubjectKind.PERSONAL_JEOPARDY:
-        return ImpactTier.PERSONAL.value
+        return ImpactTier.PERSONAL
     if impact_tier_rank(stake_scope) > impact_tier_rank(story_reach):
         return story_reach
     return stake_scope
@@ -110,7 +110,7 @@ def participants_for_activation(
     activation: StakeContractActivation,
     sheets: Sequence[CharacterSheet],
     *,
-    declared_after: str = RenownRisk.NONE.value,
+    declared_after: str = RenownRisk.NONE,
 ) -> list[SettlementParticipant]:
     """Build settlement participants from the contract's contribution ledger.
 
@@ -185,10 +185,10 @@ def fight_size_for_encounter(encounter: object) -> str:
 
     tiers = set(encounter.opponents.values_list("tier", flat=True))
     if tiers & {OpponentTier.BOSS, OpponentTier.HERO_KILLER}:
-        return FightSize.MAJOR.value
+        return FightSize.MAJOR
     if OpponentTier.ELITE in tiers:
-        return FightSize.FIGHT.value
-    return FightSize.SKIRMISH.value
+        return FightSize.FIGHT
+    return FightSize.SKIRMISH
 
 
 def settle_legend_for_activation(  # noqa: PLR0913 - mirrors the seam it adapts
@@ -200,9 +200,9 @@ def settle_legend_for_activation(  # noqa: PLR0913 - mirrors the seam it adapts
     description: str = "",
     scene: Scene | None = None,
     concealed: bool = False,
-    declared_after: str = RenownRisk.NONE.value,
+    declared_after: str = RenownRisk.NONE,
     fight_size: str | None = None,
-    **claim_extras: object,
+    **claim_extras: Any,
 ) -> SettlementReport:
     """Settle one staked beat's share of Legend (stage: beat share).
 
@@ -216,7 +216,7 @@ def settle_legend_for_activation(  # noqa: PLR0913 - mirrors the seam it adapts
     story = activation.beat.episode.chapter.story
     participants = participants_for_activation(activation, sheets, declared_after=declared_after)
     claim = LegendClaim(
-        stage=LegendStage.BEAT_SHARE.value,
+        stage=LegendStage.BEAT_SHARE,
         participants=participants,
         units=[
             ClaimUnit(
@@ -272,13 +272,13 @@ def settle_declared_danger(  # noqa: PLR0913 - mirrors the seam it adapts
             )
         )
     claim = LegendClaim(
-        stage=LegendStage.BEAT_SHARE.value,
+        stage=LegendStage.BEAT_SHARE,
         participants=participants,
         units=[
             ClaimUnit(
                 effective_risk=declared_after,
                 target_level=target or max((p.level for p in participants), default=0),
-                stakes=[HeldStake(scope=ImpactTier.PERSONAL.value, severity=StakeSeverity.REMOVAL)],
+                stakes=[HeldStake(scope=ImpactTier.PERSONAL, severity=StakeSeverity.REMOVAL)],
             )
         ],
         fight_size=fight_size_for_beat(beat.pk, scene),
@@ -349,7 +349,7 @@ def settle_story_end(
     if not units:
         return SettlementReport(minted=False, reason="the table settled no staked beat")
     claim = LegendClaim(
-        stage=LegendStage.STORY_END.value,
+        stage=LegendStage.STORY_END,
         participants=participants,
         units=units,
         risk_awards=authored_risk_awards(),

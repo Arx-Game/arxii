@@ -205,8 +205,9 @@ class ActivateStakesForBattleTests(EvenniaTestCase):
         activation = get_open_activation(beat)
         self.assertIsNotNone(activation)
         self.assertTrue(activation.is_ready)
-        self.assertEqual(activation.declared_risk, RenownRisk.HIGH)
-        self.assertEqual(activation.effective_risk, RenownRisk.HIGH)  # not downgraded to LOW
+        # #4599: the failure leads to an Extreme fight, so the contract locks at Extreme.
+        self.assertEqual(activation.declared_risk, RenownRisk.EXTREME)
+        self.assertEqual(activation.effective_risk, RenownRisk.EXTREME)  # not downgraded
 
     def test_story_beat_scopes_activation_to_that_beat_only(self) -> None:
         """A battle routed to a beat (story_beat, #3569) activates only that

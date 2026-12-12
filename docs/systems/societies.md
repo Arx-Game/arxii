@@ -95,14 +95,16 @@ back to. An **outcome degree** (standard 100, good 125, great 175, legendary 250
 amount, an effect's `legend_base_value`, a standoff tier's `legend_value`) are **ceilings**,
 never payouts. #676's three independent scales are preserved: a royal wedding stays high
 Magnitude, NONE Risk: famous, not legendary. The owned-outputs registry
-(`tools/owned_outputs.py`) is the mechanical check that no Legend writer lives outside the
-seam. Spreading a tale is unchanged.
+(#5510, once it lands) is the mechanical check that no Legend writer lives outside the
+seam; until then a few writers of zero or gated value remain beside it (door, feeding,
+ceremony and inventory deeds at 0, and the crafting reward hook). Spreading a tale is unchanged.
 
 A beat that never locked a contract pays nothing unless its GM declared danger afterwards
 when marking it (`BeatCompletion.danger_declared_after`, never above their
 `GMLevelCap.max_beat_risk`), which pays at Personal scope. A contract locks at the higher of
-the beat's own risk and the worst danger on its failure cascade (a removal is Extreme, a
-later beat counts at its risk, a fight linked to a later beat at its risk level). A GM's
+the beat's own risk and the worst danger on its failure cascade (a later
+beat counts at its risk, a fight linked to a later beat at its risk level; a reachable
+removal is the readiness gate, not a grade). A GM's
 `GMLevelCap.max_impact_tier` caps the reach of any story or stake they write, and
 `MissionTemplate.scope` sizes a mission.
 

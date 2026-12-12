@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import Consequence, ConsequenceEffect
     from world.checks.types import ResolutionContext
+    from world.combat.models import CombatEncounter
     from world.conditions.models import DamageType
     from world.magic.models import Affinity, Resonance, Technique
     from world.societies.legend_settlement import SettlementReport
@@ -835,10 +836,11 @@ def _settle_authored_legend(
             amount_ceiling=effect.legend_base_value,
             outcome_degree=common["outcome_degree"],
         )
-    if context.encounter is not None:
+    encounter = _fight_of(context, sheets)
+    if encounter is not None:
         from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
 
-        participants, units, fight_size = encounter_claim_parts(context.encounter, sheets)
+        participants, units, fight_size = encounter_claim_parts(encounter, sheets)
         return settle_legend_for(
             LegendClaim(
                 stage=LegendStage.BEAT_SHARE.value,
@@ -852,6 +854,31 @@ def _settle_authored_legend(
         from world.missions.services.legend_pricing import settle_mission_claim  # noqa: PLC0415
 
         return settle_mission_claim(context.mission_instance.template, sheets, **common)
+    return None
+
+
+def _fight_of(
+    context: "ResolutionContext", sheets: "Sequence[CharacterSheet]"
+) -> "CombatEncounter | None":
+    """The fight an effect fired in: the context's, else the one its earners are fighting in.
+
+    Mid-round triggers (a volatile object, a clash) carry no encounter on their context, but
+    the characters the deed credits are enlisted in one that has not completed.
+    """
+    if context.encounter is not None:
+        return context.encounter
+    for sheet in sheets:
+        running = max(
+            (
+                row
+                for row in sheet.cached_combat_participations
+                if row.encounter.completed_at is None
+            ),
+            key=lambda row: row.pk,
+            default=None,
+        )
+        if running is not None:
+            return running.encounter
     return None
 
 

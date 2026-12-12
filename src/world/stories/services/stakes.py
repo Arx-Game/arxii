@@ -130,21 +130,22 @@ def scope_problem(scope: str, *, reach: str, cap: str | None) -> str | None:
 def _beat_danger(beat: Beat) -> tuple[bool, str]:
     """Whether this beat can remove a character, and the worst danger it puts forward (#4599).
 
-    A removal is Extreme. Otherwise the beat counts at its own risk, or at the risk of a
-    fight linked to it when that is worse (rule 9): "if a failure leads to a lethal
-    fight, the roll's lethal risk even if it succeeds".
+    The beat counts at its own risk, or at the risk of a fight linked to it when that is
+    worse (rule 9): "if a failure leads to a lethal fight, the roll's lethal risk even if it
+    succeeds". A removal being reachable is the readiness gate every risk tier already
+    requires, so it does not raise the grade by itself: were it Extreme, every ready
+    contract would lock at Extreme.
     """
     from world.combat.constants import COMBAT_RISK_TO_LEGEND  # noqa: PLC0415
     from world.combat.models import CombatEncounter  # noqa: PLC0415
 
-    if _beat_offers_removal(beat):
-        return True, RenownRisk.EXTREME.value
+    removal = _beat_offers_removal(beat)
     danger = str(beat.risk)
     for risk_level in CombatEncounter.objects.filter(story_beat=beat).values_list(
         "risk_level", flat=True
     ):
         danger = higher_risk(danger, COMBAT_RISK_TO_LEGEND[risk_level])
-    return False, danger
+    return removal, danger
 
 
 def _walk_failure_cascade(beat: Beat, max_hops: int) -> tuple[bool, str]:
@@ -152,10 +153,10 @@ def _walk_failure_cascade(beat: Beat, max_hops: int) -> tuple[bool, str]:
 
     Hop 0 is the beat itself. Downstream episodes count only at OUTLINE or PLOT
     maturity (a PITCH node is an idea, not an authored branch). Returns whether a
-    removal is reachable, and the worst danger anywhere on the walk: a removal is
-    Extreme, a later beat counts at its risk, and a fight linked to a later beat counts
-    at its risk level. Bounded by max_fuse_hops (<= 3 in the seeded calibration), so
-    the per-episode queries stay small; revisit with a prefetch if calibration ever grows.
+    removal is reachable, and the worst danger anywhere on the walk: a later beat counts
+    at its risk, and a fight linked to a later beat counts at its risk level. Bounded by
+    max_fuse_hops (<= 3 in the seeded calibration), so the per-episode queries stay small;
+    revisit with a prefetch if calibration ever grows.
     """
     removal, worst = _beat_danger(beat)
     frontier: set[int] = {beat.episode_id}
@@ -203,7 +204,7 @@ def _follow_episode_transitions(episode_id: int) -> tuple[bool, str, set[int]]:
     """
     onward: set[int] = set()
     removal = False
-    worst = RenownRisk.NONE.value
+    worst = RenownRisk.NONE
     transitions = Transition.objects.filter(source_episode_id=episode_id).select_related(
         "target_episode"
     )

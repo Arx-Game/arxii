@@ -49,6 +49,7 @@ from world.checks.factories import (
     ConsequenceFactory,
 )
 from world.checks.test_helpers import force_every_check_outcome
+from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import (
     ActionCategory,
     CombatAllegiance,
@@ -1271,6 +1272,14 @@ class WhatTheBlastDoes(_OilOnTheLanding):
         self.assertIsNotNone(edge_between(self.landing, self.stair), "only the named path")
 
     def test_a_legend_award_credits_the_setter_and_the_round_still_resolves(self) -> None:
+        # A deed is priced from the fight and the character's station (#4599), so the setter
+        # needs a class level.
+        CharacterClassLevelFactory(
+            character=self.ysmay.sheet_data, character_class=CharacterClassFactory(), level=5
+        )
+        self.ysmay.sheet_data.invalidate_class_level_cache()
+        self.encounter.risk_level = "extreme"
+        self.encounter.save(update_fields=["risk_level"])
         self.blast_with(
             {"effect_type": EffectType.DEAL_DAMAGE, "damage_amount": BLAST},
             {

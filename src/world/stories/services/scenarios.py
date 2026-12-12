@@ -101,4 +101,4 @@ def _starting_scope(story: Story) -> str:
 
     if impact_tier_rank(story.impact_tier) < impact_tier_rank(ImpactTier.LOCAL):
         return story.impact_tier
-    return ImpactTier.LOCAL.value
+    return ImpactTier.LOCAL

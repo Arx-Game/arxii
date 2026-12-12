@@ -145,7 +145,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
     extra_participants: list[Persona] | None = None,
     resolved_by: GMProfile | None = None,
     outcome_key: str = "",
-    danger_declared_after: str = RenownRisk.NONE.value,
+    danger_declared_after: str = RenownRisk.NONE,
 ) -> BeatCompletion:
     """Record a GM's manual outcome on a GM_MARKED beat.
 
@@ -1764,7 +1764,9 @@ def _apply_pool(
             beat.pk,
         )
         return
-    apply_pool_for_tier(pool=pool, outcome_tier=fired, context=context)
+    apply_pool_for_tier(
+        pool=pool, outcome_tier=fired, context=context, skip_effect_types=skip_effect_types
+    )
 
 
 def _fire_pool_with_context(  # noqa: PLR0913

@@ -288,12 +288,10 @@ class StoryDetailSerializer(serializers.ModelSerializer):
         from world.gm.services import impact_tier_problem  # noqa: PLC0415
         from world.stories.services.canon_review import story_is_cleared  # noqa: PLC0415
 
+        if self.instance is not None and value == self.instance.impact_tier:
+            return value  # unchanged: not the writer's to answer for
         # A tier is frozen once a review clears it, on the web as on telnet (#4599).
-        if (
-            self.instance is not None
-            and value != self.instance.impact_tier
-            and story_is_cleared(self.instance)
-        ):
+        if self.instance is not None and story_is_cleared(self.instance):
             msg = "This story's impact tier is frozen; it has a cleared canon review."
             raise serializers.ValidationError(msg)
         request = self.context.get("request")

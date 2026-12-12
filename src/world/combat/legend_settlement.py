@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.societies.models import LegendSourceType
 
-NOTABLE_FOE_TIERS: tuple[str, ...] = (OpponentTier.BOSS.value, OpponentTier.HERO_KILLER.value)
+NOTABLE_FOE_TIERS: tuple[str, ...] = (OpponentTier.BOSS, OpponentTier.HERO_KILLER)
 
 #: The foe was beaten, or talked down, which ends the fight as surely.
 _BEATEN_STATUSES = (OpponentStatus.DEFEATED, OpponentStatus.WON_OVER)
@@ -69,10 +69,10 @@ def foe_result(opponent: CombatOpponent) -> str | None:
     if opponent.status in _UNSETTLED_STATUSES:
         return None
     if opponent.status in _BEATEN_STATUSES:
-        return FoeResult.DEFEATED.value
+        return FoeResult.DEFEATED
     if opponent.health < opponent.max_health:
-        return FoeResult.WOUNDED.value
-    return FoeResult.SURVIVED.value
+        return FoeResult.WOUNDED
+    return FoeResult.SURVIVED
 
 
 def settlement_participants(
@@ -155,7 +155,7 @@ def encounter_claim_parts(
     unit = ClaimUnit(
         effective_risk=risk,
         target_level=target,
-        stakes=[HeldStake(scope=ImpactTier.PERSONAL.value, severity=StakeSeverity.REMOVAL)],
+        stakes=[HeldStake(scope=ImpactTier.PERSONAL, severity=StakeSeverity.REMOVAL)],
     )
     return (
         settlement_participants(sheets, risk=risk, target_level=target),

@@ -199,13 +199,13 @@ def higher_risk(first: str, second: str) -> str:
 def lower_risk(first: str, second: str) -> str:
     """The less dangerous of two ``RenownRisk`` values. An unknown value counts as None."""
     if first not in _RISK_LADDER or second not in _RISK_LADDER:
-        return RenownRisk.NONE.value
+        return RenownRisk.NONE
     return min(first, second, key=_RISK_LADDER.index)
 
 
 #: A crossing (Audere Majora) is never worth less than this danger: it cannot happen without
 #: great personal risk (2026-08-29), so no authored declaration can price it down to nothing.
-CROSSING_MIN_RISK: str = RenownRisk.HIGH.value
+CROSSING_MIN_RISK: str = RenownRisk.HIGH
 
 # The steep danger curve (#4599, rule 10): ``RISK_LEGEND_AWARDS`` below prices each
 # danger step, and None pays nothing. The old High floor (``LEGEND_RISK_FLOOR``, #3463)
@@ -218,11 +218,11 @@ CROSSING_MIN_RISK: str = RenownRisk.HIGH.value
 # calibration row falls back to. Per Tehom's ruling (2026-08-29) every one of
 # these numbers is a lookup table first and a constant only as a default.
 RISK_LEGEND_AWARDS: dict[str, int] = {
-    RenownRisk.NONE.value: 0,
-    RenownRisk.LOW.value: 10,
-    RenownRisk.MODERATE.value: 50,
-    RenownRisk.HIGH.value: 250,
-    RenownRisk.EXTREME.value: 1_500,
+    RenownRisk.NONE: 0,
+    RenownRisk.LOW: 10,
+    RenownRisk.MODERATE: 50,
+    RenownRisk.HIGH: 250,
+    RenownRisk.EXTREME: 1_500,
 }
 
 # Magnitude → default Reach (event author can override per event).
@@ -654,10 +654,10 @@ def impact_tier_rank(tier: str) -> int:
 
 def canon_review_class(tier: str) -> str | None:
     """The review a tier needs: None (never reviewed), Regional or World (#4599)."""
-    if tier in (ImpactTier.CITY.value, ImpactTier.REGIONAL.value):
-        return ImpactTier.REGIONAL.value
-    if tier in (ImpactTier.NATION.value, ImpactTier.WORLD.value):
-        return ImpactTier.WORLD.value
+    if tier in (ImpactTier.CITY, ImpactTier.REGIONAL):
+        return ImpactTier.REGIONAL
+    if tier in (ImpactTier.NATION, ImpactTier.WORLD):
+        return ImpactTier.WORLD
     return None
 
 
@@ -777,44 +777,44 @@ LEGEND_SIZE_DEFAULTS: dict[str, int] = {
 }
 
 SCOPE_SIZE_KEYS: dict[str, str] = {
-    ImpactTier.PERSONAL.value: LegendSizeKey.SCOPE_PERSONAL.value,
-    ImpactTier.FAMILY.value: LegendSizeKey.SCOPE_FAMILY.value,
-    ImpactTier.LOCAL.value: LegendSizeKey.SCOPE_LOCAL.value,
-    ImpactTier.CITY.value: LegendSizeKey.SCOPE_CITY.value,
-    ImpactTier.REGIONAL.value: LegendSizeKey.SCOPE_REGIONAL.value,
-    ImpactTier.NATION.value: LegendSizeKey.SCOPE_NATION.value,
-    ImpactTier.WORLD.value: LegendSizeKey.SCOPE_WORLD.value,
+    ImpactTier.PERSONAL: LegendSizeKey.SCOPE_PERSONAL,
+    ImpactTier.FAMILY: LegendSizeKey.SCOPE_FAMILY,
+    ImpactTier.LOCAL: LegendSizeKey.SCOPE_LOCAL,
+    ImpactTier.CITY: LegendSizeKey.SCOPE_CITY,
+    ImpactTier.REGIONAL: LegendSizeKey.SCOPE_REGIONAL,
+    ImpactTier.NATION: LegendSizeKey.SCOPE_NATION,
+    ImpactTier.WORLD: LegendSizeKey.SCOPE_WORLD,
 }
 SEVERITY_SIZE_KEYS: dict[int, str] = {
-    StakeSeverity.SETBACK.value: LegendSizeKey.SEVERITY_SETBACK.value,
-    StakeSeverity.COSTLY.value: LegendSizeKey.SEVERITY_COSTLY.value,
-    StakeSeverity.GRAVE.value: LegendSizeKey.SEVERITY_GRAVE.value,
-    StakeSeverity.DIRE.value: LegendSizeKey.SEVERITY_DIRE.value,
-    StakeSeverity.REMOVAL.value: LegendSizeKey.SEVERITY_REMOVAL.value,
+    StakeSeverity.SETBACK.value: LegendSizeKey.SEVERITY_SETBACK,
+    StakeSeverity.COSTLY.value: LegendSizeKey.SEVERITY_COSTLY,
+    StakeSeverity.GRAVE.value: LegendSizeKey.SEVERITY_GRAVE,
+    StakeSeverity.DIRE.value: LegendSizeKey.SEVERITY_DIRE,
+    StakeSeverity.REMOVAL.value: LegendSizeKey.SEVERITY_REMOVAL,
 }
 STAGE_SIZE_KEYS: dict[str, str] = {
-    LegendStage.BEAT_SHARE.value: LegendSizeKey.STAGE_BEAT_SHARE.value,
-    LegendStage.STORY_END.value: LegendSizeKey.STAGE_STORY_END.value,
-    LegendStage.MISSION_END.value: LegendSizeKey.STAGE_MISSION_END.value,
-    LegendStage.CROSSING.value: LegendSizeKey.STAGE_CROSSING.value,
+    LegendStage.BEAT_SHARE: LegendSizeKey.STAGE_BEAT_SHARE,
+    LegendStage.STORY_END: LegendSizeKey.STAGE_STORY_END,
+    LegendStage.MISSION_END: LegendSizeKey.STAGE_MISSION_END,
+    LegendStage.CROSSING: LegendSizeKey.STAGE_CROSSING,
 }
 FIGHT_SIZE_KEYS: dict[str, str] = {
-    FightSize.SKIRMISH.value: LegendSizeKey.FIGHT_SKIRMISH.value,
-    FightSize.FIGHT.value: LegendSizeKey.FIGHT_FIGHT.value,
-    FightSize.MAJOR.value: LegendSizeKey.FIGHT_MAJOR.value,
-    FightSize.BATTLE.value: LegendSizeKey.FIGHT_BATTLE.value,
+    FightSize.SKIRMISH: LegendSizeKey.FIGHT_SKIRMISH,
+    FightSize.FIGHT: LegendSizeKey.FIGHT_FIGHT,
+    FightSize.MAJOR: LegendSizeKey.FIGHT_MAJOR,
+    FightSize.BATTLE: LegendSizeKey.FIGHT_BATTLE,
 }
 FOE_SIZE_KEYS: dict[str, str] = {
-    FoeResult.SURVIVED.value: LegendSizeKey.FOE_SURVIVED.value,
-    FoeResult.WOUNDED.value: LegendSizeKey.FOE_WOUNDED.value,
-    FoeResult.DEFEATED.value: LegendSizeKey.FOE_DEFEATED.value,
+    FoeResult.SURVIVED: LegendSizeKey.FOE_SURVIVED,
+    FoeResult.WOUNDED: LegendSizeKey.FOE_WOUNDED,
+    FoeResult.DEFEATED: LegendSizeKey.FOE_DEFEATED,
 }
 OUTCOME_SIZE_KEYS: dict[str, str] = {
-    OutcomeDegree.STANDARD.value: LegendSizeKey.OUTCOME_STANDARD.value,
-    OutcomeDegree.GOOD.value: LegendSizeKey.OUTCOME_GOOD.value,
-    OutcomeDegree.GREAT.value: LegendSizeKey.OUTCOME_GREAT.value,
-    OutcomeDegree.LEGENDARY.value: LegendSizeKey.OUTCOME_LEGENDARY.value,
+    OutcomeDegree.STANDARD.value: LegendSizeKey.OUTCOME_STANDARD,
+    OutcomeDegree.GOOD.value: LegendSizeKey.OUTCOME_GOOD,
+    OutcomeDegree.GREAT.value: LegendSizeKey.OUTCOME_GREAT,
+    OutcomeDegree.LEGENDARY.value: LegendSizeKey.OUTCOME_LEGENDARY,
 }
 
 #: A beat with no fight counts as this size (technical design part 6).
-DEFAULT_FIGHT_SIZE = FightSize.FIGHT.value
+DEFAULT_FIGHT_SIZE = FightSize.FIGHT

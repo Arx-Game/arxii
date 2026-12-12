@@ -8,7 +8,7 @@ Every Legend award goes through ``settle_legend_for``: stories, battles, the
 build one ``LegendClaim`` and this module prices it. Only this module reads the
 size table and only it calls ``create_legend_event`` / ``create_solo_deed`` for a
 priced deed (honors raise an existing deed through ``raise_deed_by_honor``). The
-owned-outputs registry (``tools/owned_outputs.py``) names both.
+owned-outputs registry (#5510, once it lands) names both.
 
 For each participant the price is **danger x worth x stage x fight size**
 (ADR-4599), every size read from the ``LegendSize`` table:

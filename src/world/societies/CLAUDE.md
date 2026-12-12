@@ -155,7 +155,7 @@ Six standard types with default rank titles (1=highest, 5=lowest):
 
 Legend is **settled at the end of a story unit**, never minted at the moment of an
 act. `legend_settlement.settle_legend_for(claim)` is the one seam that prices every
-deed (ADR-4599; the owned-outputs registry names it). Per participant the value is
+deed (ADR-4599; the owned-outputs registry, #5510, will name it). Per participant the value is
 **danger x worth x stage x fight size**, every size a percent in the `LegendSize`
 table (placeholder defaults in `LEGEND_SIZE_DEFAULTS`):
 

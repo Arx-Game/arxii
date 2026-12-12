@@ -18,7 +18,7 @@ resolution time, and the queued ``LEGEND_POINTS`` grant at cron time.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from world.societies.constants import LegendStage, RenownRisk, StakeSeverity
 from world.societies.legend_settlement import (
@@ -120,7 +120,7 @@ def settle_mission_legend(  # noqa: PLR0913 - mirrors the seam's inputs
     if settled_risk is None or station <= 0:
         return SettlementReport(minted=False, reason="the mission has no level band or no tier")
     claim = LegendClaim(
-        stage=LegendStage.MISSION_END.value,
+        stage=LegendStage.MISSION_END,
         participants=[
             SettlementParticipant(
                 persona=persona, level=sheet.current_level, personal_risk=settled_risk
@@ -136,7 +136,7 @@ def settle_mission_legend(  # noqa: PLR0913 - mirrors the seam's inputs
 
 
 def settle_mission_claim(
-    template: MissionTemplate, sheets: Sequence[CharacterSheet], **claim_fields: object
+    template: MissionTemplate, sheets: Sequence[CharacterSheet], **claim_fields: Any
 ) -> SettlementReport:
     """Settle a mission-end claim for a party, for a ``LEGEND_AWARD`` effect fired on a mission run.
 
@@ -163,7 +163,7 @@ def settle_mission_claim(
     unit_risk = max(risks.values(), key=list(RenownRisk.values).index)
     return settle_legend_for(
         LegendClaim(
-            stage=LegendStage.MISSION_END.value,
+            stage=LegendStage.MISSION_END,
             participants=participants,
             units=[mission_claim_unit(template, unit_risk)],
             **claim_fields,

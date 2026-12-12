@@ -7,7 +7,7 @@ Legend used to have twelve writers and one gate: a High risk floor. Nothing belo
 - **Stage** is when it is paid: a beat pays a small share scaled by the size of its fight, the story end pays the bulk once per table, a mission pays at its end, and an Audere crossing pays once. A boss at the party's level pays a separate notable-foe deed to everyone in the clash.
 - **Every size is one percent in the `LegendSize` table**, a row staff can edit. The defaults in code are placeholders. No call site holds an amount.
 
-The authored numbers that used to be the payout (`RenownAwardConfig.risk`, a mission line's amount, a `LEGEND_AWARD` effect's `legend_base_value` where the effect itself prices the deed, a standoff tier's `legend_value`) are now ceilings: a deed never pays more than the author wrote, and never a flat amount nobody was in danger for. The owned-outputs registry (`tools/owned_outputs.py`) is the mechanical check that no new Legend writer appears outside the seam.
+The authored numbers that used to be the payout (`RenownAwardConfig.risk`, a mission line's amount, a `LEGEND_AWARD` effect's `legend_base_value` where the effect itself prices the deed, a standoff tier's `legend_value`) are now ceilings: a deed never pays more than the author wrote, and never a flat amount nobody was in danger for. The owned-outputs registry (#5510, once it lands) is the mechanical check that no new Legend writer appears outside the seam.
 
 A GM may declare danger after the fact when marking a beat (`BeatCompletion.danger_declared_after`), capped by their `max_beat_risk`. A contract locks at the higher of the beat's risk and the worst danger on its failure cascade. Spreading a tale is unchanged.
 
