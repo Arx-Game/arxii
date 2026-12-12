@@ -25,7 +25,8 @@ What counts as a player string:
   ``_TEXT`` and the like (``PY_TEXT_CONSTANT``), recorded where it is written.
 - TSX (``frontend/src``, scanned): JSX text between tags, string props a user
   sees (``label``, ``placeholder``, ``aria-label``, ``title``, ``description`` and
-  their ``*Label``/``*Text``/``*Message`` cousins), and the text of
+  their ``*Label``/``*Text``/``*Message`` cousins), the same keys in an object
+  literal (``{ label: 'Mood' }``, the rows of a menu or select), and the text of
   ``toast(...)`` calls. ``.ts`` files contribute only their toast calls.
 
 The scanners are heuristic on purpose: the CI reviewer and the owner read the
@@ -329,6 +330,10 @@ _TAG_OPEN = re.compile(
     # A closing tag (never a generic), or an opening tag not glued to a name (`Array<T>`).
     r"<(/)(?:[A-Za-z][\w.-]*)?\s*(?=>)|(?<![\w$.)\]])<(?:[A-Za-z][\w.-]*(?=[\s/>])|(?=>))"
 )
+_OBJECT_TEXT_KEY = re.compile(
+    r"(?<![\w$.])(label|title|description|placeholder|hint|heading|subtitle|caption|"
+    r"tooltip|emptyText|emptyMessage)\s*:\s*(?=[\"'`])"
+)
 _TOAST = re.compile(r"\btoast(?:\.(?:error|success|warning|info|message|loading))?\(")
 _STRING_LITERAL = re.compile(r"\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`")
 _FUNCTION_DECL = re.compile(
@@ -446,9 +451,17 @@ class _TsxScanner:
     def scan(self) -> list[PlayerString]:
         if self.path.endswith(".tsx"):
             self._scan_jsx()
+            self._scan_object_text()
         self._scan_toasts()
         unique = {(s.line, s.text): s for s in self.found}
         return sorted(unique.values(), key=lambda s: (s.line, s.text))
+
+    def _scan_object_text(self) -> None:
+        """``{ label: 'Who this is' }``: option and menu rows a component renders."""
+        for match in _OBJECT_TEXT_KEY.finditer(self.src):
+            literal = _STRING_LITERAL.match(self.src, match.end())
+            if literal:
+                self._add_literal(literal, f"prop:{match.group(1)}")
 
     def _scan_toasts(self) -> None:
         for match in _TOAST.finditer(self.src):

@@ -107,7 +107,10 @@ You tend to flag too much. Before you write a finding, ask whether a player
 would trip on the line or the owner would rewrite it. Report at most twelve
 findings, the worst first. A line with no finding gets no entry. Never put a
 fact into a rewrite that the line does not hold; if the fix needs one, write
-"The author must state: <what the player is left asking>". Keep every rewrite
+"The author must state: <what the player is left asking>". A menu label such as
+"Study with {sight.name}" names an action the player can take; a rewrite that
+changes what the control does ("Cast {sight.name} first") is wrong, however
+short. Read the code around a line before you change its meaning. Keep every rewrite
 shorter than or as short as the original, with no comma.
 
 ## Reporting

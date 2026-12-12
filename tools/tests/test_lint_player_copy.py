@@ -110,3 +110,8 @@ def test_user_message_refusals_are_checked():
         (2, "COMMA_IN_SHORT_LINE"),
         (3, "COMMA_IN_SHORT_LINE"),
     ]
+
+
+def test_a_label_in_an_option_row_is_checked():
+    source = "const ROWS = [\n  { purpose: 'mood', label: 'Mood, today' },\n];\n"
+    assert rules(source, TSX) == [(2, "COMMA_IN_SHORT_LINE")]
