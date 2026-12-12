@@ -19,6 +19,8 @@ export interface Thread {
 }
 
 export interface UseThreadingOpts {
+  /** The play rail uses server receipts for saved poses. */
+  useReadReceipts?: boolean;
   /** Highest interaction id already seen per thread key (Redux `Session.threadLastSeen`). */
   lastSeenByThread?: Record<string, number>;
   /** The viewing persona's id — its own interactions never count toward its own unread. */
@@ -138,6 +140,15 @@ function getThreadLabel(
   return formatPersonaNames(personas);
 }
 
+/** Quiet-room and temporary lines have no scene feed to supply receipts. */
+export function usesPoseReceipt(row: Interaction): boolean {
+  return (
+    row.availability !== 'temporary' &&
+    Number(row.id) > 0 &&
+    (row.scene != null || row.is_unread != null)
+  );
+}
+
 // Ratified semantics (#2156, review-fixed): a thread key with a real
 // `lastSeenByThread` entry counts interactions newer than it, excluding the
 // viewer's own (an author never owes themself an unread badge for their own
@@ -155,14 +166,16 @@ export function countUnread(
   threadKey: string,
   lastSeenByThread: Record<string, number> | undefined,
   viewerPersonaId: number | null | undefined,
-  sceneBaselineId: number | null | undefined
+  sceneBaselineId: number | null | undefined,
+  useReadReceipts = false
 ): number {
   const lastSeen = lastSeenByThread?.[threadKey];
   const threshold = lastSeen ?? sceneBaselineId;
-  if (threshold === undefined || threshold === null) return 0;
   return threadInteractions.filter((i) => {
     if (viewerPersonaId != null && i.persona.id === viewerPersonaId) return false;
-    return isNewerThan(Number(i.id), threshold);
+    // A live frame has no account-specific flag. Count it until REST supplies one.
+    if (useReadReceipts && usesPoseReceipt(i)) return i.is_unread ?? true;
+    return threshold != null && isNewerThan(Number(i.id), threshold);
   }).length;
 }
 
@@ -213,7 +226,8 @@ export function groupThreads(
           key,
           lastSeenByThread,
           viewerPersonaId,
-          sceneBaselineId
+          sceneBaselineId,
+          opts.useReadReceipts
         ),
       } as Thread;
     })
@@ -237,11 +251,17 @@ export function useThreading(
   const lastSeenByThread = opts?.lastSeenByThread;
   const viewerPersonaId = opts?.viewerPersonaId;
   const sceneBaselineId = opts?.sceneBaselineId;
+  const useReadReceipts = opts?.useReadReceipts;
 
   const { threads, threadKeyMap, interactionsByThread } = useMemo(
     () =>
-      groupThreads(interactions, roomName, { lastSeenByThread, viewerPersonaId, sceneBaselineId }),
-    [interactions, roomName, lastSeenByThread, viewerPersonaId, sceneBaselineId]
+      groupThreads(interactions, roomName, {
+        lastSeenByThread,
+        viewerPersonaId,
+        sceneBaselineId,
+        useReadReceipts,
+      }),
+    [interactions, roomName, lastSeenByThread, viewerPersonaId, sceneBaselineId, useReadReceipts]
   );
 
   const filteredInteractions = useMemo(() => {

@@ -1,5 +1,6 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as renderUI, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThreadedNarrativeReader } from './ThreadedNarrativeReader';
@@ -19,11 +20,7 @@ vi.mock('../playQueries', () => ({
   markConversationRead: vi.fn().mockResolvedValue({ marked: 0 }),
 }));
 
-// #3787 -- `useViewerPersonaId` (the involvement mark's "who am I" source)
-// pulls from a real Redux store + React Query, neither of which this file's
-// bare `render()` calls provide (unlike `PoseUnit.test.tsx`, which wraps
-// both). Mocked to a stable default so every pre-existing test here is
-// unaffected; the involvement-mark tests below override it per-case.
+// The reader tests provide a query client but no Redux store. Override the viewer for involvement tests.
 vi.mock('@/roster/persona', () => ({
   useViewerPersonaId: vi.fn(() => null),
 }));
@@ -52,6 +49,15 @@ vi.mock('@/scenes/components/SceneMessages', () => ({
     </div>
   ),
 }));
+
+const client = new QueryClient();
+function render(ui: ReactElement) {
+  return renderUI(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
 
 const interaction = (id: number, content: string, thread_id: string | null): Interaction => ({
   id,
@@ -640,6 +646,7 @@ describe('ThreadedNarrativeReader', () => {
   });
 
   it('calls markConversationRead with the current conversation key and the latest visible pose timestamp', async () => {
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
     const user = userEvent.setup();
     render(
       <ThreadedNarrativeReader
@@ -657,6 +664,7 @@ describe('ThreadedNarrativeReader', () => {
     await user.click(screen.getByRole('button', { name: /mark conversation read/i }));
 
     expect(markConversationRead).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['play-conversations'] });
     // interaction(id, ...) derives timestamp `2026-01-01T00:0{id}:00Z` from id,
     // so the later pose (id 2) carries the latest timestamp of the two.
     // No `conversationRef` supplied here -- falls back to `conversationKey`,

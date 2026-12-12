@@ -3,6 +3,16 @@ import { ApiError } from '@/lib/errors';
 import { fetchInteraction } from '@/scenes/queries';
 import type { Interaction } from '@/scenes/types';
 
+// REST uses Z and live frames use +00:00. Keep sub-millisecond precision:
+// the server keys a receipt by both interaction ID and exact timestamp.
+export function poseReceiptKey(row: Pick<Interaction, 'id' | 'timestamp'>): string {
+  return `${row.id}:${row.timestamp.replace(/\+00:00$/, 'Z')}`;
+}
+
+export function confirmedReadsKey(accountId: number | null) {
+  return ['confirmed-pose-reads', accountId] as const;
+}
+
 type FeedPage = { results: Interaction[]; next?: string };
 
 /**

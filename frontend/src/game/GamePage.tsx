@@ -1,3 +1,4 @@
+import { poseReceiptKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -61,7 +62,7 @@ import {
 } from '@/store/gameSlice';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
-import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
+import { useThreading, getThreadKey, usesPoseReceipt } from '@/scenes/hooks/useThreading';
 import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
 import { usePlayPreferences } from './playPreferences';
@@ -364,9 +365,8 @@ function useSceneThreadStateSync({
     setReplyTarget(null);
   }, [active, sceneId, setComposerMode, setReplyTarget]);
 
-  // The selected row is read as it grows (#4129): its newest id becomes its
-  // last-seen mark a second after it is on screen. All reads the room row. A
-  // page row's mark is a time, since a page is a note with no id of its own.
+  // Selection only clears local lines and pages. Saved poses need a focused
+  // dwell on the individual pose, tracked by the reader (#5494).
   useEffect(() => {
     if (!active || document.visibilityState === 'hidden') return;
     const seenKey = activeThreadTab ?? 'room';
@@ -376,12 +376,15 @@ function useSceneThreadStateSync({
     } else {
       maxId = newestId(
         [...allInteractions, ...ambientInteractions]
-          .filter((interaction) => getThreadKey(interaction) === seenKey)
+          .filter(
+            (interaction) => !usesPoseReceipt(interaction) && getThreadKey(interaction) === seenKey
+          )
           .map((interaction) => Number(interaction.id))
       );
     }
+    if (maxId === undefined) return;
     const timer = window.setTimeout(() => {
-      if (maxId !== undefined && document.visibilityState !== 'hidden') {
+      if (document.visibilityState !== 'hidden') {
         dispatch(markThreadSeen({ character: active, threadKey: seenKey, interactionId: maxId }));
       }
     }, 1000);
@@ -840,6 +843,7 @@ export function GamePage() {
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
   const threading = useThreading(allInteractions, roomName, {
+    useReadReceipts: true,
     lastSeenByThread: threadLastSeen,
     viewerPersonaId: personaId,
     sceneBaselineId,
@@ -848,10 +852,19 @@ export function GamePage() {
   // The conversation rail's rows (#4129): the scene's threads, the quiet
   // room's interactions grouped the same way, and the session's pages.
   const ambientPayloads = activeSession?.ambientInteractions ?? EMPTY_AMBIENT;
-  const ambientInteractions = useMemo(
-    () => ambientPayloads.map(wsPayloadToInteraction),
-    [ambientPayloads]
-  );
+  const ambientInteractions = useMemo(() => {
+    if (ambientPayloads.length === 0) return [];
+    // A stored scene copy carries the viewer's receipt and takes precedence.
+    const seen = new Set(allInteractions.map(poseReceiptKey));
+    return ambientPayloads
+      .filter((item) => {
+        const key = poseReceiptKey(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map(wsPayloadToInteraction);
+  }, [ambientPayloads, allInteractions]);
   const sessionNotes = activeSession?.notes ?? EMPTY_NOTES;
   // Channels (#3299): lines in the main column and a rail group, unless the
   // player opted them into the sidebar (the Display settings choice).

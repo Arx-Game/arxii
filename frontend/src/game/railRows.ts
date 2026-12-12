@@ -187,6 +187,7 @@ function channelRows(channels: JoinedChannel[]): RailRow[] {
  */
 export function buildRailRows(input: RailRowsInput): RailGroups {
   const opts: UseThreadingOpts = {
+    useReadReceipts: true,
     lastSeenByThread: input.lastSeenByThread,
     viewerPersonaId: input.viewerPersonaId,
     // A quiet room has no scene baseline: everything that arrives is unread
