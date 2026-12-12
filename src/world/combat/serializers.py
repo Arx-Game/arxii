@@ -3106,6 +3106,23 @@ class EncounterSettingsSerializer(serializers.Serializer):
         help_text="Set the escalation curve; null clears it (#3552).",
     )
 
+    def validate_risk_level(self, value: str) -> str:
+        """A GM who is not staff may not set a risk above their level's cap (#4599).
+
+        The risk sets what the fight pays in Legend, so this is the same check a GM's
+        declared danger uses.
+        """
+        from world.combat.constants import COMBAT_RISK_TO_LEGEND  # noqa: PLC0415
+        from world.gm.services import danger_problem  # noqa: PLC0415
+
+        request = self.context.get("request")
+        problem = danger_problem(
+            request.user if request is not None else None, COMBAT_RISK_TO_LEGEND[value]
+        )
+        if problem:
+            raise serializers.ValidationError(problem)
+        return value
+
 
 class DeclareClashContributionSerializer(serializers.Serializer):
     """Write serializer for declaring a PC's clash contribution for the current round.

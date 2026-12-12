@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.stories.constants import ProgressStatus
+from world.stories.constants import ProgressStatus, StoryScope
 from world.stories.models import (
     GlobalStoryProgress,
     GroupStoryProgress,
@@ -26,7 +26,11 @@ if TYPE_CHECKING:
 
 # Every per-run pointer model that tracks progress through a story. complete_story
 # forecloses any still-active row across all three regardless of the story's scope.
-_PROGRESS_MODELS = (StoryProgress, GroupStoryProgress, GlobalStoryProgress)
+_PROGRESS_MODELS = (
+    (StoryProgress, StoryScope.CHARACTER),
+    (GroupStoryProgress, StoryScope.GROUP),
+    (GlobalStoryProgress, StoryScope.GLOBAL),
+)
 
 
 @transaction.atomic
@@ -46,8 +50,13 @@ def complete_story(*, story: Story) -> Story:
     # set_progress_status keeps is_active False ⟺ COMPLETED/FORECLOSED, so this
     # filter already excludes genuinely-completed runs (preserved truthfully) and
     # already-foreclosed ones. Do NOT add a separate .exclude(status=COMPLETED).
-    for model in _PROGRESS_MODELS:
+    from world.stories.services.beats import settle_story_end_for_run  # noqa: PLC0415
+
+    for model, scope in _PROGRESS_MODELS:
         for progress in model.objects.filter(story=story, is_active=True):
+            # Ending the story by hand pays each table's bulk Legend through the same one
+            # function the final beat of an ending episode uses (#4599).
+            settle_story_end_for_run(story=story, progress=progress, scope=scope)
             set_progress_status(progress, ProgressStatus.FORECLOSED)
     _dissolve_linked_campaigns(story)
     _credit_story_completion_reward(story)

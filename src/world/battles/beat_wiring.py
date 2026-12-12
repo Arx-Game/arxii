@@ -165,4 +165,6 @@ def resolve_battle_beats(battle: Battle) -> None:
         )
         return
 
-    record_outcome_tier_completion(progress=progress, beat=beat, outcome_tier=tier)
+    record_outcome_tier_completion(
+        progress=progress, beat=beat, outcome_tier=tier, pays_legend=False
+    )

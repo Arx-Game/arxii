@@ -57,7 +57,7 @@ _USAGE = (
     "  story complete <story-id>\n"
     "  story resolve <episode-id> [transition-id] [notes]\n"
     "  story promote <episode-id> <pitch|outline|plot>\n"
-    "  story mark <beat-id> <success|failure> [notes]\n"
+    "  story mark <beat-id> <success|failure> [danger=<level>] [notes]\n"
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
@@ -78,7 +78,8 @@ _HIDDEN_BEAT_TITLE = "(Hidden Beat)"
 _DEFAULT_BEAT_TITLE = "Beat"
 _RESOLVE_USAGE = "Usage: story resolve <episode-id> [notes]"
 _PROMOTE_USAGE = "Usage: story promote <episode-id> <pitch|outline|plot>"
-_MARK_USAGE = "Usage: story mark <beat-id> <success|failure> [notes]"
+_MARK_USAGE = "Usage: story mark <beat-id> <success|failure> [danger=<level>] [notes]"
+_DANGER_PREFIX = "danger="
 
 _MIN_PROMOTE_TOKENS = 2
 _MIN_MARK_TOKENS = 2
@@ -377,11 +378,17 @@ class CmdStory(ArxNamespaceCommand):
 
         beat_id = resolve_numeric_beat_id_or_error(tokens[0])
         outcome = tokens[1].lower()
-        gm_notes = " ".join(tokens[_MIN_MARK_TOKENS:]).strip()
+        notes_tokens = tokens[_MIN_MARK_TOKENS:]
+        danger = ""
+        if notes_tokens and notes_tokens[0].lower().startswith(_DANGER_PREFIX):
+            danger = notes_tokens.pop(0)[len(_DANGER_PREFIX) :].lower()
+        gm_notes = " ".join(notes_tokens).strip()
 
         kwargs: dict[str, object] = {"beat_id": beat_id, "outcome": outcome}
         if gm_notes:
             kwargs["gm_notes"] = gm_notes
+        if danger:
+            kwargs["danger_declared_after"] = danger
 
         self._run_action(MarkBeatAction, **kwargs)
 

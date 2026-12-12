@@ -2213,19 +2213,12 @@ class MarkBeatInputSerializer(serializers.Serializer):
 
     def validate_danger_declared_after(self, value: str) -> str:
         """A GM who is not staff may declare no more danger than they may author (rule 31)."""
-        from world.stories.services.stakes import risk_index  # noqa: PLC0415
+        from world.gm.services import danger_problem  # noqa: PLC0415
 
         request = self.context.get("request")
-        user = request.user if request is not None else None
-        if value == RenownRisk.NONE or user is None or user.is_staff:
-            return value
-        cap = gm_max_risk(user)
-        if risk_index(value) > risk_index(cap):
-            msg = (
-                f"Your GM level does not permit declaring danger above {cap}. "
-                f"Danger up to {cap} is allowed."
-            )
-            raise serializers.ValidationError(msg)
+        problem = danger_problem(request.user if request is not None else None, value)
+        if problem:
+            raise serializers.ValidationError(problem)
         return value
 
     def validate(self, attrs: Any) -> Any:  # type: ignore[override]

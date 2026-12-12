@@ -120,6 +120,21 @@ def gm_max_impact_tier(user) -> str:
     return cap.max_impact_tier if cap else ImpactTier.PERSONAL.value
 
 
+def danger_problem(user, risk: str) -> str | None:
+    """Why ``user`` may not set or declare danger at ``risk``, or None when they may (#4599).
+
+    Staff are uncapped, and no danger is always allowed. Everything a GM sets that prices
+    Legend asks here (declared danger on the web and telnet, an encounter's risk), so the
+    doors cannot drift apart.
+    """
+    if risk == RenownRisk.NONE or user is None or user.is_staff:
+        return None
+    cap = gm_max_risk(user)
+    if RenownRisk.values.index(risk) > RenownRisk.values.index(cap):
+        return f"Your GM level does not permit danger above {cap}. Danger up to {cap} is allowed."
+    return None
+
+
 def impact_tier_problem(user, tier: str) -> str | None:
     """Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).
 
