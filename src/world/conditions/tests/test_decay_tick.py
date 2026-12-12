@@ -165,7 +165,12 @@ class DecayAllConditionsTickTests(TestCase):
         return len(ctx)
 
     def test_n_instances_bounded_query_count(self):
-        """Per-instance cost is 4 queries: stage lookup, savepoint, update, release.
+        """Per-instance cost: stage lookup, the severity meter move, update.
+
+        Every decay is one move on the instance's severity meter (#5495): it reads the
+        meter's state and published rules, creates the instance's state row and a receipt
+        on first use, and each write sits in a savepoint. The first tick in a database also
+        publishes the starting severity preset once (no preset rows exist in this test).
 
         The engagement gate used to add a fifth (one ``CharacterEngagement``
         ``.exists()`` per instance); it is now hoisted into a single batched
@@ -174,10 +179,10 @@ class DecayAllConditionsTickTests(TestCase):
         The break-free NPC tick (#2706) adds one constant query (it filters
         for behavior-altering conditions and finds none here).
         """
-        self.assertEqual(self._tick_queries(add=10, expect_ticked=10), 43)
+        self.assertEqual(self._tick_queries(add=10, expect_ticked=10), 239)
 
     def test_engagement_gate_does_not_scale_with_instance_count(self):
-        """The slope is what matters — a reintroduced N+1 would push it to 5.
+        """The slope is what matters: a reintroduced per-instance lookup would add to it.
 
         Asserting the *difference* between two sizes rather than a single total
         pins the invariant without re-pinning whatever fixed overhead the tick
@@ -185,4 +190,5 @@ class DecayAllConditionsTickTests(TestCase):
         """
         ten = self._tick_queries(add=10, expect_ticked=10)
         twenty = self._tick_queries(add=10, expect_ticked=20)
-        self.assertEqual(twenty - ten, 4 * 10)
+        # The second tick runs ten meters that already have state beside ten new ones.
+        self.assertEqual(twenty - ten, 115)
