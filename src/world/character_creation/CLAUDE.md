@@ -37,13 +37,19 @@ Character creation is a multi-stage process that guides players through creating
    style and the magical training allocation when they apply (renders the `GiftStage`
    funnel component; #2426 Task 10). There is no Anima Check: the stage asks for no stat,
    skill or ritual name (#5394, ADR-5394)
-7. **Attributes & Skills** - Primary stat allocation (cap-aware with distinction/species
-   bonuses) plus skill point allocation (moved in from Path, #2426 Task 9). The statistics
-   budget is `STAT_CREATION_BUDGET`, 350, plus net bonuses (#5223, owner ruling 2026-11-20:
-   "let's make the budget 350, so 110 starts unspent"): the default spread of twelve at 20
-   uses 240, every point has to be placed, and a stat stays within 10 to 50 in steps of 10.
-   A card's bonus or penalty moves the budget in whole stat points, rounded toward zero
-   (#5369: +15 adds 10, -7 takes nothing; floor division had taken 10 for a -7).
+7. **Attributes & Skills** - Primary stat allocation plus skill point allocation (moved in
+   from Path, #2426 Task 9). The statistics
+   budget is `STAT_CREATION_BUDGET`, 350, plus the species' net bonuses and the points a
+   card buys (#5223, owner ruling 2026-11-20: "let's make the budget 350, so 110 starts
+   unspent"): the default spread of twelve at 20 uses 240, every point has to be placed,
+   and a stat stays within 10 to 50 in steps of 10. A card moves the budget only through
+   an effect on the `attribute_free_points` target (`CharacterDraft.free_stat_points`), in
+   whole stat points rounded toward zero (#5369: +15 adds 10, -7 takes nothing). A card's
+   effect on a statistic or a skill never moves it (#5317): approval writes that effect as
+   a modifier on the sheet, and until #5317 it was added to the budget too, so it counted
+   twice. The draft's `stat_bonuses` are the species' alone. The Required content
+   dashboard lists every active card effect on a statistic or a skill
+   (`cards-on-a-statistic-or-skill`): the owner wants those on an aspect or a check type.
    Until #5223 the budget was the default spread itself, with nothing to place
 8. **Appearance** - Age, birthday, height, build, form traits (hair/eye color, etc.); its
    offered distinctions in authored sections (`AppearanceSection`, #3709); and the

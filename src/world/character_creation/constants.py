@@ -19,13 +19,18 @@ logger = logging.getLogger(__name__)
 STAT_MIN_VALUE = 10  # Minimum stat value
 STAT_MAX_VALUE = 50  # Maximum stat value during character creation
 STAT_DEFAULT_VALUE = 20  # Default starting value
-# The points a new character has to place across the twelve statistics, before any
-# bonus or penalty a species or distinction gives (owner ruling 2026-11-20, #5223: "let's
+# The points a new character has to place across the twelve statistics, before a
+# species bonus or the points a card buys (owner ruling 2026-11-20, #5223: "let's
 # make the budget 350, so 110 starts unspent"). The default spread, twelve at
 # STAT_DEFAULT_VALUE, uses 240 of them. Until #5223 the budget was the default spread
 # itself, which left nothing to place.
 STAT_CREATION_BUDGET = 350
 STAT_ALLOCATION_STEP = STAT_POINT_VALUE
+# The one card target that buys statistics points to place (#5317): a ModifierTarget of
+# this name in the ``stat`` category, tied to no statistic and no skill, read by
+# CharacterDraft.free_stat_points. A card's effect on a statistic or a skill is a
+# modifier on the sheet and never adds to the budget.
+ATTRIBUTE_FREE_POINTS_TARGET = "attribute_free_points"
 
 # Striking features (#5283, owner ruling 2026-11-22: "we give characters a single
 # striking feature, and mouseover on 'add a striking feature' should be, 'Each additional

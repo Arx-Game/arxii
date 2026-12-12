@@ -1,5 +1,26 @@
 # Character Creation & Identity
 
+## Built (2026-12-12, #5317: a card that changes a statistic or a skill is counted once)
+
+Previously a card's effect on a statistic or a skill counted twice. Character creation added
+it to the statistics points a player places, and approval also wrote it as a modifier on the
+sheet. A skill bonus widened the statistics budget too, because skill targets sit in the same
+`stat` category. Now the budget is 350, plus the species' bonuses, plus the points a card buys
+through the `attribute_free_points` target (`CharacterDraft.free_stat_points`). A card's effect
+on a statistic or a skill is a modifier on the sheet and nothing else. The Attributes stage no
+longer prints a card's number beside a statistic. The card shows its effect, and the sheet
+shows it on the statistic and on the Bonuses band.
+
+The owner's direction (2026-11-26) is that a card gives its bonus on an aspect or a kind of
+check, never on a statistic or a skill, with one exception ruled on 2026-12-09: a lifelong
+flaw may lower a statistic. So a new card of this kind is flagged and not refused. The Required
+content dashboard has a row, "Cards that change a statistic or a skill", that lists every such
+effect on an active card with a link to the card.
+
+Not built: moving the existing cards. Production held 18 such effects on 15 cards on
+2026-12-12, and which aspect or check each one becomes is the owner's to write (#5341).
+Details: `docs/systems/character_creation.md`, `docs/systems/mechanics.md`.
+
 ## Built (2026-12-05, #5381: Final Touches offers personality cards in one grid, and a player writes likes, struggles and goals)
 
 Owner rulings 2026-11-28 to 2026-12-05. Previously Final Touches opened with three open

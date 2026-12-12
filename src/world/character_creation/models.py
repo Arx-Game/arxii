@@ -31,6 +31,7 @@ from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearin
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MIN,
+    ATTRIBUTE_FREE_POINTS_TARGET,
     CG_HEADING_KEY_SUFFIX,
     CG_MODIFIER_CATEGORY,
     ENEMY_MARKING_DEGREES,
@@ -2106,11 +2107,30 @@ class CharacterDraft(SharedMemoryModel):
 
         return get_cg_height_bands(self.height_band_bonus)
 
+    @property
+    def free_stat_points(self) -> int:
+        """The statistics points the held cards buy, in whole stat points (#5317).
+
+        The sum of the cards' effects on the ``attribute_free_points`` target, rounded
+        toward zero to a whole stat point, because a statistic is placed in steps of one
+        (#5369: +15 gives 10 and -7 takes nothing). This is the only way a card moves
+        the statistics budget.
+        """
+        from world.mechanics.constants import STAT_CATEGORY_NAME  # noqa: PLC0415
+
+        points = self._get_distinction_bonus(ATTRIBUTE_FREE_POINTS_TARGET, STAT_CATEGORY_NAME)
+        return int(points / STAT_POINT_VALUE) * STAT_POINT_VALUE
+
     def calculate_stat_budget(self) -> int:
-        """Total stat points: the creation budget plus net bonuses (#5223)."""
-        bonuses = self.get_all_stat_bonuses()
-        net_bonus = sum(bonuses.values())
-        return STAT_CREATION_BUDGET + net_bonus
+        """Total stat points: the creation budget, the species' net bonuses and the points
+        a card buys (#5223, #5317).
+
+        A card's effect on a statistic or a skill adds nothing here. Approval writes it as
+        a modifier on the sheet, and until #5317 it was also added to this budget, so it
+        counted twice.
+        """
+        species_bonus = sum(self.get_stat_bonuses_from_heritage().values())
+        return STAT_CREATION_BUDGET + species_bonus + self.free_stat_points
 
     def calculate_points_remaining(self) -> int:
         """Budget minus allocated points. 0 = fully allocated."""
@@ -2321,67 +2341,6 @@ class CharacterDraft(SharedMemoryModel):
         if not self.selected_species:
             return {}
         return self.selected_species.get_stat_bonuses_dict()
-
-    def get_stat_bonuses_from_distinctions(self) -> dict[str, int]:
-        """Get stat bonuses from selected distinctions.
-
-        Looks up DistinctionEffect records for each selected distinction
-        and returns bonuses for effects targeting the 'stat' category.
-
-        Returns:
-            Dict mapping stat names to bonus values in stored units
-            (e.g., {"strength": 10}).
-        """
-        from world.distinctions.models import DistinctionEffect  # noqa: PLC0415
-        from world.mechanics.constants import STAT_CATEGORY_NAME  # noqa: PLC0415
-
-        distinctions_data = self.draft_data.get("distinctions", [])
-        if not distinctions_data:
-            return {}
-
-        distinction_ids = [d["distinction_id"] for d in distinctions_data]
-        ranks_by_id: dict[int, int] = {
-            d["distinction_id"]: d.get("rank", 1) for d in distinctions_data
-        }
-
-        effects = (
-            DistinctionEffect.objects.filter(
-                distinction_id__in=distinction_ids,
-                target__category__name=STAT_CATEGORY_NAME,
-            )
-            .select_related("target", "target__category")
-            .distinct()
-        )
-
-        bonuses: dict[str, int] = {}
-        for effect in effects:
-            stat_name = effect.target.name
-            # CG allocates whole stat points, so a bonus counts in whole points
-            # (a +15 effect adds 10 to the budget), as it always has. A penalty
-            # rounds toward zero the same way (#5369): floor division took a whole
-            # point for a -7 and the statistics row read "-10".
-            value = effect.get_value_at_rank(ranks_by_id.get(effect.distinction_id, 1))
-            whole_points = int(value / STAT_POINT_VALUE) * STAT_POINT_VALUE
-            bonuses[stat_name] = bonuses.get(stat_name, 0) + whole_points
-
-        return bonuses
-
-    def get_all_stat_bonuses(self) -> dict[str, int]:
-        """Get combined stat bonuses from all sources.
-
-        Aggregates bonuses from heritage (species) and distinctions.
-
-        Returns:
-            Dict mapping stat names to total bonus values (stored units).
-        """
-        heritage = self.get_stat_bonuses_from_heritage()
-        distinctions = self.get_stat_bonuses_from_distinctions()
-
-        combined: dict[str, int] = {}
-        all_stats = set(heritage.keys()) | set(distinctions.keys())
-        for stat in all_stats:
-            combined[stat] = heritage.get(stat, 0) + distinctions.get(stat, 0)
-        return combined
 
     def calculate_final_stats(self) -> dict[str, int]:
         """Return allocated stats (stored units, 10-50). No bonuses applied on top."""

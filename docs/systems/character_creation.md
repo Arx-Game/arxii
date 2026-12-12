@@ -145,10 +145,16 @@ draft.surname()                         # claimed family's name, the new family'
                                          # drawn tarot card's on a route with no family
 draft.can_submit()                      # True if all stages (except Review) complete
 draft.calculate_cg_points_remaining()   # starting_budget - total_spent
-draft.calculate_stat_budget()           # STAT_CREATION_BUDGET (350, #5223) + net stat bonuses
-                                         # from species and distinctions. The default spread
-                                         # (twelve at STAT_DEFAULT_VALUE, 240) leaves 110 to
-                                         # place; the stage is complete only at 0 remaining
+draft.calculate_stat_budget()           # STAT_CREATION_BUDGET (350, #5223) + the species'
+                                         # net stat bonuses + draft.free_stat_points. A card's
+                                         # effect on a statistic or a skill adds nothing here
+                                         # (#5317): it is a modifier on the sheet. The default
+                                         # spread (twelve at STAT_DEFAULT_VALUE, 240) leaves 110
+                                         # to place; the stage is complete only at 0 remaining
+draft.free_stat_points                  # property (#5317): the points the held cards buy on
+                                         # the `attribute_free_points` target (`stat` category,
+                                         # tied to no trait), rounded toward zero to a whole
+                                         # stat point. The only way a card moves the budget
 draft.calculate_points_remaining()      # that budget less the stats placed (less the default
                                          # spread while none are saved)
 draft.calculate_cg_points_breakdown()   # itemized [{category, item, cost}, ...]:
@@ -164,8 +170,8 @@ draft.calculate_cg_points_breakdown()   # itemized [{category, item, cost}, ...]
                                          # creation_point_cost; see
                                          # docs/systems/magic.md's "Technique
                                          # personalization" section)
-draft.calculate_final_stats()           # Dict[str, int] with bonuses applied
-draft.enforce_stat_caps()               # Clamp stats after distinction changes
+draft.calculate_final_stats()           # Dict[str, int]: the statistics as placed, nothing
+                                         # added on top
 draft.get_expected_gift_count()         # Base 1 + bonus from distinctions
 draft.magic_training_pool               # MagicTrainingPool (property, #4659): base, gift_bonus,
                                          # affinity_bonus, total, required_spend, fit, sources.

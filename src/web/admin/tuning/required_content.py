@@ -1730,6 +1730,65 @@ def _probe_traditions_teach_a_style() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _card_trait_effect_text(name: str, value: int | None, target: str, max_rank: int) -> str:
+    """One card effect on a statistic or a skill, as the dashboard lists it.
+
+    ``value`` is None for an effect with no flat value a rank (a sized effect, or one
+    with a value for each rank), which is listed by its target alone.
+    """
+    if value is None:
+        return f"{name}: {target}"
+    per_rank = " a rank" if max_rank > 1 else ""
+    return f"{name}: {value:+d} {target}{per_rank}"
+
+
+def _probe_cards_on_a_statistic_or_skill() -> ProbeResult:
+    """No active card changes a statistic or a skill (#5317).
+
+    Consumer: `world/mechanics/services.py` `trait_modifiers_for_sheet()`, which adds a
+    card's effect to every roll on that statistic or skill and to the number the sheet
+    shows for it. The owner ruled on 2026-11-26 that a card gives its bonus on an aspect
+    or on a kind of check, so each effect listed here is one to move on the card's page.
+    A card that is meant to change a statistic (a lifelong flaw, owner ruling 2026-12-09)
+    stays listed, as the exception it is. Such an effect no longer adds statistics points
+    to place in character creation; the `attribute_free_points` target does that and is
+    tied to no statistic or skill, so it is not listed. One query.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.distinctions.models import DistinctionEffect  # noqa: PLC0415
+
+    effects = (
+        DistinctionEffect.objects.filter(
+            distinction__is_active=True, target__target_trait__isnull=False
+        )
+        .order_by("distinction__name", "target__name")
+        .values_list(
+            "distinction_id",
+            "distinction__name",
+            "value_per_rank",
+            "target__name",
+            "distinction__max_rank",
+        )
+    )
+    rows = tuple(
+        FlaggedRow(
+            text=_card_trait_effect_text(name, value, target, max_rank),
+            url=reverse("admin_distinction_builder", args=[pk]),
+        )
+        for pk, name, value, target, max_rank in effects
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = (
+        f"{len(rows)} card effect(s) change a statistic or a skill. Each one adds to every "
+        "roll on it. A card's bonus belongs on an aspect or on a kind of check."
+    )
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _probe_schooling_training_points() -> ProbeResult:
     """Each rank 1+ schooling stance gives Magic-skill training points (slice 2 of #4659).
 
@@ -5412,6 +5471,19 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_path_stat_counts),
             admin_model="Path",
+        ),
+        ContentDependency(
+            key="cards-on-a-statistic-or-skill",
+            label="Cards that change a statistic or a skill",
+            tier=DependencyTier.TUNING,
+            consumer="world/mechanics/services.py trait_modifiers_for_sheet()",
+            consequence=(
+                "The card adds to every roll on that statistic or skill, whatever the roll "
+                "is for. A card's bonus belongs on an aspect or on a kind of check. A "
+                "lifelong flaw that lowers a statistic is the exception."
+            ),
+            probe=CustomProbe(fn=_probe_cards_on_a_statistic_or_skill),
+            admin_model="Distinction",
         ),
         ContentDependency(
             key="schooling-magic-skill-floors",

@@ -32947,7 +32947,12 @@ export interface components {
       readonly cg_points_remaining: number;
       readonly striking_features: components['schemas']['DraftStrikingFeature'][];
       readonly striking_qualities: components['schemas']['StrikingQualityOption'][];
-      /** @description Get stat bonuses from all sources (heritage + distinctions). */
+      /**
+       * @description The species' stat bonuses, which the Attributes stage prints beside a statistic.
+       *
+       *     A card's effect on a statistic is not here (#5317): it is a modifier, and the
+       *     sheet shows it in ``buffed_stats`` and on the Bonuses band.
+       */
       readonly stat_bonuses: {
         [key: string]: number;
       };
@@ -32967,7 +32972,10 @@ export interface components {
       readonly optional_stages: number[];
       /** @description Get remaining stat points to allocate (0 = fully allocated). */
       readonly stats_points_remaining: number;
-      /** @description Get total stat point budget (base + bonuses). */
+      /**
+       * @description The statistics points to place: the creation budget, species bonuses and the
+       *     points a card buys (``CharacterDraft.calculate_stat_budget``).
+       */
       readonly stats_budget: number;
       readonly goal_points: components['schemas']['DraftGoalPoints'];
       readonly starting_technique_picks: number;
