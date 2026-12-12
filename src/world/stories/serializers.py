@@ -285,17 +285,12 @@ class StoryDetailSerializer(serializers.ModelSerializer):
 
     def validate_impact_tier(self, value: str) -> str:
         """A GM who is not staff may not set a reach wider than their level allows (rule 30)."""
-        from world.gm.services import gm_max_impact_tier  # noqa: PLC0415
-        from world.societies.constants import impact_tier_rank  # noqa: PLC0415
+        from world.gm.services import impact_tier_problem  # noqa: PLC0415
 
         request = self.context.get("request")
-        user = request.user if request is not None else None
-        if user is None or user.is_staff:
-            return value
-        cap = gm_max_impact_tier(user)
-        if impact_tier_rank(value) > impact_tier_rank(cap):
-            msg = f"Your GM level does not permit stories wider than {cap}."
-            raise serializers.ValidationError(msg)
+        problem = impact_tier_problem(request.user if request is not None else None, value)
+        if problem:
+            raise serializers.ValidationError(problem)
         return value
 
     class Meta:

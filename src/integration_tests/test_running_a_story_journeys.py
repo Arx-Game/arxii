@@ -355,15 +355,19 @@ class RunningAStory(_StoryTable):
 
 class CallingTheCanon(_StoryTable):
     def test_the_gm_raises_the_stakes_and_then_steps_away(self) -> None:
+        # A GM may tell a story as far as a region; a wider one waits for a higher level.
+        seed_default_gm_level_caps()
+        self.gm_profile.level = GMLevel.GM
+        self.gm_profile.save(update_fields=["level"])
         told = self.telnet(self.ravenna, f"story review-status {self.story.pk}")
-        self.assertIn("Impact tier: table (effective: table)", told)
+        self.assertIn("Impact tier: local (effective: local)", told)
         self.assertIn("Canon review: none requested", told)
         self.assertIn(
             "You do not own or lead this story.",
             self.telnet(self.hobb, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "Usage: story impact <story-id>=<table|regional|world>",
+            "Usage: story impact <story-id>=<personal|family|local|city|regional|nation|world>",
             self.telnet(self.ravenna, f"story impact {self.story.pk}=cosmic"),
         )
 
@@ -398,6 +402,12 @@ class CallingTheCanon(_StoryTable):
         self.assertIn("Canon review: Changes requested", told)
         self.assertIn("Notes: Narrow the scope", told)
 
+        self.assertIn(
+            "Your GM level does not permit stories wider than regional.",
+            self.telnet(self.ravenna, f"story impact {self.story.pk}=world"),
+        )
+        self.gm_profile.level = GMLevel.SENIOR
+        self.gm_profile.save(update_fields=["level"])
         told = self.telnet(self.ravenna, f"story impact {self.story.pk}=world")
         self.assertIn("Impact tier set to world for The Lantern Debt.", told)
         self.assertIn("Canon review requested; awaiting staff clearance.", told)
@@ -413,16 +423,15 @@ class CallingTheCanon(_StoryTable):
         )
         self.assertIn(
             "This story's impact tier is frozen; it has a cleared canon review.",
-            self.telnet(self.ravenna, f"story impact {self.story.pk}=table"),
+            self.telnet(self.ravenna, f"story impact {self.story.pk}=local"),
         )
 
-        # An experienced GM's regional tier clears itself; a table tier asks for no review.
-        seed_default_gm_level_caps()
+        # An experienced GM's regional tier clears itself; a local tier asks for no review.
         GMProfileFactory(account=self.hobb.db_account, level=GMLevel.EXPERIENCED)
         ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
         self.assertIn(
-            "Impact tier set to table for The Dock Ledger.",
-            self.telnet(self.hobb, f"story impact {ledger.pk}=table"),
+            "Impact tier set to local for The Dock Ledger.",
+            self.telnet(self.hobb, f"story impact {ledger.pk}=local"),
         )
         self.assertFalse(CanonReview.objects.filter(story=ledger).exists())
         told = self.telnet(self.hobb, f"story impact {ledger.pk}=regional")
@@ -439,6 +448,22 @@ class CallingTheCanon(_StoryTable):
         )
         self.assertIn(
             "Usage: story surrender <story-id>", self.telnet(self.ravenna, "story surrender")
+        )
+
+    def test_a_starting_gm_may_not_tell_a_story_wider_than_her_level_allows(self) -> None:
+        """Rule 30 (#4599): a Starting GM may not set a tier past a locality."""
+        seed_default_gm_level_caps()
+        profile = GMProfileFactory(account=self.hobb.db_account, level=GMLevel.STARTING)
+        ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
+        self.assertIn(
+            "Your GM level does not permit stories wider than local.",
+            self.telnet(self.hobb, f"story impact {ledger.pk}=regional"),
+        )
+        profile.level = GMLevel.EXPERIENCED
+        profile.save(update_fields=["level"])
+        self.assertIn(
+            "Canon review auto-cleared by your GM level.",
+            self.telnet(self.hobb, f"story impact {ledger.pk}=regional"),
         )
 
 

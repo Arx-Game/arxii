@@ -61,7 +61,7 @@ _USAGE = (
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
-    "  story impact <story-id>=<table|regional|world>\n"
+    "  story impact <story-id>=<personal|family|local|city|regional|nation|world>\n"
     "                                     - set impact tier (Lead GM; #2003)\n"
     "  story review-status <story-id>     - tier + review state (#2003)\n"
     "  story surrender <story-id>          - GM surrenders oversight (#2004)\n"
@@ -69,7 +69,7 @@ _USAGE = (
     "                                     clock by n ticks (default 1; #3567)"
 )
 
-_IMPACT_USAGE = "Usage: story impact <story-id>=<table|regional|world>"
+_IMPACT_USAGE = "Usage: story impact <story-id>=<personal|family|local|city|regional|nation|world>"
 _REVIEW_STATUS_USAGE = "Usage: story review-status <story-id>"
 _SURRENDER_USAGE = "Usage: story surrender <story-id>"
 
@@ -1217,7 +1217,7 @@ class CmdStory(ArxNamespaceCommand):
     def _handle_impact(self, rest: str) -> None:
         """Set a story's impact tier (Lead GM; editable until cleared, #2003).
 
-        ``story impact <story-id>=<table|regional|world>``. Gated on the
+        ``story impact <story-id>=<personal|family|local|city|regional|nation|world>``. Gated on the
         story's Lead GM or staff — mirrors ``user_owns_or_leads_story`` exactly
         so telnet can't escalate past the web API. Refuses to lower a tier once
         a review is CLEARED (the tier is frozen at clearance).
@@ -1228,6 +1228,7 @@ class CmdStory(ArxNamespaceCommand):
         perform_update``); requests a review, auto-clearing it for a
         REGIONAL tier when the caller's GM level permits.
         """
+        from world.gm.services import impact_tier_problem  # noqa: PLC0415
         from world.societies.constants import ImpactTier  # noqa: PLC0415
         from world.stories.constants import CanonReviewStatus  # noqa: PLC0415
         from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
@@ -1255,6 +1256,9 @@ class CmdStory(ArxNamespaceCommand):
         if story_is_cleared(story):
             msg = "This story's impact tier is frozen; it has a cleared canon review."
             raise CommandError(msg)
+        problem = impact_tier_problem(account, new_tier)
+        if problem:
+            raise CommandError(problem)
 
         story.impact_tier = new_tier
         story.save(update_fields=["impact_tier"])

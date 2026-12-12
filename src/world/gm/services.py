@@ -120,6 +120,22 @@ def gm_max_impact_tier(user) -> str:
     return cap.max_impact_tier if cap else ImpactTier.PERSONAL.value
 
 
+def impact_tier_problem(user, tier: str) -> str | None:
+    """Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).
+
+    Staff are uncapped. Every door that sets a story's reach (the web serializer and the
+    telnet command) asks here, so the two cannot drift apart.
+    """
+    from world.societies.constants import impact_tier_rank  # noqa: PLC0415
+
+    if user is None or user.is_staff:
+        return None
+    cap = gm_max_impact_tier(user)
+    if impact_tier_rank(tier) > impact_tier_rank(cap):
+        return f"Your GM level does not permit stories wider than {cap}."
+    return None
+
+
 def gm_max_check_level(user) -> int:
     """Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.
 
