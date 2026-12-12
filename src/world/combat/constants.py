@@ -15,6 +15,7 @@ from django.db import models
 from actions.constants import (
     ActionCategory as ActionCategory,  # noqa: PLC0414
 )
+from world import award_sizes
 from world.areas.positioning.constants import CreatureTraversal
 from world.gm.constants import GMLevel
 from world.items.constants import GearArchetype
@@ -486,7 +487,7 @@ class ComboLearningMethod(models.TextChoices):
 
 
 # Flat resonance amount granted per participant on first-ever combo discovery (#2017).
-COMBO_DISCOVERY_GRANT: int = 10
+COMBO_DISCOVERY_GRANT = award_sizes.RESONANCE_LARGE
 
 
 # ---------------------------------------------------------------------------

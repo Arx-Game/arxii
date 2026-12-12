@@ -6,6 +6,7 @@ import types
 
 from django.db import models
 
+from world import award_sizes
 from world.fatigue.constants import EffortLevel
 
 
@@ -30,23 +31,23 @@ class NominationTargetType(models.TextChoices):
 # no other cap: the curve is the cap.
 NOMINATION_TIER_FLOORS: tuple[int, ...] = (1, 2, 4, 7, 11, 17, 26, 39, 59, 89, 134)
 # "Nominations in general" is front-loaded so one good scene with one close
-# friend is not left in the dust: the first nominator is worth 3, each tier +1.
-NOMINATION_FIRST_XP = 3
-# "Best per scene" counts scene wins on the same curve from 1.
-BEST_IN_SCENE_FIRST_XP = 1
+# friend is not left in the dust.
+NOMINATION_FIRST_XP = award_sizes.XP_MEDIUM
+# "Best per scene" counts scene wins on the same curve.
+BEST_IN_SCENE_FIRST_XP = award_sizes.XP_TINY
 # "Most nominated prose" is one instance per nominee per week by definition, so
-# a flat 1; "most nominated journal" is one writer (or a tie) game-wide.
-MOST_NOMINATED_PROSE_XP = 1
-MOST_NOMINATED_JOURNAL_XP = 1
+# a flat award; "most nominated journal" is one writer (or a tie) game-wide.
+MOST_NOMINATED_PROSE_XP = award_sizes.XP_TINY
+MOST_NOMINATED_JOURNAL_XP = award_sizes.XP_TINY
 
 # Random scene XP
-RS_BASE_XP = 5
-RS_FIRST_TIME_BONUS = 10
-RS_PARTNER_XP = 5
+RS_BASE_XP = award_sizes.XP_LARGE
+RS_FIRST_TIME_BONUS = award_sizes.XP_MAJOR
+RS_PARTNER_XP = award_sizes.XP_LARGE
 
 # First impression XP
-FIRST_IMPRESSION_AUTHOR_XP = 3
-FIRST_IMPRESSION_TARGET_XP = 5
+FIRST_IMPRESSION_AUTHOR_XP = award_sizes.XP_MEDIUM
+FIRST_IMPRESSION_TARGET_XP = award_sizes.XP_LARGE
 
 # Development point levelling. The cost curve is the DevelopmentCostConfig row
 # (world/progression/services/dev_cost.py); only the band width lives here.
