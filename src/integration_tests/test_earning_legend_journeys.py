@@ -26,7 +26,7 @@ from world.combat.factories import (
 from world.combat.services import complete_encounter
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
-from world.societies.constants import RenownRisk, StakeSeverity
+from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
@@ -87,8 +87,16 @@ class _Village(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         return response.data["results"]
 
-    def _staked_beat(self, episode, sheets, *, risk=RenownRisk.EXTREME):
-        """A GM-marked beat that locked an Extreme contract holding one Dire stake."""
+    def _staked_beat(
+        self,
+        episode,
+        sheets,
+        *,
+        risk=RenownRisk.EXTREME,
+        scope=ImpactTier.LOCAL,
+        severity=StakeSeverity.DIRE,
+    ):
+        """A GM-marked beat that locked a contract at ``risk`` holding one stake."""
         beat = BeatFactory(
             episode=episode,
             predicate_type=BeatPredicateType.GM_MARKED,
@@ -96,7 +104,7 @@ class _Village(JourneyCase):
             target_level=PARTY_LEVEL,
             outcome=BeatOutcome.UNSATISFIED,
         )
-        stake = StakeFactory(beat=beat, severity=StakeSeverity.DIRE)
+        stake = StakeFactory(beat=beat, severity=severity, scope=scope)
         StakeResolutionFactory(stake=stake, column=StakeResolutionColumn.WIN)
         StakeResolutionFactory(stake=stake, column=StakeResolutionColumn.LOSS)
         activation = StakeContractActivation.objects.create(
@@ -272,3 +280,61 @@ class DeclaringDangerAfterwards(_Village):
             if entry.get("beat_id") == tense.pk
         ]
         self.assertEqual(declared, [RenownRisk.HIGH])
+
+
+class DangerAndReachSetTheValue(_Village):
+    """A lesser danger pays less, a wider reach pays more, and no class level pays nothing."""
+
+    def _one_beat_for(self, gm, table, hero, *, risk, scope):
+        """A one-beat story for ``hero`` whose stake would remove a character at ``scope``."""
+        story = StoryFactory(
+            title=f"A {risk} tale at {scope} reach",
+            scope=StoryScope.CHARACTER,
+            character_sheet=hero.sheet_data,
+            primary_table=table,
+            impact_tier=ImpactTier.REGIONAL,
+        )
+        episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=1, is_active=True))
+        progress = StoryProgressFactory(
+            story=story, character_sheet=hero.sheet_data, current_episode=episode
+        )
+        beat = self._staked_beat(
+            episode,
+            [hero.sheet_data],
+            risk=risk,
+            scope=scope,
+            severity=StakeSeverity.REMOVAL,
+        )
+        response = self.api(self.account_of(gm)).post(
+            f"/api/beats/{beat.pk}/mark/",
+            {"outcome": BeatOutcome.SUCCESS, "progress_id": progress.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_danger_reach_and_station_set_what_a_beat_pays(self) -> None:
+        gm, table = self._gm("Marta", GMLevel.SENIOR)
+        # Every beat holds a removal (100%) and pays a beat's 10% share. By hand:
+        #   Moderate (50) at City (100%):     50 x 1.00 x 0.1 = 5
+        #   Moderate (50) at Regional (200%): 50 x 2.00 x 0.1 = 10
+        #   Moderate (50) at Family (25%):    50 x 0.25 x 0.1 = 1.25, which pays 1
+        #   Low (10) at Regional (200%):      10 x 2.00 x 0.1 = 2
+        cases = [
+            ("Ysmay", RenownRisk.MODERATE, ImpactTier.CITY, 5),
+            ("Hobb", RenownRisk.MODERATE, ImpactTier.REGIONAL, 10),
+            ("Wren", RenownRisk.MODERATE, ImpactTier.FAMILY, 1),
+            ("Lowen", RenownRisk.LOW, ImpactTier.REGIONAL, 2),
+        ]
+        for name, risk, scope, expected in cases:
+            with self.subTest(f"{risk} danger at {scope} reach"):
+                hero = _leveled(name, PARTY_LEVEL, self.hall)
+                self._one_beat_for(gm, table, hero, risk=risk, scope=scope)
+                (deed,) = self._deeds_of(hero, hero)
+                self.assertEqual(deed["base_value"], expected)
+
+        with self.subTest("a character with no class level earns nothing"):
+            drifter = self.make_player("Drifter", room=self.hall)
+            self._one_beat_for(
+                gm, table, drifter, risk=RenownRisk.EXTREME, scope=ImpactTier.REGIONAL
+            )
+            self.assertEqual(self._deeds_of(drifter, drifter), [])
