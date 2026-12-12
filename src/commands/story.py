@@ -57,11 +57,11 @@ _USAGE = (
     "  story complete <story-id>\n"
     "  story resolve <episode-id> [transition-id] [notes]\n"
     "  story promote <episode-id> <pitch|outline|plot>\n"
-    "  story mark <beat-id> <success|failure> [notes]\n"
+    "  story mark <beat-id> <success|failure> [danger=<level>] [notes]\n"
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
-    "  story impact <story-id>=<table|regional|world>\n"
+    "  story impact <story-id>=<personal|family|local|city|regional|nation|world>\n"
     "                                     - set impact tier (Lead GM; #2003)\n"
     "  story review-status <story-id>     - tier + review state (#2003)\n"
     "  story surrender <story-id>          - GM surrenders oversight (#2004)\n"
@@ -69,7 +69,7 @@ _USAGE = (
     "                                     clock by n ticks (default 1; #3567)"
 )
 
-_IMPACT_USAGE = "Usage: story impact <story-id>=<table|regional|world>"
+_IMPACT_USAGE = "Usage: story impact <story-id>=<personal|family|local|city|regional|nation|world>"
 _REVIEW_STATUS_USAGE = "Usage: story review-status <story-id>"
 _SURRENDER_USAGE = "Usage: story surrender <story-id>"
 
@@ -78,7 +78,8 @@ _HIDDEN_BEAT_TITLE = "(Hidden Beat)"
 _DEFAULT_BEAT_TITLE = "Beat"
 _RESOLVE_USAGE = "Usage: story resolve <episode-id> [notes]"
 _PROMOTE_USAGE = "Usage: story promote <episode-id> <pitch|outline|plot>"
-_MARK_USAGE = "Usage: story mark <beat-id> <success|failure> [notes]"
+_MARK_USAGE = "Usage: story mark <beat-id> <success|failure> [danger=<level>] [notes]"
+_DANGER_PREFIX = "danger="
 
 _MIN_PROMOTE_TOKENS = 2
 _MIN_MARK_TOKENS = 2
@@ -377,11 +378,17 @@ class CmdStory(ArxNamespaceCommand):
 
         beat_id = resolve_numeric_beat_id_or_error(tokens[0])
         outcome = tokens[1].lower()
-        gm_notes = " ".join(tokens[_MIN_MARK_TOKENS:]).strip()
+        notes_tokens = tokens[_MIN_MARK_TOKENS:]
+        danger = ""
+        if notes_tokens and notes_tokens[0].lower().startswith(_DANGER_PREFIX):
+            danger = notes_tokens.pop(0)[len(_DANGER_PREFIX) :].lower()
+        gm_notes = " ".join(notes_tokens).strip()
 
         kwargs: dict[str, object] = {"beat_id": beat_id, "outcome": outcome}
         if gm_notes:
             kwargs["gm_notes"] = gm_notes
+        if danger:
+            kwargs["danger_declared_after"] = danger
 
         self._run_action(MarkBeatAction, **kwargs)
 
@@ -1217,7 +1224,7 @@ class CmdStory(ArxNamespaceCommand):
     def _handle_impact(self, rest: str) -> None:
         """Set a story's impact tier (Lead GM; editable until cleared, #2003).
 
-        ``story impact <story-id>=<table|regional|world>``. Gated on the
+        ``story impact <story-id>=<personal|family|local|city|regional|nation|world>``. Gated on the
         story's Lead GM or staff — mirrors ``user_owns_or_leads_story`` exactly
         so telnet can't escalate past the web API. Refuses to lower a tier once
         a review is CLEARED (the tier is frozen at clearance).
@@ -1228,7 +1235,9 @@ class CmdStory(ArxNamespaceCommand):
         perform_update``); requests a review, auto-clearing it for a
         REGIONAL tier when the caller's GM level permits.
         """
-        from world.stories.constants import CanonReviewStatus, ImpactTier  # noqa: PLC0415
+        from world.gm.services import impact_tier_problem  # noqa: PLC0415
+        from world.societies.constants import ImpactTier  # noqa: PLC0415
+        from world.stories.constants import CanonReviewStatus  # noqa: PLC0415
         from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
         from world.stories.services.canon_review import (  # noqa: PLC0415
             ensure_canon_review_for_story,
@@ -1241,11 +1250,7 @@ class CmdStory(ArxNamespaceCommand):
         story = resolve_story_or_error(story_part.strip())
         tier_text = tier_part.strip().lower()
 
-        tier_map = {
-            "table": ImpactTier.TABLE,
-            "regional": ImpactTier.REGIONAL,
-            "world": ImpactTier.WORLD,
-        }
+        tier_map = {tier.value: tier for tier in ImpactTier}
         if tier_text not in tier_map:
             raise CommandError(_IMPACT_USAGE)
         new_tier = tier_map[tier_text]
@@ -1256,8 +1261,11 @@ class CmdStory(ArxNamespaceCommand):
             msg = _ERR_NOT_STORY_OWNER_OR_LEAD
             raise CommandError(msg)
         if story_is_cleared(story):
-            msg = "This story's impact tier is frozen; it has a cleared canon review."
+            msg = "This story's reach cannot change, because a canon review has cleared it."
             raise CommandError(msg)
+        problem = impact_tier_problem(account, new_tier)
+        if problem:
+            raise CommandError(problem)
 
         story.impact_tier = new_tier
         story.save(update_fields=["impact_tier"])

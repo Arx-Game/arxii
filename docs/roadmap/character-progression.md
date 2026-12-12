@@ -126,9 +126,9 @@ Legend now settles at the end of a story unit instead of being minted at the act
 `world.societies.legend_settlement.settle_legend_for` is the single seam; twelve
 mint sites were retargeted through it or zeroed.
 
-- **Per-person peril floor.** Risk priced against each earner's own level, not the
-  party average. Below the floor: zero, not a reduced award. A level-10
-  obliterating level-1 mooks earns nothing while the level-1 beside them earns.
+- **Per-person danger.** Risk priced against each earner's own level, not the
+  party average. No floor since #4599: a level-10 obliterating level-1 mooks earns
+  nothing (danger None) while the level-1 beside them earns.
 - **Held-objective share, station, standouts.** The shared deed pays the
   severity-weighted fraction of stakes held; each entry is stamped
   `min(earner level, threat level)`; a crucial contribution resolved brilliantly
@@ -141,6 +141,16 @@ mint sites were retargeted through it or zeroed.
   All surface on the Game Setup inventory when unauthored.
 - **`RenownAwardConfig.risk` became a wager rather than a payout**, closing the
   hole where an authored `risk=EXTREME` paid 1500 to anyone with nothing at stake.
+
+**Reworked by #4599 (ADR-4599).** The per-person peril floor is gone: a deed is
+danger x worth x stage x fight size, every size a percent in the staff-editable
+`LegendSize` table (placeholder defaults), and authored amounts are ceilings. Built:
+seven-step scope on stories, stakes and missions with a GM level cap; a story-end
+payout once per table; notable-foe deeds in combat; a standoff priced from its
+fight risk; danger declared after a beat; and honors capped at double a deed's
+`original_base_value`, refusing any character one account plays. Open for the owner:
+whether the double cap covers spreading a tale, and whether spreading refuses a
+player's own characters (spreading is unchanged).
 
 **Still to author (not code):** the escalating `minimum_legend` curve per
 `ClassLevelUnlock` — the wall itself. The machinery is built; the numbers are

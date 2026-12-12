@@ -28,6 +28,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.types import ResolutionContext
+from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
+from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
 from world.justice.constants import DEFAULT_HEAT_WEIGHT
 from world.justice.factories import AreaLawFactory, CrimeKindFactory
 from world.justice.models import DeedCrimeTag, PersonaHeat, WitnessReactionTarget
@@ -42,7 +44,6 @@ from world.scenes.constants import (
 )
 from world.scenes.factories import (
     InteractionFactory,
-    PersonaFactory,
     SceneFactory,
     SceneParticipationFactory,
 )
@@ -178,7 +179,15 @@ class WitnessReportJourneyE2ETests(TestCase):
         self.scene = SceneFactory(
             privacy_mode=ScenePrivacyMode.PUBLIC, location=profile, is_active=True
         )
-        self.actor = PersonaFactory()
+        # A combat aftermath credits the face its character wears now (the primary persona), prices
+        # the deed from the fight, and a character with no class level earns no station.
+        sheet = CharacterSheetFactory()
+        self.actor = sheet.primary_persona
+        CharacterClassLevelFactory(
+            character=sheet, character_class=CharacterClassFactory(), level=5
+        )
+        self.encounter = CombatEncounterFactory(risk_level="extreme")
+        CombatOpponentFactory(encounter=self.encounter, level=5)
         self.interaction = InteractionFactory(persona=self.actor, scene=self.scene)
         self.witness = _make_bystander(self.scene)
         # The authored seam: a LEGEND_AWARD effect a staff member tagged as theft.
@@ -197,6 +206,7 @@ class WitnessReportJourneyE2ETests(TestCase):
             participants=[self.actor],
             scene=self.scene,
             interaction=self.interaction,
+            encounter=self.encounter,
         )
         return apply_effect(self.effect, context)
 

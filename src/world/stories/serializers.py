@@ -283,6 +283,23 @@ class StoryDetailSerializer(serializers.ModelSerializer):
     primary_table = serializers.PrimaryKeyRelatedField(read_only=True)
     chapters_count = serializers.IntegerField(source="chapters.count", read_only=True)
 
+    def validate_impact_tier(self, value: str) -> str:
+        """A GM who is not staff may not set a reach wider than their level allows (rule 30)."""
+        from world.gm.services import impact_tier_problem  # noqa: PLC0415
+        from world.stories.services.canon_review import story_is_cleared  # noqa: PLC0415
+
+        if self.instance is not None and value == self.instance.impact_tier:
+            return value  # unchanged: not the writer's to answer for
+        # A tier is frozen once a review clears it, on the web as on telnet (#4599).
+        if self.instance is not None and story_is_cleared(self.instance):
+            msg = "This story's reach cannot change, because a canon review has cleared it."
+            raise serializers.ValidationError(msg)
+        request = self.context.get("request")
+        problem = impact_tier_problem(request.user if request is not None else None, value)
+        if problem:
+            raise serializers.ValidationError(problem)
+        return value
+
     class Meta:
         model = Story
         fields = [
@@ -2184,6 +2201,25 @@ class MarkBeatInputSerializer(serializers.Serializer):
             "progress's primary persona."
         ),
     )
+    danger_declared_after = serializers.ChoiceField(
+        choices=RenownRisk.choices,
+        required=False,
+        default=RenownRisk.NONE,
+        help_text=(
+            "Danger nobody wrote down ahead that the beat turned out to carry (#4599). "
+            "Allowed but discouraged; never above the risk your GM level may author."
+        ),
+    )
+
+    def validate_danger_declared_after(self, value: str) -> str:
+        """A GM who is not staff may declare no more danger than they may author (rule 31)."""
+        from world.gm.services import danger_problem  # noqa: PLC0415
+
+        request = self.context.get("request")
+        problem = danger_problem(request.user if request is not None else None, value)
+        if problem:
+            raise serializers.ValidationError(problem)
+        return value
 
     def validate(self, attrs: Any) -> Any:  # type: ignore[override]
         beat: Beat = self.context["beat"]
@@ -2220,6 +2256,7 @@ class BeatCompletionSerializer(serializers.ModelSerializer):
             "outcome",
             "era",
             "gm_notes",
+            "danger_declared_after",
             "recorded_at",
         ]
         read_only_fields = fields
@@ -2468,6 +2505,7 @@ class StoryLogSerializer(serializers.Serializer):
             "player_resolution_text": entry.visible_player_resolution_text,
             "internal_description": entry.visible_internal_description,
             "gm_notes": entry.visible_gm_notes,
+            "danger_declared_after": entry.visible_danger_declared_after,
         }
 
     def _serialize_episode(self, entry: StoryLogEpisodeEntry) -> dict[str, Any]:
@@ -3362,6 +3400,7 @@ class StakeSerializer(serializers.ModelSerializer):
             "template",
             "subject_kind",
             "severity",
+            "scope",
             "subject_sheet",
             "subject_item",
             "subject_society",
@@ -3377,6 +3416,7 @@ class StakeSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "subject_kind": {"required": False},
             "severity": {"required": False},
+            "scope": {"required": False},
         }
 
     def validate(self, attrs: Any) -> Any:
@@ -3413,7 +3453,45 @@ class StakeSerializer(serializers.ModelSerializer):
 
         self._check_custody(beat, attrs, user)
 
+        self._check_scope(beat, attrs, user, is_staff)
+
         return attrs
+
+    def _check_scope(self, beat: Any, attrs: Any, user: Any, is_staff: bool) -> None:
+        """A stake's scope: Personal for jeopardy, never wider than the story or the GM (#4599).
+
+        Left unset, a stake takes Local, or the widest step its story and its GM allow when
+        that is narrower. A personal-jeopardy stake is always Personal: only the characters'
+        own lives are at stake.
+        """
+        from world.gm.services import gm_max_impact_tier  # noqa: PLC0415
+        from world.societies.constants import (  # noqa: PLC0415
+            IMPACT_TIER_ORDER,
+            ImpactTier,
+            impact_tier_rank,
+        )
+        from world.stories.services.stakes import scope_problem  # noqa: PLC0415
+
+        subject_kind = attrs.get("subject_kind") or (
+            self.instance.subject_kind if self.instance is not None else None
+        )
+        if subject_kind == StakeSubjectKind.PERSONAL_JEOPARDY:
+            attrs["scope"] = ImpactTier.PERSONAL.value
+            return
+        if beat is None:
+            return
+        reach = beat.episode.chapter.story.impact_tier
+        cap = None if is_staff else gm_max_impact_tier(user)
+        scope = attrs.get("scope")
+        if scope is None:
+            if self.instance is not None:
+                return
+            limits = [ImpactTier.LOCAL.value, reach, *([cap] if cap else [])]
+            attrs["scope"] = IMPACT_TIER_ORDER[min(impact_tier_rank(t) for t in limits)]
+            return
+        problem = scope_problem(scope, reach=reach, cap=cap)
+        if problem:
+            raise serializers.ValidationError({"scope": problem})
 
     def _apply_template_defaults(self, template: Any, beat: Any, attrs: Any) -> None:
         """Band the template against the beat's risk and default subject fields."""

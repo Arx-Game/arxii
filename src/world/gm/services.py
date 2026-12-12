@@ -104,6 +104,56 @@ def gm_max_risk(user) -> str:
     return cap.max_beat_risk if cap else RenownRisk.NONE
 
 
+def gm_max_impact_tier(user) -> str:
+    """Widest scope a non-staff author may tell: their GMLevelCap.max_impact_tier (#4599).
+
+    No GMProfile or no cap row -> Personal, the narrowest step: a GM nobody has levelled
+    tells nothing wider than the characters' own lives (rule 30).
+    """
+    from world.societies.constants import ImpactTier  # noqa: PLC0415
+
+    try:
+        gm_profile = user.gm_profile
+    except GMProfile.DoesNotExist:
+        return ImpactTier.PERSONAL.value
+    cap = cap_for_profile(gm_profile)
+    return cap.max_impact_tier if cap else ImpactTier.PERSONAL.value
+
+
+def danger_problem(user, risk: str) -> str | None:
+    """Why ``user`` may not set or declare danger at ``risk``, or None when they may (#4599).
+
+    Staff are uncapped, and no danger is always allowed. Everything a GM sets that prices
+    Legend asks here (declared danger on the web and telnet, an encounter's risk), so the
+    doors cannot drift apart.
+    """
+    if risk == RenownRisk.NONE or user is None or user.is_staff:
+        return None
+    cap = gm_max_risk(user)
+    if RenownRisk.values.index(risk) > RenownRisk.values.index(cap):
+        return f"A GM's level does not permit danger above {cap}. Danger up to {cap} is allowed."
+    return None
+
+
+def impact_tier_problem(user, tier: str) -> str | None:
+    """Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).
+
+    Staff are uncapped. Every door that sets a story's reach (the web serializer and the
+    telnet command) asks here, so the two cannot drift apart.
+    """
+    from world.societies.constants import impact_tier_rank  # noqa: PLC0415
+
+    if user is None or user.is_staff:
+        return None
+    cap = gm_max_impact_tier(user)
+    if impact_tier_rank(tier) > impact_tier_rank(cap):
+        return (
+            f"A GM's level does not permit stories wider than {cap}. "
+            f"Stories up to {cap} are allowed."
+        )
+    return None
+
+
 def gm_max_check_level(user) -> int:
     """Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.
 
@@ -1286,7 +1336,7 @@ def find_situations(*, query: str, risk: str | None, actor_level_index: int) -> 
     fits and pool guidance are loaded with three grouped queries rather
     than a prefetch onto the identity-mapped kinds (ADR-0263). ``all_guides``
     is sorted by ``RenownRisk``'s own declaration order (weakest to
-    strongest, the same ladder ``risk_meets_legend_floor`` reads) rather than
+    strongest, the same ladder ``higher_risk`` reads) rather than
     the DB's alphabetical string order on the stored value -- "high" would
     otherwise sort before "low".
     """

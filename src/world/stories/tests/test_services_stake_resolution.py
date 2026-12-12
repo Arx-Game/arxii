@@ -118,7 +118,8 @@ class MachineGradingTests(EvenniaTestCase):
         self.assertEqual(outcome.method, StakeOutcomeMethod.MACHINE)
         self.assertEqual(outcome.resolution_id, loss_branch.pk)
         self.assertEqual(outcome.activation_id, activation.pk)
-        self.assertTrue(LegendEvent.objects.exists())  # the stake pool fired
+        # The open contract prices the deed; a LEGEND_AWARD in its pool stays quiet (#4599).
+        self.assertFalse(LegendEvent.objects.exists())
         self.assertIsNone(get_open_activation(beat))  # tail still closed the lock
 
     def test_success_grades_win_column(self):

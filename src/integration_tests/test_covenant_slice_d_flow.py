@@ -9,9 +9,6 @@ from __future__ import annotations
 
 from django.test import TestCase, tag
 
-from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
-from world.checks.constants import EffectType
-from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -22,17 +19,12 @@ from world.narrative.constants import NarrativeCategory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import CovenantLegendCredit, CovenantLegendSummary, LegendEntry
-from world.societies.services import refresh_legend_views
-from world.stories.constants import BeatOutcome, BeatPredicateType, EraStatus, StoryScope
+from world.societies.services import create_legend_event, refresh_legend_views
+from world.stories.constants import EraStatus, StoryScope
 from world.stories.factories import (
-    BeatFactory,
-    ChapterFactory,
-    EpisodeFactory,
     EraFactory,
     StoryFactory,
-    StoryProgressFactory,
 )
-from world.stories.services.beats import record_gm_marked_outcome
 
 
 def _ensure_active_era():
@@ -82,42 +74,19 @@ class CovenantSliceDFlowIntegrationTest(TestCase):
         member1.character_sheet.character.covenant_roles.invalidate()
         member2.character_sheet.character.covenant_roles.invalidate()
 
-        # ===== Phase 2: Build the Story and Beat with a LEGEND_AWARD pool =====
+        # ===== Phase 2: A deed worth 150 to each member =====
+        # What a deed is worth is the pricing seam's business (#4599); this flow starts from
+        # the minted deeds and follows the covenant's credit, level and message.
         story = StoryFactory(
             scope=StoryScope.CHARACTER,
             character_sheet=member1.character_sheet,
         )
-        chapter = ChapterFactory(story=story)
-        episode = EpisodeFactory(chapter=chapter)
-
-        source_type = LegendSourceTypeFactory(name="story")
-        consequence = ConsequenceFactory()
-        ConsequenceEffectFactory(
-            consequence=consequence,
-            effect_type=EffectType.LEGEND_AWARD,
-            legend_base_value=150,
-            legend_source_type=source_type,
-        )
-
-        pool = ConsequencePoolFactory()
-        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
-
-        beat = BeatFactory(
-            episode=episode,
-            predicate_type=BeatPredicateType.GM_MARKED,
-            success_consequences=pool,
-        )
-
-        progress = StoryProgressFactory(story=story, character_sheet=member1.character_sheet)
-
-        # ===== Phase 3: Resolve the beat as SUCCESS =====
-        # CHARACTER scope: primary persona of member1.character_sheet is the participant.
-        # extra_participants adds member2's primary persona.
-        record_gm_marked_outcome(
-            progress=progress,
-            beat=beat,
-            outcome=BeatOutcome.SUCCESS,
-            extra_participants=[member2.character_sheet.primary_persona],
+        create_legend_event(
+            "The covenant's first stand",
+            LegendSourceTypeFactory(name="story"),
+            150,
+            [member1.character_sheet.primary_persona, member2.character_sheet.primary_persona],
+            story=story,
         )
 
         # ===== Phase 4: Assertions on legend creation =====

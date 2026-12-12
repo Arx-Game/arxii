@@ -341,6 +341,7 @@ def copy_template(source: MissionTemplate, *, new_name: str | None = None) -> Mi
         "level_band_min": source.level_band_min,
         "level_band_max": source.level_band_max,
         "risk_tier": source.risk_tier,
+        "scope": source.scope,
         "base_weight": source.base_weight,
         "created_in_era": source.created_in_era,
         "report_to_role": source.report_to_role,

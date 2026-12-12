@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useMarkBeat } from '../queries';
-import type { Beat, BeatOutcome } from '../types';
+import type { Beat, BeatOutcome, BeatRisk } from '../types';
+import { RISK_LADDER, riskLabel } from './stakes/constants';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -42,6 +43,7 @@ interface MarkBeatDialogProps {
 interface DRFFieldErrors {
   outcome?: string[];
   gm_notes?: string[];
+  danger_declared_after?: string[];
   non_field_errors?: string[];
   detail?: string;
 }
@@ -63,6 +65,7 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<BeatOutcome>('success');
   const [gmNotes, setGmNotes] = useState('');
+  const [danger, setDanger] = useState<BeatRisk>('none');
   const [fieldErrors, setFieldErrors] = useState<DRFFieldErrors>({});
 
   const markMutation = useMarkBeat();
@@ -75,6 +78,7 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
   function resetForm() {
     setOutcome('success');
     setGmNotes('');
+    setDanger('none');
     setFieldErrors({});
   }
 
@@ -93,6 +97,7 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
         storyId: beat.story_id,
         outcome,
         gm_notes: gmNotes.trim() || undefined,
+        danger_declared_after: danger === 'none' ? undefined : danger,
       },
       {
         onSuccess: () => {
@@ -178,6 +183,35 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
               {fieldErrors.outcome && fieldErrors.outcome.length > 0 && (
                 <p className="text-xs text-destructive">{fieldErrors.outcome.join(' ')}</p>
               )}
+            </div>
+
+            {/* Danger declared afterwards (#4599): allowed, discouraged */}
+            <div className="space-y-1.5">
+              <Label htmlFor="mark-beat-danger">
+                Danger declared afterwards <span className="text-muted-foreground">(optional)</span>
+              </Label>
+              <select
+                id="mark-beat-danger"
+                className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                value={danger}
+                onChange={(e) => setDanger(e.target.value as BeatRisk)}
+              >
+                {RISK_LADDER.map((r) => (
+                  <option key={r} value={r}>
+                    {riskLabel(r)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Use this only for danger nobody wrote down ahead. It raises what the beat pays, up
+                to the highest danger a GM may write down ahead at their level.
+              </p>
+              {fieldErrors.danger_declared_after &&
+                fieldErrors.danger_declared_after.length > 0 && (
+                  <p className="text-xs text-destructive">
+                    {fieldErrors.danger_declared_after.join(' ')}
+                  </p>
+                )}
             </div>
 
             {/* GM notes */}

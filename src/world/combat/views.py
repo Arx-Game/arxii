@@ -938,7 +938,9 @@ class CombatEncounterViewSet(ModelViewSet):
         stays ``/api/combat/{id}/settings/`` via ``url_path``.
         """
         encounter = self.get_object()
-        serializer = EncounterSettingsSerializer(data=request.data, partial=True)
+        serializer = EncounterSettingsSerializer(
+            data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         update_encounter_settings(encounter, **serializer.validated_data)
         return self._serialize_encounter(request, encounter)

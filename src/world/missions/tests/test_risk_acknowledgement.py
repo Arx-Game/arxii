@@ -31,8 +31,7 @@ from world.npc_services.factories import (
     NPCServiceOfferFactory,
 )
 from world.npc_services.services import start_interaction
-from world.societies.constants import RenownRisk
-from world.stories.constants import StakeSeverity
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.factories import BeatFactory, StakeFactory
 from world.stories.models import StakeContractActivation
 from world.stories.types import StakeBoundaryReport
@@ -326,7 +325,7 @@ class RiskPromptMessageTests(TestCase):
         self.assertTrue(_is_solo_without_vow(persona))
 
         # Build a high-risk offer and verify the darkness warning is in summaries.
-        from world.missions.constants import LEGEND_RISK_FLOOR_TIER
+        from world.missions.constants import SOLO_WARNING_RISK_TIER
         from world.missions.factories import (
             MissionNodeFactory,
             MissionTemplateFactory,
@@ -336,7 +335,7 @@ class RiskPromptMessageTests(TestCase):
             NPCServiceOfferFactory,
         )
 
-        template = MissionTemplateFactory(risk_tier=LEGEND_RISK_FLOOR_TIER)
+        template = MissionTemplateFactory(risk_tier=SOLO_WARNING_RISK_TIER)
         MissionNodeFactory(template=template, is_entry=True)
         offer = NPCServiceOfferFactory()
         MissionOfferDetailsFactory(offer=offer, mission_template=template)

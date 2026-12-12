@@ -44,6 +44,7 @@ from world.societies.constants import (
     CrownBidStatus,
     DeedKnowledgeSource,
     EnemyReach,
+    LegendSizeKey,
     LevyKind,
     MembershipFavor,
     NamedOrganizationRole,
@@ -53,7 +54,6 @@ from world.societies.constants import (
     OrganizationReputationCause,
     OrgAppealState,
     RenownMagnitude,
-    RenownRisk,
     StandingDirection,
 )
 from world.societies.houses.constants import HouseState
@@ -2315,6 +2315,16 @@ class LegendEntry(AbstractLegendRecord):
             "deed still counts for fame and spread but qualifies no advancement."
         ),
     )
+    original_base_value = models.PositiveIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "The value this deed was minted at (#4599). Honors raise base_value up to "
+            "double this. Set when the deed is minted, except that a deed an honor "
+            "establishes takes its event's value. A staff edit of base_value does not "
+            "move the cap."
+        ),
+    )
     updated_at = models.DateTimeField(auto_now=True)
     spread_multiplier = models.PositiveIntegerField(
         default=9,
@@ -2551,7 +2561,8 @@ class RenownMagnitudeAward(SharedMemoryModel):
 class LegendSettlementConfig(SharedMemoryModel):
     """Singleton tuning row for Legend settlement (#3463).
 
-    The dials that decide what is worth a song. Held as authored rows rather
+    The standout dials. (The peril floor that used to live here is gone: #4599 prices
+    danger on a steep curve instead.) Held as authored rows rather
     than Python constants per Tehom's ruling (2026-08-29): lookup tables for
     all of it, constants only as defaults when a table is not defined.
 
@@ -2560,15 +2571,6 @@ class LegendSettlementConfig(SharedMemoryModel):
     model per mechanic.
     """
 
-    risk_floor = models.CharField(
-        max_length=20,
-        choices=RenownRisk.choices,
-        default=RenownRisk.HIGH,
-        help_text=(
-            "Minimum EFFECTIVE risk at which any source may mint Legend. "
-            "Below this a settled unit mints zero, not a reduced award."
-        ),
-    )
     standout_fraction_tenths = models.PositiveSmallIntegerField(
         default=2,
         help_text=(
@@ -2602,10 +2604,36 @@ class LegendSettlementConfig(SharedMemoryModel):
         return config
 
     def __str__(self) -> str:
-        return (
-            f"LegendSettlementConfig(floor={self.risk_floor}, "
-            f"standout={self.standout_fraction_tenths / 10:.1f}x)"
-        )
+        return f"LegendSettlementConfig(standout={self.standout_fraction_tenths / 10:.1f}x)"
+
+
+class LegendSize(SharedMemoryModel):
+    """One named size the Legend seam prices with (#4599, ADR-4599).
+
+    **Role:** staff retune every size (a scope step, a severity, a stage, a fight size,
+    a notable-foe result, an outcome degree) in this one table without a deploy.
+    **Who reads it:** only ``world.societies.legend_settlement``. **Fallback:** a missing
+    row falls back to ``LEGEND_SIZE_DEFAULTS`` (placeholders), as ``RiskCalibration``
+    does, so a missing row is a stale number and never a broken settlement.
+    """
+
+    key = models.CharField(
+        max_length=32,
+        choices=LegendSizeKey.choices,
+        unique=True,
+        help_text="Which size this row sets.",
+    )
+    percent = models.PositiveIntegerField(
+        help_text="The size as a percent of the thing it scales: 100 is the whole of it.",
+    )
+
+    class Meta:
+        ordering = ["key"]
+        verbose_name = "Legend Size"
+        verbose_name_plural = "Legend Sizes"
+
+    def __str__(self) -> str:
+        return f"{self.key}: {self.percent}%"
 
 
 class LegendLevelCalibration(SharedMemoryModel):

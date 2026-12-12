@@ -66,7 +66,7 @@ class MissionTemplateAdmin(admin.ModelAdmin):
         "visibility",
         "is_active",
     ]
-    list_filter = ["arc_scope", "visibility", "is_active", "risk_tier"]
+    list_filter = ["arc_scope", "visibility", "is_active", "risk_tier", "scope"]
     search_fields = ["name", "summary"]
     # Sorted so mission pickers (task templates, crisis options) list names alphabetically.
     ordering = ["name"]

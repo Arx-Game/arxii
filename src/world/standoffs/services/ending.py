@@ -9,7 +9,8 @@ terms check's result tier and neither with an amount in code:
   earns here as it would anywhere else);
 - the result tier's ``StandoffEndingAward`` names the dramatic moment the ending counts as, so
   ``create_dramatic_moment_tag`` grants the character's own resonance and renown, and when the
-  ending was witnessed by another player's character a deed is written into their legend.
+  ending was witnessed by another player's character a deed is priced from the standoff's own
+  fight risk through the Legend seam (#4599); the tier's ``legend_value`` is a ceiling on it.
 
 Two characters one account plays pay nothing to each other.
 """
@@ -81,32 +82,75 @@ def _witnessed(scene: Scene, sheet: CharacterSheet) -> bool:
     return False
 
 
-def _write_deed(
+def _standoff_stakes(encounter: CombatEncounter) -> list | None:
+    """The stakes of the beat this standoff resolves, read as held at its ending; None if no beat.
+
+    The ending is the act that settles the last live group, so what its beat wagers is what
+    the ending won. A standoff with no staked beat falls back to Personal: only the
+    characters' own lives were at stake (rule 11).
+    """
+    from world.societies.legend_settlement import HeldStake  # noqa: PLC0415
+    from world.stories.services.legend_settlement import effective_scope  # noqa: PLC0415
+
+    beat = encounter.story_beat
+    if beat is None:
+        return None
+    story = beat.episode.chapter.story
+    stakes = [
+        HeldStake(
+            scope=effective_scope(stake.scope, stake.subject_kind, story.impact_tier),
+            severity=stake.severity,
+        )
+        for stake in beat.stakes.all()
+    ]
+    return stakes or None
+
+
+def _write_deed(  # noqa: PLR0913 - one deed's inputs
     *,
+    encounter: CombatEncounter,
     sheet: CharacterSheet,
     scene: Scene,
     title: str,
-    base_value: int,
+    amount_ceiling: int,
     archetypes: list,
 ) -> bool:
-    """Write the legend deed under the face the character presents; True when one was made."""
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    """Price and write the deed under the face the character presents; True when one was made.
+
+    The deed is a beat share priced from the standoff's own fight risk (#4599). The result
+    tier's authored amount is a ceiling, never a floor.
+    """
+    from dataclasses import replace  # noqa: PLC0415
+
+    from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
+    from world.societies.constants import LegendStage  # noqa: PLC0415
+    from world.societies.legend_settlement import LegendClaim, settle_legend_for  # noqa: PLC0415
     from world.societies.models import LegendSourceType  # noqa: PLC0415
-    from world.societies.services import create_legend_event  # noqa: PLC0415
+    from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
 
     source_type, _ = LegendSourceType.objects.get_or_create(
         name=LEGEND_SOURCE_NAME,
         defaults={"description": "A deed made by the terms that ended a standoff."},
     )
-    _, entries = create_legend_event(
-        title[:200],
-        source_type,
-        base_value,
-        [active_persona_for_sheet(sheet)],
-        scene=scene,
-        archetypes=archetypes or None,
+    participants, units, fight_size = encounter_claim_parts(encounter, [sheet])
+    stakes = _standoff_stakes(encounter)
+    if stakes is not None:
+        units = [replace(unit, stakes=stakes) for unit in units]
+    report = settle_legend_for(
+        LegendClaim(
+            stage=LegendStage.BEAT_SHARE.value,
+            participants=participants,
+            units=units,
+            fight_size=fight_size,
+            risk_awards=authored_risk_awards(),
+            amount_ceiling=amount_ceiling,
+            source_type=source_type,
+            title=title[:200],
+            scene=scene,
+            archetypes=archetypes or None,
+        )
     )
-    return bool(entries)
+    return bool(report.entries)
 
 
 def _kindled(
@@ -232,10 +276,11 @@ def pay_standoff_ending(
     deed = False
     if award.legend_value > 0 and _witnessed(encounter.scene, sheet):
         deed = _write_deed(
+            encounter=encounter,
             sheet=sheet,
             scene=encounter.scene,
             title=f"{terms.name}: {group.name}",
-            base_value=award.legend_value,
+            amount_ceiling=award.legend_value,
             archetypes=archetypes or list(award.moment_type.archetypes.all()),
         )
     if grant is not None:

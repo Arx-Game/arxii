@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from world.combat import services as _svc
 from world.combat.constants import EncounterOutcome, ParticipantStatus
+from world.combat.legend_settlement import settle_notable_foes
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services.encounter.aftermath import (
     _apply_aftermath_rules,
@@ -258,6 +259,8 @@ def complete_encounter(encounter: CombatEncounter, *, outcome: EncounterOutcome)
     if outcome != EncounterOutcome.ABANDONED:
         aftermath_rolls = _apply_aftermath_rules(encounter, outcome, interaction)
         _apply_opponent_aftermath_pools(encounter, outcome)
+        # #4599: each notable foe pays one deed to everyone in the clash.
+        settle_notable_foes(encounter)
         _resolve_companion_defeats(encounter)
         _increment_completion_counters(encounter, outcome)
 

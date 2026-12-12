@@ -76,6 +76,15 @@ class RiskLevel(models.TextChoices):
     LETHAL = "lethal", "Lethal"
 
 
+#: How an encounter's risk level reads on the Legend danger ladder (#4599): Lethal is Extreme.
+COMBAT_RISK_TO_LEGEND: dict[str, str] = {
+    RiskLevel.LOW: "low",
+    RiskLevel.MODERATE: "moderate",
+    RiskLevel.HIGH: "high",
+    RiskLevel.EXTREME: "extreme",
+    RiskLevel.LETHAL: "extreme",
+}
+
 # Risk levels that require a target's explicit acknowledgement before a hostile
 # cast can pull them into an existing encounter (#777). Only EXTREME and LETHAL
 # gate; LOW/MODERATE/HIGH do not (fresh cast-seeded encounters are MODERATE).

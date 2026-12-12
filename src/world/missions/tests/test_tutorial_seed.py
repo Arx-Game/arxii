@@ -284,7 +284,7 @@ class AuditLegendFloorTutorialChainTests(TestCase):
     """``audit_legend_floor`` (#2051 risk-floor guard) reports no violations
     for the seeded T1-T7 chain templates (#1035 review fold-in F2) — a
     regression guard so a future edit to the chain's legend-paying rewards
-    can't silently drop below ``LEGEND_RISK_FLOOR_TIER`` without a test
+    can't silently drop below ``LEGEND_REWARD_MIN_TIER`` without a test
     failing loudly."""
 
     @classmethod

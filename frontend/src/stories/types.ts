@@ -324,6 +324,8 @@ export interface MarkBeatBody {
   outcome: BeatOutcome;
   gm_notes?: string;
   progress_id?: number | null;
+  /** Danger nobody wrote down ahead that the beat turned out to carry (#4599). */
+  danger_declared_after?: BeatRisk;
 }
 
 // Episode maturity promotion (B1). The generated requestBody for
@@ -525,6 +527,8 @@ export interface StoryLogBeatEntry {
   /** Non-null only for lead GM / staff viewers. */
   internal_description: string | null;
   gm_notes: string | null;
+  /** Danger the GM declared afterwards when marking the beat; lead GM / staff only (#4599). */
+  danger_declared_after?: BeatRisk | null;
 }
 
 export interface StoryLogEpisodeEntry {

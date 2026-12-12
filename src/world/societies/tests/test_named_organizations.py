@@ -190,7 +190,19 @@ class StoryConsequenceNamesOrganizationsTests(TestCase):
     """A LEGEND_AWARD consequence's base is scaled by the roll."""
 
     def setUp(self) -> None:
-        self.persona = CharacterSheetFactory().primary_persona
+        from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
+        from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
+
+        sheet = CharacterSheetFactory()
+        # A deed settles inside something that prices it (#4599): a fight, for a character
+        # with a level to earn a station at.
+        CharacterClassLevelFactory(
+            character=sheet, character_class=CharacterClassFactory(), level=3
+        )
+        sheet.invalidate_class_level_cache()
+        self.persona = sheet.primary_persona
+        self.encounter = CombatEncounterFactory(risk_level="high")
+        CombatOpponentFactory(encounter=self.encounter, level=3)
         self.source = LegendSourceTypeFactory()
         self.ruled_against = OrganizationFactory(name="Hallowed Court")
         effect = ConsequenceEffectFactory(
@@ -212,6 +224,7 @@ class StoryConsequenceNamesOrganizationsTests(TestCase):
         context = ResolutionContext(
             character=self.persona.character_sheet.character,
             participants=[self.persona],
+            encounter=self.encounter,
             outcome_tier=CheckOutcomeFactory(
                 name=f"tier {success_level}", success_level=success_level
             ),

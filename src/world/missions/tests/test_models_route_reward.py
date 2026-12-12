@@ -413,11 +413,11 @@ class ProjectSinkValidationTests(TestCase):
 
 
 class LegendRiskFloorGuardTests(TestCase):
-    """Save-time legend guard: legend rewards require the risk floor (#2051)."""
+    """Save-time legend guard: legend rewards need some real danger (#2051, #4599)."""
 
     def test_legend_reward_below_floor_rejected(self) -> None:
-        """A LEGEND_POINTS reward on a low-risk template fails validation."""
-        template = MissionTemplateFactory(risk_tier=2)  # LOW — below floor
+        """A LEGEND_POINTS reward on a no-risk template fails validation."""
+        template = MissionTemplateFactory(risk_tier=1)  # NONE — below floor
         node = MissionNodeFactory(template=template)
         option = MissionOptionFactory(node=node)
         route = MissionOptionRouteFactory(option=option)
@@ -429,8 +429,8 @@ class LegendRiskFloorGuardTests(TestCase):
             reward.clean()
 
     def test_legend_reward_at_floor_accepted(self) -> None:
-        """A LEGEND_POINTS reward on a HIGH-risk template passes validation."""
-        template = MissionTemplateFactory(risk_tier=4)  # HIGH — at floor
+        """A LEGEND_POINTS reward on a LOW-risk template passes validation (#4599)."""
+        template = MissionTemplateFactory(risk_tier=2)  # LOW — at floor
         node = MissionNodeFactory(template=template)
         option = MissionOptionFactory(node=node)
         route = MissionOptionRouteFactory(option=option)
@@ -453,11 +453,11 @@ class LegendRiskFloorGuardTests(TestCase):
         reward.clean()  # should not raise
 
     def test_renown_award_legend_paying_below_floor_rejected(self) -> None:
-        """A legend-paying RenownAward (risk=HIGH) on a low-risk template fails."""
+        """A legend-paying RenownAward (risk=HIGH) on a no-risk template fails."""
         from world.missions.models import MissionRenownAward
         from world.societies.constants import RenownRisk
 
-        template = MissionTemplateFactory(risk_tier=2)  # below floor
+        template = MissionTemplateFactory(risk_tier=1)  # below floor
         node = MissionNodeFactory(template=template)
         option = MissionOptionFactory(node=node)
         route = MissionOptionRouteFactory(option=option)
@@ -466,7 +466,7 @@ class LegendRiskFloorGuardTests(TestCase):
             award.clean()
 
     def test_renown_award_non_legend_below_floor_accepted(self) -> None:
-        """A non-legend RenownAward (risk=LOW) on a low-risk template passes."""
+        """A non-legend RenownAward (risk=NONE) on a no-risk template passes."""
         from world.missions.models import MissionRenownAward
         from world.societies.constants import RenownRisk
 
@@ -474,5 +474,5 @@ class LegendRiskFloorGuardTests(TestCase):
         node = MissionNodeFactory(template=template)
         option = MissionOptionFactory(node=node)
         route = MissionOptionRouteFactory(option=option)
-        award = MissionRenownAward(route=route, risk=RenownRisk.LOW.value)
+        award = MissionRenownAward(route=route, risk=RenownRisk.NONE.value)
         award.clean()  # should not raise

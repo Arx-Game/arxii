@@ -20,7 +20,7 @@ the per-row decay functions defined here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 from typing import TYPE_CHECKING
 
@@ -53,7 +53,6 @@ from world.societies.constants import (
     ORG_PRESTIGE_DECAY_PCT,
     PRINCIPLE_FIELD_NAMES,
     RANK_OUTFLOW_MULTIPLIERS,
-    RISK_LEGEND_AWARDS,
     FameTier,
     RenownReach,
 )
@@ -402,6 +401,7 @@ def fire_renown_award(  # noqa: PLR0913
     settled_risk: str | None = None,
     station: int = 0,
     structurally_perilous: bool = False,
+    scope: str | None = None,
     named_reactions: Sequence = (),
     mission_deed: object | None = None,
 ) -> RenownAwardResult:
@@ -426,6 +426,7 @@ def fire_renown_award(  # noqa: PLR0913
         settled_risk=settled_risk,
         station=station,
         structurally_perilous=structurally_perilous,
+        scope=scope,
         named_reactions=named_reactions,
         mission_deed=mission_deed,
     )
@@ -464,6 +465,12 @@ class _AwardInputs:
     station: int = 0
     named_reactions: tuple = ()
     mission_deed: object | None = None
+    #: What the Legend part needs (#4599): the authored declaration (a ceiling), the settled
+    #: personal risk, what a crossing is, and the mission's scope.
+    declared_risk: str | None = None
+    settled_risk: str | None = None
+    structurally_perilous: bool = False
+    scope: str | None = None
 
 
 def _magnitude_awards(magnitude: str | None) -> tuple[int, int]:
@@ -490,62 +497,6 @@ def _magnitude_awards(magnitude: str | None) -> tuple[int, int]:
     )
 
 
-def _priced_legend(
-    declared_risk: str | None,
-    settled_risk: str | None,
-    station: int,
-    *,
-    structurally_perilous: bool = False,
-) -> int:
-    """What this award actually pays in Legend (#3463, ADR-0249).
-
-    ``declared_risk`` is the authored wager on the ``RenownAwardConfig`` — the
-    ceiling on how legendary this event type may be. ``settled_risk`` is the
-    level-priced effective risk of a real stakes contract, and ``station`` is
-    ``min(earner level, threat level)``. Legend pays on the *weaker* of the
-    declaration and the settled reality, scaled by station, and only when that
-    reaches the floor.
-
-    No settled context means no priced proof of peril, so it pays nothing. Fame,
-    prestige and reputation are untouched by this — a royal wedding is still
-    enormously fame-worthy and still mints no legend, which is exactly what
-    ``RenownRisk``'s docstring has said since #676.
-
-    ``structurally_perilous`` is for a source whose peril is intrinsic rather
-    than declared — **Audere Majora alone**. A crossing is always a legendary
-    reward and cannot happen without great personal risk (Tehom, 2026-08-29), so
-    it needs no stakes contract to prove it and cannot be authored down below
-    the floor. Everything else must show priced proof.
-    """
-    from world.societies.constants import (  # noqa: PLC0415
-        LEGEND_RISK_FLOOR,
-        RenownRisk,
-        risk_meets_legend_floor,
-    )
-
-    if station <= 0:
-        return 0
-    ladder = list(RenownRisk.values)
-    if structurally_perilous:
-        # The declaration is trusted (peril is intrinsic), and floored so an
-        # authored NONE cannot silently produce a crossing worth nothing —
-        # the contingent-deed bug this replaces.
-        candidates = [r for r in (declared_risk, LEGEND_RISK_FLOOR) if r in ladder]
-        effective = max(candidates, key=ladder.index) if candidates else LEGEND_RISK_FLOOR
-    else:
-        if not declared_risk or not settled_risk:
-            return 0
-        try:
-            effective = min(declared_risk, settled_risk, key=ladder.index)
-        except ValueError:
-            return 0
-    if not risk_meets_legend_floor(effective):
-        return 0
-    # UNTUNED: station is a stamp on the entry, not a factor in its stored
-    # worth. See LegendEntry.earned_at_level and station_multiplier().
-    return RISK_LEGEND_AWARDS.get(effective, 0)
-
-
 def _resolve_award_inputs(  # noqa: PLR0913
     *,
     persona: Persona,
@@ -559,6 +510,7 @@ def _resolve_award_inputs(  # noqa: PLR0913
     settled_risk: str | None = None,
     station: int = 0,
     structurally_perilous: bool = False,
+    scope: str | None = None,
     named_reactions: Sequence = (),
     mission_deed: object | None = None,
 ) -> _AwardInputs:
@@ -574,9 +526,11 @@ def _resolve_award_inputs(  # noqa: PLR0913
         persona=persona,
         fame_awarded=fame_awarded,
         prestige_awarded=prestige_awarded,
-        legend_awarded=_priced_legend(
-            risk, settled_risk, station, structurally_perilous=structurally_perilous
-        ),
+        legend_awarded=0,
+        declared_risk=risk,
+        settled_risk=settled_risk,
+        structurally_perilous=structurally_perilous,
+        scope=scope,
         station=station,
         archetype_list=list(archetypes),
         aware_realm_ids=tuple(r.pk for r in aware_realms),
@@ -660,23 +614,78 @@ def _apply_named_organization_reputation(inputs: _AwardInputs) -> dict[int, int]
     )
 
 
-def _create_legend_entry(inputs: _AwardInputs, aware_society_ids: list[int]) -> int | None:
-    """Create the LegendEntry row for a risk-bearing deed. Returns its pk or None."""
-    if inputs.legend_awarded <= 0:
-        return None
-    from world.societies.models import LegendEntry  # noqa: PLC0415
+def _settle_legend_entry(
+    inputs: _AwardInputs, aware_society_ids: list[int]
+) -> tuple[int | None, int]:
+    """Settle the award's Legend through the one seam. Returns ``(entry pk or None, value)``.
 
-    entry = LegendEntry.objects.create(
-        persona=inputs.persona,
-        title=inputs.title,
-        base_value=inputs.legend_awarded,
-        earned_at_level=inputs.station,
+    The seam prices it (#4599): the persona's own settled danger, the mission's scope held in
+    full, and the stage: a crossing for an Audere Majora, a mission end otherwise. The authored
+    ``risk`` on the config is a ceiling on danger. No settled context means no priced proof of
+    peril, so it pays nothing; fame, prestige and reputation are untouched by this, as a royal
+    wedding is still fame-worthy and still mints no legend (``RenownRisk``'s docstring).
+
+    The persona's level and the threat's level reach the seam as the station the caller
+    already worked out: ``station = min(level, threat level)``, so a participant at that level
+    against that target stamps the same station.
+    """
+    from world.societies.constants import (  # noqa: PLC0415
+        CROSSING_MIN_RISK,
+        ImpactTier,
+        LegendStage,
+        StakeSeverity,
+        higher_risk,
     )
+    from world.societies.legend_settlement import (  # noqa: PLC0415
+        ClaimUnit,
+        HeldStake,
+        LegendClaim,
+        SettlementParticipant,
+        settle_legend_for,
+    )
+    from world.societies.models import LegendSourceType  # noqa: PLC0415
+    from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+
+    if inputs.station <= 0:
+        return None, 0
+    if inputs.structurally_perilous:
+        # The declaration is trusted (peril is intrinsic) and floored, so an authored None
+        # cannot silently produce a crossing worth nothing.
+        risk = higher_risk(inputs.declared_risk or "none", CROSSING_MIN_RISK)
+        stage, ceiling, stakes = LegendStage.CROSSING.value, None, None
+    else:
+        if not inputs.settled_risk or not inputs.declared_risk:
+            return None, 0
+        risk = inputs.settled_risk
+        stage, ceiling = LegendStage.MISSION_END.value, inputs.declared_risk
+        stakes = [
+            HeldStake(scope=inputs.scope or ImpactTier.LOCAL.value, severity=StakeSeverity.REMOVAL)
+        ]
+    source_type, _ = LegendSourceType.objects.get_or_create(
+        name="Renown", defaults={"description": "Deeds earned through renown awards."}
+    )
+    report = settle_legend_for(
+        LegendClaim(
+            stage=stage,
+            participants=[
+                SettlementParticipant(
+                    persona=inputs.persona, level=inputs.station, personal_risk=risk
+                )
+            ],
+            units=[ClaimUnit(effective_risk=risk, target_level=inputs.station, stakes=stakes)],
+            risk_awards=authored_risk_awards(),
+            risk_ceiling=ceiling,
+            source_type=source_type,
+            title=inputs.title,
+            archetypes=inputs.archetype_list or None,
+        )
+    )
+    if not report.entries:
+        return None, 0
+    entry = report.entries[0]
     if aware_society_ids:
         entry.societies_aware.set(aware_society_ids)
-    if inputs.archetype_list:
-        entry.archetypes.set(inputs.archetype_list)
-    return entry.pk
+    return entry.pk, entry.base_value
 
 
 def _apply_org_flows(inputs: _AwardInputs) -> tuple[tuple[int, ...], tuple[int, ...]]:
@@ -718,6 +727,7 @@ def _apply_renown_award(  # noqa: PLR0913
     settled_risk: str | None = None,
     station: int = 0,
     structurally_perilous: bool = False,
+    scope: str | None = None,
     named_reactions: Sequence = (),
     mission_deed: object | None = None,
 ) -> RenownAwardResult:
@@ -754,13 +764,15 @@ def _apply_renown_award(  # noqa: PLR0913
         settled_risk=settled_risk,
         station=station,
         structurally_perilous=structurally_perilous,
+        scope=scope,
         named_reactions=named_reactions,
         mission_deed=mission_deed,
     )
     fame_tier_changed = _apply_magnitude_writes(inputs)
     aware_society_ids, reputation_deltas = _apply_archetype_reputation(inputs)
     named_organization_deltas = _apply_named_organization_reputation(inputs)
-    legend_entry_id = _create_legend_entry(inputs, aware_society_ids)
+    legend_entry_id, legend_value = _settle_legend_entry(inputs, aware_society_ids)
+    inputs = replace(inputs, legend_awarded=legend_value)
     org_inflow_org_ids, covenant_legend_inflow_org_ids = _apply_org_flows(inputs)
     return RenownAwardResult(
         persona_id=persona.pk,

@@ -1,7 +1,8 @@
-"""How a mission prices the Legend it pays (#3463, ADR-0249; extracted #3468).
+"""How a mission prices the Legend it pays (#3463, ADR-0249; extracted #3468; #4599).
 
-Legend is settled, not asserted: an authored number is a declared wager and the
-payout is priced against what was actually at stake, for whom. A mission states
+Legend is settled, not asserted: an authored number is a ceiling and the payout is
+priced against what was actually at stake, for whom. The pricing itself is the seam's
+(``societies.legend_settlement``): this module only builds the mission-end claim. A mission states
 what was at stake in its template's ``risk_tier``, which
 ``risk_tier_to_renown_risk`` already maps onto the shared ``RenownRisk`` ladder
 for the #2051 legend floor. **So a mission is its own settled context** — no
@@ -17,11 +18,25 @@ resolution time, and the queued ``LEGEND_POINTS`` grant at cron time.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from world.societies.constants import LegendStage, RenownRisk, StakeSeverity
+from world.societies.legend_settlement import (
+    ClaimUnit,
+    HeldStake,
+    LegendClaim,
+    SettlementParticipant,
+    SettlementReport,
+    settle_legend_for,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from world.character_sheets.models import CharacterSheet
     from world.missions.models import MissionTemplate
+    from world.scenes.models import Persona
+    from world.societies.models import LegendSourceType
 
 
 def mission_settlement_context(
@@ -38,15 +53,14 @@ def mission_settlement_context(
     So:
 
     * **declared risk** is ``risk_tier_to_renown_risk(risk_tier)`` — what the
-      mission claims to be worth, on the shared ``RenownRisk`` ladder that the
-      #2051 legend floor already uses.
+      mission claims to be worth, on the shared ``RenownRisk`` ladder.
     * **threat level** is ``mission_level`` — the bottom of the band, which is
       where the mission's checks sit (#5405).
     * **personal risk** prices that declaration against THIS earner's level
       through ``compute_effective_risk`` (ADR-0077), which is the same ladder
       shift every other source uses. A level-20 running a mission whose band
-      starts at level 4 decays below the floor and earns nothing, however lethal the
-      mission is to the people it was written for. Personal risk is table
+      starts at level 4 decays toward None and earns little or nothing, however lethal
+      the mission is to the people it was written for. Personal risk is table
       stakes (ADR-0249).
     * **station** is ``min(earner level, threat level)``.
 
@@ -70,28 +84,88 @@ def mission_settlement_context(
     return personal_risk, station_for(level, threat_level)
 
 
-def priced_legend_value(declared_amount: int, settled_risk: str | None, station: int) -> int:
-    """What a mission Legend award actually pays.
+def mission_claim_unit(template: MissionTemplate, personal_risk: str) -> ClaimUnit:
+    """A mission's stake as the seam reads it: its scope, held in full at its end.
 
-    ``declared_amount`` is the author's number on the reward line — a ceiling,
-    not a payout (ADR-0249). The tier's own award is the other ceiling, and
-    Legend pays the **weaker** of the two. Below the floor, or with no station,
-    it pays nothing at all: not a reduced award, zero.
-
-    The returned value is UNTUNED by station. Station is stamped on the entry
-    (``LegendEntry.earned_at_level``) and applied on read by the advancement
-    gate, so retuning the multiplier never requires recomputing history.
+    A mission has no severity of its own: it was won or it was not, and a mission that
+    paid its end Legend was won, so the whole of what it put at stake (its scope) was
+    held. Its danger is the earner's own (``personal_risk``).
     """
-    from world.societies.constants import (  # noqa: PLC0415
-        RISK_LEGEND_AWARDS,
-        risk_meets_legend_floor,
+    from world.missions.services.resolution import mission_level  # noqa: PLC0415
+
+    return ClaimUnit(
+        effective_risk=personal_risk,
+        target_level=mission_level(template),
+        stakes=[HeldStake(scope=template.scope, severity=StakeSeverity.REMOVAL)],
     )
 
-    if not settled_risk or station <= 0:
-        return 0
-    if not risk_meets_legend_floor(settled_risk):
-        return 0
-    tier_award = RISK_LEGEND_AWARDS.get(settled_risk, 0)
-    if declared_amount <= 0:
-        return tier_award
-    return min(int(declared_amount), tier_award)
+
+def settle_mission_legend(  # noqa: PLR0913 - mirrors the seam's inputs
+    *,
+    template: MissionTemplate,
+    sheet: CharacterSheet,
+    persona: Persona,
+    title: str,
+    source_type: LegendSourceType,
+    amount_ceiling: int | None = None,
+) -> SettlementReport:
+    """Pay one earner's mission-end Legend through the seam (#4599).
+
+    ``amount_ceiling`` is the author's number on the reward line: a ceiling, never a
+    floor (ADR-0249, call 38). A mission with no level band or no tier prices to nothing.
+    """
+    from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+
+    settled_risk, station = mission_settlement_context(template, sheet)
+    if settled_risk is None or station <= 0:
+        return SettlementReport(minted=False, reason="the mission has no level band or no tier")
+    claim = LegendClaim(
+        stage=LegendStage.MISSION_END,
+        participants=[
+            SettlementParticipant(
+                persona=persona, level=sheet.current_level, personal_risk=settled_risk
+            )
+        ],
+        units=[mission_claim_unit(template, settled_risk)],
+        risk_awards=authored_risk_awards(),
+        amount_ceiling=amount_ceiling or None,
+        source_type=source_type,
+        title=title,
+    )
+    return settle_legend_for(claim)
+
+
+def settle_mission_claim(
+    template: MissionTemplate, sheets: Sequence[CharacterSheet], **claim_fields: Any
+) -> SettlementReport:
+    """Settle a mission-end claim for a party, for a ``LEGEND_AWARD`` effect fired on a mission run.
+
+    ``claim_fields`` are the ``LegendClaim`` fields the effect already worked out (source type,
+    title, ceiling, reactions and so on). Each earner is priced at their own danger.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    participants = []
+    risks = {}
+    for sheet in sheets:
+        persona = active_persona_for_sheet(sheet)
+        settled_risk, station = mission_settlement_context(template, sheet)
+        if persona is None or settled_risk is None or station <= 0:
+            continue
+        risks[sheet.pk] = settled_risk
+        participants.append(
+            SettlementParticipant(
+                persona=persona, level=sheet.current_level, personal_risk=settled_risk
+            )
+        )
+    if not participants:
+        return SettlementReport(minted=False, reason="no earner priced above None on the mission")
+    unit_risk = max(risks.values(), key=list(RenownRisk.values).index)
+    return settle_legend_for(
+        LegendClaim(
+            stage=LegendStage.MISSION_END,
+            participants=participants,
+            units=[mission_claim_unit(template, unit_risk)],
+            **claim_fields,
+        )
+    )

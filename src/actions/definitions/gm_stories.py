@@ -343,6 +343,29 @@ class PromoteEpisodeAction(Action):
         )
 
 
+def _declared_danger_or_error(
+    account: AccountDB | None, raw: object
+) -> tuple[str, ActionResult | None]:
+    """The danger a GM writes down after a beat, or the refusal (#4599, rule 31).
+
+    The same shared check the web uses (``gm.services.danger_problem``): a level the
+    game does not know is named back with the levels it does, and a level above the
+    GM's own cap is refused.
+    """
+    from world.gm.services import danger_problem  # noqa: PLC0415
+    from world.societies.constants import RenownRisk  # noqa: PLC0415
+
+    if raw is None or raw == "":
+        return RenownRisk.NONE, None
+    if raw not in RenownRisk.values:
+        levels = ", ".join(RenownRisk.values)
+        return RenownRisk.NONE, ActionResult(success=False, message=f"Danger is one of: {levels}.")
+    problem = danger_problem(account, str(raw))
+    if problem:
+        return RenownRisk.NONE, ActionResult(success=False, message=problem)
+    return RenownRisk(raw), None
+
+
 @dataclass
 class MarkBeatAction(Action):
     """Record a GM-marked outcome on a beat."""
@@ -372,6 +395,10 @@ class MarkBeatAction(Action):
         if error:
             return error
 
+        danger, error = _declared_danger_or_error(account, kwargs.get("danger_declared_after"))
+        if error:
+            return error
+
         story = _story_for_object(beat)
         progress = get_active_progress_for_story(story)
         if progress is None:
@@ -392,6 +419,7 @@ class MarkBeatAction(Action):
                 outcome=outcome,
                 gm_notes=kwargs.get("gm_notes", ""),
                 resolved_by=gm_profile,
+                danger_declared_after=danger,
             )
         except (StoryError, ValueError) as exc:
             return ActionResult(success=False, message=str(exc))

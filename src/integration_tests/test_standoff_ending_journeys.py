@@ -12,6 +12,7 @@ from __future__ import annotations
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
+from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import CauseKind
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -82,10 +83,15 @@ class StandoffEndingBase(JourneyCase):
         self.spare = StandoffTermsFactory(name="Spare Them (journey)")
         self.spare.archetypes.add(self.mercy)
         self.toughs = CreatureTemplateFactory(name="Roadside Toughs", cause=CauseKind.NONE)
-        self.encounter = CombatEncounterFactory(room=self.gate)
+        # A character with no class level has no station to stamp a deed at (#4599).
+        CharacterClassLevelFactory(
+            character=self.sheet, character_class=CharacterClassFactory(), level=3
+        )
+        self.sheet.invalidate_class_level_cache()
+        self.encounter = CombatEncounterFactory(room=self.gate, risk_level="extreme")
         CombatParticipantFactory(encounter=self.encounter, character_sheet=self.sheet)
         CombatOpponentFactory(
-            encounter=self.encounter, creature_template=self.toughs, name="a tough"
+            encounter=self.encounter, creature_template=self.toughs, name="a tough", level=3
         )
         open_standoff(self.encounter)
         # Her own resonance, the way an anima ritual records it (never the type's).
@@ -156,7 +162,10 @@ class TheEndingPaysByTheResult(StandoffEndingBase):
         self.assertEqual(persona.fame_points, 150)
         deed = self.deeds().get()
         self.assertEqual(deed.title, "Spare Them (journey): Roadside Toughs")
-        self.assertEqual(deed.base_value, 400)
+        # The deed is priced from the fight's own danger, never paid at the table's 400
+        # (#4599): Extreme 1500 x 12% (her own life at stake, Personal scope) x 10% (a
+        # beat's share) x 50% (a skirmish of mooks) = 9.
+        self.assertEqual(deed.base_value, 9)
         self.assertEqual(list(deed.archetypes.all()), [self.mercy])
         # The room reads one credit line, naming the face she presents and the deed; the
         # resonance that grew is told to her alone.
@@ -166,6 +175,15 @@ class TheEndingPaysByTheResult(StandoffEndingBase):
         self.assertNotShown(self.corin, "Mercy resonance (journey)")
         self.assertTold(self.ysmay, "You earned 30 Mercy resonance (journey)")
         self.assertNotTold(self.corin, "You earned")
+
+    def test_the_tables_amount_is_a_ceiling_not_a_payout(self) -> None:
+        # Staff set the critical row to 4; the fight earned 9, so the deed is held to 4.
+        award = StandoffEndingAward.objects.get(outcome_tier=self.critical)
+        award.legend_value = 4
+        award.save(update_fields=["legend_value"])
+        self.witness()
+        self.say(self.critical)
+        self.assertEqual(self.deeds().get().base_value, 4)
 
     def test_a_partial_ending_pays_less_and_writes_no_deed(self) -> None:
         self.witness()

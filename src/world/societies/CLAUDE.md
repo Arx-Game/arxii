@@ -80,10 +80,10 @@ event=None, deed_title=None, journal_title, journal_body, **kwargs)`** — the r
 journal entry to raise a witnessed deed's `base_value`, or to establish a fresh solo deed
 under an event that never credited it. Runs all eligibility and affordability checks inside
 one `transaction.atomic()` before any write. Every raise is a `HonorRefused` subclass
-carrying a player-safe `user_message`. Sized within the ceiling the anchoring `LegendEvent`
-already proved (**ADR-0252** — never above it), unrestricted by life-state (honoring the
-dead is by design, #3466 Decision 7). See `docs/systems/societies.md`'s Legend System
-section for the ceiling rule in full.
+carrying a player-safe `user_message`. Capped at double the deed's original value
+(**ADR-4599**, which superseded ADR-0252), unrestricted by life-state (honoring the dead is
+by design, #3466 Decision 7). See `docs/systems/societies.md`'s Legend System section for
+the cap in full.
 
 ### `seeds.py` (#3466)
 **`ensure_rite_of_honors_ritual()`**: idempotent `authored_or_sample` lookup/seed of the
@@ -154,23 +154,30 @@ Six standard types with default rank titles (1=highest, 5=lowest):
 **The bar: would bards make songs about this?** (#3463, ADR-0249)
 
 Legend is **settled at the end of a story unit**, never minted at the moment of an
-act. `legend_settlement.settle_legend_for` is the one seam that prices a deed, and
-it applies four rules in order:
+act. `legend_settlement.settle_legend_for(claim)` is the one seam that prices every
+deed (ADR-4599; the owned-outputs registry, #5510, will name it). Per participant the value is
+**danger x worth x stage x fight size**, every size a percent in the `LegendSize`
+table (placeholder defaults in `LEGEND_SIZE_DEFAULTS`):
 
-1. **Per-person peril floor** — each earner's risk priced against their OWN level
-   (`SettlementParticipant.personal_risk`), not the party average. Below
-   `LegendSettlementConfig.risk_floor` they mint **zero**, not a reduced award. A
-   level-10 who obliterates level-1 mooks earns nothing while the level-1 beside
-   them earns, from the same lethal scene.
-2. **Held-objective share** — the shared deed pays the severity-weighted fraction
-   of stakes actually held. Beat the monsters, lose the town, get paid for the
-   monsters.
-3. **Station** — `min(earner level, threat level)`, stamped as
-   `LegendEntry.earned_at_level`. **Not** folded into `base_value`: the tale is
-   worth the same whoever tells it, and `station_multiplier()` is applied on read
-   by `LegendRequirement`, so retuning never requires recomputing history.
-4. **Standout pass** — a crucial contribution resolved brilliantly pays a solo
-   deed even on a LOST unit (ADR-0122, generalized past `Battle`).
+1. **Danger** is each earner's OWN effective risk (`SettlementParticipant.personal_risk`),
+   priced at `RiskCalibration.legend_award`. There is no floor: None pays nothing, any
+   real chance of death pays something, and the award falls steeply with the danger. A
+   level-10 who obliterates level-1 mooks sits at None and earns nothing, while the
+   level-1 beside them earns, from the same lethal scene.
+2. **Worth** is the sum of each held stake's scope size x severity size. A lost stake
+   adds nothing; a source with no stakes counts as 100%.
+3. **Stage** is when it pays: a beat pays a small share scaled by its fight size, the
+   story end pays the bulk once per table, a mission pays at its end, a crossing once.
+   A notable foe (a boss at the party's average level) pays everyone in the clash a
+   separate deed. Station is `min(earner level, threat level)`, stamped as
+   `LegendEntry.earned_at_level` and **not** folded into `base_value`;
+   `station_multiplier()` is applied on read by `LegendRequirement`.
+4. **Standout pass**: a crucial contribution resolved brilliantly pays a solo deed even
+   on a LOST unit (ADR-0122, generalized past `Battle`).
+
+Authored amounts (a mission line, an effect's `legend_base_value`, `RenownAwardConfig.risk`,
+a standoff tier's `legend_value`) are **ceilings**, never payouts. No call site holds an
+amount, and nothing outside the seam mints a priced deed.
 
 `LegendContribution` is the ledger settlement reads: what each character did during
 a staked unit, written at the `perform_check` chokepoint. Its `success_level` is
@@ -182,11 +189,11 @@ into it (ADR-0010). `world.stories.services.legend_settlement` is the
 stakes-contract adapter.
 
 **Every number is authored**, with the Python constants demoted to fallbacks:
-`RiskCalibration.legend_award` (what a risk tier pays), `RenownMagnitudeAward`
-(fame/prestige per magnitude), `LegendSettlementConfig` (peril floor + standout
-dials). All four surface on the Game Setup inventory under `progression`, because
-nothing *breaks* when they are unauthored — the failure mode is silent blandness.
-The station multiplier stays a code constant deliberately: it is the rule, not a knob.
+`RiskCalibration.legend_award` (what a danger tier pays), `LegendSize` (every percent),
+`RenownMagnitudeAward` (fame/prestige per magnitude), `LegendSettlementConfig` (standout
+dials). They surface on the Game Setup inventory under `progression`, because nothing
+*breaks* when they are unauthored — the failure mode is silent blandness. The station
+multiplier stays a code constant deliberately: it is the rule, not a knob.
 
 **A deed's `earned_at_level = 0`** means it was won outside a perilous stakes
 contract. It is still real Legend for fame, murmur, spread and item legend — it
@@ -195,13 +202,13 @@ advance you" is enforced, and it is why per-act sites (lockpicking, theft, feedi
 kills) still write their deed rows for crime tags and witnesses while being worth
 nothing.
 
-**The Rite of Honors** (#3466, ADR-0252/ADR-0253) lets a character spend Golden Hares and
-write a public journal to raise a witnessed deed's `base_value` toward what its anchoring
-`LegendEvent` itself paid, or to establish a fresh solo deed for an extraordinary act the
-automatic settlement never credited. **Honoring is always clamped to the event's own
-ceiling** — `anchor_event.base_value - existing_base_value` — because peer judgment
-redistributes recognition inside an envelope a settled event already proved, and can never
-invent peril that did not happen; this is why the rite does not reopen what ADR-0249 closed.
+**The Rite of Honors** (#3466, ADR-0253; the cap is ADR-4599) lets a character spend Golden
+Hares and write a public journal to raise a witnessed deed's `base_value`, or to establish a
+fresh solo deed for an extraordinary act the automatic settlement never credited.
+**Honoring is capped at double the deed's `original_base_value`** (written once at minting,
+never edited), so one honor always lands on a deed below its cap and no number of honors
+passes double. A deed an honor establishes takes its event's value as its original. Honoring
+refuses any character one account plays (`CannotHonorOwnAccountError`).
 Establishing refuses when the honoree already has an active deed anchored to that event (one
 deed per act, not one per honorer — the event row is locked to serialize concurrent
 establishes), and ALSO refuses when the honoree was never a witness of that event
