@@ -25,6 +25,12 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# frontend/pnpm-workspace.yaml sets storeDir to the devcontainer's home, which a
+# runner cannot write to. pnpm 12 reads that file (pnpm 9 did not) and an
+# environment variable outranks it, so point the store at the runner's home.
+env:
+  pnpm_config_store_dir: /home/runner/.local/share/pnpm/store
+
 jobs:
   # Detect which stacks the PR actually touches. Downstream heavy jobs are
   # gated on these flags so a backend-only change skips the frontend suite
