@@ -7638,6 +7638,7 @@ def seed_study_spec() -> StudySpecSeed:
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.conditions.services import remove_condition  # noqa: PLC0415
     from world.forms.models import LookResult  # noqa: PLC0415
+    from world.magic.models import Technique  # noqa: PLC0415
     from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
     from world.seeds.test_account import seed_test_account  # noqa: PLC0415
 
@@ -7648,7 +7649,8 @@ def seed_study_spec() -> StudySpecSeed:
         accounts[username] = AccountDB.objects.get(username=username)
     with transaction.atomic():
         room = _attested_room(STUDY_SPEC_ROOM)
-        first_run = not room.contents
+        # The room empties when the players log out, so the technique marks a seeded world.
+        first_run = not Technique.objects.filter(name=STUDY_SPEC_TECHNIQUE).exists()
         tenures = {
             username: _played_character(accounts[username], name, room)
             for username, name in (STUDY_SPEC_MIRA, STUDY_SPEC_SABLE)
