@@ -32,7 +32,6 @@ from world.character_creation.constants import (
     FALLBACK_STARTING_ROOM_KEY,
     FALLBACK_STARTING_ROOM_TYPECLASS,
     FAMILY_PATRON_BEING_ID,
-    GIFT_FACETS_KEY,
     LINE_PARENT_FATE_KEY,
     OTHER_PARENT_FATE_KEY,
     TECHNIQUE_PERSONALIZATIONS_KEY,
@@ -2890,9 +2889,9 @@ def _finalize_technique_personalizations(draft: CharacterDraft, sheet: Character
     """Step 1d (#4099): seed the Motif from the gift resonance, then write the picks.
 
     The Motif seed is unconditional: any technique perk (now or in play) needs the
-    character's Motif to carry their gift resonance. The draft's facet picks (#5021) are
-    tied to that resonance before the flourishes are written, so a facet-gated flourish
-    bought in creation meets the facet check a perk's buy makes.
+    character's Motif to carry their gift resonance. Creation ties no facets to it (#5204):
+    a player ties facets on the sheet after creation, so a flourish that needs a facet is
+    bought in play.
     """
     from world.character_creation.resonance_weights import (  # noqa: PLC0415
         draft_lead_resonance_id,
@@ -2902,7 +2901,6 @@ def _finalize_technique_personalizations(draft: CharacterDraft, sheet: Character
         apply_creation_personalizations,
         parse_personalization_picks,
     )
-    from world.magic.services.motif_facet import tie_creation_facets  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         seed_motif_from_gift_resonance,
     )
@@ -2910,8 +2908,7 @@ def _finalize_technique_personalizations(draft: CharacterDraft, sheet: Character
     resonance_id = draft_lead_resonance_id(draft.draft_data)
     resonance = Resonance.objects.filter(pk=resonance_id).first() if resonance_id else None
     if resonance is not None:
-        motif_resonance = seed_motif_from_gift_resonance(sheet, resonance)
-        tie_creation_facets(motif_resonance, draft.draft_data.get(GIFT_FACETS_KEY) or [])
+        seed_motif_from_gift_resonance(sheet, resonance)
     picks = parse_personalization_picks(
         draft.draft_data.get(TECHNIQUE_PERSONALIZATIONS_KEY),
         technique_ids=draft.draft_data.get("selected_technique_ids") or [],

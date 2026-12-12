@@ -195,7 +195,6 @@ export function reviewGroups(
       stage: Stage.GIFT,
       rows: giftRows(draft, sheet),
       prose: [
-        ...prose('Motif', data.motif_description),
         ...prose(
           copy?.review_glimpse_label ?? 'What your character would speak of themselves',
           data.glimpse_story

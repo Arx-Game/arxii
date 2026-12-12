@@ -3,8 +3,8 @@
 Offers, validates, prices and applies three catalog picks (a perk, an early form,
 a price) plus the player's own name and description. A perk is a ``ThreadPerk`` made
 for a technique thread (#4458), and the draft names it under the key ``perk_id``. A null
-``creation_point_cost`` means a row is not offered in creation. A facet-gated perk is offered
-only when its facet is among the draft's gift-resonance facet picks (#5021).
+``creation_point_cost`` means a row is not offered in creation. A perk that needs a facet is
+never offered in creation (#5204): facets are tied on the sheet, so it is bought in play.
 Everything is keyed by technique id; entries
 for techniques the draft no longer selects are ignored.
 """
@@ -62,15 +62,12 @@ def parse_personalization_picks(
     return picks
 
 
-def _offered_flourishes(
-    resonance_id: int | None, facet_ids: Iterable[int] = ()
-) -> list[ThreadPerk]:
+def _offered_flourishes(resonance_id: int | None) -> list[ThreadPerk]:
     """Flourishes a new character could qualify for: perks for a technique thread that are
-    made for the gift resonance, its affinity or any resonance, and (#5021) those gated on a
-    facet only when the draft picked that facet.
+    made for the gift resonance, its affinity or any resonance, and that need no facet.
 
-    The thread a perk weaves holds the gift resonance, and the Motif finalize writes
-    carries the picked facets, so these are the perks that thread could buy.
+    The thread a perk weaves holds the gift resonance, and the Motif finalize writes holds
+    no facets (#5204), so these are the perks that thread could buy.
     """
     from django.db.models import Q  # noqa: PLC0415
 
@@ -84,13 +81,12 @@ def _offered_flourishes(
     made_for = Q(resonance_id=resonance_id) | Q(resonance__isnull=True, affinity__isnull=True)
     if affinity_id is not None:
         made_for |= Q(affinity_id=affinity_id)
-    facet_open = Q(required_facet__isnull=True) | Q(required_facet_id__in=list(facet_ids))
     kind = Q(target_kind=TargetKind.TECHNIQUE) | Q(target_kind__isnull=True)
     return list(
         ThreadPerk.objects.filter(
             made_for,
-            facet_open,
             kind,
+            required_facet__isnull=True,
             creation_point_cost__isnull=False,
             min_thread_level__lte=CREATION_PERSONALIZATION_MAX_LEVEL,
         ).order_by("creation_point_cost", "name")
@@ -140,7 +136,6 @@ def creation_personalization_options(
     techniques: Sequence[Technique],
     *,
     resonance_id: int | None,
-    facet_ids: Iterable[int] = (),
 ) -> list[PersonalizationOptionSet]:
     """What creation offers per technique. A fixed number of queries regardless of count.
 
@@ -153,7 +148,7 @@ def creation_personalization_options(
     from world.magic.specialization.models import TechniqueVariant  # noqa: PLC0415
 
     techniques = [t for t in techniques if not t.is_ultimate]
-    flourishes = _offered_flourishes(resonance_id, facet_ids)
+    flourishes = _offered_flourishes(resonance_id)
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         price_components_by_price,
     )
@@ -247,14 +242,11 @@ def personalization_pick_errors(
     *,
     techniques: Sequence[Technique],
     resonance_id: int | None,
-    facet_ids: Iterable[int] = (),
 ) -> list[str]:
     """Every pick must still be on offer for its technique at the draft's resonance."""
     options = {
         o.technique.pk: o
-        for o in creation_personalization_options(
-            techniques, resonance_id=resonance_id, facet_ids=facet_ids
-        )
+        for o in creation_personalization_options(techniques, resonance_id=resonance_id)
     }
     catalog_names_by_id = {t.pk: t.name.casefold() for t in techniques}
     errors: list[str] = []

@@ -268,7 +268,7 @@ for the five-branch validation gate this data must satisfy before submission.
   ledger row). `recompute_aura` then derives the starting aura, equal to the settled self, so
   a fresh character reads zero unsettled steps (two same-affinity Glimpse tags included) and
   a later gain extends the aura. The heaviest pick is the one resonance creation
-  needs where it can use only one (the Motif seed, the facet ties, the
+  needs where it can use only one (the Motif seed, the
   teaching fit; no longer an anima ritual, which creation does not make, #5394); every pick's codex entry is granted. Staff's Grant magic puts all the points
   on its single pick. `starting_aura_shares` and its 80/20 split are gone.
 - With no preferred resonances, as of #2971, thread provisioning is no longer skipped:
@@ -341,10 +341,11 @@ for the five-branch validation gate this data must satisfy before submission.
   (`TECHNIQUE_PERSONALIZATIONS_KEY`), parsed by `parse_personalization_picks` and
   pre-validated by `compute_magic_errors`/`_validate_technique_personalizations`. A pick
   for a since-deselected technique is silently ignored, never written. Whole call stays
-  inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Between the seed and
-  the picks, `tie_creation_facets` (#5021) ties `draft_data["selected_gift_facet_ids"]`
-  (`GIFT_FACETS_KEY`, validated by `_validate_gift_facets`) to the gift resonance, so a
-  facet-gated perk bought in creation qualifies once its facet is tied.
+  inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Creation ties no
+  facets to the seeded Motif and reads no motif text (#5204): a player writes the motif
+  and ties facets on the sheet after creation, so a perk that needs a facet is never
+  offered in creation. The draft keys `selected_gift_facet_ids` and `motif_description`
+  are gone.
 - **Trait/skill baseline stamp (#3055):** `_create_stat_values`/`_create_skill_values`/
   `_apply_post_cg_bonuses` (`services.py`) each also write a `traits.CharacterTraitChange`
   row (`source=CHARACTER_CREATION`, `old_value=0` for the brand-new stat/skill rows) —
