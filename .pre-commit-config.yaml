@@ -521,6 +521,20 @@ repos:
         # The overexplaining-copy-reviewer agent reads a diff for the whole
         # shape; this catches the instances a regex can name. `noqa: OVEREXPLAIN`
         # with a reason suppresses.
+      - id: player-copy
+        name: Ratchet the owner's mechanical player-copy rules (commas, service desk, trailing participles)
+        entry: uv run python tools/lint_player_copy.py
+        language: system
+        pass_filenames: false
+        files: ^(src/.*\.py|frontend/src/.*\.tsx?|tools/(player_copy|lint_player_copy)\.py|tools/player_copy_baseline\.txt)$
+        # The lintable subset of the owner's player-text rules (2026-12-12, after
+        # #5508). Which strings are player text, and which staff, admin and GM
+        # paths are excluded, lives in tools/player_copy.py. A count ratchet over
+        # the whole repo (tools/player_copy_baseline.txt), like noqa-ratchet;
+        # one run scans everything (~8 s), and a failure lists the hits in the
+        # files that differ from HEAD.
+        # `noqa: PLAYER_COPY - <reason>` suppresses. The player-copy-reviewer
+        # agent (run on every PR by player-copy-review.yml) reads the rest.
       - id: shellcheck-skills
         name: shellcheck tools/skills and tools/githooks bash scripts
         entry: shellcheck
