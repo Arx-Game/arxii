@@ -38,6 +38,34 @@ export const SEVERITY_OPTIONS: { value: StakeSeverity; label: string }[] = [
   { value: 5, label: 'Removal from play' },
 ];
 
+// Mirrors `world.societies.constants.ImpactTier`: how big the thing wagered is, narrowest first.
+// PLACEHOLDER hints: the maintainer confirms the wording before it merges (#4599).
+export const SCOPE_OPTIONS: { value: string; label: string; hint: string }[] = [
+  {
+    value: 'personal',
+    label: 'Personal',
+    hint: 'Only the characters themselves: their own lives and belongings.',
+  },
+  { value: 'family', label: 'Family', hint: 'One family or household: a handful of named people.' },
+  { value: 'local', label: 'Local', hint: 'A village, a neighborhood or a single business.' },
+  { value: 'city', label: 'City', hint: 'A whole city, or a district of a great one.' },
+  {
+    value: 'regional',
+    label: 'Regional',
+    hint: "A province or a great house's holdings, many cities and towns.",
+  },
+  { value: 'nation', label: 'Nation', hint: 'A whole nation, its throne or its people.' },
+  {
+    value: 'world',
+    label: 'World',
+    hint: 'Everyone and everything. The world itself would be changed.',
+  },
+];
+
+export function scopeHint(value: string | null | undefined): string {
+  return SCOPE_OPTIONS.find((o) => o.value === value)?.hint ?? '';
+}
+
 export function severityLabel(value: number | null | undefined): string {
   return SEVERITY_OPTIONS.find((o) => o.value === value)?.label ?? String(value ?? '');
 }

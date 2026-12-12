@@ -1,7 +1,7 @@
 /**
  * StakeRow (#3561) - one authored `Stake` on the beat: its template (shown
  * read-only - templates denormalize onto the stake at create time and are
- * never re-picked), subject reference (`SubjectRefFields`), severity, and
+ * never re-picked), subject reference (`SubjectRefFields`), severity, scope, and
  * player-facing summary, with Save/Delete. Renders `BranchColumns` beneath
  * for the stake's WIN/LOSS/WITHDRAWAL resolution branches.
  */
@@ -13,10 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDeleteStake, useStakeTemplates, useUpdateStake } from '../../queries';
-import type { Beat, Stake, StakeSeverity } from '../../types';
+import type { Beat, Stake, StakeSeverity, StakeUpdateBody } from '../../types';
 import { emptySubjectRef, SubjectRefFields, type SubjectRefValue } from '../SubjectRefFields';
 import { BranchColumns } from './BranchColumns';
-import { SEVERITY_OPTIONS } from './constants';
+import { SCOPE_OPTIONS, SEVERITY_OPTIONS, scopeHint } from './constants';
 
 interface StakeRowProps {
   stake: Stake;
@@ -39,6 +39,7 @@ function subjectRefFromStake(stake: Stake): SubjectRefValue {
 export function StakeRow({ stake, beat, disabled }: StakeRowProps) {
   const [subjectRef, setSubjectRef] = useState<SubjectRefValue>(() => subjectRefFromStake(stake));
   const [severity, setSeverity] = useState<StakeSeverity>(stake.severity ?? 1);
+  const [scope, setScope] = useState<string>(stake.scope ?? 'local');
   const [playerSummary, setPlayerSummary] = useState(stake.player_summary);
 
   const { data: templatesData } = useStakeTemplates();
@@ -60,6 +61,7 @@ export function StakeRow({ stake, beat, disabled }: StakeRowProps) {
         subject_asset: subjectRef.subject_asset,
         subject_label: subjectRef.subject_label,
         severity,
+        scope: scope as StakeUpdateBody['scope'],
         player_summary: playerSummary,
       },
       {
@@ -118,6 +120,23 @@ export function StakeRow({ stake, beat, disabled }: StakeRowProps) {
               </option>
             ))}
           </select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Scope</Label>
+          <select
+            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+            disabled={disabled || subjectRef.subject_kind === 'personal_jeopardy'}
+            data-testid={`stake-scope-${stake.id}`}
+          >
+            {SCOPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground">{scopeHint(scope)}</p>
         </div>
       </div>
 
