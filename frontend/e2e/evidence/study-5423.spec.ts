@@ -19,8 +19,8 @@ import {
 
 const CHARACTER_ID = CHARACTER.character_id;
 const NYX_PERSONA_ID = 99;
-const LINE = 'An enchantment on something she wears.';
-const READING = `1. ${LINE}\nWard Charm: ${NYX.name} is warded against harm.`;
+const LINE = 'She wears an enchanted item.';
+const READING = `1. ${LINE}\n${NYX.name} is warded against harm.`;
 
 const MENU = {
   persona_id: NYX_PERSONA_ID,
@@ -93,7 +93,7 @@ test('the look window studies a finding, and the persona menu offers the Study q
   await nameButton.click();
   const menu = page.getByRole('menu');
   await menu.getByRole('menuitem', { name: 'Study' }).hover();
-  await expect(page.getByRole('menuitem', { name: 'Who this is' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Identity' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Hidden things' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Mood' })).toBeVisible();
   await page.waitForTimeout(300); // let the submenu finish fading in
@@ -109,7 +109,7 @@ test('the look window studies a finding, and the persona menu offers the Study q
   await page.screenshot({ path: testInfo.outputPath('2-look-with-finding.png') });
 
   await dialog.getByRole('button', { name: 'Study', exact: true }).last().click();
-  await expect(page.getByRole('menuitem', { name: 'Study with Witchsight' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Cast Witchsight' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('3-study-menu.png') });
   await page.keyboard.press('Escape');
 

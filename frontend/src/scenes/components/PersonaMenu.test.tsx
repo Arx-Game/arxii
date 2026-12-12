@@ -364,7 +364,7 @@ describe('PersonaMenu', () => {
     });
   });
 
-  // Regression for #5403; since #5423 the sight is cast by a "Study with" choice.
+  // Regression for #5403; since #5423 the sight is cast by a "Cast {sight}" choice.
   it('asks before a sight that would cost Soulfray, then casts it with the consent', async () => {
     const user = userEvent.setup();
     const look = {
@@ -423,7 +423,7 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
     await user.click(await screen.findByRole('button', { name: 'Study' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Study with <sight>' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cast <sight>' }));
 
     expect(await screen.findByText('<stage description>')).toBeInTheDocument();
     expect(screen.queryByText('<telnet instruction>')).not.toBeInTheDocument();
@@ -474,7 +474,7 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
     await user.click(await screen.findByRole('button', { name: 'Study' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Study with <sight>' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cast <sight>' }));
 
     expect(await screen.findByText('<cast line>')).toBeInTheDocument();
     expect(screen.queryByText('<sight chip>')).not.toBeInTheDocument();
@@ -623,8 +623,8 @@ describe('PersonaMenu', () => {
     await screen.findByRole('menu');
     // Look, Glance and View sheet come first; Study is the fourth item.
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
-    await screen.findByText('Who this is');
-    await user.click(screen.getByText('Who this is'));
+    await screen.findByText('Identity');
+    await user.click(screen.getByText('Identity'));
 
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'study' },

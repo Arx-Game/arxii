@@ -583,7 +583,10 @@ kit instance) are unaffected (baseline unchanged). The Manipulation-folding
 `world/npc_services/functionaries.py` (`random_active_functionary`). Since #5423 identify is
 the `study` action's identity purpose (`actions/definitions/study.py`); telnet `identify
 <target>[=<guess>]` is an alias of `study` (`commands/study.py`), and the web persona menu's
-Study submenu offers "Who this is". See "Studying" below.
+Study submenu offers "Identity". The answers are "That is {name}.", "You can't place who is
+underneath.", "You already know this face." and, on a botch, "That is {wrong name}.", which reads
+exactly like a success (owner ruling on PR #5508). An identity study puts no line in the room;
+only the target may notice, privately. See "Studying" below.
 
 ## Studying (#5423, ADR-5423-A) [BUILT & WIRED]
 
@@ -600,12 +603,14 @@ it.
 | "Already studied" | `Room.line_cooldowns` (`world/narrative/line_cooldowns.py`) | In memory, not a table (owner ruling on PR #5508): `studied_finding_key(look_result_pk, finding_key)` waits in the viewer's room for a day, and a finished scene forgets every one in its room (`LineCooldowns.forget_kind`). So a target's notice roll and a botch's wrong answer happen once per found thing per scene. A restart forgets them: a repeat study may give the target another notice roll, and a botch may give a different wrong answer. |
 | `StudyKind` | `world/forms/constants.py` | The purposes and finding kinds: `identity`, `mood`, `threat`, `credits`, `enchantment`, `hidden_condition`. |
 | `read_look(viewer_sheet, face) -> SightRead` | `world/forms/services/study.py` | What a look the player chose shows and what her senses read: the details true sight raises, the aura (less the target's veil), scar detail, perks, and the category line of each hidden thing a sense finds (`findings`). Rolls only when there is something to read, and the target may notice only when the look read something. |
-| `study_person(viewer_sheet, target_sheet, *, purpose, guess, discreet, tell)` | same | A general study (blank purpose) lists the lines found, numbered; a handle, a number or a worn piece's name studies one finding; `identity` and `mood` ask a named question. |
+| `study_person(viewer_sheet, target_sheet, *, purpose, guess, discreet, tell)` | same | A general study (blank purpose) lists the lines found, numbered; a handle, a number or a worn piece's name studies one finding, answered by its sight text alone (its name when it has none); `identity`, `mood` and `threat` ask a named question. |
+| Threat (`_study_threat`) | same | How dangerous a person is next to the viewer, on anyone present (owner ruling on PR #5508). On an opponent the viewer fights it is `consider_opponent`'s reading. Anywhere else it reads the look's one roll through consider's own bands (`world.combat.consider.read_band`): the level gap between the two characters, and a failed roll reports a confidently wrong band, seeded by the stored roll so it reads the same each time. "{name} is {band}." names the face shown; fine bands need an assessing covenant role and a face the viewer is cleared to see under (`sees_real_face`), and a mask she has not seen through reads in the coarse bands. Benign: never noticed. |
+| `study_after_cast(participant, action)` | same | Round resolution calls it right after a caster's main action (`pc_action.resolve_pc_action`): a study made with a sight in a fight ("Cast {sight}") is held in the room's memory (`Room.studies_after_cast`, `world/forms/studies_after_cast.py`) and read in the round that resolves its cast, so cast and study are one round in or out of a fight. A restart before the round resolves forgets the study; the cast still goes off. |
 | `study_item(viewer_sheet, item, *, purpose, discreet)` | same | A thing's enchantments and, for a viewer the credits do not name, its credits. |
 | `reads`, `reading_level`, `condition_concealment`, `hidden_findings`, `item_findings` | same | The reading rule: the stored roll plus `sight_levels` of the capability the finding needs, less its concealment; above 0 reads. A finding whose category names a `revealed_by` capability is closed to a viewer at 0 in it. |
-| `target_may_notice(key, target_sheet, *, line, word, ease)` | `world/forms/services/looks.py` | The target's silent Perception roll against the look or study. A look reads "{name} is looking at you very closely."; an invasive study reads "{name}'s gaze settles on {what}.". |
-| `StudyAction` (`study`), `StudyItemAction` (`study_item`) | `actions/definitions/study.py` | The registry actions. `technique_id` casts a sight first through the scene-adaptive dispatch ("Study with"); in a fight the cast waits for the round. `purpose="threat"` with `opponent_id` reads `consider_opponent`. |
-| `CmdStudy` | `commands/study.py` | `study <name> [for <thing>] [with <technique>]`, `study <name>'s <item>`, `/discreet`, `/tell`; aliases `identify` and `sense`. |
+| `target_may_notice(key, target_sheet, *, line, word, ease)` | `world/forms/services/looks.py` | The target's silent Perception roll against the look or study. A look reads "{name} watches you closely."; an invasive study reads "{name} studies your face.", "{name} studies you." or "{name} studies your attire.". |
+| `StudyAction` (`study`), `StudyItemAction` (`study_item`) | `actions/definitions/study.py` | The registry actions. `technique_id` casts a sight first through the scene-adaptive dispatch ("Cast {sight}"); in a fight the cast is declared for the round, the player reads "You ready your action for this round.", and the study is read when the round resolves the cast. `purpose="threat"` with `opponent_id` reads `consider_opponent`; without one it studies the person. A face that has left reads "You can't see them from here."; a thing no longer seen, "You can't see that.". |
+| `CmdStudy` | `commands/study.py` | `study <name> [for <thing>] [with <sight>]`, `study <name>'s <item>`, `/discreet`, `/tell`; aliases `identify` and `sense`. |
 | Web | `LookDialog.tsx`, `PersonaMenu.tsx`, `ItemDetailPanel.tsx` | The look panel's Study menu, its numbered finding lines with a Study link each, the persona menu's Study submenu, and the item panel's Study button. |
 
 **Who notices.** A look with no sense up that sees through nothing tells nobody and rolls
@@ -614,10 +619,12 @@ nothing. A look or a general study that read something may be noticed once. An i
 roll per finding per scene; `discreet` asks it at Hard, and the `study` lever category's
 `sense_being_studied` (target) and `discreet_study` (studier) totals ease and harden it. A
 benign study (mood, threat, credits) is never noticed. `study/tell` makes the bearer of a
-behaviour-altering hold aware of it (`is_aware`).
+behaviour-altering hold aware of it (`is_aware`); the studier reads "You tell {name} what you
+see." and the bearer gets no line. No study puts a line in the room.
 
 **Mood.** A mood study needs the Empathy specialization, and reads on the one roll raised by
-`sight_levels` of the Empathy value. The "Sense Mood" check type is no longer read.
+`sight_levels` of the Empathy value. The "Sense Mood" check type is no longer read. With no
+mood set it reads "You sense nothing special.".
 
 **Credits.** An item's credits ("Made by X for Y. Designed by Z.") are shown only to the people
 they name, and staff (`world.items.services.crafted_display.is_credited`); anyone else reads

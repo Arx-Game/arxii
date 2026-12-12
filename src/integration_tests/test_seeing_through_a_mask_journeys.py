@@ -55,7 +55,7 @@ class SeeingThroughAMask(JourneyCase):
         """
         with force_check_outcome(self.miss) as capture:
             told = self.telnet(viewer, f"identify {mask}")
-        self.assertIn("You can't place who's really underneath", told)
+        self.assertIn("You can't place who is underneath.", told)
         # The first roll is the look's; the second is hers, to notice the study (#5423).
         return capture.calls[0].target_difficulty
 

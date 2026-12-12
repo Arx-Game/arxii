@@ -169,10 +169,10 @@ def _build_readings() -> dict[tuple[str, str], LeverReading]:
         ),
         # Studying someone (#5423), read in ``world.forms.services.study``.
         (STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME): LeverReading(
-            "to study someone without being noticed", ReadsAs.NUMBER
+            "to study unnoticed", ReadsAs.NUMBER
         ),
         (STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME): LeverReading(
-            "to notice being studied", ReadsAs.NUMBER
+            "to notice someone studying you", ReadsAs.NUMBER
         ),
         (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
             "Can train magic skills without a mentor", ReadsAs.YES_OR_NO

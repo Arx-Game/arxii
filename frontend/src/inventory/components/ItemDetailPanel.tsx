@@ -237,7 +237,7 @@ function ItemContent({
     })
       .then((result) => setStudyNote(result.message ?? null))
       .catch((err: unknown) => {
-        toast.error(err instanceof Error ? err.message : 'Failed to study the item.');
+        toast.error(err instanceof Error ? err.message : 'Study failed.');
       });
   }
   const isConsumable = item.template?.is_consumable ?? false;

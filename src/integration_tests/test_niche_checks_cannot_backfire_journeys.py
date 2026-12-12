@@ -60,8 +60,8 @@ from world.traits.models import CheckOutcome, ResultChart
 
 SLIPPED = "Your hands slip and you catch the ledge."
 FELL = "You fall to the quarry floor."
-CANT_PLACE = "You can't place who's really underneath"
-FAKE_ID = "You'd swear that's Old Marta... but you're wrong."
+CANT_PLACE = "You can't place who is underneath."
+FAKE_ID = "That is Old Marta."
 
 
 class _NicheCase(JourneyCase):

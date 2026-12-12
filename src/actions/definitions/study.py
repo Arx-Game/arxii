@@ -7,7 +7,8 @@ the condition-detection action became purposes of study:
 - a general study (no ``purpose``) lists the category of each hidden thing found;
 - ``identity`` asks who is under a mask (with an optional ``guess``);
 - ``mood`` reads a declared mood (needs the Empathy specialization);
-- ``threat`` reads a combat opponent (``consider_opponent``, unchanged);
+- ``threat`` reads how dangerous a person is next to the viewer: ``consider_opponent`` on a
+  combat opponent, consider's own bands on the look's roll for anyone else;
 - a finding's handle (the web), its number or a worn piece's name (telnet) reads that thing.
 
 Study is a no-consent private reading (ADR-0024, "consent gates behavior, not benefit"), so
@@ -15,7 +16,9 @@ it dispatches through the registry, never the consent pipeline. An invasive stud
 a hidden condition, an enchantment someone wears) is an action aimed at the target: its intent
 event names her, so staff triggers and wards can react. A benign study names nobody.
 
-``technique_id`` casts a sight technique first, then studies: the "Study with" choice.
+``technique_id`` casts a sight technique first, then studies: the "Cast {sight}" choice. Out of
+a fight both happen now; in a fight the cast is declared for the round and the study is held
+until the round resolves it, so both still take one round (owner ruling, PR #5508).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
-from actions.constants import ActionCategory, TargetKind
+from actions.constants import READY_FOR_ROUND_LINE, ActionCategory, TargetKind
 from actions.definitions.item_helpers import (
     emit_typed_item_intent,
     resolve_item_instance,
@@ -34,21 +37,17 @@ from actions.definitions.item_helpers import (
 )
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.kwarg_parsing import truthy_kwarg
-from actions.prerequisites import Prerequisite, resolve_actor_sheet
+from actions.prerequisites import CANNOT_SEE_MESSAGE, Prerequisite, resolve_actor_sheet
 from actions.target_menu_types import MENU_TARGET_KEY
 from actions.target_resolution import persona_answers_for, resolve_persona_pk_to_character
 from actions.types import ActionResult, TargetFilters, TargetType
 from world.forms.constants import StudyKind
+from world.forms.studies_after_cast import StudyAfterCast
 
 if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.items.models import ItemInstance
 
-STUDY_WHOM_MESSAGE = "Study whom? Use: study <name> [for <thing>] [with <technique>]"
-STUDY_WHAT_MESSAGE = "That isn't available to study."
-_NOT_IN_A_FIGHT_MESSAGE = "There is no fight here to read a threat in."
-#: A "Study with" cast declared for a fight's round: the study waits for the sight.
-SIGHT_WITH_THE_ROUND_LINE = "The sight is cast with the round. Study once it takes hold."
 
 #: The purposes of a study that are aimed at the target: her intent event names her.
 _BENIGN_PURPOSES = frozenset({"", StudyKind.MOOD, StudyKind.THREAT})
@@ -94,21 +93,23 @@ class StudyTargetPrerequisite(Prerequisite):
         from world.forms.services.study import (  # noqa: PLC0415
             NO_EMPATHY_LINE,
             NO_MASK_LINE,
+            OWN_FACE_LINE,
             can_read_mood,
         )
 
         kwargs = (context or {}).get("kwargs", {})
         purpose = _purpose(kwargs)
-        if purpose == StudyKind.THREAT:
+        if purpose == StudyKind.THREAT and _fight_opponent(actor, kwargs) is not None:
             return True, ""
         found = _study_target(kwargs)
         if found is None:
-            return False, STUDY_WHOM_MESSAGE
+            # The face clicked has left: the look's own refusal.
+            return False, LOOK_NOT_VISIBLE_MESSAGE
         if found == actor:
             # Her own face is her own; there is nothing of herself to study.
             return (
                 False,
-                NO_MASK_LINE if purpose == StudyKind.IDENTITY else LOOK_NOT_VISIBLE_MESSAGE,
+                OWN_FACE_LINE if purpose == StudyKind.IDENTITY else LOOK_NOT_VISIBLE_MESSAGE,
             )
         if _unseen(actor, found, kwargs):
             return False, LOOK_NOT_VISIBLE_MESSAGE
@@ -123,12 +124,19 @@ class StudyTargetPrerequisite(Prerequisite):
         return True, ""
 
 
-def _cast_first(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | None:
-    """Cast the sight technique a "Study with" names; None when there is none to cast.
+@dataclass(frozen=True)
+class _Deferred:
+    """A "Cast {sight}" declared for a fight's round: the study is held until it resolves."""
 
-    The cast goes the way every cast goes (the scene-adaptive dispatch), so in a fight it is
-    declared for the round and the study waits for it. A refused cast, or one waiting on the
-    player to accept its Soulfray, is the answer: the study waits for the cast.
+    technique_id: int
+
+
+def _cast_first(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | _Deferred | None:
+    """Cast the sight technique a "Cast {sight}" names; None when there is none to cast.
+
+    The cast goes the way every cast goes (the scene-adaptive dispatch). In a fight it is
+    declared for the round, and the caller holds the study until the round resolves the cast.
+    A refused cast, or one waiting on the player to accept its Soulfray, is the answer.
     """
     from actions.kwarg_parsing import id_kwarg  # noqa: PLC0415
 
@@ -148,11 +156,17 @@ def _cast_first(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | None:
         },
     )
     if dispatched.deferred:
-        return ActionResult(success=False, message=SIGHT_WITH_THE_ROUND_LINE)
+        return _Deferred(technique_id=technique_id)
     detail = dispatched.detail
     if isinstance(detail, ActionResult):
         return detail
-    return ActionResult(success=False, message=SIGHT_WITH_THE_ROUND_LINE)
+    return ActionResult(success=False, message=CANNOT_SEE_MESSAGE)
+
+
+def _hold_for_round(actor: ObjectDB, viewer_pk: int, study: StudyAfterCast) -> ActionResult:
+    """Hold a study for the sight its round will resolve, and confirm the readied action."""
+    actor.location.studies_after_cast.hold(viewer_pk, study)
+    return ActionResult(success=True, message=READY_FOR_ROUND_LINE)
 
 
 def _with_cast(cast: ActionResult | None, result: ActionResult) -> ActionResult:
@@ -166,20 +180,32 @@ def _with_cast(cast: ActionResult | None, result: ActionResult) -> ActionResult:
     )
 
 
-def _threat(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult:
-    """A combat opponent's threat, read by ``consider_opponent`` (#2716), unchanged."""
-    from world.combat.consider import consider_opponent  # noqa: PLC0415
+def _fight_opponent(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[Any, Any] | None:
+    """(participant, opponent) when ``opponent_id`` names an opponent the actor fights."""
     from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
 
+    opponent_id = kwargs.get("opponent_id")
+    if opponent_id is None:
+        return None
     sheet = resolve_actor_sheet(actor)
-    opponent = CombatOpponent.objects.filter(pk=kwargs.get("opponent_id")).first()
+    opponent = CombatOpponent.objects.filter(pk=opponent_id).first()
     if sheet is None or opponent is None:
-        return ActionResult(success=False, message=_NOT_IN_A_FIGHT_MESSAGE)
+        return None
     participant = CombatParticipant.objects.filter(
         encounter_id=opponent.encounter_id, character_sheet=sheet
     ).first()
-    if participant is None:
-        return ActionResult(success=False, message=_NOT_IN_A_FIGHT_MESSAGE)
+    return (participant, opponent) if participant is not None else None
+
+
+def _threat(actor: ObjectDB, kwargs: dict[str, Any]) -> ActionResult | None:
+    """A combat opponent's threat, read by ``consider_opponent`` (#2716), unchanged; None
+    when ``opponent_id`` names no opponent the actor fights, so a person is studied."""
+    from world.combat.consider import consider_opponent  # noqa: PLC0415
+
+    pair = _fight_opponent(actor, kwargs)
+    if pair is None:
+        return None
+    participant, opponent = pair
     return ActionResult(success=True, message=consider_opponent(participant, opponent).prose)
 
 
@@ -234,25 +260,32 @@ class StudyAction(Action):
 
         purpose = _purpose(kwargs)
         if purpose == StudyKind.THREAT:
-            return _threat(actor, kwargs)
+            in_fight = _threat(actor, kwargs)
+            if in_fight is not None:
+                return in_fight
         found = _study_target(kwargs)
         viewer = resolve_actor_sheet(actor)
         sheet = resolve_actor_sheet(found) if found is not None else None
         if viewer is None or sheet is None:
-            return ActionResult(success=False, message=STUDY_WHOM_MESSAGE)
+            return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
+        guess = str(kwargs.get("guess") or "").strip() or None
+        discreet = truthy_kwarg(kwargs.get("discreet"))
+        tell = truthy_kwarg(kwargs.get("tell"))
         cast = _cast_first(actor, kwargs)
+        if isinstance(cast, _Deferred):
+            study = StudyAfterCast(
+                technique_id=cast.technique_id,
+                purpose=purpose,
+                target_pk=found.pk,
+                guess=guess,
+                discreet=discreet,
+                tell=tell,
+            )
+            return _hold_for_round(actor, viewer.pk, study)
         if cast is not None and not cast.success:
             return cast
-        if purpose == StudyKind.IDENTITY:
-            _log_identity_study(actor)
-        guess = str(kwargs.get("guess") or "").strip() or None
         outcome = study_person(
-            viewer,
-            sheet,
-            purpose=purpose,
-            guess=guess,
-            discreet=truthy_kwarg(kwargs.get("discreet")),
-            tell=truthy_kwarg(kwargs.get("tell")),
+            viewer, sheet, purpose=purpose, guess=guess, discreet=discreet, tell=tell
         )
         data = {
             "findings": [
@@ -263,31 +296,6 @@ class StudyAction(Action):
         return _with_cast(
             cast, ActionResult(success=outcome.success, message=outcome.message, data=data)
         )
-
-
-def _log_identity_study(actor: ObjectDB) -> None:
-    """An identity study is a scene action with normal Interaction visibility (#1107): the
-    room's record says someone studied someone, never whom or what came of it."""
-    from world.scenes.interaction_services import (  # noqa: PLC0415
-        create_action_interaction_core,
-        get_active_scene,
-    )
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    sheet = resolve_actor_sheet(actor)
-    scene = get_active_scene(actor.location)
-    if sheet is None or scene is None:
-        return
-    try:
-        persona = active_persona_for_sheet(sheet)
-    except Persona.DoesNotExist:
-        return
-    create_action_interaction_core(
-        persona=persona,
-        scene=scene,
-        summary_label="studies someone closely, trying to place who they really are.",
-    )
 
 
 def _study_item_target(actor: ObjectDB, kwargs: dict[str, Any]) -> ItemInstance | None:
@@ -310,7 +318,7 @@ class _StudyItemPrerequisite(Prerequisite):
         del target
         kwargs = (context or {}).get("kwargs", {})
         if _study_item_target(actor, kwargs) is None:
-            return False, STUDY_WHAT_MESSAGE
+            return False, CANNOT_SEE_MESSAGE
         return True, ""
 
 
@@ -345,11 +353,16 @@ class StudyItemAction(Action):
         item = _study_item_target(actor, kwargs)
         viewer = resolve_actor_sheet(actor)
         if item is None or viewer is None:
-            return ActionResult(success=False, message=STUDY_WHAT_MESSAGE)
+            return ActionResult(success=False, message=CANNOT_SEE_MESSAGE)
+        purpose = _purpose(kwargs)
+        discreet = truthy_kwarg(kwargs.get("discreet"))
         cast = _cast_first(actor, kwargs)
+        if isinstance(cast, _Deferred):
+            study = StudyAfterCast(
+                technique_id=cast.technique_id, purpose=purpose, item_pk=item.pk, discreet=discreet
+            )
+            return _hold_for_round(actor, viewer.pk, study)
         if cast is not None and not cast.success:
             return cast
-        outcome = study_item(
-            viewer, item, purpose=_purpose(kwargs), discreet=truthy_kwarg(kwargs.get("discreet"))
-        )
+        outcome = study_item(viewer, item, purpose=purpose, discreet=discreet)
         return _with_cast(cast, ActionResult(success=outcome.success, message=outcome.message))

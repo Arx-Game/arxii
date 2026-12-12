@@ -118,13 +118,13 @@ class FeelingAndSensing(JourneyCase):
         self.assertIsNone(self.mood_of(self.ysmay))
 
     def test_sensing_a_mood_needs_the_empathy_and_a_check_and_names_its_target(self) -> None:
-        self.assertIn("Usage: sense <character>", self.telnet(self.wren, "sense"))
+        self.assertIn("Usage: sense <name>", self.telnet(self.wren, "sense"))
         self.assertIn("Could not find 'Nobody'.", self.telnet(self.wren, "sense Nobody"))
         self.assertIn("You lack the empathy to read others.", self.telnet(self.wren, "sense Ysmay"))
 
         self.give_empathy(self.wren)
         # With no Perception check authored there is no roll to read a mood on (#5423).
-        self.assertIn("Nothing more comes clear.", self.telnet(self.wren, "sense Ysmay"))
+        self.assertIn("You see nothing more.", self.telnet(self.wren, "sense Ysmay"))
 
         # Someone who is not here is not read.
         elsewhere = self.make_room("The Cellar")
@@ -139,10 +139,10 @@ class FeelingAndSensing(JourneyCase):
         self.give_empathy(self.wren)
         self.watch(self.ysmay)
 
-        # No declared mood: the read is of a settled heart.
+        # No declared mood: nothing special reads.
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):
             told = self.telnet(self.wren, "sense Ysmay")
-        self.assertIn("You sense that Ysmay's feelings are settled.", told)
+        self.assertIn("You sense nothing special.", told)
 
         # The roll is kept for the scene: a mood declared since reads on it, no new roll.
         self.telnet(self.ysmay, "feel Angry")
@@ -158,7 +158,7 @@ class FeelingAndSensing(JourneyCase):
         )
         with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
             told = self.telnet(self.hobb, "sense Ysmay")
-        self.assertIn("Nothing more comes clear.", told)
+        self.assertIn("You see nothing more.", told)
         self.assertNotIn("angry", told)
 
         # Ysmay was never told she was read, in any outcome.

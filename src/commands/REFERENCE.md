@@ -1231,8 +1231,10 @@ read it when working on a specific command. The traps that apply to every comman
 - **`study.py`**: `CmdStudy` (`study`, aliases `identify` and `sense`, #5423) - a bare
   `ArxCommand` delegate to `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or a
   thing on the floor (`actions/definitions/study.py`); no consent flow (a private perception
-  roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <technique>]`, `/discreet`,
+  roll, ADR-0024). Grammar: `study <name> [for <thing>] [with <sight>]`, `/discreet`,
   `/tell`; `identify <name>[=<guess>]` is a study for identity and `sense <name>` one for mood.
+  `study <name> for threat` names a fight's opponent (`opponent_id`) when one by that name is
+  here, and otherwise studies the person present.
   The target resolves through `search_or_raise`, so a masked character is still named by key.
   Typed in `integration_tests/test_studying_journeys.py` and
   `integration_tests/test_working_the_town_journeys.py` (`SeeingWhoIsUnderTheMask`).

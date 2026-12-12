@@ -539,10 +539,11 @@ Built: a magical sight is a capability (aura sight, scar sight, perk sight, true
 aura veil against aura sight) that any condition grants at a value, so a cast, worn gear, a
 species benefit or a perk can carry one, and no look uses it up. `study` is one act that reads
 the scene's one look roll for something more: the hidden conditions and worn enchantments a sense
-finds, the identity under a mask (telnet `identify`), a mood (telnet `sense`), a threat in a
-fight, and a piece's credits, which now show only to the people they name. The look panel has a
-Study menu and numbered finding lines, the persona menu a Study submenu, and the item panel a
-Study button; "Study with" casts a sight first. An invasive study may be noticed once a scene,
+finds, the identity under a mask (telnet `identify`), a mood (telnet `sense`), how much of a
+threat anyone present is (consider's bands, in a fight or out of one), and a piece's credits,
+which now show only to the people they name. The look panel has a Study menu and numbered
+finding lines, the persona menu a Study submenu, and the item panel a Study button; "Cast
+{sight}" casts a sight and studies with it in one action, in one round even in a fight. An invasive study may be noticed once a scene,
 less so with `/discreet`. A clue can be gated on a sight's strength (`min_capability`).
 Details: `docs/systems/appearance_and_identity.md` "Studying", `docs/systems/conditions.md`
 "Magical sight".

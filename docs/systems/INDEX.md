@@ -1979,7 +1979,9 @@ shapeshift lifecycle.
   / `real_traits` / `FaceRead` (one reading of a face per render)
   (`services/appearance.py`, #5403, ADR-5403-A), `glance_reveal` / `roll_once` / `face_roll_once`
   (`services/looks.py`, one roll per face per scene or day), `read_look` / `study_person` /
-  `study_item` (`services/study.py`, #5423), `edit_details` /
+  `study_item` / `study_after_cast` (`services/study.py`, #5423; a study made with a sight in a
+  fight waits in `Room.studies_after_cast`, `studies_after_cast.py`), `sees_real_face`
+  (`services/identification.py`), `edit_details` /
   `read_details_editor` (`services/details_editor.py`, `/api/forms/details-box/`),
   `change_appearance(..., blend=)` (#2632 — blend ADDS the color: composite value +
   component rows; a full application clears components),

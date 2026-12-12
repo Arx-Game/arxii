@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 
 #: What the target privately reads on noticing a look that saw through (call 86). ``name`` is
 #: the persona the viewer is wearing, never the character behind it.
-NOTICED_LINE = "{name} is looking at you very closely."
+NOTICED_LINE = "{name} watches you closely."
 
 #: The owner's and staff's read of a character: they never roll.
 SEES_EVERYTHING = AppearanceReveal(everything=True)

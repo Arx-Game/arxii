@@ -208,6 +208,20 @@ def is_masked_from(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -
     return own.pk != presented.pk
 
 
+def sees_real_face(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:
+    """Whether the viewer is cleared to see who is under ``target_sheet``'s face (#5423).
+
+    True when the face is no mask to her, or when she already holds the discovery that links
+    the face to the person under it.
+    """
+    from world.scenes.services import persona_discovery_between  # noqa: PLC0415
+
+    if not is_masked_from(viewer_sheet, target_sheet):
+        return True
+    presented, true = _target_persona_pair(target_sheet.character)
+    return persona_discovery_between(presented, true, viewer_sheet) is not None
+
+
 def presented_disguise_kind(target_character) -> str:
     """The ``DisguiseKind`` the target is presenting: the active overlay's kind, else MUNDANE.
 
@@ -312,16 +326,18 @@ _BOTCH_SUCCESS_LEVEL = -2
 # Player-facing copy. FAILURE and AUTO_FAIL deliberately share the exact same string (the oracle
 # rule — a player must never be able to tell "you rolled and missed" apart from "this was never
 # rollable"); see IdentificationResult.player_message and the dedicated indistinguishability test.
-_FAILURE_MESSAGE = "You can't place who's really underneath — nothing about them gives it away."
-_ALREADY_KNOWN_MESSAGE = "You already know exactly who this is."
+# Wording ruled by the owner on PR #5508 (2026-12-12). A botch reads exactly like a success:
+# the player is never told the name is wrong.
+_FAILURE_MESSAGE = "You can't place who is underneath."
+_ALREADY_KNOWN_MESSAGE = "You already know this face."
 
 
 def _success_message(true_name: str) -> str:
-    return f"It clicks — that's unmistakably {true_name}."
+    return f"That is {true_name}."
 
 
 def _botch_message(functionary_name: str) -> str:
-    return f"You'd swear that's {functionary_name}... but you're wrong."
+    return f"That is {functionary_name}."
 
 
 def _failure_result() -> IdentificationResult:

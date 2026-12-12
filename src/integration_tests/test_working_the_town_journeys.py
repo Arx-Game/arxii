@@ -729,7 +729,7 @@ class RunningASpyNetwork(JourneyCase):
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
 
 
-CANT_PLACE = "You can't place who's really underneath"
+CANT_PLACE = "You can't place who is underneath."
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -755,16 +755,13 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
 
     def test_a_mask_is_seen_through_or_not(self) -> None:
         for line, reply in (
-            ("identify", "Identify whom?"),
+            ("identify", "Usage: identify <name>[=<guess>]"),
             ("identify Nobody", "Could not find 'Nobody'."),
-            ("identify Ysmay", "Their face is their own; there is no mask to see through."),
+            ("identify Ysmay", "They wear no mask."),
         ):
             self.assertIn(reply, self.telnet(self.hobb, line))
         self.telnet(self.ysmay, "persona mask Stag Mask")
-        self.assertIn(
-            "Their face is their own; there is no mask to see through.",
-            self.telnet(self.ysmay, "identify Ysmay"),
-        )
+        self.assertIn("You wear no mask.", self.telnet(self.ysmay, "identify Ysmay"))
 
         with force_check_outcome(self.miss) as capture:
             self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask"))
@@ -779,9 +776,7 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         # Naming the right person reads the same roll a level higher, which places her.
         with force_check_outcome(self.success) as capture:
-            self.assertIn(
-                "that's unmistakably Ysmay.", self.telnet(self.wat, "identify Stag Mask=Ysmay")
-            )
+            self.assertIn("That is Ysmay.", self.telnet(self.wat, "identify Stag Mask=Ysmay"))
         # Wat's roll, and Ysmay's to notice him studying her face.
         self.assertEqual(len(capture.calls), 2)
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
@@ -789,23 +784,17 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         # A scene gives each of them a new roll.
         self.telnet(self.hobb, "scene start The Second Hour")
         with force_check_outcome(self.success):
-            self.assertIn(
-                "that's unmistakably Ysmay.", self.telnet(self.hobb, "identify Stag Mask")
-            )
+            self.assertIn("That is Ysmay.", self.telnet(self.hobb, "identify Stag Mask"))
         self.assertEqual(PersonaDiscovery.objects.count(), 2)
-        self.assertIn(
-            "You already know exactly who this is.", self.telnet(self.hobb, "identify Stag Mask")
-        )
+        self.assertIn("You already know this face.", self.telnet(self.hobb, "identify Stag Mask"))
         self.assertEqual(PersonaDiscovery.objects.count(), 2)
 
         FunctionaryFactory(
             role=NPCRoleFactory(name="Barkeep"), room=self.profile, name_override="Old Marta"
         )
+        # A botch names the wrong person exactly as a success names the right one.
         with force_check_outcome(self.botch):
-            self.assertIn(
-                "You'd swear that's Old Marta... but you're wrong.",
-                self.telnet(self.maud, "identify Stag Mask"),
-            )
+            self.assertIn("That is Old Marta.", self.telnet(self.maud, "identify Stag Mask"))
         # The repeat of a botch names nobody.
         with force_check_outcome(self.success):
             told = self.telnet(self.maud, "identify Stag Mask")
@@ -813,15 +802,16 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         self.assertNotIn("Old Marta", told)
         self.assertEqual(PersonaDiscovery.objects.count(), 2)
 
-    def test_the_attempt_is_logged_without_naming_anyone(self) -> None:
+    def test_the_attempt_puts_no_line_in_the_room(self) -> None:
+        """The owner ruled out a room line for studying a face (PR #5508): only the masked
+        target may notice, privately."""
         self.telnet(self.ysmay, "persona mask Stag Mask")
         self.telnet(self.hobb, "scene start The Masked Hour")
+        before = Interaction.objects.count()
         with force_check_outcome(self.miss):
             self.telnet(self.hobb, "identify Stag Mask")
-        logged = Interaction.objects.get(content__contains="studies someone closely")
-        self.assertEqual(logged.persona, self.hobb.sheet_data.primary_persona)
-        self.assertNotIn("Ysmay", logged.content)
-        self.assertNotIn("Stag", logged.content)
+        self.assertEqual(Interaction.objects.count(), before)
+        self.assertNotIn("Hobb", self.said(self.maud))
 
 
 class FakeClock:

@@ -33,6 +33,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
+import random
 from typing import TYPE_CHECKING
 
 from django.utils import timezone
@@ -58,6 +59,7 @@ from world.scenes.action_constants import DifficultyChoice
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.character_sheets.types import PronounsData
+    from world.combat.models import CombatParticipant, CombatRoundAction
     from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.forms.models import LookResult
     from world.forms.services.appearance import FaceRead
@@ -66,35 +68,38 @@ if TYPE_CHECKING:
 #: A finding reads at a reading level above this (a success).
 READS_ABOVE = 0
 
-#: The category line for a hidden condition on a person. PLACEHOLDER wording.
-HIDDEN_CONDITION_LINE = "Something is working on {object}."
-#: The category line for an enchantment on something a person wears. PLACEHOLDER wording.
-ENCHANTMENT_LINE = "An enchantment on something {subject} {wears}."
-#: What a study that found nothing, or failed, tells the studier. PLACEHOLDER wording.
-NOTHING_COMES_CLEAR = "Nothing more comes clear."
-#: What the target of an invasive study reads on noticing it; ``{what}`` is what drew it.
-STUDY_NOTICED_LINE = "{name}'s gaze settles on {what}."
-#: What the studier reads on telling the target of a compulsion she found.
-TOLD_THEM_LINE = "You tell them what you see working on them."
+# Player-facing wording ruled by the owner on PR #5508 (2026-12-12); pronouns follow the target.
+#: The category line for a hidden curse, compulsion or corruption on a person.
+HIDDEN_CONDITION_LINE = "There's something strange about {object}."
+#: The category line for an enchantment on something a person wears.
+ENCHANTMENT_LINE = "{subject} {wears} an enchanted item."
+#: What a study that found nothing, or failed, tells the studier.
+NOTHING_COMES_CLEAR = "You see nothing more."
+#: What the studier reads on telling the target of a compulsion she found; the target gets
+#: no line (she becomes aware of it).
+TOLD_THEM_LINE = "You tell {name} what you see."
 #: The studier's answer when she has no Empathy to read a mood with.
 NO_EMPATHY_LINE = "You lack the empathy to read others."
-#: The answer for an identity study at a face that is her own.
-NO_MASK_LINE = "Their face is their own; there is no mask to see through."
-SETTLED_MOOD_LINE = "You sense that {name}'s feelings are settled."
+#: The answer for an identity study at a face that wears no mask, and at her own face.
+NO_MASK_LINE = "They wear no mask."
+OWN_FACE_LINE = "You wear no mask."
+SETTLED_MOOD_LINE = "You sense nothing special."
 SENSED_MOOD_LINE = "You sense that {name} feels {mood}."
+#: A threat read outside a fight: the face's name and the band ``consider`` reports.
+THREAT_LINE = "{name} is {band}."
 
-#: What drew an invasive study's gaze, as the target reads it, by kind.
-_WHAT_DREW_IT = {
-    StudyKind.IDENTITY: "your face",
-    StudyKind.HIDDEN_CONDITION: "you",
-    StudyKind.ENCHANTMENT: "something you wear",
+#: What the target of an invasive study privately reads on noticing it, by kind.
+_NOTICED_LINES = {
+    StudyKind.IDENTITY: "{name} studies your face.",
+    StudyKind.HIDDEN_CONDITION: "{name} studies you.",
+    StudyKind.ENCHANTMENT: "{name} studies your attire.",
 }
 
 #: The specialization a mood study needs (#2994). Content: an unauthored one gates mood off.
 MOOD_SPECIALIZATION_NAME = "Empathy"
 
 #: Named questions a study asks of a person or a thing, as the client and telnet send them.
-PERSON_PURPOSES = (StudyKind.IDENTITY, StudyKind.MOOD)
+PERSON_PURPOSES = (StudyKind.IDENTITY, StudyKind.MOOD, StudyKind.THREAT)
 ITEM_PURPOSES = (StudyKind.CREDITS, StudyKind.ENCHANTMENT)
 
 #: The level a thing nobody holds is read at: difficulty never scales to the roller.
@@ -230,7 +235,7 @@ def hidden_findings(target_sheet: CharacterSheet, pronouns: PronounsData) -> lis
         revealed_by = instance.condition.category.revealed_by
         if kind == StudyKind.ENCHANTMENT:
             line = ENCHANTMENT_LINE.format(
-                subject=pronouns["subject"], wears=_verb_for(pronouns["subject"])
+                subject=pronouns["subject"].capitalize(), wears=_verb_for(pronouns["subject"])
             )
             key = f"enchantment:{instance.pk}"
         else:
@@ -424,7 +429,7 @@ def _notice_study(
     ease = lever_total(target_sheet, STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME) - lever_total(
         key.viewer, STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME
     )
-    line = STUDY_NOTICED_LINE.replace("{what}", _WHAT_DREW_IT.get(kind, "you"))
+    line = _NOTICED_LINES.get(kind, _NOTICED_LINES[StudyKind.HIDDEN_CONDITION])
     target_may_notice(
         key,
         target_sheet,
@@ -447,8 +452,7 @@ def _finding_answer(finding: Finding, face: FaceRead) -> str:
     template = finding.template
     if template is None:
         return NOTHING_COMES_CLEAR
-    text = _filled_sight_text(template, face)
-    return f"{template.name}: {text}" if text else f"{template.name}."
+    return _filled_sight_text(template, face) or template.name
 
 
 def _tell_target(finding: Finding) -> bool:
@@ -481,10 +485,10 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
     from world.forms.services.appearance import FaceRead  # noqa: PLC0415
 
     face = FaceRead(target_sheet)
-    if purpose == StudyKind.IDENTITY:
-        return _study_identity(viewer_sheet, target_sheet, guess=guess, discreet=discreet)
-    if purpose == StudyKind.MOOD:
-        return _study_mood(viewer_sheet, target_sheet, face)
+    if purpose in PERSON_PURPOSES:
+        return _named_question(
+            viewer_sheet, target_sheet, face, purpose=purpose, guess=guess, discreet=discreet
+        )
 
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
@@ -514,8 +518,26 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     message = _finding_answer(finding, face)
     if tell and _tell_target(finding):
-        message = f"{message}\n{TOLD_THEM_LINE}"
+        name = face.persona.name if face.persona is not None else target_sheet.character.key
+        message = f"{message}\n{TOLD_THEM_LINE.format(name=name)}"
     return StudyResult(success=True, message=message)
+
+
+def _named_question(  # noqa: PLR0913 - the named questions share study_person's arguments
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    face: FaceRead,
+    *,
+    purpose: str,
+    guess: str | None,
+    discreet: bool,
+) -> StudyResult:
+    """Identity, mood or threat: the questions a study asks by name."""
+    if purpose == StudyKind.IDENTITY:
+        return _study_identity(viewer_sheet, target_sheet, guess=guess, discreet=discreet)
+    if purpose == StudyKind.MOOD:
+        return _study_mood(viewer_sheet, target_sheet, face)
+    return _study_threat(viewer_sheet, target_sheet, face)
 
 
 def _listed(
@@ -625,9 +647,80 @@ def _study_mood(
     name = persona.name if persona is not None else target_sheet.character.key
     mood = target_sheet.current_mood
     if mood is None:
-        return StudyResult(success=True, message=SETTLED_MOOD_LINE.format(name=name))
+        return StudyResult(success=True, message=SETTLED_MOOD_LINE)
     return StudyResult(
         success=True, message=SENSED_MOOD_LINE.format(name=name, mood=mood.name.lower())
+    )
+
+
+def _fight_reading(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> str | None:
+    """``consider_opponent``'s reading when the viewer fights the target as an opponent."""
+    from world.combat.consider import consider_opponent  # noqa: PLC0415
+    from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    participant = (
+        CombatParticipant.objects.filter(character_sheet=viewer_sheet)
+        .exclude(encounter__status=RoundStatus.COMPLETED)
+        .select_related("encounter")
+        .order_by("-pk")
+        .first()
+    )
+    if participant is None:
+        return None
+    opponent = CombatOpponent.objects.filter(
+        encounter_id=participant.encounter_id, persona__character_sheet=target_sheet
+    ).first()
+    if opponent is None:
+        return None
+    return consider_opponent(participant, opponent).prose
+
+
+def _study_threat(
+    viewer_sheet: CharacterSheet, target_sheet: CharacterSheet, face: FaceRead
+) -> StudyResult:
+    """How dangerous the target is next to the viewer (#2716, #5423), benign and unnoticed.
+
+    In a fight on an opponent it is ``consider_opponent``'s reading. Anywhere else it reads the
+    look's one roll through consider's own bands: the gap between the two characters' levels,
+    and a failed roll reports a confidently wrong band, the same wrong band each time the
+    roll is read. Fine bands need an assessing covenant role and a face the viewer is cleared
+    to see under; a mask she has not seen through reads in the coarse bands only.
+    """
+    from world.combat.consider import (  # noqa: PLC0415
+        _has_engaged_assessment_role,
+        band_prose,
+        read_band,
+    )
+    from world.forms.services.identification import sees_real_face  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+
+    in_fight = _fight_reading(viewer_sheet, target_sheet)
+    if in_fight is not None:
+        return StudyResult(success=True, message=in_fight)
+    key = look_key(viewer_sheet, target_sheet)
+    if key is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    result, _created = face_roll_once(key, target_sheet)
+    if result is None:
+        return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    fine = _has_engaged_assessment_role(viewer_sheet) and sees_real_face(viewer_sheet, target_sheet)
+    gap = get_character_path_level(target_sheet.character) - get_character_path_level(
+        viewer_sheet.character
+    )
+    _true, reported = read_band(
+        gap,
+        result.success_level,
+        viewer_sheet,
+        fine=fine,
+        chooser=random.Random(result.pk).choice,  # noqa: S311 - a story pick, not security
+    )
+    persona = face.persona
+    name = persona.name if persona is not None else target_sheet.character.key
+    return StudyResult(
+        success=True, message=THREAT_LINE.format(name=name, band=band_prose(reported, fine=fine))
     )
 
 
@@ -697,9 +790,7 @@ def _item_answer(item: ItemInstance, finding: Finding) -> str:
         return " ".join(credit_sentences(item))
     if finding.template is None:
         return ""
-    text = finding.template.sight_text.strip()
-    name = finding.template.name
-    return f"{name}: {text}" if text else f"{name}."
+    return finding.template.sight_text.strip() or finding.template.name
 
 
 def study_item(
@@ -748,3 +839,52 @@ def _notice_wearer(viewer_sheet: CharacterSheet, wearer: CharacterSheet, *, disc
     if key is None:
         return
     _notice_study(key, wearer, kind=StudyKind.ENCHANTMENT, discreet=discreet)
+
+
+# --- A study made with a sight, in a fight -----------------------------------------------------
+
+
+def study_after_cast(participant: CombatParticipant, action: CombatRoundAction) -> None:
+    """Run the study a caster made with the sight her round just resolved (#5423).
+
+    Called by round resolution right after the caster's main action, so a study made with a
+    sight in a fight takes one round, as it does out of one. The answer goes to the caster
+    alone. A study whose target has gone reads like a look at someone who is not here.
+    """
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from actions.constants import CANNOT_SEE_THEM_MESSAGE  # noqa: PLC0415
+    from actions.definitions.perception import look_target_visible  # noqa: PLC0415
+    from actions.prerequisites import CANNOT_SEE_MESSAGE, resolve_actor_sheet  # noqa: PLC0415
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
+    room = participant.encounter.room
+    if room is None:
+        return
+    sheet = participant.character_sheet
+    study = room.studies_after_cast.take(sheet.pk, action.focused_action_id)
+    if study is None:
+        return
+    caster = sheet.character
+    if study.item_pk is not None:
+        item = ItemInstance.objects.filter(pk=study.item_pk).first()
+        outcome = (
+            study_item(sheet, item, purpose=study.purpose, discreet=study.discreet)
+            if item is not None
+            else StudyResult(success=False, message=CANNOT_SEE_MESSAGE)
+        )
+    else:
+        target = ObjectDB.objects.filter(pk=study.target_pk).first()
+        target_sheet = resolve_actor_sheet(target) if target is not None else None
+        if target_sheet is None or not look_target_visible(caster, target):
+            outcome = StudyResult(success=False, message=CANNOT_SEE_THEM_MESSAGE)
+        else:
+            outcome = study_person(
+                sheet,
+                target_sheet,
+                purpose=study.purpose,
+                guess=study.guess,
+                discreet=study.discreet,
+                tell=study.tell,
+            )
+    caster.msg(outcome.message)

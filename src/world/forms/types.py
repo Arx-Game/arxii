@@ -333,7 +333,7 @@ class FindingLine:
 
     ``kind`` is a ``StudyKind`` value. ``handle`` is opaque: it names the finding to a
     study and says nothing of which condition, item or row it is. ``text`` is the category
-    line, such as "An enchantment on something she wears."
+    line, such as "She wears an enchanted item."
     """
 
     kind: str

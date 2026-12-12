@@ -2248,7 +2248,7 @@ A character is always read as presented now: the persona worn, with any kit disg
 | `scars_the_eye_reads(instances, *, viewer_sheet, target, scars=None)` | A condition list less the scars the viewer's eye does not read, with each read scar's eye line. The one rule for the observed-conditions list and the combat payload. |
 | `mage_scar_ids(condition_ids)` | Which of these conditions are Mage Scars, in one query for a whole payload. |
 | `revealable_scar_keys(sheet, *, persona=None, marks=None)` | The scars a look could still turn up (`scar:<template pk>`), server side only. |
-| `known_sight_techniques(sheet)` | The techniques she knows that put a sight up: the "Study with" choices. |
+| `known_sight_techniques(sheet)` | The techniques she knows that put a sight up: the "Cast {sight}" choices on the Study menu. |
 | `self_sight_rows()` | Every technique row that puts a sight on its caster, read once and cached. |
 | `filled_line(text, name, read_pronouns)` | A sight text with the bearer's name and pronouns filled. |
 

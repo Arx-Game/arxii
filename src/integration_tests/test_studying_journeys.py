@@ -41,7 +41,8 @@ from world.combat.factories import (
     CombatOpponentFactory,
     CombatParticipantFactory,
 )
-from world.combat.models import ConsiderReading
+from world.combat.models import CombatEncounter, ConsiderReading
+from world.combat.services import resolve_round
 from world.conditions.constants import (
     SIGHT_CAPABILITY_NAMES,
     DurationType,
@@ -103,16 +104,16 @@ CHARM = "Ward Charm"
 COAT = "Riding Coat"
 WARD = "<ward>"
 WARD_TEXT = "{name} is warded against harm."
-ENCHANTMENT_LINE = "An enchantment on something she wears."
-NOTHING = "Nothing more comes clear."
-LOOK_NOTICED = "Mira is looking at you very closely."
-STUDY_NOTICED = "Mira's gaze settles on something you wear."
+ENCHANTMENT_LINE = "She wears an enchanted item."
+NOTHING = "You see nothing more."
+LOOK_NOTICED = "Mira watches you closely."
+STUDY_NOTICED = "Mira studies your attire."
 RESOLVES_LINE = "Your technique resolves."
 AURA = "Primal (most), Abyssal (a fifth)."
-CANT_PLACE = "You can't place who's really underneath"
+CANT_PLACE = "You can't place who is underneath."
 HOLD = "<hold>"
 HOLD_TEXT = "{name} is not wholly her own."
-HOLD_LINE = "Something is working on her."
+HOLD_LINE = "There's something strange about her."
 
 
 class StudyingScenario(JourneyCase):
@@ -316,7 +317,7 @@ class StudyingAPerson(StudyingScenario):
         with force_check_outcome(self.success, self.failure):
             data = self.look_on_the_web(self.mira, self.sable)
         self.assertEqual([line["text"] for line in data["findings"]], [ENCHANTMENT_LINE])
-        self.assertNotShownRow(self.sable, "very closely")
+        self.assertNotShownRow(self.sable, "closely")
 
     def test_a_noticed_look_names_the_face_the_looker_wears(self) -> None:
         self.sight_up()
@@ -346,7 +347,7 @@ class StudyingAPerson(StudyingScenario):
         with force_check_outcome(self.success, self.failure):
             [finding] = self.look_on_the_web(self.mira, self.sable)["findings"]
 
-        expected = f"{WARD}: {WARD_TEXT.format(name='Sable')}"
+        expected = WARD_TEXT.format(name="Sable")
         with force_every_check_outcome(self.success) as capture:
             studied = self.web(
                 self.mira,
@@ -419,7 +420,7 @@ class StudyingAPerson(StudyingScenario):
             self.assertIn(CANT_PLACE, self.told(self.mira, "study Grey Fox for identity"))
         # The one roll made is Sable's, to notice a study of her face; Mira's is the look's.
         self.assertEqual(len(capture.calls), 1)
-        self.assertShownRow(self.sable, "Mira's gaze settles on your face.")
+        self.assertShownRow(self.sable, "Mira studies your face.")
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         self.assertEqual(LookResult.objects.filter(viewer=self.mira.sheet_data).count(), 1)
 
@@ -508,12 +509,40 @@ class AHoldOnHer(StudyingScenario):
         self.assertFalse(self.hold_instance().is_aware)
 
         message, _calls = self.study_line(found[HOLD_LINE], tell=True)
-        reading = f"{HOLD}: {HOLD_TEXT.format(name='Sable')}"
-        self.assertEqual(message, f"{reading}\nYou tell them what you see working on them.")
+        reading = HOLD_TEXT.format(name="Sable")
+        self.assertEqual(message, f"{reading}\nYou tell Sable what you see.")
+        # Sable is made aware of the hold and gets no line of her own.
+        self.assertNotTold(self.sable, "what you see")
         self.assertTrue(self.hold_instance().is_aware)
         # Telnet's switch names the line by its number, as the look numbered it.
         number = list(found).index(HOLD_LINE) + 1
         self.assertIn(reading, self.told(self.mira, f"study/tell Sable for {number}"))
+
+    def test_threat_reads_her_band_outside_a_fight_on_the_looks_roll(self) -> None:
+        """A threat reads anyone present (owner ruling, PR #5508), in consider's bands."""
+        self.watch(self.sable)
+        with force_every_check_outcome(self.success):
+            told = self.told(self.mira, "study Sable for threat")
+        self.assertIn("Sable is an even match.", told)
+        on_the_web = self.web(
+            self.mira, "study", target_persona_id=self.face(self.sable).pk, purpose="threat"
+        ).detail
+        self.assertEqual(on_the_web.message, "Sable is an even match.")
+        # Benign: Sable is never told she was read.
+        self.assertNotTold(self.sable, "Mira")
+
+        # A miss reads a confidently wrong band, the same one each time the roll is read.
+        with force_every_check_outcome(self.failure):
+            wrong = self.told(self.hobb, "study Sable for threat")
+        self.assertTrue("Sable is below you." in wrong or "Sable is above you." in wrong, wrong)
+        self.assertIn(wrong.strip(), self.told(self.hobb, "study Sable for threat"))
+
+        # A mask reads under the face she wears, never her name.
+        self.telnet(self.sable, "persona mask Grey Fox")
+        with force_every_check_outcome(self.success):
+            masked = self.told(self.hobb, "study Grey Fox for threat")
+        self.assertIn("Grey Fox is an even match.", masked)
+        self.assertNotIn("Sable", masked)
 
     def word_at_her_level(self, word: str) -> int:
         return gm_word_difficulty(word, get_character_path_level(self.mira.sheet_data))
@@ -561,6 +590,7 @@ class StudyingInAFight(StudyingScenario):
             status=ParticipantStatus.ACTIVE,
         )
         self.captain_pk = CombatOpponentFactory(encounter=encounter, name="Bandit Captain").pk
+        self.encounter_pk = encounter.pk
 
     def test_a_study_for_threat_reads_the_captain_once(self) -> None:
         with force_every_check_outcome(self.success):
@@ -572,20 +602,27 @@ class StudyingInAFight(StudyingScenario):
         self.assertEqual(read.detail.message, again.detail.message)
         self.assertEqual(ConsiderReading.objects.filter(opponent_id=self.captain_pk).count(), 1)
 
-        outside = self.web(self.hobb, "study", purpose="threat", opponent_id=self.captain_pk)
-        self.assertEqual(outside.detail.message, "There is no fight here to read a threat in.")
-
-    def test_study_with_a_sight_in_a_fight_waits_for_the_round(self) -> None:
+    def test_casting_a_sight_to_study_in_a_fight_reads_in_the_same_round(self) -> None:
+        """Owner ruling on PR #5508: the cast and the study are one action in one round."""
+        self.watch(self.mira)
         result = self.web(
             self.mira,
             "study",
             target_persona_id=self.face(self.sable).pk,
             technique_id=self.technique_pk,
         ).detail
-        self.assertEqual(
-            result.message, "The sight is cast with the round. Study once it takes hold."
-        )
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(result.message, "You ready your action for this round.")
+        # The sight goes up with the round, not before it.
         self.assertEqual(sight_values(self.mira.sheet_data).aura_sight, 0)
+
+        with (
+            force_every_check_outcome(self.success),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(CombatEncounter.objects.get(pk=self.encounter_pk))
+        # The round put the sight up and read the study on it: nothing to study again.
+        self.assertTold(self.mira, f"1. {ENCHANTMENT_LINE}")
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

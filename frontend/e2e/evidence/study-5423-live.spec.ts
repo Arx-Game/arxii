@@ -14,7 +14,7 @@ const PASSWORD = 'TestPass123!';
 const MIRA = { username: 'e2e_study_mira', name: 'Mira Studyspec' };
 const SABLE = { username: 'e2e_study_sable', name: 'Sable Studyspec' };
 const ROOM = 'The Study Lantern';
-const LINE = 'An enchantment on something she wears.';
+const LINE = 'She wears an enchanted item.';
 
 type Who = typeof MIRA;
 
@@ -87,7 +87,7 @@ test('a sight cast from the Study menu finds the ward, and studying the line rea
   await page.screenshot({ path: testInfo.outputPath('live-1-look-no-sight.png') });
 
   await dialog.getByRole('button', { name: 'Study', exact: true }).last().click();
-  await page.getByRole('menuitem', { name: 'Study with Witchsight' }).click();
+  await page.getByRole('menuitem', { name: 'Cast Witchsight' }).click();
   const findings = dialog.getByRole('list', { name: 'Findings' });
   await expect(findings).toContainText(LINE, { timeout: 20000 });
   await page.screenshot({ path: testInfo.outputPath('live-2-sight-cast-finding.png') });

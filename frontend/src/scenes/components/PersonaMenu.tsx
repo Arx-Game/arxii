@@ -313,7 +313,7 @@ export function PersonaMenu({
   const [castSight, setCastSight] = useState<{ message: string; chips: string[] } | null>(null);
   const [findings, setFindings] = useState<FindingLine[]>([]);
   const [studyNote, setStudyNote] = useState<string | null>(null);
-  // A "Study with" cast waiting for the player to accept the Soulfray it would cost.
+  // A "Cast {sight}" study waiting for the player to accept the Soulfray it would cost.
   const [soulfrayAsk, setSoulfrayAsk] = useState<{
     warning: SoulfrayWarningData;
     choice: StudyChoice;
@@ -654,8 +654,9 @@ export function PersonaMenu({
         </kit.SubTrigger>
         <kit.SubContent>
           <kit.Item onClick={() => handleQuickStudy()}>Hidden things</kit.Item>
-          <kit.Item onClick={() => handleQuickStudy('identity')}>Who this is</kit.Item>
+          <kit.Item onClick={() => handleQuickStudy('identity')}>Identity</kit.Item>
           <kit.Item onClick={() => handleQuickStudy('mood')}>Mood</kit.Item>
+          <kit.Item onClick={() => handleQuickStudy('threat')}>Threat</kit.Item>
         </kit.SubContent>
       </kit.Sub>
     );

@@ -173,10 +173,12 @@ is a Mage Scar from the Abyss), corruption status.
 
 **Study** (#5423, ADR-5423-A):
 A closer look at a person or a thing that reads the scene's one stored look roll for something
-more: a hidden condition, an enchantment, the identity under a mask, a mood, a threat, or a
-piece's credits. Identify and sense are studies for identity and for mood. An invasive study may
-be noticed, once per found thing per scene; the room remembers what was studied in memory
-(`Room.line_cooldowns`), never in a table. A benign one is never noticed. _Avoid_: analyze, inspect, reveal, scan, examine (that is the
+more: a hidden condition, an enchantment, the identity under a mask, a mood, a threat (anyone
+present, in or out of a fight, in consider's bands), or a piece's credits. Identify and sense
+are studies for identity and for mood. An invasive study may be noticed, once per found thing
+per scene; the room remembers what was studied in memory (`Room.line_cooldowns`), never in a
+table. A benign one is never noticed. A study made with a sight ("Cast {sight}") is one action
+and one round, in a fight too. _Avoid_: analyze, inspect, reveal, scan, examine (that is the
 item details panel).
 
 **Finding** (#5423):

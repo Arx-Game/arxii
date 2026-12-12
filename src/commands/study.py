@@ -26,12 +26,11 @@ from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from world.forms.constants import StudyKind
 
-_STUDY_WHOM = "Study whom? Use: study <name> [for <thing>] [with <technique>]"
-_IDENTIFY_WHOM = "Identify whom?"
-_SENSE_WHOM = "Usage: sense <character>"
+_STUDY_WHOM = "Usage: study <name> [for <thing>] [with <sight>]"
+_IDENTIFY_WHOM = "Usage: identify <name>[=<guess>]"
+_SENSE_WHOM = "Usage: sense <name>"
 _NO_SUCH_TECHNIQUE = "You know no sight technique called '{name}'."
 _NO_SUCH_ITEM = "You don't see '{name}' on them."
-_NO_FIGHT = "There is no fight here to read a threat in."
 
 # The verbs this command answers to, and the kwargs it sends.
 _STUDY_VERB = "study"
@@ -76,7 +75,7 @@ class CmdStudy(ArxCommand):
     Usage:
       study <name>
       study <name> for <identity|mood|threat|number|worn piece>
-      study <name> with <technique>
+      study <name> with <sight>
       study <name>'s <item>
       study <item> [for <credits|enchantment>]
       study/discreet <name> ...
@@ -122,7 +121,11 @@ class CmdStudy(ArxCommand):
         if not name:
             raise CommandError(_STUDY_WHOM)
         if purpose.lower() == StudyKind.THREAT:
-            return {**kwargs, "purpose": StudyKind.THREAT, "opponent_id": self._opponent(name)}
+            kwargs["purpose"] = StudyKind.THREAT
+            opponent_id = self._opponent(name)
+            if opponent_id is not None:
+                return {**kwargs, "opponent_id": opponent_id}
+            return {**kwargs, "target": self.search_or_raise(name)}
         kwargs["purpose"] = purpose.lower() if purpose.lower() in _NAMED else purpose
 
         owner_name, mark, item_name = name.partition(_POSSESSIVE_MARK)
@@ -169,7 +172,8 @@ class CmdStudy(ArxCommand):
                 return worn.item_instance
         raise CommandError(_NO_SUCH_ITEM.format(name=name))
 
-    def _opponent(self, name: str) -> int:
+    def _opponent(self, name: str) -> int | None:
+        """The fight's opponent of this name here, or None: then a person present is read."""
         from world.combat.models import CombatEncounter, CombatOpponent  # noqa: PLC0415
 
         room = self.caller.location
@@ -182,12 +186,9 @@ class CmdStudy(ArxCommand):
             else None
         )
         if encounter is None:
-            raise CommandError(_NO_FIGHT)
+            return None
         opponent = CombatOpponent.objects.filter(encounter=encounter, name__iexact=name).first()
-        if opponent is None:
-            msg = f"Could not find '{name}'."
-            raise CommandError(msg)
-        return opponent.pk
+        return opponent.pk if opponent is not None else None
 
 
 _NAMED = {str(kind) for kind in (StudyKind.IDENTITY, StudyKind.MOOD, StudyKind.CREDITS)} | {
