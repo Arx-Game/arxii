@@ -1261,7 +1261,7 @@ class CmdStory(ArxNamespaceCommand):
             msg = _ERR_NOT_STORY_OWNER_OR_LEAD
             raise CommandError(msg)
         if story_is_cleared(story):
-            msg = "This story's impact tier is frozen; it has a cleared canon review."
+            msg = "This story's reach cannot change, because a canon review has cleared it."
             raise CommandError(msg)
         problem = impact_tier_problem(account, new_tier)
         if problem:

@@ -292,7 +292,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             return value  # unchanged: not the writer's to answer for
         # A tier is frozen once a review clears it, on the web as on telnet (#4599).
         if self.instance is not None and story_is_cleared(self.instance):
-            msg = "This story's impact tier is frozen; it has a cleared canon review."
+            msg = "This story's reach cannot change, because a canon review has cleared it."
             raise serializers.ValidationError(msg)
         request = self.context.get("request")
         problem = impact_tier_problem(request.user if request is not None else None, value)

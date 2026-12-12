@@ -131,7 +131,7 @@ def danger_problem(user, risk: str) -> str | None:
         return None
     cap = gm_max_risk(user)
     if RenownRisk.values.index(risk) > RenownRisk.values.index(cap):
-        return f"Your GM level does not permit danger above {cap}. Danger up to {cap} is allowed."
+        return f"A GM's level does not permit danger above {cap}. Danger up to {cap} is allowed."
     return None
 
 
@@ -148,7 +148,7 @@ def impact_tier_problem(user, tier: str) -> str | None:
     cap = gm_max_impact_tier(user)
     if impact_tier_rank(tier) > impact_tier_rank(cap):
         return (
-            f"Your GM level does not permit stories wider than {cap}. "
+            f"A GM's level does not permit stories wider than {cap}. "
             f"Stories up to {cap} are allowed."
         )
     return None

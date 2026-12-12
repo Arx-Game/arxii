@@ -403,7 +403,7 @@ class CallingTheCanon(_StoryTable):
         self.assertIn("Notes: Narrow the scope", told)
 
         self.assertIn(
-            "Your GM level does not permit stories wider than regional.",
+            "A GM's level does not permit stories wider than regional.",
             self.telnet(self.ravenna, f"story impact {self.story.pk}=world"),
         )
         self.gm_profile.level = GMLevel.SENIOR
@@ -422,7 +422,7 @@ class CallingTheCanon(_StoryTable):
             self.telnet(self.ravenna, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "This story's impact tier is frozen; it has a cleared canon review.",
+            "This story's reach cannot change, because a canon review has cleared it.",
             self.telnet(self.ravenna, f"story impact {self.story.pk}=local"),
         )
 
@@ -456,7 +456,7 @@ class CallingTheCanon(_StoryTable):
         profile = GMProfileFactory(account=self.hobb.db_account, level=GMLevel.STARTING)
         ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
         self.assertIn(
-            "Your GM level does not permit stories wider than local.",
+            "A GM's level does not permit stories wider than local.",
             self.telnet(self.hobb, f"story impact {ledger.pk}=regional"),
         )
         profile.level = GMLevel.EXPERIENCED

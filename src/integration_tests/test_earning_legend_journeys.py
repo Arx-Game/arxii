@@ -327,7 +327,7 @@ class DeclaringDangerAfterwards(_Village):
 
         # A danger above her level is refused with the levels she may use, and nothing is marked.
         told = self.telnet(gm, f"story mark {tense.pk} success danger=extreme The bridge gives way")
-        self.assertIn("Your GM level does not permit danger above high", told)
+        self.assertIn("A GM's level does not permit danger above high", told)
         self.assertIn("Danger up to high is allowed.", told)
         tense.refresh_from_db()
         self.assertEqual(tense.outcome, BeatOutcome.UNSATISFIED)
@@ -360,7 +360,7 @@ class AnEncountersRiskIsCappedByTheGMLevel(_Village):
         # Telnet: Extreme and Lethal (which pays as Extreme) are refused; High is set.
         for refused in ("extreme", "lethal"):
             told = self.telnet(marta, f"encounter risk {refused}")
-            self.assertIn("Your GM level does not permit danger above high", told)
+            self.assertIn("A GM's level does not permit danger above high", told)
             encounter.refresh_from_db()
             self.assertEqual(encounter.risk_level, "moderate")
         self.telnet(marta, "encounter risk high")

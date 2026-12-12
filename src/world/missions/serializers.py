@@ -219,7 +219,7 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
             scope_cap = gm_max_impact_tier(user)
             if impact_tier_rank(scope) > impact_tier_rank(scope_cap):
                 errors["scope"] = (
-                    f"Your GM level does not permit missions wider than {scope_cap}. "
+                    f"A GM's level does not permit missions wider than {scope_cap}. "
                     f"Missions up to {scope_cap} are allowed."
                 )
             else:
