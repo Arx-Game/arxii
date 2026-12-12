@@ -27,9 +27,7 @@ STAT_DEFAULT_VALUE = 20  # Default starting value
 STAT_CREATION_BUDGET = 350
 STAT_ALLOCATION_STEP = STAT_POINT_VALUE
 # The one card target that buys statistics points to place (#5317): a ModifierTarget of
-# this name in the ``stat`` category, tied to no statistic and no skill, read by
-# CharacterDraft.free_stat_points. A card's effect on a statistic or a skill is a
-# modifier on the sheet and never adds to the budget.
+# this name in the ``stat`` category, read by CharacterDraft.free_stat_points.
 ATTRIBUTE_FREE_POINTS_TARGET = "attribute_free_points"
 
 # Striking features (#5283, owner ruling 2026-11-22: "we give characters a single

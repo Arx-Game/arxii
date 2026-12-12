@@ -2019,11 +2019,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return [{"value": quality.value, "label": quality.label} for quality in quality_targets()]
 
     def get_stat_bonuses(self, obj: CharacterDraft) -> dict[str, int]:
-        """The species' stat bonuses, which the Attributes stage prints beside a statistic.
-
-        A card's effect on a statistic is not here (#5317): it is a modifier, and the
-        sheet shows it in ``buffed_stats`` and on the Bonuses band.
-        """
+        """The species' stat bonuses. A card's effect on a statistic is not here (#5317)."""
         return obj.get_stat_bonuses_from_heritage()
 
     def get_stats_points_remaining(self, obj: CharacterDraft) -> int:

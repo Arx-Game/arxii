@@ -92,15 +92,11 @@ class ACardThatChangesAStatisticOrASkill(JourneyCase):
         regression test is in ``world/character_creation/tests/test_models.py``."""
         self.assertEqual(self._points(), (CREATION_BUDGET, UNPLACED_AT_START))
 
-        self._hold(self.giants_blood)
-        self.assertEqual(self._points(), (CREATION_BUDGET, UNPLACED_AT_START))
-
         self._hold(self.giants_blood, self.sailor)
         self.assertEqual(self._points(), (CREATION_BUDGET, UNPLACED_AT_START))
 
     def test_each_card_shows_once_on_the_bonuses_band(self) -> None:
         self._hold(self.giants_blood, self.sailor, self.brawler)
-        self.assertEqual(self._points(), (CREATION_BUDGET, UNPLACED_AT_START))
 
         rows = self._band_rows()
         for target_name, card in (

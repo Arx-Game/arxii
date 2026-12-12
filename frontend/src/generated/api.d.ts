@@ -32947,12 +32947,7 @@ export interface components {
       readonly cg_points_remaining: number;
       readonly striking_features: components['schemas']['DraftStrikingFeature'][];
       readonly striking_qualities: components['schemas']['StrikingQualityOption'][];
-      /**
-       * @description The species' stat bonuses, which the Attributes stage prints beside a statistic.
-       *
-       *     A card's effect on a statistic is not here (#5317): it is a modifier, and the
-       *     sheet shows it in ``buffed_stats`` and on the Bonuses band.
-       */
+      /** @description The species' stat bonuses. A card's effect on a statistic is not here (#5317). */
       readonly stat_bonuses: {
         [key: string]: number;
       };

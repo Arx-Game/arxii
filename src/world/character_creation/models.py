@@ -2123,12 +2123,7 @@ class CharacterDraft(SharedMemoryModel):
 
     def calculate_stat_budget(self) -> int:
         """Total stat points: the creation budget, the species' net bonuses and the points
-        a card buys (#5223, #5317).
-
-        A card's effect on a statistic or a skill adds nothing here. Approval writes it as
-        a modifier on the sheet, and until #5317 it was also added to this budget, so it
-        counted twice.
-        """
+        a card buys (#5223). A card's effect on a statistic or a skill adds nothing (#5317)."""
         species_bonus = sum(self.get_stat_bonuses_from_heritage().values())
         return STAT_CREATION_BUDGET + species_bonus + self.free_stat_points
 
