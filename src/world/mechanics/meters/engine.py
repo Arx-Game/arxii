@@ -1,5 +1,6 @@
 """Pure shared arithmetic. The editor preview and the game call the same function."""
 
+import ast
 from dataclasses import asdict, dataclass, field
 from typing import Any, Self
 
@@ -88,8 +89,7 @@ class MeterSpec:
             raise ValidationError(msg)
         for formula in (self.low, self.high, self.start):
             parse(str(formula))
-        if all(isinstance(v, (float, int)) for v in (self.low, self.high, self.start)):
-            bounds(self, {})
+        self._validate_range()
         if (
             min(self.duration_seconds, self.duration_rounds, self.tick_seconds, self.tick_rounds)
             < 0
@@ -118,6 +118,21 @@ class MeterSpec:
                 msg = "Duplicate meter rule."
                 raise ValidationError(msg)
             seen.add(identity)
+
+    def _validate_range(self) -> None:
+        """Validate literal inputs and derived constants before a live owner exists."""
+        names = {
+            node.id
+            for formula in (self.low, self.high, self.start)
+            for node in ast.walk(parse(str(formula)))
+            if isinstance(node, ast.Name)
+        }
+        if names <= {"low", "high"}:
+            low, high, _ = bounds(self, {})
+            for rule in self.rules:
+                if isinstance(rule.threshold, (int, float)) and not low <= rule.threshold <= high:
+                    msg = "Milestone outside the meter."
+                    raise ValidationError(msg)
 
     def data(self) -> dict[str, Any]:
         data = asdict(self)
@@ -271,6 +286,7 @@ def _finish(matches, context, spec, role, fired):
             break
         if rule.close:
             break
+    context.update(cost=number(action.cost, context), difficulty=number(action.difficulty, context))
     return Transition(
         context["before"],
         after,
@@ -278,7 +294,7 @@ def _finish(matches, context, spec, role, fired):
         tuple(effects),
         closed=rule.close,
         matched=tuple(matched),
-        cost=number(action.cost, context),
-        difficulty=number(action.difficulty, context),
+        cost=context["cost"],
+        difficulty=context["difficulty"],
         context=context,
     )

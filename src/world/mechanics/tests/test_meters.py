@@ -176,3 +176,16 @@ class MeterTests(TestCase):
         row.refresh_from_db()
         self.assertEqual(row.published_id, old)
         self.assertEqual(row.draft["label"], "Staff draft")
+
+    def test_invalid_editor_changes_leave_the_current_revision_alone(self):
+        ensure_defaults()
+        row = MeterDefinition.objects.get(key="grip")
+        current = row.published_id
+        row.draft["rules"][0]["effects"] = ["typo"]
+        row.save()
+        with self.assertRaises(ValidationError):
+            publish(row)
+        row.refresh_from_db()
+        self.assertEqual(row.published_id, current)
+        with self.assertRaises(ValidationError):
+            replace(GRIP, low="12", high="10").validate()

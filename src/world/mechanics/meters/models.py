@@ -27,6 +27,9 @@ class MeterDefinition(ArxSharedMemoryModel):
         if self.key != spec.key:
             msg = "The preset key must match the draft."
             raise ValidationError(msg)
+        if self.published_id and self.key != self.published.config["key"]:
+            msg = "Copy a preset to use a different key. Published keys are permanent."
+            raise ValidationError(msg)
         if self.published_id and self.published.definition_id != self.pk:
             msg = "Choose a revision of this preset."
             raise ValidationError(msg)

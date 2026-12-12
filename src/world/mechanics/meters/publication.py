@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from flows.consts import FlowState
+from flows.consts import FlowActionChoices, FlowState
 from flows.flow_stack import FlowStack
 from flows.models.flows import FlowDefinition, FlowStepDefinition
 from flows.scene_data_manager import SceneDataManager
@@ -33,6 +33,9 @@ def freeze_flow(name):
     steps = list(
         flow.steps.order_by("pk").values("id", "parent_id", "action", "variable_name", "parameters")
     )
+    if any(step["action"] == FlowActionChoices.PROMPT_PLAYER for step in steps):
+        msg = "A required meter effect cannot wait for a player prompt."
+        raise ValidationError(msg)
     if sum(s["parent_id"] is None for s in steps) != 1:
         msg = "A meter flow needs one entry step."
         raise ValidationError(msg)
@@ -73,11 +76,30 @@ def execute_flow(snapshot, owner, actor, result):
         raise ValidationError(msg)
 
 
+def _check_operations(spec: MeterSpec) -> None:
+    """Guard built-in families against misspelled or incompatible domain effects."""
+    defaults = tuple(presets())
+    original = next((item for item in defaults if item.key == spec.key), None)
+    if original and original.family != spec.family:
+        msg = "A built-in meter cannot change its owner family."
+        raise ValidationError(msg)
+    family = [item for item in defaults if item.family == spec.family]
+    if not family:
+        return
+    supported = {name for item in family for rule in item.rules for name in rule.effects}
+    for rule in spec.rules:
+        for name in rule.effects:
+            if name not in supported and not name.startswith("flow:"):
+                msg = "No operation named %(effect)s for this meter family."
+                raise ValidationError(msg, params={"effect": name})
+
+
 @transaction.atomic
 def publish(definition, user=None):
     locked = MeterDefinition.objects.select_for_update().get(pk=definition.pk)
     locked.clean()
     spec = MeterSpec.load(locked.draft)
+    _check_operations(spec)
     names = {
         effect.removeprefix("flow:")
         for rule in spec.rules

@@ -169,7 +169,7 @@ def advance(  # noqa: PLR0913 - explicit domain inputs
     state.closed = result.closed
     if state.fired or state.closed:
         state.save(update_fields=["fired", "closed"])
-    state.receipts.create(
+    receipt = state.receipts.create(
         token=str(token if token is not None else uuid4()),
         actor=_actor_id(actor),
         clock=rule.clock or event,
@@ -181,6 +181,15 @@ def advance(  # noqa: PLR0913 - explicit domain inputs
             "rules": list(result.matched),
             "revision": revision.pk,
         },
+    )
+    result.context.update(
+        event=event,
+        role=role,
+        revision=revision.pk,
+        owner_id=owner.pk,
+        attempt=receipt.token,
+        rules=result.matched,
+        final_value=result.value,
     )
     marker = _ACTIVE.set((*_ACTIVE.get(), state.pk))
     try:
