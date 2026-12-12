@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.html import format_html_join
 
+from world.admin_utils import OneRowPerFormSet
+
 from .engine import MeterSpec, preview
 from .models import (
     MeterDefinition,
@@ -45,6 +47,7 @@ class DraftRuleInline(admin.TabularInline):
 
 class PreviewFactInline(admin.TabularInline):
     model = MeterPreviewFact
+    formset = OneRowPerFormSet
     extra = 0
 
 
