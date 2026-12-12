@@ -310,7 +310,12 @@ class GMLifecycleTest(CombatEncounterViewSetTestBase):
         self.assertTrue(self.encounter.is_paused)
 
     def test_settings_as_gm(self) -> None:
-        """GM can change stakes/risk/pace/timer (#3383)."""
+        """GM can change stakes/risk/pace/timer (#3383), risk up to their level's cap (#4599)."""
+        from world.gm.constants import GMLevel
+        from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
+
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.EXPERIENCED)
         client = APIClient()
         client.force_authenticate(user=self.gm_account)
         response = client.patch(
