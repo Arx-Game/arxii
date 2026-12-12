@@ -286,7 +286,16 @@ class StoryDetailSerializer(serializers.ModelSerializer):
     def validate_impact_tier(self, value: str) -> str:
         """A GM who is not staff may not set a reach wider than their level allows (rule 30)."""
         from world.gm.services import impact_tier_problem  # noqa: PLC0415
+        from world.stories.services.canon_review import story_is_cleared  # noqa: PLC0415
 
+        # A tier is frozen once a review clears it, on the web as on telnet (#4599).
+        if (
+            self.instance is not None
+            and value != self.instance.impact_tier
+            and story_is_cleared(self.instance)
+        ):
+            msg = "This story's impact tier is frozen; it has a cleared canon review."
+            raise serializers.ValidationError(msg)
         request = self.context.get("request")
         problem = impact_tier_problem(request.user if request is not None else None, value)
         if problem:
@@ -2212,8 +2221,12 @@ class MarkBeatInputSerializer(serializers.Serializer):
         user = request.user if request is not None else None
         if value == RenownRisk.NONE or user is None or user.is_staff:
             return value
-        if risk_index(value) > risk_index(gm_max_risk(user)):
-            msg = "Your GM level does not permit declaring danger at this tier."
+        cap = gm_max_risk(user)
+        if risk_index(value) > risk_index(cap):
+            msg = (
+                f"Your GM level does not permit declaring danger above {cap}. "
+                f"Danger up to {cap} is allowed."
+            )
             raise serializers.ValidationError(msg)
         return value
 

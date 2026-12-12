@@ -202,8 +202,13 @@ def settle_legend_for_activation(  # noqa: PLR0913 - mirrors the seam it adapts
     concealed: bool = False,
     declared_after: str = RenownRisk.NONE.value,
     fight_size: str | None = None,
+    **claim_extras: object,
 ) -> SettlementReport:
     """Settle one staked beat's share of Legend (stage: beat share).
+
+    ``claim_extras`` are the claim fields an authored effect carries (``interaction``,
+    ``crime_kinds``, ``named_reactions``, ``archetypes``, ``amount_ceiling``,
+    ``outcome_degree``), so a ``LEGEND_AWARD`` that fires inside an open contract keeps them.
 
     A claim with nothing held still pays standouts: a lost unit still owes a song to
     whoever did something brilliant under pressure while it was being lost.
@@ -228,6 +233,7 @@ def settle_legend_for_activation(  # noqa: PLR0913 - mirrors the seam it adapts
         scene=scene,
         story=story,
         concealed=concealed,
+        **claim_extras,
     )
     return settle_legend_for(claim)
 

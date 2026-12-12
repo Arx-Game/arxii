@@ -183,6 +183,20 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
     _ERR_AVAILABILITY_RULE = "Non-staff authors may not set an availability rule."
     _ERR_BASE_WEIGHT = "Non-staff authors may not set a nonzero base_weight."
 
+    def _story_reach_problem(self, scope: str) -> str | None:
+        """A mission is never wider than the reach of the story it belongs to (#4599)."""
+        from world.societies.constants import impact_tier_rank  # noqa: PLC0415
+        from world.stories.models import StoryScenario  # noqa: PLC0415
+
+        if self.instance is None:
+            return None
+        stories = StoryScenario.objects.filter(template=self.instance).select_related("story")
+        for link in stories:
+            reach = link.story.impact_tier
+            if impact_tier_rank(scope) > impact_tier_rank(reach):
+                return f"A mission cannot be wider than its story's reach, which is {reach}."
+        return None
+
     def _validate_non_staff_bounds(
         self, field: Callable[[str, object], object], user: object
     ) -> None:
@@ -198,10 +212,20 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
         from world.societies.constants import impact_tier_rank  # noqa: PLC0415
 
         errors: dict[str, str] = {}
-        scope = str(field("scope", "local"))
-        scope_cap = gm_max_impact_tier(user)
-        if impact_tier_rank(scope) > impact_tier_rank(scope_cap):
-            errors["scope"] = f"Your GM level does not permit missions wider than {scope_cap}."
+        # Only a scope the writer sent is checked: an unchanged one is not theirs to answer for.
+        sent_scope = self.initial_data.get("scope")
+        if sent_scope is not None:
+            scope = str(sent_scope)
+            scope_cap = gm_max_impact_tier(user)
+            if impact_tier_rank(scope) > impact_tier_rank(scope_cap):
+                errors["scope"] = (
+                    f"Your GM level does not permit missions wider than {scope_cap}. "
+                    f"Missions up to {scope_cap} are allowed."
+                )
+            else:
+                reach = self._story_reach_problem(scope)
+                if reach:
+                    errors["scope"] = reach
         risk_tier = int(field("risk_tier", 1))
         if risk_tier > max_risk_tier_for(user):
             errors["risk_tier"] = self._ERR_RISK_TIER_CEILING

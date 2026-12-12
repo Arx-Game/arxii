@@ -172,8 +172,8 @@ class DeedAtCeilingError(HonorRefused):
     # PLACEHOLDER player text: the maintainer confirms the wording before it merges.
     def __init__(self) -> None:
         super().__init__(
-            "This deed's legend has already grown to twice what it first earned. "
-            "Honor another of that character's deeds."
+            "This deed has reached its limit. Its legend cannot grow past twice what it "
+            "first earned. Honor another of that character's deeds."
         )
 
 

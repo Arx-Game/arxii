@@ -204,7 +204,7 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
               </select>
               <p className="text-xs text-muted-foreground">
                 Use this only for danger nobody wrote down ahead. It raises what the beat pays, up
-                to the danger your GM level may write.
+                to the highest danger your GM level allows you to write down ahead.
               </p>
               {fieldErrors.danger_declared_after &&
                 fieldErrors.danger_declared_after.length > 0 && (

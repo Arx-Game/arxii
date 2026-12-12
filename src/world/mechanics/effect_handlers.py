@@ -829,6 +829,11 @@ def _settle_authored_legend(
             description=description,
             scene=context.scene,
             concealed=concealed,
+            interaction=context.interaction,
+            crime_kinds=common["crime_kinds"],
+            named_reactions=named_reactions,
+            amount_ceiling=effect.legend_base_value,
+            outcome_degree=common["outcome_degree"],
         )
     if context.encounter is not None:
         from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415

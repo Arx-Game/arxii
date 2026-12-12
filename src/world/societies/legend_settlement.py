@@ -419,6 +419,7 @@ def _mint_standouts(
             value,
             scene=claim.scene,
             story=claim.story,
+            concealed=claim.concealed,
             earned_at_level=station,
             event=event,
         )

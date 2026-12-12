@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.test import tag
 from django.utils import timezone
 from evennia.utils.test_resources import EvenniaTestCase
 
@@ -1356,6 +1357,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
         assert beat.outcome == BeatOutcome.SUCCESS
         assert LegendEntry.objects.filter(persona=self.primary_persona).exists()
 
+    @tag("regression")
     def test_completion_without_a_locked_contract_pays_nothing(self) -> None:
         """Regression for #4599: a beat with no stakes contract pays no Legend.
 

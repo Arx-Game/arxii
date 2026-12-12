@@ -970,6 +970,7 @@ class LegendEntryAdmin(admin.ModelAdmin):
                     "persona",
                     "title",
                     "base_value",
+                    "original_base_value",
                     "get_total_value",
                     "source_type",
                     "is_active",
@@ -1006,6 +1007,12 @@ class LegendEntryAdmin(admin.ModelAdmin):
         return obj.get_total_value()
 
     get_total_value.short_description = "Total Value"
+
+    def save_model(self, request, obj, form, change):
+        """A deed staff create is minted at the value they type, so honors have a cap (#4599)."""
+        if not change and obj.original_base_value == 0:
+            obj.original_base_value = obj.base_value
+        super().save_model(request, obj, form, change)
 
     def spread_count(self, obj: LegendEntry) -> int:
         """Return the number of times this legend has been spread."""

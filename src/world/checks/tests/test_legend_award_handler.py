@@ -93,6 +93,7 @@ class LegendAwardHandlerCreateEventTests(TestCase):
         assert event.source_type == self.source_type
         assert LegendEntry.objects.filter(event=event).count() == 2
 
+    @tag("regression")
     def test_a_ceiling_is_never_a_floor(self) -> None:
         """Regression for #4599: a large authored value does not pay out flat.
 
@@ -170,6 +171,7 @@ class LegendAwardNothingToPriceTests(TestCase):
         cls.source_type = LegendSourceTypeFactory()
         cls.persona = _hero()
 
+    @tag("regression")
     def test_no_context_mints_nothing(self) -> None:
         """Regression for #4599: the flat authored value no longer pays by itself."""
         consequence = ConsequenceFactory()

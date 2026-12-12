@@ -120,7 +120,10 @@ def scope_problem(scope: str, *, reach: str, cap: str | None) -> str | None:
     if impact_tier_rank(scope) > impact_tier_rank(reach):
         return f"A scope of {scope} is wider than this story's reach of {reach}."
     if cap is not None and impact_tier_rank(scope) > impact_tier_rank(cap):
-        return f"Your GM level does not permit stories or stakes wider than {cap}."
+        return (
+            f"Your GM level does not permit stories or stakes wider than {cap}. "
+            f"Stories and stakes up to {cap} are allowed."
+        )
     return None
 
 

@@ -2320,8 +2320,9 @@ class LegendEntry(AbstractLegendRecord):
         db_default=0,
         help_text=(
             "The value this deed was minted at (#4599). Honors raise base_value up to "
-            "double this; a deed an honor establishes takes its event's value. Written "
-            "once and never drifts, so a staff edit of base_value cannot move the cap."
+            "double this. Set when the deed is minted, except that a deed an honor "
+            "establishes takes its event's value. A staff edit of base_value does not "
+            "move the cap."
         ),
     )
     updated_at = models.DateTimeField(auto_now=True)

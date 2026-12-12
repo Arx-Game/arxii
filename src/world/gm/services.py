@@ -132,7 +132,10 @@ def impact_tier_problem(user, tier: str) -> str | None:
         return None
     cap = gm_max_impact_tier(user)
     if impact_tier_rank(tier) > impact_tier_rank(cap):
-        return f"Your GM level does not permit stories wider than {cap}."
+        return (
+            f"Your GM level does not permit stories wider than {cap}. "
+            f"Stories up to {cap} are allowed."
+        )
     return None
 
 

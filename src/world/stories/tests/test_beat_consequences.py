@@ -7,6 +7,7 @@ participants/extra_participants fields.
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
@@ -314,11 +315,12 @@ class AggregateThresholdAutoDerivesParticipantsTests(EvenniaTestCase):
         cls.sheet = _leveled_sheet()
         cls.primary_persona = cls.sheet.primary_persona
 
+    @tag("regression")
     def test_aggregate_threshold_without_a_contract_pays_no_legend(self) -> None:
-        """Crossing the threshold fires the pool, but no contract and no danger means no deed.
+        """Regression for #4599: a beat completed with no contract and no danger pays no deed.
 
-        Regression for #4599: a beat completed without ever locking its stakes contract used
-        to pay its full authored value.
+        Crossing the threshold fires the pool, but a beat completed without ever locking its
+        stakes contract used to pay its full authored value.
         """
         entry_count_before = LegendEntry.objects.count()
 

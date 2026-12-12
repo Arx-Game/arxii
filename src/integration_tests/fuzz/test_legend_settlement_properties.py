@@ -187,15 +187,10 @@ class WorthProperties(HypothesisTestCase):
         wide = _price(_claim(risk=risk, stakes=[_held(IMPACT_TIER_ORDER[step + 1], lowered)]))
         self.assertLessEqual(abs(narrow - wide), narrow / 4)
 
-    @given(
-        risk=danger_steps,
-        scope=scopes,
-        severity=severities,
-        small=st.sampled_from([s.value for s in FightSize]),
-    )
-    @example(risk="high", scope="local", severity=StakeSeverity.DIRE, small="skirmish")
+    @given(risk=danger_steps, scope=scopes, severity=severities)
+    @example(risk="high", scope="local", severity=StakeSeverity.DIRE)
     def test_a_beat_share_never_exceeds_the_story_end_and_grows_with_the_fight(
-        self, risk: str, scope: str, severity: int, small: str
+        self, risk: str, scope: str, severity: int
     ) -> None:
         """Rule 14. "The bulk of it would happen when the story resolves", and a beat is
         "sized with the clash".
@@ -218,7 +213,6 @@ class WorthProperties(HypothesisTestCase):
             for size in sizes
         ]
         self.assertLessEqual(max(shares), story_end)
-        self.assertLessEqual(shares[sizes.index(small)], story_end)
         for lower, higher in pairwise(shares):
             self.assertLessEqual(lower, higher)
 
@@ -226,36 +220,46 @@ class WorthProperties(HypothesisTestCase):
 class ParticipantProperties(HypothesisTestCase):
     """Who is paid the same, and who is paid at all."""
 
-    @given(risk=danger_steps, level=levels, crucial=st.one_of(st.none(), st.integers(0, 6)))
+    @given(
+        risk=danger_steps,
+        first=levels,
+        second=levels,
+        crucial=st.one_of(st.none(), st.integers(0, 6)),
+    )
     @settings(deadline=None)
-    def test_two_participants_at_one_level_get_the_same_value(
-        self, risk: str, level: int, crucial: int | None
+    def test_participants_get_the_same_value_and_each_their_own_station(
+        self, risk: str, first: int, second: int, crucial: int | None
     ) -> None:
         """Rule 17. "We would treat everyone inside combat as being at equal risk."
 
-        Two participants at one level in one unit get one value, whatever they did, apart from
-        the solo deed a standout adds on top.
+        Two participants in one unit get one value, whatever their levels or what they did,
+        apart from the solo deed a standout adds on top. Each is stamped with the lower of
+        their own level and the level they faced, which is what the advancement gate reads
+        (#3463 decision 8).
         """
+        target = 5
         source_type = LegendSourceTypeFactory()
         personas = [PersonaFactory(), PersonaFactory()]
         claim = LegendClaim(
             participants=[
-                SettlementParticipant(persona=personas[0], level=level, personal_risk=risk),
+                SettlementParticipant(persona=personas[0], level=first, personal_risk=risk),
                 SettlementParticipant(
                     persona=personas[1],
-                    level=level,
+                    level=second,
                     personal_risk=risk,
                     crucial_success_level=crucial,
                 ),
             ],
-            units=[ClaimUnit(effective_risk=risk, target_level=level, stakes=[_held()])],
+            units=[ClaimUnit(effective_risk=risk, target_level=target, stakes=[_held()])],
             stage=LegendStage.STORY_END.value,
             source_type=source_type,
             title="a deed",
         )
         report = settle_legend_for(claim)
-        values = {entry.persona_id: entry.base_value for entry in report.entries}
-        self.assertEqual(len(set(values.values())), 1)
+        by_persona = {entry.persona_id: entry for entry in report.entries}
+        self.assertEqual(len({entry.base_value for entry in by_persona.values()}), 1)
+        for persona, level in zip(personas, (first, second), strict=True):
+            self.assertEqual(by_persona[persona.pk].earned_at_level, min(level, target))
 
     @given(
         risk=danger_steps,
@@ -494,3 +498,34 @@ class NotableFoeSelectionProperties(HypothesisTestCase):
         notable = notable_foes(encounter, average)
         expected = tier in {"boss", "hero_killer"} and foe_level >= average
         self.assertEqual(opponent in notable, expected)
+
+
+class StandoutProperties(HypothesisTestCase):
+    """A standout's solo deed is anchored to the event that priced it."""
+
+    @given(risk=danger_steps, level=levels)
+    @settings(deadline=None)
+    def test_a_standout_deed_carries_the_event_that_priced_it(self, risk: str, level: int) -> None:
+        """Regression for #3466: a standout must know its event, or it has no honor ceiling.
+
+        Whoever clears the standout bar is paid a solo deed on top of the shared one, and
+        that deed's event is the claim's event.
+        """
+        source_type = LegendSourceTypeFactory()
+        claim = LegendClaim(
+            participants=[
+                SettlementParticipant(
+                    persona=PersonaFactory(),
+                    level=level,
+                    personal_risk=risk,
+                    crucial_success_level=99,
+                )
+            ],
+            units=[ClaimUnit(effective_risk=risk, target_level=level, stakes=[_held()])],
+            stage=LegendStage.STORY_END.value,
+            source_type=source_type,
+            title="a deed",
+        )
+        report = settle_legend_for(claim)
+        for standout in report.standouts:
+            self.assertEqual(standout.event_id, report.event.pk)

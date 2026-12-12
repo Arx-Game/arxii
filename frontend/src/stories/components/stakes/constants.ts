@@ -44,10 +44,10 @@ export const SCOPE_OPTIONS: { value: string; label: string; hint: string }[] = [
   {
     value: 'personal',
     label: 'Personal',
-    hint: 'Only the characters themselves: their own lives and belongings.',
+    hint: 'Only the characters themselves: their lives and belongings.',
   },
   { value: 'family', label: 'Family', hint: 'One family or household: a handful of named people.' },
-  { value: 'local', label: 'Local', hint: 'A village, a neighborhood or a single business.' },
+  { value: 'local', label: 'Local', hint: 'A village, a neighborhood, or a single business.' },
   { value: 'city', label: 'City', hint: 'A whole city, or a district of a great one.' },
   {
     value: 'regional',
