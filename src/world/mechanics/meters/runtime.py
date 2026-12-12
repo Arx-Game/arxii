@@ -8,9 +8,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import keys as meter_keys
-from .engine import MeterSpec, Transition, bounds, preview, select
+from .engine import Transition, bounds, preview, select
 from .expressions import number
-from .models import MeterDefinition, MeterState
+from .models import MeterDefinition, MeterFiredRule, MeterReceiptRule, MeterState
 from .publication import ensure_revision, execute_flow, initial
 
 _ACTIVE = ContextVar("active_meter_owners", default=())
@@ -31,14 +31,14 @@ def _state(owner, key, slot):
 def definition(owner, key, *, slot=""):
     state = _state(owner, key, slot)
     if state and not state.closed:
-        return MeterSpec.load(state.revision.config)
+        return state.revision.spec
     row = MeterDefinition.objects.select_related("published").filter(key=key).first()
     if row is None:
         return initial(key)
     if not row.published_id:
         msg = "Unpublished meter."
         raise ValidationError(msg)
-    return MeterSpec.load(row.published.config)
+    return row.published.spec
 
 
 def project(owner, key, value, *, facts=None, slot=""):
@@ -100,17 +100,24 @@ def _lock(owner, key, slot, round_number, start):
         state.revision = ensure_revision(key)
         state.started_at = timezone.now()
         state.first_round = round_number
-        state.fired = []
+        state.fired_rules.all().delete()
         state.closed = False
         state.save()
         return state, True
     return state, False
 
 
+def _fired(state, spec):
+    """Positions of the once-only rules already used. Only such rules ever read this."""
+    if not any(rule.once for rule in spec.rules):
+        return ()
+    return set(state.fired_rules.values_list("rule__position", flat=True))
+
+
 def _dispatch(revision, owner, actor, result, operations):
     for effect in result.effects:
-        if effect.startswith("flow:"):
-            execute_flow(revision.flows[effect.removeprefix("flow:")], owner, actor, result)
+        if effect in revision.flows:
+            execute_flow(revision.flows[effect], owner, actor, result)
         elif operations is not None:
             if effect not in operations:
                 msg = "Missing required meter operation: %(effect)s"
@@ -155,8 +162,9 @@ def advance(  # noqa: PLR0913 - explicit domain inputs
     if state.closed or (token is not None and state.receipts.filter(token=str(token)).exists()):
         return Transition.denied(value)
     revision = state.revision
-    spec = MeterSpec.load(revision.config)
-    result = preview(spec, event, value, facts=facts, role=role, start=opening, fired=state.fired)
+    spec = revision.spec
+    fired = _fired(state, spec)
+    result = preview(spec, event, value, facts=facts, role=role, start=opening, fired=fired)
     if not result.allowed:
         return result
     rule = spec.rules[result.matched[0]]
@@ -165,22 +173,26 @@ def advance(  # noqa: PLR0913 - explicit domain inputs
     if field:
         setattr(owner, field, result.value)
         owner.save(update_fields=[field])
-    state.fired.extend(i for i in result.matched if spec.rules[i].once)
-    state.closed = result.closed
-    if state.fired or state.closed:
-        state.save(update_fields=["fired", "closed"])
+    rows = revision.rules
+    MeterFiredRule.objects.bulk_create(
+        (MeterFiredRule(state=state, rule=rows[i]) for i in result.matched if spec.rules[i].once),
+        ignore_conflicts=True,
+    )
+    if result.closed:
+        state.closed = True
+        state.save(update_fields=["closed"])
     receipt = state.receipts.create(
         token=str(token if token is not None else uuid4()),
         actor=_actor_id(actor),
         clock=rule.clock or event,
         round_number=round_number,
         pose=pose,
-        result={
-            "before": result.before,
-            "value": result.value,
-            "rules": list(result.matched),
-            "revision": revision.pk,
-        },
+        before=result.before,
+        value=result.value,
+    )
+    MeterReceiptRule.objects.bulk_create(
+        MeterReceiptRule(receipt=receipt, rule=rows[i], order=order)
+        for order, i in enumerate(result.matched)
     )
     result.context.update(
         event=event,
@@ -238,7 +250,7 @@ def advance_clock(owner, key, field, *, round_number=None, **kwargs):
     state = _state(owner, key, slot)
     if not state or state.closed:
         return None
-    spec = MeterSpec.load(state.revision.config)
+    spec = state.revision.spec
     due = clock_event(state, spec, round_number, timezone.now())
     if not due:
         return None

@@ -148,3 +148,15 @@ def number(formula: Formula, facts: Mapping[str, Number]) -> Number:
     except ArithmeticError as exc:
         msg = "Invalid arithmetic in meter rule."
         raise ValidationError(msg) from exc
+
+
+def formula_value(text: str) -> Formula:
+    """Read a stored formula back: a plain number is a number, anything else stays text."""
+    for kind in (int, float):
+        try:
+            value = kind(text)
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            return value
+    return text

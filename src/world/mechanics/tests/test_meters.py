@@ -1,7 +1,6 @@
 """Author a new struggle and change its rules without touching game code."""
 
 from dataclasses import replace
-import json
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -12,8 +11,14 @@ from flows.consts import FlowActionChoices
 from flows.factories import FlowStepDefinitionFactory
 from world.mechanics.meters import MeterSpec, Rule, advance, available, preview, project
 from world.mechanics.meters.admin import describe
-from world.mechanics.meters.models import MeterDefinition, MeterReceipt, MeterState
-from world.mechanics.meters.publication import ensure_defaults, presets, publish
+from world.mechanics.meters.models import (
+    MeterDefinition,
+    MeterDraftEffect,
+    MeterFiredRule,
+    MeterReceipt,
+    MeterState,
+)
+from world.mechanics.meters.publication import ensure_defaults, presets, publish, write_draft
 from world.mechanics.meters.runtime import clock_event
 
 GRIP = MeterSpec(
@@ -34,7 +39,8 @@ GRIP = MeterSpec(
 
 class MeterTests(TestCase):
     def setUp(self):
-        self.owner = MeterDefinition.objects.create(key=GRIP.key, draft=GRIP.data())
+        self.owner = MeterDefinition.objects.create(key=GRIP.key)
+        write_draft(self.owner, GRIP)
         self.revision = publish(self.owner)
 
     def move(self, value=5, amount=2, **kwargs):
@@ -45,7 +51,7 @@ class MeterTests(TestCase):
     def test_preview_is_pure(self):
         with self.assertNumQueries(0):
             summary = describe(
-                GRIP.data(), {"event": "pull", "value": 5, "role": "ally", "facts": {"amount": 6}}
+                GRIP, {"event": "pull", "value": 5, "role": "ally", "facts": {"amount": 6}}
             )
         self.assertIn("warn, pin", summary)
         self.assertFalse(MeterState.objects.exists())
@@ -58,14 +64,16 @@ class MeterTests(TestCase):
         self.assertEqual((result.raw, result.value, result.effects), (11, 5, ("pin",)))
         self.assertEqual(self.move(7, round_number=3).effects, ())
         self.assertEqual(MeterReceipt.objects.count(), 3)
+        self.assertEqual(MeterFiredRule.objects.get().rule.position, 1)
+        applied = MeterReceipt.objects.get(token="one").applied.select_related("rule")
+        self.assertEqual([row.rule.position for row in applied], [0, 1])
 
     def test_pin_revision_and_roll_back_failed_effect(self):
         self.move(round_number=1)
         revised = replace(
             GRIP, rules=(Rule("pull", -5), Rule("lower", effects=("alarm",), close=True))
         )
-        self.owner.draft = revised.data()
-        self.owner.save()
+        write_draft(self.owner, revised)
         publish(self.owner)
         self.assertEqual(self.move(round_number=2).value, 7)
         with self.assertRaises(ValidationError):
@@ -77,10 +85,14 @@ class MeterTests(TestCase):
         self.assertFalse(self.move(slot="other").allowed)
 
     def test_all_defaults_round_trip(self):
+        ensure_defaults()
         for spec in presets():
             with self.subTest(key=spec.key):
                 restored = MeterSpec.load(spec.data())
                 self.assertEqual(restored.data(), spec.data())
+                row = MeterDefinition.objects.get(key=spec.key)
+                self.assertEqual(row.to_spec().data(), spec.data())
+                self.assertEqual(row.published.spec.data(), spec.data())
                 self.assertEqual(
                     project(
                         self.owner,
@@ -109,21 +121,42 @@ class MeterTests(TestCase):
         )
         self.client.force_login(staff)
         edit = reverse("admin:arxii_meterdefinition_change", args=[self.owner.pk])
-        draft = GRIP.data()
-        draft["rules"][0]["delta"] = "amount * 2"
-        response = self.client.post(
-            edit,
-            {
-                "key": GRIP.key,
-                "draft": json.dumps(draft),
-                "preview_inputs": json.dumps(
-                    {"value": 5, "role": "ally", "event": "pull", "facts": {"amount": 3}}
-                ),
-                "_continue": "Save",
-            },
-            follow=True,
-        )
-        self.assertContains(response, "challenge_meter.js")
+        rule = self.owner.draft_rules.get(event="pull")
+        form = {
+            "family": GRIP.family,
+            "label": GRIP.label,
+            "low": "0",
+            "high": "10",
+            "start": "5",
+            "two_way": "on",
+            "lower_label": "",
+            "upper_label": "",
+            "duration_seconds": "0",
+            "duration_rounds": "0",
+            "tick_seconds": "0",
+            "tick_rounds": "0",
+            "preview_event": "pull",
+            "preview_value": "5",
+            "preview_role": "ally",
+            "draft_rules-TOTAL_FORMS": "1",
+            "draft_rules-INITIAL_FORMS": "1",
+            "draft_rules-0-id": str(rule.pk),
+            "draft_rules-0-definition": str(self.owner.pk),
+            "draft_rules-0-position": "0",
+            "draft_rules-0-event": "pull",
+            "draft_rules-0-role": "ally",
+            "draft_rules-0-when": "True",
+            "draft_rules-0-delta": "amount * 2",
+            "draft_rules-0-threshold": "",
+            "draft_rules-0-direction": "both",
+            "preview_facts-TOTAL_FORMS": "1",
+            "preview_facts-INITIAL_FORMS": "0",
+            "preview_facts-0-definition": str(self.owner.pk),
+            "preview_facts-0-name": "amount",
+            "preview_facts-0-value": "3",
+            "_continue": "Save",
+        }
+        response = self.client.post(edit, form, follow=True)
         self.assertContains(response, "warn, pin")
         self.assertContains(response, "Published")
         self.assertFalse(MeterReceipt.objects.exists())
@@ -141,10 +174,10 @@ class MeterTests(TestCase):
             variable_name="value",
             parameters={"attribute": "test", "value": True},
         )
-        self.owner.draft = replace(
-            GRIP, rules=(Rule("pull", 1, effects=(f"flow:{step.flow.name}",)),)
-        ).data()
-        self.owner.save()
+        write_draft(
+            self.owner,
+            replace(GRIP, rules=(Rule("pull", 1, effects=(f"flow:{step.flow.name}",)),)),
+        )
         publish(self.owner)
         step.variable_name = "missing"
         step.save()
@@ -157,8 +190,7 @@ class MeterTests(TestCase):
             duration_rounds=4,
             rules=(*GRIP.rules, Rule("tick", -1), Rule("expire", close=True)),
         )
-        self.owner.draft = spec.data()
-        self.owner.save()
+        write_draft(self.owner, spec)
         publish(self.owner)
         self.move(round_number=0)
         state = MeterState.objects.get()
@@ -170,19 +202,18 @@ class MeterTests(TestCase):
         ensure_defaults()
         row = MeterDefinition.objects.get(key="grip")
         old = row.published_id
-        row.draft["label"] = "Staff draft"
+        row.label = "Staff draft"
         row.save()
         ensure_defaults()
         row.refresh_from_db()
         self.assertEqual(row.published_id, old)
-        self.assertEqual(row.draft["label"], "Staff draft")
+        self.assertEqual(row.label, "Staff draft")
 
     def test_invalid_editor_changes_leave_the_current_revision_alone(self):
         ensure_defaults()
         row = MeterDefinition.objects.get(key="grip")
         current = row.published_id
-        row.draft["rules"][0]["effects"] = ["typo"]
-        row.save()
+        MeterDraftEffect.objects.create(rule=row.draft_rules.first(), operation="typo")
         with self.assertRaises(ValidationError):
             publish(row)
         row.refresh_from_db()

@@ -6,13 +6,18 @@ from django.db import transaction
 from django.utils.html import format_html_join
 
 from .engine import MeterSpec, preview
-from .models import MeterDefinition, MeterRevision
-from .publication import publish
+from .models import (
+    MeterDefinition,
+    MeterDraftEffect,
+    MeterDraftRule,
+    MeterPreviewFact,
+    MeterRevision,
+)
+from .publication import copy_draft, publish
 
 
-def describe(data, inputs):
+def describe(spec: MeterSpec, inputs: dict) -> str:
     try:
-        spec = MeterSpec.load(data)
         result = preview(spec, **inputs)
     except (ValidationError, TypeError, ValueError) as exc:
         return str(exc)
@@ -22,25 +27,73 @@ def describe(data, inputs):
     return f"{result.before} → {result.value} · rules {result.matched} · effects {effects}"
 
 
+def describe_rows(config, inputs: dict) -> str:
+    """Preview what a draft or a revision does. Never applies an effect."""
+    try:
+        spec = config.to_spec()
+    except ValidationError as exc:
+        return " ".join(exc.messages)
+    return describe(spec, inputs)
+
+
+class DraftRuleInline(admin.TabularInline):
+    model = MeterDraftRule
+    extra = 0
+    show_change_link = True
+    fields = ("position", "event", "role", "when", "delta", "threshold", "direction", "close")
+
+
+class PreviewFactInline(admin.TabularInline):
+    model = MeterPreviewFact
+    extra = 0
+
+
 @admin.register(MeterDefinition)
 class MeterAdmin(admin.ModelAdmin):
-    list_display = ("key", "published")
-    search_fields = ("key",)
+    list_display = ("key", "label", "family", "published")
+    search_fields = ("key", "label")
     actions = ("publish_drafts", "copy_drafts")
     readonly_fields = ("published", "comparison")
-    fields = ("key", "published", "draft", "preview_inputs", "comparison")
-    save_as = True
+    inlines = (DraftRuleInline, PreviewFactInline)
+    fieldsets = (
+        (None, {"fields": ("key", "published", "family", "label")}),
+        ("Range", {"fields": ("low", "high", "start", "two_way", "lower_label", "upper_label")}),
+        (
+            "Timing",
+            {"fields": ("duration_seconds", "duration_rounds", "tick_seconds", "tick_rounds")},
+        ),
+        (
+            "Preview",
+            {
+                "description": (
+                    "Choose an event and a starting value. Add the numbers the event supplies "
+                    "below. Save and continue editing to compare the draft with the published "
+                    "rules. Preview never applies an effect."
+                ),
+                "fields": (
+                    "preview_event",
+                    "preview_value",
+                    "preview_role",
+                    "preview_start",
+                    "comparison",
+                ),
+            },
+        ),
+    )
 
-    class Media:
-        js = ("admin/js/challenge_meter.js",)
+    def get_readonly_fields(self, request, obj=None):
+        # A published key is permanent: states and revisions are found by it.
+        fixed = ("key",) if obj and obj.published_id else ()
+        return (*fixed, *super().get_readonly_fields(request, obj))
 
     @admin.display(description="Preview without applying effects")
     def comparison(self, obj):
-        if not obj or not obj.preview_inputs:
+        inputs = obj.preview_inputs() if obj else {}
+        if not inputs:
             return "Save a draft with preview inputs to compare it with the published rules."
-        rows = [("Draft", describe(obj.draft, obj.preview_inputs))]
+        rows = [("Draft", describe_rows(obj, inputs))]
         if obj.published_id:
-            rows.append(("Published", describe(obj.published.config, obj.preview_inputs)))
+            rows.append(("Published", describe_rows(obj.published, inputs)))
         return format_html_join("", "<p><strong>{}</strong> {}</p>", rows)
 
     @admin.action(description="Publish selected drafts", permissions=["change"])
@@ -59,16 +112,28 @@ class MeterAdmin(admin.ModelAdmin):
     @admin.action(description="Copy to a new draft", permissions=["add"])
     def copy_drafts(self, request, queryset):
         for item in queryset:
-            key = f"{item.key}-copy"
-            _, created = MeterDefinition.objects.get_or_create(
-                key=key,
-                defaults={
-                    "draft": {**item.draft, "key": key},
-                    "preview_inputs": item.preview_inputs,
-                },
-            )
-            if not created:
-                self.message_user(request, f"{key} already exists.", messages.WARNING)
+            if not copy_draft(item, f"{item.key}-copy"):
+                self.message_user(request, f"{item.key}-copy already exists.", messages.WARNING)
+
+
+class DraftEffectInline(admin.TabularInline):
+    model = MeterDraftEffect
+    extra = 0
+    raw_id_fields = ("flow",)
+
+
+@admin.register(MeterDraftRule)
+class DraftRuleAdmin(admin.ModelAdmin):
+    """Edit one rule and its effects. Rules are listed on the meter's own page."""
+
+    list_display = ("definition", "position", "event", "role")
+    list_filter = ("definition",)
+    inlines = (DraftEffectInline,)
+    raw_id_fields = ("definition",)
+
+    def has_module_permission(self, request):
+        del request
+        return False
 
 
 @admin.register(MeterRevision)
@@ -76,7 +141,20 @@ class RevisionAdmin(admin.ModelAdmin):
     raw_id_fields = ("published_by",)
     list_display = ("definition", "id", "created_at", "published_by")
     list_filter = ("definition",)
+    readonly_fields = ("summary",)
     actions = ("restore",)
+
+    @admin.display(description="Rules")
+    def summary(self, obj):
+        rules = obj.spec.rules
+        return format_html_join(
+            "",
+            "<p>{}. {} {} · when {} · delta {} · effects {}</p>",
+            (
+                (i + 1, r.event, r.role, r.when, r.delta, ", ".join(r.effects) or "none")
+                for i, r in enumerate(rules)
+            ),
+        )
 
     def has_add_permission(self, request):
         del request

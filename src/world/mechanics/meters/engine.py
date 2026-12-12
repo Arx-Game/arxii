@@ -8,10 +8,11 @@ from django.core.exceptions import ValidationError
 
 from world.mechanics.meters import keys as meter_keys
 
+from .constants import Direction
 from .expressions import Formula, Number, number, parse
 
 EDGES = {"lower", "upper", "cross"}
-DIRECTIONS = {"up", "down", "above", "below", "both"}
+DIRECTIONS = set(Direction.values)
 
 
 @dataclass(frozen=True)

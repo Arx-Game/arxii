@@ -16,7 +16,7 @@ from world.combat.morale import (
 )
 from world.mechanics.meters import preview
 from world.mechanics.meters.models import MeterDefinition
-from world.mechanics.meters.publication import initial, publish
+from world.mechanics.meters.publication import initial, publish, write_draft
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.health import move_health
 from world.vitals.services import process_damage_consequences
@@ -28,10 +28,9 @@ class ResourceMeterTests(TestCase):
         self.assertEqual(apply_morale_damage(opponent, 35), 35)
         self.assertEqual(morale_state_for(opponent), OpponentMoraleState.BREAK)
         row = MeterDefinition.objects.get(key=initial("morale").key)
-        for rule in row.draft["rules"]:
-            if rule["threshold"] == 50:
-                rule["threshold"] = 60
-        row.save()
+        for rule in row.draft_rules.filter(threshold="50"):
+            rule.threshold = "60"
+            rule.save()
         publish(row)
         move_morale(opponent, "recover", 26)
         self.assertEqual(morale_state_for(opponent), OpponentMoraleState.STEADY)
@@ -82,9 +81,8 @@ class ResourceMeterTests(TestCase):
             else rule
             for rule in initial("health").rules
         )
-        row, _ = MeterDefinition.objects.update_or_create(
-            key="health", defaults={"draft": replace(initial("health"), rules=rules).data()}
-        )
+        row, _ = MeterDefinition.objects.get_or_create(key="health")
+        write_draft(row, replace(initial("health"), rules=rules))
         publish(row)
         move_health(vitals, "damage", 60)
         self.assertEqual(vitals.health, -55)

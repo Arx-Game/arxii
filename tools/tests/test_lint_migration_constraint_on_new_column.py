@@ -98,6 +98,18 @@ def test_positional_q_tuple_pairing_a_new_nullable_column_with_an_old_one_is_fla
     assert check_source(source) == [("thing", "new", "old")]
 
 
+def test_a_column_on_a_table_the_migration_creates_is_clean():
+    """The autodetector defers a foreign key to a later AddField, but the table is empty."""
+    source = migration(
+        'CreateModel(name="MeterEffect", fields=[("operation", models.CharField(blank=True))])',
+        'AddField(model_name="metereffect", name="flow", '
+        'field=models.ForeignKey(null=True, to="arxii.flowdefinition"))',
+        'AddConstraint(model_name="metereffect", constraint=models.CheckConstraint('
+        'check=(Q(operation="", flow__isnull=False) | Q(flow__isnull=True)), name="either"))',
+    )
+    assert check_source(source) == []
+
+
 def test_the_message_names_the_columns_and_the_fix(tmp_path):
     path = tmp_path / "0149_partitioned_metadata_integrity.py"
     path.write_text(

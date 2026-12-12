@@ -8108,23 +8108,65 @@
 **Foreign Keys:**
   - published -> mechanics.MeterRevision [FK] (nullable)
 **Pointed to by:**
+  - draft_rules <- mechanics.MeterDraftRule
+  - preview_facts <- mechanics.MeterPreviewFact
   - revisions <- mechanics.MeterRevision
+
+### MeterDraftEffect
+**Foreign Keys:**
+  - rule -> mechanics.MeterDraftRule [FK]
+  - flow -> flows.FlowDefinition [FK] (nullable)
+
+### MeterDraftRule
+**Foreign Keys:**
+  - definition -> mechanics.MeterDefinition [FK]
+**Pointed to by:**
+  - effects <- mechanics.MeterDraftEffect
+
+### MeterFiredRule
+**Foreign Keys:**
+  - state -> mechanics.MeterState [FK]
+  - rule -> mechanics.MeterRevisionRule [FK]
+
+### MeterPreviewFact
+**Foreign Keys:**
+  - definition -> mechanics.MeterDefinition [FK]
 
 ### MeterReceipt
 **Foreign Keys:**
   - state -> mechanics.MeterState [FK]
+**Pointed to by:**
+  - applied <- mechanics.MeterReceiptRule
+
+### MeterReceiptRule
+**Foreign Keys:**
+  - receipt -> mechanics.MeterReceipt [FK]
+  - rule -> mechanics.MeterRevisionRule [FK]
 
 ### MeterRevision
 **Foreign Keys:**
   - definition -> mechanics.MeterDefinition [FK]
   - published_by -> evennia.AccountDB [FK] (nullable)
 **Pointed to by:**
+  - rule_set <- mechanics.MeterRevisionRule
   - meterstate_set <- mechanics.MeterState
+
+### MeterRevisionEffect
+**Foreign Keys:**
+  - rule -> mechanics.MeterRevisionRule [FK]
+  - flow -> flows.FlowDefinition [FK] (nullable)
+
+### MeterRevisionRule
+**Foreign Keys:**
+  - revision -> mechanics.MeterRevision [FK]
+**Pointed to by:**
+  - effects <- mechanics.MeterRevisionEffect
 
 ### MeterState
 **Foreign Keys:**
   - revision -> mechanics.MeterRevision [FK]
 **Pointed to by:**
+  - fired_rules <- mechanics.MeterFiredRule
   - receipts <- mechanics.MeterReceipt
 
 ### ModifierCategory
