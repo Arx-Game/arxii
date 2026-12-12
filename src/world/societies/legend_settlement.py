@@ -305,6 +305,21 @@ def _event_value(claim: LegendClaim, sizes: LegendSizes) -> float:
     return total * _stage_factor(claim, sizes)
 
 
+def _stations_and_values(
+    claim: LegendClaim, sizes: LegendSizes, target_level: int
+) -> tuple[dict[int, int], dict[int, int]]:
+    """Each paid participant's station and whole value, by persona pk. The unpaid are left out."""
+    stations: dict[int, int] = {}
+    values: dict[int, int] = {}
+    for participant in claim.participants:
+        value = _whole(price_participant(claim, participant, sizes), claim.amount_ceiling)
+        station = station_for(participant.level, target_level)
+        if value > 0 and station > 0:
+            stations[participant.persona.pk] = station
+            values[participant.persona.pk] = value
+    return stations, values
+
+
 def settle_legend_for(claim: LegendClaim) -> SettlementReport:
     """Price and mint the Legend a claim earned. The only mint seam.
 
@@ -320,14 +335,7 @@ def settle_legend_for(claim: LegendClaim) -> SettlementReport:
     sizes = LegendSizes()
     target_level = max((unit.target_level for unit in claim.units), default=0)
 
-    stations: dict[int, int] = {}
-    values: dict[int, int] = {}
-    for participant in claim.participants:
-        value = _whole(price_participant(claim, participant, sizes), claim.amount_ceiling)
-        station = station_for(participant.level, target_level)
-        if value > 0 and station > 0:
-            stations[participant.persona.pk] = station
-            values[participant.persona.pk] = value
+    stations, values = _stations_and_values(claim, sizes, target_level)
     paid = [p for p in claim.participants if p.persona.pk in values]
 
     event = None
