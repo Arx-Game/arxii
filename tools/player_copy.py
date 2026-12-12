@@ -18,8 +18,11 @@ What counts as a player string:
 - Python (``src/``, parsed with ``ast``): a string literal or f-string passed to a
   delivery call (``msg``, ``msg_contents``, ``send_narrative_message``, any
   ``narrate*`` or ``broadcast*`` function, ``create_interaction``,
-  ``record_interaction``, ``CommandError``), any ``user_message=`` keyword, and a
-  ``user_message = "..."`` assignment (the class-level refusal on an exception).
+  ``record_interaction``, ``CommandError``, any ``*Result`` such as
+  ``ActionResult``), any ``user_message=`` keyword, a ``user_message = "..."``
+  assignment (the class-level refusal on an exception), and a module constant
+  that a delivery call sends or whose name ends in ``_MESSAGE``, ``_LINE``,
+  ``_TEXT`` and the like (``PY_TEXT_CONSTANT``), recorded where it is written.
 - TSX (``frontend/src``, scanned): JSX text between tags, string props a user
   sees (``label``, ``placeholder``, ``aria-label``, ``title``, ``description`` and
   their ``*Label``/``*Text``/``*Message`` cousins), and the text of
@@ -151,7 +154,9 @@ def _call_name(node: ast.Call) -> str:
 
 
 def _is_sink(name: str) -> bool:
-    return name in PY_SINK_CALLS or name.startswith(PY_SINK_PREFIXES)
+    # ``*Result``: an action's outcome (``ActionResult(message=...)``) is what the
+    # web client and telnet both show the actor.
+    return name in PY_SINK_CALLS or name.startswith(PY_SINK_PREFIXES) or name.endswith("Result")
 
 
 def _slot(node: ast.AST) -> str:
@@ -192,11 +197,44 @@ def _render(node: ast.AST) -> Iterator[str]:
         yield from _render(node.elts[0])
 
 
+# A module constant named like player text: ``STUDY_WHOM_MESSAGE = "..."``. Often
+# imported and sent from another module, so it is collected where it is written.
+PY_TEXT_CONSTANT = re.compile(
+    r"^_?[A-Z][A-Z0-9_]*_(MESSAGE|LINE|TEXT|REFUSAL|PROMPT|LABEL|ERROR|HINT|WARNING)S?$"
+)
+
+
+def _module_strings(tree: ast.Module) -> dict[str, ast.expr]:
+    """Module-level ``NAME = <string>`` assignments, by name."""
+    found: dict[str, ast.expr] = {}
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else []
+        if isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets = [node.target]
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        if value is None or not isinstance(value, (ast.Constant, ast.JoinedStr)):
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                found[target.id] = value
+    return found
+
+
 class _PythonCollector(ast.NodeVisitor):
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, constants: dict[str, ast.expr]) -> None:
         self.path = path
+        self.constants = constants
         self.scope: list[str] = []
         self.found: list[PlayerString] = []
+
+    def _add_sent(self, expr: ast.expr, kind: str) -> None:
+        """Record a sent value; a module constant is recorded where it is written."""
+        if isinstance(expr, ast.Name) and expr.id in self.constants:
+            saved, self.scope = self.scope, []
+            self._add(self.constants[expr.id], kind)
+            self.scope = saved
+        else:
+            self._add(expr, kind)
 
     def _add(self, expr: ast.expr, kind: str) -> None:
         for text in _render(expr):
@@ -232,14 +270,14 @@ class _PythonCollector(ast.NodeVisitor):
         name = _call_name(node)
         if _is_sink(name):
             for arg in node.args:
-                self._add(arg, name)
+                self._add_sent(arg, name)
             for keyword in node.keywords:
                 if keyword.arg in PY_TEXT_KWARGS:
-                    self._add(keyword.value, name)
+                    self._add_sent(keyword.value, name)
         else:
             for keyword in node.keywords:
                 if keyword.arg == "user_message":
-                    self._add(keyword.value, "user_message")
+                    self._add_sent(keyword.value, "user_message")
         self.generic_visit(node)
 
     def _visit_assign_target(self, target: ast.expr, value: ast.expr | None) -> None:
@@ -253,7 +291,9 @@ class _PythonCollector(ast.NodeVisitor):
             else ""
         )
         if name == "user_message":
-            self._add(value, "user_message")
+            self._add_sent(value, "user_message")
+        elif not self.scope and PY_TEXT_CONSTANT.match(name):
+            self._add(value, "constant")
 
     def visit_Assign(self, node: ast.Assign) -> None:
         for target in node.targets:
@@ -271,9 +311,10 @@ def extract_python(source: str, path: str) -> list[PlayerString]:
         tree = ast.parse(source)
     except SyntaxError:
         return []
-    collector = _PythonCollector(path)
+    collector = _PythonCollector(path, _module_strings(tree))
     collector.visit(tree)
-    return sorted(collector.found, key=lambda s: (s.line, s.text))
+    unique = {(s.line, s.text): s for s in collector.found}
+    return sorted(unique.values(), key=lambda s: (s.line, s.text))
 
 
 # ------------------------------------------------------------------------------ TSX

@@ -437,6 +437,36 @@ For a design/demo issue you may run `demo-fidelity-reviewer` before opening. It
 is optional and writes no report; the evidence is that the built thing does what
 the spec says.
 
+#### Player text
+
+When the branch adds or changes text a player reads (a `msg` line, a refusal, an
+`ActionResult` message, narration, an Interaction, JSX text, a label or a
+toast), the owner reviews every such line before the PR is enqueued (owner,
+2026-11-28; the rule was restated on 2026-12-12 after #5508's lines reached him
+unreviewed). Staff, admin and GM text is out of scope and never holds a PR. The
+flow:
+
+1. Run `python3 tools/player_copy_review.py origin/main...HEAD --out tmp/<N>-player-copy.md`
+   (or the PR number once it is open). It lists each new or changed player
+   string with its file, line, function and placeholders, in a table with
+   "Where and when", "Today", "Proposed" and "Your wording" columns. Which
+   strings count and which staff paths are skipped is decided in
+   `tools/player_copy.py`. Empty output means there is no player text and the
+   rest of this section does not apply.
+2. Run the `player-copy-reviewer` agent on that file and fix its findings in the
+   code. Fill the "Proposed" column with the line as it now reads.
+3. Build an editable Claude Doc for the owner from the result: one row per line,
+   with the "Where and when" note rewritten as what the player is doing when it
+   shows. The owner never sees a raw string list; a bare list without context
+   was rejected on 2026-11-29. Send him the link and keep building. Before
+   enqueueing, read the doc back and apply his wording verbatim.
+
+`.github/workflows/player-copy-review.yml` runs the same extraction and reviewer
+on every PR and posts its findings as one PR comment. It is advisory: it never
+blocks the merge and it does not replace the owner's doc. The `player-copy`
+pre-commit hook (`tools/lint_player_copy.py`) blocks the mechanical shapes at
+commit time.
+
 ### Conditional implementation-quality review
 
 Before opening the PR, inspect the actual diff and record selected/skipped lanes
