@@ -1,27 +1,5 @@
 # Character Creation & Identity
 
-## Built (2026-12-12, #5204: the Magic stage asks for no motif, and a list of one arrives open)
-
-Owner rulings 2026-11-18 and 2026-12-12. Previously the Magic stage held a Motif box and a
-facets control under its funnel, and a draft carried a motif text and up to five facet
-picks. Now the motif and its facets are defined after creation, on the sheet's Magic tab.
-What leads a new character there is #5210.
-
-- **The Motif box and the facets control are gone from the stage.** The funnel is followed
-  by the Glimpse. The draft keys `motif_description` and `selected_gift_facet_ids` are
-  gone, and Review lists no Motif line.
-- **Approval still gives the character a Motif that holds the lead resonance,** because a
-  technique's perks need it. It ties no facets, and creation offers no perk that needs a
-  facet; that perk is bought in play once the facet is tied.
-- **A list of one arrives open.** Where a stage lists exactly one city, beginning, species,
-  Path, tradition, gift or technique, the entry shows its description on arrival and its
-  Select button takes one click. Nothing is selected for the player.
-- **Words taken from the code left the page:** the "Pool" tag on a technique, the "0 of 1
-  chosen" line (the step and the side panel now name the chosen techniques), and the note
-  that techniques "are capped at 1 pick". A character who may take more than one technique
-  reads "Choose up to 2 techniques".
-- **Not changed:** the resonance step, which the owner and TehomCD are still rethinking.
-
 ## Built (2026-12-05, #5381: Final Touches offers personality cards in one grid, and a player writes likes, struggles and goals)
 
 Owner rulings 2026-11-28 to 2026-12-05. Previously Final Touches opened with three open
@@ -84,6 +62,28 @@ and sharing an entry with a chosen reader (#4113). What a player does with these
 in play is in `docs/roadmap/character-progression.md`, "Goals, quirks and reveries".
 Details: `docs/systems/character_creation.md`, `docs/systems/quirks.md`,
 `docs/systems/goals.md`, ADR-5381-D and ADR-5381-H.
+
+## Built (2026-12-12, #5204: the Magic stage asks for no motif, and a list of one arrives open)
+
+Owner rulings 2026-11-18 and 2026-12-12. Previously the Magic stage held a Motif box and a
+facets control under its funnel, and a draft carried a motif text and up to five facet
+picks. Now the motif and its facets are defined after creation, on the sheet's Magic tab.
+What leads a new character there is #5210.
+
+- **The Motif box and the facets control are gone from the stage.** The funnel is followed
+  by the Glimpse. The draft keys `motif_description` and `selected_gift_facet_ids` are
+  gone, and Review lists no Motif line.
+- **Approval still gives the character a Motif that holds the lead resonance,** because a
+  technique's perks need it. It ties no facets, and creation offers no perk that needs a
+  facet; that perk is bought in play once the facet is tied.
+- **A list of one arrives open.** Where a stage lists exactly one city, beginning, species,
+  Path, tradition, gift or technique, the entry shows its description on arrival and its
+  Select button takes one click. Nothing is selected for the player.
+- **Words taken from the code left the page:** the "Pool" tag on a technique, the "0 of 1
+  chosen" line (the step and the side panel now name the chosen techniques), and the note
+  that techniques "are capped at 1 pick". A character who may take more than one technique
+  reads "Choose up to 2 techniques".
+- **Not changed:** the resonance step, which the owner and TehomCD are still rethinking.
 
 ## Built (2026-12-02, #5394: the Path card names the stat and skill of the magic check, the Path's skill starts at 10, and the Anima Check leaves creation)
 
