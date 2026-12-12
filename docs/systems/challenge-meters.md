@@ -78,8 +78,11 @@ and a StandoffGroup keeps the winning outcome until terms are selected.
 | MeterState, MeterFiredRule | One meter on one owner and slot, and the once-only rules it has used |
 | MeterReceipt, MeterReceiptRule | One accepted input and the rules it applied |
 
-A revision reads its rule rows once and keeps the result, because a published
-revision never changes.
+Repeat reads cost no queries. A revision reads its rule rows once and keeps the
+result, because a published revision never changes. The definition catalog is read
+once through `cached_all()`, and an owner remembers its meter state, or that it has
+none, until `advance` creates or restarts the state or fails and rolls back. A first
+read on an owner costs one query, for its state row.
 
 Run the normal config prerequisites to load the 13 initial definitions. The
 fixture in world/mechanics/meters/initial_5495.json is for initial provisioning.

@@ -181,7 +181,7 @@ class DecayAllConditionsTickTests(TestCase):
         The break-free NPC tick (#2706) adds one constant query (it filters
         for behavior-altering conditions and finds none here).
         """
-        self.assertEqual(self._tick_queries(add=10, expect_ticked=10), 260)
+        self.assertEqual(self._tick_queries(add=10, expect_ticked=10), 251)
 
     def test_engagement_gate_does_not_scale_with_instance_count(self):
         """The slope is what matters: a reintroduced per-instance lookup would add to it.
@@ -193,4 +193,4 @@ class DecayAllConditionsTickTests(TestCase):
         ten = self._tick_queries(add=10, expect_ticked=10)
         twenty = self._tick_queries(add=10, expect_ticked=20)
         # The second tick runs ten meters that already have state beside ten new ones.
-        self.assertEqual(twenty - ten, 114)
+        self.assertEqual(twenty - ten, 113)

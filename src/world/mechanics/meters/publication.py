@@ -1,6 +1,7 @@
 """Publish validated immutable snapshots. Keep editor writes separate from play."""
 
 from collections.abc import Iterator
+from functools import lru_cache
 import json
 from pathlib import Path
 from typing import Any
@@ -30,11 +31,18 @@ from .models import (
 )
 
 
-def presets() -> Iterator[MeterSpec]:
-    """The built-in meters, read from one fixture for fresh databases and for tests."""
+@lru_cache(maxsize=1)
+def _presets() -> tuple[MeterSpec, ...]:
     path = Path(__file__).with_name("initial_5495.json")
-    for config in json.loads(path.read_text(encoding="utf-8")):
-        yield MeterSpec.load(config)
+    return tuple(MeterSpec.load(config) for config in json.loads(path.read_text(encoding="utf-8")))
+
+
+def presets() -> Iterator[MeterSpec]:
+    """The built-in meters, read from one fixture for fresh databases and for tests.
+
+    The specs are frozen, so one parse serves the whole process.
+    """
+    yield from _presets()
 
 
 def freeze_flow(flow, revision):
@@ -228,6 +236,11 @@ def publish(definition, user=None):
     return revision
 
 
+def definition_row(key):
+    """The saved definition for a key, read from the cached catalog; None before it exists."""
+    return next((row for row in MeterDefinition.objects.cached_all() if row.key == key), None)
+
+
 def initial(key):
     for spec in presets():
         if spec.key == key:
@@ -250,7 +263,7 @@ def install(spec: MeterSpec) -> MeterDefinition:
 
 @transaction.atomic
 def ensure_revision(key):
-    definition = MeterDefinition.objects.select_related("published").filter(key=key).first()
+    definition = definition_row(key)
     if definition is None:
         definition = install(initial(key))
     if not definition.published_id:

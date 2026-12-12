@@ -159,9 +159,10 @@ def _berserk_of(character):
 # and each check type's, chart's, condition's and sheet's own rows are served from memory.
 # So are (#5403) the vitals and Audere config rows this database lacks, three reads before,
 # since the absence is remembered, and the viewer's fighting seat, which comes from the
-# sheet's cached enlistments. Each opponent's morale state reads its morale meter's pinned
-# rules (#5495): the meter's state row and its published rules, two reads per opponent.
-COMPELLED_READ_QUERIES = 35
+# sheet's cached enlistments. Each opponent's morale state reads its morale meter (#5495):
+# the state row, the definition catalog and the published rules are kept after the first
+# read, so the warm read adds none.
+COMPELLED_READ_QUERIES = 31
 
 
 def rolled(check: str, who: str, outcome: str) -> str:

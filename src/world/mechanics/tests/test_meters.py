@@ -9,7 +9,15 @@ from django.urls import reverse
 
 from flows.consts import FlowActionChoices
 from flows.factories import FlowStepDefinitionFactory
-from world.mechanics.meters import MeterSpec, Rule, advance, available, preview, project
+from world.mechanics.meters import (
+    MeterSpec,
+    Rule,
+    advance,
+    available,
+    definition,
+    preview,
+    project,
+)
 from world.mechanics.meters.admin import describe
 from world.mechanics.meters.models import (
     MeterDefinition,
@@ -19,7 +27,7 @@ from world.mechanics.meters.models import (
     MeterState,
 )
 from world.mechanics.meters.publication import ensure_defaults, presets, publish, write_draft
-from world.mechanics.meters.runtime import clock_event
+from world.mechanics.meters.runtime import _state, clock_event
 
 GRIP = MeterSpec(
     "sample",
@@ -55,6 +63,25 @@ class MeterTests(TestCase):
             )
         self.assertIn("warn, pin", summary)
         self.assertFalse(MeterState.objects.exists())
+
+    def test_a_repeat_read_costs_no_queries(self):
+        """Regression for #5495: a meter read was two queries per owner every time."""
+        self.move(round_number=1)
+        project(self.owner, GRIP.key, 5)
+        other = MeterDefinition.objects.create(key="unmoved")
+        write_draft(other, replace(GRIP, key="unmoved"))
+        publish(other)
+        project(other, "unmoved", 5)
+        with self.assertNumQueries(0):
+            project(self.owner, GRIP.key, 5)
+            definition(other, "unmoved")
+            project(other, "unmoved", 5)
+
+    def test_a_new_move_is_seen_by_the_next_read(self):
+        """A meter read as having no state sees the state its first move creates."""
+        self.assertIsNone(_state(self.owner, GRIP.key, ""))
+        self.move(round_number=1)
+        self.assertIsNotNone(_state(self.owner, GRIP.key, ""))
 
     def test_replay_clock_and_crossing(self):
         self.assertEqual(self.move(7, round_number=1, token="one").effects, ("warn",))

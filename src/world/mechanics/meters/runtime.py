@@ -10,8 +10,8 @@ from django.utils import timezone
 from . import keys as meter_keys
 from .engine import Transition, bounds, preview, select
 from .expressions import number
-from .models import MeterDefinition, MeterFiredRule, MeterReceiptRule, MeterState
-from .publication import ensure_revision, execute_flow, initial
+from .models import MeterFiredRule, MeterReceiptRule, MeterState
+from .publication import definition_row, ensure_revision, execute_flow, initial
 
 _ACTIVE = ContextVar("active_meter_owners", default=())
 
@@ -20,19 +20,35 @@ def _identity(owner, key, slot):
     return {"owner_type": owner._meta.label_lower, "owner_id": str(owner.pk), "slot": slot or key}  # noqa: SLF001 - Django model metadata
 
 
+# The owner is an identity-mapped row, so what it remembers lives exactly as long as it does.
+# Only ``_lock`` creates a state, and it clears the entry; ``advance`` clears it on a failure.
+_STATES = "_meter_states"
+
+
 def _state(owner, key, slot):
+    """The owner's meter state, or None. One query the first time, none after that."""
     if owner is None or not owner.pk:
         return None
-    return (
-        MeterState.objects.select_related("revision").filter(**_identity(owner, key, slot)).first()
-    )
+    cache = owner.__dict__.setdefault(_STATES, {})
+    name = slot or key
+    if name not in cache:
+        cache[name] = (
+            MeterState.objects.select_related("revision")
+            .filter(**_identity(owner, key, slot))
+            .first()
+        )
+    return cache[name]
+
+
+def _forget(owner, key, slot):
+    owner.__dict__.get(_STATES, {}).pop(slot or key, None)
 
 
 def definition(owner, key, *, slot=""):
     state = _state(owner, key, slot)
     if state and not state.closed:
         return state.revision.spec
-    row = MeterDefinition.objects.select_related("published").filter(key=key).first()
+    row = definition_row(key)
     if row is None:
         return initial(key)
     if not row.published_id:
@@ -90,6 +106,7 @@ def available(  # noqa: PLR0913 - same inputs as advance
 
 def _lock(owner, key, slot, round_number, start):
     identity = _identity(owner, key, slot)
+    _forget(owner, key, slot)
     state = MeterState.objects.select_for_update().filter(**identity).first()
     if state is None:
         state, _ = MeterState.objects.select_for_update().get_or_create(
@@ -126,7 +143,16 @@ def _dispatch(revision, owner, actor, result, operations):
 
 
 @transaction.atomic
-def advance(  # noqa: PLR0913 - explicit domain inputs
+def advance(owner, key, event, value, **kwargs):
+    """Serialize a move. The caller persists the value when no native field is supplied."""
+    try:
+        return _advance(owner, key, event, value, **kwargs)
+    except BaseException:
+        _forget(owner, key, kwargs.get("slot", ""))
+        raise
+
+
+def _advance(  # noqa: PLR0913 - explicit domain inputs
     owner,
     key,
     event,
@@ -143,7 +169,6 @@ def advance(  # noqa: PLR0913 - explicit domain inputs
     field=None,
     pose=None,
 ):
-    """Serialize a move. The caller persists the value when no native field is supplied."""
     if not owner.pk:
         msg = "Save the meter owner before moving it."
         raise ValidationError(msg)
