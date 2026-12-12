@@ -72,6 +72,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          if [ ! -f tools/player_copy_review.py ]; then
+            # The PR that adds this workflow runs it before main has the script.
+            echo "The default branch has no tools/player_copy_review.py yet: nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           mkdir -p .player-copy
           python3 tools/player_copy_review.py "$PR" --limit "$MAX_ROWS" --out .player-copy/strings.md
           if [ ! -s .player-copy/strings.md ]; then
