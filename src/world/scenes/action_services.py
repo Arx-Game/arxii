@@ -818,6 +818,52 @@ def _validated_aim_and_source(
 
 
 @transaction.atomic
+def _continue_persuasion(  # noqa: PLR0913 - the one request a contest continues through
+    *,
+    scene: Scene,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    aim: str,
+    delivery: str,
+    delivery_receivers: Iterable[Persona] | None,
+    technique: Technique | None,
+    effort_level: str,
+    paid_or_attached: tuple[object, ...],
+) -> SceneActionRequest | None:
+    """Reopen the request an ongoing persuasion contest began with, or ``None`` for a new one.
+
+    The contest rows are locked, so this alone runs in a transaction. A refused request
+    (``create_action_request`` raises before reaching here) keeps the staff flag it wrote.
+    """
+    from world.scenes.persuasion import prepare, resume  # noqa: PLC0415
+
+    request = resume(
+        scene, initiator_persona, target_persona, aim, delivery, delivery_receivers, technique
+    )
+    if request is not None and not _target_answers_for_itself(target_persona):
+        prepare(
+            initiator_persona.character_sheet,
+            target_persona.character_sheet,
+            scene=scene,
+            request=request,
+        )
+    # Paid declarations have their own immutable audit rows. A fresh attempt with
+    # one of those keeps the contest and its opening request, never the old bonus.
+    if (
+        request is None
+        or any((*paid_or_attached, request.invoke_being_id, request.fury_commitment_id))
+        or SceneActionPullDeclaration.objects.filter(request=request).exists()
+    ):
+        return None
+    request.status = ActionRequestStatus.PENDING
+    request.resolved_at = None
+    request.result_interaction = None
+    request.effort_level = effort_level
+    request.save(update_fields=["effort_level", "status", "resolved_at", "result_interaction"])
+    request._auto_resolve_result = _auto_resolve_npc_targets(request)  # noqa: SLF001
+    return request
+
+
 def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrator
     *,
     scene: Scene,
@@ -969,46 +1015,25 @@ def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrato
     )
 
     if action_key == meter_keys.PERSUADE and target_persona is not None:
-        from world.scenes.persuasion import resume  # noqa: PLC0415
-
-        request = resume(
-            scene, initiator_persona, target_persona, aim, delivery, delivery_receivers, technique
+        continued = _continue_persuasion(
+            scene=scene,
+            initiator_persona=initiator_persona,
+            target_persona=target_persona,
+            aim=aim,
+            delivery=delivery,
+            delivery_receivers=delivery_receivers,
+            technique=technique,
+            effort_level=effort_level,
+            paid_or_attached=(
+                pull,
+                invocation,
+                check_context,
+                fury_commitment,
+                source_interaction,
+            ),
         )
-        if request is not None and not _target_answers_for_itself(target_persona):
-            from world.scenes.persuasion import prepare  # noqa: PLC0415
-
-            prepare(
-                initiator_persona.character_sheet,
-                target_persona.character_sheet,
-                scene=scene,
-                request=request,
-            )
-        # Paid declarations have their own immutable audit rows. A fresh attempt with
-        # one of those keeps the contest and its opening request, never the old bonus.
-        if (
-            request is not None
-            and not any(
-                (
-                    pull,
-                    invocation,
-                    check_context,
-                    fury_commitment,
-                    source_interaction,
-                    request.invoke_being_id,
-                    request.fury_commitment_id,
-                )
-            )
-            and not SceneActionPullDeclaration.objects.filter(request=request).exists()
-        ):
-            request.status = ActionRequestStatus.PENDING
-            request.resolved_at = None
-            request.result_interaction = None
-            request.effort_level = effort_level
-            request.save(
-                update_fields=["effort_level", "status", "resolved_at", "result_interaction"]
-            )
-            request._auto_resolve_result = _auto_resolve_npc_targets(request)  # noqa: SLF001
-            return request
+        if continued is not None:
+            return continued
 
     request = SceneActionRequest.objects.create(
         scene=scene,
