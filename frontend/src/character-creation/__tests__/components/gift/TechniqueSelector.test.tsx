@@ -1,9 +1,10 @@
 /**
  * TechniqueSelector Component Tests (#2426 Task 10)
  *
- * Covers the technique-pick budget cap ("n of m chosen"), the tradition-technique-row
- * badge, and that selection writes `selected_technique_ids` — porting the
- * old CantripSelector.test.tsx selection-writes-draft-keys pattern.
+ * Covers the technique-pick budget cap, the tradition-technique-row badge, the words the
+ * list no longer shows (#5204), a list of one arriving open, and that selection writes
+ * `selected_technique_ids` — porting the old CantripSelector.test.tsx
+ * selection-writes-draft-keys pattern.
  */
 
 import { codexKeys } from '@/codex/queries';
@@ -12,9 +13,10 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { TechniqueSelector } from '../../../components/gift/TechniqueSelector';
 import { characterCreationKeys } from '../../../queries';
-import type { CharacterDraft } from '../../../types';
+import type { CGTechniqueOption, CharacterDraft } from '../../../types';
 import {
   createMockDraft,
+  mockCGTechniqueOptionPool,
   mockCGTechniqueOptions,
   mockCodexEntry,
   mockTradition,
@@ -36,13 +38,12 @@ vi.mock('../../../api', () => ({
 
 const GIFT_ID = 1;
 
-function renderSelector(draft: CharacterDraft) {
+function renderSelector(
+  draft: CharacterDraft,
+  options: CGTechniqueOption[] = mockCGTechniqueOptions
+) {
   const queryClient = createTestQueryClient();
-  seedQueryData(
-    queryClient,
-    characterCreationKeys.cgTechniqueOptions(draft.id, GIFT_ID),
-    mockCGTechniqueOptions
-  );
+  seedQueryData(queryClient, characterCreationKeys.cgTechniqueOptions(draft.id, GIFT_ID), options);
   // "Veil of Whispers" carries codex_entry_id 20 — CodexTerm/CodexModal mount
   // unconditionally and fetch on render, not just on open. Seed it so that
   // fetch never hits the (unmocked, real) codex API in tests.
@@ -75,16 +76,42 @@ describe('TechniqueSelector', () => {
     expect(screen.getByText('The Whispering Path technique')).toBeInTheDocument();
   });
 
-  it('shows the "n of m chosen" budget banner', () => {
+  // #5204: no counter and no "Pool" tag. Only a character with a bonus pick is told a number.
+  it('says how many may be chosen only when it is more than one', () => {
     const draft = createMockDraft({
       id: 1,
       selected_tradition: mockTradition,
       starting_technique_picks: 2,
       draft_data: { selected_technique_ids: [10] },
     });
-    renderSelector(draft);
+    const { container } = renderSelector(draft);
 
-    expect(screen.getByText('1 of 2 chosen')).toBeInTheDocument();
+    expect(screen.getByText('Choose up to 2 techniques')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/of 2 chosen|Pool/);
+  });
+
+  it('shows no count and no "Pool" tag to a character with one pick', () => {
+    const draft = createMockDraft({ id: 1, selected_tradition: mockTradition });
+    const { container } = renderSelector(draft);
+
+    expect(container).not.toHaveTextContent(/Choose up to|chosen|Pool/);
+  });
+
+  // #5204 (owner ruling 2026-11-18): a list of one arrives open and nothing is chosen.
+  it('opens a list of one and selects nothing', () => {
+    const draft = createMockDraft({ id: 1, selected_tradition: mockTradition });
+    const { container } = renderSelector(draft, [mockCGTechniqueOptionPool]);
+
+    expect(container.querySelector('details.entry')).toHaveAttribute('open');
+    expect(container.querySelector('li.chosen')).toBeNull();
+    expect(updateDraftMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves a list of several closed', () => {
+    const draft = createMockDraft({ id: 1, selected_tradition: mockTradition });
+    const { container } = renderSelector(draft);
+
+    expect(container.querySelector('details.entry[open]')).toBeNull();
   });
 
   it('selecting a technique writes selected_technique_ids', async () => {

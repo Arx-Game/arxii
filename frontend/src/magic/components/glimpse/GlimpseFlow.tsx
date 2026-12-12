@@ -6,9 +6,8 @@
  * Character creation draws its own layout (`GlimpseAxes`) and shares this
  * file's `AXIS_STEPS`.
  *
- * Structure: a staff-authorable `heading` (defaults to `'The Glimpse'`,
- * mirrors `magic_motif_heading`'s CGExplanation pattern on the sibling Motif
- * field — review fix, previously hardcoded) rendered at the top, then a Radix
+ * Structure: a staff-authorable `heading` (defaults to `'The Glimpse'`, from
+ * the `magic_glimpse_heading` CGExplanation row) rendered at the top, then a Radix
  * `Accordion type="single" collapsible` with one item per axis, then an
  * always-visible story step. Every part takes one answer (#5292). SENSORY
  * doesn't get an accordion item — its tags render as optional toggle chips

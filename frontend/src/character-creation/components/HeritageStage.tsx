@@ -158,7 +158,8 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
     updateDraft.mutate({ draftId: draft.id, data: { selected_species_id: null } });
   };
 
-  const renderLeafSpecies = (s: Species) => {
+  // `sole`: the only entry of its list, which arrives open (#5204).
+  const renderLeafSpecies = (s: Species, sole = false) => {
     const isChosen = draft.selected_species?.id === s.id;
     const overBudget = remaining < 0 && !isChosen;
     const gloss = formatStatBonuses(s.stat_bonuses) || undefined;
@@ -170,7 +171,7 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
         tag={overBudget ? 'CG points overspent' : undefined}
         chosen={isChosen}
         closed={overBudget}
-        open={isChosen}
+        open={isChosen || sole}
         onChoose={() => chooseSpecies(s.id)}
         onSetAside={clearSpecies}
       >
@@ -189,7 +190,7 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
   };
 
   const renderSpeciesEntry = (item: SpeciesEntryItem) => {
-    if (item.kind === 'leaf') return renderLeafSpecies(item.species);
+    if (item.kind === 'leaf') return renderLeafSpecies(item.species, topLevel.length === 1);
     // A closed parent tells you which of its kinds you chose, so the pick is
     // legible without opening the group.
     const chosenChild = item.children.find(
@@ -204,7 +205,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
         chosen={false}
         closed
       >
-        <EntryList label={`${item.name} kinds`}>{item.children.map(renderLeafSpecies)}</EntryList>
+        <EntryList label={`${item.name} kinds`}>
+          {item.children.map((child) => renderLeafSpecies(child, item.children.length === 1))}
+        </EntryList>
       </Entry>
     );
   };
@@ -260,7 +263,7 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
               tag=""
               tags={b.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
               chosen={isChosen}
-              open={isChosen}
+              open={isChosen || beginnings?.length === 1}
               onChoose={() => chooseBeginning(b)}
               onSetAside={clearBeginning}
             >

@@ -55298,7 +55298,8 @@ components:
           type: object
           additionalProperties:
             type: integer
-          description: Get stat bonuses from all sources (heritage + distinctions).
+          description: The species' stat bonuses. A card's effect on a statistic is
+            not here (#5317).
           readOnly: true
         stage_completion:
           type: object
@@ -55339,7 +55340,9 @@ components:
           readOnly: true
         stats_budget:
           type: integer
-          description: Get total stat point budget (base + bonuses).
+          description: |-
+            The statistics points to place: the creation budget, species bonuses and the
+            points a card buys (``CharacterDraft.calculate_stat_budget``).
           readOnly: true
         goal_points:
           allOf:

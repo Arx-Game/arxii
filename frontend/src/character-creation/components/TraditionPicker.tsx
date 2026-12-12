@@ -140,7 +140,7 @@ export function TraditionPicker({ draft, beginningId }: TraditionPickerProps) {
             tag={tagFor(tradition)}
             tags={tradition.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
             chosen={isChosen}
-            open={isChosen}
+            open={isChosen || traditions.length === 1}
             onChoose={() => handleSelect(tradition.id)}
             onSetAside={handleClear}
           >

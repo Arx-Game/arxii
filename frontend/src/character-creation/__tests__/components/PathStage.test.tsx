@@ -12,10 +12,12 @@ import { renderWithCharacterCreationProviders } from '../testUtils';
 const mutate = vi.fn();
 const pathsAskedFor = vi.fn();
 let mockSuggestions: { skill_id: number; skill_name: string; suggested_value: number }[] = [];
+let onlyOnePath = false;
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
   usePaths: (...args: unknown[]) => {
     pathsAskedFor(...args);
+    if (onlyOnePath) return { data: [mockPath], isLoading: false, error: null };
     return {
       data: [
         mockPath,
@@ -61,6 +63,26 @@ describe('PathStage (folio)', () => {
     const list = screen.getByRole('list', { name: 'Paths' });
     expect(within(list).getByText(mockPath.name)).toBeInTheDocument();
     expect(within(list).getByText('Cunning')).toBeInTheDocument();
+  });
+
+  // Owner ruling 2026-11-18 (#5204): "A list of one arrives open with its description and
+  // takes one click. Nothing is chosen for the player."
+  it('opens the one path and chooses nothing; four paths stay closed', () => {
+    const several = renderWithCharacterCreationProviders(<PathStage draft={createMockDraft()} />);
+    const closed = screen.getByRole('list', { name: 'Paths' });
+    expect(closed.querySelectorAll('details[open]')).toHaveLength(0);
+    several.unmount();
+
+    onlyOnePath = true;
+    try {
+      renderWithCharacterCreationProviders(<PathStage draft={createMockDraft()} />);
+      const list = screen.getByRole('list', { name: 'Paths' });
+      expect(list.querySelectorAll('details[open]')).toHaveLength(1);
+      expect(list.querySelectorAll('li.chosen')).toHaveLength(0);
+      expect(mutate).not.toHaveBeenCalled();
+    } finally {
+      onlyOnePath = false;
+    }
   });
 
   // #5394: "The Path's stat should show on the Path card, with no minimum" (owner,

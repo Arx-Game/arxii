@@ -36,10 +36,10 @@ beforeAll(() => {
 });
 afterEach(() => mutate.mockClear());
 
-function renderOrigin(draft = mockEmptyDraft) {
+function renderOrigin(draft = mockEmptyDraft, startingAreas = mockStartingAreas) {
   const queryClient = createTestQueryClient();
   seedCharacterCreationQueries(queryClient, {
-    startingAreas: mockStartingAreas,
+    startingAreas,
     explanations: mockCGExplanations,
   });
   return renderWithCharacterCreationProviders(
@@ -185,6 +185,21 @@ describe('OriginStage', () => {
     expect(screen.getByRole('heading', { name: /change starting realm/i })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /change realm/i }));
     expect(mutate).toHaveBeenCalled();
+  });
+
+  // Owner ruling 2026-11-18 (#5204): "A list of one arrives open with its description and
+  // takes one click. Nothing is chosen for the player."
+  it('opens the one realm and chooses nothing; several realms stay closed', async () => {
+    const several = renderOrigin();
+    const closed = await screen.findByRole('list', { name: /starting realms/i });
+    expect(closed.querySelectorAll('details[open]')).toHaveLength(0);
+    several.unmount();
+
+    renderOrigin(mockEmptyDraft, mockStartingAreas.slice(0, 1));
+    const list = await screen.findByRole('list', { name: /starting realms/i });
+    expect(list.querySelectorAll('details[open]')).toHaveLength(1);
+    expect(list.querySelectorAll('li.chosen')).toHaveLength(0);
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('offers a door on every realm it lists', async () => {

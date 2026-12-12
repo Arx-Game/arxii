@@ -1261,7 +1261,6 @@ export interface DraftData {
   // Magic skill allocation of the training pool: skill id -> value (#4659). The
   // whole map is sent on every save.
   magic_skills?: Record<string, number>;
-  motif_description?: string;
   // The Glimpse guided flow (#2427)
   glimpse_story?: string;
   glimpse_tag_ids?: number[];
@@ -1271,8 +1270,6 @@ export interface DraftData {
   // finalization (#1620, #5123). A partial spread may be saved; the stage reads complete
   // only when every creation point is placed.
   gift_resonance_weights?: ResonanceWeightPick[];
-  // Optional facets tied to the gift resonance at finalize (#5021), at most five
-  selected_gift_facet_ids?: number[];
   magic_complete?: boolean;
   // Tarot card selection for familyless characters
   tarot_card_name?: string;
