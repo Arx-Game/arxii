@@ -420,7 +420,7 @@ class RampartWardSyncTests(TestCase):
 
         self.assertLess(result.progress_after, 12)
         clash.refresh_from_db()
-        self.assertEqual(clash.progress, result.progress_after)
+        self.assertEqual(clash.progress, 12)  # The linked wall owns the live value.
         rampart.refresh_from_db()
         self.assertEqual(rampart.integrity, result.progress_after)
 
@@ -449,7 +449,7 @@ class RampartWardSyncTests(TestCase):
         rampart.refresh_from_db()
         self.assertLessEqual(rampart.integrity, 30)  # capped at max_integrity
         clash.refresh_from_db()
-        self.assertEqual(rampart.integrity, min(30, clash.progress))
+        self.assertEqual(rampart.integrity, clash.rounds.get().progress_after)
 
     def test_drain_to_zero_collapses_rampart_and_resolves_npc_decisive(self) -> None:
         """Progress draining to 0 collapses the rampart (row deleted) alongside the

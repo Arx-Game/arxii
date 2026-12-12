@@ -13,7 +13,7 @@ Design principles:
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 import logging
@@ -46,6 +46,7 @@ from world.checks.services import (
     perform_check_with_modifiers,
 )
 from world.checks.types import ModifierBreakdown, ModifierContribution
+from world.conditions import severity_meters
 from world.conditions.constants import (
     BREAK_FREE_WORDS,
     POISON_CATEGORY_NAME,
@@ -124,6 +125,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.levers import scale_by_percent
+from world.mechanics.meters import keys as meter_keys
 from world.mechanics.models import CharacterModifier, ModifierTarget
 
 if TYPE_CHECKING:
@@ -1086,6 +1088,9 @@ def _create_instance_from_context(
         cast_success_level=params.cast_success_level,
     )
 
+    if template.is_clash_lock:
+        instance.severity, instance.current_stage = severity_meters.move(instance, "apply")
+        instance.save(update_fields=["severity", "current_stage"])
     return ApplyConditionResult(
         success=True,
         instance=instance,
@@ -1119,6 +1124,20 @@ def _apply_single(
     interaction_results = _process_interactions_from_context(target, template, ctx)
 
     existing = ctx.get_existing_instance(target.pk, template.pk)
+    if template.is_clash_lock:
+        existing = (
+            ConditionInstance.objects.select_for_update()
+            .filter(
+                target=target,
+                condition=template,
+                source_character=params.source_character,
+                resolved_at__isnull=True,
+            )
+            .first()
+        )
+        if existing:
+            # Reapplication preserves the ongoing struggle and its attempt clocks.
+            params = replace(params, severity=existing.severity)
 
     if existing:
         if (
@@ -4027,6 +4046,13 @@ def _process_duration_and_progression(
         if instance.rounds_remaining is not None:
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
+                if instance.condition.is_clash_lock:
+                    effects = []
+                    severity_meters.move(instance, "expire", effects=effects)
+                    if meter_keys.RELEASE not in effects:
+                        instance.rounds_remaining = None
+                        instance.save(update_fields=["rounds_remaining"])
+                        continue
                 result.expired_conditions.append(instance)
                 expired_condition = instance.condition
                 instance.delete()
@@ -4037,7 +4063,7 @@ def _process_duration_and_progression(
                 _breath_ran_out(target, expired_condition)
                 continue
 
-        if _advance_stage(instance, result):
+        if not instance.condition.is_clash_lock and _advance_stage(instance, result):
             entered.append(instance)
         instance.save()
 
@@ -4701,11 +4727,13 @@ def _fire_stage_entry_triggers(instance: ConditionInstance) -> None:
     fire_stage_triggers(instance)
 
 
+@transaction.atomic
 def advance_condition_severity(
     instance: ConditionInstance,
     amount: int,
     *,
     apply_build_rate: bool = True,
+    event: str = "build",
 ) -> SeverityAdvanceResult:
     """Increment a condition's severity and advance stage if threshold crossed.
 
@@ -4733,8 +4761,17 @@ def advance_condition_severity(
     was_resolved = instance.resolved_at is not None
     if apply_build_rate:
         amount = _built_severity(instance.target, instance.condition, amount)
-    instance.severity += amount
-
+    if instance.condition.is_clash_lock:
+        severity_meters.move_grip(instance, event, amount)
+        changed = instance.current_stage != previous_stage
+        return SeverityAdvanceResult(
+            previous_stage=previous_stage,
+            new_stage=instance.current_stage,
+            stage_changed=changed,
+            total_severity=instance.severity,
+            outcome=AdvancementOutcome.ADVANCED if changed else AdvancementOutcome.NO_CHANGE,
+        )
+    instance.severity, _ = severity_meters.move(instance, event, amount)
     new_stage = _new_stage_for_severity(instance)
 
     stage_changed = False
@@ -4912,11 +4949,13 @@ def _resolve_character_sheet_for_target(
         return None
 
 
+@transaction.atomic
 def decay_condition_severity(
     instance: ConditionInstance,
     amount: int,
     *,
     _skip_corruption_sync: bool = False,
+    event: str = "decay",
 ) -> SeverityDecayResult:
     """Inverse of advance_condition_severity. Walks stage down if threshold crossed.
 
@@ -4939,7 +4978,16 @@ def decay_condition_severity(
     # fires exactly once, on the edge, not on every call (#1225 — ADR-0083
     # promises this for any future duration/decay-based concealment producer).
     previously_resolved = instance.resolved_at is not None
-    new_severity = max(0, instance.severity - amount)
+    signed = -amount if event == meter_keys.STRUGGLE else amount
+    if instance.condition.is_clash_lock:
+        severity_meters.move_grip(instance, event, signed)
+        return SeverityDecayResult(
+            previous_stage=previous_stage,
+            new_stage=instance.current_stage,
+            new_severity=instance.severity,
+            resolved=instance.resolved_at is not None,
+        )
+    new_severity, _ = severity_meters.move(instance, event, signed)
 
     new_stage = (
         instance.condition.stages.filter(
@@ -5100,7 +5148,11 @@ def break_free_effect(
 
 def _severity_line(instance: ConditionInstance) -> str:
     """The struggle meter in words, for telnet and the action's message (#5353)."""
-    return f"{instance.condition.name} holds you at severity {instance.severity}."
+    meter = severity_meters.projection(instance)
+    return (
+        f"{instance.condition.name} holds you at severity {instance.severity}. "
+        f"{meter['lower_label']} ({meter['low']}) to {meter['upper_label']} ({meter['high']})."
+    )
 
 
 def _resolve_break_free_outcome(
@@ -5116,11 +5168,25 @@ def _resolve_break_free_outcome(
     """
     from world.magic.services.place_conditions import remember_shaken_off  # noqa: PLC0415
 
+    before = instance.severity
     result, amount = break_free_effect(instance, outcome, success_level)
+    if instance.condition.is_clash_lock and result == BreakFreeOutcome.SHATTERED:
+        from world.conditions.struggle_outcomes import condition_band_for  # noqa: PLC0415
+
+        band = condition_band_for(instance.condition_id, outcome)
+        if not band or band.break_free_result != BreakFreeOutcome.SHATTERED:
+            result, amount = BreakFreeOutcome.WEAKENED, instance.severity
     if result == BreakFreeOutcome.SHATTERED:
         severity = instance.severity
+        if severity_meters.move(instance, "shatter")[0]:
+            return BreakFreeResult(
+                attempted=True,
+                broke_free=False,
+                outcome=BreakFreeOutcome.HELD,
+                message=_severity_line(instance),
+            )
         remember_shaken_off(instance)
-        remove_condition(instance.target, instance.condition)
+        _teardown_removed_condition_instance(instance.target, instance)
         return BreakFreeResult(
             attempted=True,
             broke_free=True,
@@ -5129,7 +5195,7 @@ def _resolve_break_free_outcome(
             severity_delta=-severity,
         )
     if result == BreakFreeOutcome.WEAKENED and amount > 0:
-        decay_condition_severity(instance, amount)
+        decay_condition_severity(instance, amount, event="struggle")
         if instance.resolved_at is not None:
             remember_shaken_off(instance)
             return BreakFreeResult(
@@ -5137,7 +5203,7 @@ def _resolve_break_free_outcome(
                 broke_free=True,
                 outcome=BreakFreeOutcome.WEAKENED,
                 message="You push back until the effect lets go of you.",
-                severity_delta=-amount,
+                severity_delta=instance.severity - before,
             )
         return BreakFreeResult(
             attempted=True,
@@ -5146,10 +5212,10 @@ def _resolve_break_free_outcome(
             message=(
                 f"You push back against the effect, weakening its hold. {_severity_line(instance)}"
             ),
-            severity_delta=-amount,
+            severity_delta=instance.severity - before,
         )
     if result == BreakFreeOutcome.STRENGTHENED and amount > 0:
-        advance_condition_severity(instance, amount)
+        advance_condition_severity(instance, amount, event="struggle")
         return BreakFreeResult(
             attempted=True,
             broke_free=False,
@@ -5158,7 +5224,7 @@ def _resolve_break_free_outcome(
                 f"Your attempt to {BREAK_FREE_WORDS} only tightens the effect's grip! "
                 f"{_severity_line(instance)}"
             ),
-            severity_delta=amount,
+            severity_delta=instance.severity - before,
         )
     return BreakFreeResult(
         attempted=True,
@@ -5235,7 +5301,11 @@ def turn_started_at(context: "RoundContext | None") -> datetime | None:
     return None
 
 
-def _attempt_spent(last: datetime | None, context: "RoundContext | None") -> bool:
+def _attempt_spent(
+    last: datetime | None,
+    context: "RoundContext | None",
+    seconds: int = FREEFORM_RESIST_COOLDOWN_SECONDS,
+) -> bool:
     """Whether a try made at ``last`` still holds back the next one (#3771).
 
     In a turn, one try since the turn began. Outside turns (no round, or between combat
@@ -5243,30 +5313,79 @@ def _attempt_spent(last: datetime | None, context: "RoundContext | None") -> boo
     """
     if last is None:
         return False
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
     started = turn_started_at(context)
+    if (
+        started
+        and isinstance(context, CombatRoundContext)
+        and context.participant.encounter.round_number == 1
+    ):
+        return (started - last).total_seconds() < seconds
     if started is None:
-        return (timezone.now() - last).total_seconds() < FREEFORM_RESIST_COOLDOWN_SECONDS
+        return (timezone.now() - last).total_seconds() < seconds
     return last >= started
 
 
 def resist_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
     """Whether ``instance`` has had its Break Free try for now."""
-    return _attempt_spent(instance.last_resist_attempt_at, context)
+    if instance.last_resist_attempt_at is None:
+        return False
+    return _attempt_spent(
+        instance.last_resist_attempt_at,
+        context,
+        severity_meters.cooldown(instance, "resist_attempt"),
+    )
 
 
 def stamp_resist_attempt(instance: ConditionInstance) -> None:
     """Record that ``instance`` has just had a Break Free try."""
+    severity_meters.move(instance, "resist_attempt")
     instance.last_resist_attempt_at = timezone.now()
     instance.save(update_fields=["last_resist_attempt_at"])
 
 
 def rally_attempt_spent(instance: ConditionInstance, context: "RoundContext | None") -> bool:
     """Whether ``instance`` has had its Rally try for now. Break Free is counted apart."""
-    return _attempt_spent(instance.last_rally_attempt_at, context)
+    if instance.last_rally_attempt_at is None:
+        return False
+    return _attempt_spent(
+        instance.last_rally_attempt_at, context, severity_meters.cooldown(instance, "rally_attempt")
+    )
+
+
+def available_rally_holds(holds, context):
+    """Lock in a stable order and recheck before rolling or spending an attempt.
+
+    A scene round limits each helper to one Rally and records it apart from the holds, so the
+    holds' own clocks do not apply there. The holds come back in the order they were given,
+    which is the order their lines are told in.
+    """
+    from world.scenes.round_context import SceneRoundContext  # noqa: PLC0415
+
+    selected = (
+        ConditionInstance.objects.select_for_update()
+        .filter(
+            pk__in=[hold.pk for hold in holds],
+            resolved_at__isnull=True,
+            awaiting_consent=False,
+            is_suppressed=False,
+            is_aware=True,
+        )
+        .order_by("pk")
+    )
+    live = {hold.pk: hold for hold in selected}
+    in_scene_round = isinstance(context, SceneRoundContext)
+    return tuple(
+        live[hold.pk]
+        for hold in holds
+        if hold.pk in live and (in_scene_round or not rally_attempt_spent(live[hold.pk], context))
+    )
 
 
 def stamp_rally_attempt(instance: ConditionInstance) -> None:
     """Record that ``instance`` has just had a Rally try."""
+    severity_meters.move(instance, "rally_attempt")
     instance.last_rally_attempt_at = timezone.now()
     instance.save(update_fields=["last_rally_attempt_at"])
 
@@ -5345,6 +5464,7 @@ def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
     ]
 
 
+@transaction.atomic
 def attempt_break_free(
     instance: ConditionInstance,
     *,
@@ -5376,12 +5496,32 @@ def attempt_break_free(
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.types import ModifierContribution  # noqa: PLC0415
 
+    active = (
+        ConditionInstance.objects.select_for_update()
+        .filter(
+            pk=instance.pk, resolved_at__isnull=True, is_suppressed=False, awaiting_consent=False
+        )
+        .first()
+    )
+    if active is None:
+        return BreakFreeResult(
+            attempted=False, broke_free=False, message="That effect is no longer active."
+        )
+    instance = active
     template = instance.condition
 
     blocked = _break_free_blocked(template, instance, in_combat_tick=in_combat_tick)
     if blocked is not None:
         return blocked
 
+    place = is_place_condition(template.pk)
+    check_type = break_free_check_type(template)
+    if not place and check_type is None:
+        return BreakFreeResult(
+            attempted=False,
+            broke_free=False,
+            message="This effect has no break-free check defined.",
+        )
     if not in_combat_tick:
         if resist_attempt_spent(instance, _bearer_round_context(instance)):
             return BreakFreeResult(
@@ -5391,16 +5531,8 @@ def attempt_break_free(
             )
         stamp_resist_attempt(instance)
 
-    if is_place_condition(template.pk):
+    if place:
         return _place_break_free_result(instance)
-
-    check_type = break_free_check_type(template)
-    if check_type is None:
-        return BreakFreeResult(
-            attempted=False,
-            broke_free=False,
-            message="This effect has no break-free check defined.",
-        )
 
     difficulty = break_free_difficulty(instance, check_type)
 
@@ -5443,8 +5575,10 @@ def breakable_condition_filter() -> Q:
     ``in_control`` stays driven by ``alters_behavior`` alone. Callers still exclude
     ``break_free_mode`` NONE.
     """
-    return Q(condition__category__alters_behavior=True) | Q(
-        condition__category__self_shakeable=True
+    return (
+        Q(condition__is_clash_lock=True)
+        | Q(condition__category__alters_behavior=True)
+        | Q(condition__category__self_shakeable=True)
     )
 
 
@@ -5457,7 +5591,7 @@ def can_break_free(instance: ConditionInstance) -> bool:
     """
     template = instance.condition
     category = template.category
-    if not (category.alters_behavior or category.self_shakeable):
+    if not (template.is_clash_lock or category.alters_behavior or category.self_shakeable):
         return False
     if template.break_free_mode == BreakFreeMode.NONE or template.sets_allegiance:
         return False

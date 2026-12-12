@@ -557,6 +557,10 @@ class StandoffGroup(SharedMemoryModel):
         default=StandoffGroupState.OPEN,
         help_text="Where the group stands.",
     )
+    progress = models.IntegerField(default=0)
+    winning_outcome = models.ForeignKey(
+        "arxii.CheckOutcome", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     terms_ease = models.PositiveSmallIntegerField(
         default=0, help_text="How many successful presses have softened the group."
     )

@@ -51,7 +51,7 @@ class CmdStandoffTests(TestCase):
         CombatOpponentFactory(encounter=self.encounter, creature_template=self.template)
         self.group = open_standoff(self.encounter)[0]
         self.approach = StandoffApproachFactory(name="Hard Stare")
-        self.terms = StandoffTermsFactory(name="Let Us Pass")
+        self.terms = StandoffTermsFactory(name="Let Us Pass", description="They step aside.")
 
     def _cmd(self, args: str) -> CmdStandoff:
         cmd = CmdStandoff()
@@ -207,9 +207,6 @@ class CmdStandoffTests(TestCase):
         self.assertNotIn(hidden.property.name, text)
 
     def test_summary_lists_approach_and_terms_names_and_never_unshared_angles(self) -> None:
-        config = StandoffConfig.load()
-        config.terms_check_type = CheckTypeFactory()
-        config.save()
         FactionRuleFactory(creature_template=self.template, rule={}, angle_text="my own pang")
         FactionRuleFactory(
             creature_template=self.template,
@@ -221,7 +218,7 @@ class CmdStandoffTests(TestCase):
         cmd.func()
         text = cmd.msg.call_args.args[0]
         self.assertRegex(text, r"press Hard Stare: \[\S+ · Hard \(0\)\]")
-        self.assertRegex(text, r"terms Let Us Pass: \[\S+ · Hard \(0\)\]")
+        self.assertIn("terms Let Us Pass: They step aside.", text)
         self.assertIn("my own pang", text)
         self.assertNotIn("SOMEONE ELSES", text)
         self.assertIn("unread", text)
@@ -229,17 +226,14 @@ class CmdStandoffTests(TestCase):
     def test_summary_shows_the_critical_upgrade_on_terms_that_have_one(self) -> None:
         from world.standoffs.constants import TermsEffect
 
-        config = StandoffConfig.load()
-        config.terms_check_type = CheckTypeFactory()
-        config.save()
         self.terms.critical_effect = TermsEffect.TURN
         self.terms.save(update_fields=["critical_effect"])
-        StandoffTermsFactory(name="Plain Terms")
+        StandoffTermsFactory(name="Plain Terms", description="They nod.")
         cmd = self._cmd("")
         cmd.func()
         text = cmd.msg.call_args.args[0]
-        self.assertRegex(text, r"terms Let Us Pass: \[\S+ · Hard \(0\)\] \(on a critical: Turn\)")
-        self.assertNotRegex(text, r"terms Plain Terms: \[\S+ · Hard \(0\)\] \(on a critical")
+        self.assertIn("terms Let Us Pass: They step aside. (on a critical: Turn)", text)
+        self.assertNotIn("terms Plain Terms: They nod. (on a critical", text)
 
     def test_summary_shows_an_angle_another_character_shared(self) -> None:
         other = CharacterSheetFactory()

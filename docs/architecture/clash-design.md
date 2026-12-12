@@ -1,5 +1,7 @@
 # Clash — Design Spec
 
+**Update for #5495.** See [challenge meters](../systems/challenge-meters.md). A condition-backed lock uses severity, a wall uses rampart integrity, and only a standalone contest owns separate progress. The original draft below predates those rules.
+
 **Date:** 2026-05-22
 **Status:** Draft — pending spec review and user approval
 **Branch:** `clash-design`

@@ -19,8 +19,9 @@ with an existing column never share a migration. Use expand/migrate/contract -
 add the column in one migration, backfill it in a data migration, add the
 constraint in a third - so the constraint meets rows that already satisfy it.
 A column added with a default (``preserve_default=False``) is populated on
-every row and is not flagged; neither is a check that references only columns
-added in the same migration, since those are all NULL together.
+every row and is not flagged. Neither is a column on a model the same migration creates
+(that table has no rows), nor a check that references only columns added in the same
+migration, since those are all NULL together.
 
 See ADR-0237 and tools/lint_migration_ddl_dml.py for the sibling rule.
 """
@@ -134,12 +135,21 @@ def check_source(source: str) -> list[Finding]:
     """Return (model, new nullable column, old columns it is paired with) per offence."""
     operations = _operations(ast.parse(source))
 
+    # A table this migration creates has no rows, so a column the autodetector adds to it
+    # afterwards (it defers a foreign key to a later AddField) cannot meet an old row.
+    created = {
+        _string(_kwargs(call).get("name"))
+        for call in operations
+        if _operation_name(call) == "CreateModel"
+    }
     new_nullable: set[tuple[str, str]] = set()
     for call in operations:
         if _operation_name(call) != "AddField":
             continue
         kwargs = _kwargs(call)
         model = _string(kwargs.get("model_name"))
+        if model and any(name and name.lower() == model for name in created):
+            continue
         name = _string(kwargs.get("name"))
         if model and name and _nullable_without_default(kwargs.get("field")):
             new_nullable.add((model, name))

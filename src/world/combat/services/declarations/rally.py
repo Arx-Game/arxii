@@ -19,6 +19,7 @@ from world.combat.models import (
     CombatRoundAction,
     SustainedAction,
 )
+from world.combat.morale import move_morale
 from world.combat.services.declarations.social_check import roll_social_check
 from world.combat.services.encounter.participant import join_encounter, refuse_join
 from world.combat.services.techniques.kindled_deed import award_rolled
@@ -369,6 +370,17 @@ def _resolve_rolled_rally(
     check = rally_check(ally_character)
     if check is None:
         return
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        available_rally_holds,
+        stamp_rally_attempt,
+    )
+
+    available = available_rally_holds(check.holds, CombatRoundContext(ally))
+    if check.holds and not available:
+        return
+    for hold in available:
+        stamp_rally_attempt(hold)
     difficulty = check.difficulty
     rally_result = roll_social_check(
         participant,
@@ -397,7 +409,7 @@ def _resolve_rolled_rally(
         rallier_character.msg(
             apply_rally_to_holds(
                 rallier_character,
-                check.holds,
+                available,
                 row,
                 name=persona_name_of(ally),
                 outcome_name=rally_outcome_name(rally_result.outcome, success_level),
@@ -444,8 +456,7 @@ def _restore_ally_summon_morale(participant: CombatParticipant, success_level: i
         allegiance=CombatAllegiance.ALLY,
     )
     for opp in ally_summons:
-        opp.morale = min(opp.max_morale, opp.morale + restore)
-        opp.save(update_fields=["morale"])
+        move_morale(opp, "recover", restore)
 
 
 def _kindled_tier_of(ally: CombatParticipant, resonance: Resonance) -> KindledStrengthTier | None:

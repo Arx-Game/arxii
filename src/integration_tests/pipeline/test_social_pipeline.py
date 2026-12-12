@@ -12,10 +12,13 @@ Test structure:
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
+from evennia_extensions.factories import AccountFactory
 from integration_tests.game_content.characters import CharacterContent
 from integration_tests.game_content.social import ACTION_CONDITION_MAP, SocialContent
 from world.conditions.services import has_condition
@@ -124,9 +127,21 @@ class SocialActionConsequenceTests(TestCase):
         assert not has_condition(self.initiator_char, condition), "Initiator should not have Shaken"
 
     def test_successful_persuade_applies_charmed_to_target(self) -> None:
+        """Persuasion is a contest (#5495): Charmed lands when it reaches Acceptance.
+
+        One Success moves the contest from 0 to 1 and applies nothing. A second Success a
+        minute later reaches Acceptance at 2, and the target is Charmed.
+        """
         condition = self.content.conditions["Charmed"]
+        self.initiator_char.db_account = AccountFactory()
+        self.initiator_char.save(update_fields=["db_account"])
         with patch("world.checks.services.random.randint", return_value=90):
             self._accept_action("persuade")
+            assert not has_condition(self.target_char, condition)
+            with patch(
+                "django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=61)
+            ):
+                self._accept_action("persuade")
 
         assert has_condition(self.target_char, condition)
         assert not has_condition(self.initiator_char, condition)

@@ -11,11 +11,10 @@ from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from world.checks.services import _compute_check_breakdown, collect_check_modifiers
-from world.checks.social_target import SocialDifficulty
 from world.checks.types import ExtraTraitTerm
-from world.combat.constants import FALTER_MORALE_THRESHOLD, SpectacleKind
+from world.combat.constants import SpectacleKind
 from world.combat.models import SpectacleRecord
-from world.combat.morale import OpponentMoraleState, morale_state_for
+from world.combat.morale import OpponentMoraleState
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -26,47 +25,13 @@ from world.magic.factories import (
 from world.magic.models import CharacterAnima
 from world.magic.types.techniques import SoulfrayWarning
 from world.skills.factories import SkillFactory
-from world.standoffs.factories import StandoffApproachFactory, StandoffTermsFactory
-from world.standoffs.models import StandoffConfig
+from world.standoffs.factories import StandoffApproachFactory
 from world.standoffs.serializers import StandoffViewSerializer
-from world.standoffs.services.verbs import standoff_press, terms_difficulty
+from world.standoffs.services.verbs import standoff_press
 from world.standoffs.services.view import build_standoff_view
-from world.standoffs.tests.test_verbs import CHECK, SOCIAL, VerbBase, forced
+from world.standoffs.tests.test_verbs import CHECK, VerbBase, forced
 
 CAST_ANIMA = 6
-
-
-class TermsEaseByMoraleTests(VerbBase):
-    def _extra_bands(self) -> int:
-        terms = StandoffTermsFactory()
-        with patch(SOCIAL, return_value=SocialDifficulty(difficulty=0)) as graded:
-            terms_difficulty(
-                self.group, self.participant.character_sheet, terms, config=self.config
-            )
-        return graded.call_args.kwargs["extra_bands"]
-
-    def _set_morale(self, value: int) -> None:
-        for member in self.members:
-            member.morale = value
-            member.save(update_fields=["morale"])
-
-    def test_a_steady_group_gets_no_ease(self) -> None:
-        self.assertEqual(self._extra_bands(), 0)
-
-    def test_a_faltering_group_is_easier_to_bargain_with(self) -> None:
-        self._set_morale(FALTER_MORALE_THRESHOLD)
-        self.assertEqual(morale_state_for(self.members[0]), OpponentMoraleState.FALTER)
-        self.assertEqual(self._extra_bands(), -self.config.terms_ease_faltering)
-
-    def test_a_broken_group_is_easier_than_a_faltering_one(self) -> None:
-        self._set_morale(0)
-        self.assertEqual(morale_state_for(self.members[0]), OpponentMoraleState.BREAK)
-        self.assertEqual(self._extra_bands(), -self.config.terms_ease_broken)
-
-    def test_the_worst_member_decides(self) -> None:
-        self.members[0].morale = 0
-        self.members[0].save(update_fields=["morale"])
-        self.assertEqual(self._extra_bands(), -self.config.terms_ease_broken)
 
 
 class DisplayPressBase(VerbBase):
@@ -89,7 +54,7 @@ class DisplayPressTests(DisplayPressBase):
             result = standoff_press(self.participant, self.group, self.approach, self.technique)
         self.group.refresh_from_db()
         self.assertTrue(result.success)
-        self.assertEqual(self.group.terms_ease, 1)
+        self.assertEqual(self.group.progress, 1)
         self.assertGreater(self._spent(), 0)
         for member, old in zip(self.members, before, strict=True):
             member.refresh_from_db()
@@ -124,7 +89,7 @@ class DisplayPressTests(DisplayPressBase):
             result = standoff_press(self.participant, self.group, self.approach, self.technique)
         self.group.refresh_from_db()
         self.assertFalse(result.success)
-        self.assertEqual(self.group.terms_ease, 0)
+        self.assertEqual(self.group.progress, -1)
         self.assertEqual(result.morale_line, "")
 
 
@@ -256,7 +221,7 @@ class DisplaySoulfrayTests(DisplayPressBase):
         self.assertIsNone(result.success_level)
         self.assertEqual(result.soulfray_warning, WARNING)
         self.assertIn("Your soul is fraying.", result.message)
-        self.assertEqual(self.group.terms_ease, 0)
+        self.assertEqual(self.group.progress, 0)
         self.assertEqual(self._spent(), 0)
 
     def test_accepting_the_risk_casts(self) -> None:
@@ -290,15 +255,6 @@ class DisplayViewTests(DisplayPressBase):
     def test_a_steady_group_reads_steady(self) -> None:
         view = build_standoff_view(self.encounter, self.sheet)
         self.assertEqual(view.groups[0].morale_state, OpponentMoraleState.STEADY)
-        self.assertEqual(view.groups[0].terms_morale_ease, 0)
-
-    def test_terms_morale_ease_follows_the_worst_member_state(self) -> None:
-        config = StandoffConfig.load()
-        for member in self.members:
-            member.morale = 0
-            member.save(update_fields=["morale"])
-        view = build_standoff_view(self.encounter, self.sheet)
-        self.assertEqual(view.groups[0].terms_morale_ease, config.terms_ease_broken)
 
 
 class NoDisplayApproachViewTests(VerbBase):

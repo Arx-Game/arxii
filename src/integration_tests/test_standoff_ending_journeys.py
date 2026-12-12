@@ -1,7 +1,8 @@
 """Journeys for #4323: how a character ends a standoff shapes her resonance and her name.
 
 Only the terms that settle the last group pay, so a long press earns nothing. What they pay
-follows the roll's result tier through the staff-authored ending table; a legend deed is
+follows the result tier of the press that won the group's agreement (naming terms rolls
+nothing, #5495) through the staff-authored ending table; a legend deed is
 written only when another player's character was on the scene list; two characters one
 account plays pay each other nothing; and the same ending is written down as an act her
 player can mark, with what the situation suggests (#5327).
@@ -43,6 +44,7 @@ from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.mechanics.factories import PropertyFactory
 from world.roster.models import RosterTenure
 from world.scenes.factories import SceneParticipationFactory
+from world.scenes.models import Interaction
 from world.societies.factories import PhilosophicalArchetypeFactory
 from world.societies.models import LegendEntry
 from world.standoffs.constants import StandoffGroupState
@@ -56,7 +58,8 @@ from world.standoffs.models import CharacterStandoffProfile, StandoffConfig, Sta
 from world.standoffs.services.state import open_standoff
 from world.traits.factories import CheckOutcomeFactory
 
-TERMS_LINE = "standoff terms Spare Them (journey) Roadside Toughs"
+TERMS_PREFIX = "standoff terms Spare Them (journey) "
+TERMS_LINE = f"{TERMS_PREFIX}Roadside Toughs"
 PRESS_LINE = "standoff press Hard Stare (journey) Roadside Toughs"
 
 
@@ -97,11 +100,9 @@ class StandoffEndingBase(JourneyCase):
         # Staff's table: the better the result, the more the ending pays.
         self.critical = CheckOutcomeFactory(name="Ending critical (journey)", success_level=2)
         self.success = CheckOutcomeFactory(name="Ending success (journey)", success_level=1)
-        self.partial = CheckOutcomeFactory(name="Ending partial (journey)", success_level=0)
         for outcome, amount, magnitude, legend in (
             (self.critical, 30, "moderate", 400),
             (self.success, 15, "small", 200),
-            (self.partial, 5, "small", 0),
         ):
             StandoffEndingAwardFactory(
                 outcome_tier=outcome,
@@ -118,8 +119,25 @@ class StandoffEndingBase(JourneyCase):
         """Put Corin on the scene list: another player's character who is there."""
         SceneParticipationFactory(scene=self.encounter.scene, account=self.account_of(self.corin))
 
+    def agree(self, outcome, group_name: str) -> None:
+        """Leave ``group_name`` where a winning press at ``outcome`` leaves it.
+
+        Naming terms rolls nothing: it applies the result of the press that brought the
+        group to agreement (#5495). That press is not what these journeys are about, so the
+        group starts at the top of its meter with that result recorded.
+        """
+        group = next(g for g in self.encounter.standoff_groups.all() if g.name == group_name)
+        group.progress = 2
+        group.winning_outcome = outcome
+        group.save(update_fields=["progress", "winning_outcome"])
+
     def say(self, outcome, line: str = TERMS_LINE, *, who=None) -> str:
-        """Type ``line`` with the next roll forced; the after-commit lines are sent too."""
+        """Type ``line`` with the next roll forced; the after-commit lines are sent too.
+
+        A terms line is typed once the group has agreed at ``outcome`` (see ``agree``).
+        """
+        if line.startswith(TERMS_PREFIX):
+            self.agree(outcome, line.removeprefix(TERMS_PREFIX))
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(outcome):
             return self.telnet(who or self.ysmay, line)
 
@@ -145,8 +163,15 @@ class TheEndingPaysByTheResult(StandoffEndingBase):
     def test_a_witnessed_critical_ending_pays_her_own_resonance_renown_and_a_deed(self) -> None:
         self.witness()
         self.connect_telnet(self.corin)
-        told = self.say(self.critical)
-        self.assertIn("Critical success", told)
+        self.say(self.critical)
+        self.assertTrue(
+            Interaction.objects.filter(
+                scene=self.encounter.scene,
+                content__contains=(
+                    "Ysmay names Spare Them (journey) to the Roadside Toughs: critical success."
+                ),
+            ).exists()
+        )
         self.assertEqual(self.encounter.standoff_groups.get().state, StandoffGroupState.SETTLED)
         self.assertEqual(self.earned(), 30)
         self.assertEqual(DramaticMomentTag.objects.filter(character_sheet=self.sheet).count(), 1)
@@ -166,14 +191,6 @@ class TheEndingPaysByTheResult(StandoffEndingBase):
         self.assertNotShown(self.corin, "Mercy resonance (journey)")
         self.assertTold(self.ysmay, "You earned 30 Mercy resonance (journey)")
         self.assertNotTold(self.corin, "You earned")
-
-    def test_a_partial_ending_pays_less_and_writes_no_deed(self) -> None:
-        self.witness()
-        self.say(self.partial)
-        self.assertEqual(self.earned(), 5)
-        self.assertFalse(self.deeds().exists())
-        self.assertShownRow(self.corin, "their name carries further")
-        self.assertTold(self.ysmay, "You earned 5 Mercy resonance (journey)")
 
     def test_an_unwitnessed_ending_pays_resonance_and_renown_but_writes_no_deed(self) -> None:
         # Only the actor and the system narrator (who wrote her press line) are on the
@@ -217,8 +234,7 @@ class OnlyTheEndingPays(StandoffEndingBase):
         wolves = CreatureTemplateFactory(name="Hungry Wolves", cause=CauseKind.NONE)
         CombatOpponentFactory(encounter=self.encounter, creature_template=wolves, name="a wolf")
         StandoffGroupFactory(encounter=self.encounter, creature_template=wolves)
-        for _ in range(3):
-            self.say(self.success, PRESS_LINE)
+        self.say(self.success, PRESS_LINE)
         self.assertEqual(self.earned(), 0)
         self.say(self.success)
         self.assertEqual(self.earned(), 0)

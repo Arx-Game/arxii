@@ -913,16 +913,10 @@ class BreakContributionKind(models.TextChoices):
 # assumed average break-bar units a round depletes, so the pacing floor can be
 # sized in "rounds of runway" terms rather than a bare unit count. NOT a
 # per-contribution multiplier — a qualifying (actor, kind) pair chips a flat 1
-# unit/round; see BREAK_NOVELTY_MULTIPLIER for the only per-pair scaling.
+# unit/round in the initial boss_break pressure rule.
 # Replaces the old flat "≥2 distinct PCs x ≥2 distinct effect types = 1 chip"
 # gate (ruled dead — see ADR-0160).
 BAR_UNITS_PER_ROUND: int = 2
-
-# The first time a (kind, effect_type) pair appears anywhere in the encounter,
-# its unit contribution is doubled (1 -> 2) — a one-time "novelty" bonus that
-# rewards bringing a new kind of pressure to the fight, not repeating the same
-# one. Repeats of an already-seen pair contribute the base 1 unit.
-BREAK_NOVELTY_MULTIPLIER: int = 2
 
 # Pacing floor: a boss's break_bar_threshold is clamped to at least
 # (soulfray_stage_count + 2) x BAR_UNITS_PER_ROUND so the anima -> Soulfray ->

@@ -58,12 +58,9 @@ from world.battles.constants import (
 from world.battles.exceptions import BattleError
 from world.battles.models import BattleParticipant, BattleRound
 from world.checks.services import difficulty_points, perform_check
+from world.mechanics.meters import advance, keys as meter_keys
 from world.scenes.constants import RoundStatus
-
-# BREACH_INTEGRITY_PER_LEVEL/FORTIFY_INTEGRITY_PER_LEVEL/BREACH_VP_PER_LEVEL/FORTIFY_VP
-# are imported lazily inside _resolve_breach_success/_resolve_fortify_success below,
-# matching how ROUT_MORALE_PER_LEVEL/RALLY_MORALE_PER_LEVEL etc. are imported lazily
-# inside _resolve_rout_success/_resolve_rally_success rather than at module level.
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1060,7 +1057,6 @@ def _resolve_breach_success(
     — this handler trusts target_fortification is set and legally targeted.
     """
     from world.battles.constants import (  # noqa: PLC0415
-        BREACH_INTEGRITY_PER_LEVEL,
         BREACH_VP_PER_LEVEL,
         FortificationKind,
     )
@@ -1069,13 +1065,22 @@ def _resolve_breach_success(
     if fort is None:
         return
 
-    damage = success_level * BREACH_INTEGRITY_PER_LEVEL
-    fort.integrity = max(0, fort.integrity - damage)
-    if fort.integrity == 0:
+    change = advance(
+        fort,
+        "fortification",
+        "damage",
+        fort.integrity,
+        field="integrity",
+        facts={"maximum": fort.max_integrity, "level": success_level, "breached": fort.breached},
+        token=f"declaration:{declaration.pk}",
+    )
+    if not change.allowed:
+        return
+    if meter_keys.BREACH in change.effects:
         fort.breached = True
-    fort.save(update_fields=["integrity", "breached"])
+        fort.save(update_fields=["breached"])
 
-    if fort.breached and fort.kind == FortificationKind.HULL:
+    if meter_keys.BREACH in change.effects and fort.kind == FortificationKind.HULL:
         from world.battles.services import eject_vehicle_occupants  # noqa: PLC0415
 
         # Reads battle.state_cache (#1846) instead of BattleVehicle.objects.filter().
@@ -1099,15 +1104,23 @@ def _resolve_fortify_success(
     """Apply FORTIFY success: restore the target Fortification's integrity (capped at
     max_integrity), award flat VP (#1713). Ownership is enforced at declare time.
     """
-    from world.battles.constants import FORTIFY_INTEGRITY_PER_LEVEL, FORTIFY_VP  # noqa: PLC0415
+    from world.battles.constants import FORTIFY_VP  # noqa: PLC0415
 
     fort = declaration.target_fortification
     if fort is None:
         return
 
-    restore = success_level * FORTIFY_INTEGRITY_PER_LEVEL
-    fort.integrity = min(fort.max_integrity, fort.integrity + restore)
-    fort.save(update_fields=["integrity"])
+    change = advance(
+        fort,
+        "fortification",
+        "restore",
+        fort.integrity,
+        field="integrity",
+        facts={"maximum": fort.max_integrity, "level": success_level, "breached": fort.breached},
+        token=f"declaration:{declaration.pk}",
+    )
+    if not change.allowed:
+        return
 
     side = declaration.participant.side
     vp_gain = round(FORTIFY_VP * BATTLE_POSTURE_VP_MULTIPLIER.get(side.posture, 1.0))
@@ -1295,8 +1308,7 @@ def _resolve_failure(
         declaration.participant.side.posture, 0
     )
     dmg = BASE_FAILURE_DAMAGE + abs(success_level) + posture_delta
-    vitals.health -= dmg
-    vitals.save(update_fields=["health"])
+    dmg = -move_health(vitals, "damage", dmg)
 
     process_damage_consequences(
         character_sheet=sheet,

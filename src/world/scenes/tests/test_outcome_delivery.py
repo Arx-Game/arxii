@@ -18,7 +18,7 @@ from evennia.objects.objects import ObjectSessionHandler
 from actions.constants import ActionCategory, ActionTargetType, ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
@@ -501,6 +501,14 @@ class PartialSuccessWordingTests(_ScenePipelineTestCase):
 
     (success_level 0 previously read as status_word "Failure", so a Partial
     Success was stored as "Failure (Partial Success)" -- #3807 Part B)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        # Only a player character rolls persuasion (#5495).
+        character = cls.initiator.character_sheet.character
+        character.db_account = AccountFactory()
+        character.save(update_fields=["db_account"])
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_partial_success_content_has_no_failure_prefix(self, mock_resolve: MagicMock) -> None:

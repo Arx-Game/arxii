@@ -28,7 +28,6 @@ from world.combat.services.boss.break_bar import (
     _break_bar_events_this_round,
     _broadcast_break_celebration,
     _outcome_damaged_boss,
-    _persist_break_bar_events,
     assess_break_bar,
 )
 from world.combat.services.boss.break_bar_contributions import (
@@ -688,7 +687,6 @@ __all__ = [
     "_participant_id_for_objectdb",
     "_pay_upkeep",
     "_pc_lock_hold_contributors",
-    "_persist_break_bar_events",
     "_prefetch_clash_state",
     "_process_combo_outcomes",
     "_rampart_resist",

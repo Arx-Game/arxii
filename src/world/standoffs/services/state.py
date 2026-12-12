@@ -138,7 +138,8 @@ def settle_empty_groups(encounter: CombatEncounter) -> bool:
     for group in encounter.standoff_groups.filter(state__in=LIVE_GROUP_STATES):
         if not active_members(group):
             group.state = StandoffGroupState.SETTLED
-            group.save(update_fields=["state"])
+            group.winning_outcome = None
+            group.save(update_fields=["state", "winning_outcome"])
             close_group_prompts(group, "Nobody is left in that group.")
             settled_any = True
     return settled_any
@@ -174,7 +175,8 @@ def end_standoff_into_fight(
     attackers: list[StandoffGroup] = []
     for group in encounter.standoff_groups.filter(state__in=LIVE_GROUP_STATES):
         group.state = StandoffGroupState.FIGHTING
-        group.save(update_fields=["state"])
+        group.winning_outcome = None
+        group.save(update_fields=["state", "winning_outcome"])
         close_group_prompts(group, "The fight began.")
         attackers.append(group)
     encounter.initiated_by_pc_side = initiated_by_pc_side

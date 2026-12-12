@@ -62,7 +62,7 @@ Later slices are listed at the end.
 | `StandoffConfig` (:257) | Singleton: `read_check_type`, `terms_check_type`, `pass_condition`, `turn_condition`, `botch_force_bands`, `band_force_percent`, `over_level_percent_per_tier`, `falter_force_percent`, `break_force_percent`, and (#4415) `hunger_margin_step` (default 10) and `territory_patience` (default 3, at least 1). `load()` returns it. |
 | `StandoffApproach.casts_technique` / `StandoffConfig.terms_ease_faltering`, `terms_ease_broken` | #4147: a casting approach (the display of power) and the bands terms ease by morale (see "Display of power and morale"). |
 | `StandoffCauseGloss` (:338, #4354) | The one-line player-facing gloss under a revealed cause, one row per `CauseKind`, authored in admin (was a hardcoded dict). |
-| `StandoffGroup` (:368) | One band in one encounter: `creature_template`, `persona` (#4373: set for a named NPC's own group; its template is then the one it was spawned from, or null), `state` (OPEN, PROPOSED, SETTLED, FIGHTING), `terms_ease`, `emboldened_bands`, `settled_outcome`, and (#4354) `proposal_reason`, `override_party_force`, `override_group_force`, and (#4415) `actions_elapsed` (the clock: party actions taken while it stood in the standoff). Unique per encounter, template and persona (nulls not distinct); one of template or persona is set (`standoff_group_template_or_persona`). `name` is the persona's or the template's; `referent` is how a room line names it ("Maud Carrow", "the Sellswords"). Deleting its `creature_template` or `persona` deletes the group (CASCADE). |
+| `StandoffGroup` (:368) | One band in one encounter: `creature_template`, `persona` (#4373: set for a named NPC's own group; its template is then the one it was spawned from, or null), `state` (OPEN, PROPOSED, SETTLED, FIGHTING), `progress`, `winning_outcome`, `emboldened_bands`, `settled_outcome`, and (#4354) `proposal_reason`, `override_party_force`, `override_group_force`, and (#4415) `actions_elapsed` (the clock: party actions taken while it stood in the standoff). Unique per encounter, template and persona (nulls not distinct); one of template or persona is set (`standoff_group_template_or_persona`). `name` is the persona's or the template's; `referent` is how a room line names it ("Maud Carrow", "the Sellswords"). Deleting its `creature_template` or `persona` deletes the group (CASCADE). |
 | `StandoffReveal` | A thing a read uncovered: `kind` (CAUSE, DRIVE, FACTION_RULE) plus `drive` (a `Property` since #4361; it was a `CreatureDrive`, but a placement can add a drive its template lacks) or `faction_rule`. Group-wide, shared knowledge. |
 | `StandoffAngleShare` (:490, was `StandoffSparkShare`) | A character choosing to share an angle for a group. Unique per group, sheet and rule. |
 | `StandoffMoraleRuling` (:586, #4354) | A GM moved a group one morale state: `direction` (SHAKE, STEADY), required `reason`, `ruled_by`. The GM's own record. |
@@ -193,7 +193,7 @@ admins in `world/standoffs/admin.py`.
 - **Read grading**: checks have five tiers (-2 to 2). Failure reveals nothing; a partial
   reveals one hidden thing at random; a success the thing the reader chose (else the first);
   a critical everything. A drive focus with no id reveals the strongest hidden drive.
-- **Press**: each successful press adds exactly 1 to `terms_ease` (whatever its tier); a botch
+- **Press**: the [negotiation meter](challenge-meters.md) moves by the authored outcome amount; a botch
   (-2) emboldens the group by `botch_force_bands`; morale damage when `damages_morale`. The
   eased difficulty is the sum of hit-drive strengths in bands; the sway modifier counts once
   plus once per eased band. A success (tier 1 or better) also lays the approach's conditions
@@ -201,14 +201,14 @@ admins in `world/standoffs/admin.py`.
   group, `ally_condition` on the actor, both through `apply_condition` with the actor as source.
   A partial, failure or botch lays nothing. They are ordinary conditions on the game objects,
   so a fight that breaks out finds them still in place in round one.
-- **Vow perks on standoff rolls** (#4808): the read, press (plain and display cast) and terms
+- **Vow perks on standoff rolls** (#4808): the read and press (plain and display cast)
   checks pass the actor's own `SituationContext` (`_situation`: holder and subject the actor,
   no target, `resolution=None`). With no combat context, `DURING_NEGOTIATION` holds whenever
   the room has an active scene (the encounter's own scene does), so a negotiation
   `CHECK_BONUS` perk raises the roll; combat-positioning situations stay False. The shown
-  grade (`press_grade`, `terms_difficulty`) does not include perk bonuses, the same as every
+  grade (`press_grade`) does not include perk bonuses, the same as every
   other check preview.
-- **Terms**: a partial or better settles the group, stamps `settled_outcome`, applies the
+- **Terms**: winning the negotiation unlocks eligible terms. Selecting terms spends no second roll, stamps `settled_outcome`, applies the
   effect (PASS and TOLL the pass condition, TURN the turn condition, FLEE sets opponents
   FLED). A terms entry with a `required_drive` is refused until that drive is read. TOLL is
   PASS mechanics, authored with a required Greedy-type drive; any payout comes from the mission
@@ -310,10 +310,7 @@ admins in `world/standoffs/admin.py`.
   the group's members and its credit and flavour lines are appended to the press result.
   An approach with `damages_morale` still lowers morale as before, but only when the cast
   earned no display, so one press never shakes twice.
-- **Terms ease by morale.** `terms_difficulty` subtracts `_morale_terms_ease` from the
-  extra bands: the group's worst member decides, `StandoffConfig.terms_ease_broken`
-  (default 2) for a broken member, `terms_ease_faltering` (default 1) for a faltering one,
-  none when steady. It stacks with the group's own `terms_ease` and the faction rule shifts.
+- **Morale.** Old terms discounts remain stored for historical content. The group uses the winning press when it settles.
 - **View fields.** Each group in the payload carries `morale_state` (`steady`, `falter` or
   `break`, the worst among active members; the numbers stay GM-only). Each approach carries
   `casts_technique`. The view carries `display_techniques` (`technique_id`, `name`): the

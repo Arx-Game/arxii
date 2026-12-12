@@ -26,7 +26,6 @@ from world.gm.models import GMPrompt, GMPromptFilter
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.standoffs.constants import (
     REASON_OUTWEIGHED,
-    REASON_PROVOKED_PRESS,
     REASON_PROVOKED_TERMS,
     CauseEffect,
     ProposalResolution,
@@ -43,6 +42,7 @@ from world.standoffs.models import StandoffConfig
 from world.standoffs.services.proposals import resolve_proposal, standoff_is_gm_run
 from world.standoffs.services.state import is_in_standoff, open_standoff
 from world.standoffs.services.verbs import standoff_press, standoff_read, standoff_terms
+from world.standoffs.tests.test_verbs import later
 from world.traits.factories import CheckOutcomeFactory
 
 CHECK = "world.standoffs.services.verbs.perform_check"
@@ -113,7 +113,7 @@ class OrdersInAGMRunStoryTests(ProposalBase):
         self.refresh()
         self.assertFalse(result.fight_started)
         self.assertEqual(self.group.state, StandoffGroupState.PROPOSED)
-        self.assertEqual(self.group.proposal_reason, REASON_PROVOKED_PRESS)
+        self.assertEqual(self.group.proposal_reason, REASON_PROVOKED_TERMS)
         self.assertTrue(is_in_standoff(self.encounter))
         self.assertEqual(self.encounter.round_number, 0)
         (prompt,) = self.prompts()
@@ -121,34 +121,33 @@ class OrdersInAGMRunStoryTests(ProposalBase):
         self.assertEqual(prompt.addressed_to, self.gm)
         self.assertEqual(prompt.status, GMPromptStatus.PENDING)
 
-    def test_a_botched_terms_is_a_provocation_too(self) -> None:
-        terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        with patch(CHECK, return_value=forced(-2)):
-            standoff_terms(self.participant, self.group, terms)
-        self.refresh()
-        self.assertEqual(self.group.proposal_reason, REASON_PROVOKED_TERMS)
-
     def test_players_keep_acting_while_the_gm_decides(self) -> None:
         self.botch_press()
-        with patch(CHECK, return_value=forced(1)):
+        with later(), patch(CHECK, return_value=forced(1)):
             result = standoff_press(self.participant, self.group, self.approach)
         self.refresh()
         self.assertTrue(result.success)
-        self.assertEqual(self.group.terms_ease, 1)
+        self.assertEqual(self.group.progress, 1)
         self.assertEqual(self.group.state, StandoffGroupState.PROPOSED)
 
-    def test_settling_a_proposed_group_closes_its_prompt(self) -> None:
+    def test_winning_during_proposal_waits_for_gm_and_rejection_centers(self) -> None:
         self.botch_press()
         terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        with patch(CHECK, return_value=forced(1)):
-            result = standoff_terms(self.participant, self.group, terms)
-        self.assertTrue(result.settled)
+        with later(), patch(CHECK, return_value=forced(2)):
+            standoff_press(self.participant, self.group, self.approach)
+        self.refresh()
+        self.assertIsNotNone(self.group.winning_outcome_id)
+        self.assertFalse(standoff_terms(self.participant, self.group, terms).settled)
         (prompt,) = self.prompts()
-        self.assertEqual(prompt.status, GMPromptStatus.DISMISSED)
+        self.assertEqual(prompt.status, GMPromptStatus.PENDING)
+        resolve_proposal(prompt, ProposalResolution.HOLD, resolver=self.gm)
+        self.refresh()
+        self.assertIsNone(self.group.winning_outcome_id)
+        self.assertEqual(self.group.progress, 0)
 
     def test_a_weak_party_is_proposed_on_the_force_test_alone(self) -> None:
         self.level.stop()
-        with patch(LEVEL, return_value=WEAK), patch(CHECK, return_value=forced(1)):
+        with later(), patch(LEVEL, return_value=WEAK), patch(CHECK, return_value=forced(1)):
             standoff_read(self.participant, self.group)
         self.level.start()
         self.refresh()
@@ -164,13 +163,11 @@ class OrdersInAGMRunStoryTests(ProposalBase):
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
         self.assertEqual(self.prompts(), [])
 
-    def test_firing_again_restates_the_reason_without_a_second_prompt(self) -> None:
+    def test_firing_again_keeps_one_prompt(self) -> None:
         self.botch_press()
-        terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        with patch(CHECK, return_value=forced(-2)):
-            standoff_terms(self.participant, self.group, terms)
+        with later():
+            self.botch_press()
         self.refresh()
-        self.assertEqual(self.group.proposal_reason, REASON_PROVOKED_TERMS)
         self.assertEqual(len(self.prompts()), 1)
 
 
@@ -202,7 +199,7 @@ class ResolutionTests(ProposalBase):
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
         # A weak party does: the next action proposes again.
         self.level.stop()
-        with patch(LEVEL, return_value=WEAK), patch(CHECK, return_value=forced(1)):
+        with later(), patch(LEVEL, return_value=WEAK), patch(CHECK, return_value=forced(1)):
             standoff_press(self.participant, self.group, self.approach)
         self.level.start()
         self.refresh()
@@ -235,7 +232,8 @@ class ResolutionTests(ProposalBase):
         self.refresh()
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
         # A botch ends the override.
-        self.botch_press()
+        with later():
+            self.botch_press()
         self.refresh()
         self.assertEqual(self.group.state, StandoffGroupState.PROPOSED)
 

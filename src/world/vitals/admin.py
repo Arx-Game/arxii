@@ -5,6 +5,7 @@ from world.vitals.models import CarriedBody, CharacterVitals, VitalsConsequenceC
 
 @admin.register(CharacterVitals)
 class CharacterVitalsAdmin(admin.ModelAdmin):
+    readonly_fields = ("health",)
     autocomplete_fields = ["character_sheet", "died_in_scene"]
     list_display = [
         "character_sheet",

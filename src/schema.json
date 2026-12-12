@@ -54141,6 +54141,36 @@ components:
       - target_object_name
       - template
       - template_name
+    ChallengeMeter:
+      type: object
+      properties:
+        label:
+          type: string
+        low:
+          type: number
+          format: double
+        high:
+          type: number
+          format: double
+        value:
+          type: number
+          format: double
+        lower_label:
+          type: string
+        upper_label:
+          type: string
+        two_way:
+          type: boolean
+        stage:
+          type: string
+      required:
+      - high
+      - label
+      - low
+      - lower_label
+      - two_way
+      - upper_label
+      - value
     ChallengeTemplateConsequence:
       type: object
       description: Nested serializer for challenge template consequences.
@@ -56489,10 +56519,16 @@ components:
             Heuristic: a side is "favored" when progress is past 75% of that side's
             win threshold. Else "EVEN."
           readOnly: true
+        meter:
+          allOf:
+          - $ref: '#/components/schemas/ChallengeMeter'
+          nullable: true
+          readOnly: true
       required:
       - contributors
       - flavor
       - id
+      - meter
       - npc_opponent
       - npc_win_threshold
       - pc_win_threshold
@@ -57522,6 +57558,11 @@ components:
             bar until it moves). A stage with no threshold (one advanced by time, not severity)
             does not set the length.
           readOnly: true
+        meter:
+          allOf:
+          - $ref: '#/components/schemas/ChallengeMeter'
+          nullable: true
+          readOnly: true
         duration_type:
           type: string
           readOnly: true
@@ -57646,6 +57687,7 @@ components:
       - is_suppressed
       - is_visible_to_others
       - max_stacks
+      - meter
       - name
       - nudge_source
       - nudge_source_name
@@ -65077,8 +65119,10 @@ components:
           type: boolean
         emboldened_bands:
           type: integer
-        terms_ease:
-          type: integer
+        progress:
+          $ref: '#/components/schemas/ChallengeMeter'
+        ready:
+          type: boolean
         has_morale:
           type: boolean
         morale_state:
@@ -65147,11 +65191,12 @@ components:
       - override_standing
       - party_force
       - pending_prompt_id
+      - progress
       - proposal_reason
+      - ready
       - regards
       - speaks
       - state
-      - terms_ease
     GMLevelChange:
       type: object
       description: Read-only audit row for a staff-driven GM trust-level change (#2000).
@@ -67220,8 +67265,10 @@ components:
           type: integer
         state:
           type: string
-        terms_ease:
-          type: integer
+        progress:
+          $ref: '#/components/schemas/ChallengeMeter'
+        ready:
+          type: boolean
         cause:
           type: string
           nullable: true
@@ -67246,8 +67293,6 @@ components:
           nullable: true
         morale_state:
           type: string
-        terms_morale_ease:
-          type: integer
         emboldened:
           type: boolean
       required:
@@ -67260,12 +67305,12 @@ components:
       - member_count
       - morale_state
       - name
+      - progress
       - read_card
       - read_check
+      - ready
       - revealed_faction_rules
       - state
-      - terms_ease
-      - terms_morale_ease
     GroupVoteRequestRequest:
       type: object
       description: 'POST body for the #1036 group-vote endpoint.'
@@ -103922,8 +103967,6 @@ components:
           type: integer
         description:
           type: string
-        card:
-          $ref: '#/components/schemas/CheckCard'
         critical_label:
           type: string
         levers:
@@ -103933,7 +103976,6 @@ components:
         refusal:
           type: string
       required:
-      - card
       - critical_label
       - description
       - group_id

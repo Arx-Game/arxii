@@ -944,6 +944,7 @@
 - `add_side(*, battle: 'Battle', role: 'str', victory_threshold: 'int' = 100, covenant: 'Covenant | None' = None) -> 'BattleSide' - Add a side (attacker or defender) to a battle.`
 - `add_unit(*, battle: 'Battle', side: 'BattleSide', name: 'str', descriptor: 'str' = '', quality: 'str' = UnitQuality.TRAINED, commander: 'CharacterSheet | None' = None, summoned_by: 'CharacterSheet | None' = None, strength: 'int' = 100, morale: 'int' = 70, place: 'BattlePlace | None' = None, properties: 'Iterable[Property]' = (), capability_values: 'Iterable[tuple[CapabilityType, int]]' = (), individual_count: 'int | None' = None) -> 'BattleUnit' - Add an abstract typed unit to a battle side.`
 - `assign_unit_commander(*, unit: 'BattleUnit', commander: 'CharacterSheet | None') -> 'BattleUnit' - Assign (or clear, with ``commander=None``) a unit's commander (#1711).`
+- `available(owner, key, event, *, role='', actor=None, round_number=None, facts=None, slot='', pose=None)`
 - `begin_battle_round(*, battle: 'Battle') -> 'BattleRound' - Close any open round and open a new DECLARING round.`
 - `check_victory(*, battle: 'Battle') -> 'BattleOutcome | None' - Check whether any side has reached its victory threshold.`
 - `conclude_battle(*, battle: 'Battle', outcome: 'str') -> 'Battle' - Set the battle's outcome, end the backing scene, and resolve the one`
@@ -955,6 +956,7 @@
 - `enlist_participant(*, battle: 'Battle', character_sheet: 'CharacterSheet', side: 'BattleSide', place: 'BattlePlace | None' = None) -> 'BattleParticipant' - Enlist a player character in a battle on one side.`
 - `maybe_conclude_on_timer(*, battle: 'Battle') -> 'BattleOutcome | None' - Conclude the battle when the round limit is exhausted.`
 - `maybe_pause_battle_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live Battle on disconnect, unless it's large-scale`
+- `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
 - `notify_battle_state_changed(battle: 'Battle') -> 'None' - Slim BATTLE_STATE ping -> connected participants; clients refetch the REST aggregate.`
 - `open_champion_duel(*, battle_place: 'BattlePlace', challenger_participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.BOSS) -> 'CombatEncounter' - Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).`
 - `open_place_encounter(*, battle_place: 'BattlePlace') -> 'CombatEncounter' - Bind *battle_place* to a new general party-scale combat encounter (#2008).`
@@ -2607,6 +2609,7 @@
   - initiator -> character_sheets.CharacterSheet [FK] (nullable)
   - resolution_consequence_pool -> actions.ConsequencePool [FK]
   - per_round_consequence_pool -> actions.ConsequencePool [FK] (nullable)
+  - grip -> conditions.ConditionInstance [FK] (nullable)
   - triggering_threat_entry -> combat.ThreatPoolEntry [FK] (nullable)
   - rampart -> areas.Rampart [FK] (nullable)
 **Pointed to by:**
@@ -2669,6 +2672,7 @@
   - pending_selections <- combat.PendingSelection
   - marks <- combat.CombatMark
   - companion_orders <- companions.CompanionOrder
+  - persuasioncontest_set <- scenes.PersuasionContest
   - standoff_groups <- standoffs.StandoffGroup
 
 ### CombatMark
@@ -3387,6 +3391,7 @@
   - hazard_response <- conditions.HazardResponseState
   - granted_properties <- mechanics.ObjectProperty
   - alteration_events <- magic.MagicalAlterationEvent
+  - lock_contexts <- combat.Clash
   - pacts <- pacts.CharacterPact
   - treatment_action_requests <- scenes.SceneActionRequest
   - wounds <- vitals.Wound
@@ -3623,7 +3628,7 @@
 - `active_concealments(target: 'ObjectDB') -> django.db.models.query.QuerySet`
 - `active_condition_instances_by_sheet(sheet_ids: collections.abc.Iterable[int]) -> list[world.conditions.models.ConditionInstance] - Active condition instances on many sheets, in one query and with no teardown (#4090).`
 - `acute_peril_hand_off_condition_ids() -> list[int] - Primary keys of the acute-peril conditions combat hands to a scene round at its end.`
-- `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True) -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
+- `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
 - `advance_condition_stage(*, payload: object, condition_name: str) -> int | None - Advance the bearer's condition by one stage *now*, on this event (#3416).`
 - `aggro_priority_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total aggro priority per target from active draws_aggro conditions (#4572).`
 - `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
@@ -3631,6 +3636,7 @@
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
 - `attempt_break_free(instance: world.conditions.models.ConditionInstance, *, extra_modifiers: int = 0, helper_bonus: int = 0, in_combat_tick: bool = False, level_override: int | None = None) -> world.conditions.types.BreakFreeResult - Resolve a single break-free attempt against an applied condition.`
+- `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
 - `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
 - `break_free_difficulty(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - The difficulty, in points, of breaking free of (or rallying against) a condition.`
@@ -3651,7 +3657,7 @@
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
-- `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False) -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
+- `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
@@ -4662,6 +4668,7 @@
 - `lever_targets(category_name: 'str', target_names: 'Sequence[str]') -> 'dict[str, ModifierTarget]' - The authored targets among ``target_names`` in one lever category, by name; one query.`
 - `lever_totals(sheet: 'CharacterSheet', category_name: 'str', target_names: 'Sequence[str]') -> 'dict[str, int]' - ``lever_total`` for several targets of one category, finding them in one query.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
+- `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
 - `normal_plus_tenths(tenths: 'int', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Normal at ``level``, moved by ``tenths`` of a level's width there (#5405).`
 - `others_present(character_sheet: 'CharacterSheet') -> 'int' - How many other played characters are in the character's room right now (#5381).`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
@@ -8097,6 +8104,71 @@
 **Pointed to by:**
   - modifier_targets <- mechanics.ModifierTarget
 
+### MeterDefinition
+**Foreign Keys:**
+  - published -> mechanics.MeterRevision [FK] (nullable)
+**Pointed to by:**
+  - draft_rules <- mechanics.MeterDraftRule
+  - preview_facts <- mechanics.MeterPreviewFact
+  - revisions <- mechanics.MeterRevision
+
+### MeterDraftEffect
+**Foreign Keys:**
+  - rule -> mechanics.MeterDraftRule [FK]
+  - flow -> flows.FlowDefinition [FK] (nullable)
+
+### MeterDraftRule
+**Foreign Keys:**
+  - definition -> mechanics.MeterDefinition [FK]
+**Pointed to by:**
+  - effects <- mechanics.MeterDraftEffect
+
+### MeterFiredRule
+**Foreign Keys:**
+  - state -> mechanics.MeterState [FK]
+  - rule -> mechanics.MeterRevisionRule [FK]
+
+### MeterPreviewFact
+**Foreign Keys:**
+  - definition -> mechanics.MeterDefinition [FK]
+
+### MeterReceipt
+**Foreign Keys:**
+  - state -> mechanics.MeterState [FK]
+**Pointed to by:**
+  - applied <- mechanics.MeterReceiptRule
+
+### MeterReceiptRule
+**Foreign Keys:**
+  - receipt -> mechanics.MeterReceipt [FK]
+  - rule -> mechanics.MeterRevisionRule [FK]
+
+### MeterRevision
+**Foreign Keys:**
+  - definition -> mechanics.MeterDefinition [FK]
+  - published_by -> evennia.AccountDB [FK] (nullable)
+**Pointed to by:**
+  - rule_set <- mechanics.MeterRevisionRule
+  - meterstate_set <- mechanics.MeterState
+
+### MeterRevisionEffect
+**Foreign Keys:**
+  - rule -> mechanics.MeterRevisionRule [FK]
+  - flow -> flows.FlowDefinition [FK] (nullable)
+
+### MeterRevisionRule
+**Foreign Keys:**
+  - revision -> mechanics.MeterRevision [FK]
+**Pointed to by:**
+  - effects <- mechanics.MeterRevisionEffect
+
+### MeterState
+**Foreign Keys:**
+  - revision -> mechanics.MeterRevision [FK]
+**Pointed to by:**
+  - fired_rules <- mechanics.MeterFiredRule
+  - receipts <- mechanics.MeterReceipt
+
 ### ModifierCategory
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
@@ -10577,6 +10649,14 @@
   - linked_to -> scenes.Persona [FK]
   - discovered_by -> character_sheets.CharacterSheet [FK]
 
+### PersuasionContest
+**Foreign Keys:**
+  - actor -> character_sheets.CharacterSheet [FK]
+  - target -> character_sheets.CharacterSheet [FK]
+  - scene -> scenes.Scene [FK] (nullable)
+  - encounter -> combat.CombatEncounter [FK] (nullable)
+  - opening_request -> scenes.SceneActionRequest [OneToOne] (nullable)
+
 ### Place
 **Foreign Keys:**
   - room -> evennia_extensions.RoomProfile [FK] (nullable)
@@ -10673,6 +10753,7 @@
   - scene_rounds <- scenes.SceneRound
   - decisive_markers <- scenes.DecisiveCheckMarker
   - action_requests <- scenes.SceneActionRequest
+  - persuasioncontest_set <- scenes.PersuasionContest
   - precapture_consent_requests <- scenes.PrecaptureConsentRequest
   - reaction_windows <- scenes.ReactionWindow
   - speaker_queues <- scenes.SpeakerQueue
@@ -10733,6 +10814,7 @@
   - stored_check_context <- quirks.StoredCheckContext
   - additional_targets <- scenes.SceneActionTarget
   - pull_declaration <- scenes.SceneActionPullDeclaration
+  - persuasion <- scenes.PersuasionContest
   - boon <- scenes.Boon
 
 ### SceneActionTarget
@@ -12017,10 +12099,10 @@
   - species -> species.Species [FK]
 
 ### Service Functions
-- `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True) -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
+- `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
 - `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
-- `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False) -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
+- `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet') -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
 - `has_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> bool - Check if target has a specific condition.`
 - `provision_species_gifts(sheet: 'CharacterSheet', *, resonances: 'Sequence[Resonance]' = ()) -> 'list[CharacterGift]' - Mint the species' Minor Gift(s) + latent GIFT thread + any drawback. Idempotent.`
@@ -12119,6 +12201,7 @@
   - encounter -> combat.CombatEncounter [FK]
   - creature_template -> combat.CreatureTemplate [FK] (nullable)
   - persona -> scenes.Persona [FK] (nullable)
+  - winning_outcome -> traits.CheckOutcome [FK] (nullable)
   - settled_outcome -> traits.CheckOutcome [FK] (nullable)
 **Pointed to by:**
   - gm_prompts <- gm.GMPrompt
@@ -12898,15 +12981,16 @@
   - treatment_attempts <- conditions.TreatmentAttempt
 
 ### Service Functions
+- `advance(owner, key, event, value, *, facts=None, role='', actor=None, round_number=None, token=None, operations=None, slot='', start=False, field=None, pose=None) - Serialize a move. The caller persists the value when no native field is supplied.`
 - `advance_bleed_out(character_sheet: 'CharacterSheet | None') -> 'bool' - Advance staged bleed-out conditions toward death.`
 - `advance_surrounded(character_sheet: 'CharacterSheet | None', *, battle: 'Battle') -> 'bool' - Advance staged Surrounded (battle acute-peril) conditions toward death (#1733).`
 - `apply_clamped_chronic_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'int' - Reduce health by ``amount`` but never to/below the knockout floor, never increasing it.`
 - `apply_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Apply a deferred certain death once nothing defers it any more (#4098). True = died.`
 - `attempt_wake(character_sheet: 'CharacterSheet | None', *, in_combat_tick: 'bool' = False, destination_room: 'ObjectDB | None' = None) -> 'WakeResult' - Attempt to wake from Unconscious: one Endurance check per round.`
-- `calculate_death_difficulty(*, health_pct: 'float', level: 'int') -> 'int' - Scale death check difficulty by depth of negative health.`
-- `calculate_knockout_difficulty(*, health_pct: 'float', level: 'int') -> 'int' - Scale knockout check difficulty by how far below 20% health.`
+- `calculate_death_difficulty(*, selected: 'bool' = False, health_pct: 'float', level: 'int') -> 'int' - Scale death check difficulty by depth of negative health.`
+- `calculate_knockout_difficulty(*, selected: 'bool' = False, health_pct: 'float', level: 'int') -> 'int' - Scale knockout check difficulty by how far below 20% health.`
 - `calculate_wake_difficulty(*, health_pct: 'float', rounds_elapsed: 'int', level: 'int') -> 'int' - Difficulty of the per-round wake check.`
-- `calculate_wound_difficulty(*, damage: 'int', max_health: 'int', level: 'int') -> 'int' - Scale wound check difficulty by how far damage exceeds 50% threshold.`
+- `calculate_wound_difficulty(*, selected: 'bool' = False, damage: 'int', max_health: 'int', level: 'int') -> 'int' - Scale wound check difficulty by how far damage exceeds 50% threshold.`
 - `can_act(character_sheet: 'CharacterSheet | None') -> 'bool' - Coarse 'can engage at all' gate: not dead AND has awareness.`
 - `clear_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Cancel a pending certain death without applying it (#4098 owner ruling).`
 - `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None, item_modifiers: 'Sequence[ItemCheckModifier] | None' = None, tapers: 'Mapping[str, TaperRule] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
@@ -12915,6 +12999,7 @@
 - `death_check_level(character_sheet: 'CharacterSheet', difficulty_level: 'int | None') -> 'int' - The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).`
 - `death_difficulty_points(level: 'int', *, health_pct: 'float | None' = None) -> 'int' - The points a death check at ``level`` rolls against (#5424).`
 - `defer_or_apply_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Soulfray made this death certain (#4098 decision 9). True when deferred.`
+- `definition(owner, key, *, slot='')`
 - `derive_base_max_health(character_sheet: 'CharacterSheet') -> 'int' - Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.`
 - `derive_character_status(character_sheet: 'CharacterSheet | None') -> 'str' - Derive a coarse, read-only life-status string for the wire/API.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
@@ -12927,13 +13012,15 @@
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
-- `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mark_executed(character_sheet: 'CharacterSheet') -> 'bool' - Kill a character a justice sentence executed. Returns True on death.`
+- `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound: 'Wound', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health by mending one wound, double-bounded (#2644).`
+- `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
 - `narrate_reactive_moment(instance: 'ConditionInstance', moment: 'ReactiveMoment', *, attacker: 'str' = '', bearer_name: 'str' = '', encounter: 'CombatEncounter | None' = None, plain_fallback: 'bool' = True, hidden: 'bool | None' = None) -> 'None' - Tell the audience that ``instance``'s reactive moment just happened.`
 - `perceives_dreamside(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the character's perception is relocated to the dream side (#2287).`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Main check resolution function.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
+- `preview(spec, event, value, *, facts=None, role='', start=False, fired=())`
 - `process_damage_consequences(character_sheet: 'CharacterSheet | None', damage_dealt: 'int', damage_type: 'DamageType | None', *, extra_modifiers: 'int' = 0, combat_interaction_factory: 'Callable[[], Interaction] | None' = None, source_character: 'ObjectDB | None' = None, spare_death: 'bool' = False) -> 'DamageConsequenceResult' - Process survivability consequences after damage is applied.`
 - `recompute_max_health(character_sheet: 'CharacterSheet', *, thread_addend: 'int' = 0) -> 'int' - Derive max_health from base_max_health plus a thread-derived addend.`
 - `resolve_abandonment(character_sheet: 'CharacterSheet | None') -> 'bool' - Resolve an abandoned downed victim's fate through the abandonment pool (#1479 T8).`

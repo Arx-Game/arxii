@@ -18,7 +18,7 @@ from world.standoffs.services.verbs import (
     standoff_read,
     standoff_terms,
 )
-from world.standoffs.tests.test_verbs import CHECK, VerbBase
+from world.standoffs.tests.test_verbs import CHECK, VerbBase, win
 from world.traits.factories import CheckOutcomeFactory
 
 BROADCAST = "world.combat.interaction_services.broadcast_action_outcome"
@@ -42,10 +42,11 @@ class RealCheckPathTests(VerbBase):
             result = standoff_press(self.participant, self.group, approach)
         self.assertTrue(result.success, result.message)
         self.group.refresh_from_db()
-        self.assertEqual(self.group.terms_ease, 1)
+        self.assertEqual(self.group.progress, 1)
 
     def test_terms_on_the_real_check_path(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS)
+        win(self.group)
         with force_check_outcome(CheckOutcomeFactory(name="Real terms", success_level=1)):
             result = standoff_terms(self.participant, self.group, terms)
         self.assertTrue(result.success, result.message)
@@ -58,7 +59,7 @@ class RealCheckPathTests(VerbBase):
         with patch(CHECK, return_value=unconfigured):
             result = standoff_terms(self.participant, self.group, terms)
         self.assertFalse(result.success)
-        self.assertEqual(result.message, "You can't do that right now.")
+        self.assertEqual(result.message, "Reach agreement before choosing terms.")
         self.group.refresh_from_db()
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
 
@@ -75,9 +76,9 @@ class RollbackCacheTests(VerbBase):
             self.assertRaises(RuntimeError),
         ):
             standoff_press(self.participant, self.group, approach)
-        self.assertEqual(StandoffGroup.objects.get(pk=self.group.pk).terms_ease, 0)
+        self.assertEqual(StandoffGroup.objects.get(pk=self.group.pk).progress, 0)
         self.assertEqual(
-            StandoffGroup.objects.values_list("terms_ease", flat=True).get(pk=self.group.pk), 0
+            StandoffGroup.objects.values_list("progress", flat=True).get(pk=self.group.pk), 0
         )
 
 

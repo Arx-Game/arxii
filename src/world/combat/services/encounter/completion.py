@@ -246,6 +246,11 @@ def complete_encounter(encounter: CombatEncounter, *, outcome: EncounterOutcome)
     encounter.outcome = outcome
     encounter.completed_at = timezone.now()
     encounter.save(update_fields=["status", "outcome", "completed_at"])
+    from world.scenes.action_models import PersuasionContest  # noqa: PLC0415
+
+    for contest in PersuasionContest.objects.filter(encounter=encounter, closed_at__isnull=True):
+        contest.closed_at = encounter.completed_at
+        contest.save(update_fields=["closed_at"])
 
     if outcome == EncounterOutcome.VICTORY:
         from world.combat.won_over import stamp_won_over_opponents  # noqa: PLC0415

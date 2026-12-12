@@ -32453,6 +32453,19 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
     };
+    ChallengeMeter: {
+      label: string;
+      /** Format: double */
+      low: number;
+      /** Format: double */
+      high: number;
+      /** Format: double */
+      value: number;
+      lower_label: string;
+      upper_label: string;
+      two_way: boolean;
+      stage?: string;
+    };
     /** @description Nested serializer for challenge template consequences. */
     ChallengeTemplateConsequence: {
       consequence: number;
@@ -33459,6 +33472,7 @@ export interface components {
        *     win threshold. Else "EVEN."
        */
       readonly side_favored: string;
+      readonly meter: components['schemas']['ChallengeMeter'] | null;
     };
     /**
      * @description * `ACTIVE` - Active
@@ -33933,6 +33947,7 @@ export interface components {
        *     does not set the length.
        */
       readonly severity_scale: number;
+      readonly meter: components['schemas']['ChallengeMeter'] | null;
       readonly duration_type: string;
       /** @description Rounds until expiration, if duration is rounds */
       readonly rounds_remaining: number | null;
@@ -37413,7 +37428,8 @@ export interface components {
       last_decision: string;
       override_standing: boolean;
       emboldened_bands: number;
-      terms_ease: number;
+      progress: components['schemas']['ChallengeMeter'];
+      ready: boolean;
       has_morale: boolean;
       morale_state: string;
       /** Format: double */
@@ -38357,7 +38373,8 @@ export interface components {
       name: string;
       member_count: number;
       state: string;
-      terms_ease: number;
+      progress: components['schemas']['ChallengeMeter'];
+      ready: boolean;
       cause: string | null;
       cause_gloss: string | null;
       hidden_count: number;
@@ -38366,7 +38383,6 @@ export interface components {
       read_check: string;
       read_card: components['schemas']['CheckCard'] | null;
       morale_state: string;
-      terms_morale_ease: number;
       emboldened: boolean;
     };
     /** @description POST body for the #1036 group-vote endpoint. */
@@ -57130,7 +57146,6 @@ export interface components {
       name: string;
       group_id: number;
       description: string;
-      card: components['schemas']['CheckCard'];
       critical_label: string;
       levers: components['schemas']['LeverView'][];
       refusal: string;

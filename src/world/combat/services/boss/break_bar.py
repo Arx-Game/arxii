@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from django.db import transaction
+
 from world.combat.constants import (
-    BREAK_NOVELTY_MULTIPLIER,
     ENTITY_TYPE_PC,
     BreakContributionKind,
     OpponentStatus,
@@ -23,6 +24,7 @@ from world.combat.services.boss.break_bar_contributions import (
 from world.combat.services.boss.reinforcements import _active_reinforcer_count
 from world.combat.services.boss.story_recognition import _record_story_break_recognition
 from world.combat.types import ActionOutcome
+from world.mechanics.meters import Transition, advance
 
 
 def assess_break_bar(
@@ -73,6 +75,7 @@ def _outcome_damaged_boss(outcome: ActionOutcome, boss_pk: int) -> bool:
     )
 
 
+@transaction.atomic
 def _assess_boss_break_bar(
     encounter: CombatEncounter,
     boss: CombatOpponent,
@@ -86,26 +89,46 @@ def _assess_boss_break_bar(
     if not events and combo_bonus <= 0:
         return
 
-    raw_depletion = _persist_break_bar_events(boss, round_number, events) + combo_bonus
-    if raw_depletion <= 0:
-        return
+    from world.combat.escalation import apply_boss_break_surge  # noqa: PLC0415
 
-    active_reinforcers = _active_reinforcer_count(boss, round_number)
-    # Proportional gate — floor at 1 unit whenever depletion occurred; never a
-    # hard block (#2642).
-    bar_damage = max(raw_depletion // (1 + active_reinforcers), 1)
+    facts = _break_bar_counts(boss, events)
+    facts.update(
+        maximum=boss.break_bar_threshold,
+        bonus=combo_bonus,
+        reinforcers=_active_reinforcer_count(boss, round_number),
+    )
 
-    boss.break_bar_current = max(0, boss.break_bar_current - bar_damage)
-    broke_this_round = boss.break_bar_current == 0
-    if broke_this_round:
+    def credit(_change: Transition) -> None:
+        for kind, participant_id, effect_type_id in events:
+            BreakBarContribution.objects.create(
+                opponent=boss,
+                participant_id=participant_id,
+                round_number=round_number,
+                kind=kind,
+                effect_type_id=effect_type_id,
+            )
+
+    def open_window(_change: Transition) -> None:
         boss.vulnerability_rounds_remaining = boss.vulnerability_rounds
-    boss.save(update_fields=["break_bar_current", "vulnerability_rounds_remaining"])
-    if broke_this_round:
-        _broadcast_break_celebration(encounter, boss)
-        _record_story_break_recognition(encounter, boss, round_number)
-        from world.combat.escalation import apply_boss_break_surge  # noqa: PLC0415
+        boss.save(update_fields=["vulnerability_rounds_remaining"])
 
-        apply_boss_break_surge(opponent=boss)
+    advance(
+        boss,
+        "boss_break",
+        "pressure",
+        boss.break_bar_current,
+        field="break_bar_current",
+        facts=facts,
+        round_number=round_number,
+        token=f"round:{round_number}",
+        operations={
+            "credit": credit,
+            "vulnerability": open_window,
+            "recognition": lambda _: _record_story_break_recognition(encounter, boss, round_number),
+            "celebration": lambda _: _broadcast_break_celebration(encounter, boss),
+            "surge": lambda _: apply_boss_break_surge(opponent=boss),
+        },
+    )
 
 
 def _break_bar_events_this_round(
@@ -185,18 +208,11 @@ def _break_bar_events_this_round(
     return events, combo_bonus
 
 
-def _persist_break_bar_events(
+def _break_bar_counts(
     boss: CombatOpponent,
-    round_number: int,
     events: list[tuple[str, int | None, int | None]],
-) -> int:
-    """Persist one ``BreakBarContribution`` row per event; return the diversity-unit total.
-
-    1 unit per distinct (actor, kind) pair this round, doubled to
-    ``BREAK_NOVELTY_MULTIPLIER`` for a (kind, effect_type) pair's first-ever
-    appearance across the whole encounter (checked against rows persisted in
-    prior rounds — never rows created within this same call).
-    """
+) -> dict[str, int]:
+    """Count distinct sources and novelty before writing this round’s credit."""
     existing_pairs = set(
         BreakBarContribution.objects.filter(opponent=boss).values_list("kind", "effect_type_id")
     )
@@ -204,21 +220,15 @@ def _persist_break_bar_events(
     actor_kind_pairs: set[tuple[int | None, str]] = set()
 
     for kind, participant_id, effect_type_id in events:
-        BreakBarContribution.objects.create(
-            opponent=boss,
-            participant_id=participant_id,
-            round_number=round_number,
-            kind=kind,
-            effect_type_id=effect_type_id,
-        )
         actor_kind_pairs.add((participant_id, kind))
         pair = (kind, effect_type_id)
         if pair not in existing_pairs:
             novel_pairs_seen.add(pair)
 
-    base_units = len(actor_kind_pairs)
-    bonus_units = len(novel_pairs_seen) * (BREAK_NOVELTY_MULTIPLIER - 1)
-    return base_units + bonus_units
+    counts = dict.fromkeys(BreakContributionKind.values, 0)
+    for _, kind in actor_kind_pairs:
+        counts[kind] += 1
+    return {**counts, "novelty": len(novel_pairs_seen)}
 
 
 def _broadcast_break_celebration(encounter: CombatEncounter, boss: CombatOpponent) -> None:

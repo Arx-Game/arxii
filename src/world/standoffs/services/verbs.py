@@ -21,7 +21,6 @@ from world.checks.services import (
     perform_check,
 )
 from world.checks.social_target import DriveHit, SocialDifficulty, social_target_difficulty
-from world.checks.theater import deliver_wheel
 from world.combat.constants import (
     DEMORALIZE_MORALE_PER_LEVEL,
     MINDLESS_MORALE_RESISTANCE,
@@ -44,8 +43,18 @@ from world.magic.services.capability_requirements import technique_performable
 from world.magic.services.magic_skills import technique_skill_term, technique_skill_term_for_path
 from world.magic.services.techniques import use_technique
 from world.magic.services.ultimates import floor_ultimate_check, readied_ultimate
+from world.mechanics.meters import (
+    MeterSpec,
+    advance,
+    available,
+    definition,
+    keys as meter_keys,
+    project,
+)
+from world.mechanics.meters.runtime import difficulty_adjustment
 from world.mechanics.models import Application
 from world.scenes.action_constants import DIFFICULTY_BAND_STEP
+from world.scenes.social_meters import STANDOFF
 from world.standoffs.constants import (
     FIGHT_BEGINS_MESSAGE,
     LIVE_GROUP_STATES,
@@ -144,7 +153,9 @@ def _refusal(
     """
     if not is_in_standoff(encounter):
         return _MSG_OVER
-    if group is not None and group.state not in LIVE_GROUP_STATES:
+    if group is not None and (
+        group.encounter_id != encounter.pk or group.state not in LIVE_GROUP_STATES
+    ):
         return _MSG_SETTLED
     if group is not None and actor_sheet is not None:
         return target_refusal(group.persona, actor_sheet)
@@ -351,6 +362,7 @@ class GradingContext:
     matches: list[MatchedFactionRule]
     mindless_resistance: int
     resist_increment: int
+    meter: MeterSpec
     regard: int = 0
     regard_bands: int = 0
 
@@ -417,6 +429,7 @@ def build_grading_context(
         matches=faction_rule_matches(group, sheet) if matches is None else matches,
         mindless_resistance=0 if has_morale else MINDLESS_MORALE_RESISTANCE,
         resist_increment=resist,
+        meter=definition(group, STANDOFF),
         regard=regard,
         regard_bands=regard_bands,
     )
@@ -456,7 +469,13 @@ def press_grade(
         resist_increment=ctx.resist_increment,
         extra_bands=ctx.band_shift,
     ).floored()
-    return difficulty, hits, targeted
+    shift = difficulty_adjustment(
+        ctx.meter,
+        "press",
+        "participant",
+        {"value": group.progress, "level": ctx.level, "base": difficulty.difficulty},
+    )
+    return replace(difficulty, difficulty=difficulty.difficulty + shift).floored(), hits, targeted
 
 
 def targeted_properties_by_capability(
@@ -479,44 +498,6 @@ def press_difficulty(
 ) -> SocialDifficulty:
     """The graded difficulty of pressing ``group`` with ``approach`` (needs an active member)."""
     return press_grade(group, sheet, approach, ctx)[0]
-
-
-def morale_terms_ease(members: list[CombatOpponent], config: StandoffConfig) -> int:
-    """Bands terms ease because the group's worst member is shaken (broken beats faltering)."""
-    states = {morale_state_for(member) for member in members}
-    if OpponentMoraleState.BREAK in states:
-        return config.terms_ease_broken
-    if OpponentMoraleState.FALTER in states:
-        return config.terms_ease_faltering
-    return 0
-
-
-def terms_difficulty(
-    group: StandoffGroup,
-    sheet: CharacterSheet,
-    terms: StandoffTerms,
-    ctx: GradingContext | None = None,
-    config: StandoffConfig | None = None,
-) -> SocialDifficulty:
-    """The graded difficulty of naming ``terms`` to ``group`` (needs an active member)."""
-    config = config or StandoffConfig.load()
-    if ctx is None:
-        ctx = build_grading_context(group, sheet)
-    return social_target_difficulty(
-        actor_sheet=sheet,
-        target_character=ctx.first.objectdb,
-        check_type=config.terms_check_type,
-        base_difficulty=ctx.regard_base,
-        target_level=ctx.level,
-        mindless_resistance=ctx.mindless_resistance,
-        resist_increment=ctx.resist_increment,
-        extra_bands=(
-            terms.difficulty_shift_bands
-            + ctx.band_shift
-            - group.terms_ease
-            - morale_terms_ease(ctx.members, config)
-        ),
-    ).floored()
 
 
 def _embolden_on_botch(group: StandoffGroup, config: StandoffConfig) -> None:
@@ -717,9 +698,36 @@ def _press_refusal(  # noqa: PLR0913 - the press's whole pre-roll context
     return None
 
 
+def _participant_active(participant: CombatParticipant, encounter: CombatEncounter) -> bool:
+    return (
+        encounter.participants.select_for_update()
+        .filter(
+            pk=participant.pk,
+            status=ParticipantStatus.ACTIVE,
+            character_sheet_id=participant.character_sheet_id,
+        )
+        .exists()
+    )
+
+
+def _selection_hint(group: StandoffGroup, sheet: CharacterSheet) -> str:
+    """Reveal only how to continue, never what a hidden drive would unlock."""
+    if group.state == StandoffGroupState.PROPOSED:
+        return "Await a GM decision."
+    refusal = language_refusal(group, sheet, verbal=False)
+    if refusal:
+        return refusal
+    if any(
+        t.required_drive_id is None or _drive_revealed(group, t.required_drive_id)
+        for t in StandoffTerms.objects.all()
+    ):
+        return "Choose terms."
+    return "No known terms fit. Read the group or withdraw."
+
+
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
 @transaction.atomic
-def standoff_press(
+def standoff_press(  # noqa: C901
     participant: CombatParticipant,
     group: StandoffGroup,
     approach: StandoffApproach,
@@ -727,7 +735,7 @@ def standoff_press(
     *,
     confirm_soulfray_risk: bool = False,
 ) -> StandoffActionResult:
-    """Press a group with a social approach: a success eases terms, a botch emboldens them.
+    """Press a group with a social approach: a success advances agreement, a botch emboldens them.
 
     A casting approach (a display of power) casts ``technique`` as its check; a cast that
     earns a display shakes the group through the spectacle service. A caster carrying
@@ -739,6 +747,12 @@ def standoff_press(
     refusal = _press_refusal(encounter, group, members, sheet, approach, technique)
     if refusal:
         return _refuse(refusal)
+    if not _participant_active(participant, encounter):
+        return _refuse(_MSG_OVER)
+    if group.winning_outcome_id:
+        return _refuse(_selection_hint(group, sheet))
+    if not available(group, STANDOFF, "press", actor=sheet, role="participant", facts={"tier": 0}):
+        return _refuse("Wait before pressing this group again.")
     config = StandoffConfig.load()
     graded, hits, targeted = press_grade(
         group, sheet, approach, build_grading_context(group, sheet, members=members)
@@ -750,12 +764,24 @@ def standoff_press(
         return _failed_press(use)
     _share_shifting_angles(group, sheet, targeted)
     tier = result.success_level
+    movement = advance(
+        group,
+        STANDOFF,
+        "press",
+        group.progress,
+        actor=sheet,
+        role="participant",
+        facts={"tier": tier},
+        start=True,
+        field="progress",
+    )
+    if not movement.allowed:
+        msg = "The press is no longer available."
+        raise ValueError(msg)
     # A gesture or a display is not words (#4373).
     message = "Your words do not move them." if approach.is_verbal else "It does not move them."
     morale_line = ""
-    if tier >= 1:
-        group.terms_ease += 1
-        group.save(update_fields=["terms_ease"])
+    if meter_keys.APPROACH in movement.effects:
         _lay_approach_conditions(approach, members, sheet)
         display_line = (
             None
@@ -766,17 +792,32 @@ def standoff_press(
         if approach.damages_morale and display_line is None:
             morale_line = _press_morale_damage(group, sheet, members, tier)
         message = _press_terms_message(group, hits)
-    elif tier <= BOTCH_LEVEL:
+    elif meter_keys.EMBOLDEN in movement.effects:
         _embolden_on_botch(group, config)
         message = "It goes badly; they grow bolder."
+    refused = meter_keys.REFUSAL in movement.effects
+    if refused:
+        message += " They refuse your offer."
     cause_lines: list[str] = []
-    fight_started = evaluate_causes(
+    fight_started = meter_keys.CHECK_CAUSES in movement.effects and evaluate_causes(
         encounter,
         cause_lines,
-        provoked=group if tier <= BOTCH_LEVEL else None,
-        provocation=REASON_PROVOKED_PRESS,
+        provoked=group if meter_keys.PROVOKE in movement.effects else None,
+        provocation=REASON_PROVOKED_TERMS if refused else REASON_PROVOKED_PRESS,
         after_action=True,
     )
+    group.refresh_from_db()
+    if not fight_started and group.state in LIVE_GROUP_STATES:
+        bar = project(group, STANDOFF, group.progress)
+        message += f" {bar['lower_label']} {bar['value']} {bar['upper_label']}."
+        if (
+            meter_keys.AGREEMENT in movement.effects
+            and result.outcome is not None
+            and group.progress == bar["high"]
+        ):
+            group.winning_outcome = result.outcome
+            group.save(update_fields=["winning_outcome"])
+            message += " " + _selection_hint(group, sheet)
     return StandoffActionResult(
         success=tier >= 1,
         message=f"{_word(tier)}. {message}",
@@ -856,101 +897,62 @@ def _apply_terms(
 
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
 @transaction.atomic
-def standoff_terms(
+def standoff_terms(  # noqa: C901
     participant: CombatParticipant,
     group: StandoffGroup,
     terms: StandoffTerms,
     *,
     announce: Callable[[StandoffActionResult], None] | None = None,
 ) -> StandoffActionResult:
-    """Name terms to a group: a partial or better settles it; the last settle ends the standoff.
-
-    ``announce`` tells the room what the terms were (the roll's line and its row). When the
-    terms settle the last group it is called with the result before the standoff completes,
-    so the terms' row is written ahead of the ending's rows. It is not called on any other
-    path; the caller announces those results itself.
-    """
+    """Apply eligible terms using the winning press, without another roll or spend."""
     encounter, group = _lock(participant.encounter, group)
     refusal = _refusal(encounter, group, participant.character_sheet)
     if refusal:
         return _refuse(refusal)
+    if not _participant_active(participant, encounter):
+        return _refuse(_MSG_OVER)
+    if group.state == StandoffGroupState.PROPOSED:
+        return _refuse("Await a GM decision.")
+    outcome = group.winning_outcome
+    if outcome is None or group.progress != project(group, STANDOFF, group.progress)["high"]:
+        return _refuse("Reach agreement before choosing terms.")
+    terms = StandoffTerms.objects.select_for_update().filter(pk=terms.pk).first()
+    if terms is None:
+        return _refuse(_MSG_UNCONFIGURED)
+    terms.refresh_from_db()
     members = active_members(group)
     if not members:
         return _refuse(_MSG_EMPTY)
     if terms.required_drive_id is not None and not _drive_revealed(group, terms.required_drive_id):
         return _refuse("You do not yet know what would make them listen to those terms.")
     config = StandoffConfig.load()
-    if config.terms_check_type is None:
-        return _refuse(_MSG_UNCONFIGURED)
     sheet = participant.character_sheet
     spoken_refusal = language_refusal(group, sheet, verbal=False)
     if spoken_refusal:
         return _refuse(spoken_refusal)
-    graded = terms_difficulty(group, sheet, terms)
-    breakdown = collect_check_modifiers(
-        sheet, config.terms_check_type, extra_contributions=graded.contributions
-    )
-    result = perform_check(
-        sheet.character,
-        config.terms_check_type,
-        target_difficulty=graded.difficulty,
-        extra_modifiers=breakdown.extra_modifiers_total,
-        situation_ctx=standoff_situation(sheet),
-    )
-    spend_contributing_conditions(breakdown)
-    if result.outcome is None:
-        return _refuse(_MSG_UNCONFIGURED)
-    _share_shifting_angles(group, sheet, set())
-    deliver_wheel(
-        title=terms.name,
-        check_result=result,
-        rows=(),
-        selected=None,
-        landed_outcome=result.outcome,
-        roller=sheet.character,
-        location=encounter.room,
-        is_social_action=True,
-        # The roll's line goes to the whole room (``_announce``), so its wheel does too.
-        to_room=True,
-    )
-    tier = result.success_level
-    if tier < 0:
-        refused = _terms_refused(encounter, group, config, tier)
-        return replace(refused, check_result=result, check_breakdown=breakdown)
-    _apply_terms(members, terms, config, sheet, tier)
-    return _terms_accepted(
-        encounter,
+    tier = outcome.success_level
+    selection = advance(
         group,
-        terms,
-        result.outcome,
-        tier,
-        sheet,
-        roll=(result, breakdown),
-        announce=announce,
+        STANDOFF,
+        "select",
+        group.progress,
+        actor=sheet,
+        role="participant",
+        facts={
+            "tier": tier,
+            "members": len(members),
+            "required_drive": int(bool(terms.required_drive_id)),
+        },
+        field="progress",
     )
-
-
-def _terms_refused(
-    encounter: CombatEncounter, group: StandoffGroup, config: StandoffConfig, tier: int
-) -> StandoffActionResult:
-    """Terms failed: a botch emboldens the group and counts as a provocation."""
-    botched = tier <= BOTCH_LEVEL
-    if botched:
-        _embolden_on_botch(group, config)
-    cause_lines: list[str] = []
-    fight_started = evaluate_causes(
-        encounter,
-        cause_lines,
-        provoked=group if botched else None,
-        provocation=REASON_PROVOKED_TERMS,
-        after_action=True,
-    )
-    return StandoffActionResult(
-        False,
-        f"{_word(tier)}. They refuse your terms.",
-        success_level=tier,
-        fight_started=fight_started,
-        cause_lines=cause_lines,
+    if not selection.allowed:
+        return _refuse("These terms are unavailable.")
+    if meter_keys.APPLY_TERMS in selection.effects:
+        _apply_terms(members, terms, config, sheet, tier)
+    if meter_keys.SETTLE not in selection.effects:
+        return _refuse("The group remains open.")
+    return _terms_accepted(
+        encounter, group, terms, outcome, tier, sheet, effects=selection.effects, announce=announce
     )
 
 
@@ -962,41 +964,39 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
     tier: int,
     sheet: CharacterSheet,
     *,
-    roll: tuple[CheckResult, ModifierBreakdown],
+    effects: tuple[str, ...],
     announce: Callable[[StandoffActionResult], None] | None,
 ) -> StandoffActionResult:
     """Terms held: the group settles; the last settle completes the standoff.
 
     The terms that settle the last group are the act that ends the standoff, and the only
-    act that pays for it (#4323): they earn before the encounter completes. The result,
-    carrying ``roll``, is announced before the completion writes its rows, so the room reads
-    the terms' roll first.
+    act that pays for it (#4323): they earn before the encounter completes.
+    Announce the choice before completion writes its rows.
     """
     group.state = StandoffGroupState.SETTLED
     group.settled_outcome = outcome
-    group.save(update_fields=["state", "settled_outcome"])
+    group.winning_outcome = None
+    group.save(update_fields=["state", "settled_outcome", "winning_outcome"])
     close_group_prompts(group, "They accepted terms.")
     settle_empty_groups(encounter)
     cause_lines: list[str] = []
     fight_started = False
     credit_line = ""
     last = not encounter.standoff_groups.exclude(state=StandoffGroupState.SETTLED).exists()
-    if last:
+    if last and meter_keys.FINAL_CREDIT in effects:
         credit_line = pay_standoff_ending(
             encounter=encounter, group=group, terms=terms, sheet=sheet, outcome=outcome
         )
-    else:
+    elif not last and meter_keys.CHECK_CAUSES in effects:
         fight_started = evaluate_causes(encounter, cause_lines, after_action=True)
     accepted = StandoffActionResult(
         True,
-        f"{_word(tier)}. {terms.description or 'They accept.'}",
+        terms.description or "They accept.",
         success_level=tier,
         settled=True,
         fight_started=fight_started,
         cause_lines=cause_lines,
         credit_line=credit_line,
-        check_result=roll[0],
-        check_breakdown=roll[1],
     )
     if last:
         if announce is not None:
@@ -1071,15 +1071,12 @@ def _press_morale_damage(
 
 
 def _press_terms_message(group: StandoffGroup, hits: list[tuple[GroupDrive, DriveHit]]) -> str:
-    """Name only revealed drives and report the updated terms ease."""
+    """Name only revealed drives."""
     revealed_ids = {
         drive_id for kind, drive_id, _ in _revealed_set(group) if kind == RevealKind.DRIVE
     }
     named = [hit.label for drive, hit in hits if drive.property_id in revealed_ids]
-    message = "They soften." if not named else f"They soften: {', '.join(named)}."
-    steps = group.terms_ease
-    message += f" Terms are now {steps} {'step' if steps == 1 else 'steps'} easier."
-    return message
+    return "They soften." if not named else f"They soften: {', '.join(named)}."
 
 
 def _failed_press(use: TechniqueUseResult | None) -> StandoffActionResult:

@@ -34,6 +34,7 @@ from world.areas.positioning.constants import (
     FALL_DAMAGE_TYPE_NAME,
     FALL_TRIGGER_NAME,
 )
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -242,8 +243,7 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
             damage = mitigate_flat_damage(
                 damage, sheet, damage_type=resolved_damage_type(fall_type)
             )
-            vitals.health -= damage
-            vitals.save(update_fields=["health"])
+            damage = -move_health(vitals, "damage", damage)
 
     process_damage_consequences(sheet, damage, fall_type)
     end_plummet(target, caught=False)

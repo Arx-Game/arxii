@@ -292,13 +292,13 @@ def initialize_full_vitals(sheet: CharacterSheet) -> None:
     them. Recompute alone never heals from 0, hence the explicit fill.
     """
     from world.magic.services.threads import recompute_max_health_with_threads  # noqa: PLC0415
+    from world.vitals.health import move_health  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
     vitals, _ = CharacterVitals.objects.get_or_create(character_sheet=sheet)
     recompute_max_health_with_threads(sheet)
     vitals.refresh_from_db()
-    vitals.health = vitals.max_health
-    vitals.save(update_fields=["health"])
+    move_health(vitals, "initialize")
 
 
 def _roster_entry(sheet: CharacterSheet) -> RosterEntry | None:

@@ -33,6 +33,7 @@ from world.standoffs.factories import (
     restamp_from_templates,
 )
 from world.standoffs.models import StandoffConfig
+from world.standoffs.tests.test_verbs import later
 from world.traits.factories import CheckOutcomeFactory
 
 CHECK = "world.standoffs.services.verbs.perform_check"
@@ -107,8 +108,10 @@ class MissionJourneyTests(StandoffJourneyBase):
             press = self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)
         self.assertTrue(press.success, press.message)
         self.group.refresh_from_db()
-        self.assertEqual(self.group.terms_ease, 1)
-        with force_check_outcome(self.success_tier):
+        self.assertEqual(self.group.progress, 1)
+        with later(), force_check_outcome(self.success_tier):
+            self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)
+        with patch(CHECK, side_effect=AssertionError("unexpected terms roll")):
             terms = self._do("standoff_terms", group_id=self.group.pk, terms_id=self.terms.pk)
         self.assertTrue(terms.success, terms.message)
         self.deed.refresh_from_db()
@@ -217,8 +220,9 @@ class PredationJourneyTests(PredatorBase):
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.round_number, 0)
         with patch(CHECK, return_value=_roll(self.botch_tier)):
-            for _ in range(20):
-                self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)
+            for index in range(20):
+                with later(index + 1):
+                    self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)
                 self.encounter.refresh_from_db()
                 if self.encounter.round_number != 0:
                     break
@@ -233,8 +237,8 @@ class NpcInitiatedFightIsDeliveredTests(PredatorBase):
         announce = "world.combat.interaction_services.broadcast_action_outcome"
         result = None
         with patch(announce) as broadcast, self.captureOnCommitCallbacks(execute=True):
-            for _ in range(20):
-                with force_check_outcome(self.botch_tier):
+            for index in range(20):
+                with later(index + 1), force_check_outcome(self.botch_tier):
                     result = self._do(
                         "standoff_press", group_id=self.group.pk, approach_id=self.approach.pk
                     )
