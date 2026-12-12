@@ -18,6 +18,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
@@ -617,6 +619,11 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     )
 
     # === Clash-Lock Marker (Task 1.5) ===
+    meter_preset = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Meter preset key. Blank uses grip for clash locks and severity otherwise.",
+    )
     is_clash_lock = models.BooleanField(
         default=False,
         help_text=(
@@ -3419,3 +3426,12 @@ class ControlLossBand(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.trigger}: {self.outcome.name}"
+
+
+@receiver(pre_delete, sender=ConditionInstance)
+def _retire_grip(instance, **_kwargs):
+    """A deleted grip must never leave behind a playable standalone LOCK."""
+    from world.conditions.severity_meters import close_grip  # noqa: PLC0415
+
+    if instance.condition.is_clash_lock:
+        close_grip(instance)

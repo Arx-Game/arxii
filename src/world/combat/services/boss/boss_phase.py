@@ -8,6 +8,7 @@ from world.combat.models import BossPhase, CombatOpponent
 from world.combat.services.boss.boss_phase_config import minimum_break_bar_threshold
 from world.combat.services.boss.phase_narration import _narrate_phase_transition
 from world.combat.services.boss.reinforcements import _spawn_reinforcements
+from world.mechanics.meters import advance
 
 # ---------------------------------------------------------------------------
 # Boss phase transitions
@@ -136,7 +137,14 @@ def _stamp_break_bar(opponent: CombatOpponent, phase: BossPhase) -> None:
     if phase.break_bar_threshold > 0:
         threshold = max(phase.break_bar_threshold, minimum_break_bar_threshold())
         opponent.break_bar_threshold = threshold
-        opponent.break_bar_current = threshold
+        opponent.break_bar_current = advance(
+            opponent,
+            "boss_break",
+            "phase",
+            opponent.break_bar_current,
+            facts={"maximum": threshold},
+            start=True,
+        ).value
         opponent.vulnerability_rounds = phase.vulnerability_rounds
         opponent.vulnerability_intensity_bonus = phase.vulnerability_intensity_bonus
         opponent.vulnerability_rounds_remaining = 0

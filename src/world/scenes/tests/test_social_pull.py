@@ -329,7 +329,11 @@ class EndToEndSocialPullTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.scene = SceneFactory()
+        from evennia_extensions.factories import AccountFactory
+
         cls.initiator_sheet = CharacterSheetFactory()
+        cls.initiator_sheet.character.db_account = AccountFactory()
+        cls.initiator_sheet.character.save(update_fields=["db_account"])
         cls.target_sheet = CharacterSheetFactory()
         CharacterAnimaFactory(character=cls.initiator_sheet, current=10, maximum=10)
         cls.resonance = ResonanceFactory()

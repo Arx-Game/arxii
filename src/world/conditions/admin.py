@@ -93,9 +93,23 @@ class DamageTypeAdmin(admin.ModelAdmin):
 # =============================================================================
 
 
+class GripStageFormSet(OneRowPerFormSet):
+    def clean(self):
+        super().clean()
+        if self.instance.is_clash_lock and not any(self.errors):
+            from world.conditions.severity_meters import intervals  # noqa: PLC0415
+
+            stages = [
+                form.instance
+                for form in self.forms
+                if form.cleaned_data and not form.cleaned_data.get("DELETE")
+            ]
+            intervals(self.instance, sorted(stages, key=lambda stage: stage.stage_order))
+
+
 class ConditionStageInline(admin.TabularInline):
     model = ConditionStage
-    formset = OneRowPerFormSet
+    formset = GripStageFormSet
     extra = 0
     ordering = ["stage_order"]
     autocomplete_fields = ["resist_check_type", "properties"]
@@ -398,6 +412,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                     "retaliation_damage",
                     "retaliation_damage_type",
                     "retaliation_condition",
+                    "meter_preset",
                     "is_clash_lock",
                     "clash_lock_strength",
                 ],

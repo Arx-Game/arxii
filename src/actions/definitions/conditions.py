@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.db import transaction
+
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
 from actions.errors import ActionDispatchError
@@ -409,7 +411,9 @@ def _spend_rally_try(actor: ObjectDB, holds: Sequence[ConditionInstance]) -> str
     sheet = actor.character_sheet
     context: RoundContext | None = None if sheet is None else get_active_round_context(sheet)
     if isinstance(context, SceneRoundContext):
-        return _record_scene_rally(context, actor)
+        refusal = _record_scene_rally(context, actor)
+        if refusal:
+            return refusal
     if all(rally_attempt_spent(hold, context) for hold in holds):
         return _RALLY_SPENT_MESSAGE
     for hold in holds:
@@ -576,6 +580,7 @@ def _declare_rally_in_fight(participant: Any, kwargs: dict[str, Any]) -> ActionR
     return ActionResult(success=True, message=RALLY_DECLARED_MESSAGE)
 
 
+@transaction.atomic
 def _rally_out_of_fight(
     actor: ObjectDB, target: ObjectDB, name: str, aimed: ConditionInstance | None = None
 ) -> ActionResult:
@@ -597,7 +602,15 @@ def _rally_out_of_fight(
     check = rally_check(target, aimed=aimed)
     if check is None or check.hold is None:
         return ActionResult(success=False, message="They don't seem to be fighting anything.")
-    refusal = _spend_rally_try(actor, check.holds)
+    from world.conditions.services import (  # noqa: PLC0415
+        _bearer_round_context,
+        available_rally_holds,
+    )
+
+    available = available_rally_holds(check.holds, _bearer_round_context(check.hold))
+    if not available or (aimed and aimed not in available):
+        return ActionResult(success=False, message=_RALLY_SPENT_MESSAGE)
+    refusal = _spend_rally_try(actor, available)
     if refusal:
         return ActionResult(success=False, message=refusal)
     # Her conditions, gear and vow perks reach the rally like any struggle roll (#5353).
@@ -610,7 +623,7 @@ def _rally_out_of_fight(
     row = rally_outcome_for(result.outcome, result.success_level)
     message = apply_rally_to_holds(
         actor,
-        check.holds,
+        available,
         row,
         name=name,
         outcome_name=rally_outcome_name(result.outcome, result.success_level),

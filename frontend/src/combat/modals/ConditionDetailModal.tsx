@@ -1,3 +1,4 @@
+import { ChallengeMeter } from '@/components/ChallengeMeter';
 /**
  * ConditionDetailModal — inner content for the `condition` deep link (#551).
  *
@@ -56,7 +57,21 @@ export function ConditionDetailModal({ id }: ConditionDetailModalProps) {
             Source: {condition.source_description}
           </p>
         )}
-        <SeverityMeter severity={condition.severity} scale={condition.severity_scale} />
+        <div data-testid="condition-modal-severity">
+          <ChallengeMeter
+            meter={
+              condition.meter ?? {
+                label: 'Severity',
+                low: 0,
+                high: Math.max(1, condition.severity, condition.severity_scale),
+                value: condition.severity,
+                lower_label: '',
+                upper_label: '',
+                two_way: true,
+              }
+            }
+          />
+        </div>
         <dl className="grid grid-cols-2 gap-1 text-xs">
           {condition.stacks > 1 && (
             <>
@@ -70,35 +85,5 @@ export function ConditionDetailModal({ id }: ConditionDetailModalProps) {
         </dl>
       </div>
     </>
-  );
-}
-
-interface SeverityMeterProps {
-  severity: number;
-  scale: number;
-}
-
-/**
- * Severity as the struggle meter (#5353): Break Free, a Rally and treatment move it down,
- * and at zero she is free.
- */
-function SeverityMeter({ severity, scale }: SeverityMeterProps) {
-  const full = Math.max(scale, severity, 1);
-  return (
-    <div className="space-y-1 text-xs" data-testid="condition-modal-severity">
-      <div className="flex justify-between">
-        <span className="text-muted-foreground">Severity</span>
-        <span className="font-mono">
-          {severity} / {full}
-        </span>
-      </div>
-      <meter
-        aria-label="Severity"
-        min={0}
-        max={full}
-        value={severity}
-        className="block h-2 w-full appearance-none overflow-hidden rounded bg-muted [&::-moz-meter-bar]:rounded [&::-moz-meter-bar]:bg-destructive [&::-webkit-meter-bar]:h-2 [&::-webkit-meter-bar]:rounded [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-muted [&::-webkit-meter-even-less-good-value]:rounded [&::-webkit-meter-even-less-good-value]:bg-destructive [&::-webkit-meter-optimum-value]:rounded [&::-webkit-meter-optimum-value]:bg-destructive [&::-webkit-meter-suboptimum-value]:rounded [&::-webkit-meter-suboptimum-value]:bg-destructive"
-      />
-    </div>
   );
 }

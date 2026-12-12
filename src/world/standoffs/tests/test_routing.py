@@ -1,6 +1,5 @@
 """Settling every group completes the encounter and routes the mission once, on the terms."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from flows.events.payloads import EncounterCompletedPayload
@@ -17,6 +16,7 @@ from world.standoffs.constants import StandoffGroupState, TermsEffect
 from world.standoffs.factories import StandoffTermsFactory
 from world.standoffs.models import StandoffConfig
 from world.standoffs.services.verbs import standoff_terms
+from world.standoffs.tests.test_verbs import win
 from world.traits.factories import CheckOutcomeFactory
 
 CHECK = "world.standoffs.services.verbs.perform_check"
@@ -54,8 +54,8 @@ class StandoffRoutingTests(EncounterOptionTestBase):
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
 
     def _terms(self, tier: CheckOutcomeFactory) -> object:
-        roll = SimpleNamespace(success_level=tier.success_level, outcome=tier, chart=None)
-        with patch(CHECK, return_value=roll):
+        win(self.group, tier)
+        with patch(CHECK, side_effect=AssertionError("unexpected roll")):
             return standoff_terms(self.combat_participant, self.group, self.terms)
 
     def test_mission_routes_once_on_the_terms_tier(self) -> None:
@@ -65,7 +65,7 @@ class StandoffRoutingTests(EncounterOptionTestBase):
                 "world.missions.services.resolution", fromlist=["x"]
             )._route_graded_outcome,
         ) as routed:
-            result = self._terms(self.partial_tier)
+            result = self._terms(self.success_tier)
             self.assertTrue(result.settled)
             payload = EncounterCompletedPayload(
                 encounter=self.encounter,
@@ -76,9 +76,9 @@ class StandoffRoutingTests(EncounterOptionTestBase):
             encounter_completed_beat_handler(payload=payload)
             self.assertIsNone(complete_encounter_for_option(self.encounter))
         self.assertEqual(routed.call_count, 1)
-        self.assertEqual(routed.call_args.args[4], self.partial_tier)
+        self.assertEqual(routed.call_args.args[4], self.success_tier)
         self.deed.refresh_from_db()
-        self.assertEqual(self.deed.outcome, self.partial_tier)
+        self.assertEqual(self.deed.outcome, self.success_tier)
         self.instance.refresh_from_db()
         self.assertFalse(self.instance.is_paused)
         self.assertEqual(self.instance.current_node, self.next_node)

@@ -1,3 +1,4 @@
+import { ChallengeMeter } from '@/components/ChallengeMeter';
 /**
  * StandoffCard: the pre-round standoff (#4145). Per group it shows what the party has
  * learned (face-down tiles for what is still hidden, revealed cause and drives), the
@@ -61,10 +62,6 @@ const NO_FOCUS = 'none';
 const FOCUS_CAUSE = 'cause';
 const FOCUS_DRIVE = 'drive';
 const ANGLE_PREFIX = 'angle:';
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 function readKwargs(groupId: number, focus: string): Record<string, unknown> {
   if (focus === FOCUS_CAUSE) return { group_id: groupId, focus_kind: 'cause' };
@@ -246,6 +243,7 @@ function GroupSection({
   return (
     <div className="standoff-row" data-testid="standoff-group">
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card p-3">
+        <ChallengeMeter meter={group.progress} />
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-display text-sm font-semibold">{group.name}</span>
           <span className="text-xs text-muted-foreground">x{group.member_count}</span>
@@ -370,22 +368,23 @@ function GroupSection({
             approach={approach}
             groupId={group.group_id}
             techniques={standoff.display_techniques}
-            disabled={disabled || !isOpen}
+            disabled={disabled || !isOpen || group.ready}
             fire={fire}
             display={display}
           />
         ))}
 
+        {group.ready && terms.length === 0 && (
+          <p>No known terms fit. Read the group or withdraw.</p>
+        )}
         {terms.length > 0 && (
           <TermsSection
             terms={terms}
-            ease={group.terms_ease}
-            moraleState={group.morale_state}
-            moraleEase={group.terms_morale_ease}
-            disabled={disabled || !isOpen}
+
+            disabled={disabled || !isOpen || !group.ready}
             chosen={chosenTerms}
             onChoose={(id) => setChosenTermsId(id)}
-            onSpin={(t) => {
+            onConfirm={(t) => {
               fire('standoff_terms', { group_id: group.group_id, terms_id: t.terms_id });
               setChosenTermsId(null);
             }}
@@ -581,39 +580,25 @@ function Refusal({ text }: { text: string }) {
 
 interface TermsSectionProps {
   terms: TermsView[];
-  ease: number;
-  moraleState: string;
-  moraleEase: number;
+
   disabled: boolean;
   chosen: TermsView | null;
   onChoose: (termsId: number | null) => void;
-  onSpin: (terms: TermsView) => void;
+  onConfirm: (terms: TermsView) => void;
 }
 
 function TermsSection({
   terms,
-  ease,
-  moraleState,
-  moraleEase,
+
   disabled,
   chosen,
   onChoose,
-  onSpin,
+  onConfirm,
 }: TermsSectionProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-xs text-muted-foreground">
-        Name your terms.{' '}
-        {ease === 0
-          ? 'Each successful press makes this easier.'
-          : `${plural(ease, 'step', 'steps')} easier so far.`}
-      </p>
-      {moraleEase > 0 && (
-        <p className="text-xs text-muted-foreground" data-testid="standoff-terms-morale-ease">
-          {moraleState === 'break' ? 'Broken' : 'Faltering'}: {moraleEase} more{' '}
-          {moraleEase === 1 ? 'step' : 'steps'} easier
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground">Choose terms after reaching agreement.</p>
+
       {terms.map((term) => (
         <div key={term.terms_id} className="flex flex-col gap-1">
           <Button
@@ -639,9 +624,6 @@ function TermsSection({
                 </span>
               ))}
             </span>
-            {term.card && term.card.difficulty_word !== null ? (
-              <DifficultyWord word={term.card.difficulty_word} gap={term.card.rank_gap} />
-            ) : null}
           </Button>
           {term.refusal !== '' && <Refusal text={term.refusal} />}
         </div>
@@ -652,13 +634,13 @@ function TermsSection({
           data-testid="standoff-terms-confirm"
         >
           {chosen.description ? <p className="text-sm">{chosen.description}</p> : null}
-          <CheckCard card={chosen.card} />
+
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={disabled} onClick={() => onSpin(chosen)}>
-              Spin for &quot;{chosen.name}&quot;
+            <Button size="sm" disabled={disabled} onClick={() => onConfirm(chosen)}>
+              Choose &quot;{chosen.name}&quot;
             </Button>
             <Button size="sm" variant="outline" onClick={() => onChoose(null)}>
-              Keep pressing
+              Cancel
             </Button>
           </div>
         </div>

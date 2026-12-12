@@ -65,7 +65,16 @@ const STANDOFF: StandoffView = {
       name: 'Test Group',
       member_count: 4,
       state: 'open',
-      terms_ease: 2,
+      ready: false,
+      progress: {
+        label: 'Negotiation',
+        low: -2,
+        high: 2,
+        value: 0,
+        two_way: true,
+        lower_label: 'Refusal',
+        upper_label: 'Agreement',
+      },
       cause: 'Test cause',
       cause_gloss: 'Test gloss.',
       hidden_count: 3,
@@ -74,7 +83,6 @@ const STANDOFF: StandoffView = {
       read_check: 'Test read check',
       read_card: checkCard('Moderate', 0),
       morale_state: 'steady',
-      terms_morale_ease: 0,
       emboldened: false,
     },
   ],
@@ -113,7 +121,6 @@ const STANDOFF: StandoffView = {
       name: 'Test terms',
       group_id: 11,
       description: 'Test terms outcome.',
-      card: checkCard('Hard', -3),
       critical_label: 'Turn',
       levers: [],
       refusal: '',
@@ -302,22 +309,22 @@ describe('StandoffCard', () => {
     store.dispatch(dismissRoulette());
   });
 
-  it('shows the terms result card in the confirm step', async () => {
+  it('omits the check card in the confirm step', async () => {
     const user = userEvent.setup();
-    renderCard();
+    renderCard(withGroup({ ready: true }));
     await user.click(screen.getByRole('button', { name: /Test terms/ }));
     const confirm = screen.getByTestId('standoff-terms-confirm');
-    expect(within(confirm).getByText('Test failure')).toBeInTheDocument();
+    expect(within(confirm).queryByText('Test failure')).toBeNull();
   });
 
-  it('opens a confirm step for terms and spins only on the spin button', async () => {
+  it('opens a confirm step for terms and settles on confirmation', async () => {
     const user = userEvent.setup();
-    renderCard();
+    renderCard(withGroup({ ready: true }));
     await user.click(screen.getByRole('button', { name: /Test terms/ }));
     expect(mutateAsync).not.toHaveBeenCalled();
     const confirm = screen.getByTestId('standoff-terms-confirm');
     expect(within(confirm).getByText('Test terms outcome.')).toBeInTheDocument();
-    await user.click(within(confirm).getByRole('button', { name: 'Spin for "Test terms"' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Choose "Test terms"' }));
     expect(mutateAsync).toHaveBeenCalledWith({
       ref: { backend: 'registry', registry_key: 'standoff_terms' },
       kwargs: { group_id: 11, terms_id: 31 },
@@ -326,15 +333,15 @@ describe('StandoffCard', () => {
   });
 
   it('shows what a critical roll on the terms would do instead', () => {
-    renderCard();
+    renderCard(withGroup({ ready: true }));
     expect(screen.getByText('On a critical: Turn')).toBeInTheDocument();
   });
 
-  it('keeps pressing without naming terms', async () => {
+  it('cancels without naming terms', async () => {
     const user = userEvent.setup();
-    renderCard();
+    renderCard(withGroup({ ready: true }));
     await user.click(screen.getByRole('button', { name: /Test terms/ }));
-    await user.click(screen.getByRole('button', { name: 'Keep pressing' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('standoff-terms-confirm')).toBeNull();
     expect(mutateAsync).not.toHaveBeenCalled();
   });
@@ -342,12 +349,7 @@ describe('StandoffCard', () => {
   it('shows each difficulty word with its signed gap, coloured by the gap for a word the table does not know', () => {
     renderCard();
     const pills = screen.getAllByTestId('difficulty-word');
-    expect(pills.map((p) => p.textContent)).toEqual([
-      'Moderate(0)',
-      'Easy(+2)',
-      'Very Hard(−5)',
-      'Hard(−3)',
-    ]);
+    expect(pills.map((p) => p.textContent)).toEqual(['Moderate(0)', 'Easy(+2)', 'Very Hard(−5)']);
     expect(pills[1].className).toMatch(/teal/);
     expect(pills[0].className).toMatch(/amber/);
     expect(pills[2].className).toMatch(/red/);
@@ -524,21 +526,9 @@ describe('StandoffCard', () => {
     expect(screen.getByTestId('morale-state-chip')).toHaveTextContent('Broken');
   });
 
-  it('notes the extra terms ease a shaken group gives, and nothing when steady', () => {
-    const { unmount } = renderCard();
-    expect(screen.queryByTestId('standoff-terms-morale-ease')).toBeNull();
-    unmount();
-    const { unmount: unmountFalter } = renderCard(
-      withGroup({ morale_state: 'falter', terms_morale_ease: 1 })
-    );
-    expect(screen.getByTestId('standoff-terms-morale-ease')).toHaveTextContent(
-      'Faltering: 1 more step easier'
-    );
-    unmountFalter();
-    renderCard(withGroup({ morale_state: 'break', terms_morale_ease: 2 }));
-    expect(screen.getByTestId('standoff-terms-morale-ease')).toHaveTextContent(
-      'Broken: 2 more steps easier'
-    );
+  it('requires a winning press before selecting terms', () => {
+    renderCard(withGroup({ ready: false }));
+    expect(screen.getByRole('button', { name: /Test terms/ })).toBeDisabled();
   });
 
   it('disables a display approach with a caption when there is no technique', () => {

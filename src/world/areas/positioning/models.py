@@ -1000,6 +1000,14 @@ class Rampart(SharedMemoryModel):
         hard seal, so bulk deletes of Ramparts loop the rows instead.
         """
         from world.areas.positioning.services import unseal_rampart_edges  # noqa: PLC0415
+        from world.combat.constants import ClashResolution, ClashStatus  # noqa: PLC0415
+        from world.combat.models import Clash  # noqa: PLC0415
 
+        for ward in Clash.objects.filter(rampart=self, status=ClashStatus.ACTIVE):
+            ward.status = ClashStatus.RESOLVED
+            ward.resolution = ClashResolution.NPC_DECISIVE
+            ward.resolved_round = ward.encounter.round_number
+            ward.progress = 0
+            ward.save(update_fields=["status", "resolution", "resolved_round", "progress"])
         unseal_rampart_edges(self)
         return super().delete(*args, **kwargs)

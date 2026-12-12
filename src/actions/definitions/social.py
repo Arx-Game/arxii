@@ -16,7 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.db import transaction
 
 from actions.base import Action
 from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionCategory, TargetKind
@@ -106,6 +107,7 @@ class _SocialTemplateAction(Action):
         _template, result = self._resolve_template(actor, context, **kwargs)
         return result
 
+    @transaction.atomic
     def _resolve_template(
         self,
         actor: ObjectDB,
@@ -125,20 +127,68 @@ class _SocialTemplateAction(Action):
         from world.checks.types import ResolutionContext  # noqa: PLC0415
 
         scene_data = context.scene_data if context is not None else None
-        self.dispatch_effects(actor, kwargs.get("target"), scene_data)
+        attempt = None
+        target = kwargs.get("target")
+        if isinstance(self, PersuadeAction):
+            from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+            from world.scenes.pending_actions import clean_aim  # noqa: PLC0415
+            from world.scenes.persuasion import prepare  # noqa: PLC0415
+
+            target = _taunt_target_character(kwargs)
+            if target is None:
+                raise ValidationError(CANNOT_SEE_THEM_MESSAGE)
+            attempt = prepare(
+                actor.sheet_data,
+                target.sheet_data,
+                scene=get_active_scene(actor.location),
+                aim=clean_aim(kwargs.get("aim", "")),
+            )
+        else:
+            self.dispatch_effects(actor, target, scene_data)
 
         template = self.resolve_action_template()
         if template is None:
             msg = f"ActionTemplate matching query does not exist: {self.template_name!r}."
             raise ActionTemplate.DoesNotExist(msg)
-        resolution_ctx = ResolutionContext(character=actor, action_context=context)
+        resolution_ctx = ResolutionContext(
+            character=actor,
+            action_context=context,
+            target=target if attempt else None,
+            allow_main_consequences=attempt,
+        )
+        difficulty = 0
+        if attempt:
+            from world.checks.social_target import social_target_difficulty  # noqa: PLC0415
+
+            difficulty = (
+                social_target_difficulty(
+                    actor_sheet=actor.sheet_data,
+                    target_character=target,
+                    check_type=template.check_type,
+                )
+                .floored()
+                .difficulty
+            )
         resolution = start_action_resolution(
             character=actor,
             template=template,
-            target_difficulty=0,
+            target_difficulty=difficulty,
             context=resolution_ctx,
         )
         result = self._result_from_resolution(resolution)
+        if attempt:
+            from world.scenes.persuasion import describe  # noqa: PLC0415
+
+            progress = attempt.projection()
+            result = self._result_from_resolution(resolution, describe(progress))
+            result.data["progress"] = progress
+            if attempt.permits("target_effects"):
+                self.dispatch_effects(actor, target, scene_data)
+            if attempt.permits("disposition"):
+                self._apply_disposition_delta(actor, kwargs.get("target_persona_id"), resolution)
+            if attempt.permits("decisive"):
+                _maybe_fire_decisive_for_direct_action(actor, resolution)
+            return template, result
         # Disposition delta is a side effect of the resolution completing, like
         # ``dispatch_effects`` above — kept in this shared path so every social
         # template action (Persuade/Intimidate/Entrance/…) moves NPC affection
@@ -461,6 +511,14 @@ def _lay_taunted_after_roll(actor: ObjectDB, kwargs: dict[str, Any], result: Act
 
 @dataclass
 class PersuadeAction(_SocialTemplateAction):
+    def execute(
+        self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
+    ) -> ActionResult:
+        try:
+            return super().execute(actor, context, **kwargs)
+        except ValidationError as exc:
+            return ActionResult(success=False, message=" ".join(exc.messages))
+
     key: str = "persuade"
     name: str = "Persuade"
     icon: str = "handshake"

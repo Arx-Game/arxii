@@ -87,6 +87,7 @@ from world.covenants.models import Covenant, CovenantRole
 from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
 from world.magic.models import Technique
 from world.mechanics.factories import CharacterEngagementFactory
+from world.mechanics.meters import advance, keys as meter_keys
 from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import ResultChart
@@ -321,8 +322,15 @@ def _run_one_iteration(
             and opponent.vulnerability_rounds_remaining == 0
             and random.random() < params.combo_rate  # noqa: S311
         ):
-            opponent.break_bar_current = max(0, opponent.break_bar_current - 10)
-            if opponent.break_bar_current == 0:
+            change = advance(
+                opponent,
+                "boss_break",
+                "simulate",
+                opponent.break_bar_current,
+                facts={"maximum": opponent.break_bar_threshold},
+            )
+            opponent.break_bar_current = change.value
+            if meter_keys.VULNERABILITY in change.effects:
                 opponent.vulnerability_rounds_remaining = opponent.vulnerability_rounds
             opponent.save(
                 update_fields=[

@@ -315,6 +315,13 @@ def _ships_rows() -> None:
     CapabilityType.objects.get_or_create(name=SPEED_CAPABILITY_NAME)
 
 
+def _challenge_meters() -> None:
+    """Install missing presets without overwriting a staff draft or publication."""
+    from world.mechanics.meters.publication import ensure_defaults  # noqa: PLC0415
+
+    ensure_defaults()
+
+
 def _struggle_outcome_rows() -> None:
     """The default outcome rows Break Free, Rally and the graded resists read (#5353).
 
@@ -349,5 +356,6 @@ CONFIG_PREREQUISITES: dict[str, Callable[[], None]] = {
     "ships": _ships_rows,
     "crafting": _crafting_rows,
     "provisioning": _provisioning_rows,
+    "challenge_meters": _challenge_meters,
     "struggle_outcomes": _struggle_outcome_rows,
 }

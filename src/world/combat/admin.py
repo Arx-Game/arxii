@@ -64,6 +64,7 @@ from world.magic.models import CreaturePrimum, PullBurnPart
 
 
 class CombatOpponentInline(admin.TabularInline):
+    readonly_fields = ("health",)
     model = CombatOpponent
     extra = 0
     fields = ["name", "persona", "tier", "health", "max_health", "status", "threat_pool"]
@@ -117,6 +118,7 @@ class BreakBarContributionInline(admin.TabularInline):
 
 @admin.register(CombatOpponent)
 class CombatOpponentAdmin(admin.ModelAdmin):
+    readonly_fields = ("health", "morale", "break_bar_current")
     autocomplete_fields = [
         "objectdb",
         "persona",

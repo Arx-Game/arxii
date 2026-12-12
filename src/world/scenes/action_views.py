@@ -822,7 +822,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
 
     @extend_schema(request=ConsentResponseSerializer)
     @action(detail=True, methods=[HTTPMethod.POST], url_path="respond")
-    def respond(self, request: Request, pk: int | None = None) -> Response:
+    def respond(self, request: Request, pk: int | None = None) -> Response:  # noqa: C901
         """Respond to a pending action request (accept/deny).
 
         When ``target_persona_id`` is present in the payload the caller is
@@ -909,6 +909,8 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 resist_effort=resist_effort,
                 blacklist_actor=blacklist_actor,
             )
+        except DjangoValidationError as exc:
+            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError as exc:
             return Response(
                 {"detail": _respond_error_detail(exc)},

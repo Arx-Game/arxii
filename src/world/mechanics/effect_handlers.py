@@ -19,6 +19,7 @@ from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
+from world.vitals.health import move_health
 from world.vitals.services import process_damage_consequences
 
 if TYPE_CHECKING:
@@ -487,10 +488,7 @@ def apply_resolved_damage(
         effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
-        vitals.health -= effective
-        if not lethal:
-            vitals.health = max(vitals.health, 1)
-        vitals.save(update_fields=["health"])
+        move_health(vitals, "damage" if lethal else "nonlethal", effective)
 
         # Only a harm that cannot kill names ``spare_death``: lethal damage calls the
         # pipeline as it always has.

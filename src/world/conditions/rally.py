@@ -215,7 +215,7 @@ def _ease_hold(
         record_rally_landed(hold)
     ease = row.severity_ease + _bond_ease(rallier, hold)
     if ease > 0:
-        decay_condition_severity(hold, ease)
+        decay_condition_severity(hold, ease, event="rally")
         if hold.resolved_at is not None:
             remember_shaken_off(hold)
             return shaken

@@ -551,6 +551,7 @@ export interface ActionResultData {
   /** Present when an anima ritual resolves; absent for all other action types. */
   anima_recovery?: AnimaRecoveryData;
   /** Set when this action moved a persona-bearing NPC's affection (#2158). */
+  progress?: import('@/components/ChallengeMeter').MeterView | null;
   disposition_message?: string | null;
 }
 

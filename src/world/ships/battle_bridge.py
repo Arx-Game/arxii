@@ -26,6 +26,7 @@ from world.battles.models import (
 )
 from world.battles.services import create_battle_vehicle
 from world.conditions.models import CapabilityType
+from world.mechanics.meters import advance
 from world.military.models import MilitaryUnitCapability
 from world.ships.constants import DAMAGED_HULL_DISCOUNT, SPEED_CAPABILITY_NAME
 from world.ships.models import ShipDeployment, ShipDetails
@@ -81,7 +82,14 @@ def materialize_ship_as_battle_vehicle(
         discount = DAMAGED_HULL_DISCOUNT * FORTIFICATION_LEVEL_INTEGRITY_BONUS
         integrity = max(1, integrity - discount)
     fortification = Fortification.objects.get(place=vehicle.place, kind=FortificationKind.HULL)
-    fortification.integrity = integrity
+    fortification.integrity = advance(
+        fortification,
+        "fortification",
+        "deploy",
+        fortification.integrity,
+        facts={"maximum": integrity, "breached": fortification.breached},
+        start=True,
+    ).value
     fortification.max_integrity = integrity
     fortification.save(update_fields=["integrity", "max_integrity"])
 

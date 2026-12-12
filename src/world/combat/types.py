@@ -401,6 +401,7 @@ class ClashRoundResult:
     pc_delta_sum: int
     progress_after: int
     resolution: ClashResolutionResult | None = None
+    meter_tier: str | None = None
 
 
 # ---------------------------------------------------------------------------

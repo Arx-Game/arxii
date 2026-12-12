@@ -9,6 +9,7 @@ from rest_framework import serializers
 
 from world.checks.serializers import CheckCardSerializer
 from world.combat.constants import CauseKind
+from world.mechanics.meters.serializers import ChallengeMeterSerializer
 from world.mechanics.models import Property
 from world.societies.models import Organization
 from world.standoffs.constants import CauseEffect, DriveStrength, MoraleDirection, ProfileChange
@@ -33,7 +34,8 @@ class GroupViewSerializer(serializers.Serializer):
     name = serializers.CharField()
     member_count = serializers.IntegerField()
     state = serializers.CharField()
-    terms_ease = serializers.IntegerField()
+    progress = ChallengeMeterSerializer()
+    ready = serializers.BooleanField()
     cause = serializers.CharField(allow_null=True)
     cause_gloss = serializers.CharField(allow_null=True)
     hidden_count = serializers.IntegerField()
@@ -42,7 +44,6 @@ class GroupViewSerializer(serializers.Serializer):
     read_check = serializers.CharField()
     read_card = CheckCardSerializer(allow_null=True)
     morale_state = serializers.CharField()
-    terms_morale_ease = serializers.IntegerField()
     emboldened = serializers.BooleanField()
 
 
@@ -81,7 +82,6 @@ class TermsViewSerializer(serializers.Serializer):
     name = serializers.CharField()
     group_id = serializers.IntegerField()
     description = serializers.CharField(allow_blank=True)
-    card = CheckCardSerializer()
     critical_label = serializers.CharField(allow_blank=True)
     levers = LeverViewSerializer(many=True)
     refusal = serializers.CharField(allow_blank=True)
@@ -152,7 +152,8 @@ class GMGroupViewSerializer(serializers.Serializer):
     last_decision = serializers.CharField(allow_blank=True)
     override_standing = serializers.BooleanField()
     emboldened_bands = serializers.IntegerField()
-    terms_ease = serializers.IntegerField()
+    progress = ChallengeMeterSerializer()
+    ready = serializers.BooleanField()
     has_morale = serializers.BooleanField()
     morale_state = serializers.CharField()
     party_force = serializers.FloatField()

@@ -74,8 +74,10 @@ from world.battles.models import (
 )
 from world.combat.constants import OpponentTier, RiskLevel
 from world.conditions.models import CapabilityType
+from world.mechanics.meters import available
 from world.mechanics.models import Property
 from world.scenes.constants import RoundStatus
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from world.buildings.models import Building
@@ -487,8 +489,7 @@ def _apply_environmental_hazard_to_participant(
     effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
-    vitals.health -= effective
-    vitals.save(update_fields=["health"])
+    effective = -move_health(vitals, "damage", effective)
     process_damage_consequences(
         character_sheet=sheet,
         damage_dealt=effective,
@@ -961,7 +962,17 @@ def _validate_fortification_target(
     """
     if target_fortification is None:
         raise FortificationTargetRequiredError
-    if target_fortification.breached:
+    event = "damage" if action_kind == BattleActionKind.BREACH else "restore"
+    if not available(
+        target_fortification,
+        "fortification",
+        event,
+        facts={
+            "maximum": target_fortification.max_integrity,
+            "breached": target_fortification.breached,
+            "value": target_fortification.integrity,
+        },
+    ):
         raise FortificationAlreadyBreachedError
     is_own_structure = target_fortification.defending_side_id == participant.side_id
     if action_kind == BattleActionKind.BREACH and is_own_structure:

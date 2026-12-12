@@ -4030,6 +4030,14 @@ class Clash(EncounterPayloadRowMixin, SharedMemoryModel):
         blank=True,
         help_text="Set iff flavor=LOCK; null otherwise.",
     )
+    grip = models.ForeignKey(
+        "arxii.ConditionInstance",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="lock_contexts",
+    )
+    meter_preset = models.CharField(max_length=100, blank=True)
     progress = models.IntegerField(default=0)
     pc_win_threshold = models.IntegerField()
     npc_win_threshold = models.IntegerField(
@@ -4084,6 +4092,11 @@ class Clash(EncounterPayloadRowMixin, SharedMemoryModel):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["grip"],
+                condition=Q(status=ClashStatus.ACTIVE, grip__isnull=False),
+                name="one_active_clash_per_grip",
+            ),
             # lock_pc_role is non-null iff flavor == LOCK
             models.CheckConstraint(
                 name="clash_lock_role_iff_lock_flavor",

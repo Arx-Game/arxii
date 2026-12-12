@@ -660,3 +660,12 @@ From the inventory's `none` rows (2026-10-15): 61 commands, 79 API routes and 66
 frontend routes are named by no test. The ledger (`tools/test_ledger.py`) sorts
 each into a journey to write, a surface covered under another name, or a surface
 to retire, app by app, starting with the tranche 1 pilot (`world.conditions`).
+
+## Shared challenge meters (#5495)
+
+| Journey | Surface and seam | Evidence |
+| --- | --- | --- |
+| Publish a new outcome and leave an active hold alone | Staff admin, draft preview and publish action | world.mechanics.tests.test_meters.MeterTests |
+| Escape or help with a single grip in combat and a scene | Break Free, Rally and clash services | world.conditions.tests.test_grip_meter.GripTests |
+| Win agreement and choose terms without rerolling | Standoff dispatch and view | world.standoffs.tests.test_dispatch_e2e and test_verbs |
+| See both ends of a signed bar | Web component and combat rail | ChallengeMeter.test.tsx and ActiveState.test.tsx |

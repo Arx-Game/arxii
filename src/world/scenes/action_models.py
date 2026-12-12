@@ -579,3 +579,44 @@ class ScenePullThread(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"ScenePullThread(declaration={self.declaration_id} thread={self.thread_id})"
+
+
+class PersuasionContest(SharedMemoryModel):
+    """One live request per pair and context. Consent stays on the opening request."""
+
+    actor = models.ForeignKey("arxii.CharacterSheet", on_delete=models.CASCADE, related_name="+")
+    target = models.ForeignKey("arxii.CharacterSheet", on_delete=models.CASCADE, related_name="+")
+    scene = models.ForeignKey("arxii.Scene", null=True, on_delete=models.CASCADE)
+    encounter = models.ForeignKey("arxii.CombatEncounter", null=True, on_delete=models.CASCADE)
+    opening_request = models.OneToOneField(
+        SceneActionRequest, null=True, on_delete=models.RESTRICT, related_name="persuasion"
+    )
+    aim = models.CharField(max_length=ACTION_AIM_MAX_LENGTH, blank=True)
+    expires_at = models.DateTimeField(null=True)
+    progress = models.IntegerField(default=0)
+    closed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(scene__isnull=True) | models.Q(encounter__isnull=True),
+                name="persuasion_single_context",
+            ),
+            models.UniqueConstraint(
+                fields=["actor", "target", "scene"],
+                condition=models.Q(closed_at__isnull=True, scene__isnull=False),
+                name="one_live_scene_persuasion",
+            ),
+            models.UniqueConstraint(
+                fields=["actor", "target", "encounter"],
+                condition=models.Q(closed_at__isnull=True, encounter__isnull=False),
+                name="one_live_encounter_persuasion",
+            ),
+            models.UniqueConstraint(
+                fields=["actor", "target"],
+                condition=models.Q(
+                    closed_at__isnull=True, encounter__isnull=True, scene__isnull=True
+                ),
+                name="one_live_freeform_persuasion",
+            ),
+        ]

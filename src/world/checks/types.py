@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, cast
 from world.checks.constants import ROLL_COUNTED_SOURCE_KINDS
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext, WeightedConsequence
@@ -178,6 +180,7 @@ class ResolutionContext:
     surplus: int = 0
     burned_resonance: Resonance | None = None
     pulled_threads: tuple[Thread, ...] = ()
+    allow_main_consequences: Callable[[CheckResult], bool] | None = None
 
     @property
     def location(self) -> ObjectDB:

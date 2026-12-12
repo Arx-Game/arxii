@@ -331,6 +331,9 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             self.save()
             from world.scenes.power_ledger_services import purge_scene_power_ledger  # noqa: PLC0415
 
+            for contest in PersuasionContest.objects.filter(scene=self, closed_at__isnull=True):
+                contest.closed_at = self.date_finished
+                contest.save(update_fields=["closed_at"])
             purge_scene_power_ledger(self)
 
             # Very Attracted (the temporary allure double from a flirt/seduce) lasts to end of
@@ -2552,7 +2555,7 @@ class DistinctionPersonaGrant(SharedMemoryModel):
 
 
 # Import place_models, action_models, and reaction_models for Django model discovery
-from world.scenes.action_models import SceneActionRequest  # noqa: E402, F401
+from world.scenes.action_models import PersuasionContest, SceneActionRequest  # noqa: E402, F401
 from world.scenes.boon_models import Boon  # noqa: E402, F401
 from world.scenes.place_models import InteractionReceiver, Place, PlacePresence  # noqa: E402, F401
 from world.scenes.precapture_models import PrecaptureConsentRequest  # noqa: E402, F401

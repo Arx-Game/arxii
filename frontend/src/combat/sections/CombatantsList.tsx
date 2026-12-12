@@ -1,3 +1,4 @@
+import { ChallengeMeter } from '@/components/ChallengeMeter';
 /**
  * CombatantsList — rail section showing PC and NPC combatant rows.
  *
@@ -149,20 +150,20 @@ interface HpBarProps {
 }
 
 function HpBar({ health, maxHealth, className }: HpBarProps) {
-  const pct =
-    health !== null && maxHealth !== null && maxHealth > 0
-      ? Math.min(100, (health / maxHealth) * 100)
-      : 0;
-  const isWounded = health !== null && maxHealth !== null && health / maxHealth < 0.5;
-
+  if (health == null || !maxHealth) return null;
   return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-muted', className)}>
-      <div
-        className={cn(
-          'h-full rounded-full transition-all',
-          isWounded ? 'bg-amber-500' : 'bg-emerald-500'
-        )}
-        style={{ width: `${pct}%` }}
+    <div className={className}>
+      <ChallengeMeter
+        compact
+        meter={{
+          label: 'Health',
+          low: 0,
+          high: maxHealth,
+          value: health,
+          lower_label: '',
+          upper_label: '',
+          two_way: false,
+        }}
       />
     </div>
   );
@@ -523,15 +524,36 @@ function OpponentRow({
             {opponent.damage_multiplier != null && Number(opponent.damage_multiplier) !== 1 && (
               <span className="rounded bg-muted px-1 py-0.5">x{opponent.damage_multiplier}</span>
             )}
-            {opponent.break_bar_threshold != null && opponent.break_bar_threshold > 0 && (
-              <span className="rounded bg-muted px-1 py-0.5">
-                Wall {opponent.break_bar_current}/{opponent.break_bar_threshold}
-              </span>
+            {opponent.break_bar_threshold != null &&
+              opponent.break_bar_threshold > 0 &&
+              opponent.break_bar_current != null && (
+                <ChallengeMeter
+                  compact
+                  meter={{
+                    label: 'Wall',
+                    low: 0,
+                    high: opponent.break_bar_threshold,
+                    value: opponent.break_bar_current,
+                    lower_label: 'Vulnerable',
+                    upper_label: '',
+                    two_way: false,
+                  }}
+                />
+              )}
+            {opponent.max_morale != null && (
+              <ChallengeMeter
+                compact
+                meter={{
+                  label: 'Morale',
+                  low: 0,
+                  high: opponent.max_morale,
+                  value: opponent.morale,
+                  lower_label: moraleStateLabel(opponent.morale_state),
+                  upper_label: '',
+                  two_way: false,
+                }}
+              />
             )}
-            <span className="rounded bg-muted px-1 py-0.5">
-              Morale {opponent.morale}/{opponent.max_morale}{' '}
-              {moraleStateLabel(opponent.morale_state)}
-            </span>
           </div>
         )}
       </div>

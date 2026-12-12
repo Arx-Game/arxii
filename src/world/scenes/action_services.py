@@ -23,6 +23,7 @@ from world.checks.theater import deliver_wheel
 from world.checks.types import ResolutionContext
 from world.fatigue.constants import EffortLevel
 from world.magic.services.place_conditions import tell_deferred_place_resists
+from world.mechanics.meters import keys as meter_keys
 from world.mechanics.reactions import tell_recorded_rolls_to_non_web
 from world.progression.models import KudosSourceCategory
 from world.progression.models.kudos import KudosDifficultyWeight
@@ -297,6 +298,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
     from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.boon_services import BoonAsk
+    from world.scenes.persuasion import Attempt
     from world.scenes.place_models import Place
     from world.vitals.models import Wound
     from world.worship.types import InvocationChoice, InvocationRequest
@@ -815,7 +817,8 @@ def _validated_aim_and_source(
     )
 
 
-def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
+@transaction.atomic
+def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrator
     *,
     scene: Scene,
     initiator_persona: Persona,
@@ -964,6 +967,48 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         action_template=action_template,
         invoke=invoke,
     )
+
+    if action_key == meter_keys.PERSUADE and target_persona is not None:
+        from world.scenes.persuasion import resume  # noqa: PLC0415
+
+        request = resume(
+            scene, initiator_persona, target_persona, aim, delivery, delivery_receivers, technique
+        )
+        if request is not None and not _target_answers_for_itself(target_persona):
+            from world.scenes.persuasion import prepare  # noqa: PLC0415
+
+            prepare(
+                initiator_persona.character_sheet,
+                target_persona.character_sheet,
+                scene=scene,
+                request=request,
+            )
+        # Paid declarations have their own immutable audit rows. A fresh attempt with
+        # one of those keeps the contest and its opening request, never the old bonus.
+        if (
+            request is not None
+            and not any(
+                (
+                    pull,
+                    invocation,
+                    check_context,
+                    fury_commitment,
+                    source_interaction,
+                    request.invoke_being_id,
+                    request.fury_commitment_id,
+                )
+            )
+            and not SceneActionPullDeclaration.objects.filter(request=request).exists()
+        ):
+            request.status = ActionRequestStatus.PENDING
+            request.resolved_at = None
+            request.result_interaction = None
+            request.effort_level = effort_level
+            request.save(
+                update_fields=["effort_level", "status", "resolved_at", "result_interaction"]
+            )
+            request._auto_resolve_result = _auto_resolve_npc_targets(request)  # noqa: SLF001
+            return request
 
     request = SceneActionRequest.objects.create(
         scene=scene,
@@ -1332,10 +1377,32 @@ def _resolve_accepted_action_request(
         from world.scenes.cast_services import resolve_accepted_cast  # noqa: PLC0415
 
         return resolve_accepted_cast(action_request)
+    attempt = None
+    if (
+        action_request.action_key == meter_keys.PERSUADE
+        and action_request.target_persona
+        and action_request.action_template
+    ):
+        from world.scenes.persuasion import prepare  # noqa: PLC0415
+
+        _refuse_closed_social_targets(
+            initiator_persona=action_request.initiator_persona,
+            targets=[action_request.target_persona],
+            action_template=action_request.action_template,
+            scene=action_request.scene,
+        )
+        attempt = prepare(
+            action_request.initiator_persona.character_sheet,
+            action_request.target_persona.character_sheet,
+            scene=action_request.scene,
+            request=action_request,
+            resisted=_pc_resists(action_request, action_request.target_persona),
+        )
     pull_flat_bonus, fizzle_note, pull_rolls = _charge_primary_pull_flat_bonus(action_request)
     difficulty_override = _compute_difficulty_override_for_primary(action_request, resist_effort)
     return _resolve_standard_action(
         action_request,
+        attempt=attempt,
         difficulty_override=difficulty_override,
         pull_flat_bonus=pull_flat_bonus,
         fizzle_note=fizzle_note,
@@ -1395,7 +1462,8 @@ def request_is_resist_only(
     return not category.is_refusable_from_npcs()
 
 
-def respond_to_action_request(
+@transaction.atomic
+def respond_to_action_request(  # noqa: C901
     *,
     action_request: SceneActionRequest,
     decision: str,
@@ -1432,6 +1500,18 @@ def respond_to_action_request(
             set (standalone cast requests resolve via the cast pipeline and do not
             require an action_template).
     """
+    if action_request.action_key == meter_keys.PERSUADE:
+        from world.scenes.persuasion import existing  # noqa: PLC0415
+
+        if action_request.target_persona:
+            existing(
+                action_request.initiator_persona.character_sheet,
+                action_request.target_persona.character_sheet,
+                action_request.scene,
+                None,
+            )
+        action_request = SceneActionRequest.objects.select_for_update().get(pk=action_request.pk)
+        action_request.refresh_from_db()
     if action_request.status != ActionRequestStatus.PENDING:
         return None
     # #5381: an answer takes the "is trying" line off the pose the request went with.
@@ -1440,6 +1520,17 @@ def respond_to_action_request(
     if decision == ConsentDecision.DENY:
         if request_is_resist_only(action_request):
             raise ResistOnlyError(ResistOnlyError.user_message)
+        if action_request.action_key == meter_keys.PERSUADE:
+            from world.scenes.action_models import PersuasionContest  # noqa: PLC0415
+
+            for contest in PersuasionContest.objects.filter(
+                scene=action_request.scene,
+                actor=action_request.initiator_persona.character_sheet,
+                target=action_request.target_persona.character_sheet,
+                closed_at__isnull=True,
+            ):
+                contest.closed_at = timezone.now()
+                contest.save(update_fields=["closed_at"])
         _deny_action_request(action_request, blacklist_actor)
         notify_request_interaction_changed(action_request)
         return None
@@ -1453,8 +1544,9 @@ def respond_to_action_request(
 
             result = _resolve_accepted_action_request(action_request, resist_effort)
 
-            _accrue_engagement_for_primary(action_request)
-            _invoke_action_resolver(action_request, result)
+            if result is None or not result.progress or result.progress["closed"]:
+                _accrue_engagement_for_primary(action_request)
+                _invoke_action_resolver(action_request, result)
             notify_request_interaction_changed(action_request)
 
         return result
@@ -1840,6 +1932,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     action_request: SceneActionRequest,
     target_persona: Persona,
     *,
+    attempt: Attempt | None = None,
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     resist_effort: str = "",
@@ -1889,7 +1982,9 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
 
     character = action_request.initiator_persona.character_sheet.character
     target_character = target_persona.character_sheet.character
-    context = ResolutionContext(character=character, target=target_character)
+    context = ResolutionContext(
+        character=character, target=target_character, allow_main_consequences=attempt
+    )
     # GAP (#2987): this context never sets participants, so a LEGEND_AWARD
     # consequence effect cannot fire from a scene action today regardless
     # (_legend_award raises on an empty participants list) - and even if it
@@ -2030,7 +2125,10 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         )
 
     # #1748: fire any pending decisive-check marker after a social check resolves.
-    _maybe_fire_decisive(action_request, result)
+    if attempt is not None and result.action_resolution.main_result is not None:
+        result.progress = attempt.projection()
+    if attempt is None or attempt.permits("decisive"):
+        _maybe_fire_decisive(action_request, result)
 
     # Charge social fatigue once per target resolved. Multi-target casts charge
     # the initiator per-target — this is the intended per-target-independent model.
@@ -2044,7 +2142,8 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     # Dispatch the action's inherent target effects (e.g. RestoreSense removing a
     # Berserk condition). The check chain above resolves the action; this is where
     # data-driven condition effects reach the live player path (#1172).
-    _dispatch_action_effects(action_request, character, target_character)
+    if attempt is None or attempt.permits("target_effects"):
+        _dispatch_action_effects(action_request, character, target_character)
 
     if action_template.settles_allegiance and result.action_resolution.main_result is not None:
         from world.npc_services.allegiance_outcomes import settle_allegiance  # noqa: PLC0415
@@ -2056,9 +2155,10 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             scene=action_request.scene,
         )
 
-    result.disposition_message = apply_social_disposition_delta(
-        character, target_persona.pk, result.action_resolution
-    )
+    if attempt is None or attempt.permits("disposition"):
+        result.disposition_message = apply_social_disposition_delta(
+            character, target_persona.pk, result.action_resolution
+        )
 
     result_interaction = _create_result_interaction(
         action_request=action_request,
@@ -2113,9 +2213,10 @@ def _link_recorded_act_to_tagged_check(
     link_recorded_act_on(action_request.initiator_persona.character_sheet, result_interaction)
 
 
-def _resolve_standard_action(
+def _resolve_standard_action(  # noqa: PLR0913
     action_request: SceneActionRequest,
     *,
+    attempt: Attempt | None = None,
     difficulty_override: int | None = None,
     pull_flat_bonus: int = 0,
     fizzle_note: str | None = None,
@@ -2126,12 +2227,14 @@ def _resolve_standard_action(
         result, result_interaction, difficulty = _resolve_action_against_persona(
             action_request,
             action_request.target_persona,
+            attempt=attempt,
             difficulty_override=difficulty_override,
             pull_flat_bonus=pull_flat_bonus,
             resist_effort=action_request.resist_effort_level,
             pull_rolls=pull_rolls,
         )
-        _award_kindled_deeds_for_action(action_request, result)
+        if attempt is None or attempt.permits("target_effects"):
+            _award_kindled_deeds_for_action(action_request, result)
         _link_recorded_act_to_tagged_check(action_request, result_interaction)
         action_request.status = ActionRequestStatus.RESOLVED
         action_request.resolved_at = timezone.now()
@@ -2754,6 +2857,10 @@ def _targeted_outcome_content(
         )
     else:
         content = f"{initiator_name} attempts to {action_key} {target_name}: {outcome_name}"
+    if result.progress:
+        from world.scenes.persuasion import describe  # noqa: PLC0415
+
+        content += " " + describe(result.progress)
     # #1919: Append a fizzle note when the thread pull failed at charge time.
     if result.fizzle_note:
         content += f" — {result.fizzle_note}"

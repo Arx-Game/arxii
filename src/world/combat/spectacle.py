@@ -28,6 +28,7 @@ from world.combat.morale import (
     apply_morale_damage,
     mindless_share,
     morale_state_for,
+    move_morale,
     tier_morale_map,
 )
 from world.combat.types import SpectacleResult, SpectacleShift
@@ -143,9 +144,8 @@ def _hearten_allies(
     for ally in allies:
         if ally.morale >= ally.max_morale:
             continue
-        ally.morale = min(ally.max_morale, ally.morale + gain)
-        ally.save(update_fields=["morale"])
-        heartened.append(ally)
+        if move_morale(ally, "recover", gain) > 0:
+            heartened.append(ally)
     return heartened
 
 

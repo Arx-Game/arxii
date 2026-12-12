@@ -1,5 +1,7 @@
 # Arx II Roadmap
 
+[#5495](../systems/challenge-meters.md) brings combat, conditions, health and social progress onto shared, staff-authored rules.
+
 > For AI agents and developers: this is the big-picture view of what needs to be built
 > for Arx II to reach MVP and start alpha playtesting. Each domain links to a stub file
 > with more detail. Check those stubs before starting work on any system.
