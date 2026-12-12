@@ -99,6 +99,11 @@ Magnitude, NONE Risk: famous, not legendary. The owned-outputs registry
 seam; until then a few writers of zero or gated value remain beside it (door, feeding,
 ceremony and inventory deeds at 0, and the crafting reward hook). Spreading a tale is unchanged.
 
+An encounter's risk level reads on the same danger ladder (Lethal is Extreme) and a GM who is
+not staff may not set one above `GMLevelCap.max_beat_risk`, on telnet and the web alike; the
+declared danger, the telnet `story mark` and the encounter risk all ask
+`world.gm.services.danger_problem`.
+
 A beat that never locked a contract pays nothing unless its GM declared danger afterwards
 when marking it (`BeatCompletion.danger_declared_after`, never above their
 `GMLevelCap.max_beat_risk`), which pays at Personal scope. A contract locks at the higher of

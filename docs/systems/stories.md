@@ -770,7 +770,14 @@ Append-only audit ledger. One row per beat outcome event. Scope-aware: exactly o
 
 The final beat of an ending episode (`Episode.is_ending`) also settles the table's **story end**:
 the progress record flips to COMPLETED and every staked completion of that run is summed at the
-story-end size (`stories.services.legend_settlement.settle_story_end`).
+story-end size (`stories.services.legend_settlement.settle_story_end`). Every way a story ends
+settles it through the one function `stories.services.beats.settle_story_end_for_run`: the final
+beat, and the explicit `complete_story` (which settles each active table's run before it
+forecloses the progress). Every kind of beat completion goes through the shared completion tail
+(`_create_completion_and_fire_pool`), so a marked outcome, an aggregate crossing and an
+auto-evaluated beat all pay the beat share and can end the story. A battle's own conclusion pays
+its routed beat at fight size Battle, so the tail is told `pays_legend=False` for it and the
+beat share is not paid twice.
 
 `clean()` enforces scope consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 
@@ -1222,7 +1229,7 @@ be performed by an approved Assistant GM for that beat.
 | `story complete <story-id>` | `complete_story` | Explicitly conclude a story. |
 | `story resolve <episode-id> [transition-id] [notes]` | `resolve_episode` | Advance the story's active progress through a transition. |
 | `story promote <episode-id> <pitch|outline|plot>` | `promote_episode` | Change the episode's authoring maturity. |
-| `story mark <beat-id> <success|failure> [notes]` | `mark_beat` | Record a GM-marked outcome on a beat. |
+| `story mark <beat-id> <success\|failure> [danger=<level>] [notes]` | `mark_beat` | Record a GM-marked outcome on a beat. `danger=` declares danger afterwards (#4599), checked with `gm.services.danger_problem`, the same check as the web. |
 | `story surrender <story-id>` | — (service-direct) | GM surrenders oversight; story enters "seeking GM" (#2004). |
 
 `story mark`/`story resolve`/`story complete` (and their web-endpoint equivalents,
