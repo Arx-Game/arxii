@@ -1961,8 +1961,8 @@ Silk, Red) from the staff-authored vocabulary to the resonances they have claime
 writing the `MotifResonanceAssociation` rows the perk facet gate
 (`ThreadPerk.required_facet`, read by `perks_open_to` and `buy_thread_perk`), the ritual-offering facet route
 (`services/drift.py` `qualifying_components_by_target`), the cast-narration fallback and
-the sheet's Motif section already read. Owner rulings (2026-11-08): in play any time and
-optionally in creation for the gift resonance; one facet may sit on several of a
+the sheet's Motif section already read. Owner rulings (2026-11-08): in play any time (creation
+ties none since #5204); one facet may sit on several of a
 character's resonances (no move semantics, unlike styles); removing the last tie of a
 facet that a held thread perk needs is refused until the perk is refunded; free. Service (`services/motif_facet.py`): `bind_motif_facet(sheet, facet,
 resonance)` (claimed resonance required, lazily creates `Motif`/`MotifResonance`,

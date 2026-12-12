@@ -262,7 +262,7 @@ for the five-branch validation gate this data must satisfy before submission.
   ledger row). `recompute_aura` then derives the starting aura, equal to the settled self, so
   a fresh character reads zero unsettled steps (two same-affinity Glimpse tags included) and
   a later gain extends the aura. The heaviest pick is the one resonance creation
-  needs where it can use only one (the Motif seed, the facet ties, the
+  needs where it can use only one (the Motif seed, the
   teaching fit; no longer an anima ritual, which creation does not make, #5394); every pick's codex entry is granted. Staff's Grant magic puts all the points
   on its single pick. `starting_aura_shares` and its 80/20 split are gone.
 - With no preferred resonances, as of #2971, thread provisioning is no longer skipped:

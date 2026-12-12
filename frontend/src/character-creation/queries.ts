@@ -128,7 +128,6 @@ export const characterCreationKeys = {
   // "Make it yours" options for the draft's chosen techniques (#4099). Keyed
   // by resonance + technique ids too, so a resonance change or a technique
   // (de)selection refetches instead of serving stale perk/form offers.
-  // The gift-resonance facet picks (#5021) open facet-gated perks, so they key it too.
   personalizationOptions: (draftId: number, resonanceId: number | null, techniqueIds: number[]) =>
     [
       ...characterCreationKeys.all,

@@ -397,6 +397,8 @@ class AFlourishThatNeedsAFacetWaitsForPlay(JourneyCase):
         pick = {str(self.technique.pk): {"perk_id": self.ember.pk}}
         response = self.patch_draft({TECHNIQUE_PERSONALIZATIONS_KEY: pick})
         self.assertEqual(response.status_code, 200, response.content)
+        # The text the Motif box saved until #5204. Finalize does not read it.
+        self.patch_draft({"motif_description": "A wolf seen through silk."})
         self.draft.refresh_from_db()
 
         self.draft.selected_tradition = TraditionFactory()
@@ -406,14 +408,14 @@ class AFlourishThatNeedsAFacetWaitsForPlay(JourneyCase):
         # The sheet page reads the roster entry a finished character always has.
         RosterEntryFactory(character_sheet=sheet)
 
-        # The new character's Motif holds the gift resonance and no facets.
+        # The new character's Motif holds the gift resonance, no text and no facets.
         self.assertEqual(
             list(
                 MotifResonance.objects.filter(motif__character=sheet).values_list(
-                    "resonance__name", flat=True
+                    "resonance__name", "motif__description"
                 )
             ),
-            ["Frost"],
+            [("Frost", "")],
         )
         self.assertFalse(
             MotifResonanceAssociation.objects.filter(
