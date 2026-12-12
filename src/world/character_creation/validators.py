@@ -13,7 +13,6 @@ from rest_framework import serializers
 
 from world.character_creation.constants import (
     FAMILY_PATRON_BEING_ID,
-    GIFT_FACETS_KEY,
     GIFT_RESONANCE_WEIGHTS_KEY,
     PATH_SKILL_START,
     REQUIRED_STATS,
@@ -649,7 +648,6 @@ def _technique_personalization_errors(
         personalization_picks,
         techniques=selected,
         resonance_id=resonance_id,
-        facet_ids=draft.draft_data.get(GIFT_FACETS_KEY) or [],
     )
 
 

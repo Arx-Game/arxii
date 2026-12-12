@@ -332,11 +332,14 @@ class StaffFixFacetsInAdmin(_FacetCase):
         self.assertEqual(self.facets_on(self.wildfire), ["Wolf"])
 
 
-class PickingFacetsInCreation(JourneyCase):
-    """A new player picks Wolf for her gift resonance in the Gift stage (#5021, slice 2).
+class AFlourishThatNeedsAFacetWaitsForPlay(JourneyCase):
+    """Creation offers no flourish that needs a facet, and ties no facets (#5204).
 
-    Over the REST seam the browser uses (the draft PATCH and ``personalization-options``),
-    then the finalize step that writes the new character's magic.
+    The owner ruled on 2026-11-18 that the motif leaves character creation, and on
+    2026-12-12 that its facets are defined after creation. A facet is tied on the sheet
+    (``TyingAFacetOverTelnet``, ``TyingAFacetFromTheBrowser``), and the flourish that needs
+    it is bought in play (``AFacetGatedFlourishBecomesReachable``). Over the REST seam the
+    browser uses, then the finalize step that writes the new character's magic.
     """
 
     DRAFTS = "/api/character-creation/drafts/"
@@ -345,16 +348,11 @@ class PickingFacetsInCreation(JourneyCase):
         super().setUp()
         from evennia_extensions.factories import AccountFactory
         from world.character_creation.factories import CharacterDraftFactory
-        from world.magic.factories import (
-            GiftFactory,
-            ThreadPerkFactory,
-            ensure_canonical_affinities,
-        )
+        from world.magic.factories import GiftFactory, ensure_canonical_affinities
 
         ensure_canonical_affinities()
         self.frost = primal_resonance(name="Frost")
         self.wolf = FacetFactory(name="Wolf")
-        self.silk = FacetFactory(name="Silk")
         gift = GiftFactory(name="Ember")
         self.technique = TechniqueFactory(gift=gift, name="Scorch Lash", level=1)
         self.howl = ThreadPerkFactory(
@@ -362,6 +360,9 @@ class PickingFacetsInCreation(JourneyCase):
             required_facet=self.wolf,
             min_thread_level=10,
             creation_point_cost=3,
+        )
+        self.ember = ThreadPerkFactory(
+            name="Ember Trail", min_thread_level=10, creation_point_cost=3
         )
         self.account = AccountFactory()
         self.client_api = self.api(self.account)
@@ -379,51 +380,25 @@ class PickingFacetsInCreation(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         return [f["name"] for f in response.json()[0]["flourishes"]]
 
-    def pick_errors(self) -> list[str]:
-        """What the Gift stage's validation says of the draft's flourish pick now."""
-        from world.character_creation.constants import (
-            GIFT_FACETS_KEY,
-            TECHNIQUE_PERSONALIZATIONS_KEY,
-        )
-        from world.magic.services.creation_personalization import (
-            parse_personalization_picks,
-            personalization_pick_errors,
-        )
-
-        self.draft.refresh_from_db()
-        data = self.draft.draft_data
-        picks = parse_personalization_picks(
-            data.get(TECHNIQUE_PERSONALIZATIONS_KEY), technique_ids=[self.technique.pk]
-        )
-        return personalization_pick_errors(
-            picks,
-            techniques=[self.technique],
-            resonance_id=self.frost.pk,
-            facet_ids=data.get(GIFT_FACETS_KEY) or [],
-        )
-
     def patch_draft(self, draft_data: dict):
         return self.client_api.patch(
             f"{self.DRAFTS}{self.draft.pk}/", {"draft_data": draft_data}, format="json"
         )
 
-    def test_picking_wolf_offers_the_wolf_flourish_and_finalize_ties_and_holds_it(self) -> None:
+    def test_the_flourish_that_needs_no_facet_is_offered_and_finalize_holds_it(self) -> None:
         from world.character_creation.constants import TECHNIQUE_PERSONALIZATIONS_KEY
         from world.character_creation.services import finalize_magic_data
         from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import TraditionFactory
         from world.roster.factories import RosterEntryFactory
 
-        self.assertNotIn("Howl of the Pack", self.offered_flourishes())
+        self.assertEqual(self.offered_flourishes(), ["Ember Trail"])
 
-        response = self.patch_draft({"selected_gift_facet_ids": [self.wolf.pk]})
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertIn("Howl of the Pack", self.offered_flourishes())
-
-        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
+        pick = {str(self.technique.pk): {"perk_id": self.ember.pk}}
         response = self.patch_draft({TECHNIQUE_PERSONALIZATIONS_KEY: pick})
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.pick_errors(), [])
+        # The text the Motif box saved until #5204. Finalize does not read it.
+        self.patch_draft({"motif_description": "A wolf seen through silk."})
         self.draft.refresh_from_db()
 
         self.draft.selected_tradition = TraditionFactory()
@@ -433,16 +408,22 @@ class PickingFacetsInCreation(JourneyCase):
         # The sheet page reads the roster entry a finished character always has.
         RosterEntryFactory(character_sheet=sheet)
 
+        # The new character's Motif holds the gift resonance, no text and no facets.
         self.assertEqual(
             list(
-                MotifResonanceAssociation.objects.filter(
-                    motif_resonance__motif__character=sheet
-                ).values_list("motif_resonance__resonance__name", "facet__name")
+                MotifResonance.objects.filter(motif__character=sheet).values_list(
+                    "resonance__name", "motif__description"
+                )
             ),
-            [("Frost", "Wolf")],
+            [("Frost", "")],
+        )
+        self.assertFalse(
+            MotifResonanceAssociation.objects.filter(
+                motif_resonance__motif__character=sheet
+            ).exists()
         )
         thread = Thread.objects.get(owner=sheet, target_technique=self.technique)
-        holding = ThreadPerkHolding.objects.filter(thread=thread, perk=self.howl).held().get()
+        holding = ThreadPerkHolding.objects.filter(thread=thread, perk=self.ember).held().get()
         # Creation points paid for it, so the thread spent no perk points.
         self.assertEqual(holding.points_spent, 0)
         # The character sheet lists the perk on the technique, under the perk's own name.
@@ -452,26 +433,30 @@ class PickingFacetsInCreation(JourneyCase):
         response = staff.get(f"/api/character-sheets/{sheet.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         (technique_entry,) = response.json()["magic"]["gifts"][0]["techniques"]
-        self.assertEqual([p["name"] for p in technique_entry["perks"]], ["Howl of the Pack"])
+        self.assertEqual([p["name"] for p in technique_entry["perks"]], ["Ember Trail"])
 
-    def test_dropping_wolf_makes_the_flourish_pick_stale(self) -> None:
+    def test_a_facet_pick_sent_by_a_client_opens_nothing(self) -> None:
         from world.character_creation.constants import TECHNIQUE_PERSONALIZATIONS_KEY
-
-        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
-        self.patch_draft(
-            {"selected_gift_facet_ids": [self.wolf.pk], TECHNIQUE_PERSONALIZATIONS_KEY: pick}
+        from world.magic.services.creation_personalization import (
+            parse_personalization_picks,
+            personalization_pick_errors,
         )
-        self.patch_draft({"selected_gift_facet_ids": [self.silk.pk]})
 
-        self.assertNotIn("Howl of the Pack", self.offered_flourishes())
-        self.assertEqual(self.pick_errors(), ["A chosen perk is no longer available."])
+        # The key the Gift stage wrote until #5204. The server no longer reads it.
+        self.patch_draft({"selected_gift_facet_ids": [self.wolf.pk]})
+        self.assertEqual(self.offered_flourishes(), ["Ember Trail"])
 
-    def test_six_facets_or_an_unknown_one_are_refused(self) -> None:
-        many = [FacetFactory(name=n).pk for n in ("A", "B", "C", "D", "E", "F")]
-        response = self.patch_draft({"selected_gift_facet_ids": many})
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("Choose at most 5 facets.", str(response.json()))
-
-        response = self.patch_draft({"selected_gift_facet_ids": [999999]})
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("A chosen facet no longer exists.", str(response.json()))
+        # A pick of the Wolf flourish is refused as a perk that is not on offer.
+        pick = {str(self.technique.pk): {"perk_id": self.howl.pk}}
+        self.patch_draft({TECHNIQUE_PERSONALIZATIONS_KEY: pick})
+        self.draft.refresh_from_db()
+        picks = parse_personalization_picks(
+            self.draft.draft_data.get(TECHNIQUE_PERSONALIZATIONS_KEY),
+            technique_ids=[self.technique.pk],
+        )
+        self.assertEqual(
+            personalization_pick_errors(
+                picks, techniques=[self.technique], resonance_id=self.frost.pk
+            ),
+            ["A chosen perk is no longer available."],
+        )
