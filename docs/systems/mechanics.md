@@ -258,8 +258,10 @@ The data migration sets it on four targets, each matched by category and exact n
 `CharacterDraft.height_band_bonus` since #5315, each point one more band above the tallest
 selectable one). Staff edit it
 in the ModifierTarget admin. It is a column rather than a category because the four targets
-sit in three categories, and moving `attribute_free_points` out of `stat` would change what
-the statistics budget sums.
+sit in three categories. `attribute_free_points` is the one target a card moves the statistics
+budget through (`CharacterDraft.free_stat_points`, found by name in the `stat` category,
+#5317). A card's effect on a statistic or a skill, a `stat` target with a `target_trait`, is a
+modifier on the sheet and adds nothing to that budget.
 
 **`ModifierTarget.roll_lane`** is the one answer to which lane a roll prices a sized modifier
 on the target in: the effect kind's `value_lane`, else CHECK for a target bound to a check
