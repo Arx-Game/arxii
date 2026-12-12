@@ -1,0 +1,7 @@
+# Maximum allowed hits per rule in player text, counted over src/ and
+# frontend/src/ by tools/lint_player_copy.py (pre-commit). Grandfathered when
+# the hook landed (2026-12-12). May only go DOWN as lines are rewritten; raising
+# a number is a deliberate, reviewed exception that the commit message justifies.
+COMMA_IN_SHORT_LINE 133
+SERVICE_DESK 3
+TRAILING_PARTICIPLE 2
