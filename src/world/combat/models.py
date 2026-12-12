@@ -993,7 +993,7 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
         help_text=(
             "#2051: the authored declaration of the combo intended to break this "
             "BOSS-tier opponent's wall. Required when aftermath_pool pays legend at "
-            "risk ≥ LEGEND_RISK_FLOOR_TIER. Null for non-BOSS tiers or non-legend "
+            "risk ≥ LEGEND_REWARD_MIN_TIER. Null for non-BOSS tiers or non-legend "
             "aftermath."
         ),
     )

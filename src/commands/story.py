@@ -1228,7 +1228,8 @@ class CmdStory(ArxNamespaceCommand):
         perform_update``); requests a review, auto-clearing it for a
         REGIONAL tier when the caller's GM level permits.
         """
-        from world.stories.constants import CanonReviewStatus, ImpactTier  # noqa: PLC0415
+        from world.societies.constants import ImpactTier  # noqa: PLC0415
+        from world.stories.constants import CanonReviewStatus  # noqa: PLC0415
         from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
         from world.stories.services.canon_review import (  # noqa: PLC0415
             ensure_canon_review_for_story,
@@ -1241,11 +1242,7 @@ class CmdStory(ArxNamespaceCommand):
         story = resolve_story_or_error(story_part.strip())
         tier_text = tier_part.strip().lower()
 
-        tier_map = {
-            "table": ImpactTier.TABLE,
-            "regional": ImpactTier.REGIONAL,
-            "world": ImpactTier.WORLD,
-        }
+        tier_map = {tier.value: tier for tier in ImpactTier}
         if tier_text not in tier_map:
             raise CommandError(_IMPACT_USAGE)
         new_tier = tier_map[tier_text]

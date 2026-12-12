@@ -73,6 +73,13 @@ flag. This also closes a bug the ruling exposed: the crossing deed was previousl
 *contingent* on `threshold.risk`, guarded only by a test asserting the seeded
 default, so an authored `risk=NONE` produced a crossing with no deed at all.
 
+> Amended by #4599 (ADR-4599): the High peril floor is gone. Each earner's own danger is
+> priced on a steep curve (None pays nothing, any real chance of death pays something, and
+> the award falls steeply as danger falls), and the held-objective share is now the sum of
+> each held stake's scope size x severity size. Every other rule here stands: per-person
+> pricing, station stamped and not folded into `base_value`, the standout pass, and the
+> declared risk as a ceiling.
+
 > Status: accepted · Source: #3463 · Extends ADR-0066 (Legend earned only from
 > difficult victories) and ADR-0076 (removal reached through the fuse walk);
 > generalizes ADR-0122 (battle legend win-gated with standout exceptions) past

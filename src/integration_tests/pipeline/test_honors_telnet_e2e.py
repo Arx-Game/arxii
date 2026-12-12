@@ -13,9 +13,10 @@ title read-out), proving the arc end to end rather than each piece in isolation:
 4. Its mirrored journal is public, and honoring never taps weekly post-count XP
    (``award_weekly_xp=False`` -> no ``WeeklyJournalXP`` row).
 5. A second witness amplifies the same deed (``deed=<id>``); ``base_value`` rises again.
-6. A third honor's authored value would overshoot the event's remaining headroom -- the
-   value actually added is clamped to the event's ceiling (``anchor_event.base_value``),
-   and that same honor crosses the deed's station's title threshold.
+6. A third honor's authored value would overshoot the deed's remaining headroom -- the
+   value actually added is clamped to double what the deed first earned
+   (``original_base_value``, ADR-4599), and that same honor crosses the deed's station's
+   title threshold.
 7. ``sheet/titles`` shows the minted title.
 8. The honoree is killed, then honored again -- posthumous is unrestricted by design, so a
    second, still-open event lets an honorer establish them a further deed after death.
@@ -77,11 +78,14 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
 # The staked beat's risk/level, matching world/battles/tests/test_legend_wiring.py's
-# proven recipe: EXTREME against target_level 3 clears the Legend risk floor (HIGH) and
-# falls back to RISK_LEGEND_AWARDS (no RiskCalibration authored in this test), pricing
-# the Victory event at exactly 1_500 with a single fully-held WIN stake.
+# proven recipe: EXTREME against target_level 3 falls back to RISK_LEGEND_AWARDS (no
+# RiskCalibration authored in this test), pricing the Victory event (#4599, by hand from
+# the placeholder sizes): 1500 Extreme x one fully-held Grave stake at Local scope (45% x
+# 50%) x the 10% beat share x a battle's 200% = 67.5, whole 68.
 _TARGET_LEVEL = 3
-_EXPECTED_EVENT_BASE_VALUE = 1_500
+_EXPECTED_EVENT_BASE_VALUE = 68
+# An honor can take a deed to double what it first earned, and no further (ADR-4599).
+_HONOR_CEILING = 2 * _EXPECTED_EVENT_BASE_VALUE
 
 
 def _make_ritual_cmd(caller: object, args: str) -> CmdRitual:
@@ -170,10 +174,10 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
         # runs after EVERY honor_deed call keyed on the DEED's earned_at_level, not the
         # acting honorer's.
         LegendLevelCalibrationFactory(
-            level=2, honor_hares_required=1, honor_value_added=600, deed_title_threshold=999_999
+            level=2, honor_hares_required=1, honor_value_added=20, deed_title_threshold=999_999
         )
         LegendLevelCalibrationFactory(
-            level=4, honor_hares_required=1, honor_value_added=700, deed_title_threshold=999_999
+            level=4, honor_hares_required=1, honor_value_added=40, deed_title_threshold=999_999
         )
         LegendLevelCalibrationFactory(
             level=1, honor_hares_required=1, honor_value_added=900, deed_title_threshold=999_999
@@ -182,7 +186,7 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
             level=_TARGET_LEVEL,
             honor_hares_required=1,
             honor_value_added=10,
-            deed_title_threshold=_EXPECTED_EVENT_BASE_VALUE,
+            deed_title_threshold=_HONOR_CEILING,
         )
 
         # ================================================================
@@ -208,8 +212,8 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
         assert deed.is_active
         # Station = min(honoree level 5, this event's max active station 3).
         assert deed.earned_at_level == _TARGET_LEVEL
-        assert deed.base_value == 600  # honorer1's calibrated honor_value_added, unclamped
-        assert deed.get_total_value() == 600  # no spreads yet -- base_value alone
+        assert deed.base_value == 20  # honorer1's calibrated honor_value_added, unclamped
+        assert deed.get_total_value() == 20  # no spreads yet -- base_value alone
 
         establish_honor = LegendHonor.objects.get(deed=deed, honorer=honorer1_persona)
         assert establish_honor.established_deed is True
@@ -239,12 +243,13 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
         _make_ritual_cmd(honorer2_char, amplify_args_2).func()
 
         deed.refresh_from_db()
-        assert deed.base_value == 600 + 700  # = 1300, risen again
+        assert deed.base_value == 20 + 40  # = 60, risen again
 
         # ================================================================
-        # Step 6: a third honor's authored value (900) would overshoot the event's
-        # remaining headroom (1500 - 1300 = 200) -- clamped to the ceiling, not
-        # exceeding it. This same honor also crosses the station's title threshold.
+        # Step 6: a third honor's authored value (900) would overshoot the deed's
+        # remaining headroom (136 - 60 = 76) -- clamped to double what the deed first
+        # earned, not exceeding it. This same honor also crosses the station's title
+        # threshold.
         # ================================================================
         honorer3_sheet = _sheet_at_level(1)
         honorer3_persona = honorer3_sheet.primary_persona
@@ -264,9 +269,9 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
 
         deed.refresh_from_db()
         third_honor = LegendHonor.objects.get(deed=deed, honorer=honorer3_persona)
-        assert third_honor.value_added == 200  # clamped: 900 authored, only 200 headroom left
-        assert deed.base_value == _EXPECTED_EVENT_BASE_VALUE  # exactly the event's ceiling
-        assert deed.base_value == event.base_value  # never exceeds anchor_event.base_value
+        assert third_honor.value_added == 76  # clamped: 900 authored, only 76 headroom left
+        assert deed.base_value == _HONOR_CEILING  # exactly double the event's value
+        assert deed.base_value == 2 * deed.original_base_value  # never past double
 
         # ================================================================
         # Step 7: the deed crossed its station's deed_title_threshold -- a title minted.
@@ -290,7 +295,7 @@ class RiteOfHonorsJourneyE2ETest(TestCase):
         # ================================================================
         # Step 8: kill the honoree, then honor them again -- posthumous is
         # unrestricted by design (no life-state gate anywhere in honor_deed). The
-        # original deed is at its event's ceiling now, so this is a SEPARATE,
+        # original deed is at its double-value cap now, so this is a SEPARATE,
         # still-open event -- proving the posthumous rule on the establish path.
         # ================================================================
         second_event = LegendEventFactory(base_value=300, scene=battle.scene)

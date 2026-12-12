@@ -40,7 +40,8 @@ def resolve_frontier(progress: AnyStoryProgress) -> None:
 
     Caller is responsible for only invoking this when the player genuinely
     cannot advance (no eligible transition / target below PLOT). Never sets
-    COMPLETED — only an explicit staff/owner action does that.
+    COMPLETED: the final beat of an ending episode does that (#4599, ``beats.
+    _settle_story_end_if_final``).
     """
     target = (
         ProgressStatus.WAITING_FOR_GM

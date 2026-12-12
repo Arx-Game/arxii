@@ -30,7 +30,7 @@ from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
-    LEGEND_RISK_FLOOR_TIER,
+    LEGEND_REWARD_MIN_TIER,
     MAX_PERCENT_REPLACE,
     ArcScope,
     ConflictMode,
@@ -48,7 +48,7 @@ from world.missions.constants import (
     RewardGroupRule,
 )
 from world.scenes.action_constants import DifficultyChoice
-from world.societies.constants import RenownMagnitude, RenownReach, RenownRisk
+from world.societies.constants import ImpactTier, RenownMagnitude, RenownReach, RenownRisk
 from world.standoffs.placement_fields import PlacementEdits
 from world.stories.constants import BeatOutcome
 
@@ -174,6 +174,17 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     level_band_min = models.PositiveSmallIntegerField()
     level_band_max = models.PositiveSmallIntegerField()
     risk_tier = models.PositiveSmallIntegerField()
+    scope = models.CharField(
+        max_length=20,
+        choices=ImpactTier.choices,
+        default=ImpactTier.LOCAL,
+        db_default=ImpactTier.LOCAL.value,
+        help_text=(
+            "How big the thing this mission puts at stake is (#4599): a family, a city, a "
+            "nation. Priced with the mission's risk when it pays its end Legend. "
+            "``arc_scope`` is where the mission is offered, not how big it is."
+        ),
+    )
     base_weight = models.PositiveIntegerField(
         default=1,
         help_text="Relative weight in the availability draw.",
@@ -1483,7 +1494,7 @@ class MissionOptionRouteReward(NaturalKeyMixin, CreditedContent, SharedMemoryMod
             raise ValidationError({"amount": msg})
 
     def _validate_legend_sink_reward(self) -> None:
-        """#2051: legend guard — LEGEND_POINTS requires risk_tier ≥ LEGEND_RISK_FLOOR_TIER.
+        """#2051: legend guard — LEGEND_POINTS requires risk_tier ≥ LEGEND_REWARD_MIN_TIER.
 
         Legend is earned in the company of others; a low-risk mission cannot
         pay legend.
@@ -1491,10 +1502,10 @@ class MissionOptionRouteReward(NaturalKeyMixin, CreditedContent, SharedMemoryMod
         if self.sink != DeedRewardSink.LEGEND_POINTS:
             return
         template = self._parent_template()
-        if template is not None and template.risk_tier < LEGEND_RISK_FLOOR_TIER:
+        if template is not None and template.risk_tier < LEGEND_REWARD_MIN_TIER:
             msg = (
                 f"LEGEND_POINTS reward requires risk_tier ≥ "
-                f"{LEGEND_RISK_FLOOR_TIER} (HIGH), got {template.risk_tier}. "
+                f"{LEGEND_REWARD_MIN_TIER} (LOW), got {template.risk_tier}. "
                 "Legend is earned in the company of others (#2051)."
             )
             raise ValidationError({"sink": msg})
@@ -1648,13 +1659,13 @@ class MissionRenownAward(NaturalKeyMixin, SharedMemoryModel):
 
         A MissionRenownAward whose ``risk`` pays legend (i.e. risk is HIGH or
         EXTREME — RISK_LEGEND_AWARDS > 0 and at the floor) requires the parent
-        template's risk_tier ≥ LEGEND_RISK_FLOOR_TIER. Legend is earned in the
+        template's risk_tier ≥ LEGEND_REWARD_MIN_TIER. Legend is earned in the
         company of others; a low-risk mission cannot pay legend.
         """
         super().clean()
         from world.societies.constants import RenownRisk  # noqa: PLC0415
 
-        legend_paying = {RenownRisk.HIGH.value, RenownRisk.EXTREME.value}
+        legend_paying = {r for r in RenownRisk.values if r != RenownRisk.NONE.value}
         if self.risk not in legend_paying:
             return
         template = None
@@ -1662,10 +1673,10 @@ class MissionRenownAward(NaturalKeyMixin, SharedMemoryModel):
             option = self.route.option
             if option is not None and option.node_id is not None:
                 template = option.node.template
-        if template is not None and template.risk_tier < LEGEND_RISK_FLOOR_TIER:
+        if template is not None and template.risk_tier < LEGEND_REWARD_MIN_TIER:
             msg = (
                 f"RenownAward with legend-paying risk requires risk_tier ≥ "
-                f"{LEGEND_RISK_FLOOR_TIER} (HIGH), got {template.risk_tier}. "
+                f"{LEGEND_REWARD_MIN_TIER} (LOW), got {template.risk_tier}. "
                 "Legend is earned in the company of others (#2051)."
             )
             raise ValidationError({"risk": msg})

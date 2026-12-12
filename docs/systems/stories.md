@@ -94,10 +94,10 @@ from world.stories.constants import (
     BeatVisibility,         # HINTED, SECRET, VISIBLE
     AssistantClaimStatus,   # REQUESTED, APPROVED, REJECTED, CANCELLED, COMPLETED
     SessionRequestStatus,   # OPEN, SCHEDULED, RESOLVED, CANCELLED
-    ImpactTier,             # TABLE (default) / REGIONAL / WORLD — story-side canon
-                            # review axis (#2003, ADR-0101). TABLE is never reviewed;
-                            # REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires
-                            # a CLEARED CanonReview before staked beats pay.
+    # ImpactTier now lives in world.societies.constants (#4599): seven reach steps,
+    # PERSONAL / FAMILY / LOCAL (default) / CITY / REGIONAL / NATION / WORLD, used for a story's
+    # reach, a stake's scope and a mission's scope. canon_review_class() maps CITY/REGIONAL to
+    # the review REGIONAL gets and NATION/WORLD to the review WORLD gets (#2003, ADR-0101).
     CanonReviewStatus,      # PENDING, CLEARED, CHANGES_REQUESTED — lifecycle of a
                             # staff CanonReview of a world-touching story (#2003).
 )
@@ -162,7 +162,7 @@ Top-level campaign container.
 | `status` | StoryStatus | ACTIVE, INACTIVE, COMPLETED, CANCELLED |
 | `privacy` | StoryPrivacy | PUBLIC, PRIVATE, INVITE_ONLY |
 | `scope` | StoryScope | UNASSIGNED (default) / CHARACTER / GROUP / GLOBAL — `create_*_progress` rejects UNASSIGNED stories |
-| `impact_tier` | ImpactTier | TABLE (default) / REGIONAL / WORLD — story-side canon review axis (#2003, see ADR-0101). TABLE is never reviewed; REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires a CLEARED `CanonReview` before its staked beats pay (auto-downgrade, never hard-block). Authored by the Lead GM, frozen once a review is CLEARED. |
+| `impact_tier` | ImpactTier | How far the story reaches, LOCAL by default (#2003, ADR-0101, widened by #4599). PERSONAL to LOCAL are never reviewed; CITY and REGIONAL take the REGIONAL review (auto-clears for EXPERIENCED+ GMs); NATION and WORLD take the WORLD review, which needs a CLEARED `CanonReview` before staked beats pay (auto-downgrade, never hard-block). Authored by the Lead GM within their `GMLevelCap.max_impact_tier`, frozen once a review is CLEARED. A stake's scope never exceeds it. |
 | `maturity` | StoryMaturity | PITCH (default) / OUTLINE / PLOT — authoring completeness |
 | `character_sheet` | FK → character_sheets.CharacterSheet (nullable) | For CHARACTER-scope stories |
 | `created_in_era` | FK → stories.Era (nullable) | |
@@ -764,7 +764,13 @@ Append-only audit ledger. One row per beat outcome event. Scope-aware: exactly o
 | `outcome` | BeatOutcome | |
 | `era` | FK → Era (nullable) | Active era at completion |
 | `gm_notes` | TextField | |
+| `danger_declared_after` | RenownRisk | Danger a GM declared when marking a GM_MARKED beat that nobody wrote down ahead (#4599). Capped by `GMLevelCap.max_beat_risk`; settlement takes the higher of this and the contract's locked risk. Shown on the story log to the Lead GM and staff |
+| `stake_activation` | OneToOne → StakeContractActivation (nullable, SET_NULL) | The contract this completion settled, so a table's run can be summed at its story end (#4599) |
 | `recorded_at` | DateTimeField (auto_now_add) | |
+
+The final beat of an ending episode (`Episode.is_ending`) also settles the table's **story end**:
+the progress record flips to COMPLETED and every staked completion of that run is summed at the
+story-end size (`stories.services.legend_settlement.settle_story_end`).
 
 `clean()` enforces scope consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 

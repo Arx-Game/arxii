@@ -1601,7 +1601,7 @@ class BeatViewSet(viewsets.ModelViewSet):
         from world.stories.services.beats import record_gm_marked_outcome  # noqa: PLC0415
 
         beat = self.get_object()
-        ser = MarkBeatInputSerializer(data=request.data, context={"beat": beat})
+        ser = MarkBeatInputSerializer(data=request.data, context={"beat": beat, "request": request})
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
 
@@ -1621,6 +1621,7 @@ class BeatViewSet(viewsets.ModelViewSet):
             participants=data.get("participants") or None,
             extra_participants=data.get("extra_participants") or None,
             resolved_by=gm_profile,
+            danger_declared_after=data["danger_declared_after"],
         )
         return Response(BeatCompletionSerializer(completion).data, status=status.HTTP_201_CREATED)
 

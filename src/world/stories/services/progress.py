@@ -134,7 +134,7 @@ def create_global_progress(
     must pass staff sign-off before the metaplot moves. Raises ``StoryError``
     if the story is WORLD-tier and uncleared.
     """
-    from world.stories.constants import ImpactTier  # noqa: PLC0415
+    from world.societies.constants import ImpactTier, canon_review_class  # noqa: PLC0415
     from world.stories.exceptions import StoryError, StoryNotAssignedError  # noqa: PLC0415
     from world.stories.models import GlobalStoryProgress  # noqa: PLC0415
     from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
@@ -143,7 +143,7 @@ def create_global_progress(
     if story.scope == StoryScope.UNASSIGNED:
         raise StoryNotAssignedError
 
-    if story.impact_tier == ImpactTier.WORLD and not story_is_cleared(story):
+    if canon_review_class(story.impact_tier) == ImpactTier.WORLD and not story_is_cleared(story):
         msg = (
             f"Story {story.pk!r} is a WORLD impact-tier GLOBAL story without a "
             "cleared canon review; it cannot be activated until staff clears it."

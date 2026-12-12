@@ -105,6 +105,7 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
             "level_band_min",
             "level_band_max",
             "risk_tier",
+            "scope",
             "base_weight",
             "created_in_era",
             "arc_scope",
@@ -192,10 +193,15 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
         ceiling, flip visibility to OPEN, set a non-empty availability_rule,
         or draw front-door weight.
         """
-        from world.gm.services import check_level_refusal  # noqa: PLC0415
+        from world.gm.services import check_level_refusal, gm_max_impact_tier  # noqa: PLC0415
         from world.missions.permissions import max_risk_tier_for  # noqa: PLC0415
+        from world.societies.constants import impact_tier_rank  # noqa: PLC0415
 
         errors: dict[str, str] = {}
+        scope = str(field("scope", "local"))
+        scope_cap = gm_max_impact_tier(user)
+        if impact_tier_rank(scope) > impact_tier_rank(scope_cap):
+            errors["scope"] = f"Your GM level does not permit missions wider than {scope_cap}."
         risk_tier = int(field("risk_tier", 1))
         if risk_tier > max_risk_tier_for(user):
             errors["risk_tier"] = self._ERR_RISK_TIER_CEILING

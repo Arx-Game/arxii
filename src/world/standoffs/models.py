@@ -461,8 +461,9 @@ class StandoffEndingAward(OutcomeTierAward):
     The act that ends a standoff, the terms that settle its last group, is the only act that
     pays. ``moment_type`` is the dramatic moment it counts as at this result: staff set that
     type's resonance amount, renown magnitude and per-scene cap, so a critical pays more and
-    a partial less, and code holds no amount. ``legend_value`` is the worth of the deed
-    written into the character's legend when the ending was witnessed, 0 for none. A result
+    a partial less, and code holds no amount. ``legend_value`` is a ceiling on the deed
+    written into the character's legend when the ending was witnessed, 0 for none: the
+    deed is priced from the standoff's fight risk (#4599) and never pays more than this. A result
     with no row pays nothing.
     """
 
@@ -479,8 +480,9 @@ class StandoffEndingAward(OutcomeTierAward):
     legend_value = models.PositiveIntegerField(
         default=0,
         help_text=(
-            "Base worth of the legend deed written when the ending was witnessed by another "
-            "player's character. 0 writes no deed."
+            "Ceiling on the legend deed written when the ending was witnessed by another "
+            "player's character; the deed is priced from the standoff's fight risk and never "
+            "pays more than this. 0 writes no deed."
         ),
     )
 

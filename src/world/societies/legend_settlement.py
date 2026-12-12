@@ -1,65 +1,61 @@
-"""Legend settlement: the one seam that prices a deed (#3463).
+"""Legend settlement: the one seam that prices and mints a deed (#3463, #4599).
 
 **Would bards make songs about this?** That is the whole question this module
-answers, and it answers it once, at the *end* of a story unit, from a record of
-what each character did across it — never at the moment of an individual act.
+answers, from a record of what each character did, never at the moment of an act.
 
-Before #3463 twelve sites minted Legend directly at flat authored values, and ten
-of them never asked whether anything was at stake or whether it accomplished
-anything. Draining a helpless victim minted a deed; picking a lock minted a deed;
-a beat completed without ever locking its stakes contract paid its full authored
-tier. This module replaces all of that with one priced settlement.
+Every Legend award goes through ``settle_legend_for``: stories, battles, the
+``LEGEND_AWARD`` effect, standoffs, missions, renown and the Audere crossing each
+build one ``LegendClaim`` and this module prices it. Only this module reads the
+size table and only it calls ``create_legend_event`` / ``create_solo_deed`` for a
+priced deed (honors raise an existing deed through ``raise_deed_by_honor``). The
+owned-outputs registry (``tools/owned_outputs.py``) names both.
 
-The rules it enforces, in order:
+For each participant the price is **danger x worth x stage x fight size**
+(ADR-4599), every size read from the ``LegendSize`` table:
 
-1. **Peril floor, applied PER PERSON.** Risk is priced against each earner's
-   own level, not the party's average, and must reach ``LEGEND_RISK_FLOOR`` for
-   *that person* before they earn anything. Below it, they mint nothing — not a
-   reduced award, zero. "We basically need all legend rewards to go through a
-   filter that determines their personal degree of risk; if they had very
-   little, it should be essentially zero" (Tehom, 2026-08-30). A level-10 hero
-   who obliterates a company of level-1 mooks was never in danger, and the
-   fact that the mooks were lethal to everyone else does not make it a song
-   about them. Personal risk is table stakes.
-2. **Outcome.** The shared deed pays on the severity-weighted share of objectives
-   actually held. Beat the monsters but let the town burn and you are paid for
-   the monsters, not the town.
-3. **Station.** Each participant's deed is *stamped* with
-   ``min(their class level, the threat's level)``. The stamp is not applied to
-   the stored value: a deed's worth as a story does not depend on who did it,
-   and the level-1 and the level-5 who both survived the same level-5 threat
-   did the equally impressive thing. What station governs is how much the deed
-   advances *you*, which the advancement gate derives on read
-   (``LegendRequirement.is_met_by_character``). Storing the value untuned means
-   retuning the multiplier never requires recomputing a single historical row.
-4. **Standouts.** A crucial contribution resolved brilliantly pays its actor a
-   solo deed *even when the unit was lost* — generalizing ADR-0122's battle-only
-   standout pass, whose own words were "a losing-side rescue is still a story
-   worth telling".
+1. **Danger.** The participant's OWN effective risk, priced against their own level
+   (``compute_effective_risk``, ADR-0077), pays the per-tier award. A steep curve
+   replaces the old High floor (ADR-0249, amended): None pays nothing, because
+   "doing something hugely consequential but risk-free is not legendary"; any
+   real chance of death pays something, and the award shrinks steeply as it falls.
+2. **Worth of what was held.** Each held stake adds its scope size times its
+   severity size. A stake lost adds nothing. A source with no stakes counts as 100%.
+3. **Stage.** A beat pays a small share, scaled by the size of its fight; the
+   table's final beat pays the bulk (the story end); a mission pays at its end; a
+   crossing pays once.
+4. **Notable foes** pay every participant danger x the foe deed's size.
+5. **Station.** Each deed is stamped ``min(level, threat level)``; not folded into
+   the stored value (``LegendEntry.earned_at_level``).
+6. **Standouts.** A crucial contribution resolved brilliantly pays its actor a
+   solo deed on top, won or lost (ADR-0122).
 
-**Dependency direction (ADR-0010).** ``societies`` is the reusable primitive
-here; ``stories``, ``battles`` and ``missions`` are its consumers. So this module
-takes system-agnostic inputs — an effective risk, a target level, a held
-fraction, participants with levels — and each consumer adapts its own world into
-that shape. ``world.stories.services.legend_settlement`` is the stakes-contract
-adapter. This module imports none of them.
+**Dependency direction (ADR-0010).** ``societies`` is the reusable primitive. This
+module takes system-agnostic inputs and imports none of its consumers; each consumer
+adapts its own world into a claim.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import logging
 from typing import TYPE_CHECKING
 
 from world.societies.constants import (
-    LEGEND_RISK_FLOOR,
+    FIGHT_SIZE_KEYS,
+    FOE_SIZE_KEYS,
+    LEGEND_SIZE_DEFAULTS,
+    OUTCOME_SIZE_KEYS,
     RISK_LEGEND_AWARDS,
-    risk_meets_legend_floor,
+    SCOPE_SIZE_KEYS,
+    SEVERITY_SIZE_KEYS,
+    STAGE_SIZE_KEYS,
+    LegendStage,
+    RenownRisk,
+    lower_risk,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from world.scenes.models import Persona, Scene
     from world.societies.models import LegendEntry, LegendEvent, LegendSourceType
     from world.stories.models import Story
@@ -67,14 +63,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # FALLBACK defaults only. The authored values live on the
-# LegendSettlementConfig singleton (#3463) — per Tehom's ruling, every number
-# here is a lookup table first and a constant only when no table is defined.
-# These are what the singleton is created with, and what a failed config read
-# falls back to so a settlement can never be broken by a missing tuning row.
+# LegendSettlementConfig singleton (#3463).
 #
-# STANDOUT_FRACTION: share of a participant's take that a standout pays its
-# actor on a LOST unit. Deliberately small — brilliance in defeat is "much
-# less", a consolation rather than a second full award.
+# STANDOUT_FRACTION: share of a participant's beat share that a standout pays its
+# actor. Deliberately small: a consolation, not a second full award.
 # STANDOUT_SUCCESS_LEVEL: mirrors battles' bar (ADR-0122), clearly above bare
 # success.
 STANDOUT_FRACTION = 0.2
@@ -90,13 +82,31 @@ def _standout_dials() -> tuple[float, int]:
     try:
         config = LegendSettlementConfig.get_active_config()
     except (ProgrammingError, OperationalError):
-        # Table not yet created (mid-migrate / fresh DB). Narrowly these two —
+        # Table not yet created (mid-migrate / fresh DB). Narrowly these two -
         # any other failure is a real fault and should surface.
         return STANDOUT_FRACTION, STANDOUT_SUCCESS_LEVEL
     return (
         config.standout_fraction_tenths / 10,
         int(config.standout_min_success_level),
     )
+
+
+class LegendSizes:
+    """The size table, read once per settlement: a row if staff wrote one, else the default."""
+
+    def __init__(self) -> None:
+        from django.db import OperationalError, ProgrammingError  # noqa: PLC0415
+
+        from world.societies.models import LegendSize  # noqa: PLC0415
+
+        try:
+            self._rows: dict[str, int] = dict(LegendSize.objects.values_list("key", "percent"))
+        except (ProgrammingError, OperationalError):
+            self._rows = {}
+
+    def fraction(self, key: str) -> float:
+        """A size as a fraction: 1.0 is 100%."""
+        return self._rows.get(key, LEGEND_SIZE_DEFAULTS[key]) / 100
 
 
 @dataclass(frozen=True)
@@ -112,23 +122,82 @@ class SettlementParticipant:
     level: int
     crucial_success_level: int | None = None
     #: An authored title for this participant's standout deed, when the source
-    #: has a better name for it than the generic one. Battles curate these per
-    #: dramatic action kind ("Daring rescue at X") and a name is the whole point
-    #: of a legendary deed, so the seam carries it rather than flattening every
-    #: standout to one string.
+    #: has a better name for it than the generic one.
     standout_title: str | None = None
-    #: This character's OWN effective risk, priced against their level rather
-    #: than the party's average (#3463). A level-10 standing in a fight pitched
-    #: at level 5 was not personally in danger, and earns nothing for it however
-    #: real the danger was to everyone else. Consumers compute this; societies
-    #: must not import the stories-side pricing (ADR-0010). None falls back to
-    #: the contract-wide risk, which is the pre-personal-filter behaviour.
+    #: This character's OWN effective risk, priced against their level rather than the
+    #: party's average (#3463). Consumers compute it; societies must not import the
+    #: stories-side pricing (ADR-0010). None falls back to the unit's risk.
     personal_risk: str | None = None
 
 
 @dataclass(frozen=True)
+class HeldStake:
+    """One stake of a unit, as the seam needs it: how big, how bad, how much was held."""
+
+    scope: str
+    severity: int
+    held_share: float = 1.0
+
+
+@dataclass(frozen=True)
+class ClaimUnit:
+    """One staked beat's part of a claim.
+
+    ``stakes`` None means the source has no stakes (an Audere Majora crossing): its
+    worth counts as 100%. ``risk_by_persona`` overrides each participant's own danger
+    for this unit, keyed by persona pk (the story end adds up beats whose danger
+    differs per beat).
+    """
+
+    effective_risk: str
+    target_level: int
+    stakes: Sequence[HeldStake] | None = None
+    risk_by_persona: Mapping[int, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class NotableFoe:
+    """A boss-tier foe the party met at or above their level (rule 23)."""
+
+    name: str
+    result: str
+
+
+@dataclass(frozen=True)
+class LegendClaim:
+    """Everything the seam needs to price and mint one deed for a set of participants.
+
+    A claim is either a staged claim (``stage`` set: a beat share, story end, mission
+    end or crossing) or a notable-foe claim (``foe`` set).
+    """
+
+    participants: Sequence[SettlementParticipant]
+    units: Sequence[ClaimUnit]
+    source_type: LegendSourceType
+    title: str
+    stage: str | None = None
+    foe: NotableFoe | None = None
+    fight_size: str | None = None
+    outcome_degree: str | None = None
+    #: Authored ``RiskCalibration.legend_award`` per risk tier; the code constants fill gaps.
+    risk_awards: Mapping[str, int] = field(default_factory=dict)
+    #: An authored row's declared risk (``RenownAwardConfig.risk``): a ceiling on danger.
+    risk_ceiling: str | None = None
+    #: An authored amount (a mission reward line, an effect's base value): a ceiling on value.
+    amount_ceiling: int | None = None
+    description: str = ""
+    scene: Scene | None = None
+    story: Story | None = None
+    concealed: bool = False
+    interaction: object | None = None
+    crime_kinds: Sequence | None = None
+    archetypes: Sequence | None = None
+    named_reactions: Sequence = ()
+
+
+@dataclass(frozen=True)
 class SettlementReport:
-    """What settlement did, and — when it did nothing — why.
+    """What settlement did, and - when it did nothing - why.
 
     ``reason`` is always populated, including on success, because "why did this
     pay nothing" is the question staff will actually ask of this system.
@@ -165,124 +234,138 @@ def station_multiplier(station: int) -> int:
     return max(0, station)
 
 
-def settle_legend_for(  # noqa: PLR0913 - one seam, and every input is load-bearing
-    *,
-    effective_risk: str,
-    target_level: int,
-    held_fraction: float,
-    participants: Sequence[SettlementParticipant],
-    source_type: LegendSourceType,
-    title: str,
-    description: str = "",
-    scene: Scene | None = None,
-    story: Story | None = None,
-    concealed: bool = False,
-    structurally_perilous: bool = False,
-    risk_award_override: int | None = None,
-) -> SettlementReport:
-    """Price and mint the Legend a settled unit earned. The only mint seam.
+def unit_worth(unit: ClaimUnit, sizes: LegendSizes) -> float:
+    """What a unit held was worth: each held stake's scope size times its severity size."""
+    if unit.stakes is None:
+        return 1.0
+    return sum(
+        sizes.fraction(SCOPE_SIZE_KEYS[stake.scope])
+        * sizes.fraction(SEVERITY_SIZE_KEYS[stake.severity])
+        * stake.held_share
+        for stake in unit.stakes
+    )
 
-    Args:
-        effective_risk: The unit's level-priced risk. NOT the authored
-            declaration — see ADR-0249; a declared value passed here would
-            reopen the exact hole this module closes.
-        target_level: The threat's level, for station.
-        held_fraction: Severity-weighted share of objectives held, 0.0-1.0.
-        participants: Who was there, at what level, with their best crucial
-            contribution.
-        risk_award_override: The authored ``RiskCalibration.legend_award`` for
-            this tier, when a calibration row exists. ``RISK_LEGEND_AWARDS`` is
-            only the fallback — societies must not import stories (ADR-0010),
-            so the consumer resolves the authored value and passes it in.
-        structurally_perilous: Bypasses the floor for a source whose peril is
-            intrinsic rather than declared. **Audere Majora only** — a crossing
-            is always a legendary reward and cannot happen without great
-            personal risk (Tehom, 2026-08-29). This is not a general waiver
-            flag: it exists so one structurally-guaranteed source does not have
-            to fake a stakes contract, and nothing authored can set it.
 
-    Returns:
-        A ``SettlementReport``; ``minted`` is False with a stated reason
-        whenever the unit earned nothing.
-    """
-    if not participants:
-        return SettlementReport(minted=False, reason="no participants resolved for the unit")
+def danger_award(risk: str, claim: LegendClaim) -> int:
+    """The per-tier award for a danger, capped by the claim's authored risk ceiling."""
+    if claim.risk_ceiling:
+        risk = lower_risk(risk, claim.risk_ceiling)
+    return claim.risk_awards.get(risk) or RISK_LEGEND_AWARDS.get(risk, 0)
 
-    if held_fraction <= 0:
-        return SettlementReport(
-            minted=False,
-            reason="no objective was held; the shared deed pays nothing",
+
+def _participant_risk(unit: ClaimUnit, participant: SettlementParticipant) -> str:
+    return (
+        unit.risk_by_persona.get(participant.persona.pk)
+        or participant.personal_risk
+        or unit.effective_risk
+    )
+
+
+def _stage_factor(claim: LegendClaim, sizes: LegendSizes) -> float:
+    """Stage x fight size x outcome degree. Fight size scales only a beat share (rule 16)."""
+    factor = sizes.fraction(STAGE_SIZE_KEYS[claim.stage]) if claim.stage else 1.0
+    if claim.stage == LegendStage.BEAT_SHARE and claim.fight_size:
+        factor *= sizes.fraction(FIGHT_SIZE_KEYS[claim.fight_size])
+    if claim.outcome_degree:
+        factor *= sizes.fraction(OUTCOME_SIZE_KEYS[claim.outcome_degree])
+    return factor
+
+
+def price_participant(
+    claim: LegendClaim, participant: SettlementParticipant, sizes: LegendSizes
+) -> float:
+    """What this participant's deed is worth, unrounded and before the amount ceiling."""
+    if claim.foe is not None:
+        risk = participant.personal_risk or (
+            claim.units[0].effective_risk if claim.units else RenownRisk.NONE.value
         )
+        return danger_award(risk, claim) * sizes.fraction(FOE_SIZE_KEYS[claim.foe.result])
+    total = sum(
+        danger_award(_participant_risk(unit, participant), claim) * unit_worth(unit, sizes)
+        for unit in claim.units
+    )
+    return total * _stage_factor(claim, sizes)
 
-    # The peril floor is a PER-PERSON filter (#3463). Everyone who was not
-    # personally in danger drops out here, however dangerous the unit was to
-    # the rest of the party.
+
+def _whole(value: float, ceiling: int | None) -> int:
+    """A priced value as stored: whole, at least 1 when anything was earned, under the ceiling."""
+    if ceiling is not None and ceiling > 0:
+        value = min(value, ceiling)
+    return 0 if value <= 0 else max(1, round(value))
+
+
+def _event_value(claim: LegendClaim, sizes: LegendSizes) -> float:
+    """The shared event's value: the unit priced at its own, unscaled risk (call 37)."""
+    if claim.foe is not None:
+        risk = claim.units[0].effective_risk if claim.units else RenownRisk.NONE.value
+        return danger_award(risk, claim) * sizes.fraction(FOE_SIZE_KEYS[claim.foe.result])
+    total = sum(
+        danger_award(unit.effective_risk, claim) * unit_worth(unit, sizes) for unit in claim.units
+    )
+    return total * _stage_factor(claim, sizes)
+
+
+def settle_legend_for(claim: LegendClaim) -> SettlementReport:
+    """Price and mint the Legend a claim earned. The only mint seam.
+
+    Returns a ``SettlementReport``; ``minted`` is False with a stated reason whenever
+    the claim earned nothing. A claim with nothing held still pays standouts.
+    """
+    if not claim.participants:
+        return SettlementReport(minted=False, reason="no participants resolved for the unit")
+    if claim.stage is None and claim.foe is None:
+        msg = "a LegendClaim needs a stage or a notable foe"
+        raise ValueError(msg)
+
+    sizes = LegendSizes()
+    target_level = max((unit.target_level for unit in claim.units), default=0)
+
     stations: dict[int, int] = {}
-    for participant in participants:
-        risk = participant.personal_risk or effective_risk
-        if not structurally_perilous and not risk_meets_legend_floor(risk):
-            continue
+    values: dict[int, int] = {}
+    for participant in claim.participants:
+        value = _whole(price_participant(claim, participant, sizes), claim.amount_ceiling)
         station = station_for(participant.level, target_level)
-        if station > 0:
+        if value > 0 and station > 0:
             stations[participant.persona.pk] = station
+            values[participant.persona.pk] = value
+    paid = [p for p in claim.participants if p.persona.pk in values]
 
-    paid = [p for p in participants if p.persona.pk in stations]
-    if not paid:
+    event = None
+    entries: list[LegendEntry] = []
+    if paid:
+        from world.societies.services import create_legend_event  # noqa: PLC0415
+
+        event_value = _whole(_event_value(claim, sizes), claim.amount_ceiling)
+        event, entries = create_legend_event(
+            claim.title[:200],
+            claim.source_type,
+            event_value or max(values.values()),
+            [p.persona for p in paid],
+            description=claim.description,
+            scene=claim.scene,
+            story=claim.story,
+            concealed=claim.concealed,
+            interaction=claim.interaction,
+            crime_kinds=list(claim.crime_kinds) if claim.crime_kinds else None,
+            archetypes=list(claim.archetypes) if claim.archetypes else None,
+            named_reactions=claim.named_reactions,
+            stations_by_persona=stations,
+            values_by_persona=values,
+        )
+    standouts = _mint_standouts(claim=claim, sizes=sizes, target_level=target_level, event=event)
+    if not entries and not standouts:
         return SettlementReport(
             minted=False,
             reason=(
-                f"nobody was personally at risk: every participant priced below "
-                f"the Legend floor {LEGEND_RISK_FLOOR!r}, or had no station"
+                "nobody earned anything: no danger above None, nothing held, "
+                "no station, or no standout"
             ),
         )
-
-    risk_award = risk_award_override or RISK_LEGEND_AWARDS.get(effective_risk, 0)
-    if structurally_perilous and risk_award <= 0:
-        risk_award = RISK_LEGEND_AWARDS[LEGEND_RISK_FLOOR]
-
-    # UNTUNED: the tale's worth, identical for everyone who was there. Station
-    # is a per-participant stamp, never folded into the stored number.
-    base_value = round(risk_award * held_fraction)
-    if base_value <= 0:
-        return SettlementReport(
-            minted=False,
-            reason="the priced award rounded to zero",
-        )
-    if not paid:
-        return SettlementReport(
-            minted=False,
-            reason="every participant priced to zero (no station, or nothing held)",
-        )
-
-    from world.societies.services import create_legend_event  # noqa: PLC0415
-
-    event, entries = create_legend_event(
-        title[:200],
-        source_type,
-        base_value,
-        [p.persona for p in paid],
-        description=description,
-        scene=scene,
-        story=story,
-        concealed=concealed,
-        stations_by_persona=stations,
-    )
-    standouts = _mint_standouts(
-        participants=participants,
-        risk_award=risk_award,
-        target_level=target_level,
-        source_type=source_type,
-        title=title,
-        scene=scene,
-        story=story,
-        already_paid={p.persona.pk for p in paid},
-        event=event,
-    )
     return SettlementReport(
         minted=True,
         reason=(
-            f"settled at effective risk {effective_risk!r}, "
-            f"{held_fraction:.0%} of objectives held, {len(entries)} participant(s)"
+            f"settled at {claim.stage or 'notable foe'}: {len(entries)} participant(s), "
+            f"{len(standouts)} standout(s)"
         ),
         event=event,
         entries=list(entries),
@@ -290,123 +373,77 @@ def settle_legend_for(  # noqa: PLR0913 - one seam, and every input is load-bear
     )
 
 
-def settle_standouts_only(  # noqa: PLR0913 - mirrors settle_legend_for's inputs
-    *,
-    effective_risk: str,
-    target_level: int,
-    participants: Sequence[SettlementParticipant],
-    source_type: LegendSourceType,
-    title: str,
-    scene: Scene | None = None,
-    story: Story | None = None,
-) -> SettlementReport:
-    """The unit was lost, but brilliance under pressure is still worth a song.
-
-    Generalizes ADR-0122's standout pass past ``Battle``. The shared deed pays
-    nothing (no objective held), yet a crucial action resolved brilliantly still
-    mints its actor a much smaller solo deed. The peril floor still applies —
-    a spectacular lockpick with nothing at stake is not a song.
-    """
-    at_risk = [
-        p for p in participants if risk_meets_legend_floor(p.personal_risk or effective_risk)
-    ]
-    if not at_risk:
-        return SettlementReport(
-            minted=False,
-            reason="nobody was personally at risk; a lost unit still owes no song",
-        )
-    standouts = _mint_standouts(
-        participants=at_risk,
-        risk_award=RISK_LEGEND_AWARDS.get(effective_risk, 0),
-        target_level=target_level,
-        source_type=source_type,
-        title=title,
-        scene=scene,
-        story=story,
-        already_paid=set(),
-        # #3466: a lost unit has no shared event to anchor to - this path is
-        # the consolation case for a unit with no shared deed by construction.
-        event=None,
-    )
-    return SettlementReport(
-        minted=bool(standouts),
-        reason=(
-            f"{len(standouts)} standout contribution(s) paid on a lost unit"
-            if standouts
-            else "no contribution cleared the standout bar"
-        ),
-        standouts=standouts,
-    )
-
-
 def _clears_standout_bar(participant: SettlementParticipant, min_success_level: int) -> bool:
-    """Whether this one contribution was both perilous enough and brilliant enough.
-
-    The peril half is the same per-person filter as the shared deed: brilliance is
-    only a song when the person performing it was themselves at risk. An
-    untouchable hero's flourish on a battlefield that could not hurt them is not a
-    consolation deed. A participant with no recorded `personal_risk` is not
-    filtered out — an unmeasured risk is not a measured absence of one.
-    """
-    if participant.personal_risk is not None and not risk_meets_legend_floor(
-        participant.personal_risk
-    ):
-        return False
+    """Whether this one contribution was brilliant enough."""
     level = participant.crucial_success_level
     return level is not None and level >= min_success_level
 
 
-def _mint_standouts(  # noqa: PLR0913 - mirrors settle_legend_for's inputs
+def _mint_standouts(
     *,
-    participants: Sequence[SettlementParticipant],
-    risk_award: int,
+    claim: LegendClaim,
+    sizes: LegendSizes,
     target_level: int,
-    source_type: LegendSourceType,
-    title: str,
-    scene: Scene | None,
-    story: Story | None,
-    already_paid: set[int],
     event: LegendEvent | None,
 ) -> list[LegendEntry]:
-    """Solo deeds for crucial contributions resolved brilliantly.
+    """Solo deeds for crucial contributions resolved brilliantly (rule 6).
 
-    ``already_paid`` holds personas who took a share of the shared deed. They
-    are skipped deliberately: on a *won* unit the shared deed is the reward, and
-    stacking a standout on top would double-pay the same act. On a lost unit the
-    set is empty, so every standout pays — which is the consolation case.
-
-    ``event``: #3466 — the shared event a standout anchors to, so honoring it
-    later has a ceiling to clamp against. ``settle_legend_for`` passes the
-    event it just created; ``settle_standouts_only`` passes ``None`` on
-    purpose — a lost unit has no shared event by construction, so its
-    standouts have no anchor. Do not "fix" that by inventing one.
+    They stack on a won unit and pay on a lost one. A standout is the standout
+    fraction of the participant's beat share without the worth factor: the memorable
+    act has its own worth, and a lost unit holds nothing to scale by.
     """
     from world.societies.services import create_solo_deed  # noqa: PLC0415
 
+    if claim.foe is not None:
+        return []
     fraction, min_success_level = _standout_dials()
+    stage_factor = _stage_factor(claim, sizes)
     minted: list[LegendEntry] = []
-    value = round(risk_award * fraction)
-    if value <= 0:
-        return minted
-    for participant in participants:
-        if participant.persona.pk in already_paid:
-            continue
+    for participant in claim.participants:
         if not _clears_standout_bar(participant, min_success_level):
             continue
         station = station_for(participant.level, target_level)
         if station <= 0:
             continue
-        deed_title = participant.standout_title or f"{title}: a deed remembered"
+        danger = sum(
+            danger_award(_participant_risk(unit, participant), claim) for unit in claim.units
+        )
+        value = _whole(danger * stage_factor * fraction, claim.amount_ceiling)
+        if value <= 0:
+            continue
+        deed_title = participant.standout_title or f"{claim.title}: a deed remembered"
         entry = create_solo_deed(
             participant.persona,
             deed_title[:200],
-            source_type,
+            claim.source_type,
             value,
-            scene=scene,
-            story=story,
+            scene=claim.scene,
+            story=claim.story,
             earned_at_level=station,
             event=event,
         )
         if entry is not None:
             minted.append(entry)
     return minted
+
+
+def honor_headroom(*, existing_value: int, original_value: int) -> int:
+    """How much more an honor may add: up to double the deed's original value (rule 34)."""
+    return max(0, 2 * original_value - existing_value)
+
+
+def raise_deed_by_honor(deed: LegendEntry, *, added: int) -> int:
+    """Raise an existing deed by an honor, capped at double its original value.
+
+    The one pricing path for honors (#4599): they raise a deed the seam already minted
+    instead of pricing a new one, so the amount is the level's calibrated ``added``
+    and this applies the cap. Returns what was added; 0 means the deed is at its cap.
+    """
+    amount = min(
+        added,
+        honor_headroom(existing_value=deed.base_value, original_value=deed.original_base_value),
+    )
+    if amount > 0:
+        deed.base_value += amount
+        deed.save(update_fields=["base_value"])
+    return amount

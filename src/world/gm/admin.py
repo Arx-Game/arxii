@@ -266,6 +266,7 @@ class GMLevelCapAdmin(admin.ModelAdmin):
         "level",
         "max_beat_risk",
         "max_check_level",
+        "max_impact_tier",
         "allow_custom_stakes",
         "allow_global_scope_authoring",
         "auto_clear_regional",
@@ -275,6 +276,7 @@ class GMLevelCapAdmin(admin.ModelAdmin):
     ]
     list_filter = [
         "max_beat_risk",
+        "max_impact_tier",
         "may_adapt_answers",
         "allow_custom_stakes",
         "allow_global_scope_authoring",

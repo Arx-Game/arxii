@@ -162,6 +162,7 @@ def create_solo_deed(  # noqa: PLR0913
         title=title,
         source_type=source_type,
         base_value=base_value,
+        original_base_value=base_value,
         earned_at_level=earned_at_level,
         description=description,
         scene=scene,
@@ -228,6 +229,7 @@ def create_legend_event(  # noqa: PLR0913, C901
     concealed: bool = False,
     containment_approach: str | None = None,
     stations_by_persona: dict[int, int] | None = None,
+    values_by_persona: dict[int, int] | None = None,
     interaction: Interaction | None = None,
     named_reactions: Sequence[NamedReaction] = (),
 ) -> tuple[LegendEvent, list[LegendEntry]]:
@@ -261,6 +263,11 @@ def create_legend_event(  # noqa: PLR0913, C901
             ``LegendRequirement``. Omit and every entry is stamped station 0,
             meaning "won outside a perilous stakes contract": still real legend
             for fame, murmur and spread, but qualifying no advancement.
+        values_by_persona: #4599 - per-persona deed value, keyed by persona pk. Each
+            participant's danger is priced against their own level, so deeds of one
+            event can differ; ``base_value`` is then the value at the unit's own
+            risk. Omit and every entry takes ``base_value``. Either way each entry's
+            ``original_base_value`` is the value it was minted at.
         interaction: #2987 - the ``Interaction`` this shared act was recorded
             against, when the caller already has one (a combat or action
             outcome deed). Passed through to open a WITNESS reaction window
@@ -291,7 +298,8 @@ def create_legend_event(  # noqa: PLR0913, C901
                 persona=persona,
                 title=title,
                 source_type=source_type,
-                base_value=base_value,
+                base_value=(values_by_persona or {}).get(persona.pk, base_value),
+                original_base_value=(values_by_persona or {}).get(persona.pk, base_value),
                 earned_at_level=(stations_by_persona or {}).get(persona.pk, 0),
                 description=description,
                 scene=scene,

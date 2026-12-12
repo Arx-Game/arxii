@@ -2576,9 +2576,12 @@ Social structures, organizations, reputation, and legend tracking.
   `applied` — "correctly priced to nothing" is a settled outcome, not a fault.
 - **Legend settlement (#3463, ADR-0249):** Legend is **settled at the end of a story
   unit**, never minted at the act. `world.societies.legend_settlement.settle_legend_for`
-  is the single seam: per-person peril floor (risk priced against each earner's OWN
-  level via `SettlementParticipant.personal_risk` — below the floor mints zero, not
-  less), held-objective share, station stamp (`LegendEntry.earned_at_level` =
+  is the single seam (#4599, ADR-4599: per participant danger x worth x stage x fight
+  size, every percent a `LegendSize` row, authored amounts are ceilings; the peril floor
+  and `LegendSettlementConfig.risk_floor` are gone; adapters
+  `world.combat.legend_settlement` and `world.missions.services.legend_pricing` join the
+  stories and battles ones): personal danger (risk priced against each earner's OWN
+  level via `SettlementParticipant.personal_risk`), held-objective share, station stamp (`LegendEntry.earned_at_level` =
   `min(earner level, threat level)`), and a standout pass that pays brilliance even on
   a lost unit (ADR-0122 generalized past `Battle`). New models: `LegendContribution`
   (the ledger, written at the `perform_check` chokepoint; `success_level` is
@@ -2592,10 +2595,9 @@ Social structures, organizations, reputation, and legend tracking.
   requires recomputing history and `CharacterLegendSummary` stays the tale-worth total.
 - **Rite of Honors (#3466, ADR-0252, ADR-0253):** `world.societies.honors.honor_deed` —
   spend Golden Hares + write a public journal to raise a witnessed deed's `base_value`, or
-  establish a fresh solo deed for an act settlement never credited. Clamped to
-  `anchor_event.base_value - deed.base_value` (**ADR-0252**): peer judgment redistributes
-  recognition inside an envelope the event already proved, never invents peril, so this does
-  not reopen what ADR-0249 closed. Establishing refuses when the honoree already has an
+  establish a fresh solo deed for an act settlement never credited. Capped at
+  double `LegendEntry.original_base_value` (**ADR-4599**, superseding ADR-0252), and it
+  refuses any character one account plays. Establishing refuses when the honoree already has an
   active deed anchored to that event (one deed per act, not one per honorer); a struck
   (`is_active=False`) deed proves nothing, counts toward no station max, and blocks nothing.
   Unrestricted by life-state (honoring the dead is by design). New models: `LegendHonor`

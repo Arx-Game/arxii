@@ -104,6 +104,22 @@ def gm_max_risk(user) -> str:
     return cap.max_beat_risk if cap else RenownRisk.NONE
 
 
+def gm_max_impact_tier(user) -> str:
+    """Widest scope a non-staff author may tell: their GMLevelCap.max_impact_tier (#4599).
+
+    No GMProfile or no cap row -> Personal, the narrowest step: a GM nobody has levelled
+    tells nothing wider than the characters' own lives (rule 30).
+    """
+    from world.societies.constants import ImpactTier  # noqa: PLC0415
+
+    try:
+        gm_profile = user.gm_profile
+    except GMProfile.DoesNotExist:
+        return ImpactTier.PERSONAL.value
+    cap = cap_for_profile(gm_profile)
+    return cap.max_impact_tier if cap else ImpactTier.PERSONAL.value
+
+
 def gm_max_check_level(user) -> int:
     """Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.
 
@@ -1286,7 +1302,7 @@ def find_situations(*, query: str, risk: str | None, actor_level_index: int) -> 
     fits and pool guidance are loaded with three grouped queries rather
     than a prefetch onto the identity-mapped kinds (ADR-0263). ``all_guides``
     is sorted by ``RenownRisk``'s own declaration order (weakest to
-    strongest, the same ladder ``risk_meets_legend_floor`` reads) rather than
+    strongest, the same ladder ``higher_risk`` reads) rather than
     the DB's alphabetical string order on the stored value -- "high" would
     otherwise sort before "low".
     """

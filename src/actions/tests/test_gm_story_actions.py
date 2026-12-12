@@ -22,8 +22,8 @@ from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
-from world.societies.constants import RenownRisk
-from world.stories.constants import StakeSeverity, StoryScope
+from world.societies.constants import RenownRisk, StakeSeverity
+from world.stories.constants import StoryScope
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,

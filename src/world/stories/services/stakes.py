@@ -16,14 +16,13 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from world.societies.constants import RenownRisk
-from world.stories.constants import (
-    RISK_LADDER,
-    BeatOutcome,
-    StakeResolutionColumn,
+from world.societies.constants import (
+    RenownRisk,
     StakeSeverity,
-    StoryMaturity,
+    higher_risk,
+    impact_tier_rank,
 )
+from world.stories.constants import RISK_LADDER, BeatOutcome, StakeResolutionColumn, StoryMaturity
 from world.stories.models import (
     Beat,
     EpisodeScene,
@@ -112,70 +111,111 @@ def _transition_follows_failure(transition: Transition, episode_id: int) -> bool
     )
 
 
-def _jeopardy_reachable(beat: Beat, max_hops: int) -> bool:
-    """BFS the failure cascade up to max_hops episode-edges (#1770 pillar 3).
+def scope_problem(scope: str, *, reach: str, cap: str | None) -> str | None:
+    """Why a scope may not be authored, or None when it may (#4599, rule 30).
 
-    Hop 0 is the beat itself. Downstream episodes count only at OUTLINE or
-    PLOT maturity — a PITCH node is an idea, not an authored branch. Bounded
-    by max_fuse_hops (<= 3 in the seeded calibration), so the per-episode
-    queries stay small; revisit with a prefetch if calibration ever grows.
+    A stake's scope is never wider than its story's reach, and, for a GM who is not staff,
+    never wider than their level's ``GMLevelCap.max_impact_tier`` (``cap`` None for staff).
     """
+    if impact_tier_rank(scope) > impact_tier_rank(reach):
+        return f"A scope of {scope} is wider than this story's reach of {reach}."
+    if cap is not None and impact_tier_rank(scope) > impact_tier_rank(cap):
+        return f"Your GM level does not permit stories or stakes wider than {cap}."
+    return None
+
+
+def _beat_danger(beat: Beat) -> tuple[bool, str]:
+    """Whether this beat can remove a character, and the worst danger it puts forward (#4599).
+
+    A removal is Extreme. Otherwise the beat counts at its own risk, or at the risk of a
+    fight linked to it when that is worse (rule 9): "if a failure leads to a lethal
+    fight, the roll's lethal risk even if it succeeds".
+    """
+    from world.combat.constants import COMBAT_RISK_TO_LEGEND  # noqa: PLC0415
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
+
     if _beat_offers_removal(beat):
-        return True
+        return True, RenownRisk.EXTREME.value
+    danger = str(beat.risk)
+    for risk_level in CombatEncounter.objects.filter(story_beat=beat).values_list(
+        "risk_level", flat=True
+    ):
+        danger = higher_risk(danger, COMBAT_RISK_TO_LEGEND[risk_level])
+    return False, danger
+
+
+def _walk_failure_cascade(beat: Beat, max_hops: int) -> tuple[bool, str]:
+    """BFS the failure cascade up to max_hops episode-edges (#1770 pillar 3, graded by #4599).
+
+    Hop 0 is the beat itself. Downstream episodes count only at OUTLINE or PLOT
+    maturity (a PITCH node is an idea, not an authored branch). Returns whether a
+    removal is reachable, and the worst danger anywhere on the walk: a removal is
+    Extreme, a later beat counts at its risk, and a fight linked to a later beat counts
+    at its risk level. Bounded by max_fuse_hops (<= 3 in the seeded calibration), so
+    the per-episode queries stay small; revisit with a prefetch if calibration ever grows.
+    """
+    removal, worst = _beat_danger(beat)
     frontier: set[int] = {beat.episode_id}
     visited: set[int] = set()
     for _hop in range(max_hops):
         next_frontier: set[int] = set()
         for episode_id in frontier - visited:
             visited.add(episode_id)
-            reached, onward = _follow_episode_transitions(episode_id)
-            if reached:
-                return True
+            episode_removal, episode_worst, onward = _follow_episode_transitions(episode_id)
+            removal = removal or episode_removal
+            worst = higher_risk(worst, episode_worst)
             next_frontier |= onward
         frontier = next_frontier
         if not frontier:
             break
-    return False
+    return removal, worst
 
 
-def _follow_episode_transitions(episode_id: int) -> tuple[bool, set[int]]:
+def _jeopardy_reachable(beat: Beat, max_hops: int) -> bool:
+    """Whether a removal from play is reachable within max_hops failure hops."""
+    return _walk_failure_cascade(beat, max_hops)[0]
+
+
+def worst_cascade_risk(beat: Beat) -> str:
+    """The worst danger on the beat's failure cascade, for the hops its own risk allows.
+
+    The contract locks at the higher of the beat's own risk and this (#4599, rule 9).
+    A beat with no calibration row (risk None) reads the widest fuse any row allows.
+    """
+    from django.db.models import Max  # noqa: PLC0415
+
+    calibration = RiskCalibration.objects.filter(risk=beat.risk).first()
+    if calibration is not None:
+        hops = calibration.max_fuse_hops
+    else:
+        hops = RiskCalibration.objects.aggregate(widest=Max("max_fuse_hops"))["widest"] or 0
+    return _walk_failure_cascade(beat, hops)[1]
+
+
+def _follow_episode_transitions(episode_id: int) -> tuple[bool, str, set[int]]:
     """Walk one episode's outgoing transitions.
 
-    Returns whether any of them reaches a removal (which ends the whole search)
-    and, if not, the episode ids to visit on the next hop.
+    Returns whether any reaches a removal, the worst danger among the beats of the
+    episodes they lead to, and the episode ids to visit on the next hop.
     """
     onward: set[int] = set()
+    removal = False
+    worst = RenownRisk.NONE.value
     transitions = Transition.objects.filter(source_episode_id=episode_id).select_related(
         "target_episode"
     )
     for transition in transitions:
         target = transition.target_episode
-        reachable = _downstream_episode_reaches_removal(target, transition, episode_id)
-        if reachable is None:
+        if target is None or target.maturity == StoryMaturity.PITCH:
             continue
-        if reachable is True:
-            return True, onward
+        if not _transition_follows_failure(transition, episode_id):
+            continue
+        for downstream in target.beats.all():
+            offers_removal, danger = _beat_danger(downstream)
+            removal = removal or offers_removal
+            worst = higher_risk(worst, danger)
         onward.add(target.pk)
-    return False, onward
-
-
-def _downstream_episode_reaches_removal(
-    target: object, transition: Transition, episode_id: int
-) -> bool | None:
-    """Whether a failure-following transition's target episode reaches removal.
-
-    Returns ``True`` when the target episode has a beat offering removal (the
-    cascade terminates there); ``False`` when it is a valid next hop to enqueue;
-    ``None`` when the transition should be skipped (no target, PITCH maturity, or
-    not a failure-following transition).
-    """
-    if target is None or target.maturity == StoryMaturity.PITCH:
-        return None
-    if not _transition_follows_failure(transition, episode_id):
-        return None
-    if any(_beat_offers_removal(downstream) for downstream in target.beats.all()):
-        return True
-    return False
+    return removal, worst, onward
 
 
 def _stake_column_problems(stakes: list[Stake]) -> list[str]:
@@ -438,7 +478,7 @@ def _canon_review_problems(beat: Beat) -> list[str]:
     stake) cannot dodge review just because its authored ``impact_tier`` was
     never manually raised to REGIONAL/WORLD.
     """
-    from world.stories.constants import ImpactTier  # noqa: PLC0415
+    from world.societies.constants import ImpactTier, canon_review_class  # noqa: PLC0415
     from world.stories.services.canon_review import (  # noqa: PLC0415
         ensure_canon_review_for_story,
         story_is_cleared,
@@ -448,7 +488,7 @@ def _canon_review_problems(beat: Beat) -> list[str]:
     gm_profile = story.primary_table.gm if story.primary_table_id else None
     ensure_canon_review_for_story(story, gm_profile)
 
-    if story.impact_tier != ImpactTier.WORLD:
+    if canon_review_class(story.impact_tier) != ImpactTier.WORLD:
         return []
     if story_is_cleared(story):
         return []
@@ -542,11 +582,13 @@ def activate_stakes_contract(
     report = validate_stakes_readiness(beat)
     party_average = round(mean(_character_level(sheet) for sheet in participants))
     target = beat.target_level or 0
+    # #4599, rule 9: a roll's risk is the worst place its failure could lead.
+    lock_risk = higher_risk(str(beat.risk), worst_cascade_risk(beat))
     if report.is_staked and report.is_ready:
         effective = (
-            compute_effective_risk(beat.risk, target, party_average)
+            compute_effective_risk(lock_risk, target, party_average)
             if scale_by_party_level
-            else beat.risk
+            else lock_risk
         )
     else:
         effective = RenownRisk.NONE
@@ -556,7 +598,7 @@ def activate_stakes_contract(
                 beat=beat,
                 party_average_level=party_average,
                 declared_target_level=target,
-                declared_risk=beat.risk,
+                declared_risk=lock_risk,
                 effective_risk=effective,
                 is_ready=report.is_ready,
                 readiness_notes="; ".join(report.problems),

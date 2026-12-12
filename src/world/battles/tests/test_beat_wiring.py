@@ -15,13 +15,12 @@ from world.battles.services import begin_battle_round, conclude_battle
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.scenes.constants import RoundStatus
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatKind,
     BeatOutcome,
     BeatPredicateType,
     StakeResolutionColumn,
-    StakeSeverity,
     StoryMaturity,
     StoryScope,
 )

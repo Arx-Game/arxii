@@ -37,7 +37,7 @@ from world.magic.factories import ResonanceFactory
 from world.magic.models import CharacterResonance, ResonanceGrant
 from world.roster.factories import RosterEntryFactory
 from world.secrets.factories import SecretFactory
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import LegendEvent
 from world.stories.constants import (
@@ -45,7 +45,6 @@ from world.stories.constants import (
     BeatPredicateType,
     StakeResolutionColumn,
     StakeRewardSink,
-    StakeSeverity,
     StoryMaturity,
     StoryScope,
 )

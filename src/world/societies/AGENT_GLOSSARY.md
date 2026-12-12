@@ -75,8 +75,20 @@ The bar is **"would bards make songs about this"** (#3463, ADR-0249). Legend is 
 _Avoid_: renown, fame, "legend total" when you mean the advancement subset, advancement points.
 
 **Settlement**:
-The one seam that prices a deed: `world.societies.legend_settlement.settle_legend_for`. Applies the per-person peril floor, the held-objective share, the station stamp and the standout pass, then mints. Every other system adapts its own world into this seam's system-agnostic inputs rather than minting directly.
+The one seam that prices a deed: `world.societies.legend_settlement.settle_legend_for` (#4599, ADR-4599). Per participant it multiplies danger by worth by stage by fight size, using the percents in the `LegendSize` table, then stamps station and runs the standout pass. Every other system adapts its own world into this seam's system-agnostic inputs rather than minting directly. Authored amounts are ceilings on what it pays, never payouts.
 _Avoid_: award, payout, granting legend.
+
+**Legend size** (`LegendSize`, #4599):
+A staff-editable row naming one percent the seam multiplies by: a scope, a severity, a stage, a fight size or an outcome degree. A missing row uses the placeholder default in `LEGEND_SIZE_DEFAULTS`. No call site holds a Legend amount of its own.
+_Avoid_: multiplier, tuning constant.
+
+**Fight size** (`FightSize`, #4599):
+How big a fight is (skirmish, fight, major, battle). It scales only the beat share of a deed, never the story end.
+_Avoid_: encounter tier, battle size.
+
+**Notable foe** (#4599):
+A boss or hero killer whose level is at least the party's average level. It pays everyone in the clash one separate deed, sized by the best the party reached (survived, wounded, defeated). Nobody earns more for damage or the killing blow.
+_Avoid_: boss kill bonus.
 
 **Station**:
 `min(earner class level, threat level)`, stamped on each entry as `earned_at_level`. You cannot bank above your station, and you cannot bank by slumming. It is **not** folded into `base_value` — the tale is worth the same whoever tells it — and `station_multiplier()` is applied on read by the advancement gate, so retuning it never requires recomputing history. A station of 0 means the deed was won outside a perilous stakes contract and qualifies no advancement at any level.
@@ -87,7 +99,7 @@ A `LegendContribution` row: what one character did during a staked unit, written
 _Avoid_: action log, roll history.
 
 **Personal risk**:
-Each earner's risk priced against their OWN level rather than the party average. The peril floor is applied per person, so a character who was never in danger earns nothing however lethal the scene was to everyone else. Table stakes for any Legend at all.
+Each earner's risk priced against their OWN level rather than the party average. It is the danger factor of a deed, with no floor: a character who was never in danger earns nothing however lethal the scene was to everyone else, and any real chance of death pays something. Table stakes for any Legend at all.
 _Avoid_: party risk, effective risk (that is the contract-wide value).
 _Avoid_: feat, achievement (Achievement is a separate system), accomplishment record.
 

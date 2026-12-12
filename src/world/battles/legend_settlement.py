@@ -1,7 +1,7 @@
 """Battle-side adapter for Legend settlement (#3467).
 
-``world.societies.legend_settlement`` owns the rule — per-person peril floor,
-held-objective share, station, standouts — and knows nothing about battles, so
+``world.societies.legend_settlement`` owns the rule — per-person danger, worth of
+what was held, stage, fight size, station, standouts — and knows nothing about battles, so
 ``societies`` stays the reusable primitive every system points at (ADR-0010).
 This module turns a concluded ``Battle`` into that seam's system-agnostic
 inputs. ``world.stories.services.legend_settlement`` is the sibling for scene
@@ -26,16 +26,19 @@ record of the same thing.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 from typing import TYPE_CHECKING
 
 from world.battles.constants import DRAMATIC_KINDS, STANDOUT_SUCCESS_LEVEL
 from world.battles.models import BattleActionDeclaration
+from world.societies.constants import FightSize, LegendStage
 from world.societies.legend_settlement import (
+    ClaimUnit,
+    LegendClaim,
     SettlementParticipant,
     SettlementReport,
     settle_legend_for,
-    settle_standouts_only,
 )
 
 if TYPE_CHECKING:
@@ -133,15 +136,14 @@ def settle_legend_for_battle(
     standout_sheets: Sequence[CharacterSheet],
     source_type: LegendSourceType,
 ) -> SettlementReport:
-    """Settle a concluded battle's Legend.
+    """Settle a concluded battle's Legend (a beat share at fight size Battle).
 
-    Won battles pay the winning side a shared deed plus any standouts; a lost
-    one still pays standouts on either side, which is ADR-0122's original point
-    and is now the general rule (ADR-0249).
+    Won battles pay the winning side a shared deed; a standout pays its actor on either
+    side, won or lost: ADR-0122's original point, now the general rule (ADR-0249).
     """
     from world.stories.services.legend_settlement import (  # noqa: PLC0415
-        authored_legend_award,
-        held_fraction_for_activation,
+        authored_risk_awards,
+        held_stakes_for_activation,
     )
 
     activation = activation_for_battle(battle)
@@ -153,60 +155,45 @@ def settle_legend_for_battle(
         )
         return SettlementReport(minted=False, reason="battle has no staked beat")
 
-    held = held_fraction_for_activation(activation)
+    held = held_stakes_for_activation(activation)
     story = battle.campaign_story
-    standouts = participants_for_battle(battle, standout_sheets, activation)
+    awards = authored_risk_awards()
 
-    if held <= 0 or not winning_sheets:
-        return settle_standouts_only(
-            effective_risk=activation.declared_risk,
-            target_level=activation.declared_target_level,
-            participants=standouts,
+    def _claim(participants: list[SettlementParticipant], stakes: list, title: str) -> LegendClaim:
+        return LegendClaim(
+            stage=LegendStage.BEAT_SHARE.value,
+            participants=participants,
+            units=[
+                ClaimUnit(
+                    effective_risk=activation.declared_risk,
+                    target_level=activation.declared_target_level,
+                    stakes=stakes,
+                )
+            ],
+            fight_size=FightSize.BATTLE.value,
+            risk_awards=awards,
             source_type=source_type,
-            title=f"At {battle.name}",
+            title=title,
             scene=battle.scene,
             story=story,
         )
 
-    report = settle_legend_for(
-        risk_award_override=authored_legend_award(activation.declared_risk),
-        effective_risk=activation.declared_risk,
-        target_level=activation.declared_target_level,
-        held_fraction=held,
-        participants=participants_for_battle(battle, winning_sheets, activation),
-        source_type=source_type,
-        title=f"Victory at {battle.name}",
-        scene=battle.scene,
-        story=story,
-    )
-
-    # ADR-0122: standout deeds STACK with the victory event, "by design" — a
-    # shared deed says *we won this together*, a standout says *and this person
-    # did something extraordinary*. Different claims about different things.
-    #
-    # The generic seam disagrees: settle_legend_for's standout pass skips
-    # anyone who already took a share, on the reasoning that stacking
-    # double-pays the same act (#3463). That reasoning holds for a scene where
-    # the "crucial contribution" IS the thing the shared deed is paying for; it
-    # does not hold for a war, where a rescue under fire is not what the
-    # victory deed was about. So battles run the standout pass separately over
-    # every standout sheet, winners included, preserving ADR-0122.
-    #
-    # Flagged rather than silently divergent: whether the generic seam should
-    # also stack is a live design question, not settled here.
-    standout_report = settle_standouts_only(
-        effective_risk=activation.declared_risk,
-        target_level=activation.declared_target_level,
-        participants=standouts,
-        source_type=source_type,
-        title=f"At {battle.name}",
-        scene=battle.scene,
-        story=story,
-    )
+    # The victory deed is the winning side's alone. Standouts are paid by a second claim
+    # that holds nothing, so a losing-side rescue still pays (ADR-0122) and a winner's
+    # standout stacks on the victory deed instead of replacing it (rule 6).
+    reports: list[SettlementReport] = []
+    if winning_sheets and held:
+        winners = [
+            replace(p, crucial_success_level=None, standout_title=None)
+            for p in participants_for_battle(battle, winning_sheets, activation)
+        ]
+        reports.append(settle_legend_for(_claim(winners, held, f"Victory at {battle.name}")))
+    standouts = participants_for_battle(battle, standout_sheets, activation)
+    reports.append(settle_legend_for(_claim(standouts, [], f"At {battle.name}")))
     return SettlementReport(
-        minted=report.minted or standout_report.minted,
-        reason=f"{report.reason}; standouts: {standout_report.reason}",
-        event=report.event,
-        entries=report.entries,
-        standouts=[*report.standouts, *standout_report.standouts],
+        minted=any(r.minted for r in reports),
+        reason="; ".join(r.reason for r in reports),
+        event=next((r.event for r in reports if r.event is not None), None),
+        entries=[e for r in reports for e in r.entries],
+        standouts=[e for r in reports for e in r.standouts],
     )

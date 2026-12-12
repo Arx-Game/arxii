@@ -607,8 +607,8 @@ class StakeResolutionInline(admin.TabularInline):
 
 @admin.register(Stake)
 class StakeAdmin(admin.ModelAdmin):
-    list_display = ("beat", "subject_kind", "severity", "subject_label")
-    list_filter = ("subject_kind", "severity")
+    list_display = ("beat", "subject_kind", "severity", "scope", "subject_label")
+    list_filter = ("subject_kind", "severity", "scope")
     search_fields = ("subject_label", "player_summary", "beat__internal_description")
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("beat", "template", "subject_sheet", "subject_item")

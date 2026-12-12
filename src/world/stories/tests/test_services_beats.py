@@ -1210,6 +1210,35 @@ def _make_era_for_tier_tests():
         return EraFactory(status=EraStatus.ACTIVE)
 
 
+def _open_contract_for(beat, sheet) -> None:
+    """Lock a stakes contract on ``beat`` so its completion settles Legend (#4599).
+
+    A beat with no contract and no declared danger pays nothing, so a test that expects a
+    deed from a completion gives the beat one dire stake held on a win.
+    """
+    from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
+    from world.societies.constants import StakeSeverity
+    from world.stories.constants import StakeResolutionColumn
+    from world.stories.factories import StakeFactory, StakeResolutionFactory
+    from world.stories.models import StakeContractActivation
+
+    # A character with no class level has no station, so a deed would stamp at nothing.
+    CharacterClassLevelFactory(character=sheet, character_class=CharacterClassFactory(), level=2)
+    sheet.invalidate_class_level_cache()
+    stake = StakeFactory(beat=beat, severity=StakeSeverity.DIRE)
+    StakeResolutionFactory(stake=stake, column=StakeResolutionColumn.WIN)
+    StakeResolutionFactory(stake=stake, column=StakeResolutionColumn.LOSS)
+    activation = StakeContractActivation.objects.create(
+        beat=beat,
+        party_average_level=2,
+        declared_target_level=3,
+        declared_risk=RenownRisk.HIGH,
+        effective_risk=RenownRisk.HIGH,
+        is_ready=True,
+    )
+    activation.participant_sheets.add(sheet)
+
+
 class RecordOutcomeTierCompletionTests(EvenniaTestCase):
     """record_outcome_tier_completion: graded completion via a known CheckOutcome."""
 
@@ -1243,6 +1272,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
             outcome=BeatOutcome.UNSATISFIED,
             success_consequences=cls.pool,
         )
+        _open_contract_for(cls.beat, cls.sheet)
         cls.progress = StoryProgressFactory(story=story, character_sheet=cls.sheet)
 
     def test_positive_tier_resolves_success_and_fires_legend(self) -> None:
@@ -1313,6 +1343,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
             outcome=BeatOutcome.UNSATISFIED,
             success_consequences=pool,
         )
+        _open_contract_for(beat, self.sheet)
         progress = StoryProgressFactory(story=story, character_sheet=self.sheet)
 
         completion = record_outcome_tier_completion(
@@ -1325,20 +1356,15 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
         assert beat.outcome == BeatOutcome.SUCCESS
         assert LegendEntry.objects.filter(persona=self.primary_persona).exists()
 
-    def test_completion_without_a_locked_contract_pays_only_the_floor(self) -> None:
-        """#3463: a beat with no ACTIVATED stakes contract scales on nothing.
+    def test_completion_without_a_locked_contract_pays_nothing(self) -> None:
+        """Regression for #4599: a beat with no stakes contract pays no Legend.
 
-        This asserted 550 before #3463 — RISK_LEGEND_AWARDS[HIGH] x a 2.2 tier
-        multiplier — from a beat whose risk was merely DECLARED. Nothing had
-        priced that risk against the beat's target_level and no jeopardy walk had
-        run, so it was the ungated path: author a risk, complete the beat, collect
-        the tier.
-
-        settled_risk_for_beat now returns NONE without an open activation, so only
-        the author's explicit legend_base_value floor survives. The scaling path
-        is exercised where it belongs, against a locked contract, in
-        world.societies.tests.test_legend_settlement.
+        A beat whose risk was merely declared, completed without ever locking its contract,
+        used to pay its authored value. Nothing had priced that risk or run the jeopardy
+        walk, so it was author a risk, complete the beat, collect the tier. The authored
+        ``legend_base_value`` is a ceiling now, never a floor.
         """
+        events_before = LegendEvent.objects.count()
         source_type = LegendSourceTypeFactory()
         consequence = ConsequenceFactory(outcome_tier=self.decisive)
         ConsequenceEffectFactory(
@@ -1370,6 +1396,4 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
         assert completion.outcome == BeatOutcome.SUCCESS
         beat.refresh_from_db()
         assert beat.outcome == BeatOutcome.SUCCESS
-        event = LegendEvent.objects.order_by("-pk").first()
-        assert event is not None
-        assert event.base_value == 10
+        assert LegendEvent.objects.count() == events_before

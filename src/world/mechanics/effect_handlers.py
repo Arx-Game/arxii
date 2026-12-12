@@ -22,6 +22,8 @@ from world.roster.models import RosterEntry
 from world.vitals.services import process_damage_consequences
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import RoomProfile
@@ -31,6 +33,9 @@ if TYPE_CHECKING:
     from world.checks.types import ResolutionContext
     from world.conditions.models import DamageType
     from world.magic.models import Affinity, Resonance, Technique
+    from world.societies.legend_settlement import SettlementReport
+    from world.societies.named_organizations import NamedReaction
+    from world.stories.models import StakeContractActivation
 
 logger = logging.getLogger(__name__)
 
@@ -688,56 +693,51 @@ def _tier_multiplier(success_level: int) -> float:
 _STEALTH_CHECK_NAME = "stealth"
 
 
+def _outcome_degree(success_level: int) -> str:
+    """How well a LEGEND_AWARD effect's roll went, as the size table names it (#4599)."""
+    from world.societies.constants import OutcomeDegree  # noqa: PLC0415
+
+    if success_level >= _LEGEND_DEGREE_LEGENDARY:
+        return OutcomeDegree.LEGENDARY.value
+    if success_level >= _LEGEND_DEGREE_GREAT:
+        return OutcomeDegree.GREAT.value
+    if success_level >= 1:
+        return OutcomeDegree.GOOD.value
+    return OutcomeDegree.STANDARD.value
+
+
+#: Success levels at which a roll reads as great or legendary. Placeholders with the sizes.
+_LEGEND_DEGREE_GREAT = 3
+_LEGEND_DEGREE_LEGENDARY = 6
+
+
 def _legend_award(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
 ) -> AppliedEffect:
-    """Award legend to all participants listed in context.
+    """Award Legend to the participants listed in context, priced through the one seam.
 
-    Reads ``context.participants`` (must be non-empty) and calls
-    ``create_legend_event``, which also fans out covenant credits via
-    ``credit_engaged_covenants`` (Task 4).
+    The effect no longer prices anything itself (#4599). It builds a claim from where it
+    fired, and ``settle_legend_for`` prices it; ``effect.legend_base_value`` is the author's
+    ceiling on each deed, never a floor. Where it fired decides the claim:
 
-    Magnitude: when both ``context.beat`` and ``context.outcome_tier`` are
-    present (the graded beat-completion path), the award scales by risk x
-    performance: ``RISK_LEGEND_AWARDS[effective_risk] * tier_multiplier(outcome_tier
-    .success_level)``, floored by ``effect.legend_base_value`` (an author's
-    explicit override never gets scaled down — see Decision 4, #1716). When
-    either is absent (a hand-fired GM deed outside the beat pipeline, or any
-    pre-existing caller), the award is the flat ``effect.legend_base_value``,
-    unchanged from prior behavior.
+    - a beat with an open stakes contract: that contract's beat share;
+    - a fight (``context.encounter``): a beat share at the fight's size, with only the
+      characters' own lives at stake;
+    - a mission run (``context.mission_instance``): the mission's end Legend at its scope.
 
-    ``effective_risk`` comes from ``settled_risk_for_beat`` (#1770, #3463): the beat's
-    open ``StakeContractActivation`` when one exists (auto-downgrade for
-    over/under-leveled parties + target-level pricing), else ``Beat.risk``
-    unchanged. The completion tail resolves the activation only after this
-    handler runs, so the open activation's effective risk is still visible here.
+    With none of them there is nothing to price, so it mints nothing and logs why: a flat
+    authored amount used to pay for a fight nobody was in danger in.
 
-    Description fallback chain:
-      1. ``effect.legend_description_template`` (if non-blank)
-      2. ``context.beat.player_resolution_text`` (if beat present and non-blank)
-      3. ``"Legendary deed"`` (generic fallback)
-
-    ``context.interaction`` (#2987), when the caller already created one
-    before this pool fired, is passed straight through to
-    ``create_legend_event`` so a public, crime-tagged entry can open a
-    WITNESS reaction window for bystanders. None on paths with no interaction
-    yet at resolution time (e.g. the beat-completion path).
+    Requires ``context.participants``. The deed's description falls back from
+    ``effect.legend_description_template`` to ``context.beat.player_resolution_text`` to
+    ``"Legendary deed"``. ``context.interaction`` (#2987) is passed through so a public,
+    crime-tagged entry can open a WITNESS reaction window for bystanders.
     """
-    from world.societies.constants import RISK_LEGEND_AWARDS  # noqa: PLC0415
     from world.societies.exceptions import LegendAwardParticipantMissingError  # noqa: PLC0415
-    from world.societies.services import create_legend_event  # noqa: PLC0415
 
     if not context.participants:
         raise LegendAwardParticipantMissingError
-
-    base_value = effect.legend_base_value
-    if context.beat is not None and context.outcome_tier is not None:
-        from world.stories.services.stakes import settled_risk_for_beat  # noqa: PLC0415
-
-        risk_award = RISK_LEGEND_AWARDS[settled_risk_for_beat(context.beat)]
-        multiplier = _tier_multiplier(context.outcome_tier.success_level)
-        base_value = max(base_value, round(risk_award * multiplier))
 
     fallback_text = (
         context.beat.player_resolution_text
@@ -754,37 +754,109 @@ def _legend_award(
         else 1.0
     )
     named_reactions = consequence_reactions(effect, tier_multiplier)
-    # LegendEvent.title has max_length=200 (AbstractLegendRecord).
-    title = description[:200]
 
-    # #1824 — choosing a Stealth approach for the challenge IS the "do it
+    # #1824 - choosing a Stealth approach for the challenge IS the "do it
     # sneakily" declaration: the resulting deed rolls act-time concealment.
     concealed = (
         context.chosen_approach is not None
         and context.chosen_approach.check_type.name.lower() == _STEALTH_CHECK_NAME
     )
-    event, entries = create_legend_event(
-        title,
-        effect.legend_source_type,
-        base_value,
-        list(context.participants),
+    report = _settle_authored_legend(
+        effect,
+        context,
         description=description,
-        scene=context.scene,
-        story=context.story,
         concealed=concealed,
-        interaction=context.interaction,
-        # #2987: the authored crime tag rides the effect row: a tagged award
-        # mints a crime-tagged deed (heat as word spreads, WITNESS window when
-        # public and interaction-anchored).
-        crime_kinds=list(effect.crime_kinds.all()) or None,
         named_reactions=named_reactions,
     )
+    if report is None or not report.minted:
+        reason = "nothing to price it against" if report is None else report.reason
+        logger.info("LEGEND_AWARD effect %s minted nothing: %s", effect.pk, reason)
+        return AppliedEffect(
+            effect_type=EffectType.LEGEND_AWARD,
+            description="No legend awarded",
+            applied=False,
+            skip_reason=reason,
+        )
     return AppliedEffect(
         effect_type=EffectType.LEGEND_AWARD,
-        description=(f"Awarded {base_value} legend to {len(entries)} participant(s)"),
+        description=f"Awarded legend to {len(report.entries)} participant(s)",
         applied=True,
-        created_instance=event,
+        created_instance=report.event,
     )
+
+
+def _settle_authored_legend(
+    effect: "ConsequenceEffect",
+    context: "ResolutionContext",
+    *,
+    description: str,
+    concealed: bool,
+    named_reactions: "Sequence[NamedReaction]",
+) -> "SettlementReport | None":
+    """Build the claim for the place the effect fired and settle it; None with no place."""
+    from world.societies.constants import LegendStage  # noqa: PLC0415
+    from world.societies.legend_settlement import LegendClaim, settle_legend_for  # noqa: PLC0415
+    from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+
+    sheets = list({p.character_sheet_id: p.character_sheet for p in context.participants}.values())
+    common = {
+        "source_type": effect.legend_source_type,
+        "title": description[:200],
+        "description": description,
+        "scene": context.scene,
+        "story": context.story,
+        "concealed": concealed,
+        "interaction": context.interaction,
+        "crime_kinds": list(effect.crime_kinds.all()) or None,
+        "named_reactions": named_reactions,
+        "amount_ceiling": effect.legend_base_value,
+        "outcome_degree": _outcome_degree(
+            context.outcome_tier.success_level if context.outcome_tier is not None else 0
+        ),
+        "risk_awards": authored_risk_awards(),
+    }
+    activation = _open_activation(context)
+    if activation is not None:
+        from world.stories.services.legend_settlement import (  # noqa: PLC0415
+            settle_legend_for_activation,
+        )
+
+        return settle_legend_for_activation(
+            activation,
+            sheets=sheets,
+            source_type=effect.legend_source_type,
+            title=description[:200],
+            description=description,
+            scene=context.scene,
+            concealed=concealed,
+        )
+    if context.encounter is not None:
+        from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
+
+        participants, units, fight_size = encounter_claim_parts(context.encounter, sheets)
+        return settle_legend_for(
+            LegendClaim(
+                stage=LegendStage.BEAT_SHARE.value,
+                participants=participants,
+                units=units,
+                fight_size=fight_size,
+                **common,
+            )
+        )
+    if context.mission_instance is not None:
+        from world.missions.services.legend_pricing import settle_mission_claim  # noqa: PLC0415
+
+        return settle_mission_claim(context.mission_instance.template, sheets, **common)
+    return None
+
+
+def _open_activation(context: "ResolutionContext") -> "StakeContractActivation | None":
+    """The beat's open stakes contract, when the effect fired on a beat that holds one."""
+    if context.beat is None:
+        return None
+    from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
+
+    return get_open_activation(context.beat)
 
 
 def _severity_to_tier(severity: int) -> int:

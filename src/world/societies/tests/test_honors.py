@@ -205,7 +205,11 @@ class HonorDeedRefusalTests(TestCase):
 
     def test_deed_already_at_ceiling_is_refused(self) -> None:
         at_ceiling = LegendEntryFactory(
-            persona=self.honoree_persona, event=self.event, base_value=100, earned_at_level=0
+            persona=self.honoree_persona,
+            event=self.event,
+            base_value=100,
+            original_base_value=50,
+            earned_at_level=0,
         )
         grant_deed_knowledge(
             deed=at_ceiling, personas=[self.honorer_persona], source=DeedKnowledgeSource.WITNESSED
@@ -396,7 +400,11 @@ class HonorDeedRefusalTests(TestCase):
     def test_refusal_consumes_no_hare_and_writes_no_journal(self) -> None:
         """A refusal that reaches the Hare-resolution step still redeems nothing."""
         at_ceiling = LegendEntryFactory(
-            persona=self.honoree_persona, event=self.event, base_value=100, earned_at_level=0
+            persona=self.honoree_persona,
+            event=self.event,
+            base_value=100,
+            original_base_value=50,
+            earned_at_level=0,
         )
         grant_deed_knowledge(
             deed=at_ceiling, personas=[self.honorer_persona], source=DeedKnowledgeSource.WITNESSED
@@ -464,9 +472,10 @@ class HonorDeedSuccessTests(TestCase):
         self.deed.refresh_from_db()
         assert self.deed.base_value == 30
 
-    def test_value_is_clamped_to_the_event_ceiling(self) -> None:
+    def test_value_is_clamped_to_double_the_original(self) -> None:
         self.deed.base_value = 95
-        self.deed.save(update_fields=["base_value"])
+        self.deed.original_base_value = 50
+        self.deed.save(update_fields=["base_value", "original_base_value"])
         honor = honor_deed(
             character_sheet=self.honorer_sheet,
             ritual=None,

@@ -546,7 +546,7 @@ class StaffWorkloadCanonReviewSectionTest(APITestCase):
         self.assertEqual(response.data["pending_canon_reviews"], [])
 
     def test_pending_review_surfaces_with_aging(self):
-        from world.stories.constants import ImpactTier
+        from world.societies.constants import ImpactTier
         from world.stories.services.canon_review import request_canon_review
 
         story = StoryFactory(impact_tier=ImpactTier.WORLD)
@@ -563,7 +563,7 @@ class StaffWorkloadCanonReviewSectionTest(APITestCase):
         self.assertIn("created_at", row)
 
     def test_cleared_review_not_in_pending(self):
-        from world.stories.constants import ImpactTier
+        from world.societies.constants import ImpactTier
         from world.stories.services.canon_review import (
             clear_canon_review,
             request_canon_review,

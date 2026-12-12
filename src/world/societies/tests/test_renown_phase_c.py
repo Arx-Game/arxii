@@ -354,7 +354,8 @@ class FireRenownAwardOrgWiringTests(TestCase):
         covenant.organization.refresh_from_db()
         self.assertEqual(
             covenant.organization.accumulated_legend,
-            int(RISK_LEGEND_AWARDS["high"] * ORG_INFLOW_FRACTION),
+            # High pays 250; this award holds one stake at Local scope (placeholder 50%).
+            int((RISK_LEGEND_AWARDS["high"] // 2) * ORG_INFLOW_FRACTION),
         )
 
     def test_temporary_persona_routes_legend_to_body_covenant(self) -> None:
@@ -380,7 +381,7 @@ class FireRenownAwardOrgWiringTests(TestCase):
         self.assertIn(covenant.organization.pk, result.covenant_legend_inflow_org_ids)
         covenant.organization.refresh_from_db()
         expected = int(
-            RISK_LEGEND_AWARDS["high"] * ORG_INFLOW_FRACTION * RANK_OUTFLOW_MULTIPLIERS[1]
+            (RISK_LEGEND_AWARDS["high"] // 2) * ORG_INFLOW_FRACTION * RANK_OUTFLOW_MULTIPLIERS[1]
         )
         self.assertEqual(covenant.organization.accumulated_legend, expected)
 

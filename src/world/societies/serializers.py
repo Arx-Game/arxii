@@ -19,6 +19,7 @@ from world.societies.houses.almanach_reads import (
     patron_payload,
 )
 from world.societies.houses.models import Domain, Title
+from world.societies.legend_settlement import honor_headroom
 from world.societies.models import (
     LegendEntry,
     LegendEvent,
@@ -836,7 +837,9 @@ def _compute_can_honor(*, viewer_persona: Persona | None, deed: LegendEntry) -> 
             "value_added": None,
         }
     hares_required = calibration.honor_hares_required
-    headroom = max(anchor_event.base_value - deed.base_value, 0)
+    headroom = honor_headroom(
+        existing_value=deed.base_value, original_value=deed.original_base_value
+    )
 
     # Affordability before the ceiling check — honor_deed's own Step 3 (resolve
     # tokens, raising InsufficientHaresError) runs before its Step 4 (headroom,
@@ -875,9 +878,11 @@ def _can_honor_eligibility_reason(
     """
     from world.societies.honors import (  # noqa: PLC0415
         AlreadyHonoredError,
+        CannotHonorOwnAccountError,
         CannotHonorOwnDeedError,
         EventMintedNothingRefusal,
         UnknownDeedError,
+        refuse_own_characters,
     )
     from world.societies.knowledge_services import knows_deed  # noqa: PLC0415
 
@@ -889,8 +894,10 @@ def _can_honor_eligibility_reason(
         # own check order (and in case a future caller reaches this helper with
         # a deed outside that queryset), not because it is expected to trigger.
         return EventMintedNothingRefusal().user_message
-    if deed.persona.character_sheet_id == sheet.pk:
-        return CannotHonorOwnDeedError().user_message
+    try:
+        refuse_own_characters(sheet, deed.persona.character_sheet)
+    except (CannotHonorOwnDeedError, CannotHonorOwnAccountError) as refusal:
+        return refusal.user_message
     if not knows_deed(persona=viewer_persona, deed=deed):
         return UnknownDeedError().user_message
     if LegendHonor.objects.filter(deed=deed, honorer=viewer_persona).exists():
@@ -962,9 +969,9 @@ class DeedDetailSerializer(serializers.ModelSerializer):
     """A deed's public detail page (#3466 Task 9): the React deed page's payload.
 
     ``persona`` exposes id + name only (the face, never the account). ``ceiling``
-    is the anchoring event's ``base_value`` — null when the deed has no event, in
-    which case ``can_honor.reason`` says so in plain words (an unanchored deed
-    cannot be honored). ``can_honor`` needs ``context["viewer_persona"]``, set by
+    is double the value the deed was minted at (#4599) — null when the deed has no event,
+    in which case ``can_honor.reason`` says so in plain words (an unanchored deed cannot
+    be honored). ``can_honor`` needs ``context["viewer_persona"]``, set by
     the viewset from the requester's active persona (or ``None``).
     """
 
@@ -1003,12 +1010,12 @@ class DeedDetailSerializer(serializers.ModelSerializer):
         return {"id": obj.event_id, "title": obj.event.title, "base_value": obj.event.base_value}
 
     def get_ceiling(self, obj: LegendEntry) -> int | None:
-        return obj.event.base_value if obj.event_id is not None else None
+        return 2 * obj.original_base_value if obj.event_id is not None else None
 
     def get_headroom(self, obj: LegendEntry) -> int | None:
         if obj.event_id is None:
             return None
-        return max(obj.event.base_value - obj.base_value, 0)
+        return honor_headroom(existing_value=obj.base_value, original_value=obj.original_base_value)
 
     @extend_schema_field(CanHonorSerializer())
     def get_can_honor(self, obj: LegendEntry) -> dict:

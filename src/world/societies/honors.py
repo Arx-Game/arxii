@@ -2,14 +2,15 @@
 
 A character spends Golden Hares and writes a public journal to honor another
 character's legendary deed from an event that already proved perilous.
-Honoring raises that deed's ``base_value`` toward what the anchoring
-``LegendEvent`` itself paid, and can *establish* a solo deed for an
-extraordinary act that automatic settlement never credited.
+Honoring raises that deed's ``base_value`` by the level's calibrated amount, up to
+double the value the deed was first minted at (``LegendEntry.original_base_value``),
+and can *establish* a solo deed for an extraordinary act that automatic settlement
+never credited.
 
-The design rule that keeps this safe (ADR: "Honors size a deed within the
-ceiling its event already proved"): honoring redistributes recognition inside
-an envelope the event already proved and can never invent peril that did not
-happen. That is the ``headroom`` clamp below — it is the whole point.
+The design rule (#4599, ADR-0252 superseded): telling a deed's tale raises it, but
+never past double its original. That is the ``headroom`` clamp below. A deed an honor
+establishes takes its event's value as its original. Honoring is refused between any
+two characters one account plays: you cannot raise your own characters.
 
 Posthumous is unrestricted by design (Decision 7): this module adds no
 life-state or death check anywhere, and none should ever be added here.
@@ -32,6 +33,7 @@ from world.societies.knowledge_services import (
     knows_deed,
     scene_witness_personas,
 )
+from world.societies.legend_settlement import honor_headroom, raise_deed_by_honor
 from world.societies.models import (
     LegendEntry,
     LegendEvent,
@@ -92,6 +94,21 @@ class CannotHonorOwnDeedError(HonorRefused):
         super().__init__("You cannot honor your own deed.")
 
 
+class CannotHonorOwnAccountError(HonorRefused):
+    """A character cannot honor a deed done by a character the same account plays (#4599).
+
+    "You can't do things meant to help other players for yourself": the refusal names
+    only what the honorer already knows, that they play both characters.
+    """
+
+    # PLACEHOLDER player text: the maintainer confirms the wording before it merges.
+    def __init__(self) -> None:
+        super().__init__(
+            "You cannot honor a deed done by a character you also play. "
+            "Honor the deeds of other players' characters."
+        )
+
+
 class AlreadyHonoredError(HonorRefused):
     """This persona has already honored this deed (``unique_honor_per_honorer``)."""
 
@@ -150,10 +167,14 @@ class HonoreeAlreadyAnchoredError(HonorRefused):
 
 
 class DeedAtCeilingError(HonorRefused):
-    """The deed already carries as much legend as its event ever proved (Decision 2)."""
+    """The deed's legend has already grown to double what it first earned (#4599, rule 34)."""
 
+    # PLACEHOLDER player text: the maintainer confirms the wording before it merges.
     def __init__(self) -> None:
-        super().__init__("This deed's legend already matches everything its event proved.")
+        super().__init__(
+            "This deed's legend has already grown to twice what it first earned. "
+            "Honor another of that character's deeds."
+        )
 
 
 class DeedNotActiveError(HonorRefused):
@@ -225,6 +246,16 @@ def _resolve_anchor(
     return deed, anchor_event
 
 
+def refuse_own_characters(honorer: CharacterSheet, honoree: CharacterSheet) -> None:
+    """Refuse the honorer's own character, and any character one account plays with it."""
+    from world.roster.services.npc_lending import played_by_one_account  # noqa: PLC0415
+
+    if honoree.pk == honorer.pk:
+        raise CannotHonorOwnDeedError
+    if played_by_one_account(honorer, honoree):
+        raise CannotHonorOwnAccountError
+
+
 def _check_establish_eligibility(
     *,
     character_sheet: CharacterSheet,
@@ -234,8 +265,7 @@ def _check_establish_eligibility(
     deed_title: str | None,
 ) -> None:
     """Refusals specific to minting a NEW deed under an event."""
-    if honoree_persona.character_sheet_id == character_sheet.pk:
-        raise CannotHonorOwnDeedError
+    refuse_own_characters(character_sheet, honoree_persona.character_sheet)
     if anchor_event.deeds.filter(persona=honoree_persona, is_active=True).exists():
         raise HonoreeAlreadyAnchoredError
     if not deed_title:
@@ -258,8 +288,7 @@ def _check_amplify_eligibility(
     *, character_sheet: CharacterSheet, honorer_persona: Persona, deed: LegendEntry
 ) -> None:
     """Refusals specific to adding to an EXISTING deed."""
-    if deed.persona.character_sheet_id == character_sheet.pk:
-        raise CannotHonorOwnDeedError
+    refuse_own_characters(character_sheet, deed.persona.character_sheet)
     if not deed.is_active:
         raise DeedNotActiveError
     if not knows_deed(persona=honorer_persona, deed=deed):
@@ -350,15 +379,18 @@ def honor_deed(  # noqa: PLR0913
         except NoAvailableFavorTokenError as exc:
             raise InsufficientHaresError(hares_required) from exc
 
-        # --- Step 4: size it, clamped to the event's own ceiling ------------
-        existing_base_value = deed.base_value if deed is not None else 0
-        headroom = anchor_event.base_value - existing_base_value
-        if headroom <= 0:
-            raise DeedAtCeilingError
-        value = min(calibration.honor_value_added, headroom)
-
-        # --- Step 5: establish, or raise -------------------------------------
-        if establishing:
+        # --- Steps 4-5: size it, clamped to double the deed's original value --
+        added = calibration.honor_value_added
+        if deed is not None:
+            value = raise_deed_by_honor(deed, added=added)
+            if value <= 0:
+                raise DeedAtCeilingError
+            refresh_legend_views()
+        else:
+            original_value = anchor_event.base_value
+            value = min(added, honor_headroom(existing_value=0, original_value=original_value))
+            if value <= 0:
+                raise DeedAtCeilingError
             max_station = anchor_event.deeds.filter(is_active=True).aggregate(
                 models.Max("earned_at_level")
             )["earned_at_level__max"]
@@ -373,10 +405,9 @@ def honor_deed(  # noqa: PLR0913
                 earned_at_level=station,
                 event=anchor_event,
             )
-        else:
-            deed.base_value += value
-            deed.save(update_fields=["base_value"])
-            refresh_legend_views()
+            # An established deed measures "double" from its event's value.
+            deed.original_base_value = original_value
+            deed.save(update_fields=["original_base_value"])
 
         # --- Step 6: write the public journal, mirrored onto the deed -------
         journal = create_journal_entry(
