@@ -169,7 +169,7 @@ class WorthProperties(HypothesisTestCase):
 
     @given(
         risk=danger_steps,
-        step=st.integers(0, len(IMPACT_TIER_ORDER) - 2),
+        step=st.integers(1, len(IMPACT_TIER_ORDER) - 2),
         severity=st.sampled_from([s.value for s in StakeSeverity][2:]),
     )
     def test_a_wider_stake_at_lower_severity_is_about_equivalent(
@@ -179,7 +179,8 @@ class WorthProperties(HypothesisTestCase):
         city at stake with only modest danger ... more or less about equivalent."
 
         On the default sizes, one scope step up with two severity steps down stays within a
-        quarter of the value.
+        quarter of the value. The check starts at Local: Personal to Local is a four-fold step
+        at the placeholder sizes (12 and 50) since Family merged into Personal.
         """
         severity_order = [s.value for s in StakeSeverity]
         lowered = severity_order[severity_order.index(severity) - 2]
