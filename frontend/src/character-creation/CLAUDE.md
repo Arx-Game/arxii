@@ -84,6 +84,15 @@ field waits for the field's save, then finds nothing left to send. A stage's sav
 its own dirty state after it answers (`reset(getValues())`), or every later blur would
 send the same values again.
 
+## A list of one arrives open (#5204)
+
+Owner ruling 2026-11-18: "A list of one arrives open with its description and takes one
+click. Nothing is chosen for the player." Every pick list of `Entry` rows passes
+`open={isChosen || list.length === 1}`: the cities, beginnings, species (and the kinds
+under a parent species), Paths, traditions, gifts and techniques. Never select the sole
+entry for the player. The fighting styles show their description in the row itself and
+stay closed.
+
 ## A stage opens at its top (#5198)
 
 `CharacterCreationPage` sets the window's scroll to 0 when `draft.current_stage` changes,

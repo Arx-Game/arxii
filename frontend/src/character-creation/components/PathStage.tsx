@@ -162,7 +162,7 @@ export function PathStage({ draft }: PathStageProps) {
               tag={p.aspects.join(' · ') || 'Path'}
               tags={p.not_yet_implemented ? [NOT_YET_IMPLEMENTED] : undefined}
               chosen={isChosen}
-              open={isChosen}
+              open={isChosen || paths?.length === 1}
               onChoose={() => choose(p)}
               onSetAside={() => choose(null)}
               // Nothing is drawn for a Path with neither: no "none set" line.

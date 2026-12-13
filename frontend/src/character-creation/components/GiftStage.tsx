@@ -8,7 +8,8 @@
  * closed and unreadable (`gated`) until the step before it is done, and its
  * own body holds that step's picker. The funnel asks for no stat, skill or ritual name
  * (#5394): the magic check rolls the Path's, and the anima ritual is defined after
- * creation. Motif is a field below the funnel;
+ * creation. The motif and its facets are defined after creation too (#5204), so the
+ * funnel is followed by the Glimpse alone;
  * the Glimpse is mounted via `GlimpseSection` (#2427; folio-grammar
  * `GlimpseAxes` layout, #3675 fix round 1); GiftStage's own `section-h`
  * above it carries the chapter heading, `GlimpseSection` renders no
@@ -24,21 +25,12 @@ import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import {
-  ChapterLeaf,
-  Entry,
-  EntryList,
-  Field,
-  Marginalia,
-  Note,
-  RecordRail,
-  type RecordRow,
-  stageEyebrow,
-} from '../folio';
+import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow, stageEyebrow } from '../folio';
 import {
   useCGExplanations,
   useCGCombatStyles,
   useCGGifts,
+  useCGTechniqueOptions,
   useDraftOffers,
   useGlimpseTags,
   useAffinities,
@@ -55,10 +47,8 @@ import type {
   ResonanceWeightPick,
   Tradition,
 } from '../types';
-import { countNoun } from '../utils';
 import type { BeforeLeave } from '../types';
 import { Stage } from '../types';
-import { GiftFacetsField } from './gift/GiftFacetsField';
 import { GiftSelector } from './gift/GiftSelector';
 import { AXIS_STEPS } from '@/magic/components/glimpse/GlimpseFlow';
 import type { GlimpseAxisStep } from '@/magic/components/glimpse/glimpseTypes';
@@ -67,7 +57,7 @@ import { AXIS_DISPLAY_NAME, draftGlimpseMemory } from './gift/glimpseParts';
 import { MagicTrainingBlock } from './gift/MagicTrainingBlock';
 import { StrengthStep } from './gift/StrengthStep';
 import { StyleStep } from './gift/StyleStep';
-import { heaviestFirst, leadResonanceId, strengthPicksComplete } from '../resonanceWeights';
+import { heaviestFirst, strengthPicksComplete } from '../resonanceWeights';
 import { hasMagicTraining, isTrainingSpent, trainingHeading } from './gift/magicTraining';
 import { TechniqueSelector } from './gift/TechniqueSelector';
 import { TraditionStep } from './gift/TraditionStep';
@@ -79,7 +69,6 @@ interface GiftStageProps {
 }
 
 export interface GiftFormValues {
-  motif_description: string;
   glimpse_story: string;
 }
 
@@ -247,7 +236,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const resonanceWeights = draftData.gift_resonance_weights ?? [];
   const creationPoints = draft.resonance_creation_points;
   const selectedTechniqueIds = draftData.selected_technique_ids ?? [];
-  const picks = draft.starting_technique_picks;
 
   const completion = {
     tradition: draft.selected_tradition != null,
@@ -269,17 +257,24 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     draft.selected_tradition?.id
   );
   const giftName = cgGifts?.find((gift) => gift.id === giftId)?.name;
-  // The picks heaviest first: the step's gloss and the rail name them all, and the facets
-  // below belong to the heaviest.
+  // The picks heaviest first: the step's gloss and the rail name them all.
   const pickedNames = heaviestFirst(resonanceWeights)
     .map((pick) => resonances.find((r) => r.id === pick.resonance_id)?.name)
     .filter((name): name is string => name != null);
   const resonanceName = pickedNames.length > 0 ? pickedNames.join(', ') : undefined;
-  const leadResonanceName = resonances.find(
-    (r) => r.id === leadResonanceId(resonanceWeights)
-  )?.name;
   const resonanceGate = 'Choose a resonance first';
-  const techniqueCountLine = `${selectedTechniqueIds.length} of ${picks} chosen`;
+  // The Techniques step and the rail name the chosen techniques (#5204), from the same
+  // list TechniqueSelector fetches, asked for only once a gift is chosen.
+  const { data: techniqueOptions } = useCGTechniqueOptions(
+    completion.gift ? draft.id : undefined,
+    giftId ?? undefined,
+    draft.selected_species?.id
+  );
+  const techniqueNames =
+    selectedTechniqueIds
+      .map((id) => techniqueOptions?.find((technique) => technique.id === id)?.name)
+      .filter((name): name is string => name != null)
+      .join(', ') || undefined;
 
   // Magical training (#4659) is its own step after the Resonance: its fit bonuses count
   // the Gift and the resonance's affinity, so it opens only once both are picked. It
@@ -346,36 +341,24 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   };
 
   const form = useForm<GiftFormValues>({
-    defaultValues: {
-      motif_description: draftData.motif_description ?? '',
-      glimpse_story: draftData.glimpse_story ?? '',
-    },
+    defaultValues: { glimpse_story: draftData.glimpse_story ?? '' },
   });
   const { register } = form;
   useStageFormSave<GiftFormValues>(draft.id, form, onRegisterBeforeLeave);
 
   const rail = (
-    <>
-      <RecordRail
-        rows={[
-          ...record.head,
-          { label: 'Gift', value: giftName },
-          { label: 'Techniques', value: completion.gift ? techniqueCountLine : undefined },
-          { label: 'Resonance', value: resonanceName },
-          ...(showStyle ? [{ label: 'Style', value: chosenStyle?.name }] : []),
-          ...glimpseRows,
-          record.points,
-        ]}
-        ledger={stageEyebrow(draft.current_stage)}
-      />
-      <Marginalia id="note-gift">
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Techniques">
-          are capped at {countNoun(picks, 'pick')} at this stage; the budget comes from your
-          distinctions.
-        </Note>
-      </Marginalia>
-    </>
+    <RecordRail
+      rows={[
+        ...record.head,
+        { label: 'Gift', value: giftName },
+        { label: 'Techniques', value: techniqueNames },
+        { label: 'Resonance', value: resonanceName },
+        ...(showStyle ? [{ label: 'Style', value: chosenStyle?.name }] : []),
+        ...glimpseRows,
+        record.points,
+      ]}
+      ledger={stageEyebrow(draft.current_stage)}
+    />
   );
 
   return (
@@ -424,7 +407,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
           n={3}
           total={stepCount}
           name="Techniques"
-          value={completion.gift ? techniqueCountLine : undefined}
+          value={techniqueNames}
           done={completion.techniques}
           gated={!completion.gift}
           gateReason="Choose a gift first"
@@ -483,14 +466,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
           </FunnelStep>
         )}
       </EntryList>
-
-      <h2 className="section-h" id="motif-heading">
-        <HelpWord copyKey="magic_motif_heading">{copy?.magic_motif_heading ?? 'Motif'}</HelpWord>
-      </h2>
-      <Field id="motif" label="Motif" hint={copy?.magic_motif_desc}>
-        <textarea id="motif" rows={4} {...register('motif_description')} />
-      </Field>
-      <GiftFacetsField draft={draft} resonanceName={leadResonanceName} />
 
       <h2 className="section-h part-h" id="glimpse-heading">
         <HelpWord copyKey="magic_glimpse_heading">

@@ -35,7 +35,7 @@ vi.mock('../../../api', () => ({
   updateDraft: (...args: unknown[]) => updateDraftMock(...args),
 }));
 
-function renderSelector(draft: CharacterDraft) {
+function renderSelector(draft: CharacterDraft, gifts = mockCGGiftOptions) {
   const queryClient = createTestQueryClient();
   seedQueryData(
     queryClient,
@@ -44,7 +44,7 @@ function renderSelector(draft: CharacterDraft) {
       draft.selected_path?.id ?? null,
       draft.selected_tradition?.id ?? null
     ),
-    mockCGGiftOptions
+    gifts
   );
   seedQueryData(queryClient, characterCreationKeys.explanations(), {});
   // The gift options include a codex_entry_id (12) — CodexTerm/CodexModal mount
@@ -70,6 +70,23 @@ describe('GiftSelector', () => {
 
     expect(screen.getByText('Whispers of Shadow')).toBeInTheDocument();
     expect(screen.getByText('Flame Ascendant')).toBeInTheDocument();
+  });
+
+  // #5204 (owner ruling 2026-11-18): a list of one arrives open and nothing is chosen.
+  it('opens a list of one and selects nothing; a list of several stays closed', () => {
+    const draft = createMockDraft({
+      id: 1,
+      selected_tradition: mockTradition,
+      selected_path: mockPath,
+    });
+    const several = renderSelector(draft);
+    expect(several.container.querySelector('details.entry[open]')).toBeNull();
+    several.unmount();
+
+    const { container } = renderSelector(draft, mockCGGiftOptions.slice(0, 1));
+    expect(container.querySelector('details.entry')).toHaveAttribute('open');
+    expect(container.querySelector('li.chosen')).toBeNull();
+    expect(updateDraftMock).not.toHaveBeenCalled();
   });
 
   it("tags a Gift the draft's Tradition favors as Teaches well (#4659)", () => {

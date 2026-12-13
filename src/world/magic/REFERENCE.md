@@ -765,15 +765,15 @@ admin all converge on the same service layer.
   for the wire contract.
 - **Facets (#5021):** the same surfaces tie facets to claimed resonances:
   `services/motif_facet.py` (`bind_motif_facet` / `unbind_motif_facet` /
-  `motif_facet_bindings` / `tie_creation_facets`), `BindMotifFacetAction` /
+  `motif_facet_bindings`), `BindMotifFacetAction` /
   `UnbindMotifFacetAction` (`actions/definitions/motif_facet.py`), `motif bindfacet|
   unbindfacet <facet>=<resonance>`, `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`,
   `MotifFacetPanel`, and `MotifResonanceAssociationInline` in admin. Unlike styles a
   facet may sit on several resonances; the last tie of a facet a held perk needs
   cannot be removed (`FacetNeededByFlourish`) until the perk is refunded. Creation
-  picks facets for the gift resonance (`draft_data.selected_gift_facet_ids`), which opens
-  perks gated on them in `creation_personalization_options(facet_ids=)`; finalize
-  ties them before it writes the picks. See `docs/systems/magic.md`.
+  picks no facets (#5204): `creation_personalization_options` offers no perk that needs
+  a facet, and finalize seeds the Motif with the gift resonance alone. See
+  `docs/systems/magic.md`.
 
 ### Thread System (Resonance Pivot Spec A)
 

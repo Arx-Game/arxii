@@ -338,7 +338,7 @@ export function useSyncDistinctions(draftId: number) {
       queryClient.invalidateQueries({
         queryKey: distinctionKeys.lists(),
       });
-      // Invalidate draft to refresh stat_bonuses after cap enforcement
+      // Invalidate the draft: a card can move the statistics budget (free points)
       queryClient.invalidateQueries({
         queryKey: characterCreationKeys.draft(),
       });

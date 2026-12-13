@@ -6,6 +6,7 @@
  * (GET /api/character-creation/gifts/?draft_id=). Selecting a gift resets any
  * previously chosen techniques, since the technique catalog is scoped per-gift.
  * A Gift the draft's Tradition favors carries its own "Teaches well" tag (#4659).
+ * A list of one arrives open (#5204).
  */
 
 import { useEffect } from 'react';
@@ -95,7 +96,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
             tag={gift.kind}
             tags={gift.favored ? [copy?.gift_teaches_well ?? 'Teaches well'] : undefined}
             chosen={isSelected}
-            open={isSelected}
+            open={isSelected || gifts.length === 1}
             onChoose={() => handleSelect(gift.id)}
           >
             <p>{gift.description}</p>

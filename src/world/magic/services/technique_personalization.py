@@ -265,7 +265,8 @@ def seed_motif_from_gift_resonance(sheet: CharacterSheet, resonance: Resonance) 
 
     ``MotifResonance.is_from_gift`` documents that gift resonances are auto-populated,
     but nothing did it; without a Motif no perk with a ``required_facet`` can be bought
-    (``buy_thread_perk``'s facet check). Called at CG finalize (#4099).
+    (``buy_thread_perk``'s facet check). Called at CG finalize (#4099), which ties no
+    facets to it (#5204).
     """
     from world.magic.models import Motif, MotifResonance  # noqa: PLC0415
 

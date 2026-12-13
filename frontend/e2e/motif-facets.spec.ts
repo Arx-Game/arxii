@@ -7,7 +7,8 @@ import { test, expect, type Page, type Response } from '@playwright/test';
  * e2e_test_account (the real-test workflow runs it after the server starts): the
  * character "Wren Facetbinder", played by that account and holding Moonsilver; the
  * facets Wolf, Silk and Moon; and the account's creation draft at the Gift stage with
- * Moonsilver as its gift resonance. Runs with `--config e2e.backend.config.ts`.
+ * Moonsilver as its gift resonance (the stage asks for no motif or facets, #5204). Runs
+ * with `--config e2e.backend.config.ts`.
  *
  * Each test reads what it saved back from a fresh page load, so a write the page shows
  * but the server never kept fails here.
@@ -96,40 +97,22 @@ test.describe('tying facets to a resonance', () => {
     });
   });
 
-  test('the creation Gift stage saves a picked facet, and the page asks for nothing that is gone', async ({
+  // #5204: the motif and its facets are defined after creation, on the Spellbook above.
+  test('the creation Gift stage asks for no motif and no facets, and for nothing that is gone', async ({
     page,
   }) => {
     await logIn(page);
     const missing = watchNotFound(page);
 
     await page.goto('/characters/create');
-    const field = page.getByTestId('gift-facets-field');
-    await expect(field).toBeVisible({ timeout: 15000 });
-    await expect(field.getByText('Facets of Moonsilver')).toBeVisible();
-    await expect(field.getByText('0 of 5')).toBeVisible();
-
-    const saved = page.waitForResponse(
-      (r) => r.url().includes('/api/character-creation/drafts/') && r.request().method() === 'PATCH'
-    );
-    await pickFacet(page, field, 'Silk');
-    expect((await saved).status()).toBe(200);
-    await expect(field.getByText('1 of 5')).toBeVisible();
-
-    // A fresh load reads the pick back from the saved draft.
-    await page.reload();
-    const reloaded = page.getByTestId('gift-facets-field');
-    await expect(reloaded.getByRole('button', { name: 'Remove Silk' })).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(reloaded.getByText('1 of 5')).toBeVisible();
+    await expect(page.locator('#glimpse-heading')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('gift-facets-field')).toHaveCount(0);
+    await expect(page.locator('#motif')).toHaveCount(0);
+    await expect(page.locator('.chapter-column').getByText(/motif|facet/i)).toHaveCount(0);
     await page.screenshot({
-      path: test.info().outputPath('creation-silk-picked.png'),
+      path: test.info().outputPath('creation-no-motif.png'),
       fullPage: true,
     });
-
-    // Put the draft back the way the seed left it, through the same control.
-    await reloaded.getByRole('button', { name: 'Remove Silk' }).click();
-    await expect(reloaded.getByText('0 of 5')).toBeVisible();
 
     // The removed resonance-associations call (and anything else) never 404ed.
     expect(missing).toEqual([]);

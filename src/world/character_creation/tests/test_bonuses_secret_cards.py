@@ -45,7 +45,7 @@ class SecretCardsOffTheBonusesBandTest(FinalizationTestMixin, TestCase):
         DistinctionEffectFactory(distinction=card, target=charm, value_per_rank=10)
         self.draft = self._create_base_draft(
             first_name="Vey",
-            stats={**DEFAULT_STATS, "willpower": 30},
+            stats=DEFAULT_STATS,
             distinctions=[
                 {"distinction_id": card.pk, "distinction_name": CARD_NAME, "rank": 1, "cost": 0}
             ],

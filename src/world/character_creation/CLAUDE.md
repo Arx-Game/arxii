@@ -37,13 +37,19 @@ Character creation is a multi-stage process that guides players through creating
    style and the magical training allocation when they apply (renders the `GiftStage`
    funnel component; #2426 Task 10). There is no Anima Check: the stage asks for no stat,
    skill or ritual name (#5394, ADR-5394)
-7. **Attributes & Skills** - Primary stat allocation (cap-aware with distinction/species
-   bonuses) plus skill point allocation (moved in from Path, #2426 Task 9). The statistics
-   budget is `STAT_CREATION_BUDGET`, 350, plus net bonuses (#5223, owner ruling 2026-11-20:
-   "let's make the budget 350, so 110 starts unspent"): the default spread of twelve at 20
-   uses 240, every point has to be placed, and a stat stays within 10 to 50 in steps of 10.
-   A card's bonus or penalty moves the budget in whole stat points, rounded toward zero
-   (#5369: +15 adds 10, -7 takes nothing; floor division had taken 10 for a -7).
+7. **Attributes & Skills** - Primary stat allocation plus skill point allocation (moved in
+   from Path, #2426 Task 9). The statistics
+   budget is `STAT_CREATION_BUDGET`, 350, plus the species' net bonuses and the points a
+   card buys (#5223, owner ruling 2026-11-20: "let's make the budget 350, so 110 starts
+   unspent"): the default spread of twelve at 20 uses 240, every point has to be placed,
+   and a stat stays within 10 to 50 in steps of 10. A card moves the budget only through
+   an effect on the `attribute_free_points` target (`CharacterDraft.free_stat_points`), in
+   whole stat points rounded toward zero (#5369: +15 adds 10, -7 takes nothing). A card's
+   effect on a statistic or a skill never moves it (#5317): approval writes that effect as
+   a modifier on the sheet, and until #5317 it was added to the budget too, so it counted
+   twice. The draft's `stat_bonuses` are the species' alone. The Required content
+   dashboard lists every active card effect on a statistic or a skill
+   (`cards-on-a-statistic-or-skill`): the owner wants those on an aspect or a check type.
    Until #5223 the budget was the default spread itself, with nothing to place
 8. **Appearance** - Age, birthday, height, build, form traits (hair/eye color, etc.); its
    offered distinctions in authored sections (`AppearanceSection`, #3709); and the
@@ -262,7 +268,7 @@ for the five-branch validation gate this data must satisfy before submission.
   ledger row). `recompute_aura` then derives the starting aura, equal to the settled self, so
   a fresh character reads zero unsettled steps (two same-affinity Glimpse tags included) and
   a later gain extends the aura. The heaviest pick is the one resonance creation
-  needs where it can use only one (the Motif seed, the facet ties, the
+  needs where it can use only one (the Motif seed, the
   teaching fit; no longer an anima ritual, which creation does not make, #5394); every pick's codex entry is granted. Staff's Grant magic puts all the points
   on its single pick. `starting_aura_shares` and its 80/20 split are gone.
 - With no preferred resonances, as of #2971, thread provisioning is no longer skipped:
@@ -335,10 +341,11 @@ for the five-branch validation gate this data must satisfy before submission.
   (`TECHNIQUE_PERSONALIZATIONS_KEY`), parsed by `parse_personalization_picks` and
   pre-validated by `compute_magic_errors`/`_validate_technique_personalizations`. A pick
   for a since-deselected technique is silently ignored, never written. Whole call stays
-  inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Between the seed and
-  the picks, `tie_creation_facets` (#5021) ties `draft_data["selected_gift_facet_ids"]`
-  (`GIFT_FACETS_KEY`, validated by `_validate_gift_facets`) to the gift resonance, so a
-  facet-gated perk bought in creation qualifies once its facet is tied.
+  inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Creation ties no
+  facets to the seeded Motif and reads no motif text (#5204): a player writes the motif
+  and ties facets on the sheet after creation, so a perk that needs a facet is never
+  offered in creation. The draft keys `selected_gift_facet_ids` and `motif_description`
+  are gone.
 - **Trait/skill baseline stamp (#3055):** `_create_stat_values`/`_create_skill_values`/
   `_apply_post_cg_bonuses` (`services.py`) each also write a `traits.CharacterTraitChange`
   row (`source=CHARACTER_CREATION`, `old_value=0` for the brand-new stat/skill rows) —

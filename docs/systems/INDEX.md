@@ -416,15 +416,14 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `StyleViewSet` (`/api/items/styles/`). Consumer-side wiring (coherence walker,
     style-presentation endorsement) predates this issue — see `docs/systems/magic.md`.
   - **Motif facet binding (#5021):** `MotifResonanceAssociation` (cap 5/resonance) is
-    player-authorable in play and, for the gift resonance, in creation. Service
+    player-authorable in play. Service
     (`services/motif_facet.py`): `bind_motif_facet` / `unbind_motif_facet` /
-    `motif_facet_bindings` / `tie_creation_facets`; exceptions `FacetBindingCapExceeded` /
+    `motif_facet_bindings`; exceptions `FacetBindingCapExceeded` /
     `FacetNotBound` / `FacetNeededByFlourish` (+ `StyleResonanceUnclaimed`). Actions
     (`actions/definitions/motif_facet.py`): `BindMotifFacetAction` /
     `UnbindMotifFacetAction`. Telnet: `motif bindfacet|unbindfacet <facet>=<resonance>`.
     Web: `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`; admin facet inline on
-    `MotifResonanceAdmin`. CG: `draft_data.selected_gift_facet_ids` opens facet-gated
-    perks in `creation_personalization_options(facet_ids=)`. See
+    `MotifResonanceAdmin`. CG picks no facets and offers no facet-gated perk (#5204). See
     `docs/systems/magic.md`.
   - **Thread perks (ADR-4458, #4458) [BUILT & WIRED]:** one staff-authored catalog, `ThreadPerk`
     (`models/perks.py`; the vow pick table renamed and widened; `name` unique, `target_kind`

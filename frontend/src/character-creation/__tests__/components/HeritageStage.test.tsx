@@ -201,6 +201,81 @@ describe('HeritageStage', () => {
     });
   });
 
+  // Owner ruling 2026-11-18 (#5204): "A list of one arrives open with its description and
+  // takes one click. Nothing is chosen for the player."
+  describe('a list of one arrives open', () => {
+    async function openEntries(
+      draft: typeof mockDraftWithArea,
+      seed: (queryClient: ReturnType<typeof createTestQueryClient>) => void,
+      listName: string
+    ) {
+      const queryClient = createTestQueryClient();
+      seedHeritageStageData(queryClient);
+      seed(queryClient);
+      const view = renderWithCharacterCreationProviders(
+        <HeritageStage draft={draft} onStageSelect={mockOnStageSelect} />,
+        { queryClient }
+      );
+      const list = await screen.findByRole('list', { name: listName });
+      const found = {
+        open: list.querySelectorAll('details[open]').length,
+        chosen: list.querySelectorAll('li.chosen').length,
+      };
+      view.unmount();
+      return found;
+    }
+
+    it('opens the one beginning and chooses nothing; two beginnings stay closed', async () => {
+      const draft = { ...mockDraftWithArea, selected_beginnings: null };
+      expect(await openEntries(draft, () => {}, 'Beginnings')).toEqual({ open: 0, chosen: 0 });
+      const oneBeginning = (queryClient: ReturnType<typeof createTestQueryClient>) =>
+        seedQueryData(queryClient, characterCreationKeys.beginnings(mockStartingArea.id), [
+          mockBeginnings,
+        ]);
+      expect(await openEntries(draft, oneBeginning, 'Beginnings')).toEqual({ open: 1, chosen: 0 });
+    });
+
+    it('opens the one kind under a parent species; two kinds stay closed', async () => {
+      const kind = (id: number, name: string) => ({
+        ...mockSpeciesElf,
+        id,
+        name,
+        parent: 50,
+        parent_name: 'Fey',
+      });
+      const withKinds = (queryClient: ReturnType<typeof createTestQueryClient>) =>
+        seedQueryData(queryClient, characterCreationKeys.species(), [
+          mockSpeciesHuman,
+          kind(51, 'Sidhe'),
+          kind(52, 'Pooka'),
+        ]);
+      const allowing = (ids: number[]) => ({
+        ...mockDraftWithArea,
+        selected_beginnings: { ...mockBeginnings, allowed_species_ids: [1, ...ids] },
+      });
+      expect(await openEntries(allowing([51, 52]), withKinds, 'Fey kinds')).toEqual({
+        open: 0,
+        chosen: 0,
+      });
+      expect(await openEntries(allowing([51]), withKinds, 'Fey kinds')).toEqual({
+        open: 1,
+        chosen: 0,
+      });
+    });
+
+    it('opens the one species and chooses nothing; two species stay closed', async () => {
+      expect(await openEntries(mockDraftWithArea, () => {}, 'Species')).toEqual({
+        open: 0,
+        chosen: 0,
+      });
+      const oneSpecies = {
+        ...mockDraftWithArea,
+        selected_beginnings: { ...mockBeginnings, allowed_species_ids: [1] },
+      };
+      expect(await openEntries(oneSpecies, () => {}, 'Species')).toEqual({ open: 1, chosen: 0 });
+    });
+  });
+
   describe('Species Selection', () => {
     it('shows species cards', async () => {
       const queryClient = createTestQueryClient();

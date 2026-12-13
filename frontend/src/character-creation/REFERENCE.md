@@ -182,8 +182,9 @@ character-creation/
     │                        #   shows nothing chosen so the player picks again;
     │                        #   `resonanceWeights.ts` holds the pure helpers)
     │                        #   → [fighting style, #4921] → [magical training, #4659],
-    │                        #   plus an always-visible Motif textarea and the guided
-    │                        #   Glimpse flow (#2426 Task 10; Glimpse redesign #2427).
+    │                        #   then the guided Glimpse flow (#2426 Task 10; Glimpse
+    │                        #   redesign #2427). No Motif box and no facets control
+    │                        #   (#5204): both are defined after creation.
     │                        #   The Resonance is the fourth step and the last one every
     │                        #   draft has. There is no Anima Check step (#5394): the
     │                        #   stage asks for no stat, skill or ritual name, because
@@ -393,7 +394,8 @@ character-creation/
     │   │                        #   `useAffinities`) sits under the question for its
     │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
-    │   │                        #   Tradition favors is tagged "Teaches well" (#4659)
+    │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
+    │   │                        #   list of one arrives open (#5204)
     │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "What <Tradition> taught you"
     │   │                        #   funnel step (#4659), after the Resonance step, gated on
     │   │                        #   a Gift and a resonance (its bonuses read both), open
@@ -417,7 +419,10 @@ character-creation/
     │   │                        #   closed entry (Entry's `profile` slot; the lines in
     │   │                        #   `styleLines.ts`), never its vows; saves
     │   │                        #   selected_combat_style_id. The training step waits on it
-    │   ├── TechniqueSelector.tsx # Technique catalog, grouped by category, budget-capped
+    │   ├── TechniqueSelector.tsx # Technique catalog, grouped by category, budget-capped;
+    │   │                        #   no counter and no "Pool" tag, "Choose up to N
+    │   │                        #   techniques" only when N is more than one, and a list
+    │   │                        #   of one arrives open (#5204)
     │   ├── GlimpseSection.tsx   # CG state binder for the Glimpse (#2427, #5292): draft
     │   │                        #   reads, updateDraft writes (draft_data.glimpse_tag_ids,
     │   │                        #   draft_data.glimpse_memory), the copy query. Under
@@ -725,7 +730,8 @@ and there are no tiers.
 A draft fixture needs `striking_features` and `striking_qualities`; `createMockDraft` gives
 no rows and the three qualities.
 
-The Gift stage's typed fields are the motif and the Glimpse story. The Resonance step
+The Gift stage's one typed field is the Glimpse story; the motif and its facets are
+defined after creation (#5204). The Resonance step
 stays open once the player picks in it this visit (`resonancePicked` in `GiftStage`): one
 feeling completes the step, with its second question and slider still to answer. The
 Anima Check step, which did the same for its ritual name, is gone (#5394).

@@ -451,9 +451,9 @@ nothing wrote them, so no facet-gated perk could ever qualify. Built:
   is refused until the perk is refunded (`FacetNeededByFlourish`; it was a signed flourish
   until #4458).
 - **Staff fix them** in the facet inline on the Motif Resonance admin page.
-- **In creation (optional).** The Gift stage's Motif takes up to five facets for the gift
-  resonance; a creation-costed perk gated on a picked facet is then offered in "make
-  it yours", and finalize ties the facets before the perk is written.
+- **Not in creation (#5204).** Until 2026-12-12 the Gift stage's Motif took up to five
+  facets for the gift resonance. Now creation ties no facets and offers no perk that needs
+  one: the motif and its facets are defined after creation (owner ruling 2026-12-12).
 - Detail: `docs/systems/magic.md` "Player-facing facet binding (#5021)".
 
 ## Where you stand matters: a gift's substance (#5018, ADR-5018, BUILT 2026-11-09; reshaped by #5125)

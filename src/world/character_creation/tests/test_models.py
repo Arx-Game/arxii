@@ -2,7 +2,7 @@
 Tests for character creation models.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import AccountFactory
@@ -624,7 +624,7 @@ class PathStageCompletionTest(TestCase):
 
 
 class DistinctionStatBonusTests(TestCase):
-    """Test distinction stat bonuses affect budget, not individual stat caps."""
+    """What a held card does to the statistics budget (#5317): nothing, unless it buys points."""
 
     @classmethod
     def setUpTestData(cls):
@@ -649,111 +649,22 @@ class DistinctionStatBonusTests(TestCase):
         draft.draft_data["distinctions"] = distinctions
         draft.save(update_fields=["draft_data"])
 
-    def test_get_stat_bonuses_from_distinctions_empty(self):
-        """No distinctions means no bonuses."""
+    @tag("regression")
+    def test_a_card_on_a_statistic_or_a_skill_gives_no_points_to_place(self):
+        """Regression for #5317. A card's +10 on a statistic, and a card's +10 on a skill,
+        were each added to the statistics budget and also written as a modifier at
+        approval, so the bonus counted twice. The budget is the owner's 350 (#5223)
+        whatever such a card gives, and a penalty takes nothing from it."""
+        survival = ModifierTargetFactory(name="survival", category=self.stat_category)
         draft = CharacterDraftFactory()
-        bonuses = draft.get_stat_bonuses_from_distinctions()
-        assert bonuses == {}
-
-    def test_get_stat_bonuses_from_distinctions_with_effect(self):
-        """Distinction with stat effect returns its bonus in stored units."""
-        distinction = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=distinction,
-            target=self.strength_type,
-            value_per_rank=10,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, distinction)
-        bonuses = draft.get_stat_bonuses_from_distinctions()
-        assert bonuses == {"strength": 10}
-
-    def test_get_all_stat_bonuses_combines_heritage_and_distinctions(self):
-        """All bonuses aggregated from both species and distinctions."""
-        distinction = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=distinction,
-            target=self.strength_type,
-            value_per_rank=10,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, distinction)
-        bonuses = draft.get_all_stat_bonuses()
-        assert bonuses["strength"] == 10
-
-    def test_budget_increases_with_positive_distinction_bonus(self):
-        """Budget = 240 + 10 = 250 with a +10 distinction bonus."""
-        distinction = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=distinction,
-            target=self.strength_type,
-            value_per_rank=10,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, distinction)
-        base = STAT_CREATION_BUDGET
-        assert draft.calculate_stat_budget() == base + 10
-
-    def test_budget_decreases_with_negative_distinction_bonus(self):
-        """Budget = 240 - 10 = 230 with a -10 distinction penalty."""
-        distinction = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=distinction,
-            target=self.strength_type,
-            value_per_rank=-10,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, distinction)
-        base = STAT_CREATION_BUDGET
-        assert draft.calculate_stat_budget() == base - 10
-
-    def test_penalty_under_a_whole_point_takes_nothing(self):
-        """A -7 is less than one stat point, so it takes none; -15 takes one (#5369)."""
-        small = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=small,
-            target=self.strength_type,
-            value_per_rank=-7,
-            description="",
-        )
-        large = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=large,
-            target=self.agility_type,
-            value_per_rank=-15,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, small)
-        self._add_distinction_to_draft(draft, large)
-        assert draft.get_stat_bonuses_from_distinctions() == {"strength": 0, "agility": -10}
-        assert draft.calculate_stat_budget() == STAT_CREATION_BUDGET - 10
-
-    def test_stacking_bonuses_increase_budget(self):
-        """Multiple distinction bonuses stack and increase budget."""
-        d1 = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=d1,
-            target=self.strength_type,
-            value_per_rank=10,
-            description="",
-        )
-        d2 = DistinctionFactory()
-        DistinctionEffectFactory(
-            distinction=d2,
-            target=self.agility_type,
-            value_per_rank=10,
-            description="",
-        )
-        draft = CharacterDraftFactory()
-        self._add_distinction_to_draft(draft, d1)
-        self._add_distinction_to_draft(draft, d2)
-        base = STAT_CREATION_BUDGET
-        assert draft.calculate_stat_budget() == base + 20
+        for target, value in ((self.strength_type, 10), (survival, 10), (self.agility_type, -10)):
+            card = DistinctionFactory()
+            DistinctionEffectFactory(
+                distinction=card, target=target, value_per_rank=value, description=""
+            )
+            self._add_distinction_to_draft(draft, card)
+            assert draft.calculate_stat_budget() == 350
+        assert draft.calculate_points_remaining() == 110
 
 
 class CGPointsCalculationTests(TestCase):

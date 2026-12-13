@@ -3,7 +3,7 @@
  *
  * Covers the funnel-as-entries shell: step names/tags always render, later
  * steps stay gated (and their pickers unmounted) until the step before them
- * is done, and the motif field is present. The individual pickers
+ * is done, and the stage holds no motif field (#5204). The individual pickers
  * (TraditionPicker, GiftSelector, TechniqueSelector, GlimpseSection) have their
  * own test files. The funnel has no Anima Check step (#5394).
  */
@@ -15,6 +15,7 @@ import { GiftStage } from '../../components/GiftStage';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
 import type {
   CGCombatStyleOption,
+  CGTechniqueOption,
   CharacterDraft,
   GlimpseTagOption,
   OffersResponse,
@@ -24,6 +25,7 @@ import {
   createMockDraft,
   mockBeginnings,
   mockCGExplanations,
+  mockCGTechniqueOptionPool,
   mockPath,
   mockResonances,
   mockSelfTaughtTradition,
@@ -51,6 +53,7 @@ const strengthResonances: Resonance[] = [
   },
 ];
 let combatStyles: CGCombatStyleOption[] = [];
+let techniqueOptions: CGTechniqueOption[] = [];
 const updateDraftMutate = vi.fn();
 
 vi.mock('../../queries', async (importOriginal) => ({
@@ -63,7 +66,7 @@ vi.mock('../../queries', async (importOriginal) => ({
   useTraditionPerspectives: () => ({ data: [] }),
   useCGGifts: () => ({ data: [], isLoading: false }),
   useCGCombatStyles: () => ({ data: combatStyles }),
-  useCGTechniqueOptions: () => ({ data: [], isLoading: false }),
+  useCGTechniqueOptions: () => ({ data: techniqueOptions, isLoading: false }),
   useGlimpseTags: () => ({ data: glimpseTags, isLoading: false }),
   useDraftOffers: () => ({
     data: glimpseOffers,
@@ -86,6 +89,7 @@ beforeEach(() => {
   glimpseTags = [];
   cgExplanations = mockCGExplanations;
   combatStyles = [];
+  techniqueOptions = [];
   updateDraftMutate.mockReset();
   // jsdom has no canvas: the aura draws nothing, the step still renders.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -131,12 +135,28 @@ describe('GiftStage (folio)', () => {
     expect(screen.queryByLabelText('Statistic')).not.toBeInTheDocument();
   });
 
-  it('offers the motif as a field', () => {
-    const draft = createMockDraft({ selected_path: mockPath });
-    renderWithCharacterCreationProviders(
+  // #5204: the motif and its facets are defined after creation, and the stage shows no
+  // counter or note about how many techniques may be taken.
+  it('asks for no motif or facets, and names the chosen technique in place of a count', () => {
+    techniqueOptions = [mockCGTechniqueOptionPool];
+    const draft = createMockDraft({
+      selected_path: mockPath,
+      selected_tradition: mockTradition,
+      draft_data: {
+        selected_gift_id: 1,
+        selected_technique_ids: [mockCGTechniqueOptionPool.id],
+      },
+    });
+    const { container } = renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByLabelText(/motif/i)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/motif|facet|of 1 chosen|capped at/i);
+    const row = Array.from(container.querySelectorAll('.record-rail .row')).find(
+      (candidate) => candidate.querySelector('dt')?.textContent === 'Techniques'
+    );
+    expect(row?.querySelector('dd')).toHaveTextContent('Shadow Strike');
+    const steps = Array.from(screen.getByRole('list', { name: 'Gift steps' }).children);
+    expect(steps[2]).toHaveTextContent('Shadow Strike');
   });
 
   it("prints the tradition's state line on its entry", () => {

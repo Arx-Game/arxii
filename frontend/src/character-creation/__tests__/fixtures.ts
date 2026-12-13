@@ -1397,8 +1397,6 @@ export const mockCGExplanations: Record<string, string> = {
   magic_intro: 'Configure your magical abilities.',
   magic_gift_heading: 'Gift',
   magic_gift_desc: 'Select your magical gift.',
-  magic_motif_heading: 'Motif',
-  magic_motif_desc: 'Choose your magical motif.',
   magic_glimpse_heading: 'Glimpse',
   magic_glimpse_desc: 'Describe your magical glimpse.',
   appearance_heading: 'Appearance',

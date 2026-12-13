@@ -51,7 +51,7 @@ def seed_motif_facet_spec(*, username: str) -> MotifFacetSeed:
 
     The character is played by the account (an open tenure, the account's selected
     entry), so the Spellbook shows the Facets panel. The draft sits at the Gift stage with
-    Moonsilver as its gift resonance, so the creation page shows "Facets of Moonsilver".
+    Moonsilver as its gift resonance; the stage asks for no motif and no facets (#5204).
     """
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
 

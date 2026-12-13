@@ -272,8 +272,9 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         )
         draft = self._create_base_draft(
             first_name="Wren",
-            # The charm card at rank 2 widens the statistics budget by 20.
-            stats={**DEFAULT_STATS, "willpower": 40},
+            # The charm card at rank 2 is a bonus on the sheet and adds no points to place
+            # (#5317), so the statistics are the plain 350.
+            stats=DEFAULT_STATS,
             concept="A doorwarden with a past",
             quote="Mind the step.",
             background="Raised over a tavern.",
