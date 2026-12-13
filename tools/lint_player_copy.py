@@ -139,9 +139,9 @@ _NOBODY_VERBS = frozenset(
 # Words ending in -s or -ed after "nobody" that are not a verb.
 _NOBODY_NOT_VERBS = frozenset(
     {
-        "always", "sometimes", "besides", "perhaps", "this", "his", "its", "yes", "less",
+        "sometimes", "besides", "perhaps", "this", "his", "its", "yes", "less",
         "plus", "thus", "towards", "afterwards", "upstairs", "downstairs", "indoors",
-        "outdoors", "nowadays", "ahead", "instead", "indeed", "need", "seed", "weed",
+        "outdoors", "nowadays", "ahead", "instead", "indeed", "seed", "weed",
         "feed", "speed", "breed", "hundred",
     }
 )  # fmt: skip

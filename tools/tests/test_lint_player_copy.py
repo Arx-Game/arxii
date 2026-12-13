@@ -124,8 +124,10 @@ def test_a_nobody_clause_with_a_verb_is_flagged():
         "<p>Nobody is told.</p>\n"
         "<p>Nobody can open it.</p>\n"
         "<p>Nobody else ever saw it.</p>\n"
+        "<p>Nobody always wins.</p>\n"
+        "<p>No one need know.</p>\n"
     )
-    assert rules(source, TSX) == [(n, "NOBODY_CLAUSE") for n in range(1, 6)]
+    assert rules(source, TSX) == [(n, "NOBODY_CLAUSE") for n in range(1, 8)]
 
 
 def test_a_nobody_clause_in_python_game_output_is_flagged():
