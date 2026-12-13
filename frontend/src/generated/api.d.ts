@@ -38972,7 +38972,6 @@ export interface components {
     };
     /**
      * @description * `personal` - Personal
-     *     * `family` - Family
      *     * `local` - Local
      *     * `city` - City
      *     * `regional` - Regional
@@ -38980,7 +38979,7 @@ export interface components {
      *     * `world` - World
      * @enum {string}
      */
-    ImpactTierEnum: 'personal' | 'family' | 'local' | 'city' | 'regional' | 'nation' | 'world';
+    ImpactTierEnum: 'personal' | 'local' | 'city' | 'regional' | 'nation' | 'world';
     IncomeStreamRow: {
       id: number;
       name: string;
@@ -41753,7 +41752,6 @@ export interface components {
        * @description How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -41825,7 +41823,6 @@ export interface components {
        * @description How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -41917,7 +41914,6 @@ export interface components {
        * @description How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -48953,7 +48949,6 @@ export interface components {
        * @description How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -49504,7 +49499,6 @@ export interface components {
        * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -49718,7 +49712,6 @@ export interface components {
        * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -55068,7 +55061,6 @@ export interface components {
        * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -55171,7 +55163,6 @@ export interface components {
        * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -55944,7 +55935,6 @@ export interface components {
        * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -56000,7 +55990,6 @@ export interface components {
        * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -56112,7 +56101,6 @@ export interface components {
        * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
-       *     * `family` - Family
        *     * `local` - Local
        *     * `city` - City
        *     * `regional` - Regional
@@ -62817,14 +62805,13 @@ export interface operations {
         status?: 'changes_requested' | 'cleared' | 'pending';
         /**
          * @description * `personal` - Personal
-         *     * `family` - Family
          *     * `local` - Local
          *     * `city` - City
          *     * `regional` - Regional
          *     * `nation` - Nation
          *     * `world` - World
          */
-        tier?: 'city' | 'family' | 'local' | 'nation' | 'personal' | 'regional' | 'world';
+        tier?: 'city' | 'local' | 'nation' | 'personal' | 'regional' | 'world';
       };
       header?: never;
       path?: never;

@@ -172,8 +172,8 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         when this GM_MARKED beat completed via the mission→beat seam (#3560).
         Blank for an actual GM manual call.
 
-    ``danger_declared_after`` - danger the GM says the beat carried that nobody wrote down
-        ahead (#4599, rule 31). The serializer already capped it by the GM's level cap;
+    ``danger_declared_after`` - danger the GM adds when marking the beat, beyond the risk set
+        beforehand (#4599, rule 31). The serializer already capped it by the GM's level cap;
         settlement takes the higher of it and the contract's locked risk.
 
     Defensive assertions (programmer errors — the API serializer validates these

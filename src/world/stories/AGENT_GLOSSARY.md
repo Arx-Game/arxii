@@ -245,9 +245,9 @@ posture, ADR-0033/ADR-0086).
 _Avoid_: custody check result, permission verdict.
 
 **Scope**:
-`Story.scope` (renamed from `Story.impact_tier`; `ImpactTier`: PERSONAL / FAMILY / LOCAL / CITY /
-REGIONAL / NATION / WORLD, default LOCAL, #2003, widened to seven steps by
-#4599) — how big a story is, authored by the story's
+`Story.scope` (renamed from `Story.impact_tier`; `ImpactTier`: PERSONAL / LOCAL / CITY /
+REGIONAL / NATION / WORLD, default LOCAL, #2003, widened to six steps by
+#4599, Family merged into Personal by ADR-4599-B) — how big a story is, authored by the story's
 Lead GM at pitch time and frozen once a review is CLEARED. "Scope" means size everywhere: the same
 `ImpactTier` ladder sizes a stake and a mission (`Stake.scope`, `MissionTemplate.scope`),
 a stake's scope may not exceed its story's scope, and a GM's level caps the widest scope they may write (`GMLevelCap.max_impact_tier`).

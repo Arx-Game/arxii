@@ -74,8 +74,9 @@ system-agnostic inputs, ADR-0010) and the seam prices it. Per participant:
    chance of death pays something, and each step down at least halves the value. Safe play
    cannot advance anyone.
 2. **Worth.** The sum over held stakes of scope size x severity size x held share. A stake
-   lost adds nothing; a source with no stakes counts as 100%. `ImpactTier` has seven scope
-   steps (Personal, Family, Local, City, Regional, Nation, World).
+   lost adds nothing; a source with no stakes counts as 100%. `ImpactTier` has six scope
+   steps (Personal, Local, City, Regional, Nation, World). Personal covers the characters and
+   their families: heroism starts when strangers are at risk (ADR-4599-B).
 3. **Stage.** A beat pays a share (10%) scaled by its **fight size** (skirmish 50, fight 100,
    major 150, battle 200); the **story end** pays 100% once per table run (per progress
    record), summing every staked beat that table completed; a **mission end** and an Audere

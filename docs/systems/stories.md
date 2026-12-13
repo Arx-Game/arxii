@@ -94,8 +94,8 @@ from world.stories.constants import (
     BeatVisibility,         # HINTED, SECRET, VISIBLE
     AssistantClaimStatus,   # REQUESTED, APPROVED, REJECTED, CANCELLED, COMPLETED
     SessionRequestStatus,   # OPEN, SCHEDULED, RESOLVED, CANCELLED
-    # ImpactTier now lives in world.societies.constants (#4599): seven scope steps,
-    # PERSONAL / FAMILY / LOCAL (default) / CITY / REGIONAL / NATION / WORLD, used for a story's
+    # ImpactTier now lives in world.societies.constants (#4599): six scope steps,
+    # PERSONAL / LOCAL (default) / CITY / REGIONAL / NATION / WORLD, used for a story's
     # scope, a stake's scope and a mission's scope ("scope" always means size). canon_review_class() maps CITY/REGIONAL to
     # the review REGIONAL gets and NATION/WORLD to the review WORLD gets (#2003, ADR-0101).
     CanonReviewStatus,      # PENDING, CLEARED, CHANGES_REQUESTED — lifecycle of a
@@ -764,7 +764,7 @@ Append-only audit ledger. One row per beat outcome event. Owner-aware: exactly o
 | `outcome` | BeatOutcome | |
 | `era` | FK → Era (nullable) | Active era at completion |
 | `gm_notes` | TextField | |
-| `danger_declared_after` | RenownRisk | Danger a GM declared when marking a GM_MARKED beat that nobody wrote down ahead (#4599). Capped by `GMLevelCap.max_beat_risk`; settlement takes the higher of this and the contract's locked risk. Shown on the story log to the Lead GM and staff |
+| `danger_declared_after` | RenownRisk | Danger a GM adds when marking a GM_MARKED beat, beyond the risk set beforehand (#4599). Capped by `GMLevelCap.max_beat_risk`; settlement takes the higher of this and the contract's locked risk. Shown on the story log to the Lead GM and staff |
 | `stake_activation` | OneToOne → StakeContractActivation (nullable, SET_NULL) | The contract this completion settled, so a table's run can be summed at its story end (#4599) |
 | `recorded_at` | DateTimeField (auto_now_add) | |
 

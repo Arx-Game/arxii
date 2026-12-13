@@ -2206,7 +2206,7 @@ class MarkBeatInputSerializer(serializers.Serializer):
         required=False,
         default=RenownRisk.NONE,
         help_text=(
-            "Danger nobody wrote down ahead that the beat turned out to carry (#4599). "
+            "Danger a GM adds when marking the beat, beyond the risk set beforehand (#4599). "
             "Allowed but discouraged; never above the risk your GM level may author."
         ),
     )

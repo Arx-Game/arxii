@@ -1586,7 +1586,7 @@ class BeatCompletion(SharedMemoryModel):
         default=RenownRisk.NONE,
         db_default=RenownRisk.NONE.value,
         help_text=(
-            "Danger a GM declared when marking this beat that nobody wrote down ahead "
+            "Danger a GM adds when marking this beat, beyond the risk set beforehand "
             "(#4599, rule 31). Allowed but discouraged; capped by the GM's level. "
             "Settlement takes the higher of this and the contract's locked risk."
         ),

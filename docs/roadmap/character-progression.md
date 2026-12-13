@@ -145,7 +145,7 @@ mint sites were retargeted through it or zeroed.
 **Reworked by #4599 (ADR-4599).** The per-person peril floor is gone: a deed is
 danger x worth x stage x fight size, every size a percent in the staff-editable
 `LegendSize` table (placeholder defaults), and authored amounts are ceilings. Built:
-seven-step scope on stories, stakes and missions with a GM level cap; a story-end
+six-step scope on stories, stakes and missions with a GM level cap; a story-end
 payout once per table; notable-foe deeds in combat; a standoff priced from its
 fight risk; danger declared after a beat; and honors capped at double a deed's
 `original_base_value`, refusing any character one account plays. Open for the owner:

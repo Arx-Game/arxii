@@ -324,7 +324,7 @@ export interface MarkBeatBody {
   outcome: BeatOutcome;
   gm_notes?: string;
   progress_id?: number | null;
-  /** Danger nobody wrote down ahead that the beat turned out to carry (#4599). */
+  /** Danger a GM adds when marking the beat, beyond the risk set beforehand (#4599). */
   danger_declared_after?: BeatRisk;
 }
 

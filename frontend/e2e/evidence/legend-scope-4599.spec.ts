@@ -11,7 +11,7 @@ import { test, expect, type Locator, type Page, type TestInfo } from '@playwrigh
  * "Defend the mill" (already marked a Success with High danger declared afterwards).
  *
  * Expected, written from the spec and the approved demo before running:
- *  1. Stake form (the author page, the beat's Stakes panel): the stake's Scope list holds the seven
+ *  1. Stake form (the author page, the beat's Stakes panel): the stake's Scope list holds the six
  *     steps, Personal to World, in that order, and every row is drawn open (the list's size is
  *     raised for the screenshot, because a native dropdown is not part of a page screenshot).
  *     Regional is picked and the hint under it reads "A province, or a great house's lands."
@@ -31,7 +31,7 @@ const EPISODE_TITLE = 'The Host Arrives';
 const STAKE_BEAT = 'Hold the ford at nightfall';
 const OPEN_BEAT = "Parley with the raiders' envoy";
 const VIEWPORT = { width: 1440, height: 1100 };
-const REACHES = ['Personal', 'Family', 'Local', 'City', 'Regional', 'Nation', 'World'];
+const REACHES = ['Personal', 'Local', 'City', 'Regional', 'Nation', 'World'];
 const REGIONAL_HINT = "A province, or a great house's lands.";
 const DANGER_REFUSAL =
   "A GM's level does not permit danger above high. Danger up to high is allowed.";
@@ -98,9 +98,7 @@ test('mark beat dialog: danger declared afterwards', async ({ page }, testInfo) 
   await beatRow(page, OPEN_BEAT).getByRole('button', { name: 'Mark', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Danger found in play')).toBeVisible({ timeout: 30000 });
-  await expect(dialog.getByText('Use this only for danger nobody wrote down ahead.')).toHaveCount(
-    0
-  );
+  await expect(dialog.getByText('Use this only for danger')).toHaveCount(0);
   const danger = dialog.locator('#mark-beat-danger');
   expect(await danger.locator('option').allTextContents()).toEqual([
     'None',

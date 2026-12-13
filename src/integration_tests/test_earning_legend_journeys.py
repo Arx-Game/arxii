@@ -412,12 +412,12 @@ class DangerAndScopeSetTheValue(_Village):
         # Every beat holds a removal (100%) and pays a beat's 10% share. By hand:
         #   Moderate (50) at City (100%):     50 x 1.00 x 0.1 = 5
         #   Moderate (50) at Regional (200%): 50 x 2.00 x 0.1 = 10
-        #   Moderate (50) at Family (25%):    50 x 0.25 x 0.1 = 1.25, which pays 1
+        #   Moderate (50) at Personal (12%):  50 x 0.12 x 0.1 = 0.6, which pays 1
         #   Low (10) at Regional (200%):      10 x 2.00 x 0.1 = 2
         cases = [
             ("Ysmay", RenownRisk.MODERATE, ImpactTier.CITY, 5),
             ("Hobb", RenownRisk.MODERATE, ImpactTier.REGIONAL, 10),
-            ("Wren", RenownRisk.MODERATE, ImpactTier.FAMILY, 1),
+            ("Wren", RenownRisk.MODERATE, ImpactTier.PERSONAL, 1),
             ("Lowen", RenownRisk.LOW, ImpactTier.REGIONAL, 2),
         ]
         for name, risk, scope, expected in cases:

@@ -40,8 +40,11 @@ export const SEVERITY_OPTIONS: { value: StakeSeverity; label: string }[] = [
 
 // Mirrors `world.societies.constants.ImpactTier`: how big the thing wagered is, narrowest first.
 export const SCOPE_OPTIONS: { value: string; label: string; hint: string }[] = [
-  { value: 'personal', label: 'Personal', hint: "The characters' own lives and belongings." },
-  { value: 'family', label: 'Family', hint: 'One family or household.' },
+  {
+    value: 'personal',
+    label: 'Personal',
+    hint: 'The characters and those close to them: families and friends.',
+  },
   { value: 'local', label: 'Local', hint: 'A village, a neighborhood, or a single business.' },
   { value: 'city', label: 'City', hint: 'A whole city.' },
   {
