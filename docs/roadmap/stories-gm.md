@@ -487,10 +487,10 @@ on new story progress.
 
 The #2003 canon-review lifecycle (`CanonReview`, `CanonReviewViewSet`,
 `story_is_cleared` gating) shipped with no production caller ever creating a
-review row — a Lead GM setting `story impact <id>=regional|world` produced a
+review row — a Lead GM setting `story scope <id>=regional|world` produced a
 tier that could only clear via a staff hand-created row in Django admin.
 `ensure_canon_review_for_story(story, gm_profile)` (`canon_review.py`) closes
-the loop: the web impact-setting path, telnet `story impact`, and the
+the loop: the web impact-setting path, telnet `story scope`, and the
 escalation-aware readiness check now all request (and, for a REGIONAL tier
 and an auto-clearing GM level, immediately system-clear) a review. See
 `docs/systems/stories.md`'s "Review-request loop (#3304)" section for the

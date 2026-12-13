@@ -146,7 +146,7 @@ def ensure_canon_review_for_story(story: Story, gm_profile: GMProfile | None) ->
     """Wire the scope request loop end to end (#3304).
 
     The single orchestrator every seam that can raise a story's canon-review
-    tier routes through: the web/telnet ``story impact`` setters and the
+    tier routes through: the web/telnet ``story scope`` setters and the
     beat-driven escalation heuristic (``escalation_tier_for_story``, called
     from ``stakes._canon_review_problems``) all call this instead of
     ``request_canon_review`` directly, so none of them can raise the

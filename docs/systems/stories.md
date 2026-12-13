@@ -1396,8 +1396,8 @@ directly:
   system-stamped row.
 - **tier == WORLD**: always requested, never auto-cleared, at any GM level.
 
-Callers: the web `story impact` path (`StoryViewSet.perform_update`, whenever
-a PATCH/PUT changes `scope`), telnet's `story impact` (`_handle_impact`
+Callers: the web `story scope` path (`StoryViewSet.perform_update`, whenever
+a PATCH/PUT changes `scope`), telnet's `story scope` (`_handle_scope`
 in `commands/story.py`), and the readiness gate itself
 (`stakes._canon_review_problems`, called from every `validate_stakes_readiness`
 check) — the last of these uses the *escalated* tier, so a GROUP/GLOBAL story
@@ -1424,7 +1424,7 @@ cap row refuses); staff bypass unconditionally.
   `list`/`retrieve` + `clear` (approve) and `changes` (request changes) detail
   actions.
 - **Telnet**: `canon list|clear <id> [notes=...]|changes <id> notes=...`
-  (staff, `perm(Admin)`), and `story impact <story-id>=<tier>` /
+  (staff, `perm(Admin)`), and `story scope <story-id>=<tier>` /
   `story review-status <story-id>` (Lead GM).
 - **Notifications**: `clear_canon_review` / `request_changes` fan out a SYSTEM
   `NarrativeMessage` to the story's owning GMs.

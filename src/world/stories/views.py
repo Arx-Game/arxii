@@ -460,7 +460,7 @@ class StoryViewSet(viewsets.ModelViewSet):
 
         ``scope`` is a writable ``StoryDetailSerializer`` field (no dedicated
         action endpoint exists) — this generic PATCH/PUT is the web half of the
-        scope request-loop seam, mirroring telnet's ``_handle_impact``
+        scope request-loop seam, mirroring telnet's ``_handle_scope``
         (``commands/story.py``) so the review queue fills regardless of which
         surface a Lead GM used.
         """
@@ -4100,7 +4100,7 @@ class CanonReviewViewSet(
     ``clear`` (approve — staked beats may now pay) and ``changes`` (send the
     review back to the Lead GM with notes). Both delegate to
     ``world.stories.services.canon_review``; no create/update/destroy — a
-    review is created via the ``story impact`` / ``request_canon_review`` seam.
+    review is created via the ``story scope`` / ``request_canon_review`` seam.
     """
 
     queryset = CanonReview.objects.select_related("story", "reviewer").order_by("-created_at")

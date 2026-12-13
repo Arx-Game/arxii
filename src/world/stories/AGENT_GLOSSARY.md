@@ -271,7 +271,7 @@ is auto-downgrade-not-block (pillar-7 pattern): an unreviewed WORLD-tier
 story's staked beats are UNREADY → effective risk NONE (the scene still runs,
 nothing pays) via `validate_stakes_readiness`'s canon-review problem. Requested
 (or, for an auto-clearing REGIONAL GM, system-cleared) by
-`ensure_canon_review_for_story` (#3304) whenever the web/telnet `story impact`
+`ensure_canon_review_for_story` (#3304) whenever the web/telnet `story scope`
 setters or the beat-driven escalation heuristic raise a story's effective
 tier — a system-cleared row stamps `reviewer=None`,
 `notes="auto-cleared by GM level cap"` rather than skipping the row, so

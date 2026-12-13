@@ -2,7 +2,7 @@
 
 ``StoryViewSet.perform_update`` wires ``ensure_canon_review_for_story`` into
 the generic PATCH /api/stories/{id}/ path whenever ``scope`` changes —
-the web half of the seam telnet's ``story impact`` covers on the other side
+the web half of the seam telnet's ``story scope`` covers on the other side
 (``integration_tests/test_running_a_story_journeys.py::CallingTheCanon``).
 
 PATCH on this endpoint is staff-only today (``IsStoryOwnerOrStaff.

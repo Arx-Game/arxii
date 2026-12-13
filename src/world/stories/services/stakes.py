@@ -118,7 +118,7 @@ def scope_problem(scope: str, *, story_scope: str, cap: str | None) -> str | Non
     never wider than their level's ``GMLevelCap.max_impact_tier`` (``cap`` None for staff).
     """
     if impact_tier_rank(scope) > impact_tier_rank(story_scope):
-        return f"A scope of {scope} is wider than this story's scope of {story_scope}."
+        return f"A stake's scope of {scope} is wider than this story's scope of {story_scope}."
     if cap is not None and impact_tier_rank(scope) > impact_tier_rank(cap):
         return (
             f"A GM's level does not permit stories or stakes wider than {cap}. "

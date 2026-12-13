@@ -61,7 +61,7 @@ _USAGE = (
     "  story protect <story-id> add|remove|list ...  - custody protection (#2001)\n"
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
-    "  story impact <story-id>=<personal|family|local|city|regional|nation|world>\n"
+    "  story scope <story-id>=<personal|local|city|regional|nation|world>\n"
     "                                     - set scope (Lead GM; #2003)\n"
     "  story review-status <story-id>     - tier + review state (#2003)\n"
     "  story surrender <story-id>          - GM surrenders oversight (#2004)\n"
@@ -69,7 +69,7 @@ _USAGE = (
     "                                     clock by n ticks (default 1; #3567)"
 )
 
-_IMPACT_USAGE = "Usage: story impact <story-id>=<personal|family|local|city|regional|nation|world>"
+_SCOPE_USAGE = "Usage: story scope <story-id>=<personal|local|city|regional|nation|world>"
 _REVIEW_STATUS_USAGE = "Usage: story review-status <story-id>"
 _SURRENDER_USAGE = "Usage: story surrender <story-id>"
 
@@ -185,7 +185,7 @@ _SUBVERB_HANDLERS: dict[str, str] = {
     "protect": "_handle_protect",
     "clearance": "_handle_clearance",
     "crossover": "_handle_crossover",
-    "impact": "_handle_impact",
+    "scope": "_handle_scope",
     "review-status": "_handle_review_status",
     "surrender": "_handle_surrender",
     "clock": "_handle_clock",
@@ -1221,10 +1221,10 @@ class CmdStory(ArxNamespaceCommand):
             )
         self.msg("\n".join(lines))
 
-    def _handle_impact(self, rest: str) -> None:
+    def _handle_scope(self, rest: str) -> None:
         """Set a story's scope (Lead GM; editable until cleared, #2003).
 
-        ``story impact <story-id>=<personal|family|local|city|regional|nation|world>``. Gated on the
+        ``story scope <story-id>=<personal|local|city|regional|nation|world>``. Gated on the
         story's Lead GM or staff — mirrors ``user_owns_or_leads_story`` exactly
         so telnet can't escalate past the web API. Refuses to lower a tier once
         a review is CLEARED (the tier is frozen at clearance).
@@ -1245,14 +1245,14 @@ class CmdStory(ArxNamespaceCommand):
         )
 
         if "=" not in rest:
-            raise CommandError(_IMPACT_USAGE)
+            raise CommandError(_SCOPE_USAGE)
         story_part, tier_part = rest.split("=", 1)
         story = resolve_story_or_error(story_part.strip())
         tier_text = tier_part.strip().lower()
 
         tier_map = {tier.value: tier for tier in ImpactTier}
         if tier_text not in tier_map:
-            raise CommandError(_IMPACT_USAGE)
+            raise CommandError(_SCOPE_USAGE)
         new_tier = tier_map[tier_text]
 
         account = self.caller.account

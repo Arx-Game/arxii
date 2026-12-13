@@ -367,11 +367,11 @@ class CallingTheCanon(_StoryTable):
             self.telnet(self.hobb, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "Usage: story impact <story-id>=<personal|family|local|city|regional|nation|world>",
-            self.telnet(self.ravenna, f"story impact {self.story.pk}=cosmic"),
+            "Usage: story scope <story-id>=<personal|local|city|regional|nation|world>",
+            self.telnet(self.ravenna, f"story scope {self.story.pk}=cosmic"),
         )
 
-        told = self.telnet(self.ravenna, f"story impact {self.story.pk}=regional")
+        told = self.telnet(self.ravenna, f"story scope {self.story.pk}=regional")
         self.assertIn("Scope set to regional for The Lantern Debt.", told)
         self.assertIn("Canon review requested; awaiting staff clearance.", told)
         told = self.telnet(self.ravenna, f"story review-status {self.story.pk}")
@@ -404,11 +404,11 @@ class CallingTheCanon(_StoryTable):
 
         self.assertIn(
             "A GM's level does not permit stories wider than regional.",
-            self.telnet(self.ravenna, f"story impact {self.story.pk}=world"),
+            self.telnet(self.ravenna, f"story scope {self.story.pk}=world"),
         )
         self.gm_profile.level = GMLevel.SENIOR
         self.gm_profile.save(update_fields=["level"])
-        told = self.telnet(self.ravenna, f"story impact {self.story.pk}=world")
+        told = self.telnet(self.ravenna, f"story scope {self.story.pk}=world")
         self.assertIn("Scope set to world for The Lantern Debt.", told)
         self.assertIn("Canon review requested; awaiting staff clearance.", told)
         second = CanonReview.objects.get(story=self.story, status=CanonReviewStatus.PENDING)
@@ -423,7 +423,7 @@ class CallingTheCanon(_StoryTable):
         )
         self.assertIn(
             "This story's scope cannot change, because a canon review has cleared it.",
-            self.telnet(self.ravenna, f"story impact {self.story.pk}=local"),
+            self.telnet(self.ravenna, f"story scope {self.story.pk}=local"),
         )
 
         # An experienced GM's regional tier clears itself; a local tier asks for no review.
@@ -431,10 +431,10 @@ class CallingTheCanon(_StoryTable):
         ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
         self.assertIn(
             "Scope set to local for The Dock Ledger.",
-            self.telnet(self.hobb, f"story impact {ledger.pk}=local"),
+            self.telnet(self.hobb, f"story scope {ledger.pk}=local"),
         )
         self.assertFalse(CanonReview.objects.filter(story=ledger).exists())
-        told = self.telnet(self.hobb, f"story impact {ledger.pk}=regional")
+        told = self.telnet(self.hobb, f"story scope {ledger.pk}=regional")
         self.assertIn("Canon review auto-cleared by your GM level.", told)
         self.assertEqual(CanonReview.objects.get(story=ledger).status, CanonReviewStatus.CLEARED)
 
@@ -457,13 +457,13 @@ class CallingTheCanon(_StoryTable):
         ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
         self.assertIn(
             "A GM's level does not permit stories wider than local.",
-            self.telnet(self.hobb, f"story impact {ledger.pk}=regional"),
+            self.telnet(self.hobb, f"story scope {ledger.pk}=regional"),
         )
         profile.level = GMLevel.EXPERIENCED
         profile.save(update_fields=["level"])
         self.assertIn(
             "Canon review auto-cleared by your GM level.",
-            self.telnet(self.hobb, f"story impact {ledger.pk}=regional"),
+            self.telnet(self.hobb, f"story scope {ledger.pk}=regional"),
         )
 
 

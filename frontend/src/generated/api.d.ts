@@ -2596,7 +2596,7 @@ export interface paths {
      *     ``clear`` (approve — staked beats may now pay) and ``changes`` (send the
      *     review back to the Lead GM with notes). Both delegate to
      *     ``world.stories.services.canon_review``; no create/update/destroy — a
-     *     review is created via the ``story impact`` / ``request_canon_review`` seam.
+     *     review is created via the ``story scope`` / ``request_canon_review`` seam.
      */
     get: operations['canon_reviews_list'];
     put?: never;
@@ -2621,7 +2621,7 @@ export interface paths {
      *     ``clear`` (approve — staked beats may now pay) and ``changes`` (send the
      *     review back to the Lead GM with notes). Both delegate to
      *     ``world.stories.services.canon_review``; no create/update/destroy — a
-     *     review is created via the ``story impact`` / ``request_canon_review`` seam.
+     *     review is created via the ``story scope`` / ``request_canon_review`` seam.
      */
     get: operations['canon_reviews_retrieve'];
     put?: never;
