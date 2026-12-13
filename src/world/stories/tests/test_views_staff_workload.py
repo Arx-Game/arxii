@@ -8,7 +8,7 @@ Scenarios:
 - Recent stories do not appear in stale_stories.
 - Stories with current_episode=None appear in stories_at_frontier.
 - Stories with a current_episode do not appear in stories_at_frontier.
-- counts_by_scope reflects total story counts.
+- counts_by_owner reflects total story counts.
 - pending_agm_claims_count reflects open AGM claims.
 - open_session_requests_count reflects open SessionRequests.
 """
@@ -28,7 +28,7 @@ from world.stories.constants import (
     AssistantClaimStatus,
     ProgressStatus,
     SessionRequestStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     AssistantGMClaimFactory,
@@ -97,7 +97,7 @@ class StaffWorkloadResponseShapeTest(APITestCase):
             "stories_at_frontier",
             "pending_agm_claims_count",
             "open_session_requests_count",
-            "counts_by_scope",
+            "counts_by_owner",
             "pending_canon_reviews",
             "idle_tables",
         ]:
@@ -112,8 +112,8 @@ class StaffWorkloadStaleStoriesTest(APITestCase):
         cls.staff = AccountFactory(is_staff=True)
 
         cls.sheet = CharacterSheetFactory()
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
-        cls.recent_story = StoryFactory(scope=StoryScope.CHARACTER)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
+        cls.recent_story = StoryFactory(owner=StoryOwner.CHARACTER)
         cls.recent_sheet = CharacterSheetFactory()
         cls.recent_story.character_sheet = cls.recent_sheet
         cls.recent_story.save()
@@ -174,7 +174,7 @@ class StaffWorkloadWaitingForGMTest(APITestCase):
         cls.staff = AccountFactory(is_staff=True)
 
         cls.sheet = CharacterSheetFactory()
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         # Fresh (not stale) but waiting on the GM — still a dropped ball.
         cls.waiting_progress = StoryProgressFactory(
             story=cls.story,
@@ -185,7 +185,7 @@ class StaffWorkloadWaitingForGMTest(APITestCase):
 
         cls.active_sheet = CharacterSheetFactory()
         cls.active_story = StoryFactory(
-            scope=StoryScope.CHARACTER, character_sheet=cls.active_sheet
+            owner=StoryOwner.CHARACTER, character_sheet=cls.active_sheet
         )
         cls.active_progress = StoryProgressFactory(
             story=cls.active_story,
@@ -215,7 +215,7 @@ class StaffWorkloadWaitingForGMTest(APITestCase):
         matching = [w for w in waiting if w["story_id"] == self.story.pk]
         assert len(matching) >= 1
         entry = matching[0]
-        for field in ["story_id", "story_title", "scope", "last_advanced_at", "days_waiting"]:
+        for field in ["story_id", "story_title", "owner", "last_advanced_at", "days_waiting"]:
             assert field in entry, f"Missing field: {field}"
         assert entry["last_advanced_at"] is not None
         assert isinstance(entry["days_waiting"], int)
@@ -230,13 +230,13 @@ class StaffWorkloadFrontierTest(APITestCase):
         cls.staff = AccountFactory(is_staff=True)
 
         cls.sheet = CharacterSheetFactory()
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         cls.chapter = ChapterFactory(story=cls.story, order=1)
         cls.episode = EpisodeFactory(chapter=cls.chapter, order=1)
 
         cls.frontier_sheet = CharacterSheetFactory()
         cls.frontier_story = StoryFactory(
-            scope=StoryScope.CHARACTER, character_sheet=cls.frontier_sheet
+            owner=StoryOwner.CHARACTER, character_sheet=cls.frontier_sheet
         )
 
         # Progress at frontier (no episode).
@@ -275,7 +275,7 @@ class StaffWorkloadFrontierTest(APITestCase):
         matching = [s for s in frontier if s["story_id"] == self.frontier_story.pk]
         assert len(matching) >= 1
         entry = matching[0]
-        for field in ["story_id", "story_title", "scope"]:
+        for field in ["story_id", "story_title", "owner"]:
             assert field in entry, f"Missing field: {field}"
 
 
@@ -305,14 +305,14 @@ class StaffWorkloadCountsTest(APITestCase):
         # At least one session request is open.
         assert response.data["open_session_requests_count"] >= 1
 
-    def test_counts_by_scope_present(self):
+    def test_counts_by_owner_present(self):
         self.client.force_authenticate(user=self.staff)
         response = self.client.get(STAFF_WORKLOAD_URL)
-        counts = response.data["counts_by_scope"]
+        counts = response.data["counts_by_owner"]
         assert isinstance(counts, dict)
         # All values are non-negative integers.
-        for scope, count in counts.items():
-            assert isinstance(count, int), f"Non-integer count for scope {scope}"
+        for owner, count in counts.items():
+            assert isinstance(count, int), f"Non-integer count for owner {owner}"
             assert count >= 0
 
 
@@ -328,7 +328,7 @@ class StaffWorkloadPerGMQueueTest(APITestCase):
 
         cls.char_sheet = CharacterSheetFactory()
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.gm_table,
         )
@@ -367,7 +367,7 @@ class StaffWorkloadPerGMStatusAgnosticMembershipTest(APITestCase):
         cls.inactive_table = GMTableFactory(gm=cls.inactive_gm)
         cls.inactive_sheet = CharacterSheetFactory()
         cls.inactive_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.inactive_sheet,
             primary_table=cls.inactive_table,
             status=StoryStatus.INACTIVE,
@@ -386,7 +386,7 @@ class StaffWorkloadPerGMStatusAgnosticMembershipTest(APITestCase):
         cls.completed_table = GMTableFactory(gm=cls.completed_gm)
         cls.completed_sheet = CharacterSheetFactory()
         cls.completed_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.completed_sheet,
             primary_table=cls.completed_table,
             status=StoryStatus.COMPLETED,
@@ -453,7 +453,7 @@ def _build_workload_rows(n: int) -> list:
         # plus the progression-req / transition eligibility batch path.
         lead_sheet = CharacterSheetFactory()
         lead_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=lead_sheet,
             primary_table=gm_table,
         )
@@ -467,7 +467,7 @@ def _build_workload_rows(n: int) -> list:
 
         # Stale row (on an episode so it is not also a frontier row).
         stale_sheet = CharacterSheetFactory()
-        stale_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=stale_sheet)
+        stale_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=stale_sheet)
         stale_progress = StoryProgressFactory(
             story=stale_story,
             character_sheet=stale_sheet,
@@ -481,7 +481,7 @@ def _build_workload_rows(n: int) -> list:
 
         # Waiting-for-GM row (on an episode so it is not also a frontier row).
         waiting_sheet = CharacterSheetFactory()
-        waiting_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=waiting_sheet)
+        waiting_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=waiting_sheet)
         StoryProgressFactory(
             story=waiting_story,
             character_sheet=waiting_sheet,
@@ -492,7 +492,7 @@ def _build_workload_rows(n: int) -> list:
 
         # Frontier row (current_episode=None).
         frontier_sheet = CharacterSheetFactory()
-        frontier_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=frontier_sheet)
+        frontier_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=frontier_sheet)
         StoryProgressFactory(
             story=frontier_story,
             character_sheet=frontier_sheet,
@@ -549,7 +549,7 @@ class StaffWorkloadCanonReviewSectionTest(APITestCase):
         from world.societies.constants import ImpactTier
         from world.stories.services.canon_review import request_canon_review
 
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         request_canon_review(story)
         self.client.force_authenticate(user=self.staff)
         response = self.client.get(STAFF_WORKLOAD_URL)
@@ -569,7 +569,7 @@ class StaffWorkloadCanonReviewSectionTest(APITestCase):
             request_canon_review,
         )
 
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         clear_canon_review(review, AccountFactory())
         self.client.force_authenticate(user=self.staff)

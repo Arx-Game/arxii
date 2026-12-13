@@ -1489,7 +1489,7 @@ def _seed_hallowed_threshold_story() -> None:
     lore-repo destination.
 
     Structure:
-      Story "The Hallowed Threshold" (CHARACTER scope, no character_sheet — template)
+      Story "The Hallowed Threshold" (CHARACTER owner, no character_sheet — template)
         Chapter "First Trial" (order=1)
           Episode "Stepping Into Light" (order=1, source)
             Beat-Tempered: CONDITION_HELD Tempered Against Light
@@ -1522,7 +1522,7 @@ def _seed_hallowed_threshold_story() -> None:
     from world.stories.constants import (  # noqa: PLC0415
         BeatOutcome,
         BeatPredicateType,
-        StoryScope,
+        StoryOwner,
     )
     from world.stories.models import (  # noqa: PLC0415
         Beat,
@@ -1542,7 +1542,7 @@ def _seed_hallowed_threshold_story() -> None:
     if not needed_condition_names.issubset(cond_map):
         return
 
-    # --- Story (CHARACTER scope, no character_sheet — used as a template;
+    # --- Story (CHARACTER owner, no character_sheet — used as a template;
     #     the pipeline test wires character_sheet at runtime per playthrough) ---
     story, _ = Story.objects.get_or_create(
         title="The Hallowed Threshold",
@@ -1551,7 +1551,7 @@ def _seed_hallowed_threshold_story() -> None:
                 "A threshold of sanctified light. Abyssal-aligned casters who attempt "
                 "to work magic here will find the ground remembers them."
             ),
-            "scope": StoryScope.CHARACTER,
+            "owner": StoryOwner.CHARACTER,
             "character_sheet": None,
             "status": StoryStatus.INACTIVE,
             "privacy": StoryPrivacy.PUBLIC,

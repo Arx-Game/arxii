@@ -363,7 +363,7 @@ class GrantAchievementStoryReactivityTest(TestCase):
         from world.stories.constants import (
             BeatOutcome,
             BeatPredicateType,
-            StoryScope,
+            StoryOwner,
         )
         from world.stories.factories import (
             BeatFactory,
@@ -376,7 +376,7 @@ class GrantAchievementStoryReactivityTest(TestCase):
 
         sheet = CharacterSheetFactory()
         grant_test_tenure(sheet)
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -405,7 +405,7 @@ class GrantAchievementStoryReactivityTest(TestCase):
         from world.stories.constants import (
             BeatOutcome,
             BeatPredicateType,
-            StoryScope,
+            StoryOwner,
         )
         from world.stories.factories import (
             BeatFactory,
@@ -418,7 +418,7 @@ class GrantAchievementStoryReactivityTest(TestCase):
 
         sheet = CharacterSheetFactory()
         grant_test_tenure(sheet)
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,

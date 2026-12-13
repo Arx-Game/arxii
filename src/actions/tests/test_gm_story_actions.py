@@ -23,7 +23,7 @@ from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.societies.constants import RenownRisk, StakeSeverity
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -70,7 +70,7 @@ class DeclareStakesEdgeTests(TestCase):
         )
         self.story = StoryFactory(
             owners=[self.lead_gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=self.gm_table,
             status=StoryStatus.ACTIVE,
         )

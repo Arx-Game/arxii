@@ -27,7 +27,7 @@ interface BeatRowProps {
   /**
    * Character sheet ID to pre-fill in the contribution dialog.
    * When provided, the "Contribute" button is rendered on aggregate beats.
-   * For CHARACTER-scope stories this is story.character_sheet.
+   * For CHARACTER-owned stories this is story.character_sheet.
    */
   characterSheetId?: number | null;
   /** Roster tenure ID for the viewer's character on this story (#1853). */

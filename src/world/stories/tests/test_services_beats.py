@@ -25,7 +25,7 @@ from world.stories.constants import (
     BeatPredicateType,
     EraStatus,
     StoryMilestoneType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -448,7 +448,7 @@ class EvaluateAutoBeatsCodexTests(EvenniaTestCase):
 class EvaluateAutoBeatsStoryMilestoneTests(EvenniaTestCase):
     """Tests for STORY_AT_MILESTONE predicate evaluation.
 
-    The referenced story is a CHARACTER-scope story with its own StoryProgress.
+    The referenced story is a CHARACTER-owned story with its own StoryProgress.
     The beat itself lives in a separate (unrelated) story's episode.
     """
 
@@ -498,7 +498,7 @@ class EvaluateAutoBeatsStoryMilestoneTests(EvenniaTestCase):
     # --- CHAPTER_REACHED ---
 
     def _make_character_story_at_chapter(self, chapter_order: int):
-        """Create a CHARACTER-scope story with StoryProgress at chapter_order."""
+        """Create a CHARACTER-owned story with StoryProgress at chapter_order."""
         ref_sheet = CharacterSheetFactory()
         ref_story = StoryFactory(character_sheet=ref_sheet)
         ref_chapter = ChapterFactory(story=ref_story, order=chapter_order)
@@ -590,7 +590,7 @@ class EvaluateAutoBeatsStoryMilestoneTests(EvenniaTestCase):
     # --- EPISODE_REACHED ---
 
     def _make_story_at_episode(self, chapter_order: int, episode_order: int):
-        """Create a CHARACTER-scope story with StoryProgress at specific chapter/episode."""
+        """Create a CHARACTER-owned story with StoryProgress at specific chapter/episode."""
         ref_sheet = CharacterSheetFactory()
         ref_story = StoryFactory(character_sheet=ref_sheet)
         ref_chapter = ChapterFactory(story=ref_story, order=chapter_order)
@@ -868,8 +868,8 @@ class RecordGmMarkedOutcomeTests(EvenniaTestCase):
                     )
 
     def test_record_gm_marked_outcome_group_scope_records_gm_table(self):
-        """GROUP-scope: BeatCompletion has gm_table set, character_sheet null."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        """GROUP-owned: BeatCompletion has gm_table set, character_sheet null."""
+        story = StoryFactory(owner=StoryOwner.GROUP)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         gm_table = GMTableFactory()
@@ -900,8 +900,8 @@ class RecordGmMarkedOutcomeTests(EvenniaTestCase):
         self.assertEqual(completion.gm_notes, "Group beat done")
 
     def test_record_gm_marked_outcome_global_scope_both_null(self):
-        """GLOBAL-scope: BeatCompletion has both character_sheet and gm_table null."""
-        story = StoryFactory(scope=StoryScope.GLOBAL)
+        """GLOBAL-owned: BeatCompletion has both character_sheet and gm_table null."""
+        story = StoryFactory(owner=StoryOwner.GLOBAL)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         progress = GlobalStoryProgressFactory(
@@ -1264,7 +1264,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
 
         cls.sheet = CharacterSheetFactory()
         cls.primary_persona = cls.sheet.primary_persona
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         cls.beat = BeatFactory(
@@ -1335,7 +1335,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
         pool = ConsequencePoolFactory()
         ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=self.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=self.sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -1379,7 +1379,7 @@ class RecordOutcomeTierCompletionTests(EvenniaTestCase):
         pool = ConsequencePoolFactory()
         ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=self.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=self.sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(

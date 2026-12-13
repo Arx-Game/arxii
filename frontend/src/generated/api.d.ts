@@ -26368,10 +26368,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_list'];
@@ -26384,10 +26384,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     post: operations['stories_create'];
@@ -26412,10 +26412,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     get: operations['stories_retrieve'];
@@ -26427,10 +26427,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     put: operations['stories_update'];
@@ -26443,10 +26443,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     delete: operations['stories_destroy'];
@@ -26460,10 +26460,10 @@ export interface paths {
      *     - Staff: all stories.
      *     - GM (table owner): all stories at their tables PLUS all owned stories.
      *     - Authenticated user: stories they own, stories they actively participate in,
-     *       and all GLOBAL-scope stories (publicly browsable).
+     *       and all GLOBAL-owned stories (publicly browsable).
      *     - Unauthenticated: none (permission class rejects).
      *
-     *     GROUP-scope stories are visible if the user is an active GMTableMember at the
+     *     GROUP-owned stories are visible if the user is an active GMTableMember at the
      *     story's primary_table AND has an active StoryParticipation.
      */
     patch: operations['stories_partial_update'];
@@ -26486,7 +26486,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/stories/{id}/assign-to-scope/': {
+  '/api/stories/{id}/assign-to-owner/': {
     parameters: {
       query?: never;
       header?: never;
@@ -26496,24 +26496,24 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description POST /api/stories/{id}/assign-to-scope/ — lift a story out of UNASSIGNED.
+     * @description POST /api/stories/{id}/assign-to-owner/ — lift a story out of UNASSIGNED.
      *
-     *     Lead GM (story.primary_table.gm) or staff picks the scope and the
-     *     matching target; this sets ``Story.scope`` and creates the
-     *     scope-appropriate progress record so the story can run:
+     *     Lead GM (story.primary_table.gm) or staff picks the owner and the
+     *     matching target; this sets ``Story.owner`` and creates the
+     *     owner-appropriate progress record so the story can run:
      *
      *     - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
      *     - GROUP: creates GroupStoryProgress for the given gm_table
      *     - GLOBAL: creates the GlobalStoryProgress singleton
      *
-     *     The scope <-> target invariant, AND (for GLOBAL) the
+     *     The owner <-> target invariant, AND (for GLOBAL) the
      *     ``allow_global_scope_authoring`` GMLevelCap gate (#3304), are enforced
      *     by AssignStoryInputSerializer.validate(), so an invalid combination or
-     *     an under-leveled GM's GLOBAL attempt is a 400 (no scope change, no
-     *     progress row). Because scope is set before the create_*_progress
+     *     an under-leveled GM's GLOBAL attempt is a 400 (no owner change, no
+     *     progress row). Because owner is set before the create_*_progress
      *     call, StoryNotAssignedError cannot fire — no try/except is needed.
      */
-    post: operations['stories_assign_to_scope_create'];
+    post: operations['stories_assign_to_owner_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -26596,7 +26596,7 @@ export interface paths {
      * @description POST /api/stories/{id}/detach-from-table/ — clear a story's primary_table.
      *
      *     Allowed by: current Lead GM (story.primary_table.gm), the story's
-     *     character-scope owner (the user plays character_sheet),
+     *     character-owner (the user plays character_sheet),
      *     or staff. Story history and participations are preserved; the story
      *     enters 'seeking GM' state. Returns 200 with the updated Story.
      */
@@ -26647,12 +26647,12 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description POST /api/stories/{id}/offer-to-gm/ — player offers their CHARACTER-scope story to a GM.
+     * @description POST /api/stories/{id}/offer-to-gm/ — player offers their CHARACTER-owned story to a GM.
      *
      *     Body: { gm_profile_id: number, message?: string }
      *
      *     The serializer enforces:
-     *     - story.scope == CHARACTER
+     *     - story.owner == CHARACTER
      *     - story.primary_table is None
      *     - the requesting user plays story.character_sheet (or is staff)
      *
@@ -26724,7 +26724,7 @@ export interface paths {
      *     IsStoryLeadGMOrStaff in permission_classes; has_object_permission fires
      *     automatically when get_object() is called).
      *     Input serializer validates body length (>= 1 char).
-     *     Service resolves scope-appropriate recipients and fans out
+     *     Service resolves owner-appropriate recipients and fans out
      *     NarrativeMessageDelivery rows with category=STORY.
      *
      *     Returns 201 with the created NarrativeMessage.
@@ -30782,7 +30782,7 @@ export interface components {
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
       /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER scope, the group for GROUP scope, the world for GLOBAL scope). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
+       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
        *
        *     * `unsatisfied` - Unsatisfied
        *     * `success` - Success
@@ -31069,7 +31069,7 @@ export interface components {
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
       /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER scope, the group for GROUP scope, the world for GLOBAL scope). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
+       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
        *
        *     * `unsatisfied` - Unsatisfied
        *     * `success` - Success
@@ -38352,7 +38352,7 @@ export interface components {
       readonly status: components['schemas']['GroupStoryStatusEnum'];
       /** @description The GM who claimed this request, once ACCEPTED. */
       readonly claimed_by: number | null;
-      /** @description The GROUP-scope Story created on claim. */
+      /** @description The GROUP-owned Story created on claim. */
       readonly created_story: number | null;
       /** Format: date-time */
       readonly created_at: string;
@@ -43957,6 +43957,14 @@ export interface components {
       readonly requires_name: string;
     };
     /**
+     * @description * `unassigned` - Unassigned
+     *     * `character` - Personal
+     *     * `group` - Group
+     *     * `global` - Global
+     * @enum {string}
+     */
+    OwnerEnum: 'unassigned' | 'character' | 'group' | 'global';
+    /**
      * @description * `PERSONAL` - Personal (Persona-owned home)
      *     * `COVENANT` - Covenant (Organization-owned sacred ground)
      * @enum {string}
@@ -48131,7 +48139,7 @@ export interface components {
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
       /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER scope, the group for GROUP scope, the world for GLOBAL scope). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
+       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
        *
        *     * `unsatisfied` - Unsatisfied
        *     * `success` - Success
@@ -49493,7 +49501,7 @@ export interface components {
       subject_kind?: components['schemas']['SubjectKindEnum'];
       severity?: components['schemas']['SeverityEnum'];
       /**
-       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -49705,9 +49713,9 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
       /**
-       * @description How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
+       * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -49717,8 +49725,8 @@ export interface components {
        *     * `nation` - Nation
        *     * `world` - World
        */
-      impact_tier?: components['schemas']['ImpactTierEnum'];
-      /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
+      scope?: components['schemas']['ImpactTierEnum'];
+      /** @description For GROUP-owned stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
     };
     /** @description Serializer for story feedback */
@@ -53943,14 +53951,6 @@ export interface components {
      * @enum {string}
      */
     Scope77bEnum: 'appear' | 'harm' | 'remove';
-    /**
-     * @description * `unassigned` - Unassigned
-     *     * `character` - Personal
-     *     * `group` - Group
-     *     * `global` - Global
-     * @enum {string}
-     */
-    ScopeA20Enum: 'unassigned' | 'character' | 'group' | 'global';
     SeanceManifestationOffer: {
       readonly id: number;
       readonly honoree_name: string;
@@ -54061,7 +54061,7 @@ export interface components {
       status?: components['schemas']['StatusBa4Enum'];
       /** @description Populated when the Lead GM schedules this via create_event_from_session_request. */
       event?: number | null;
-      /** @description Player opted for first-available GM (CHARACTER scope only), or staff opened a metaplot event to any GM. */
+      /** @description Player opted for first-available GM (CHARACTER owner only), or staff opened a metaplot event to any GM. */
       open_to_any_gm?: boolean;
       /** @description The GM currently expected to run this session. */
       assigned_gm?: number | null;
@@ -54079,7 +54079,7 @@ export interface components {
       status?: components['schemas']['StatusBa4Enum'];
       /** @description Populated when the Lead GM schedules this via create_event_from_session_request. */
       event?: number | null;
-      /** @description Player opted for first-available GM (CHARACTER scope only), or staff opened a metaplot event to any GM. */
+      /** @description Player opted for first-available GM (CHARACTER owner only), or staff opened a metaplot event to any GM. */
       open_to_any_gm?: boolean;
       /** @description The GM currently expected to run this session. */
       assigned_gm?: number | null;
@@ -55065,7 +55065,7 @@ export interface components {
       subject_kind?: components['schemas']['SubjectKindEnum'];
       severity?: components['schemas']['SeverityEnum'];
       /**
-       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -55168,7 +55168,7 @@ export interface components {
       subject_kind?: components['schemas']['SubjectKindEnum'];
       severity?: components['schemas']['SeverityEnum'];
       /**
-       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+       * @description How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's scope or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -55902,7 +55902,7 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
     };
     /** @description Serializer for creating stories */
     StoryCreateRequest: {
@@ -55919,7 +55919,7 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
     };
     /** @description Full serializer for story detail views */
     StoryDetail: {
@@ -55939,9 +55939,9 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
       /**
-       * @description How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
+       * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -55951,20 +55951,20 @@ export interface components {
        *     * `nation` - Nation
        *     * `world` - World
        */
-      impact_tier?: components['schemas']['ImpactTierEnum'];
+      scope?: components['schemas']['ImpactTierEnum'];
       readonly owners: string[];
       readonly active_gms: components['schemas']['GMProfile'][];
       /** @description The character this sheet belongs to */
       readonly character_sheet: number;
       /**
-       * @description The current tenure of this CHARACTER-scope story's character (whoever is
+       * @description The current tenure of this CHARACTER-owned story's character (whoever is
        *     currently playing them) — coincides with the viewer's own tenure only for
        *     that player; other viewers get an inert value since
        *     `TreasuredSignoffPrompt`'s own player-scoped queries return nothing for a
        *     `tenure_id` that isn't theirs.
        *
-       *     Null for GROUP/GLOBAL-scope stories (no character_sheet) and for a
-       *     CHARACTER-scope story whose character has no current tenure.
+       *     Null for GROUP/GLOBAL-owned stories (no character_sheet) and for a
+       *     CHARACTER-owned story whose character has no current tenure.
        */
       readonly tenure_id: number | null;
       readonly primary_table: number;
@@ -55975,7 +55975,7 @@ export interface components {
       readonly updated_at: string;
       /** Format: date-time */
       readonly completed_at: string | null;
-      /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
+      /** @description For GROUP-owned stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
     };
     /** @description Full serializer for story detail views */
@@ -55995,9 +55995,9 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
       /**
-       * @description How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
+       * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -56007,8 +56007,8 @@ export interface components {
        *     * `nation` - Nation
        *     * `world` - World
        */
-      impact_tier?: components['schemas']['ImpactTierEnum'];
-      /** @description For GROUP-scope stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
+      scope?: components['schemas']['ImpactTierEnum'];
+      /** @description For GROUP-owned stories: the covenant this storyline belongs to. Informational — not a credit gate. SET_NULL on covenant delete so an archived covenant doesn't cascade-delete its stories. */
       covenant?: number | null;
     };
     /** @description Serializer for story feedback */
@@ -56107,9 +56107,9 @@ export interface components {
        *     * `group` - Group
        *     * `global` - Global
        */
-      scope?: components['schemas']['ScopeA20Enum'];
+      owner?: components['schemas']['OwnerEnum'];
       /**
-       * @description How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
+       * @description How big this story is (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed its story's scope.
        *
        *     * `personal` - Personal
        *     * `family` - Family
@@ -56119,7 +56119,7 @@ export interface components {
        *     * `nation` - Nation
        *     * `world` - World
        */
-      impact_tier?: components['schemas']['ImpactTierEnum'];
+      scope?: components['schemas']['ImpactTierEnum'];
       readonly owners_count: number;
       readonly active_gms_count: number;
       readonly participants_count: number;
@@ -95237,15 +95237,6 @@ export interface operations {
         page_size?: number;
         primary_table?: number;
         privacy?: string;
-        /**
-         * @description Whether this story belongs to one character (CHARACTER), a covenant/group (GROUP), or the whole metaplot (GLOBAL).
-         *
-         *     * `unassigned` - Unassigned
-         *     * `character` - Personal
-         *     * `group` - Group
-         *     * `global` - Global
-         */
-        scope?: 'character' | 'global' | 'group' | 'unassigned';
         /** @description A search term. */
         search?: string;
         status?: string;
@@ -95410,7 +95401,7 @@ export interface operations {
       };
     };
   };
-  stories_assign_to_scope_create: {
+  stories_assign_to_owner_create: {
     parameters: {
       query?: never;
       header?: never;

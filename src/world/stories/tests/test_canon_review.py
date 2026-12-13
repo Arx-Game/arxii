@@ -1,4 +1,4 @@
-"""Canon-impact review: impact tiers + staff review for world-touching content (#2003)."""
+"""Canon-impact review: scopes + staff review for world-touching content (#2003)."""
 
 from django.db import IntegrityError
 from django.test import TestCase
@@ -43,31 +43,31 @@ from world.stories.services.stakes import validate_stakes_readiness
 class ImpactTierFieldTests(TestCase):
     def test_story_defaults_to_table_tier(self) -> None:
         story = Story.objects.create(title="T", description="")
-        self.assertEqual(story.impact_tier, ImpactTier.LOCAL)
+        self.assertEqual(story.scope, ImpactTier.LOCAL)
 
     def test_impact_tier_choices_round_trip(self) -> None:
         for tier in (ImpactTier.LOCAL, ImpactTier.REGIONAL, ImpactTier.WORLD):
-            story = Story.objects.create(title=f"Story {tier}", description="", impact_tier=tier)
+            story = Story.objects.create(title=f"Story {tier}", description="", scope=tier)
             story.refresh_from_db()
-            self.assertEqual(story.impact_tier, tier)
+            self.assertEqual(story.scope, tier)
 
 
 class CanonReviewModelTests(TestCase):
     def test_defaults_to_pending(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = CanonReview.objects.create(story=story, tier=ImpactTier.WORLD)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
         self.assertIsNone(review.resolved_at)
         self.assertEqual(review.tier, ImpactTier.WORLD)
 
     def test_only_one_pending_review_per_story(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         CanonReview.objects.create(story=story, tier=ImpactTier.WORLD)
         with self.assertRaises(IntegrityError):
             CanonReview.objects.create(story=story, tier=ImpactTier.WORLD)
 
     def test_cleared_review_allows_new_pending(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         old = CanonReview.objects.create(story=story, tier=ImpactTier.WORLD)
         old.status = CanonReviewStatus.CLEARED
         old.save()
@@ -81,20 +81,20 @@ class CanonReviewServiceTests(TestCase):
         seed_default_gm_level_caps()
 
     def test_request_creates_pending_review(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
         self.assertEqual(review.tier, ImpactTier.WORLD)
 
     def test_request_is_idempotent_returns_existing_pending(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         first = request_canon_review(story)
         second = request_canon_review(story)
         self.assertEqual(first.pk, second.pk)
 
     def test_clear_sets_cleared_and_resolved_at(self) -> None:
         staff = AccountFactory()
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         cleared = clear_canon_review(review, staff, notes="ok")
         self.assertEqual(cleared.status, CanonReviewStatus.CLEARED)
@@ -103,7 +103,7 @@ class CanonReviewServiceTests(TestCase):
 
     def test_request_changes_sets_status_and_notes(self) -> None:
         staff = AccountFactory()
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         changed = request_changes(review, staff, notes="narrow scope")
         self.assertEqual(changed.status, CanonReviewStatus.CHANGES_REQUESTED)
@@ -111,13 +111,13 @@ class CanonReviewServiceTests(TestCase):
 
     def test_story_is_cleared_true_after_clear(self) -> None:
         staff = AccountFactory()
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         clear_canon_review(review, staff)
         self.assertTrue(story_is_cleared(story))
 
     def test_story_is_cleared_false_when_pending(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         request_canon_review(story)
         self.assertFalse(story_is_cleared(story))
 
@@ -131,8 +131,8 @@ class CanonReviewServiceTests(TestCase):
 
     def test_pending_canon_reviews_lists_only_pending(self) -> None:
         staff = AccountFactory()
-        s1 = Story.objects.create(title="A", description="", impact_tier=ImpactTier.WORLD)
-        s2 = Story.objects.create(title="B", description="", impact_tier=ImpactTier.WORLD)
+        s1 = Story.objects.create(title="A", description="", scope=ImpactTier.WORLD)
+        s2 = Story.objects.create(title="B", description="", scope=ImpactTier.WORLD)
         r1 = request_canon_review(s1)
         r2 = request_canon_review(s2)
         clear_canon_review(r2, staff)
@@ -142,7 +142,7 @@ class CanonReviewServiceTests(TestCase):
 
     def test_latest_review_for_story_returns_most_recent(self) -> None:
         staff = AccountFactory()
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         old = request_canon_review(story)
         clear_canon_review(old, staff, notes="first pass")
         newer = request_canon_review(story)
@@ -150,7 +150,7 @@ class CanonReviewServiceTests(TestCase):
 
     def test_clear_non_pending_raises(self) -> None:
         staff = AccountFactory()
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         clear_canon_review(review, staff)
         with self.assertRaises(ValueError):
@@ -169,32 +169,32 @@ class EnsureCanonReviewForStoryTests(TestCase):
         seed_default_gm_level_caps()
 
     def test_table_tier_creates_no_review(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.LOCAL)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.LOCAL)
         result = ensure_canon_review_for_story(story, None)
         self.assertIsNone(result)
         self.assertFalse(CanonReview.objects.filter(story=story).exists())
 
     def test_world_tier_requests_pending_review_with_no_gm_profile(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         review = ensure_canon_review_for_story(story, None)
         self.assertIsNotNone(review)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
         self.assertEqual(review.tier, ImpactTier.WORLD)
 
     def test_world_tier_never_auto_clears_for_senior_gm(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.WORLD)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.WORLD)
         senior = GMProfileFactory(level=GMLevel.SENIOR)
         review = ensure_canon_review_for_story(story, senior)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
 
     def test_regional_tier_pending_without_auto_clearing_gm(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.REGIONAL)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.REGIONAL)
         junior = GMProfileFactory(level=GMLevel.JUNIOR)
         review = ensure_canon_review_for_story(story, junior)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
 
     def test_regional_tier_auto_clears_for_experienced_gm(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.REGIONAL)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.REGIONAL)
         experienced = GMProfileFactory(level=GMLevel.EXPERIENCED)
         review = ensure_canon_review_for_story(story, experienced)
         self.assertEqual(review.status, CanonReviewStatus.CLEARED)
@@ -203,12 +203,12 @@ class EnsureCanonReviewForStoryTests(TestCase):
 
     def test_regional_tier_with_no_gm_profile_stays_pending(self) -> None:
         """No gm_profile (e.g. staff-driven web edit) never auto-clears."""
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.REGIONAL)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.REGIONAL)
         review = ensure_canon_review_for_story(story, None)
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
 
     def test_idempotent_second_call_does_not_re_clear_or_duplicate(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.REGIONAL)
+        story = Story.objects.create(title="T", description="", scope=ImpactTier.REGIONAL)
         experienced = GMProfileFactory(level=GMLevel.EXPERIENCED)
         first = ensure_canon_review_for_story(story, experienced)
         second = ensure_canon_review_for_story(story, experienced)
@@ -217,29 +217,29 @@ class EnsureCanonReviewForStoryTests(TestCase):
 
     def test_uses_escalated_tier_not_raw_impact_tier(self) -> None:
         """A GROUP story whose beats escalate to REGIONAL gets a review even
-        though its authored impact_tier is still TABLE."""
-        from world.stories.constants import StoryScope
+        though its authored scope is still TABLE."""
+        from world.stories.constants import StoryOwner
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL)
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         review = ensure_canon_review_for_story(story, None)
         self.assertIsNotNone(review)
         self.assertEqual(review.tier, ImpactTier.REGIONAL)
-        self.assertEqual(story.impact_tier, ImpactTier.LOCAL)
+        self.assertEqual(story.scope, ImpactTier.LOCAL)
 
 
 class ReadinessEnsuresCanonReviewTests(TestCase):
     """``validate_stakes_readiness`` calls ``ensure_canon_review_for_story``
     with the escalation-aware tier (#3304) — beat-driven escalation cannot
-    dodge review just because the author never raised ``impact_tier``."""
+    dodge review just because the author never raised ``scope``."""
 
     def setUp(self) -> None:
         seed_default_gm_level_caps()
 
     def test_group_story_extreme_beat_gets_a_review_on_readiness_check(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         self.assertFalse(CanonReview.objects.filter(story=story).exists())
 
@@ -250,13 +250,11 @@ class ReadinessEnsuresCanonReviewTests(TestCase):
         self.assertEqual(review.status, CanonReviewStatus.PENDING)
 
     def test_group_story_extreme_beat_auto_clears_for_experienced_lead_gm(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
 
         lead_gm = GMProfileFactory(level=GMLevel.EXPERIENCED)
         table = GMTableFactory(gm=lead_gm)
-        story = StoryFactory(
-            scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL, primary_table=table
-        )
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL, primary_table=table)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
 
         validate_stakes_readiness(beat)
@@ -265,7 +263,7 @@ class ReadinessEnsuresCanonReviewTests(TestCase):
         self.assertEqual(review.status, CanonReviewStatus.CLEARED)
 
     def test_character_scope_story_never_gets_a_review_from_readiness(self) -> None:
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
 
         validate_stakes_readiness(beat)
@@ -288,7 +286,7 @@ class CanonReviewReadinessIntegrationTests(TestCase):
     def _ready_world_beat(self) -> Beat:
         """A HIGH beat on a WORLD-tier story that clears every readiness rule
         EXCEPT the canon-review gate (which this test toggles)."""
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         beat = BeatFactory(
             episode__chapter__story=story,
             risk=RenownRisk.HIGH,
@@ -330,7 +328,7 @@ class CanonReviewReadinessIntegrationTests(TestCase):
         self.assertFalse(any("canon" in p.lower() for p in report.problems))
 
     def test_table_tier_beat_has_no_canon_problem(self) -> None:
-        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(scope=ImpactTier.LOCAL)
         beat = BeatFactory(
             episode__chapter__story=story,
             risk=RenownRisk.HIGH,
@@ -363,32 +361,32 @@ class EscalationHeuristicTests(TestCase):
     FACTION stake or EXTREME declared risk escalates to >=REGIONAL (#2003).
 
     Authored data only (never parsed from prose); surfaced as a readiness
-    problem, not a hard block. The author's impact_tier is unchanged.
+    problem, not a hard block. The author's scope is unchanged.
     """
 
     def test_character_scope_story_never_escalates(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, impact_tier=ImpactTier.LOCAL)
-        # Even an EXTREME-risk beat does not escalate a CHARACTER-scope story.
+        story = StoryFactory(owner=StoryOwner.CHARACTER, scope=ImpactTier.LOCAL)
+        # Even an EXTREME-risk beat does not escalate a CHARACTER-owned story.
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.LOCAL)
 
     def test_group_story_with_extreme_risk_escalates_to_regional(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL)
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.REGIONAL)
 
     def test_global_story_with_society_faction_stake_escalates_to_regional(self) -> None:
         from world.societies.factories import SocietyFactory
-        from world.stories.constants import StakeSubjectKind, StoryScope
+        from world.stories.constants import StakeSubjectKind, StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, scope=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
         StakeFactory(
             beat=beat,
@@ -399,19 +397,19 @@ class EscalationHeuristicTests(TestCase):
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.REGIONAL)
 
     def test_world_tier_is_not_escalated_further(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, scope=ImpactTier.WORLD)
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         # Already WORLD — no further escalation possible.
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.WORLD)
 
     def test_group_story_without_triggers_stays_at_authored_tier(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL)
         # A HIGH (non-EXTREME) beat with no FACTION stake does not escalate.
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.LOCAL)
@@ -420,10 +418,10 @@ class EscalationHeuristicTests(TestCase):
         """Only society-level FACTION subjects escalate (per spec); an
         org-level FACTION stake alone does not."""
         from world.societies.factories import OrganizationFactory
-        from world.stories.constants import StakeSubjectKind, StoryScope
+        from world.stories.constants import StakeSubjectKind, StoryOwner
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GROUP, scope=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
         StakeFactory(
             beat=beat,
@@ -435,7 +433,7 @@ class EscalationHeuristicTests(TestCase):
 
 
 class GlobalActivationGateTests(TestCase):
-    """GLOBAL-scope WORLD-tier story activation requires a CLEARED review (#2003).
+    """GLOBAL-owned WORLD-tier story activation requires a CLEARED review (#2003).
 
     create_global_progress refuses to activate a WORLD-tier GLOBAL story
     without a cleared canon review (raises StoryError). TABLE/REGIONAL tiers
@@ -443,29 +441,29 @@ class GlobalActivationGateTests(TestCase):
     """
 
     def test_world_global_story_blocked_without_cleared_review(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.exceptions import StoryError
         from world.stories.services.progress import create_global_progress
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, scope=ImpactTier.WORLD)
         with self.assertRaises(StoryError):
             create_global_progress(story=story)
 
     def test_world_global_story_activates_after_clear(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.progress import create_global_progress
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         clear_canon_review(review, AccountFactory())
         progress = create_global_progress(story=story)
         self.assertEqual(progress.story, story)
 
     def test_table_global_story_activates_without_review(self) -> None:
-        from world.stories.constants import StoryScope
+        from world.stories.constants import StoryOwner
         from world.stories.services.progress import create_global_progress
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.LOCAL)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, scope=ImpactTier.LOCAL)
         progress = create_global_progress(story=story)
         self.assertEqual(progress.story, story)
 
@@ -485,7 +483,7 @@ class CanonReviewNarrativeNotificationTests(TestCase):
         from evennia_extensions.factories import AccountFactory
 
         staff = AccountFactory()
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         with patch("world.stories.services.canon_review._notify_story_owners") as mock_notify:
             clear_canon_review(review, staff)
@@ -501,7 +499,7 @@ class CanonReviewNarrativeNotificationTests(TestCase):
         from evennia_extensions.factories import AccountFactory
 
         staff = AccountFactory()
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         review = request_canon_review(story)
         with patch("world.stories.services.canon_review._notify_story_owners") as mock_notify:
             request_changes(review, staff, notes="narrow scope")
@@ -514,7 +512,7 @@ class CanonReviewNarrativeNotificationTests(TestCase):
         """A story with no owning GMs notifies nobody (no error)."""
         from world.narrative.models import NarrativeMessage
 
-        story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        story = StoryFactory(scope=ImpactTier.WORLD)
         # No owners set — _notify_story_owners resolves no GM profiles.
         _notify_story_owners(story, body="test")
         self.assertFalse(NarrativeMessage.objects.filter(related_story=story).exists())
@@ -542,7 +540,7 @@ class CanonReviewViewSetTests(APITestCase):
     def setUpTestData(cls) -> None:
         cls.staff = AccountFactory(is_staff=True)
         cls.non_staff = AccountFactory()
-        cls.story = StoryFactory(impact_tier=ImpactTier.WORLD)
+        cls.story = StoryFactory(scope=ImpactTier.WORLD)
         cls.review = request_canon_review(cls.story)
 
     def test_non_staff_cannot_list(self) -> None:

@@ -39,13 +39,13 @@ function createWrapper() {
 // ---------------------------------------------------------------------------
 
 function makeStory(overrides: Partial<StoryList> & { id: number; title: string }): StoryList {
-  const { id, title, scope, ...rest } = overrides;
+  const { id, title, owner, ...rest } = overrides;
   return {
     id,
     title,
     status: 'active',
     privacy: 'public',
-    scope: scope ?? 'character',
+    owner: owner ?? 'character',
     owners_count: 1,
     active_gms_count: 0,
     participants_count: 1,
@@ -55,9 +55,9 @@ function makeStory(overrides: Partial<StoryList> & { id: number; title: string }
   };
 }
 
-const characterStory = makeStory({ id: 1, title: 'A Knights Tale', scope: 'character' });
-const groupStory = makeStory({ id: 2, title: 'Siege of Iron Keep', scope: 'group' });
-const globalStory = makeStory({ id: 3, title: 'The Ancient Prophecy', scope: 'global' });
+const characterStory = makeStory({ id: 1, title: 'A Knights Tale', owner: 'character' });
+const groupStory = makeStory({ id: 2, title: 'Siege of Iron Keep', owner: 'group' });
+const globalStory = makeStory({ id: 3, title: 'The Ancient Prophecy', owner: 'global' });
 
 const fullResponse: PaginatedResponse<StoryList> = {
   count: 3,
@@ -97,11 +97,11 @@ describe('BrowseStoriesPage', () => {
     expect(screen.getByRole('heading', { name: 'Browse Stories' })).toBeInTheDocument();
   });
 
-  it('renders all stories grouped by scope under All Visible filter', () => {
+  it('renders all stories grouped by owner under All Visible filter', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
 
-    // Section headers for each scope
+    // Section headers for each owner
     expect(screen.getByText('Personal Stories')).toBeInTheDocument();
     expect(screen.getByText('Group Stories')).toBeInTheDocument();
     expect(screen.getByText('Global Stories')).toBeInTheDocument();
@@ -112,11 +112,11 @@ describe('BrowseStoriesPage', () => {
     expect(screen.getByText('The Ancient Prophecy')).toBeInTheDocument();
   });
 
-  it('renders scope badges on each story row', () => {
+  it('renders owner badges on each story row', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
 
-    // Both filter chips and scope badges use these labels — use getAllByText
+    // Both filter chips and owner badges use these labels — use getAllByText
     expect(screen.getAllByText('Personal').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Group').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Global').length).toBeGreaterThanOrEqual(1);
@@ -154,12 +154,12 @@ describe('BrowseStoriesPage', () => {
     const groupChip = screen.getByRole('button', { name: 'Group' });
     await user.click(groupChip);
 
-    // After click, useBrowseStories should be called with 'group' scope
+    // After click, useBrowseStories should be called with 'group' owner
     // (the mock still returns all stories, so all rows are still shown in flat mode)
     expect(queries.useBrowseStories).toHaveBeenCalledWith('group');
   });
 
-  it('switching to Personal filter hides scope section headers', async () => {
+  it('switching to Personal filter hides owner section headers', async () => {
     const user = userEvent.setup();
     // Mock returns only character story when filtering
     const personalResponse: PaginatedResponse<StoryList> = {
@@ -184,7 +184,7 @@ describe('BrowseStoriesPage', () => {
     expect(screen.getByText('A Knights Tale')).toBeInTheDocument();
   });
 
-  it('renders Browse CTA for group scope story', () => {
+  it('renders Browse CTA for group owner story', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
 
@@ -192,7 +192,7 @@ describe('BrowseStoriesPage', () => {
     expect(browseBtns.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders Open CTA for character scope story', () => {
+  it('renders Open CTA for character owner story', () => {
     setupMock(fullResponse);
     render(<BrowseStoriesPage />, { wrapper: createWrapper() });
 

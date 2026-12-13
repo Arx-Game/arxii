@@ -625,9 +625,9 @@ ORGANIZATION_RELATION_SHARE_DEFAULT = 25
 
 
 class ImpactTier(models.TextChoices):
-    """How far a story, a stake or a mission reaches (#2003, widened by #4599).
+    """How big a story, a stake or a mission is: its scope (#2003, widened by #4599).
 
-    The story's reach and each stake's scope share this ladder. Canon review keeps
+    A story's scope, a stake's scope and a mission's scope share this ladder. Canon review keeps
     three classes (``canon_review_class``): Personal to Local are never reviewed (as
     Table never was), City and Regional get the review Regional got, and Nation and
     World get the review World got. "Household" is not a step: it is the house

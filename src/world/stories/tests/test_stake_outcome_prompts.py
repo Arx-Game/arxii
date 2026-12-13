@@ -31,7 +31,7 @@ class StakeOutcomePromptTest(TestCase):
             method=StakeOutcomeMethod.MACHINE,
             activation=None,
             progress=None,
-            scope=stake.beat.episode.chapter.story.scope,
+            owner=stake.beat.episode.chapter.story.owner,
             participants=[],
         )
 

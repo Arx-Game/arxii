@@ -1,11 +1,11 @@
-"""Tests for world.stories.services.progress scope-polymorphic helpers."""
+"""Tests for world.stories.services.progress owner-polymorphic helpers."""
 
 from evennia.utils.test_resources import EvenniaTestCase
 
 from world.achievements.factories import AchievementFactory, CharacterAchievementFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMTableFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -26,41 +26,41 @@ from world.stories.services.progress import (
 
 
 class GetActiveProgressForStoryTests(EvenniaTestCase):
-    """Tests for get_active_progress_for_story() dispatching on scope."""
+    """Tests for get_active_progress_for_story() dispatching on owner."""
 
     def test_get_active_progress_for_character_story(self) -> None:
-        """Returns the active StoryProgress for a CHARACTER-scope story."""
+        """Returns the active StoryProgress for a CHARACTER-owned story."""
         progress = StoryProgressFactory(is_active=True)
         result = get_active_progress_for_story(progress.story)
         self.assertEqual(result, progress)
 
     def test_get_active_progress_for_group_story(self) -> None:
-        """Returns the active GroupStoryProgress for a GROUP-scope story."""
+        """Returns the active GroupStoryProgress for a GROUP-owned story."""
         progress = GroupStoryProgressFactory(is_active=True)
         result = get_active_progress_for_story(progress.story)
         self.assertEqual(result, progress)
 
     def test_get_active_progress_for_global_story(self) -> None:
-        """Returns the GlobalStoryProgress for a GLOBAL-scope story."""
+        """Returns the GlobalStoryProgress for a GLOBAL-owned story."""
         progress = GlobalStoryProgressFactory(is_active=True)
         result = get_active_progress_for_story(progress.story)
         self.assertEqual(result, progress)
 
     def test_get_active_progress_returns_none_when_no_progress_character(self) -> None:
-        """Returns None when no StoryProgress exists for a CHARACTER-scope story."""
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        """Returns None when no StoryProgress exists for a CHARACTER-owned story."""
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         result = get_active_progress_for_story(story)
         self.assertIsNone(result)
 
     def test_get_active_progress_returns_none_when_no_progress_group(self) -> None:
-        """Returns None when no GroupStoryProgress exists for a GROUP-scope story."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        """Returns None when no GroupStoryProgress exists for a GROUP-owned story."""
+        story = StoryFactory(owner=StoryOwner.GROUP)
         result = get_active_progress_for_story(story)
         self.assertIsNone(result)
 
     def test_get_active_progress_returns_none_when_no_progress_global(self) -> None:
-        """Returns None when no GlobalStoryProgress exists for a GLOBAL-scope story."""
-        story = StoryFactory(scope=StoryScope.GLOBAL)
+        """Returns None when no GlobalStoryProgress exists for a GLOBAL-owned story."""
+        story = StoryFactory(owner=StoryOwner.GLOBAL)
         result = get_active_progress_for_story(story)
         self.assertIsNone(result)
 
@@ -126,7 +126,7 @@ class CreateCharacterProgressSnapshotTests(EvenniaTestCase):
 
     def test_retroactive_achievement_beat_auto_satisfies(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         achievement = AchievementFactory()
         beat = BeatFactory(
@@ -152,14 +152,14 @@ class CreateCharacterProgressSnapshotTests(EvenniaTestCase):
 
     def test_no_episode_just_creates_progress(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         progress = create_character_progress(story=story, character_sheet=sheet)
         self.assertIsNone(progress.current_episode)
 
 
 class CreateGroupProgressSnapshotTests(EvenniaTestCase):
     def test_creates_and_evaluates(self) -> None:
-        story = StoryFactory(scope=StoryScope.GROUP, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GROUP, character_sheet=None)
         table = GMTableFactory()
         progress = create_group_progress(story=story, gm_table=table)
         self.assertIsNotNone(progress.pk)
@@ -168,7 +168,7 @@ class CreateGroupProgressSnapshotTests(EvenniaTestCase):
 
 class CreateGlobalProgressSnapshotTests(EvenniaTestCase):
     def test_creates_and_evaluates(self) -> None:
-        story = StoryFactory(scope=StoryScope.GLOBAL, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, character_sheet=None)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         progress = create_global_progress(story=story, current_episode=episode)
         self.assertIsNotNone(progress.pk)

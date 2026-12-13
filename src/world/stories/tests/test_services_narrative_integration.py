@@ -2,7 +2,7 @@
 
 BeatCompletion creation (via auto-eval, GM mark, or aggregate threshold)
 and EpisodeResolution creation both emit NarrativeMessage deliveries to
-scope-appropriate recipients.
+owner-appropriate recipients.
 """
 
 from evennia.utils.test_resources import EvenniaTestCase
@@ -16,7 +16,7 @@ from world.scenes.factories import PersonaFactory
 from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -38,7 +38,7 @@ from world.stories.services.episodes import resolve_episode
 class AutoBeatCompletionNarrativeTests(EvenniaTestCase):
     def test_auto_flip_character_scope_emits_narrative_message(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -72,7 +72,7 @@ class AutoBeatCompletionNarrativeTests(EvenniaTestCase):
 
     def test_auto_flip_uses_default_body_when_resolution_text_empty(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -98,7 +98,7 @@ class AutoBeatCompletionNarrativeTests(EvenniaTestCase):
 class GMMarkedBeatNarrativeTests(EvenniaTestCase):
     def test_gm_marked_beat_emits_narrative_message(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         progress = StoryProgressFactory(
             story=story,
@@ -130,7 +130,7 @@ class GMMarkedBeatNarrativeTests(EvenniaTestCase):
 class AggregateThresholdBeatNarrativeTests(EvenniaTestCase):
     def test_aggregate_threshold_crossing_emits_narrative_message(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -157,7 +157,7 @@ class AggregateThresholdBeatNarrativeTests(EvenniaTestCase):
 
     def test_aggregate_partial_contribution_does_not_emit_message(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         StoryProgressFactory(
             story=story,
@@ -186,7 +186,7 @@ class GroupScopeBeatNarrativeTests(EvenniaTestCase):
         table = GMTableFactory()
         GMTableMembershipFactory(table=table, persona=p1)
         GMTableMembershipFactory(table=table, persona=p2)
-        story = StoryFactory(scope=StoryScope.GROUP, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GROUP, character_sheet=None)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         progress = GroupStoryProgressFactory(
             story=story,
@@ -217,7 +217,7 @@ class GroupScopeBeatNarrativeTests(EvenniaTestCase):
 class EpisodeResolutionNarrativeTests(EvenniaTestCase):
     def test_resolve_episode_emits_narrative_message(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         source = EpisodeFactory(chapter=chapter)
         target = EpisodeFactory(chapter=chapter)
@@ -240,7 +240,7 @@ class EpisodeResolutionNarrativeTests(EvenniaTestCase):
 
     def test_resolve_episode_falls_back_to_episode_summary(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         source = EpisodeFactory(chapter=chapter, summary="The scene closes.")
         target = EpisodeFactory(chapter=chapter)

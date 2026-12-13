@@ -62,7 +62,7 @@ _USAGE = (
     "  story clearance request|grant|deny|escalate|resolve|revoke|list ...\n"
     "                                     - custody clearance lifecycle (#2001)\n"
     "  story impact <story-id>=<personal|family|local|city|regional|nation|world>\n"
-    "                                     - set impact tier (Lead GM; #2003)\n"
+    "                                     - set scope (Lead GM; #2003)\n"
     "  story review-status <story-id>     - tier + review state (#2003)\n"
     "  story surrender <story-id>          - GM surrenders oversight (#2004)\n"
     "  story clock [n]                     - advance the running beat's scene\n"
@@ -1222,7 +1222,7 @@ class CmdStory(ArxNamespaceCommand):
         self.msg("\n".join(lines))
 
     def _handle_impact(self, rest: str) -> None:
-        """Set a story's impact tier (Lead GM; editable until cleared, #2003).
+        """Set a story's scope (Lead GM; editable until cleared, #2003).
 
         ``story impact <story-id>=<personal|family|local|city|regional|nation|world>``. Gated on the
         story's Lead GM or staff — mirrors ``user_owns_or_leads_story`` exactly
@@ -1230,7 +1230,7 @@ class CmdStory(ArxNamespaceCommand):
         a review is CLEARED (the tier is frozen at clearance).
 
         REGIONAL/WORLD calls ``ensure_canon_review_for_story`` (#3304) after
-        saving — this is the telnet half of the impact-tier request-loop seam
+        saving — this is the telnet half of the scope request-loop seam
         (the web PATCH-update path is the other half, ``StoryViewSet.
         perform_update``); requests a review, auto-clearing it for a
         REGIONAL tier when the caller's GM level permits.
@@ -1261,15 +1261,15 @@ class CmdStory(ArxNamespaceCommand):
             msg = _ERR_NOT_STORY_OWNER_OR_LEAD
             raise CommandError(msg)
         if story_is_cleared(story):
-            msg = "This story's reach cannot change, because a canon review has cleared it."
+            msg = "This story's scope cannot change, because a canon review has cleared it."
             raise CommandError(msg)
         problem = impact_tier_problem(account, new_tier)
         if problem:
             raise CommandError(problem)
 
-        story.impact_tier = new_tier
-        story.save(update_fields=["impact_tier"])
-        self.msg(f"Impact tier set to {new_tier} for {story.title}.")
+        story.scope = new_tier
+        story.save(update_fields=["scope"])
+        self.msg(f"Scope set to {new_tier} for {story.title}.")
 
         gm_profile = account.gm_profile_or_none if account else None
         review = ensure_canon_review_for_story(story, gm_profile)
@@ -1280,7 +1280,7 @@ class CmdStory(ArxNamespaceCommand):
                 self.msg("Canon review requested; awaiting staff clearance.")
 
     def _handle_review_status(self, rest: str) -> None:
-        """Show a story's impact tier, review state, and readiness problems (#2003).
+        """Show a story's scope, review state, and readiness problems (#2003).
 
         ``story review-status <story-id>`` — the Lead GM's own readout.
         """
@@ -1307,7 +1307,7 @@ class CmdStory(ArxNamespaceCommand):
         review = latest_review_for_story(story)
         cleared = story_is_cleared(story)
 
-        lines = [f"Impact tier: {story.impact_tier} (effective: {effective_tier})"]
+        lines = [f"Scope: {story.scope} (effective: {effective_tier})"]
         if cleared:
             lines.append("Canon review: CLEARED")
         elif review is not None:

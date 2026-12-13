@@ -104,7 +104,7 @@ def _held(scope: str = ImpactTier.LOCAL.value, severity: int = StakeSeverity.DIR
 
 
 class WorthProperties(HypothesisTestCase):
-    """What a deed is worth: danger, what was held, and how far it reaches."""
+    """What a deed is worth: danger, what was held, and how big it is."""
 
     @given(risk=risk_steps, stage=stages)
     def test_no_stakes_held_pays_nothing(self, risk: str, stage: str) -> None:
@@ -349,17 +349,17 @@ class HonorProperties(HypothesisTestCase):
 class AuthoringProperties(HypothesisTestCase):
     """What a GM may write down, and what a contract locks at."""
 
-    @given(scope=scopes, reach=scopes, cap=st.one_of(st.none(), scopes))
+    @given(scope=scopes, story_scope=scopes, cap=st.one_of(st.none(), scopes))
     def test_a_stake_scope_never_exceeds_the_story_or_the_gm(
-        self, scope: str, reach: str, cap: str | None
+        self, scope: str, story_scope: str, cap: str | None
     ) -> None:
         """Rule 30. "That's not something we would ever permit low level GM's to tell."
 
-        A scope is allowed only when it is within the story's reach and, for a GM who is not
+        A scope is allowed only when it is within the story's scope and, for a GM who is not
         staff, within their level's cap.
         """
-        problem = scope_problem(scope, reach=reach, cap=cap)
-        allowed = impact_tier_rank(scope) <= impact_tier_rank(reach) and (
+        problem = scope_problem(scope, story_scope=story_scope, cap=cap)
+        allowed = impact_tier_rank(scope) <= impact_tier_rank(story_scope) and (
             cap is None or impact_tier_rank(scope) <= impact_tier_rank(cap)
         )
         self.assertEqual(problem is None, allowed)

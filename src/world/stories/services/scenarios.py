@@ -73,7 +73,7 @@ def create_scenario_for_beat(
                 level_band_max=99,
                 cooldown=timedelta(0),
                 arc_scope=ArcScope.GLOBAL,
-                # A scenario starts at Local, or at the story's reach when that is narrower.
+                # A scenario starts at Local, or at the story's scope when that is narrower.
                 scope=_starting_scope(story),
                 percent_replace=0,
                 base_weight=0,
@@ -99,6 +99,6 @@ def _starting_scope(story: Story) -> str:
     """The scope a new scenario's mission starts at: Local, never wider than the story (#4599)."""
     from world.societies.constants import ImpactTier, impact_tier_rank  # noqa: PLC0415
 
-    if impact_tier_rank(story.impact_tier) < impact_tier_rank(ImpactTier.LOCAL):
-        return story.impact_tier
+    if impact_tier_rank(story.scope) < impact_tier_rank(ImpactTier.LOCAL):
+        return story.scope
     return ImpactTier.LOCAL

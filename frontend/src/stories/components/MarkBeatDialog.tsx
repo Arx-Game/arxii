@@ -185,10 +185,10 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
               )}
             </div>
 
-            {/* Danger declared afterwards (#4599): allowed, discouraged */}
+            {/* Danger found in play (#4599): allowed, discouraged */}
             <div className="space-y-1.5">
               <Label htmlFor="mark-beat-danger">
-                Danger declared afterwards <span className="text-muted-foreground">(optional)</span>
+                Danger found in play <span className="text-muted-foreground">(optional)</span>
               </Label>
               <select
                 id="mark-beat-danger"
@@ -202,10 +202,6 @@ export function MarkBeatDialog({ beat }: MarkBeatDialogProps) {
                   </option>
                 ))}
               </select>
-              <p className="text-xs text-muted-foreground">
-                Use this only for danger nobody wrote down ahead. It raises what the beat pays, up
-                to the highest danger a GM may write down ahead at their level.
-              </p>
               {fieldErrors.danger_declared_after &&
                 fieldErrors.danger_declared_after.length > 0 && (
                   <p className="text-xs text-destructive">

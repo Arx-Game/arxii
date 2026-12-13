@@ -87,7 +87,7 @@ export function TableStoryRoster({ table, onRemove }: TableStoryRosterProps) {
             </button>
             <div className="mt-0.5 flex gap-2 text-xs text-muted-foreground">
               <Badge variant="outline" className="text-xs">
-                {story.scope}
+                {story.owner}
               </Badge>
               <span>{story.status}</span>
             </div>

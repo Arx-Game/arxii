@@ -2,7 +2,7 @@
 
 Walks a comprehensive Phase 2 scenario:
   - Lead GM (GMProfile) running a GMTable; two player characters as members.
-  - A GROUP-scope Story on the Lead GM's primary_table.
+  - A GROUP-owned Story on the Lead GM's primary_table.
   - One chapter, three episodes (ep_1, ep_2a, ep_2b).
   - Beats on ep_1 covering all five new Phase 2 predicate types:
       * mission_beat    — GM_MARKED ("Raid the supply caravan")
@@ -17,7 +17,7 @@ Walks a comprehensive Phase 2 scenario:
 Additional scenarios:
   - Step 10: AGM claim flow on ep_2a.
   - Step 11: Deadline expiry on ep_2a.
-  - Step 12: Cross-story STORY_AT_MILESTONE from a CHARACTER-scope story
+  - Step 12: Cross-story STORY_AT_MILESTONE from a CHARACTER-owned story
              referencing the GROUP story at CHAPTER_REACHED milestone.
 """
 
@@ -42,7 +42,7 @@ from world.stories.constants import (
     BeatPredicateType,
     EraStatus,
     StoryMilestoneType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import ProgressionRequirementNotMetError
 from world.stories.factories import (
@@ -106,9 +106,9 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
         GMTableMembershipFactory(table=table, persona=persona1)
         GMTableMembershipFactory(table=table, persona=persona2)
 
-        # GROUP-scope story anchored to this table.
+        # GROUP-owned story anchored to this table.
         story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             character_sheet=None,
             created_in_era=era,
             primary_table=table,
@@ -248,7 +248,7 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
             "aggregate_beat must flip to SUCCESS after total contributions reach 110 (>= 100)",
         )
 
-        # BeatCompletion for GROUP scope: gm_table is set, character_sheet is null.
+        # BeatCompletion for GROUP owner: gm_table is set, character_sheet is null.
         agg_completion = BeatCompletion.objects.get(beat=aggregate_beat)
         self.assertIsNone(
             agg_completion.character_sheet,
@@ -274,7 +274,7 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
         CharacterAchievementFactory(character_sheet=sheet1, achievement=achievement)
         sheet1.invalidate_achievement_cache()
 
-        # Wave 5: GROUP-scope character-state predicates use ANY-member semantics.
+        # Wave 5: GROUP-owned character-state predicates use ANY-member semantics.
         # evaluate_auto_beats iterates active group members and flips SUCCESS on
         # the first member that satisfies the predicate.
         evaluate_auto_beats(group_progress)
@@ -327,12 +327,12 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
         )
 
         # ------------------------------------------------------------------ #
-        # Step 6: Parallel check — CHARACTER-scope auto-evaluation works too. #
+        # Step 6: Parallel check — CHARACTER-owned auto-evaluation works too. #
         # Confirms the per-sheet predicate helpers are the same code path     #
         # the Wave 5 ANY-member dispatcher reuses under the hood.              #
         # ------------------------------------------------------------------ #
         char_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet1,
             created_in_era=era,
         )
@@ -354,7 +354,7 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
             story=char_story, character_sheet=sheet1, current_episode=char_ep
         )
 
-        # evaluate_auto_beats for CHARACTER scope detects achievement and codex.
+        # evaluate_auto_beats for CHARACTER owner detects achievement and codex.
         evaluate_auto_beats(char_progress)
 
         char_achievement_beat.refresh_from_db()
@@ -370,9 +370,9 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
             "codex_beat must flip to SUCCESS for CHARACTER scope when codex entry is KNOWN",
         )
 
-        # Also verify condition_beat for CHARACTER scope using sheet2.
+        # Also verify condition_beat for CHARACTER owner using sheet2.
         char_story2 = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet2,
             created_in_era=era,
         )
@@ -394,7 +394,7 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
             "condition_beat must flip to SUCCESS for CHARACTER scope when condition is held",
         )
 
-        # The GROUP-scope achievement/condition/codex beats are already SUCCESS
+        # The GROUP-owned achievement/condition/codex beats are already SUCCESS
         # (auto-flipped by Wave 5 ANY-member evaluation above); no manual GM
         # resolution step is needed here.
 
@@ -555,14 +555,14 @@ class Phase2FullLoopIntegrationTest(EvenniaTestCase):
 
         # ------------------------------------------------------------------ #
         # Step 12: Cross-story STORY_AT_MILESTONE beat.                        #
-        # A CHARACTER-scope story on sheet1 has a beat of type                 #
+        # A CHARACTER-owned story on sheet1 has a beat of type                 #
         # STORY_AT_MILESTONE referencing the GROUP story at CHAPTER_REACHED.   #
         # After ep_1 resolved (advancing to ep_2a, which is still in chapter1),#
         # the milestone check should succeed.                                  #
         # ------------------------------------------------------------------ #
-        # Create a CHARACTER-scope story for sheet1 with a cross-story beat.
+        # Create a CHARACTER-owned story for sheet1 with a cross-story beat.
         milestone_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet1,
             created_in_era=era,
         )

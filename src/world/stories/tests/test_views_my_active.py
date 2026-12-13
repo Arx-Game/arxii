@@ -28,7 +28,7 @@ from world.stories.constants import (
     BeatOutcome,
     ProgressStatus,
     StoryEpisodeStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -80,7 +80,7 @@ class MyActiveStoriesAuthTest(APITestCase):
 
 
 class MyActiveStoriesResponseShapeTest(APITestCase):
-    """Response always contains the three scope keys."""
+    """Response always contains the three owner keys."""
 
     def test_empty_response_has_all_keys(self):
         user = AccountFactory()
@@ -96,14 +96,14 @@ class MyActiveStoriesResponseShapeTest(APITestCase):
 
 
 class MyActiveStoriesCharacterScopeTest(APITestCase):
-    """Tests for CHARACTER-scope story status lines."""
+    """Tests for CHARACTER-owned story status lines."""
 
     @classmethod
     def setUpTestData(cls):
         cls.account = AccountFactory()
         cls.sheet = _make_character_for_account(cls.account)
         # A story owned by this character sheet.
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         cls.chapter = ChapterFactory(story=cls.story, order=1)
         cls.episode = EpisodeFactory(chapter=cls.chapter, order=2)
 
@@ -232,7 +232,7 @@ class MyActiveStoriesCharacterScopeTest(APITestCase):
         for field in [
             "story_id",
             "story_title",
-            "scope",
+            "owner",
             "current_episode_id",
             "current_episode_title",
             "chapter_title",
@@ -245,7 +245,7 @@ class MyActiveStoriesCharacterScopeTest(APITestCase):
             "scheduled_real_time",
         ]:
             assert field in entry, f"Missing field: {field}"
-        assert entry["scope"] == StoryScope.CHARACTER
+        assert entry["owner"] == StoryOwner.CHARACTER
         progress.delete()
 
     def test_unrelated_account_does_not_see_story(self):
@@ -259,7 +259,7 @@ class MyActiveStoriesCharacterScopeTest(APITestCase):
 
 
 class MyActiveStoriesGroupScopeTest(APITestCase):
-    """Tests for GROUP-scope story entries."""
+    """Tests for GROUP-owned story entries."""
 
     @classmethod
     def setUpTestData(cls):
@@ -274,7 +274,7 @@ class MyActiveStoriesGroupScopeTest(APITestCase):
             persona=cls.member_persona,
         )
 
-        cls.story = StoryFactory(scope=StoryScope.GROUP)
+        cls.story = StoryFactory(owner=StoryOwner.GROUP)
         cls.progress = GroupStoryProgressFactory(
             story=cls.story, gm_table=cls.gm_table, current_episode=None
         )
@@ -292,14 +292,14 @@ class MyActiveStoriesGroupScopeTest(APITestCase):
         char_ids = [e["story_id"] for e in char_stories]
         assert self.story.pk not in char_ids
 
-    def test_group_story_scope_field(self):
-        """Group story entries carry scope='group'."""
+    def test_group_story_owner_field(self):
+        """Group story entries carry owner='group'."""
         self.client.force_authenticate(user=self.account)
         response = self.client.get(MY_ACTIVE_URL)
         group_stories = response.data["group_stories"]
         matching = [e for e in group_stories if e["story_id"] == self.story.pk]
         assert len(matching) == 1
-        assert matching[0]["scope"] == StoryScope.GROUP
+        assert matching[0]["owner"] == StoryOwner.GROUP
 
 
 class MyActiveStoriesActingCharacterTest(APITestCase):
@@ -316,10 +316,10 @@ class MyActiveStoriesActingCharacterTest(APITestCase):
         second = cls.second_sheet.character
         second.db_account = cls.account
         second.save()
-        cls.first_story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.first_sheet)
+        cls.first_story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.first_sheet)
         StoryProgressFactory(story=cls.first_story, character_sheet=cls.first_sheet, is_active=True)
         cls.second_story = StoryFactory(
-            scope=StoryScope.CHARACTER, character_sheet=cls.second_sheet
+            owner=StoryOwner.CHARACTER, character_sheet=cls.second_sheet
         )
         StoryProgressFactory(
             story=cls.second_story, character_sheet=cls.second_sheet, is_active=True
@@ -344,7 +344,7 @@ class MyActiveStoriesActingCharacterTest(APITestCase):
 
 
 class MyActiveStoriesGlobalScopeTest(APITestCase):
-    """Tests for GLOBAL-scope story entries."""
+    """Tests for GLOBAL-owned story entries."""
 
     @classmethod
     def setUpTestData(cls):
@@ -352,7 +352,7 @@ class MyActiveStoriesGlobalScopeTest(APITestCase):
         cls.char = CharacterSheetFactory().character
         play_as(cls.account, cls.char.sheet_data, select=True)
 
-        cls.story = StoryFactory(scope=StoryScope.GLOBAL)
+        cls.story = StoryFactory(owner=StoryOwner.GLOBAL)
         cls.progress = GlobalStoryProgressFactory(story=cls.story, current_episode=None)
         # Link character to story via StoryParticipation
         cls.participation = StoryParticipationFactory(

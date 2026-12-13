@@ -228,7 +228,7 @@ def resolve_stakes_for_completion(  # noqa: PLR0913
     outcome: BeatOutcome,
     completion: BeatCompletion,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     explicit_participants: list[Persona] | None = None,
     outcome_tier: CheckOutcome | None = None,
     outcome_key: str = "",
@@ -283,7 +283,7 @@ def resolve_stakes_for_completion(  # noqa: PLR0913
     participants = _resolve_participants_for_pool(
         completion=completion,
         progress=progress,
-        scope=scope,
+        owner=owner,
         explicit_participants=explicit_participants,
     )
     withdrawn_stake_ids = _withdrawn_consent_stake_ids(beat, stakes)
@@ -301,7 +301,7 @@ def resolve_stakes_for_completion(  # noqa: PLR0913
                 method=StakeOutcomeMethod.MACHINE,
                 activation=activation,
                 progress=progress,
-                scope=scope,
+                owner=owner,
                 participants=participants,
                 outcome_tier=outcome_tier,
                 skip_effect_types=skip_effect_types,
@@ -332,7 +332,7 @@ def resolve_stakes_for_withdrawal(
     activation = get_open_activation(beat)
     if activation is None:
         return []
-    scope = progress.story.scope
+    owner = progress.story.owner
     outcomes = [
         _fire_branch_and_record(
             stake=stake,
@@ -341,7 +341,7 @@ def resolve_stakes_for_withdrawal(
             method=StakeOutcomeMethod.MACHINE,
             activation=activation,
             progress=progress,
-            scope=scope,
+            owner=owner,
             participants=participants,
             outcome_tier=None,
         )
@@ -545,7 +545,7 @@ def _fire_branch_and_record(  # noqa: PLR0913
     method: str,
     activation: StakeContractActivation | None,
     progress: AnyStoryProgress | None,
-    scope: str,
+    owner: str,
     participants: list[Persona],
     outcome_tier: CheckOutcome | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
@@ -599,7 +599,7 @@ def _fire_branch_and_record(  # noqa: PLR0913
                 pool=resolution.consequence_pool,
                 beat=stake.beat,
                 progress=progress,
-                scope=scope,
+                owner=owner,
                 participants=participants,
                 outcome_tier=outcome_tier,
                 skip_effect_types=skip_effect_types,

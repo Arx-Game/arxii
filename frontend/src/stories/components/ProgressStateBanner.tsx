@@ -9,7 +9,7 @@
  *
  * DATA SOURCE:
  *   useMyActiveStories() → GET /api/stories/my-active/, keyed by story_id
- *   across the three scope arrays. Each entry now carries the authoritative
+ *   across the three owner arrays. Each entry now carries the authoritative
  *   `progress_status` (the backbone ProgressStatus pointer state:
  *   active/waiting_for_gm/resting/completed — ledger (e)) alongside the
  *   coarser StoryEpisodeStatus `status` frontier proxy. The banner derives
@@ -19,7 +19,7 @@
  *   the `on_hold` frontier refinement).
  *
  * Thin read-only banner: NO actions. Selects the dashboard entry whose
- * story_id matches and renders scope + current episode + a status chip with
+ * story_id matches and renders owner + current episode + a status chip with
  * distinct treatment for the GM-attention pause vs. an active episode vs. a
  * muted pause. No matching entry → calm "Not yet running" (not an error).
  */
@@ -27,12 +27,12 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useMyActiveStories } from '../queries';
-import type { AssignableStoryScope, MyActiveStoryEntry, StoryScope } from '../types';
-import { ScopeBadge } from './ScopeBadge';
+import type { AssignableStoryOwner, MyActiveStoryEntry, StoryOwner } from '../types';
+import { OwnerBadge } from './OwnerBadge';
 
-/** ScopeBadge only renders the three assigned scopes (not 'unassigned'). */
-function isAssignableScope(scope: StoryScope): scope is AssignableStoryScope {
-  return scope === 'character' || scope === 'group' || scope === 'global';
+/** OwnerBadge only renders the three assigned owners (not 'unassigned'). */
+function isAssignableOwner(owner: StoryOwner): owner is AssignableStoryOwner {
+  return owner === 'character' || owner === 'group' || owner === 'global';
 }
 
 // ---------------------------------------------------------------------------
@@ -116,10 +116,10 @@ function statusCopy(entry: MyActiveStoryEntry): string {
 
 interface ProgressStateBannerProps {
   storyId: number;
-  scope: StoryScope;
+  owner: StoryOwner;
 }
 
-export function ProgressStateBanner({ storyId, scope }: ProgressStateBannerProps) {
+export function ProgressStateBanner({ storyId, owner }: ProgressStateBannerProps) {
   const { data, isLoading } = useMyActiveStories();
 
   if (isLoading) {
@@ -150,7 +150,7 @@ export function ProgressStateBanner({ storyId, scope }: ProgressStateBannerProps
         data-testid="progress-state-banner"
         data-state="idle"
       >
-        {isAssignableScope(scope) && <ScopeBadge scope={scope} className="text-xs" />}
+        {isAssignableOwner(owner) && <OwnerBadge owner={owner} className="text-xs" />}
         <span className="text-muted-foreground" data-testid="progress-state-idle">
           Not yet running: no active progress for this story.
         </span>
@@ -170,7 +170,7 @@ export function ProgressStateBanner({ storyId, scope }: ProgressStateBannerProps
       data-testid="progress-state-banner"
       data-state={state}
     >
-      {isAssignableScope(scope) && <ScopeBadge scope={scope} className="text-xs" />}
+      {isAssignableOwner(owner) && <OwnerBadge owner={owner} className="text-xs" />}
       <span className="text-muted-foreground">Currently in</span>
       <span
         className={cn('font-medium', state === 'active' && 'text-foreground')}

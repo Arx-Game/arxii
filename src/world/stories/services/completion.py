@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.models import (
     GlobalStoryProgress,
     GroupStoryProgress,
@@ -25,11 +25,11 @@ if TYPE_CHECKING:
     from world.gm.models import GMProfile
 
 # Every per-run pointer model that tracks progress through a story. complete_story
-# forecloses any still-active row across all three regardless of the story's scope.
+# forecloses any still-active row across all three regardless of the story's owner.
 _PROGRESS_MODELS = (
-    (StoryProgress, StoryScope.CHARACTER),
-    (GroupStoryProgress, StoryScope.GROUP),
-    (GlobalStoryProgress, StoryScope.GLOBAL),
+    (StoryProgress, StoryOwner.CHARACTER),
+    (GroupStoryProgress, StoryOwner.GROUP),
+    (GlobalStoryProgress, StoryOwner.GLOBAL),
 )
 
 
@@ -38,7 +38,7 @@ def complete_story(*, story: Story) -> Story:
     """Conclude a story. Idempotent: a no-op if it is already COMPLETED.
 
     Sets status + completed_at, then forecloses every still-active progress
-    record (any scope model) that has not genuinely COMPLETED — the honest
+    record (any owner model) that has not genuinely COMPLETED — the honest
     record that those threads ended unresolved when the story closed.
     """
     if story.status == StoryStatus.COMPLETED:
@@ -52,11 +52,11 @@ def complete_story(*, story: Story) -> Story:
     # already-foreclosed ones. Do NOT add a separate .exclude(status=COMPLETED).
     from world.stories.services.beats import settle_story_end_for_run  # noqa: PLC0415
 
-    for model, scope in _PROGRESS_MODELS:
+    for model, owner in _PROGRESS_MODELS:
         for progress in model.objects.filter(story=story, is_active=True):
             # Ending the story by hand pays each table's bulk Legend through the same one
             # function the final beat of an ending episode uses (#4599).
-            settle_story_end_for_run(story=story, progress=progress, scope=scope)
+            settle_story_end_for_run(story=story, progress=progress, owner=owner)
             set_progress_status(progress, ProgressStatus.FORECLOSED)
     _dissolve_linked_campaigns(story)
     _credit_story_completion_reward(story)
@@ -81,7 +81,7 @@ def _credit_story_completion_reward(story: Story) -> None:
     config = GMRewardConfig.load()
     credit_gm_story_reward(
         resolved_by=gm,
-        scope=story.scope,
+        owner=story.owner,
         character_sheet=story.character_sheet,
         gm_table=story.primary_table,
         per_player_xp=config.story_completion_xp_per_player,

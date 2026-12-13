@@ -42,7 +42,7 @@ from world.scenes.models import Interaction
 from world.scenes.place_models import InteractionReceiver
 from world.societies.factories import LegendEntryFactory
 from world.societies.models import LegendEntry
-from world.stories.constants import BeatOutcome, BeatPredicateType, BeatVisibility, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, BeatVisibility, StoryOwner
 from world.stories.factories import (
     BeatCompletionFactory,
     BeatFactory,
@@ -210,7 +210,7 @@ class BuildAftermathDigestTests(_CompletionSeamTestBase):
         self.assertTrue(hinted_digest.beat_visible_to_player)
 
     def test_digest_ignores_completion_recorded_for_a_different_sheet(self) -> None:
-        """A CHARACTER-scope BeatCompletion recorded for another participant's
+        """A CHARACTER-owned BeatCompletion recorded for another participant's
         sheet on the same beat is not reported for this participant (#3551 minor 5).
         """
         encounter = self._make_encounter()
@@ -477,7 +477,7 @@ class BuildAftermathDigestRealBeatWiringTests(EvenniaTestCase):
         )
         sheet = CharacterSheetFactory()
         CharacterVitals.objects.create(character_sheet=sheet, health=100, max_health=100)
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(

@@ -34,8 +34,8 @@ interface ContributeBeatDialogProps {
   beat: Beat;
   /**
    * The character sheet ID that will be submitted with the contribution.
-   * For CHARACTER-scope stories this is story.character_sheet.
-   * For GROUP/GLOBAL scope the caller should pass the appropriate sheet id,
+   * For CHARACTER-owned stories this is story.character_sheet.
+   * For GROUP/GLOBAL owner the caller should pass the appropriate sheet id,
    * or omit to let the server produce a validation error.
    */
   characterSheetId: number;

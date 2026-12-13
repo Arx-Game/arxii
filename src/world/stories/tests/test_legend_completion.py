@@ -12,7 +12,7 @@ from world.societies.constants import RenownRisk
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.legend_settlement import SettlementReport
 from world.societies.models import LegendEvent
-from world.stories.constants import BeatOutcome, BeatPredicateType, EraStatus, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, EraStatus, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -43,7 +43,7 @@ class OrdinaryLegendCompletionTests(EvenniaTestCase):
         )
         cls.pool = ConsequencePoolFactory()
         ConsequencePoolEntryFactory(pool=cls.pool, consequence=consequence)
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=cls.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=cls.sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         cls.beat = BeatFactory(
             episode=episode,

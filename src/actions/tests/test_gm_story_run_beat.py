@@ -33,7 +33,7 @@ from world.missions.models import MissionInstance
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.constants import RenownRisk
-from world.stories.constants import BeatKind, StoryScope
+from world.stories.constants import BeatKind, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     BeatOpponentLineFactory,
@@ -93,7 +93,7 @@ class RunBeatActionTestBase(TestCase):
 
         self.story = StoryFactory(
             owners=[self.lead_gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=self.gm_table,
             status=StoryStatus.ACTIVE,
         )

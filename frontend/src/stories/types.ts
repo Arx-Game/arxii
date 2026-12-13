@@ -90,7 +90,7 @@ export type Beat = Omit<components['schemas']['Beat'], 'scenario'> & {
   readonly scenario: BeatScenarioSummary | null;
 };
 
-// Progress — CHARACTER scope has no generated type (no ViewSet); only GROUP and GLOBAL do.
+// Progress — CHARACTER owner has no generated type (no ViewSet); only GROUP and GLOBAL do.
 export type GroupStoryProgress = components['schemas']['GroupStoryProgress'];
 export type GlobalStoryProgress = components['schemas']['GlobalStoryProgress'];
 
@@ -137,7 +137,7 @@ export type BeatOutcome = NonNullable<Beat['outcome']>;
 export type BeatVisibility = NonNullable<Beat['visibility']>;
 export type BeatKind = NonNullable<Beat['kind']>;
 export type BeatRisk = NonNullable<Beat['risk']>;
-export type StoryScope = NonNullable<Story['scope']>;
+export type StoryOwner = NonNullable<Story['owner']>;
 export type StoryStatus = NonNullable<Story['status']>;
 export type StoryPrivacy = NonNullable<Story['privacy']>;
 /** Shared maturity enum (pitch / outline / plot) for Story, Chapter, Episode. */
@@ -146,8 +146,8 @@ export type AssistantClaimStatus = NonNullable<AssistantGMClaim['status']>;
 export type SessionRequestStatus = NonNullable<SessionRequest['status']>;
 
 // ---------------------------------------------------------------------------
-// Union for scope-polymorphic helpers
-// (CHARACTER scope has no ViewSet; GROUP and GLOBAL do.)
+// Union for owner-polymorphic helpers
+// (CHARACTER owner has no ViewSet; GROUP and GLOBAL do.)
 // ---------------------------------------------------------------------------
 export type AnyStoryProgress = GroupStoryProgress | GlobalStoryProgress;
 
@@ -176,7 +176,7 @@ export interface PaginatedResponse<T> {
 export interface MyActiveStoryEntry {
   story_id: number;
   story_title: string;
-  scope: StoryScope;
+  owner: StoryOwner;
   current_episode_id: number | null;
   current_episode_title: string | null;
   chapter_title: string | null;
@@ -214,10 +214,10 @@ export interface MyActiveStoriesResponse {
 export interface GMQueueEpisodeEntry {
   story_id: number;
   story_title: string;
-  scope: StoryScope;
+  owner: StoryOwner;
   episode_id: number;
   episode_title: string;
-  progress_type: StoryScope;
+  progress_type: StoryOwner;
   progress_id: number;
   eligible_transitions: Array<{ transition_id: number }>;
   open_session_request_id: number | null;
@@ -272,7 +272,7 @@ export interface StaleStoryEntry {
 export interface FrontierStoryEntry {
   story_id: number;
   story_title: string;
-  scope: StoryScope;
+  owner: StoryOwner;
 }
 
 /** One PENDING canon review in StaffWorkloadView.pending_canon_reviews (#2003/#3304). */
@@ -291,8 +291,8 @@ export interface StaffWorkloadResponse {
   stories_at_frontier: FrontierStoryEntry[];
   pending_agm_claims_count: number;
   open_session_requests_count: number;
-  /** Map of scope → story count */
-  counts_by_scope: Record<string, number>;
+  /** Map of owner → story count */
+  counts_by_owner: Record<string, number>;
   /** Pending canon-impact reviews — the #2003/#3304 review-request queue. */
   pending_canon_reviews: PendingCanonReviewEntry[];
 }
@@ -338,14 +338,14 @@ export interface PromoteEpisodeBody {
   target: EpisodeMaturity;
 }
 
-// Story scope assignment (B2). assign-to-scope lifts a story out of
+// Story owner assignment (B2). assign-to-owner lifts a story out of
 // UNASSIGNED. Like promote, the generated requestBody is the full
-// StoryDetailRequest; the real action body is the scope + an optional
-// owning FK depending on scope.
-export type AssignableStoryScope = 'character' | 'group' | 'global';
+// StoryDetailRequest; the real action body is the owner + an optional
+// owning FK depending on owner.
+export type AssignableStoryOwner = 'character' | 'group' | 'global';
 
 export interface AssignStoryBody {
-  scope: AssignableStoryScope;
+  owner: AssignableStoryOwner;
   character_sheet?: number;
   gm_table?: number;
 }
@@ -402,7 +402,7 @@ export interface StoryCreateBody {
   /** Player-facing "The Story So Far" recap (GM-maintained). */
   summary?: string;
   privacy?: StoryPrivacy;
-  scope?: StoryScope;
+  owner?: StoryOwner;
 }
 
 export interface ChapterCreateBody {

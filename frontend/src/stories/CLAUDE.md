@@ -80,7 +80,7 @@ introspect `APIView`-based dashboard endpoints.
 | `RejectClaimDialog.tsx`             | Lead GM dialog to reject an AGM claim                                                                                                          |
 | `RequestClaimDialog.tsx`            | AGM dialog to request a new claim                                                                                                              |
 | `ScheduleEventDialog.tsx`           | GM dialog to create an event from a session request                                                                                            |
-| `ScopeBadge.tsx`                    | Colored badge for story scope (character / group / global)                                                                                     |
+| `OwnerBadge.tsx`                    | Colored badge for story owner (character / group / global)                                                                                     |
 | `SessionRequestStatusCard.tsx`      | Status card for the session request flow                                                                                                       |
 | `StaleStoriesTable.tsx`             | Stale stories table on the staff workload page                                                                                                 |
 | `StatusBadge.tsx`                   | Story status badge                                                                                                                             |
@@ -100,7 +100,7 @@ introspect `APIView`-based dashboard endpoints.
 | `OfferCard.tsx`        | GM offer card for `MyStoryOffersPage` (pending offer display)         |
 | `OfferRow.tsx`         | Single offer row in the responded-offers history section              |
 | `EraCard.tsx`          | Single era card for `EraAdminPage` (status badge + advance/archive)   |
-| `StoryBrowseCard.tsx`  | Compact story card for `BrowseStoriesPage` with scope + status badges |
+| `StoryBrowseCard.tsx`  | Compact story card for `BrowseStoriesPage` with owner + status badges |
 
 **`components/stakes/` (#3561 - the stakes-contract editor, mounted in `BeatFormDialog`
 edit mode after the Scenario section, and behind `StoryAuthorTree.BeatRowAuthor`'s
@@ -157,7 +157,7 @@ clue, or codex entry.
 detail showing tagged stories.
 
 `BrowseStoriesPage` — public directory listing all stories the requester can access, grouped by
-scope (Personal / Group / Global) with filter chips. Backend restricts visibility per the existing
+owner (Personal / Group / Global) with filter chips. Backend restricts visibility per the existing
 queryset rules.
 
 `MyStoryOffersPage` — GM offer inbox; pending story offers in a card grid with Accept / Decline
@@ -181,9 +181,9 @@ actions, responded offers in a history section. `OfferRow` and `OfferCard` are s
   messages; the story log surfaces them via `GET /api/stories/{pk}/log/`
 - **Events**: Session requests bridge to `world.events.Event` via the
   `create-event-from-session-request` action
-- **Character Sheets**: `Story.character_sheet` ownership for CHARACTER scope;
+- **Character Sheets**: `Story.character_sheet` ownership for CHARACTER owner;
   player dashboards filter by the puppeted character
-- **GM**: `GMTable` ownership for GROUP scope; `GMProfile` for permissions
+- **GM**: `GMTable` ownership for GROUP owner; `GMProfile` for permissions
 - **Navigation**: Unread narrative badge from `frontend/src/narrative/` wires
   into the nav via the Redux auth slice
 

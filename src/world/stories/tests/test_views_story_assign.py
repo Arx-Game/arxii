@@ -1,14 +1,14 @@
 """Tests for StoryViewSet.assign — Task B2.
 
-Covers POST /api/stories/{id}/assign-to-scope/ which lifts a Story out of
-UNASSIGNED scope: it sets ``Story.scope`` and creates the matching progress
+Covers POST /api/stories/{id}/assign-to-owner/ which lifts a Story out of
+UNASSIGNED owner: it sets ``Story.owner`` and creates the matching progress
 record (StoryProgress / GroupStoryProgress / GlobalStoryProgress) so the
 story can run.
 
-The scope <-> target invariant (CHARACTER requires character_sheet only;
+The owner <-> target invariant (CHARACTER requires character_sheet only;
 GROUP requires gm_table only; GLOBAL forbids both; UNASSIGNED is not a
-valid input scope) is enforced in AssignStoryInputSerializer.validate(),
-so any violation returns 400 with no scope change and no progress row.
+valid input owner) is enforced in AssignStoryInputSerializer.validate(),
+so any violation returns 400 with no owner change and no progress row.
 """
 
 import json
@@ -22,7 +22,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMLevelCapFactory, GMProfileFactory, GMTableFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 from world.stories.models import (
     GlobalStoryProgress,
@@ -32,7 +32,7 @@ from world.stories.models import (
 
 
 class StoryAssignViewSetTest(APITestCase):
-    """Tests for POST /api/stories/{id}/assign-to-scope/."""
+    """Tests for POST /api/stories/{id}/assign-to-owner/."""
 
     @classmethod
     def setUpTestData(cls):
@@ -42,8 +42,8 @@ class StoryAssignViewSetTest(APITestCase):
         cls.lead_gm_account = AccountFactory()
         cls.lead_gm_profile = GMProfileFactory(account=cls.lead_gm_account)
         cls.gm_table = GMTableFactory(gm=cls.lead_gm_profile)
-        # GLOBAL-scope authoring is cap-gated (#3304). Most tests in this class
-        # exercise the assign *mechanics* (scope <-> target invariant,
+        # GLOBAL-owned authoring is cap-gated (#3304). Most tests in this class
+        # exercise the assign *mechanics* (owner <-> target invariant,
         # progress-row creation), not the GMLevelCap authorization boundary,
         # so the Lead GM's STARTING-level cap is granted the permission here;
         # GlobalScopeAuthoringGateTest below exercises the boundary itself
@@ -59,7 +59,7 @@ class StoryAssignViewSetTest(APITestCase):
         return StoryFactory(
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
-            scope=StoryScope.UNASSIGNED,
+            owner=StoryOwner.UNASSIGNED,
         )
 
     def _post(self, story, payload):
@@ -75,69 +75,69 @@ class StoryAssignViewSetTest(APITestCase):
     # ------------------------------------------------------------------
 
     def test_assign_character_scope_creates_story_progress(self):
-        """CHARACTER scope sets scope + character_sheet and creates StoryProgress."""
+        """CHARACTER owner sets owner + character_sheet and creates StoryProgress."""
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
         response = self._post(
             story,
-            {"scope": "character", "character_sheet": self.character_sheet.pk},
+            {"owner": "character", "character_sheet": self.character_sheet.pk},
         )
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.CHARACTER
+        assert story.owner == StoryOwner.CHARACTER
         assert story.character_sheet_id == self.character_sheet.pk
-        assert response.data["scope"] == "character"
+        assert response.data["owner"] == "character"
         assert StoryProgress.objects.filter(
             story=story, character_sheet=self.character_sheet
         ).exists()
 
     def test_assign_group_scope_creates_group_progress(self):
-        """GROUP scope sets scope and creates GroupStoryProgress for the table."""
+        """GROUP owner sets owner and creates GroupStoryProgress for the table."""
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "group", "gm_table": self.gm_table.pk})
+        response = self._post(story, {"owner": "group", "gm_table": self.gm_table.pk})
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GROUP
-        assert response.data["scope"] == "group"
+        assert story.owner == StoryOwner.GROUP
+        assert response.data["owner"] == "group"
         assert GroupStoryProgress.objects.filter(story=story, gm_table=self.gm_table).exists()
 
     def test_assign_global_scope_creates_global_progress(self):
-        """GLOBAL scope sets scope and creates the GlobalStoryProgress singleton."""
+        """GLOBAL owner sets owner and creates the GlobalStoryProgress singleton."""
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "global"})
+        response = self._post(story, {"owner": "global"})
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GLOBAL
-        assert response.data["scope"] == "global"
+        assert story.owner == StoryOwner.GLOBAL
+        assert response.data["owner"] == "global"
         assert GlobalStoryProgress.objects.filter(story=story).exists()
 
     def test_staff_can_assign(self):
-        """Staff (not the Lead GM) may also assign scope."""
+        """Staff (not the Lead GM) may also assign owner."""
         story = self._make_story()
         staff_account = AccountFactory(is_staff=True)
         self.client.force_authenticate(user=staff_account)
 
-        response = self._post(story, {"scope": "global"})
+        response = self._post(story, {"owner": "global"})
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GLOBAL
+        assert story.owner == StoryOwner.GLOBAL
 
     # ------------------------------------------------------------------
-    # Invalid combinations -> 400, no scope change, no progress
+    # Invalid combinations -> 400, no owner change, no progress
     # ------------------------------------------------------------------
 
     def _assert_unchanged(self, story):
         story.refresh_from_db()
-        assert story.scope == StoryScope.UNASSIGNED
+        assert story.owner == StoryOwner.UNASSIGNED
         assert not StoryProgress.objects.filter(story=story).exists()
         assert not GroupStoryProgress.objects.filter(story=story).exists()
         assert not GlobalStoryProgress.objects.filter(story=story).exists()
@@ -146,7 +146,7 @@ class StoryAssignViewSetTest(APITestCase):
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "character"})
+        response = self._post(story, {"owner": "character"})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         self._assert_unchanged(story)
@@ -155,7 +155,7 @@ class StoryAssignViewSetTest(APITestCase):
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "character", "gm_table": self.gm_table.pk})
+        response = self._post(story, {"owner": "character", "gm_table": self.gm_table.pk})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         self._assert_unchanged(story)
@@ -164,17 +164,17 @@ class StoryAssignViewSetTest(APITestCase):
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "group"})
+        response = self._post(story, {"owner": "group"})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         self._assert_unchanged(story)
 
     def test_unassigned_scope_is_rejected(self):
-        """UNASSIGNED is not a valid input scope (cannot assign TO unassigned)."""
+        """UNASSIGNED is not a valid input owner (cannot assign TO unassigned)."""
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        response = self._post(story, {"scope": "unassigned"})
+        response = self._post(story, {"owner": "unassigned"})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         self._assert_unchanged(story)
@@ -185,7 +185,7 @@ class StoryAssignViewSetTest(APITestCase):
 
         response = self._post(
             story,
-            {"scope": "global", "character_sheet": self.character_sheet.pk},
+            {"owner": "global", "character_sheet": self.character_sheet.pk},
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -201,7 +201,7 @@ class StoryAssignViewSetTest(APITestCase):
         story = self._make_story()
         self.client.force_authenticate(user=self.unrelated_account)
 
-        response = self._post(story, {"scope": "global"})
+        response = self._post(story, {"owner": "global"})
 
         assert response.status_code == status.HTTP_403_FORBIDDEN
         self._assert_unchanged(story)
@@ -210,7 +210,7 @@ class StoryAssignViewSetTest(APITestCase):
     # Re-assignment of an already-assigned story -> 400, state unchanged
     #
     # The assign contract is "lift a story OUT of UNASSIGNED". A story whose
-    # scope is no longer UNASSIGNED must not be re-assigned: doing so either
+    # owner is no longer UNASSIGNED must not be re-assigned: doing so either
     # 500s (duplicate progress IntegrityError) or, worse, silently commits
     # contradictory progress records (CHARACTER -> GROUP). The Layer-2 guard
     # in AssignStoryInputSerializer.validate() rejects any non-UNASSIGNED
@@ -224,18 +224,18 @@ class StoryAssignViewSetTest(APITestCase):
 
         first = self._post(
             story,
-            {"scope": "character", "character_sheet": self.character_sheet.pk},
+            {"owner": "character", "character_sheet": self.character_sheet.pk},
         )
         assert first.status_code == status.HTTP_200_OK, first.data
 
         response = self._post(
             story,
-            {"scope": "character", "character_sheet": self.character_sheet.pk},
+            {"owner": "character", "character_sheet": self.character_sheet.pk},
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.CHARACTER
+        assert story.owner == StoryOwner.CHARACTER
         assert story.character_sheet_id == self.character_sheet.pk
         assert StoryProgress.objects.filter(story=story).count() == 1
         assert not GroupStoryProgress.objects.filter(story=story).exists()
@@ -246,14 +246,14 @@ class StoryAssignViewSetTest(APITestCase):
         story = self._make_story()
         self.client.force_authenticate(user=self.lead_gm_account)
 
-        first = self._post(story, {"scope": "global"})
+        first = self._post(story, {"owner": "global"})
         assert first.status_code == status.HTTP_200_OK, first.data
 
-        response = self._post(story, {"scope": "global"})
+        response = self._post(story, {"owner": "global"})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GLOBAL
+        assert story.owner == StoryOwner.GLOBAL
         assert GlobalStoryProgress.objects.filter(story=story).count() == 1
         assert not StoryProgress.objects.filter(story=story).exists()
         assert not GroupStoryProgress.objects.filter(story=story).exists()
@@ -271,15 +271,15 @@ class StoryAssignViewSetTest(APITestCase):
 
         first = self._post(
             story,
-            {"scope": "character", "character_sheet": self.character_sheet.pk},
+            {"owner": "character", "character_sheet": self.character_sheet.pk},
         )
         assert first.status_code == status.HTTP_200_OK, first.data
 
-        response = self._post(story, {"scope": "group", "gm_table": self.gm_table.pk})
+        response = self._post(story, {"owner": "group", "gm_table": self.gm_table.pk})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.CHARACTER
+        assert story.owner == StoryOwner.CHARACTER
         assert story.character_sheet_id == self.character_sheet.pk
         assert not GroupStoryProgress.objects.filter(story=story).exists()
         assert not GlobalStoryProgress.objects.filter(story=story).exists()
@@ -287,9 +287,9 @@ class StoryAssignViewSetTest(APITestCase):
 
 
 class GlobalScopeAuthoringGateTest(APITestCase):
-    """GLOBAL-scope authoring is gated on GMLevelCap.allow_global_scope_authoring (#3304).
+    """GLOBAL-owned authoring is gated on GMLevelCap.allow_global_scope_authoring (#3304).
 
-    A non-staff Lead GM whose level cap does not permit GLOBAL-scope authoring
+    A non-staff Lead GM whose level cap does not permit GLOBAL-owned authoring
     is refused with 400 (mirrors ``_gm_allows_custom_stakes``'s gate shape);
     staff bypass and a permitting cap both succeed.
     """
@@ -304,13 +304,13 @@ class GlobalScopeAuthoringGateTest(APITestCase):
         return StoryFactory(
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
-            scope=StoryScope.UNASSIGNED,
+            owner=StoryOwner.UNASSIGNED,
         )
 
     def _post(self, story):
         url = reverse("story-assign", kwargs={"pk": story.pk})
         return self.client.post(
-            url, json.dumps({"scope": "global"}), content_type="application/json"
+            url, json.dumps({"owner": "global"}), content_type="application/json"
         )
 
     def test_refused_without_permitting_cap(self):
@@ -321,9 +321,9 @@ class GlobalScopeAuthoringGateTest(APITestCase):
         response = self._post(story)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
-        assert "scope" in response.data
+        assert "owner" in response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.UNASSIGNED
+        assert story.owner == StoryOwner.UNASSIGNED
         assert not GlobalStoryProgress.objects.filter(story=story).exists()
 
     def test_refused_with_non_permitting_cap(self):
@@ -336,7 +336,7 @@ class GlobalScopeAuthoringGateTest(APITestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.UNASSIGNED
+        assert story.owner == StoryOwner.UNASSIGNED
 
     def test_allowed_with_permitting_cap(self):
         """A GMLevelCap row with allow_global_scope_authoring=True -> succeeds."""
@@ -348,11 +348,11 @@ class GlobalScopeAuthoringGateTest(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GLOBAL
+        assert story.owner == StoryOwner.GLOBAL
         assert GlobalStoryProgress.objects.filter(story=story).exists()
 
     def test_staff_bypasses_the_gate(self):
-        """Staff may assign GLOBAL scope with no GMLevelCap row at all."""
+        """Staff may assign GLOBAL owner with no GMLevelCap row at all."""
         story = self._make_story()
         staff_account = AccountFactory(is_staff=True)
         self.client.force_authenticate(user=staff_account)
@@ -361,4 +361,4 @@ class GlobalScopeAuthoringGateTest(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK, response.data
         story.refresh_from_db()
-        assert story.scope == StoryScope.GLOBAL
+        assert story.owner == StoryOwner.GLOBAL

@@ -115,7 +115,7 @@ from world.stories.constants import (
     BeatPredicateType,
     StakeResolutionColumn,
     StakeSubjectKind,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -288,7 +288,7 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         envoy = CharacterSheetFactory()
         envoy.lifecycle_state = LifecycleState.ALIVE
         envoy.save(update_fields=["lifecycle_state"])
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=self.sheets[0])
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=self.sheets[0])
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         progress = StoryProgressFactory(story=story, character_sheet=self.sheets[0])

@@ -53,11 +53,11 @@ class GroupStoryRequestError(StoryError):
 
 
 class StoryNotAssignedError(StoryError):
-    """Raised when creating progress against an UNASSIGNED-scope story."""
+    """Raised when creating progress against an UNASSIGNED story."""
 
     _SAFE_MESSAGE = (
-        "This story has no scope assigned yet and cannot be run. "
-        "Assign it to a character, group, or global scope first."
+        "This story has no owner assigned yet and cannot be run. "
+        "Assign it to a character, group, or global owner first."
     )
 
 

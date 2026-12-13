@@ -3,7 +3,7 @@
  *
  * Run against the Vite preview build (no Django backend), so:
  * - All API calls fail with network errors (no backend running).
- * - The reshaped author page (scope-assign trigger, progress banner,
+ * - The reshaped author page (owner-assign trigger, progress banner,
  *   Tree/DAG/GM-Notes tabs, run-control + quick-add wiring) must render
  *   its shell / 403-fallback / error-boundary gracefully.
  * - We verify the React app mounts and the page skeleton renders without a

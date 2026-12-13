@@ -78,7 +78,7 @@ const existingStory: Story = {
   description: 'GM-only spoilers about the twist.',
   summary: 'The hero awoke with no memory.',
   maturity: 'plot',
-  scope: 'character',
+  owner: 'character',
   status: 'active',
   privacy: 'invite_only',
   owners: ['player1'],

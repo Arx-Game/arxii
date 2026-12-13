@@ -74,14 +74,14 @@ def story_is_cleared(story: Story) -> bool:
 
 
 def escalation_tier_for_story(story: Story) -> str:
-    """The effective impact tier after the beat-level escalation heuristic (#2003).
+    """The effective scope after the beat-level escalation heuristic (#2003).
 
     Authored data only (never parsed from prose). On a GROUP/GLOBAL story, any
     beat staking a society-level FACTION subject, or carrying EXTREME declared
     risk, escalates the effective tier to at least REGIONAL for review purposes.
-    TABLE/CHARACTER-scope stories never escalate. The result is surfaced as a
+    TABLE/CHARACTER-owned stories never escalate. The result is surfaced as a
     readiness problem (not a hard block) by callers — the author's
-    ``impact_tier`` is unchanged on the model.
+    ``scope`` is unchanged on the model.
 
     Returns an ``ImpactTier`` value.
     """
@@ -91,13 +91,13 @@ def escalation_tier_for_story(story: Story) -> str:
         canon_review_class,
         impact_tier_rank,
     )
-    from world.stories.constants import StakeSubjectKind, StoryScope  # noqa: PLC0415
+    from world.stories.constants import StakeSubjectKind, StoryOwner  # noqa: PLC0415
 
-    if story.scope not in (StoryScope.GROUP, StoryScope.GLOBAL):
-        return story.impact_tier
-    if canon_review_class(story.impact_tier) == ImpactTier.WORLD:
+    if story.owner not in (StoryOwner.GROUP, StoryOwner.GLOBAL):
+        return story.scope
+    if canon_review_class(story.scope) == ImpactTier.WORLD:
         # Already the highest review class: no further escalation possible.
-        return story.impact_tier
+        return story.scope
 
     story_beats = Beat.objects.filter(episode__chapter__story=story)
     escalates = story_beats.filter(
@@ -107,13 +107,13 @@ def escalation_tier_for_story(story: Story) -> str:
     if not escalates:
         escalates = story_beats.filter(risk=RenownRisk.EXTREME).exists()
 
-    if escalates and impact_tier_rank(story.impact_tier) < impact_tier_rank(ImpactTier.REGIONAL):
+    if escalates and impact_tier_rank(story.scope) < impact_tier_rank(ImpactTier.REGIONAL):
         return ImpactTier.REGIONAL
-    return story.impact_tier
+    return story.scope
 
 
 def regional_auto_clears(gm_profile: GMProfile) -> bool:
-    """Whether ``gm_profile``'s level cap auto-clears REGIONAL impact tiers."""
+    """Whether ``gm_profile``'s level cap auto-clears REGIONAL scopes."""
     from world.gm.models import GMLevelCap  # noqa: PLC0415
 
     cap = GMLevelCap.objects.filter(level=gm_profile.level).first()
@@ -125,10 +125,10 @@ def request_canon_review(story: Story, *, tier: str | None = None) -> CanonRevie
 
     Idempotent: returns the existing pending review if one is already open
     (its ``tier`` is left as-is — a review already in flight keeps the tier
-    it was opened at). ``tier`` defaults to ``story.impact_tier``;
+    it was opened at). ``tier`` defaults to ``story.scope``;
     ``ensure_canon_review_for_story`` passes the escalated effective tier
     explicitly so a beat-driven escalation is recorded even when the
-    author's own ``impact_tier`` hasn't been raised.
+    author's own ``scope`` hasn't been raised.
     """
     existing = story.canon_reviews.filter(status=CanonReviewStatus.PENDING).first()
     if existing is not None:
@@ -137,13 +137,13 @@ def request_canon_review(story: Story, *, tier: str | None = None) -> CanonRevie
         review, _created = CanonReview.objects.get_or_create(
             story=story,
             status=CanonReviewStatus.PENDING,
-            defaults={"tier": tier if tier is not None else story.impact_tier},
+            defaults={"tier": tier if tier is not None else story.scope},
         )
     return review
 
 
 def ensure_canon_review_for_story(story: Story, gm_profile: GMProfile | None) -> CanonReview | None:
-    """Wire the impact-tier request loop end to end (#3304).
+    """Wire the scope request loop end to end (#3304).
 
     The single orchestrator every seam that can raise a story's canon-review
     tier routes through: the web/telnet ``story impact`` setters and the
@@ -153,7 +153,7 @@ def ensure_canon_review_for_story(story: Story, gm_profile: GMProfile | None) ->
     effective tier without a review existing to show for it.
 
     Uses the *escalated* effective tier (``escalation_tier_for_story``), not
-    the raw ``story.impact_tier`` — a GROUP/GLOBAL story that never had its
+    the raw ``story.scope`` — a GROUP/GLOBAL story that never had its
     authored tier raised but whose beats trigger the escalation heuristic
     still gets a review.
 
@@ -165,7 +165,7 @@ def ensure_canon_review_for_story(story: Story, gm_profile: GMProfile | None) ->
     - Effective tier WORLD: always requested, never auto-cleared, no matter
       the GM's level cap.
 
-    Idempotent — safe to call on every readiness check / impact-tier save.
+    Idempotent — safe to call on every readiness check / scope save.
     A repeat call short-circuits to the existing CLEARED review once one
     covers the required tier (at or above it), rather than minting a second
     row: ``request_canon_review``'s own dedup only matches a still-PENDING

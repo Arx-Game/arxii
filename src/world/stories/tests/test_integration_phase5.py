@@ -27,7 +27,7 @@ from world.stories.constants import (
     BeatPredicateType,
     EraStatus,
     StoryGMOfferStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -112,11 +112,11 @@ class Phase5EndToEndTests(EvenniaTestCase):
         self.assertEqual(active_memberships.count(), 2)
 
         # ====================================================================
-        # Step 4: GM_A creates a CHARACTER-scope story for Player_1
+        # Step 4: GM_A creates a CHARACTER-owned story for Player_1
         #         + assigns it to GM_A's table (assign_story_to_table)
         # ====================================================================
         personal_story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=player1_sheet,
             created_in_era=era1,
             title="Player 1 Personal Arc",
@@ -132,7 +132,7 @@ class Phase5EndToEndTests(EvenniaTestCase):
         #         both players added as participants
         # ====================================================================
         group_story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             character_sheet=None,
             created_in_era=era1,
             title="Group Adventure",
@@ -401,7 +401,7 @@ class Phase5EndToEndTests(EvenniaTestCase):
 
         self.assertIsNotNone(membership_p2.left_at)
 
-        # Player_2 had no CHARACTER-scope stories at table_a, so no auto-detach fires.
+        # Player_2 had no CHARACTER-owned stories at table_a, so no auto-detach fires.
         # Verify: only player1's membership is still active.
         still_active = GMTableMembership.objects.filter(table=table_a, left_at__isnull=True)
         self.assertEqual(still_active.count(), 1)

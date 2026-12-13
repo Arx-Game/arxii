@@ -13,14 +13,14 @@ interface BeatListProps {
   episodeId: number;
   /**
    * Character sheet ID forwarded to BeatRow for the contribute action.
-   * Pass story.character_sheet for CHARACTER-scope stories.
+   * Pass story.character_sheet for CHARACTER-owned stories.
    */
   characterSheetId?: number | null;
   /**
    * Roster tenure ID for the viewer's character on this story (#1853) —
    * forwarded to BeatRow so it can render TreasuredSignoffPrompt when a
    * beat has a pending sign-off. Pass story.character_sheet's tenure, same
-   * scope rule as characterSheetId.
+   * owner rule as characterSheetId.
    */
   tenureId?: number | null;
 }

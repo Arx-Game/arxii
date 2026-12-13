@@ -29,7 +29,7 @@ from world.stories.constants import (
     BeatVisibility,
     CanonReviewStatus,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     AssistantGMClaimFactory,
@@ -60,7 +60,7 @@ class _StoryTable(JourneyCase):
         self.table = GMTableFactory(gm=self.gm_profile, name="Ravenna's Table")
         self.story = StoryFactory(
             title="The Lantern Debt",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.ysmay.sheet_data,
             primary_table=self.table,
         )
@@ -312,7 +312,7 @@ class RunningAStory(_StoryTable):
     def test_a_gm_running_her_own_arc_earns_nothing_for_it(self) -> None:
         own = StoryFactory(
             title="Ravenna's Reckoning",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.ravenna.sheet_data,
             primary_table=self.table,
         )
@@ -331,7 +331,7 @@ class RunningAStory(_StoryTable):
     def test_a_group_story_advances_one_table_at_a_time(self) -> None:
         group = StoryFactory(
             title="The Guild's Wager",
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             primary_table=self.table,
             owners=[self.ravenna.db_account],
         )
@@ -360,7 +360,7 @@ class CallingTheCanon(_StoryTable):
         self.gm_profile.level = GMLevel.GM
         self.gm_profile.save(update_fields=["level"])
         told = self.telnet(self.ravenna, f"story review-status {self.story.pk}")
-        self.assertIn("Impact tier: local (effective: local)", told)
+        self.assertIn("Scope: local (effective: local)", told)
         self.assertIn("Canon review: none requested", told)
         self.assertIn(
             "You do not own or lead this story.",
@@ -372,10 +372,10 @@ class CallingTheCanon(_StoryTable):
         )
 
         told = self.telnet(self.ravenna, f"story impact {self.story.pk}=regional")
-        self.assertIn("Impact tier set to regional for The Lantern Debt.", told)
+        self.assertIn("Scope set to regional for The Lantern Debt.", told)
         self.assertIn("Canon review requested; awaiting staff clearance.", told)
         told = self.telnet(self.ravenna, f"story review-status {self.story.pk}")
-        self.assertIn("Impact tier: regional", told)
+        self.assertIn("Scope: regional", told)
         self.assertIn("Canon review: Pending", told)
 
         # Staff work the queue. Marrow sends it back once, then clears the raised tier.
@@ -409,7 +409,7 @@ class CallingTheCanon(_StoryTable):
         self.gm_profile.level = GMLevel.SENIOR
         self.gm_profile.save(update_fields=["level"])
         told = self.telnet(self.ravenna, f"story impact {self.story.pk}=world")
-        self.assertIn("Impact tier set to world for The Lantern Debt.", told)
+        self.assertIn("Scope set to world for The Lantern Debt.", told)
         self.assertIn("Canon review requested; awaiting staff clearance.", told)
         second = CanonReview.objects.get(story=self.story, status=CanonReviewStatus.PENDING)
         self.assertIn(
@@ -422,7 +422,7 @@ class CallingTheCanon(_StoryTable):
             self.telnet(self.ravenna, f"story review-status {self.story.pk}"),
         )
         self.assertIn(
-            "This story's reach cannot change, because a canon review has cleared it.",
+            "This story's scope cannot change, because a canon review has cleared it.",
             self.telnet(self.ravenna, f"story impact {self.story.pk}=local"),
         )
 
@@ -430,7 +430,7 @@ class CallingTheCanon(_StoryTable):
         GMProfileFactory(account=self.hobb.db_account, level=GMLevel.EXPERIENCED)
         ledger = StoryFactory(title="The Dock Ledger", owners=[self.hobb.db_account])
         self.assertIn(
-            "Impact tier set to local for The Dock Ledger.",
+            "Scope set to local for The Dock Ledger.",
             self.telnet(self.hobb, f"story impact {ledger.pk}=local"),
         )
         self.assertFalse(CanonReview.objects.filter(story=ledger).exists())

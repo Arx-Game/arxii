@@ -1,13 +1,13 @@
 """Stories → narrative integration helpers.
 
 After a BeatCompletion or EpisodeResolution is committed, stories calls
-these helpers to fan out a NarrativeMessage to the scope-appropriate
-recipients. Each helper resolves recipients by story scope, composes the
+these helpers to fan out a NarrativeMessage to the owner-appropriate
+recipients. Each helper resolves recipients by story owner, composes the
 message body, and delegates to world.narrative.services.send_narrative_message.
 
-- CHARACTER scope: one recipient (the story's owning character_sheet).
-- GROUP scope: all active GMTableMembership personas' character_sheets.
-- GLOBAL scope: all active StoryParticipation members' sheets.
+- CHARACTER owner: one recipient (the story's owning character_sheet).
+- GROUP owner: all active GMTableMembership personas' character_sheets.
+- GLOBAL owner: all active StoryParticipation members' sheets.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -86,7 +86,7 @@ def _recipients_for_progress(
     story: Story,
     progress: AnyStoryProgress,
 ) -> Iterable[CharacterSheet]:
-    """Yield the scope-appropriate recipient sheets for a progress record.
+    """Yield the owner-appropriate recipient sheets for a progress record.
 
     CHARACTER: the story's owning character_sheet.
     GROUP: active GMTableMembership personas' character_sheets.
@@ -94,11 +94,11 @@ def _recipients_for_progress(
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
-    match story.scope:
-        case StoryScope.CHARACTER:
+    match story.owner:
+        case StoryOwner.CHARACTER:
             if progress.character_sheet_id:
                 yield progress.character_sheet
-        case StoryScope.GROUP:
+        case StoryOwner.GROUP:
             table = progress.gm_table
             memberships = table.memberships.filter(left_at__isnull=True).select_related(
                 "persona__character_sheet",
@@ -107,7 +107,7 @@ def _recipients_for_progress(
                 persona = membership.persona
                 if persona.character_sheet_id:
                     yield persona.character_sheet
-        case StoryScope.GLOBAL:
+        case StoryOwner.GLOBAL:
             participations = story.participants.filter(is_active=True).select_related(
                 "character",
             )
@@ -145,7 +145,7 @@ def notify_foreclosed_resolved(
     Body acknowledges the thread ended unresolved (never claims completion).
     ``resolved_by.account`` is the message sender (staff-sourced). Mirrors
     ``notify_episode_resolution``: reuses ``_recipients_for_progress`` for
-    scope-appropriate recipients; ``related_story`` is set so mute suppression
+    owner-appropriate recipients; ``related_story`` is set so mute suppression
     applies.
     """
     story = progress.story

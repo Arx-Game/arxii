@@ -1,10 +1,10 @@
 # Stories System
 
-Structured narrative campaign management: task-gated episode progression, multi-scope (CHARACTER / GROUP / GLOBAL) story arcs, full GM workflow (scheduling, AGM delegation, session requests), and real-time reactivity wired into external systems (achievements, conditions, codex) with login catch-up as a safety net.
+Structured narrative campaign management: task-gated episode progression, multi-owner (CHARACTER / GROUP / GLOBAL) story arcs, full GM workflow (scheduling, AGM delegation, session requests), and real-time reactivity wired into external systems (achievements, conditions, codex) with login catch-up as a safety net.
 
 **Phase 3 complete.** All backend models, services, reactivity hooks, and API endpoints are implemented. Phase 4 is the React frontend (including the narrative message UI).
 
-**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryScope.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-scope/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below.
+**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryOwner.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-scope/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below.
 
 **`BeatFormDialog` reached parity with `BeatSerializer` (#3562).** Every
 field `BeatSerializer` accepts is now on the form: all nine predicate types
@@ -71,7 +71,7 @@ entry below.
 # constants.py
 from world.stories.constants import (
     EraStatus,              # UPCOMING, ACTIVE, CONCLUDED
-    StoryScope,             # UNASSIGNED (new default), CHARACTER, GROUP, GLOBAL
+    StoryOwner,             # UNASSIGNED (new default), CHARACTER, GROUP, GLOBAL
     StoryMaturity,          # PITCH, OUTLINE, PLOT — authoring-completeness of a
                             # Story / Chapter / Episode node; orthogonal to runtime
                             # StoryStatus, per-node, no cross-node ordering constraint
@@ -94,9 +94,9 @@ from world.stories.constants import (
     BeatVisibility,         # HINTED, SECRET, VISIBLE
     AssistantClaimStatus,   # REQUESTED, APPROVED, REJECTED, CANCELLED, COMPLETED
     SessionRequestStatus,   # OPEN, SCHEDULED, RESOLVED, CANCELLED
-    # ImpactTier now lives in world.societies.constants (#4599): seven reach steps,
+    # ImpactTier now lives in world.societies.constants (#4599): seven scope steps,
     # PERSONAL / FAMILY / LOCAL (default) / CITY / REGIONAL / NATION / WORLD, used for a story's
-    # reach, a stake's scope and a mission's scope. canon_review_class() maps CITY/REGIONAL to
+    # scope, a stake's scope and a mission's scope ("scope" always means size). canon_review_class() maps CITY/REGIONAL to
     # the review REGIONAL gets and NATION/WORLD to the review WORLD gets (#2003, ADR-0101).
     CanonReviewStatus,      # PENDING, CLEARED, CHANGES_REQUESTED — lifecycle of a
                             # staff CanonReview of a world-touching story (#2003).
@@ -119,7 +119,7 @@ from world.stories.types import (
 ```
 Era  (temporal tag — not a hierarchy parent)
 
-Story (CHARACTER / GROUP / GLOBAL scope)
+Story (CHARACTER / GROUP / GLOBAL owner)
   -> Chapter (major arc)
     -> Episode (node in the episode DAG)
 
@@ -161,12 +161,12 @@ Top-level campaign container.
 | `summary` | TextField (blank) | Player-facing "The Story So Far" — GM-maintained running recap; surfaced to players via the role-gated detail serializers, PITCH-blanked. NOT auto-generated. Added in `0031_story_summary` |
 | `status` | StoryStatus | ACTIVE, INACTIVE, COMPLETED, CANCELLED |
 | `privacy` | StoryPrivacy | PUBLIC, PRIVATE, INVITE_ONLY |
-| `scope` | StoryScope | UNASSIGNED (default) / CHARACTER / GROUP / GLOBAL — `create_*_progress` rejects UNASSIGNED stories |
-| `impact_tier` | ImpactTier | How far the story reaches, LOCAL by default (#2003, ADR-0101, widened by #4599). PERSONAL to LOCAL are never reviewed; CITY and REGIONAL take the REGIONAL review (auto-clears for EXPERIENCED+ GMs); NATION and WORLD take the WORLD review, which needs a CLEARED `CanonReview` before staked beats pay (auto-downgrade, never hard-block). Authored by the Lead GM within their `GMLevelCap.max_impact_tier`, frozen once a review is CLEARED. A stake's scope never exceeds it. |
+| `owner` | StoryOwner | Who the story belongs to: UNASSIGNED (default) / CHARACTER / GROUP / GLOBAL — `create_*_progress` rejects UNASSIGNED stories |
+| `scope` | ImpactTier | How big the story is, LOCAL by default (#2003, ADR-0101, widened by #4599). PERSONAL to LOCAL are never reviewed; CITY and REGIONAL take the REGIONAL review (auto-clears for EXPERIENCED+ GMs); NATION and WORLD take the WORLD review, which needs a CLEARED `CanonReview` before staked beats pay (auto-downgrade, never hard-block). Authored by the Lead GM within their `GMLevelCap.max_impact_tier`, frozen once a review is CLEARED. A stake's scope never exceeds its story's scope. |
 | `maturity` | StoryMaturity | PITCH (default) / OUTLINE / PLOT — authoring completeness |
-| `character_sheet` | FK → character_sheets.CharacterSheet (nullable) | For CHARACTER-scope stories |
+| `character_sheet` | FK → character_sheets.CharacterSheet (nullable) | For CHARACTER-owned stories |
 | `created_in_era` | FK → stories.Era (nullable) | |
-| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-scope stories; informational, not a credit gate |
+| `covenant` | FK → covenants.Covenant (nullable) | For GROUP-owned stories; informational, not a credit gate |
 | `owners` | M2M → accounts.AccountDB | |
 | `active_gms` | M2M → gm.GMProfile | |
 | `primary_table` | FK → gm.GMTable (nullable) | Lead GM's table; used for AGM claim permission check |
@@ -395,7 +395,7 @@ its own lock-then-check rather than `expire_beat`'s deadline check (a clock has 
 deadline field to re-check). Expiry fires
 the beat's `expired_consequences` pool with every effect type except `LEGEND_AWARD`
 skipped (expiry earns no legend, ADR-0066), grades any open stakes LOSS, and closes the
-open `StakeContractActivation` - see [stakes.md](stakes.md). For a GROUP-scope story the
+open `StakeContractActivation` - see [stakes.md](stakes.md). For a GROUP-owned story the
 credited participants are the GM table's current members (`GMTableMembership` rows with
 `left_at__isnull=True`), not whoever satisfied the predicate. See ADR-0256.
 
@@ -414,9 +414,9 @@ credited participants are the GM table's current members (`GMTableMembership` ro
 | `OUTCOME_TIER` | (no config fields; the default, #3565) - graded by a scenario run, an encounter, a battle, or a decisive check, never authored config |
 | `GM_MARKED` | (no config fields; no longer the default - authored only for an out-of-band fact a machine grader cannot see, #3565) |
 
-**Scope behaviour for auto-evaluation (`evaluate_auto_beats`):**
-- CHARACTER scope: all predicate types evaluated against `progress.character_sheet`.
-- GROUP / GLOBAL scope: predicates that require a CharacterSheet (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST) are skipped — the GM must mark these manually. STORY_AT_MILESTONE is evaluated without a sheet.
+**Owner behaviour for auto-evaluation (`evaluate_auto_beats`):**
+- CHARACTER owner: all predicate types evaluated against `progress.character_sheet`.
+- GROUP / GLOBAL owner: predicates that require a CharacterSheet (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST) are skipped — the GM must mark these manually. STORY_AT_MILESTONE is evaluated without a sheet.
 - AGGREGATE_THRESHOLD is write-path triggered (via `record_aggregate_contribution`), not evaluated by `evaluate_auto_beats`.
 
 #### Session prep: `BeatOpponentLine` / `BeatStagedTemplate` / `BeatStagedBattle` (#3425, #3569)
@@ -753,13 +753,13 @@ Scheduling request for an episode that requires GM involvement.
 
 ### BeatCompletion
 
-Append-only audit ledger. One row per beat outcome event. Scope-aware: exactly one of `character_sheet` / `gm_table` / neither is populated.
+Append-only audit ledger. One row per beat outcome event. Owner-aware: exactly one of `character_sheet` / `gm_table` / neither is populated.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `beat` | FK → Beat | `related_name="completions"` |
-| `character_sheet` | FK → CharacterSheet (nullable) | CHARACTER scope |
-| `gm_table` | FK → gm.GMTable (nullable) | GROUP scope |
+| `character_sheet` | FK → CharacterSheet (nullable) | CHARACTER owner |
+| `gm_table` | FK → gm.GMTable (nullable) | GROUP owner |
 | `roster_entry` | FK → roster.RosterEntry (nullable) | Audit: active tenure at time of completion |
 | `outcome` | BeatOutcome | |
 | `era` | FK → Era (nullable) | Active era at completion |
@@ -779,19 +779,19 @@ auto-evaluated beat all pay the beat share and can end the story. A battle's own
 its routed beat at fight size Battle, so the tail is told `pays_legend=False` for it and the
 beat share is not paid twice.
 
-`clean()` enforces scope consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
+`clean()` enforces owner consistency: CHARACTER → `character_sheet` required; GROUP → `gm_table` required; GLOBAL → both null.
 
 ---
 
 ### EpisodeResolution
 
-Append-only audit ledger. One row per episode resolved. Scope-aware.
+Append-only audit ledger. One row per episode resolved. Owner-aware.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `episode` | FK → Episode | `related_name="resolutions"` |
-| `character_sheet` | FK → CharacterSheet (nullable) | CHARACTER scope |
-| `gm_table` | FK → gm.GMTable (nullable) | GROUP scope |
+| `character_sheet` | FK → CharacterSheet (nullable) | CHARACTER owner |
+| `gm_table` | FK → gm.GMTable (nullable) | GROUP owner |
 | `chosen_transition` | FK → Transition (nullable) | Null = frontier pause |
 | `resolved_by` | FK → gm.GMProfile (nullable) | |
 | `era` | FK → Era (nullable) | |
@@ -802,7 +802,7 @@ Append-only audit ledger. One row per episode resolved. Scope-aware.
 
 ### StoryProgress
 
-Per-character pointer into a CHARACTER-scope story's episode DAG.
+Per-character pointer into a CHARACTER-owned story's episode DAG.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -822,7 +822,7 @@ Unique per (story, character_sheet).
 
 ### GroupStoryProgress
 
-Per-GMTable pointer into a GROUP-scope story's episode DAG. The whole table shares one trail.
+Per-GMTable pointer into a GROUP-owned story's episode DAG. The whole table shares one trail.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -842,7 +842,7 @@ Unique per (story, gm_table).
 
 ### GlobalStoryProgress
 
-Singleton pointer per GLOBAL-scope story.
+Singleton pointer per GLOBAL-owned story.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -920,7 +920,7 @@ write-up.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `complete_story` | `(*, story: Story) -> Story` | Idempotent (no-op if already COMPLETED). Sets `status=COMPLETED` + `completed_at`, forecloses every still-active progress record across all three scope models, dissolves any linked CAMPAIGN covenant, then credits GM Story Reward XP (#2123) to `story.primary_table.gm` (no-op when orphaned — `primary_table is None`) via `_credit_story_completion_reward` |
+| `complete_story` | `(*, story: Story) -> Story` | Idempotent (no-op if already COMPLETED). Sets `status=COMPLETED` + `completed_at`, forecloses every still-active progress record across all three owner models, dissolves any linked CAMPAIGN covenant, then credits GM Story Reward XP (#2123) to `story.primary_table.gm` (no-op when orphaned — `primary_table is None`) via `_credit_story_completion_reward` |
 | `resolve_foreclosed_progress` | `(*, progress: AnyStoryProgress, resolved_by: GMProfile \| None) -> AnyStoryProgress` | Stamps `resolved_at`/`resolved_by` on a FORECLOSED progress record; idempotent; `resolved_by=None` is legal (staff without a GMProfile) |
 
 ### gm_rewards.py (#2123)
@@ -932,8 +932,8 @@ membership, the reward service itself — never the reverse).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `players_served_for_scope` | `(*, scope, gm_profile, character_sheet=None, gm_table=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of active `GMTableMembership` rows on `gm_table`, excluding the GM's own seated persona, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
-| `credit_gm_story_reward` | `(*, resolved_by, scope, character_sheet, gm_table, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_scope` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
+| `players_served_for_owner` | `(*, owner, gm_profile, character_sheet=None, gm_table=None) -> int` | CHARACTER: 1, unless the credited GM's own account owns the character (self-dealing) or no `character_sheet` was resolvable → 0. GROUP: count of active `GMTableMembership` rows on `gm_table`, excluding the GM's own seated persona, capped at `MAX_GROUP_PLAYERS_SERVED` (8). GLOBAL/anything else: 0 (deferred — no players-served formula fits a world-scope story yet) |
+| `credit_gm_story_reward` | `(*, resolved_by, owner, character_sheet, gm_table, per_player_xp, event_cap, label) -> None` | Computes `players_served_for_owner` and calls `world.gm.services.award_gm_story_reward`; no-ops when `resolved_by` is `None` or `players_served` is 0. `label` becomes the aggregate (never player-naming) tail of the XP transaction description, e.g. `"GM reward: beat #12 resolved for 3 player(s)"` |
 
 ### feedback.py (#2123)
 
@@ -946,9 +946,9 @@ membership, the reward service itself — never the reverse).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `get_active_progress_for_story` | `(story: Story) -> AnyStoryProgress \| None` | Dispatches on scope: CHARACTER → first active StoryProgress; GROUP → first active GroupStoryProgress; GLOBAL → global_progress OneToOne accessor |
+| `get_active_progress_for_story` | `(story: Story) -> AnyStoryProgress \| None` | Dispatches on owner: CHARACTER → first active StoryProgress; GROUP → first active GroupStoryProgress; GLOBAL → global_progress OneToOne accessor |
 | `advance_progress_to_episode` | `(progress, target_episode) -> None` | Updates `current_episode` and auto-stamps `last_advanced_at` |
-| `create_character_progress` | `(*, story, character_sheet, current_episode=None) -> StoryProgress` | Creates progress + immediately `evaluate_auto_beats` to catch retroactive matches (Phase 3). Raises `StoryNotAssignedError` if `story.scope == UNASSIGNED` |
+| `create_character_progress` | `(*, story, character_sheet, current_episode=None) -> StoryProgress` | Creates progress + immediately `evaluate_auto_beats` to catch retroactive matches (Phase 3). Raises `StoryNotAssignedError` if `story.owner == UNASSIGNED` |
 | `create_group_progress` | `(*, story, gm_table, current_episode=None) -> GroupStoryProgress` | GROUP equivalent of `create_character_progress`; same UNASSIGNED guard |
 | `create_global_progress` | `(*, story, current_episode=None) -> GlobalStoryProgress` | GLOBAL equivalent; same UNASSIGNED guard |
 
@@ -971,7 +971,7 @@ Maturity-promotion validation. Forward promotion is gated by minimal per-node co
 
 ### reactivity.py (Phase 3)
 
-External-facing entry points called by achievements, conditions, codex, and progression services after mutations. Each hook invalidates the relevant `CharacterSheet` cache and re-evaluates auto-beats across the character's active stories across all three scopes (CHARACTER via `StoryProgress`; GROUP via `GMTableMembership.left_at__isnull=True`; GLOBAL via active `StoryParticipation`).
+External-facing entry points called by achievements, conditions, codex, and progression services after mutations. Each hook invalidates the relevant `CharacterSheet` cache and re-evaluates auto-beats across the character's active stories across all three owners (CHARACTER via `StoryProgress`; GROUP via `GMTableMembership.left_at__isnull=True`; GLOBAL via active `StoryParticipation`).
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
@@ -1049,7 +1049,7 @@ from world.stories.exceptions import (
     ClaimStateTransitionError,          # Claim not in expected state for transition
     ClaimApprovalPermissionError,       # Approver is not Lead GM or staff
     SessionRequestNotOpenError,         # Session request not in expected state
-    StoryNotAssignedError,              # create_*_progress against an UNASSIGNED-scope story
+    StoryNotAssignedError,              # create_*_progress against an UNASSIGNED story
     MaturityPromotionError,             # Episode failed PLOT-promotion validation
 )
 ```
@@ -1065,11 +1065,11 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
 | GET | `/api/stories/{pk}/log/` | Participant or staff | Story log with visibility filtering |
-| GET | `/api/stories/my-active/` | Authenticated | Player's active CHARACTER-scope stories |
+| GET | `/api/stories/my-active/` | Authenticated | Player's active CHARACTER-owned stories |
 | GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests`, and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
-| GET | `/api/stories/staff-workload/` | Staff | Cross-story metrics: per-GM queue depth, `stale_stories`, `stories_at_frontier`, and `stories_waiting_for_gm` (WAITING_FOR_GM progress across all three scopes, any age, with `days_waiting`). **Query-bounded** (follow-up #2 resolved): per-GM queue depth assembled from batched inputs via the `_StaffPerGMInputs` dataclass (one query per map, zero per-GM/per-story queries); the stale / waiting / frontier sections are one `.values()` scan per progress model (fixed three queries each), not per-row. Locked by `assertNumQueries` in `tests/test_views_staff_workload.py`. **Per-GM membership is status-agnostic**: the per-GM section iterates the full `GMProfile.objects.filter(tables__primary_stories__isnull=False).distinct()` set (a GM whose only primary story is non-active still appears with `episodes_ready=0` + their status-agnostic `pending_claims`) — preserved/restored after the C2 bounding refactor briefly narrowed it to active-lead-story GMs |
+| GET | `/api/stories/staff-workload/` | Staff | Cross-story metrics: per-GM queue depth, `stale_stories`, `stories_at_frontier`, and `stories_waiting_for_gm` (WAITING_FOR_GM progress across all three owners, any age, with `days_waiting`). **Query-bounded** (follow-up #2 resolved): per-GM queue depth assembled from batched inputs via the `_StaffPerGMInputs` dataclass (one query per map, zero per-GM/per-story queries); the stale / waiting / frontier sections are one `.values()` scan per progress model (fixed three queries each), not per-row. Locked by `assertNumQueries` in `tests/test_views_staff_workload.py`. **Per-GM membership is status-agnostic**: the per-GM section iterates the full `GMProfile.objects.filter(tables__primary_stories__isnull=False).distinct()` set (a GM whose only primary story is non-active still appears with `episodes_ready=0` + their status-agnostic `pending_claims`) — preserved/restored after the C2 bounding refactor briefly narrowed it to active-lead-story GMs |
 | POST | `/api/stories/expire-beats/` | Staff | Trigger `expire_overdue_beats` |
-| POST | `/api/stories/{pk}/assign-to-scope/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{scope, character_sheet?, gm_table?}`. Sets `Story.scope` and creates the scope-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
+| POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
 
 ### Episode Custom Actions
 
@@ -1148,7 +1148,7 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 | **achievements** | `Beat.required_achievement` FK; `CharacterAchievement` queried for `ACHIEVEMENT_HELD` evaluation; `sheet.invalidate_achievement_cache()` must be called after granting achievements |
 | **conditions** | `Beat.required_condition_template` FK; `ConditionInstance` queried for `CONDITION_HELD` evaluation; `sheet.invalidate_condition_cache()` must be called after applying conditions |
 | **codex** | `Beat.required_codex_entry` FK; `CharacterCodexKnowledge.status == KNOWN` per RosterEntry for `CODEX_ENTRY_UNLOCKED` evaluation |
-| **gm** | `GMProfile` for `resolved_by`, `assigned_gm`, AGM claim actors; `GMTable` for GROUP scope progress and primary_table permission check; `GMTableMembership` for queryset filtering |
+| **gm** | `GMProfile` for `resolved_by`, `assigned_gm`, AGM claim actors; `GMTable` for GROUP owner progress and primary_table permission check; `GMTableMembership` for queryset filtering |
 | **roster** | `RosterEntry` used in `BeatCompletion.roster_entry` and `AggregateBeatContribution.roster_entry` for audit trail |
 | **events** | `SessionRequest.event` FK; `create_event_from_session_request` calls `events.services.create_event` |
 | **scenes** | `EpisodeScene` links scenes to episodes; `Persona` used as `host_persona` for session event creation |
@@ -1248,7 +1248,7 @@ section above.
 
 A covenant that wants a GM has a discoverable action, web or telnet: an officer posts an
 open, **broadcast** ask (`GroupStoryRequest`), any registered GM sees it in their queue and
-claims it, and claiming creates the GROUP-scope `Story` and seats the covenant's active
+claims it, and claiming creates the GROUP-owned `Story` and seats the covenant's active
 members at the claiming GM's table in one step. This is deliberately not an extension of
 `StoryGMOffer` — that model is a *directed* offer of a pre-existing player-owned CHARACTER
 story to one specific GM; a covenant ask has no story yet and is broadcast to the whole GM
@@ -1275,7 +1275,7 @@ character's sheet: a rank another of the account's characters holds grants nothi
   GroupStoryRequest` — rejects a dissolved covenant.
 - `claim_group_story_request(*, request, gm_profile, table=None, title="", description="")
   -> GroupStoryRequest` — `table` defaults to the GM's first ACTIVE table (mirrors
-  `accept_story_offer`); creates `Story(scope=GROUP, covenant=request.covenant,
+  `accept_story_offer`); creates `Story(owner=GROUP, covenant=request.covenant,
   primary_table=table, ...)` + `GroupStoryProgress`; walks the covenant's active
   `CharacterCovenantRole` rows, resolves each to `active_persona_for_sheet()`, and calls the
   existing `gm.services.join_table()` per persona — **no schema change to
@@ -1333,14 +1333,14 @@ player via a narrative SYSTEM message.
 A story-side review axis for world-touching content — stops plots that "could
 never canonically happen" before they *pay*, without making staff a bottleneck
 for routine table play. See ADR-0101 for the design rationale and ADR-0067's
-disambiguation table for how `Story.impact_tier` stays distinct from `Beat.risk`,
+disambiguation table for how `Story.scope` stays distinct from `Beat.risk`,
 `combat.RiskLevel`, and `StakesLevel`.
 
-### `Story.impact_tier`
+### `Story.scope`
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `impact_tier` | ImpactTier | TABLE (default) / REGIONAL / WORLD. Authored by the Lead GM at pitch time; editable until a review is CLEARED, then frozen. |
+| `scope` | ImpactTier | TABLE (default) / REGIONAL / WORLD. Authored by the Lead GM at pitch time; editable until a review is CLEARED, then frozen. |
 
 ### `CanonReview`
 
@@ -1350,7 +1350,7 @@ unique constraint `unique_pending_canon_review_per_story`).
 | Field | Type | Notes |
 |-------|------|-------|
 | `story` | FK → Story (`canon_reviews`) | CASCADE |
-| `tier` | ImpactTier | Snapshot of `story.impact_tier` at review time |
+| `tier` | ImpactTier | Snapshot of `story.scope` at review time |
 | `status` | CanonReviewStatus | PENDING (default) → CLEARED / CHANGES_REQUESTED |
 | `reviewer` | FK → accounts.AccountDB (nullable) | Staff account that decided the review |
 | `notes` | TextField (blank) | Staff notes (carried back to the Lead GM on CHANGES_REQUESTED) |
@@ -1363,7 +1363,7 @@ Mirrors the stakes pillar-7 pattern (ADR-0077):
 - **WORLD tier**: staked beats are UNREADY (`validate_stakes_readiness` adds a
   canon-review problem → effective risk NONE via `StakeContractActivation`;
   the scene still runs, nothing pays) until a CLEARED review exists.
-- **GLOBAL-scope WORLD-tier activation**: `create_global_progress` *additionally*
+- **GLOBAL-owned WORLD-tier activation**: `create_global_progress` *additionally*
   refuses to activate without a CLEARED review (the one hard block — a GLOBAL
   story moving the metaplot is not auto-downgradable play).
 - **REGIONAL tier**: auto-cleared for GMs at EXPERIENCED+ (`GMLevelCap.auto_clear_regional`).
@@ -1376,7 +1376,7 @@ authored beat data (never parsed from prose): a GROUP/GLOBAL story whose beats
 stake a society-level FACTION subject (`StakeSubjectKind.FACTION` +
 `subject_society`) or carry EXTREME declared risk escalates to ≥REGIONAL for
 review purposes. Surfaced as a readiness problem, not a hard block; the author's
-`impact_tier` on the model is unchanged.
+`scope` on the model is unchanged.
 
 ### Review-request loop (#3304)
 
@@ -1386,7 +1386,7 @@ through, instead of calling `request_canon_review`/`clear_canon_review`
 directly:
 
 - **tier < REGIONAL** (the *escalated* effective tier, from
-  `escalation_tier_for_story` — not the raw `impact_tier`): no-op, no review.
+  `escalation_tier_for_story` — not the raw `scope`): no-op, no review.
 - **tier == REGIONAL**: a review is requested; if `gm_profile` is not None and
   its level cap auto-clears REGIONAL, the review is immediately system-cleared
   (`reviewer=None`, notes `"auto-cleared by GM level cap"`) — an auditable
@@ -1397,20 +1397,20 @@ directly:
 - **tier == WORLD**: always requested, never auto-cleared, at any GM level.
 
 Callers: the web `story impact` path (`StoryViewSet.perform_update`, whenever
-a PATCH/PUT changes `impact_tier`), telnet's `story impact` (`_handle_impact`
+a PATCH/PUT changes `scope`), telnet's `story impact` (`_handle_impact`
 in `commands/story.py`), and the readiness gate itself
 (`stakes._canon_review_problems`, called from every `validate_stakes_readiness`
 check) — the last of these uses the *escalated* tier, so a GROUP/GLOBAL story
 whose beats trigger the escalation heuristic gets a review even though its
-authored `impact_tier` was never manually raised. All three calls are
-idempotent (safe on every readiness check / impact-tier save).
+authored `scope` was never manually raised. All three calls are
+idempotent (safe on every readiness check / scope save).
 
-### GLOBAL-scope authoring gate (#3304)
+### GLOBAL-owned authoring gate (#3304)
 
 `GMLevelCap.allow_global_scope_authoring` gates `POST
-/api/stories/{id}/assign-to-scope/` (`AssignStoryInputSerializer`, the
-`scope <-> target` invariant neighborhood): a non-staff Lead GM assigning
-GLOBAL scope needs a permitting cap row (`_gm_allows_global_scope`, mirrors
+/api/stories/{id}/assign-to-owner/` (`AssignStoryInputSerializer`, the
+`owner <-> target` invariant neighborhood): a non-staff Lead GM assigning
+GLOBAL owner needs a permitting cap row (`_gm_allows_global_scope`, mirrors
 `_gm_allows_custom_stakes`'s most-restrictive fallback — no GMProfile or no
 cap row refuses); staff bypass unconditionally.
 

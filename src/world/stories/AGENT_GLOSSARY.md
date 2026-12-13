@@ -14,7 +14,7 @@ _Avoid_: trust level, trust score, trust gate (nothing is gated on a player's
 trust); player trust (the model is gone).
 
 **Story / Chapter / Episode / Beat / Transition**:
-The narrative hierarchy: a **Story** is a top-level campaign container with a scope and maturity; a **Chapter** is a major arc within it; an **Episode** is a node in the episode DAG; a **Beat** is a boolean predicate attached to an episode (the gateable unit of progress); and a **Transition** is a first-class directed edge between episodes, fired automatically - the lowest authored `(order, pk)` eligible edge, never a runtime GM pick (#3565, ADR-0258; the retired mode was called GM Choice). Episodes are nodes and Transitions are edges - a Story progresses by satisfying Beats to make Transitions eligible.
+The narrative hierarchy: a **Story** is a top-level campaign container with an owner, a scope and maturity; a **Chapter** is a major arc within it; an **Episode** is a node in the episode DAG; a **Beat** is a boolean predicate attached to an episode (the gateable unit of progress); and a **Transition** is a first-class directed edge between episodes, fired automatically - the lowest authored `(order, pk)` eligible edge, never a runtime GM pick (#3565, ADR-0258; the retired mode was called GM Choice). Episodes are nodes and Transitions are edges - a Story progresses by satisfying Beats to make Transitions eligible.
 _Avoid_: campaign (Story), arc (Chapter), session/scene (Episode), objective/flag (Beat), branch/link (Transition), GM choice (routing is never a runtime pick, #3565).
 
 **Beat predicate**:
@@ -112,9 +112,9 @@ _Avoid_: ending, pause text.
 An append-only, never-player-visible OOC authorial note attached to a Story — general notes and future-idea seeds for the next author. Distinct from per-node pitch/`description` text; not promotable and not editable through the API.
 _Avoid_: GM note, comment, pitch.
 
-**Story Scope**:
-Which kind of subject a Story progresses for — `StoryScope`: UNASSIGNED (the default, not yet placed), CHARACTER (personal), GROUP, or GLOBAL. It selects the progress-pointer type, and an UNASSIGNED story rejects progress creation until it is assigned a scope.
-_Avoid_: level, reach, audience.
+**Story Owner**:
+`Story.owner` (`StoryOwner`, renamed from `StoryScope`): which kind of subject a Story progresses for — UNASSIGNED (the default, not yet placed), CHARACTER (personal), GROUP, or GLOBAL. It selects the progress-pointer type, and an UNASSIGNED story rejects progress creation until it is assigned an owner. "Scope" is not this axis: scope means size (see Scope).
+_Avoid_: story scope, level, reach, audience.
 
 **Stake**:
 One named wager on a Beat's stakes contract (`Stake` model, #1770) — what is actually at risk (a character, an NPC, a location, a faction relationship, an item, a campaign track, or a custom subject), authored with a `player_summary` shown to players at opt-in and a `severity` (`StakeSeverity`, SETBACK..REMOVAL) denormalized from a `StakeTemplate` at creation. Distinct from `Beat.risk` (the tier-level declaration a Stake concretizes) and from a `StakeResolution` (what happens to the Stake on a given outcome — identified together by `column` + `Outcome Key`, not `column` alone since #1760).
@@ -244,20 +244,20 @@ the protecting story, beat, or reason (mirrors the boundaries privacy
 posture, ADR-0033/ADR-0086).
 _Avoid_: custody check result, permission verdict.
 
-**Impact Tier**:
-`Story.impact_tier` (`ImpactTier`: PERSONAL / FAMILY / LOCAL / CITY /
+**Scope**:
+`Story.scope` (renamed from `Story.impact_tier`; `ImpactTier`: PERSONAL / FAMILY / LOCAL / CITY /
 REGIONAL / NATION / WORLD, default LOCAL, #2003, widened to seven steps by
-#4599) — how far a story touches the shared world, authored by the story's
-Lead GM at pitch time and frozen once a review is CLEARED. It is also the scope
-vocabulary of a stake and of a mission (`Stake.scope`, `MissionTemplate.scope`),
-and a GM's level caps the widest scope they may write (`GMLevelCap.max_impact_tier`).
+#4599) — how big a story is, authored by the story's
+Lead GM at pitch time and frozen once a review is CLEARED. "Scope" means size everywhere: the same
+`ImpactTier` ladder sizes a stake and a mission (`Stake.scope`, `MissionTemplate.scope`),
+a stake's scope may not exceed its story's scope, and a GM's level caps the widest scope they may write (`GMLevelCap.max_impact_tier`).
 Distinct from `Beat.risk` (declared danger/reward magnitude) and `StakesLevel`
 (GM combat access scope) — see ADR-0067's disambiguation table and ADR-0101.
 Personal through Local are never reviewed; City and Regional take the regional
 review (auto-clears for EXPERIENCED+ GMs, `GMLevelCap.auto_clear_regional`);
 Nation and World take the world review and need staff sign-off before their
 staked beats pay.
-_Avoid_: stakes level, risk tier, scope (scope is the CHARACTER/GROUP/GLOBAL subject axis; impact tier is the review axis).
+_Avoid_: impact tier, reach, stakes level, risk tier, owner (owner is the CHARACTER/GROUP/GLOBAL subject axis; scope is the size, and the review axis).
 
 **Story end** (#4599):
 The final beat of an `Episode.is_ending`, reached at one table. It sets that table's progress to COMPLETED and pays the bulk of the story's Legend, once per table, summed over the staked completions through `BeatCompletion.stake_activation`.
@@ -296,11 +296,11 @@ to run a story for their covenant, visible to the whole GM pool. `GroupStoryRequ
 one PENDING request per covenant (partial unique constraint). Distinct from `StoryGMOffer`,
 which is *directed* at one specific GM and requires a pre-existing player-owned CHARACTER
 story — a Group Story Request has no story yet; claiming it (`claim_group_story_request`)
-is what creates the GROUP-scope `Story`, seating the covenant's active members at the
+is what creates the GROUP-owned `Story`, seating the covenant's active members at the
 claiming GM's table via the existing `join_table` seam (no `GMTableMembership` schema
 change). Gated by the covenant's `can_request_gm` rank capability (see
 `world/covenants/AGENT_GLOSSARY.md`).
-_Avoid_: story offer (that's `StoryGMOffer`, a directed CHARACTER-scope offer), recruitment post.
+_Avoid_: story offer (that's `StoryGMOffer`, a directed CHARACTER-owned offer), recruitment post.
 
 **Idle Table**:
 An ACTIVE `GMTable` whose GM's `last_active_at` is older than a staff-tunable

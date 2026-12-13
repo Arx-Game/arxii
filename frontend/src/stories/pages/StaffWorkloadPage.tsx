@@ -6,10 +6,10 @@
  *
  * Layout (top to bottom):
  *   1. Top-line counts (4 stat cards)
- *   2. Counts by scope
+ *   2. Counts by owner
  *   3. Per-GM queue depth (sortable table)
  *   4. Stale stories (sortable table, days_stale desc)
- *   5. Stories at frontier (table with scope badge)
+ *   5. Stories at frontier (table with owner badge)
  *   6. Manual actions (Expire Overdue Beats)
  *
  * Permission gating: the endpoint 403s for non-staff. throwOnError: false lets
@@ -73,7 +73,7 @@ function LoadingSkeleton() {
         </div>
       </section>
 
-      {/* Counts by scope */}
+      {/* Counts by owner */}
       <section>
         <Skeleton className="mb-3 h-5 w-36" />
         <div className="flex gap-6">
@@ -132,36 +132,36 @@ function SectionHeader({ title, count }: { title: string; count?: number }) {
 }
 
 // ---------------------------------------------------------------------------
-// Counts-by-scope strip
+// Counts-by-owner strip
 // ---------------------------------------------------------------------------
 
-const SCOPE_ORDER = ['character', 'group', 'global'] as const;
-const SCOPE_LABELS: Record<string, string> = {
+const OWNER_ORDER = ['character', 'group', 'global'] as const;
+const OWNER_LABELS: Record<string, string> = {
   character: 'Character',
   group: 'Group',
   global: 'Global',
 };
 
-interface ScopesStripProps {
+interface OwnersStripProps {
   counts: Record<string, number>;
 }
 
-function ScopesStrip({ counts }: ScopesStripProps) {
-  const allScopes = [
-    ...SCOPE_ORDER.filter((s) => s in counts),
-    ...Object.keys(counts).filter((s) => !SCOPE_ORDER.includes(s as (typeof SCOPE_ORDER)[number])),
+function OwnersStrip({ counts }: OwnersStripProps) {
+  const allOwners = [
+    ...OWNER_ORDER.filter((s) => s in counts),
+    ...Object.keys(counts).filter((s) => !OWNER_ORDER.includes(s as (typeof OWNER_ORDER)[number])),
   ];
 
-  if (allScopes.length === 0) {
-    return <p className="text-sm text-muted-foreground">No active stories by scope.</p>;
+  if (allOwners.length === 0) {
+    return <p className="text-sm text-muted-foreground">No active stories by owner.</p>;
   }
 
   return (
-    <dl className="flex flex-wrap gap-6" data-testid="scope-counts">
-      {allScopes.map((scope) => (
-        <div key={scope} className="flex items-baseline gap-1">
-          <dt className="text-sm text-muted-foreground">{SCOPE_LABELS[scope] ?? scope}:</dt>
-          <dd className="text-sm font-semibold tabular-nums">{counts[scope] ?? 0}</dd>
+    <dl className="flex flex-wrap gap-6" data-testid="owner-counts">
+      {allOwners.map((owner) => (
+        <div key={owner} className="flex items-baseline gap-1">
+          <dt className="text-sm text-muted-foreground">{OWNER_LABELS[owner] ?? owner}:</dt>
+          <dd className="text-sm font-semibold tabular-nums">{counts[owner] ?? 0}</dd>
         </div>
       ))}
     </dl>
@@ -199,12 +199,12 @@ function StaffWorkloadInner({ data }: { data: StaffWorkloadResponse }) {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Counts by scope                                                      */}
+      {/* Counts by owner                                                      */}
       {/* ------------------------------------------------------------------ */}
-      <section data-testid="scope-section">
-        <SectionHeader title="Stories by Scope" />
+      <section data-testid="owner-section">
+        <SectionHeader title="Stories by Owner" />
         <div className="mt-3">
-          <ScopesStrip counts={data.counts_by_scope} />
+          <OwnersStrip counts={data.counts_by_owner} />
         </div>
       </section>
 

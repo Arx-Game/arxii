@@ -1,8 +1,8 @@
 /**
  * MyActiveStoriesPage — player-facing list of all active stories.
  *
- * Shows three scope groups (Personal / Group / Global) with filter chips
- * to narrow down by scope. Each story is rendered as a StoryCard.
+ * Shows three owner groups (Personal / Group / Global) with filter chips
+ * to narrow down by owner. Each story is rendered as a StoryCard.
  */
 
 import { useState } from 'react';
@@ -10,18 +10,18 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyActiveStories } from '../queries';
 import { StoryCard } from '../components/StoryCard';
-import type { AssignableStoryScope, MyActiveStoryEntry, StoryScope } from '../types';
+import type { AssignableStoryOwner, MyActiveStoryEntry, StoryOwner } from '../types';
 
 // ---------------------------------------------------------------------------
 // Filter state
 // ---------------------------------------------------------------------------
 
-// Filter chips only cover assignable scopes — unassigned stories are not
+// Filter chips only cover assignable owners — unassigned stories are not
 // runnable and never surface on this player-facing page, so the regenerated
-// StoryScope's 'unassigned' member is intentionally excluded here.
-type ScopeFilter = 'all' | AssignableStoryScope;
+// StoryOwner's 'unassigned' member is intentionally excluded here.
+type OwnerFilter = 'all' | AssignableStoryOwner;
 
-const FILTER_CHIPS: { value: ScopeFilter; label: string }[] = [
+const FILTER_CHIPS: { value: OwnerFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'character', label: 'Personal' },
   { value: 'group', label: 'Group' },
@@ -32,7 +32,7 @@ const FILTER_CHIPS: { value: ScopeFilter; label: string }[] = [
 // Empty state messages
 // ---------------------------------------------------------------------------
 
-const EMPTY_MESSAGES: Record<ScopeFilter, string> = {
+const EMPTY_MESSAGES: Record<OwnerFilter, string> = {
   all: "You don't have any active stories yet.",
   character:
     'No personal stories yet. Apply for a roster character or wait for staff to create one.',
@@ -88,7 +88,7 @@ function LoadingSkeletons() {
 // ---------------------------------------------------------------------------
 
 function MyActiveStoriesInner() {
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
+  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
   const { data, isLoading } = useMyActiveStories();
 
   if (isLoading) return <LoadingSkeletons />;
@@ -97,22 +97,22 @@ function MyActiveStoriesInner() {
   const groupStories = data?.group_stories ?? [];
   const globalStories = data?.global_stories ?? [];
 
-  const filteredByScope = (entries: MyActiveStoryEntry[], scope: StoryScope) =>
-    scopeFilter === 'all' || scopeFilter === scope ? entries : [];
+  const filteredByOwner = (entries: MyActiveStoryEntry[], owner: StoryOwner) =>
+    ownerFilter === 'all' || ownerFilter === owner ? entries : [];
 
-  const visibleCharacter = filteredByScope(characterStories, 'character');
-  const visibleGroup = filteredByScope(groupStories, 'group');
-  const visibleGlobal = filteredByScope(globalStories, 'global');
+  const visibleCharacter = filteredByOwner(characterStories, 'character');
+  const visibleGroup = filteredByOwner(groupStories, 'group');
+  const visibleGlobal = filteredByOwner(globalStories, 'global');
 
   const hasAny = visibleCharacter.length > 0 || visibleGroup.length > 0 || visibleGlobal.length > 0;
 
   const renderAny = () => {
     if (!hasAny) {
       return (
-        <p className="py-8 text-center text-muted-foreground">{EMPTY_MESSAGES[scopeFilter]}</p>
+        <p className="py-8 text-center text-muted-foreground">{EMPTY_MESSAGES[ownerFilter]}</p>
       );
     }
-    if (scopeFilter === 'all') {
+    if (ownerFilter === 'all') {
       return (
         <div className="space-y-6">
           <StorySectionList entries={visibleCharacter} title="Personal Stories" />
@@ -137,9 +137,9 @@ function MyActiveStoriesInner() {
         {FILTER_CHIPS.map((chip) => (
           <button
             key={chip.value}
-            onClick={() => setScopeFilter(chip.value)}
+            onClick={() => setOwnerFilter(chip.value)}
             className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
-              scopeFilter === chip.value
+              ownerFilter === chip.value
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-background hover:bg-accent'
             }`}

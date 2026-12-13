@@ -56,7 +56,7 @@ function makeMutationMock() {
 const baseEntry: GMQueueEpisodeEntry = {
   story_id: 1,
   story_title: 'Who Am I?',
-  scope: 'character',
+  owner: 'character',
   episode_id: 20,
   episode_title: 'The Reckoning',
   progress_type: 'character',

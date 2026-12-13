@@ -33,7 +33,7 @@ from world.stories.constants import (
     StoryGMOfferStatus,
     StoryMaturity,
     StoryMilestoneType,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.types import (
     ConnectionType,
@@ -160,25 +160,25 @@ class Story(SharedMemoryModel):
         choices=StoryPrivacy.choices,
         default=StoryPrivacy.PUBLIC,
     )
-    scope = models.CharField(
+    owner = models.CharField(
         max_length=20,
-        choices=StoryScope.choices,
-        default=StoryScope.UNASSIGNED,
+        choices=StoryOwner.choices,
+        default=StoryOwner.UNASSIGNED,
         help_text=(
             "Whether this story belongs to one character (CHARACTER), "
             "a covenant/group (GROUP), or the whole metaplot (GLOBAL)."
         ),
     )
-    impact_tier = models.CharField(
+    scope = models.CharField(
         max_length=20,
         choices=ImpactTier.choices,
         default=ImpactTier.LOCAL,
         help_text=(
-            "How far this story reaches (#2003, #4599). Personal to Local are never "
+            "How big this story is (#2003, #4599). Personal to Local are never "
             "reviewed; City and Regional get the review Regional gets (it auto-clears "
             "for GMs whose level cap says so); Nation and World get the review World "
             "gets, which needs staff sign-off before staked beats pay (auto-downgrade, "
-            "never hard-block). A stake's scope may not exceed it."
+            "never hard-block). A stake's scope may not exceed its story's scope."
         ),
     )
     maturity = models.CharField(
@@ -192,7 +192,7 @@ class Story(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="character_stories",
-        help_text="For CHARACTER-scope stories: the character whose story this is.",
+        help_text="For CHARACTER-owned stories: the character whose story this is.",
     )
     created_in_era = models.ForeignKey(
         "arxii.Era",
@@ -209,7 +209,7 @@ class Story(SharedMemoryModel):
         blank=True,
         related_name="storylines",
         help_text=(
-            "For GROUP-scope stories: the covenant this storyline belongs to. "
+            "For GROUP-owned stories: the covenant this storyline belongs to. "
             "Informational — not a credit gate. SET_NULL on covenant delete so "
             "an archived covenant doesn't cascade-delete its stories."
         ),
@@ -683,8 +683,8 @@ class Beat(SharedMemoryModel):
         default=BeatOutcome.UNSATISFIED,
         help_text=(
             "The story's current outcome on this beat — a single shared value across "
-            "the story's progression (the owning character for CHARACTER scope, the "
-            "group for GROUP scope, the world for GLOBAL scope). A story has exactly "
+            "the story's progression (the owning character for CHARACTER owner, the "
+            "group for GROUP owner, the world for GLOBAL owner). A story has exactly "
             "one progression trail, so this field represents the whole story's state, "
             "not per-character state. Historical per-character contributions live in "
             "BeatCompletion."
@@ -833,7 +833,7 @@ class Beat(SharedMemoryModel):
     # to flip the Beat when a launched instance terminates SHIPPED in #1757:
     # ``world.missions.services.beat.on_mission_complete_for_beat`` resolves
     # ``instance.source_beat``, guards already-resolved beats, resolves
-    # scope-aware progress, decides the ending with ``beat_outcome_for_route``
+    # owner-aware progress, decides the ending with ``beat_outcome_for_route``
     # (authored ``beat_outcome``, tier sign, else SUCCESS) and completes the
     # beat via ``record_scenario_outcome`` / ``record_gm_marked_outcome`` with
     # the terminal option's key as ``outcome_key`` (#3560) - called from
@@ -1499,9 +1499,9 @@ class BeatCompletion(SharedMemoryModel):
 
     Exactly one of character_sheet / gm_table / neither must be populated,
     matching the story's scope:
-      - CHARACTER scope → character_sheet non-null, gm_table null.
-      - GROUP scope     → gm_table non-null, character_sheet null.
-      - GLOBAL scope    → both null (the story itself is the identifier).
+      - CHARACTER owner → character_sheet non-null, gm_table null.
+      - GROUP owner     → gm_table non-null, character_sheet null.
+      - GLOBAL owner    → both null (the story itself is the identifier).
     """
 
     beat = models.ForeignKey(
@@ -1516,7 +1516,7 @@ class BeatCompletion(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="beat_completions",
         help_text=(
-            "For CHARACTER-scope stories: the character whose progress recorded this completion."
+            "For CHARACTER-owned stories: the character whose progress recorded this completion."
         ),
     )
     gm_table = models.ForeignKey(
@@ -1525,7 +1525,7 @@ class BeatCompletion(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="beat_completions",
-        help_text=("For GROUP-scope stories: the GMTable whose progress recorded this completion."),
+        help_text=("For GROUP-owned stories: the GMTable whose progress recorded this completion."),
     )
     ran_by_table = models.ForeignKey(
         GM_TABLE_MODEL,
@@ -1613,19 +1613,19 @@ class BeatCompletion(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        scope = self.beat.episode.chapter.story.scope
-        if scope == StoryScope.CHARACTER and not self.character_sheet_id:
-            raise ValidationError({"character_sheet": "Required for CHARACTER-scope stories."})
-        if scope == StoryScope.GROUP and not self.gm_table_id:
-            raise ValidationError({"gm_table": "Required for GROUP-scope stories."})
-        if scope == StoryScope.CHARACTER and self.gm_table_id:
-            raise ValidationError({"gm_table": "Must be null for CHARACTER-scope stories."})
-        if scope == StoryScope.GROUP and self.character_sheet_id:
-            raise ValidationError({"character_sheet": "Must be null for GROUP-scope stories."})
-        if scope == StoryScope.GLOBAL and self.character_sheet_id:
-            raise ValidationError({"character_sheet": "Must be null for GLOBAL-scope stories."})
-        if scope == StoryScope.GLOBAL and self.gm_table_id:
-            raise ValidationError({"gm_table": "Must be null for GLOBAL-scope stories."})
+        owner = self.beat.episode.chapter.story.owner
+        if owner == StoryOwner.CHARACTER and not self.character_sheet_id:
+            raise ValidationError({"character_sheet": "Required for CHARACTER-owned stories."})
+        if owner == StoryOwner.GROUP and not self.gm_table_id:
+            raise ValidationError({"gm_table": "Required for GROUP-owned stories."})
+        if owner == StoryOwner.CHARACTER and self.gm_table_id:
+            raise ValidationError({"gm_table": "Must be null for CHARACTER-owned stories."})
+        if owner == StoryOwner.GROUP and self.character_sheet_id:
+            raise ValidationError({"character_sheet": "Must be null for GROUP-owned stories."})
+        if owner == StoryOwner.GLOBAL and self.character_sheet_id:
+            raise ValidationError({"character_sheet": "Must be null for GLOBAL-owned stories."})
+        if owner == StoryOwner.GLOBAL and self.gm_table_id:
+            raise ValidationError({"gm_table": "Must be null for GLOBAL-owned stories."})
 
     def __str__(self) -> str:
         return (
@@ -1639,9 +1639,9 @@ class EpisodeResolution(SharedMemoryModel):
 
     Exactly one of character_sheet / gm_table / neither must be populated,
     matching the story's scope:
-      - CHARACTER scope → character_sheet non-null, gm_table null.
-      - GROUP scope     → gm_table non-null, character_sheet null.
-      - GLOBAL scope    → both null (the story itself is the identifier).
+      - CHARACTER owner → character_sheet non-null, gm_table null.
+      - GROUP owner     → gm_table non-null, character_sheet null.
+      - GLOBAL owner    → both null (the story itself is the identifier).
     """
 
     episode = models.ForeignKey(
@@ -1655,7 +1655,7 @@ class EpisodeResolution(SharedMemoryModel):
         blank=True,
         on_delete=models.CASCADE,
         related_name="episode_resolutions",
-        help_text="For CHARACTER-scope stories: the character whose progress advanced.",
+        help_text="For CHARACTER-owned stories: the character whose progress advanced.",
     )
     gm_table = models.ForeignKey(
         GM_TABLE_MODEL,
@@ -1663,7 +1663,7 @@ class EpisodeResolution(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="episode_resolutions",
-        help_text="For GROUP-scope stories: the GMTable whose progress advanced.",
+        help_text="For GROUP-owned stories: the GMTable whose progress advanced.",
     )
     chosen_transition = models.ForeignKey(
         Transition,
@@ -1699,17 +1699,17 @@ class EpisodeResolution(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        scope = self.episode.chapter.story.scope
-        if scope == StoryScope.CHARACTER and not self.character_sheet_id:
-            raise ValidationError({"character_sheet": "Required for CHARACTER-scope stories."})
-        if scope == StoryScope.GROUP and not self.gm_table_id:
-            raise ValidationError({"gm_table": "Required for GROUP-scope stories."})
-        if scope == StoryScope.CHARACTER and self.gm_table_id:
-            raise ValidationError({"gm_table": "Must be null for CHARACTER-scope stories."})
-        if scope == StoryScope.GROUP and self.character_sheet_id:
-            raise ValidationError({"character_sheet": "Must be null for GROUP-scope stories."})
-        if scope == StoryScope.GLOBAL and (self.character_sheet_id or self.gm_table_id):
-            msg = "Both character_sheet and gm_table must be null for GLOBAL-scope stories."
+        owner = self.episode.chapter.story.owner
+        if owner == StoryOwner.CHARACTER and not self.character_sheet_id:
+            raise ValidationError({"character_sheet": "Required for CHARACTER-owned stories."})
+        if owner == StoryOwner.GROUP and not self.gm_table_id:
+            raise ValidationError({"gm_table": "Required for GROUP-owned stories."})
+        if owner == StoryOwner.CHARACTER and self.gm_table_id:
+            raise ValidationError({"gm_table": "Must be null for CHARACTER-owned stories."})
+        if owner == StoryOwner.GROUP and self.character_sheet_id:
+            raise ValidationError({"character_sheet": "Must be null for GROUP-owned stories."})
+        if owner == StoryOwner.GLOBAL and (self.character_sheet_id or self.gm_table_id):
+            msg = "Both character_sheet and gm_table must be null for GLOBAL-owned stories."
             raise ValidationError(msg)
 
     def __str__(self) -> str:
@@ -1721,7 +1721,7 @@ class EpisodeResolution(SharedMemoryModel):
 
 
 class GroupStoryProgress(SharedMemoryModel):
-    """Per-group pointer into a GROUP-scope story's current state.
+    """Per-group pointer into a GROUP-owned story's current state.
 
     One row per story — the entire GMTable shares the progression trail.
     Group members never diverge onto separate branches; the group resolves
@@ -1772,8 +1772,8 @@ class GroupStoryProgress(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        if self.story_id and self.story.scope != StoryScope.GROUP:
-            raise ValidationError({"story": "GroupStoryProgress requires a GROUP-scope story."})
+        if self.story_id and self.story.owner != StoryOwner.GROUP:
+            raise ValidationError({"story": "GroupStoryProgress requires a GROUP-owned story."})
 
     def save(self, *args: object, **kwargs: object) -> None:
         self.clean()
@@ -1785,7 +1785,7 @@ class GroupStoryProgress(SharedMemoryModel):
 
 
 class GlobalStoryProgress(SharedMemoryModel):
-    """Singleton pointer into a GLOBAL-scope story's current state.
+    """Singleton pointer into a GLOBAL-owned story's current state.
 
     One row per story — the whole server shares the progression trail for
     the metaplot. Characters opt-in/out via StoryParticipation, but the
@@ -1823,8 +1823,8 @@ class GlobalStoryProgress(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        if self.story_id and self.story.scope != StoryScope.GLOBAL:
-            raise ValidationError({"story": "GlobalStoryProgress requires a GLOBAL-scope story."})
+        if self.story_id and self.story.owner != StoryOwner.GLOBAL:
+            raise ValidationError({"story": "GlobalStoryProgress requires a GLOBAL-owned story."})
 
     def save(self, *args: object, **kwargs: object) -> None:
         self.clean()
@@ -1836,7 +1836,7 @@ class GlobalStoryProgress(SharedMemoryModel):
 
 
 class StoryProgress(SharedMemoryModel):
-    """Per-character pointer into a CHARACTER-scope story's current state."""
+    """Per-character pointer into a CHARACTER-owned story's current state."""
 
     story = models.ForeignKey(
         Story,
@@ -1881,7 +1881,7 @@ class StoryProgress(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
-        if self.story.scope == StoryScope.CHARACTER:
+        if self.story.owner == StoryOwner.CHARACTER:
             if self.story.character_sheet_id is None:
                 # Story has no owner wired — cannot validate. Allow; service layer will flag.
                 return
@@ -1889,7 +1889,7 @@ class StoryProgress(SharedMemoryModel):
                 raise ValidationError(
                     {
                         "character_sheet": (
-                            "StoryProgress for a CHARACTER-scope story must belong to the "
+                            "StoryProgress for a CHARACTER-owned story must belong to the "
                             "story's owning character_sheet."
                         )
                     }
@@ -2041,7 +2041,7 @@ class SessionRequest(SharedMemoryModel):
     open_to_any_gm = models.BooleanField(
         default=False,
         help_text=(
-            "Player opted for first-available GM (CHARACTER scope only), or "
+            "Player opted for first-available GM (CHARACTER owner only), or "
             "staff opened a metaplot event to any GM."
         ),
     )
@@ -2145,7 +2145,7 @@ class GroupStoryRequest(SharedMemoryModel):
 
     Unlike ``StoryGMOffer`` (a directed offer of a pre-existing player-owned
     story to one specific GM), this is a broadcast: any registered GM may see
-    and claim it from the open queue. Claiming creates the GROUP-scope
+    and claim it from the open queue. Claiming creates the GROUP-owned
     ``Story`` (see ``claim_group_story_request``) — there is no story until
     claim.
 
@@ -2196,7 +2196,7 @@ class GroupStoryRequest(SharedMemoryModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
-        help_text="The GROUP-scope Story created on claim.",
+        help_text="The GROUP-owned Story created on claim.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     responded_at = models.DateTimeField(null=True, blank=True)
@@ -2574,7 +2574,7 @@ class Stake(SubjectMixin, SharedMemoryModel):
         db_default=ImpactTier.LOCAL.value,
         help_text=(
             "How big the thing wagered is (#4599): a family, a city, a nation. Priced with "
-            "severity when the stake is held. Never wider than the story's reach or the "
+            "severity when the stake is held. Never wider than the story's scope or the "
             "authoring GM's level cap; a personal-jeopardy stake is always Personal."
         ),
     )

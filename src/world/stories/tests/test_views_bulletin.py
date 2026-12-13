@@ -20,7 +20,7 @@ from world.gm.factories import (
     GMTableMembershipFactory,
 )
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     StoryFactory,
     StoryParticipationFactory,
@@ -95,7 +95,7 @@ class BulletinViewSetSetup(TestCase):
 
         # Story with primary_table
         cls.story = StoryFactory(
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             primary_table=cls.table,
         )
 
@@ -249,7 +249,7 @@ class BulletinPostCreateTests(BulletinViewSetSetup):
 
     def test_story_not_on_table_rejected(self) -> None:
         """Creating a story-scoped post where story.primary_table != table is rejected."""
-        other_story = StoryFactory(scope=StoryScope.GROUP, primary_table=self.other_table)
+        other_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=self.other_table)
         payload = {
             "table": self.table.pk,
             "story": other_story.pk,

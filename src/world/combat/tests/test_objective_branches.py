@@ -34,7 +34,7 @@ from world.stories.constants import (
     StakeOutcomeMethod,
     StakeResolutionColumn,
     StakeSubjectKind,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -58,7 +58,7 @@ class ObjectiveStakeJourneyTests(EvenniaTestCase):
         npc = CharacterSheetFactory()
         npc.lifecycle_state = npc_state
         npc.save(update_fields=["lifecycle_state"])
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(

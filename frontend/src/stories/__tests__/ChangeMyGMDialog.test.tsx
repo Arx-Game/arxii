@@ -62,7 +62,7 @@ const makeStory = (overrides: Partial<Story> = {}): Story => ({
   id: 1,
   title: 'A Knights Tale',
   description: '',
-  scope: 'character',
+  owner: 'character',
   status: 'active',
   privacy: 'private',
   owners: ['player1'],

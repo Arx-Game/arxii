@@ -5180,6 +5180,7 @@
 - `claim_invite(invite: 'GMRosterInvite', account: 'AccountDB') -> 'RosterApplication' - Mark an invite claimed and create (or reuse) a RosterApplication.`
 - `create_invite(gm: 'GMProfile', roster_entry: 'RosterEntry', is_public: 'bool' = False, invited_email: 'str' = '', expires_at: 'datetime | None' = None) -> 'GMRosterInvite' - Create a GMRosterInvite. Callers must validate GM oversight.`
 - `create_table(gm: 'GMProfile', name: 'str', description: 'str' = '') -> 'GMTable' - Create a new GM table owned by the given GM.`
+- `danger_problem(user, risk: 'str') -> 'str | None' - Why ``user`` may not set or declare danger at ``risk``, or None when they may (#4599).`
 - `deny_application_as_gm(gm: 'GMProfile', application: 'RosterApplication', review_notes: 'str' = '') -> 'None' - Deny an application on behalf of the overseeing GM.`
 - `find_situations(*, query: 'str', risk: 'str | None', actor_level_index: 'int') -> 'DiscoveryResult' - The one catalog search behind telnet ``stage situation find`` and`
 - `get_notification_target_for_gm(gm_profile: 'GMProfile') -> 'CharacterSheet | None' - Resolve the CharacterSheet to use as the notification recipient for a GM.`
@@ -5194,7 +5195,7 @@
 - `has_build_warrant(account: 'AccountDB | None', *, area: 'Area', level: 'int') -> 'bool' - Whether ``account`` may build-author at ``level`` within ``area``'s subtree.`
 - `has_room_budget_capacity(account: 'AccountDB | None', *, area: 'Area', rooms_needed: 'int' = 1) -> 'bool' - Whether digging ``rooms_needed`` more room(s) under ``area`` fits some`
 - `idle_tables(threshold_days: 'int' = 14) -> 'QuerySet[GMTable]' - ACTIVE tables whose GM's ``last_active_at`` is older than the threshold (#2004).`
-- `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).`
+- `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story of scope ``tier``, or None when they may (#4599).`
 - `join_table(table: 'GMTable', persona: 'Persona') -> 'GMTableMembership' - Add a persona to a table. Idempotent — returns existing active`
 - `leave_table(membership: 'GMTableMembership') -> 'None' - Soft-leave a membership. No-op if already left.`
 - `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
@@ -12991,7 +12992,7 @@
   - treatment_attempts <- conditions.TreatmentAttempt
 
 ### Service Functions
-- `advance(owner, key, event, value, *, facts=None, role='', actor=None, round_number=None, token=None, operations=None, slot='', start=False, field=None, pose=None) - Serialize a move. The caller persists the value when no native field is supplied.`
+- `advance(owner, key, event, value, **kwargs) - Serialize a move. The caller persists the value when no native field is supplied.`
 - `advance_bleed_out(character_sheet: 'CharacterSheet | None') -> 'bool' - Advance staged bleed-out conditions toward death.`
 - `advance_surrounded(character_sheet: 'CharacterSheet | None', *, battle: 'Battle') -> 'bool' - Advance staged Surrounded (battle acute-peril) conditions toward death (#1733).`
 - `apply_clamped_chronic_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'int' - Reduce health by ``amount`` but never to/below the knockout floor, never increasing it.`

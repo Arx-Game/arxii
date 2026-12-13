@@ -108,7 +108,7 @@ class ApplyClassLevelAdvanceFiresStoryReactivityTests(TestCase):
     def test_level_beat_completes_on_advance(self) -> None:
         from world.character_sheets.factories import CharacterSheetFactory
         from world.classes.factories import CharacterClassLevelFactory
-        from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+        from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
         from world.stories.factories import (
             BeatFactory,
             EpisodeFactory,
@@ -125,7 +125,7 @@ class ApplyClassLevelAdvanceFiresStoryReactivityTests(TestCase):
             story=episode.chapter.story,
             current_episode=episode,
         )
-        progress.story.scope = StoryScope.CHARACTER
+        progress.story.owner = StoryOwner.CHARACTER
         progress.story.character_sheet = sheet
         progress.story.save()
 

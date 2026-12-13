@@ -22,7 +22,7 @@ from world.narrative.constants import NarrativeCategory
 from world.narrative.factories import GemitFactory, UserStoryMuteFactory
 from world.narrative.models import Gemit, NarrativeMessage, NarrativeMessageDelivery, UserStoryMute
 from world.narrative.services import send_narrative_message
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 
 
@@ -52,10 +52,10 @@ class SendOOCPermissionTest(APITestCase):
         cls.other_account = AccountFactory()
         cls.staff_account = AccountFactory(is_staff=True)
 
-        # CHARACTER-scope story linked to gm_table
+        # CHARACTER-owned story linked to gm_table
         cls.char_sheet = _make_sheet_for_account(cls.player_account)
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.char_sheet,
             primary_table=cls.gm_table,
         )
@@ -110,7 +110,7 @@ class SendOOCDispatchTest(APITestCase):
         self.char_sheet = _make_sheet_for_account(self.player_account)
 
         self.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.char_sheet,
             primary_table=self.gm_table,
         )
@@ -136,7 +136,7 @@ class SendOOCDispatchTest(APITestCase):
         assert msg.related_story == self.story
 
     def test_delivery_row_created_for_character_scope(self):
-        """CHARACTER scope: delivery goes to story.character_sheet."""
+        """CHARACTER owner: delivery goes to story.character_sheet."""
         self.client.force_authenticate(user=self.lead_gm_account)
         self.client.post(self._url(), {"body": "Notice."}, format="json")
         assert NarrativeMessageDelivery.objects.filter(
@@ -154,7 +154,7 @@ class SendOOCDispatchTest(APITestCase):
 
     def test_no_primary_table_rejects_non_staff(self):
         """Story without a primary_table cannot have a Lead GM — non-staff rejected."""
-        story_no_table = StoryFactory(scope=StoryScope.CHARACTER, primary_table=None)
+        story_no_table = StoryFactory(owner=StoryOwner.CHARACTER, primary_table=None)
         other_gm_account = AccountFactory()
         GMProfileFactory(account=other_gm_account)
         url = reverse("story-detail", kwargs={"pk": story_no_table.pk}) + "send-ooc/"

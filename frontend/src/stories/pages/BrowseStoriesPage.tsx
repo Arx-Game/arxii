@@ -2,7 +2,7 @@
  * BrowseStoriesPage — public directory of all stories the current user can see.
  *
  * Shows stories returned by GET /api/stories/ (backend-scoped per Wave 1).
- * Filter chips narrow by scope. Stories are grouped by scope under "All Visible".
+ * Filter chips narrow by owner. Stories are grouped by owner under "All Visible".
  *
  * Wave 11 will register the route at /stories/browse.
  */
@@ -13,26 +13,26 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBrowseStories } from '../queries';
-import { ScopeBadge } from '../components/ScopeBadge';
-import type { AssignableStoryScope, StoryList, StoryScope } from '../types';
+import { OwnerBadge } from '../components/OwnerBadge';
+import type { AssignableStoryOwner, StoryList, StoryOwner } from '../types';
 
 // ---------------------------------------------------------------------------
 // Filter chips
 // ---------------------------------------------------------------------------
 
-// Filter chips only cover assignable scopes — unassigned stories are not
+// Filter chips only cover assignable owners — unassigned stories are not
 // runnable and never surface on this player-facing page, so the regenerated
-// StoryScope's 'unassigned' member is intentionally excluded here.
-type ScopeFilter = 'all' | AssignableStoryScope;
+// StoryOwner's 'unassigned' member is intentionally excluded here.
+type OwnerFilter = 'all' | AssignableStoryOwner;
 
-const FILTER_CHIPS: { value: ScopeFilter; label: string }[] = [
+const FILTER_CHIPS: { value: OwnerFilter; label: string }[] = [
   { value: 'all', label: 'All Visible' },
   { value: 'character', label: 'Personal' },
   { value: 'group', label: 'Group' },
   { value: 'global', label: 'Global' },
 ];
 
-const EMPTY_MESSAGES: Record<ScopeFilter, string> = {
+const EMPTY_MESSAGES: Record<OwnerFilter, string> = {
   all: 'No stories right now.',
   character: 'No personal stories visible.',
   group: 'No group stories visible.',
@@ -71,10 +71,10 @@ interface StoryRowProps {
 
 function StoryRow({ story }: StoryRowProps) {
   const navigate = useNavigate();
-  const scope = story.scope ?? 'character';
-  const isCharacterScope = scope === 'character';
+  const owner = story.owner ?? 'character';
+  const isCharacterOwner = owner === 'character';
 
-  const ctaLabel = isCharacterScope ? 'Open' : 'Browse';
+  const ctaLabel = isCharacterOwner ? 'Open' : 'Browse';
 
   return (
     <div
@@ -84,7 +84,7 @@ function StoryRow({ story }: StoryRowProps) {
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{story.title}</span>
-          <ScopeBadge scope={scope as StoryScope} />
+          <OwnerBadge owner={owner as StoryOwner} />
         </div>
         <p className="text-xs text-muted-foreground">
           {story.participants_count} participant{story.participants_count !== 1 ? 's' : ''}
@@ -124,30 +124,30 @@ function StorySection({ title, stories }: StorySectionProps) {
 // ---------------------------------------------------------------------------
 
 function BrowseStoriesInner() {
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
-  // When a specific scope chip is selected, pass it as a query param.
-  // When 'all', no scope filter — backend returns everything visible.
-  const { data, isLoading } = useBrowseStories(scopeFilter === 'all' ? undefined : scopeFilter);
+  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
+  // When a specific owner chip is selected, pass it as a query param.
+  // When 'all', no owner filter — backend returns everything visible.
+  const { data, isLoading } = useBrowseStories(ownerFilter === 'all' ? undefined : ownerFilter);
 
   if (isLoading) return <LoadingSkeletons />;
 
   const allStories = data?.results ?? [];
 
-  // For "All Visible" — group by scope
-  const byScope = (s: StoryScope) => allStories.filter((story) => story.scope === s);
-  const characterStories = byScope('character');
-  const groupStories = byScope('group');
-  const globalStories = byScope('global');
+  // For "All Visible" — group by owner
+  const byOwner = (s: StoryOwner) => allStories.filter((story) => story.owner === s);
+  const characterStories = byOwner('character');
+  const groupStories = byOwner('group');
+  const globalStories = byOwner('global');
 
   const hasAny = allStories.length > 0;
 
   const renderAny = () => {
     if (!hasAny) {
       return (
-        <p className="py-8 text-center text-muted-foreground">{EMPTY_MESSAGES[scopeFilter]}</p>
+        <p className="py-8 text-center text-muted-foreground">{EMPTY_MESSAGES[ownerFilter]}</p>
       );
     }
-    if (scopeFilter === 'all') {
+    if (ownerFilter === 'all') {
       return (
         <div className="space-y-6">
           <StorySection title="Personal Stories" stories={characterStories} />
@@ -172,9 +172,9 @@ function BrowseStoriesInner() {
         {FILTER_CHIPS.map((chip) => (
           <button
             key={chip.value}
-            onClick={() => setScopeFilter(chip.value)}
+            onClick={() => setOwnerFilter(chip.value)}
             className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
-              scopeFilter === chip.value
+              ownerFilter === chip.value
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-background hover:bg-accent'
             }`}

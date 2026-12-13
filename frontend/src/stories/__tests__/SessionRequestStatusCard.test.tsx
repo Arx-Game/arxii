@@ -31,7 +31,7 @@ import * as queries from '../queries';
 const baseEntry = {
   story_id: 1,
   story_title: 'A Knights Tale',
-  scope: 'character' as const,
+  owner: 'character' as const,
   current_episode_id: 10,
   current_episode_title: 'The Journey',
   chapter_title: 'Chapter One',

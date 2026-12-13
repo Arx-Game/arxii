@@ -134,7 +134,7 @@ The task-gated episode progression engine is fully implemented in `src/world/sto
 - **Beat** — flat predicate discriminator model with `outcome`, visibility tiers, deadline scaffolding. Phase 1 predicate types: `GM_MARKED`, `CHARACTER_LEVEL_AT_LEAST`
 - **BeatCompletion** — append-only audit ledger (beat, character_sheet, outcome, era, gm_notes)
 - **EpisodeResolution** — append-only audit ledger (episode, character_sheet, chosen_transition, era, gm_notes)
-- **StoryProgress** — per-character pointer into a CHARACTER-scope story's DAG
+- **StoryProgress** — per-character pointer into a CHARACTER-owned story's DAG
 - **Typed exception hierarchy** - `StoryError` base; concrete: `BeatNotResolvableError`, `NoEligibleTransitionError`, ~~`AmbiguousTransitionError`~~ (removed by #3565 alongside `TransitionMode.GM_CHOICE`), `ProgressionRequirementNotMetError`
 - **Services:** `evaluate_auto_beats`, `record_gm_marked_outcome`, `get_eligible_transitions`, `resolve_episode`
 - **End-to-end integration test** — Crucible "Who Am I?" scenario. 121 stories tests pass; 626 tests across 5-app regression on fresh DB.
@@ -151,8 +151,8 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 - Legacy `Story.is_personal_story` and `Story.personal_story_character` (ObjectDB FK anti-pattern) dropped
 
 **Wave 2 — GROUP + GLOBAL progress models:**
-- `GroupStoryProgress(story, gm_table, current_episode)` — one row per GROUP-scope story; unique per (story, gm_table)
-- `GlobalStoryProgress(story, current_episode)` — singleton per GLOBAL-scope story; OneToOneField
+- `GroupStoryProgress(story, gm_table, current_episode)` — one row per GROUP-owned story; unique per (story, gm_table)
+- `GlobalStoryProgress(story, current_episode)` — singleton per GLOBAL-owned story; OneToOneField
 - Scope-aware helpers: `get_active_progress_for_story`, `advance_progress_to_episode` in `services/progress.py`
 - `AnyStoryProgress` type alias widening all services to all three scope progress types
 
@@ -160,7 +160,7 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 - `ACHIEVEMENT_HELD` — evaluates against `CharacterSheet.cached_achievements_held`; config field: `required_achievement` FK (achievements.Achievement)
 - `CONDITION_HELD` — evaluates against active `ConditionInstance` via `CharacterSheet.cached_active_condition_templates`; config: `required_condition_template` FK (conditions.ConditionTemplate)
 - `CODEX_ENTRY_UNLOCKED` — evaluates `CharacterCodexKnowledge.status == KNOWN` per RosterEntry; config: `required_codex_entry` FK (codex.CodexEntry)
-- `STORY_AT_MILESTONE` — cross-story dependency with `referenced_story`, `referenced_milestone_type` (STORY_RESOLVED / CHAPTER_REACHED / EPISODE_REACHED), `referenced_chapter`, `referenced_episode`; evaluated without a CharacterSheet so usable in GROUP/GLOBAL scope
+- `STORY_AT_MILESTONE` — cross-story dependency with `referenced_story`, `referenced_milestone_type` (STORY_RESOLVED / CHAPTER_REACHED / EPISODE_REACHED), `referenced_chapter`, `referenced_episode`; evaluated without a CharacterSheet so usable in GROUP/GLOBAL owner
 - Beat config fields are nullable on the model; `clean()` enforces exactly the right fields for each predicate type
 
 **Wave 4 — Aggregate contribution ledger:**
@@ -202,7 +202,7 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 - `/api/stories/{pk}/log/` custom action on StoryViewSet
 
 **Wave 10 — Dashboard endpoints:**
-- `/api/stories/my-active/` — player dashboard: all active CHARACTER-scope stories for the requester's character, with status one-liner per story
+- `/api/stories/my-active/` — player dashboard: all active CHARACTER-owned stories for the requester's character, with status one-liner per story
 - `/api/stories/gm-queue/` — Lead GM dashboard: episodes across all tables where progression requirements are met and at least one transition is eligible; ordered by staleness
 - `/api/stories/staff-workload/` — staff view: all active stories across all tables with scope and GM attribution
 - `compute_story_status_line(progress)` — service function producing human-readable status string for player dashboard
@@ -216,7 +216,7 @@ All Phase 2 model/service/API infrastructure is implemented. 510 stories tests p
 - `POST /api/stories/expire-beats/` — staff-only cron trigger for `expire_overdue_beats`
 
 **Wave 12 — Integration test + docs:**
-- `test_integration_phase2.py` — comprehensive GROUP-scope integration test walking all 5 new predicate types, aggregate contributions, deadline expiry, AGM claim flow, and cross-story STORY_AT_MILESTONE reference
+- `test_integration_phase2.py` — comprehensive GROUP-owned integration test walking all 5 new predicate types, aggregate contributions, deadline expiry, AGM claim flow, and cross-story STORY_AT_MILESTONE reference
 - Roadmap, systems index, and MODEL_MAP updated
 
 ### Phase 3 Backend Completion (Waves 1–9 complete)
@@ -249,8 +249,8 @@ Real-time reactivity: six mutation-time hooks flip beats when gameplay state cha
 - `resolve_episode` calls `on_story_advanced(progress.story)` after committing the EpisodeResolution. The hook scans beats with `predicate_type=STORY_AT_MILESTONE` referencing the advanced story and re-evaluates any progress currently on those beats' episodes. Closes the cross-story gate auto-clears design requirement.
 
 **Wave 5 — GROUP/GLOBAL "ANY member" auto-evaluation:**
-- `ACHIEVEMENT_HELD`, `CONDITION_HELD`, `CODEX_ENTRY_UNLOCKED`, `CHARACTER_LEVEL_AT_LEAST` now auto-detect for GROUP/GLOBAL scope — the beat flips SUCCESS when any active group member (GROUP) or story participant (GLOBAL) satisfies the predicate. SUCCESS is sticky: a member leaving does not un-flip the beat.
-- Reuses the per-sheet predicate helpers so semantics match CHARACTER scope exactly.
+- `ACHIEVEMENT_HELD`, `CONDITION_HELD`, `CODEX_ENTRY_UNLOCKED`, `CHARACTER_LEVEL_AT_LEAST` now auto-detect for GROUP/GLOBAL owner — the beat flips SUCCESS when any active group member (GROUP) or story participant (GLOBAL) satisfies the predicate. SUCCESS is sticky: a member leaving does not un-flip the beat.
+- Reuses the per-sheet predicate helpers so semantics match CHARACTER owner exactly.
 
 **Wave 6 — Stories → narrative integration:**
 - New `stories.services.narrative` module composes and fans out `NarrativeMessage` deliveries after BeatCompletion and EpisodeResolution rows are committed
@@ -351,7 +351,7 @@ All 14 waves shipped across two sessions.
   permission classes (`IsGMTableOwnerOrStaff`, member-filtered queryset)
 - `Story.primary_table` mutation: `assign-to-table` and `detach-from-table`
   custom actions on `StoryViewSet`; `detach_story_from_table` service
-- `leave_table` auto-detaches CHARACTER-scope stories non-destructively when a
+- `leave_table` auto-detaches CHARACTER-owned stories non-destructively when a
   player leaves a table (stories enter "seeking GM" state)
 - Guest story-membership without table-membership: Lead GM can add an outsider
   as a story participant
@@ -426,7 +426,7 @@ story's protected asset for a crossover.
 ### #2119 — Player→GM recruitment loop: covenant-scoped GM requests (complete)
 
 A covenant that wants a GM had no discoverable action anywhere, web or telnet — the only
-path was a GM proactively authoring a GROUP-scope story via admin. Closes that gap for
+path was a GM proactively authoring a GROUP-owned story via admin. Closes that gap for
 journey 2 (form a covenant → recruit a GM → play) without imitating `StoryGMOffer`'s
 web-only pattern.
 
@@ -483,7 +483,7 @@ deliberately does **not** call it — it runs outside story participation.
 addition to login catch-up (`catch_up_character_stories`) and retroactive match
 on new story progress.
 
-### Canon-review request loop + GLOBAL-scope gate — DONE (#3304)
+### Canon-review request loop + GLOBAL-owned gate — DONE (#3304)
 
 The #2003 canon-review lifecycle (`CanonReview`, `CanonReviewViewSet`,
 `story_is_cleared` gating) shipped with no production caller ever creating a
@@ -497,8 +497,8 @@ and an auto-clearing GM level, immediately system-clear) a review. See
 full seam-by-seam breakdown.
 
 `allow_global_scope_authoring` (`GMLevelCap`) was similarly unconsumed outside
-factories/admin — GLOBAL-scope story authoring is now gated on it at the
-`assign-to-scope` scope<->target invariant, with the usual staff bypass and
+factories/admin — GLOBAL-owned story authoring is now gated on it at the
+`assign-to-owner` owner<->target invariant, with the usual staff bypass and
 most-restrictive (refuse) fallback when no cap row exists.
 
 The staff-facing side landed too: `pending_canon_reviews` was already computed

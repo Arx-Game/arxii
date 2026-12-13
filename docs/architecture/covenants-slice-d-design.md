@@ -264,11 +264,11 @@ def handle_legend_award(
 
 `world.checks.types.ResolutionContext` gains a new optional field `participants: list[Persona] | None`. **`BeatCompletion` has no `scene` FK**, so participants must be resolved at the call site (in `world.stories.services.beats`) before building the context. The resolution rules:
 
-1. **CHARACTER-scope, auto-evaluated beat (`evaluate_auto_beats`):** participants = the primary `Persona` of `progress.character_sheet` (the one character whose state satisfied the predicate). Single-element list.
-2. **CHARACTER-scope, `GM_MARKED` beat:** same as (1), plus any additional personas the GM provides via the mark-action serializer's new `extra_participants: list[int]` field.
-3. **GROUP-scope, `GM_MARKED` beat:** the resolving GM provides the participant list explicitly via the mark-action serializer's `participants: list[int]` field (required for pools containing `LEGEND_AWARD`). The system does NOT auto-derive participants for GROUP scope — too ambiguous, and the user's earlier guidance was that GMs explicitly think through who deserves the deed.
-4. **GROUP-scope, `AGGREGATE_THRESHOLD` beat:** participants = the primary Personas of every `CharacterSheet` with a non-zero `AggregateBeatContribution` row on this beat at threshold-crossing time. (`AggregateBeatContribution` is keyed on `character_sheet`, so the resolution layer maps `character_sheet → primary_persona` via the existing `Persona.persona_type=PRIMARY` lookup before building the participant list.)
-5. **GLOBAL-scope:** out of scope for this slice — GLOBAL beats with `LEGEND_AWARD` are unusual and best deferred until a real use case appears. Pool authors targeting GLOBAL beats with `LEGEND_AWARD` will get a typed `LegendAwardScopeError` at apply-time.
+1. **CHARACTER-owned, auto-evaluated beat (`evaluate_auto_beats`):** participants = the primary `Persona` of `progress.character_sheet` (the one character whose state satisfied the predicate). Single-element list.
+2. **CHARACTER-owned, `GM_MARKED` beat:** same as (1), plus any additional personas the GM provides via the mark-action serializer's new `extra_participants: list[int]` field.
+3. **GROUP-owned, `GM_MARKED` beat:** the resolving GM provides the participant list explicitly via the mark-action serializer's `participants: list[int]` field (required for pools containing `LEGEND_AWARD`). The system does NOT auto-derive participants for GROUP owner — too ambiguous, and the user's earlier guidance was that GMs explicitly think through who deserves the deed.
+4. **GROUP-owned, `AGGREGATE_THRESHOLD` beat:** participants = the primary Personas of every `CharacterSheet` with a non-zero `AggregateBeatContribution` row on this beat at threshold-crossing time. (`AggregateBeatContribution` is keyed on `character_sheet`, so the resolution layer maps `character_sheet → primary_persona` via the existing `Persona.persona_type=PRIMARY` lookup before building the participant list.)
+5. **GLOBAL-owned:** out of scope for this slice — GLOBAL beats with `LEGEND_AWARD` are unusual and best deferred until a real use case appears. Pool authors targeting GLOBAL beats with `LEGEND_AWARD` will get a typed `LegendAwardScopeError` at apply-time.
 
 The existing `world.stories.services.beats` callers (`_evaluate_and_record_beat`, `record_gm_marked_outcome`, `record_aggregate_contribution`) each know their scope and outcome at the moment of beat resolution, so each constructs its `ResolutionContext.participants` per the rule above before calling `apply_pool_deterministically`.
 
@@ -402,7 +402,7 @@ Per the brainstorm, M2M for "stories with multiple related covenants" is deferre
 | GET | `/api/covenants/{pk}/` | Detail gains `legend_total` (from `CovenantLegendSummary` view) and `storylines` (reverse FK list). |
 | GET, PATCH | `/api/stories/{pk}/` | Story serializer gains writable nullable `covenant` PK. |
 | GET, PATCH | `/api/beats/{pk}/` | Beat serializer gains writable nullable `success_consequences`, `failure_consequences`, `expired_consequences` PKs. |
-| POST | `/api/beats/{pk}/mark/` | Existing endpoint; serializer gains optional `participants: [persona_id, ...]` for GROUP-scope `GM_MARKED` beats whose consequence pool contains a `LEGEND_AWARD` effect. |
+| POST | `/api/beats/{pk}/mark/` | Existing endpoint; serializer gains optional `participants: [persona_id, ...]` for GROUP-owned `GM_MARKED` beats whose consequence pool contains a `LEGEND_AWARD` effect. |
 
 All ViewSet permission classes follow the project pattern (`IsGMOrStaff` / story-owner / membership-scoped, etc.). No new permission classes are introduced.
 
@@ -439,7 +439,7 @@ Tests live in each app's `tests/` directory, focused on application logic (not D
 ### `world.checks.tests`
 
 - **`test_apply_pool_deterministically.py`** — fires every consequence in the pool regardless of weight; inheritance + exclusion honored; transactional rollback covers partial failure.
-- **`test_legend_award_handler.py`** — `LEGEND_AWARD` effect creates `LegendEvent` with correct base_value + source_type; participants pulled from `ResolutionContext`; empty participants raises `LegendAwardParticipantMissingError`; GLOBAL-scope application raises `LegendAwardScopeError`.
+- **`test_legend_award_handler.py`** — `LEGEND_AWARD` effect creates `LegendEvent` with correct base_value + source_type; participants pulled from `ResolutionContext`; empty participants raises `LegendAwardParticipantMissingError`; GLOBAL-owned application raises `LegendAwardScopeError`.
 
 ### `world.stories.tests`
 
@@ -479,4 +479,4 @@ Substrate changes touch ≥4 apps. Per the project rule, run the full suite with
 ## Open Questions
 
 - **`NarrativeCategory.COVENANT` recipient resolution.** Existing categories address recipients by `Account` (via `RosterTenure → AccountDB`). Confirm during implementation that the covenant-level-up message uses the same path; if engaged member recipients ever need to address an explicit persona, that's a future refinement.
-- **`LegendAwardScopeError` placement.** This exception fires when a `LEGEND_AWARD` effect is applied via a pool attached to a GLOBAL-scope beat (§3.5 rule 5). Lives in `world.checks.exceptions` next to other consequence-resolution errors, but could also live in `world.societies.exceptions` since the actual error case is in the legend-award handler. Choose at implementation time based on import dependency direction.
+- **`LegendAwardScopeError` placement.** This exception fires when a `LEGEND_AWARD` effect is applied via a pool attached to a GLOBAL-owned beat (§3.5 rule 5). Lives in `world.checks.exceptions` next to other consequence-resolution errors, but could also live in `world.societies.exceptions` since the actual error case is in the legend-award handler. Choose at implementation time based on import dependency direction.

@@ -50,7 +50,7 @@ from world.room_features.models import VaultDetails
 from world.scenes.factories import SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
-from world.stories.constants import GroupStoryRequestStatus, StoryScope
+from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
 
 
@@ -463,7 +463,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertEqual(request.status, GroupStoryRequestStatus.ACCEPTED)
         self.assertEqual(request.claimed_by_id, table.gm_id)
         story = request.created_story
-        self.assertEqual((story.scope, story.primary_table_id), (StoryScope.GROUP, table.pk))
+        self.assertEqual((story.owner, story.primary_table_id), (StoryOwner.GROUP, table.pk))
         self.assertTrue(GroupStoryProgress.objects.filter(story=story, gm_table=table).exists())
         seated = set(
             GMTableMembership.objects.filter(table=table, left_at__isnull=True).values_list(

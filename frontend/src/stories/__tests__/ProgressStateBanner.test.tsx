@@ -10,9 +10,9 @@
  *   useMyActiveStories() — the GET /api/stories/my-active/ dashboard. It is the
  *   only existing FE source that yields, per story, BOTH the current episode
  *   (current_episode_title) AND a human-readable status (status / status_label)
- *   AND scope, keyed by story_id across the three scope arrays. The generated
+ *   AND owner, keyed by story_id across the three owner arrays. The generated
  *   GroupStoryProgress/GlobalStoryProgress schemas expose only current_episode
- *   (id) + is_active + timestamps — no status — and there is no CHARACTER-scope
+ *   (id) + is_active + timestamps — no status — and there is no CHARACTER-owned
  *   progress ViewSet, so the dashboard is the minimal existing source. The
  *   backbone ProgressStatus literal (active/waiting_for_gm/resting/completed)
  *   is not exposed to the FE; the dashboard's StoryEpisodeStatus value is the
@@ -58,7 +58,7 @@ function makeEntry(overrides: Partial<MyActiveStoryEntry> = {}): MyActiveStoryEn
   return {
     story_id: 3,
     story_title: 'The Hollow Crown',
-    scope: 'character',
+    owner: 'character',
     current_episode_id: 11,
     current_episode_title: 'The Gathering Storm',
     chapter_title: 'Act I',
@@ -110,7 +110,7 @@ describe('ProgressStateBanner — Task F1', () => {
   it('shows the current episode and an active status for a running episode', () => {
     mockDashboard('data', { character_stories: [makeEntry()] });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     expect(screen.getByTestId('progress-state-banner')).toBeInTheDocument();
     expect(screen.getByText('The Gathering Storm')).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('ProgressStateBanner — Task F1', () => {
       ],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     const banner = screen.getByTestId('progress-state-banner');
     expect(banner).toHaveAttribute('data-state', 'attention');
@@ -144,7 +144,7 @@ describe('ProgressStateBanner — Task F1', () => {
     mockDashboard('data', {
       group_stories: [
         makeEntry({
-          scope: 'group',
+          owner: 'group',
           status: 'scheduled',
           status_label: 'GM session scheduled',
           current_episode_title: 'The Council Meets',
@@ -152,7 +152,7 @@ describe('ProgressStateBanner — Task F1', () => {
       ],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="group" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="group" />);
 
     const banner = screen.getByTestId('progress-state-banner');
     expect(banner).toHaveAttribute('data-state', 'muted');
@@ -171,7 +171,7 @@ describe('ProgressStateBanner — Task F1', () => {
       ],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     expect(screen.getByTestId('progress-state-episode')).toHaveTextContent(/at frontier/i);
   });
@@ -182,7 +182,7 @@ describe('ProgressStateBanner — Task F1', () => {
       character_stories: [makeEntry({ story_id: 99 })],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     const banner = screen.getByTestId('progress-state-banner');
     expect(banner).toHaveAttribute('data-state', 'idle');
@@ -194,7 +194,7 @@ describe('ProgressStateBanner — Task F1', () => {
   it('shows a loading state while the dashboard query is pending', () => {
     mockDashboard('loading');
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     expect(screen.getByTestId('progress-state-loading')).toBeInTheDocument();
   });
@@ -216,7 +216,7 @@ describe('ProgressStateBanner — Task F1', () => {
       ],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     const banner = screen.getByTestId('progress-state-banner');
     expect(banner).toHaveAttribute('data-state', 'attention');
@@ -234,7 +234,7 @@ describe('ProgressStateBanner — Task F1', () => {
       ],
     });
 
-    renderWithProviders(<ProgressStateBanner storyId={3} scope="character" />);
+    renderWithProviders(<ProgressStateBanner storyId={3} owner="character" />);
 
     const banner = screen.getByTestId('progress-state-banner');
     expect(banner).toHaveAttribute('data-state', 'muted');

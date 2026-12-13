@@ -5,7 +5,7 @@ from world.stories.constants import (
     BeatKind,
     ProgressStatus,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -19,7 +19,7 @@ from world.stories.models import Story, StoryNote
 class BackboneModelDefaultsTests(TestCase):
     def test_new_story_defaults_unassigned_and_pitch(self):
         story = Story.objects.create(title="t", description="d")
-        self.assertEqual(story.scope, StoryScope.UNASSIGNED)
+        self.assertEqual(story.owner, StoryOwner.UNASSIGNED)
         self.assertEqual(story.maturity, StoryMaturity.PITCH)
 
     def test_chapter_and_episode_default_pitch(self):

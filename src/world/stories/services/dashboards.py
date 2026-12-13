@@ -17,7 +17,7 @@ from world.stories.constants import (
     ProgressStatus,
     SessionRequestStatus,
     StoryEpisodeStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.exceptions import ProgressionRequirementNotMetError
 from world.stories.models import Episode, GlobalStoryProgress, GroupStoryProgress, StoryProgress
@@ -193,8 +193,8 @@ def compute_story_status_line(progress: AnyStoryProgress) -> str:
     return f"Currently in “{summary.episode_title}.” The story continues."
 
 
-def _serialize_progress_entry(progress: AnyStoryProgress, scope: str) -> MyActiveStoryEntry:
-    """Build the dict shape shared by all three scope collectors below."""
+def _serialize_progress_entry(progress: AnyStoryProgress, owner: str) -> MyActiveStoryEntry:
+    """Build the dict shape shared by all three owner collectors below."""
     story = progress.story
     episode = progress.current_episode
     summary = compute_story_status(progress)
@@ -204,7 +204,7 @@ def _serialize_progress_entry(progress: AnyStoryProgress, scope: str) -> MyActiv
     return {
         "story_id": story.pk,
         "story_title": story.title,
-        "scope": scope,
+        "owner": owner,
         "current_episode_id": current_episode_id,
         "current_episode_title": summary.episode_title,
         "chapter_title": summary.chapter_title,
@@ -220,7 +220,7 @@ def _serialize_progress_entry(progress: AnyStoryProgress, scope: str) -> MyActiv
 
 
 def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
-    """Return active CHARACTER-scope progress entries owned by these characters."""
+    """Return active CHARACTER-owned progress entries owned by these characters."""
     qs = StoryProgress.objects.filter(
         story__character_sheet_id__in=sheet_ids,
         is_active=True,
@@ -229,11 +229,11 @@ def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]
         "current_episode",
         "current_episode__chapter",
     )
-    return [_serialize_progress_entry(p, StoryScope.CHARACTER) for p in qs]
+    return [_serialize_progress_entry(p, StoryOwner.CHARACTER) for p in qs]
 
 
 def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
-    """Return active GROUP-scope progress entries for tables these characters belong to."""
+    """Return active GROUP-owned progress entries for tables these characters belong to."""
     qs = (
         GroupStoryProgress.objects.filter(
             gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
@@ -247,11 +247,11 @@ def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
         )
         .distinct()
     )
-    return [_serialize_progress_entry(p, StoryScope.GROUP) for p in qs]
+    return [_serialize_progress_entry(p, StoryOwner.GROUP) for p in qs]
 
 
 def _collect_global_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
-    """Return active GLOBAL-scope progress entries where these characters take part."""
+    """Return active GLOBAL-owned progress entries where these characters take part."""
     qs = (
         GlobalStoryProgress.objects.filter(
             story__participants__character_id__in=sheet_ids,
@@ -265,11 +265,11 @@ def _collect_global_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
         )
         .distinct()
     )
-    return [_serialize_progress_entry(p, StoryScope.GLOBAL) for p in qs]
+    return [_serialize_progress_entry(p, StoryOwner.GLOBAL) for p in qs]
 
 
 def active_stories_for_sheet_ids(sheet_ids: list[int]) -> MyActiveStoriesResult:
-    """Active stories across all three scopes (CHARACTER / GROUP / GLOBAL) for the characters
+    """Active stories across all three owners (CHARACTER / GROUP / GLOBAL) for the characters
     whose sheet ids are given (#5288).
 
     The shared seam behind both ``MyActiveStoriesView`` (web, the selected character) and

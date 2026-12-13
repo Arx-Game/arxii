@@ -2,7 +2,7 @@
  * StoryFormDialog — create or edit a Story.
  *
  * Fields: title, description (internal GM), summary ("The Story So Far",
- * player-facing), scope (CHARACTER / GROUP / GLOBAL), privacy (public /
+ * player-facing), owner (CHARACTER / GROUP / GLOBAL), privacy (public /
  * private / invite_only). On edit, the current maturity is shown read-only
  * (promotion is a separate control).
  * Validation errors from DRF are surfaced inline next to their fields.
@@ -24,7 +24,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useCreateStory, useUpdateStory } from '../queries';
-import type { Story, StoryPrivacy, StoryScope } from '../types';
+import type { Story, StoryPrivacy, StoryOwner } from '../types';
 import { formSubmitLabel } from '../formSubmitLabel';
 
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ interface DRFFieldErrors {
   title?: string[];
   description?: string[];
   summary?: string[];
-  scope?: string[];
+  owner?: string[];
   privacy?: string[];
   non_field_errors?: string[];
   detail?: string;
@@ -73,7 +73,7 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
   const [title, setTitle] = useState(story?.title ?? '');
   const [description, setDescription] = useState(story?.description ?? '');
   const [summary, setSummary] = useState(story?.summary ?? '');
-  const [scope, setScope] = useState<StoryScope>(story?.scope ?? 'character');
+  const [owner, setOwner] = useState<StoryOwner>(story?.owner ?? 'character');
   const [privacy, setPrivacy] = useState<StoryPrivacy>(story?.privacy ?? 'public');
   const [fieldErrors, setFieldErrors] = useState<DRFFieldErrors>({});
 
@@ -86,7 +86,7 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
     setTitle(story?.title ?? '');
     setDescription(story?.description ?? '');
     setSummary(story?.summary ?? '');
-    setScope(story?.scope ?? 'character');
+    setOwner(story?.owner ?? 'character');
     setPrivacy(story?.privacy ?? 'public');
     setFieldErrors({});
   }
@@ -123,7 +123,7 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
       title: title.trim(),
       description: description.trim(),
       summary: summary.trim(),
-      scope,
+      owner,
       privacy,
     };
 
@@ -230,12 +230,12 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
               )}
             </div>
 
-            {/* Scope */}
+            {/* Owner */}
             <div className="space-y-2">
-              <Label>Scope</Label>
+              <Label>Owner</Label>
               <RadioGroup
-                value={scope}
-                onValueChange={(val) => setScope(val as StoryScope)}
+                value={owner}
+                onValueChange={(val) => setOwner(val as StoryOwner)}
                 className="flex flex-col gap-2"
               >
                 {(
@@ -249,13 +249,13 @@ export function StoryFormDialog({ open, onOpenChange, story, onSuccess }: StoryF
                     key={value}
                     className="flex cursor-pointer items-center gap-3 rounded-md border p-3 hover:bg-accent"
                   >
-                    <RadioGroupItem value={value} id={`scope-${value}`} />
+                    <RadioGroupItem value={value} id={`owner-${value}`} />
                     <span className="text-sm">{label}</span>
                   </label>
                 ))}
               </RadioGroup>
-              {fieldErrors.scope && (
-                <p className="text-xs text-destructive">{fieldErrors.scope.join(' ')}</p>
+              {fieldErrors.owner && (
+                <p className="text-xs text-destructive">{fieldErrors.owner.join(' ')}</p>
               )}
             </div>
 

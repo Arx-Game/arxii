@@ -20,7 +20,7 @@ from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import CovenantLegendCredit, CovenantLegendSummary, LegendEntry
 from world.societies.services import create_legend_event, refresh_legend_views
-from world.stories.constants import EraStatus, StoryScope
+from world.stories.constants import EraStatus, StoryOwner
 from world.stories.factories import (
     EraFactory,
     StoryFactory,
@@ -78,7 +78,7 @@ class CovenantSliceDFlowIntegrationTest(TestCase):
         # What a deed is worth is the pricing seam's business (#4599); this flow starts from
         # the minted deeds and follows the covenant's credit, level and message.
         story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=member1.character_sheet,
         )
         create_legend_event(

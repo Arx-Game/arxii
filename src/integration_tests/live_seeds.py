@@ -7837,7 +7837,7 @@ def seed_legend_scope_spec() -> LegendScopeSeed:
     )
     from world.gm.models import GMProfile, GMTable  # noqa: PLC0415
     from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity  # noqa: PLC0415
-    from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner  # noqa: PLC0415
     from world.stories.factories import (  # noqa: PLC0415
         BeatFactory,
         ChapterFactory,
@@ -7868,7 +7868,7 @@ def seed_legend_scope_spec() -> LegendScopeSeed:
             story = StoryFactory(
                 title=LEGEND_SCOPE_STORY,
                 description="A river town holds a ford against a raiding host.",
-                scope=StoryScope.GROUP,
+                owner=StoryOwner.GROUP,
                 primary_table=table,
                 owners=[account],
             )

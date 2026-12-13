@@ -14,7 +14,7 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
-from world.stories.constants import ProgressStatus, StoryScope
+from world.stories.constants import ProgressStatus, StoryOwner
 from world.stories.factories import (
     GroupStoryProgressFactory,
     StoryFactory,
@@ -38,7 +38,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         sheet = CharacterSheetFactory()
         story = StoryFactory(
             status=StoryStatus.ACTIVE,
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
@@ -58,7 +58,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         response = self.client.post(
             self._url(story),
             json.dumps(
-                {"scope": StoryScope.CHARACTER, "character_sheet": story.character_sheet_id}
+                {"owner": StoryOwner.CHARACTER, "character_sheet": story.character_sheet_id}
             ),
             content_type="application/json",
         )
@@ -73,7 +73,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         response = self.client.post(
             self._url(story),
             json.dumps(
-                {"scope": StoryScope.CHARACTER, "character_sheet": story.character_sheet_id}
+                {"owner": StoryOwner.CHARACTER, "character_sheet": story.character_sheet_id}
             ),
             content_type="application/json",
         )
@@ -87,7 +87,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         response = self.client.post(
             self._url(story),
             json.dumps(
-                {"scope": StoryScope.CHARACTER, "character_sheet": story.character_sheet_id}
+                {"owner": StoryOwner.CHARACTER, "character_sheet": story.character_sheet_id}
             ),
             content_type="application/json",
         )
@@ -98,7 +98,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         self.client.force_authenticate(user=self.lead_gm_account)
         response = self.client.post(
             self._url(story),
-            json.dumps({"scope": StoryScope.GROUP}),
+            json.dumps({"owner": StoryOwner.GROUP}),
             content_type="application/json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -107,7 +107,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         sheet = CharacterSheetFactory()
         story = StoryFactory(
             status=StoryStatus.ACTIVE,
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=sheet,
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
@@ -119,7 +119,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         response = self.client.post(
             self._url(story),
             json.dumps(
-                {"scope": StoryScope.CHARACTER, "character_sheet": story.character_sheet_id}
+                {"owner": StoryOwner.CHARACTER, "character_sheet": story.character_sheet_id}
             ),
             content_type="application/json",
         )
@@ -128,7 +128,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
     def test_lead_gm_resolves_group_progress(self):
         story = StoryFactory(
             status=StoryStatus.ACTIVE,
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             owners=[self.lead_gm_account],
             primary_table=self.gm_table,
         )
@@ -139,7 +139,7 @@ class ResolveForeclosureEndpointTest(APITestCase):
         self.client.force_authenticate(user=self.lead_gm_account)
         response = self.client.post(
             self._url(story),
-            json.dumps({"scope": StoryScope.GROUP, "gm_table": self.gm_table.pk}),
+            json.dumps({"owner": StoryOwner.GROUP, "gm_table": self.gm_table.pk}),
             content_type="application/json",
         )
         assert response.status_code == status.HTTP_200_OK

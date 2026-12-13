@@ -11,7 +11,7 @@ from typing import Any
 from django.db import transaction
 
 from world.gm.models import GMProfile
-from world.stories.constants import StoryMaturity, StoryScope
+from world.stories.constants import StoryMaturity, StoryOwner
 from world.stories.exceptions import NoEligibleTransitionError
 from world.stories.models import EpisodeResolution, Era, Transition
 from world.stories.services.progress import advance_progress_to_episode
@@ -45,7 +45,7 @@ def resolve_episode(
 ) -> EpisodeResolution:
     """Resolve the current episode for a story progress record.
 
-    Works for CHARACTER, GROUP, and GLOBAL scope progress types.
+    Works for CHARACTER, GROUP, and GLOBAL owner progress types.
 
     Algorithm:
         1. Call get_eligible_transitions(progress).
@@ -60,7 +60,7 @@ def resolve_episode(
         3. Otherwise the lowest (order, pk) eligible transition fires (#3565):
            routing is decided by the author, never by a GM after the fact.
         4. Atomically:
-               a. Create EpisodeResolution, populating the scope-appropriate FK:
+               a. Create EpisodeResolution, populating the owner-appropriate FK:
                   - CHARACTER → character_sheet
                   - GROUP     → gm_table
                   - GLOBAL    → both null
@@ -75,7 +75,7 @@ def resolve_episode(
 
     era = Era.objects.get_active()
     episode = progress.current_episode
-    scope = progress.story.scope
+    owner = progress.story.owner
 
     resolution_kwargs: dict[str, Any] = {
         "episode": episode,
@@ -84,9 +84,9 @@ def resolve_episode(
         "era": era,
         "gm_notes": gm_notes,
     }
-    if scope == StoryScope.CHARACTER:
+    if owner == StoryOwner.CHARACTER:
         resolution_kwargs["character_sheet"] = progress.character_sheet
-    elif scope == StoryScope.GROUP:
+    elif owner == StoryOwner.GROUP:
         resolution_kwargs["gm_table"] = progress.gm_table
     # GLOBAL: both character_sheet and gm_table stay null.
 
@@ -106,14 +106,14 @@ def resolve_episode(
 
         touch_gm_activity(resolved_by)
 
-        # Credit GM Story Reward XP (#2123) — same scope-derived anchor used
+        # Credit GM Story Reward XP (#2123) — same owner-derived anchor used
         # to build resolution_kwargs above.
-        reward_character_sheet = progress.character_sheet if scope == StoryScope.CHARACTER else None
-        reward_gm_table = progress.gm_table if scope == StoryScope.GROUP else None
+        reward_character_sheet = progress.character_sheet if owner == StoryOwner.CHARACTER else None
+        reward_gm_table = progress.gm_table if owner == StoryOwner.GROUP else None
         config = GMRewardConfig.load()
         credit_gm_story_reward(
             resolved_by=resolved_by,
-            scope=scope,
+            owner=owner,
             character_sheet=reward_character_sheet,
             gm_table=reward_gm_table,
             per_player_xp=config.episode_xp_per_player,

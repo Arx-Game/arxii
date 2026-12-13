@@ -4,7 +4,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMTableFactory
-from world.stories.constants import BeatOutcome, StoryScope
+from world.stories.constants import BeatOutcome, StoryOwner
 from world.stories.factories import (
     BeatCompletionFactory,
     BeatFactory,
@@ -50,17 +50,17 @@ class BeatCompletionModelTests(EvenniaTestCase):
 
 
 class BeatCompletionScopeCleanTests(EvenniaTestCase):
-    """Tests for BeatCompletion.clean() scope-invariant enforcement."""
+    """Tests for BeatCompletion.clean() owner-invariant enforcement."""
 
-    def _make_beat_for_scope(self, scope: str) -> "Beat":
-        story = StoryFactory(scope=scope)
+    def _make_beat_for_owner(self, owner: str) -> "Beat":
+        story = StoryFactory(owner=owner)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         return BeatFactory(episode=episode)
 
     def test_clean_character_scope_requires_character_sheet(self) -> None:
-        """CHARACTER-scope BeatCompletion must have character_sheet."""
-        beat = self._make_beat_for_scope(StoryScope.CHARACTER)
+        """CHARACTER-owned BeatCompletion must have character_sheet."""
+        beat = self._make_beat_for_owner(StoryOwner.CHARACTER)
         completion = BeatCompletionFactory.build(
             beat=beat,
             character_sheet=None,
@@ -71,8 +71,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("character_sheet", ctx.exception.message_dict)
 
     def test_clean_character_scope_rejects_gm_table(self) -> None:
-        """CHARACTER-scope BeatCompletion must not have gm_table."""
-        beat = self._make_beat_for_scope(StoryScope.CHARACTER)
+        """CHARACTER-owned BeatCompletion must not have gm_table."""
+        beat = self._make_beat_for_owner(StoryOwner.CHARACTER)
         gm_table = GMTableFactory()
         sheet = CharacterSheetFactory()
         completion = BeatCompletionFactory.build(
@@ -85,8 +85,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("gm_table", ctx.exception.message_dict)
 
     def test_clean_group_scope_requires_gm_table(self) -> None:
-        """GROUP-scope BeatCompletion must have gm_table."""
-        beat = self._make_beat_for_scope(StoryScope.GROUP)
+        """GROUP-owned BeatCompletion must have gm_table."""
+        beat = self._make_beat_for_owner(StoryOwner.GROUP)
         completion = BeatCompletionFactory.build(
             beat=beat,
             character_sheet=None,
@@ -97,8 +97,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("gm_table", ctx.exception.message_dict)
 
     def test_clean_group_scope_rejects_character_sheet(self) -> None:
-        """GROUP-scope BeatCompletion must not have character_sheet."""
-        beat = self._make_beat_for_scope(StoryScope.GROUP)
+        """GROUP-owned BeatCompletion must not have character_sheet."""
+        beat = self._make_beat_for_owner(StoryOwner.GROUP)
         gm_table = GMTableFactory()
         sheet = CharacterSheetFactory()
         completion = BeatCompletionFactory.build(
@@ -111,8 +111,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("character_sheet", ctx.exception.message_dict)
 
     def test_clean_global_scope_rejects_character_sheet(self) -> None:
-        """GLOBAL-scope BeatCompletion must not have character_sheet."""
-        beat = self._make_beat_for_scope(StoryScope.GLOBAL)
+        """GLOBAL-owned BeatCompletion must not have character_sheet."""
+        beat = self._make_beat_for_owner(StoryOwner.GLOBAL)
         sheet = CharacterSheetFactory()
         completion = BeatCompletionFactory.build(
             beat=beat,
@@ -124,8 +124,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("character_sheet", ctx.exception.message_dict)
 
     def test_clean_global_scope_rejects_gm_table(self) -> None:
-        """GLOBAL-scope BeatCompletion must not have gm_table."""
-        beat = self._make_beat_for_scope(StoryScope.GLOBAL)
+        """GLOBAL-owned BeatCompletion must not have gm_table."""
+        beat = self._make_beat_for_owner(StoryOwner.GLOBAL)
         gm_table = GMTableFactory()
         completion = BeatCompletionFactory.build(
             beat=beat,
@@ -137,8 +137,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         self.assertIn("gm_table", ctx.exception.message_dict)
 
     def test_clean_global_scope_both_null_passes(self) -> None:
-        """GLOBAL-scope BeatCompletion with both FKs null passes clean()."""
-        beat = self._make_beat_for_scope(StoryScope.GLOBAL)
+        """GLOBAL-owned BeatCompletion with both FKs null passes clean()."""
+        beat = self._make_beat_for_owner(StoryOwner.GLOBAL)
         completion = BeatCompletionFactory.build(
             beat=beat,
             character_sheet=None,
@@ -148,8 +148,8 @@ class BeatCompletionScopeCleanTests(EvenniaTestCase):
         completion.clean()
 
     def test_clean_group_scope_gm_table_only_passes(self) -> None:
-        """GROUP-scope BeatCompletion with gm_table only passes clean()."""
-        beat = self._make_beat_for_scope(StoryScope.GROUP)
+        """GROUP-owned BeatCompletion with gm_table only passes clean()."""
+        beat = self._make_beat_for_owner(StoryOwner.GROUP)
         gm_table = GMTableFactory()
         completion = BeatCompletionFactory.build(
             beat=beat,

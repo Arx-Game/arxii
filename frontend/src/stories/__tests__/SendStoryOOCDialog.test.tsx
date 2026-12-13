@@ -43,7 +43,7 @@ const mockStory: Story = {
   id: 42,
   title: 'The Dragon Awakens',
   description: 'A story about dragons.',
-  scope: 'group',
+  owner: 'group',
   status: 'active',
   privacy: 'invite_only',
   character_sheet: 0,

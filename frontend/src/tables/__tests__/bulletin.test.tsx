@@ -112,7 +112,7 @@ function makeStory(id: number, title: string): StoryList {
   return {
     id,
     title,
-    scope: 'group',
+    owner: 'group',
     status: 'active',
     privacy: 'invite_only',
     created_at: '2026-01-01T00:00:00Z',

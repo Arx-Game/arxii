@@ -1,8 +1,8 @@
 /**
- * ScopeAssignDialog — Task E4
+ * OwnerAssignDialog — Task E4
  *
- * Lifts an UNASSIGNED story into a runnable scope from the author page.
- * Scope choices are exactly character / group / global (UNASSIGNED is not an
+ * Lifts an UNASSIGNED story into a runnable owner from the author page.
+ * Owner choices are exactly character / group / global (UNASSIGNED is not an
  * assignable input — the server rejects it; covenant is not supported by the
  * assign path).
  *
@@ -23,8 +23,8 @@
  *
  * DRF-400 surfacing mirrors PromoteMaturityButton exactly: the apiFetch error
  * carries the failed `Response`; `response.json()` resolves to the DRF body,
- * from which we read the `scope` field error / `non_field_errors` / `detail`
- * and render it INLINE (the "already assigned" 400 lands under `scope`).
+ * from which we read the `owner` field error / `non_field_errors` / `detail`
+ * and render it INLINE (the "already assigned" 400 lands under `owner`).
  *
  * Success relies on the hook's query invalidation (useAssignStory invalidates
  * story / list / myActive / gmQueue); no manual refetch.
@@ -47,11 +47,11 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useTables } from '@/tables/queries';
 import { useAssignStory } from '../queries';
-import type { AssignableStoryScope, AssignStoryBody } from '../types';
+import type { AssignableStoryOwner, AssignStoryBody } from '../types';
 
 // ---------------------------------------------------------------------------
-// DRF error shape — the assign action 400s with { scope: "<message>" } for
-// the "already assigned" precondition. The manual scope/target-invariant
+// DRF error shape — the assign action 400s with { owner: "<message>" } for
+// the "already assigned" precondition. The manual owner/target-invariant
 // errors emit BARE strings under character_sheet/gm_table, while DRF
 // invalid-PK list errors arrive as string[]; standard combo errors arrive
 // under non_field_errors / detail. Every keyed field may therefore be a
@@ -59,7 +59,7 @@ import type { AssignableStoryScope, AssignStoryBody } from '../types';
 // ---------------------------------------------------------------------------
 
 interface AssignDRFError {
-  scope?: string | string[];
+  owner?: string | string[];
   character_sheet?: string | string[];
   gm_table?: string | string[];
   non_field_errors?: string | string[];
@@ -67,10 +67,10 @@ interface AssignDRFError {
 }
 
 // ---------------------------------------------------------------------------
-// Scope options — exactly character / group / global.
+// Owner options — exactly character / group / global.
 // ---------------------------------------------------------------------------
 
-const SCOPE_OPTIONS: { value: AssignableStoryScope; label: string }[] = [
+const OWNER_OPTIONS: { value: AssignableStoryOwner; label: string }[] = [
   { value: 'character', label: "Character; one person's personal story" },
   { value: 'group', label: "Group; a table's shared story" },
   { value: 'global', label: 'Global; affects the whole metaplot' },
@@ -80,7 +80,7 @@ const SCOPE_OPTIONS: { value: AssignableStoryScope; label: string }[] = [
 // Props
 // ---------------------------------------------------------------------------
 
-interface ScopeAssignDialogProps {
+interface OwnerAssignDialogProps {
   storyId: number;
   /** Optional controlled-open wiring (consistent with other dialogs). */
   open?: boolean;
@@ -91,12 +91,12 @@ interface ScopeAssignDialogProps {
 // Component
 // ---------------------------------------------------------------------------
 
-export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDialogProps) {
+export function OwnerAssignDialog({ storyId, open, onOpenChange }: OwnerAssignDialogProps) {
   const isControlled = open !== undefined;
   const [internalOpen, setInternalOpen] = useState(false);
   const dialogOpen = isControlled ? open : internalOpen;
 
-  const [scope, setScope] = useState<AssignableStoryScope>('character');
+  const [owner, setOwner] = useState<AssignableStoryOwner>('character');
   const [characterSheetId, setCharacterSheetId] = useState('');
   const [gmTableId, setGmTableId] = useState('');
   const [inlineError, setInlineError] = useState('');
@@ -114,7 +114,7 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
   }
 
   function resetForm() {
-    setScope('character');
+    setOwner('character');
     setCharacterSheetId('');
     setGmTableId('');
     setInlineError('');
@@ -132,9 +132,9 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
   const hasGmTable = Number.isInteger(gmTableValue) && gmTableValue > 0;
 
   const isValid =
-    scope === 'global' ||
-    (scope === 'character' && hasCharacterSheet) ||
-    (scope === 'group' && hasGmTable);
+    owner === 'global' ||
+    (owner === 'character' && hasCharacterSheet) ||
+    (owner === 'group' && hasGmTable);
 
   function handleError(err: unknown) {
     if (err && typeof err === 'object' && 'response' in err) {
@@ -150,7 +150,7 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
               const pick = (v: string | string[] | undefined): string | undefined =>
                 Array.isArray(v) ? v.join(' ') : v;
               const message =
-                pick(body.scope) ||
+                pick(body.owner) ||
                 pick(body.character_sheet) ||
                 pick(body.gm_table) ||
                 pick(body.non_field_errors) ||
@@ -173,11 +173,11 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
     if (!isValid) return;
     setInlineError('');
 
-    // Carry ONLY the scope-appropriate target.
-    const body: AssignStoryBody = { scope };
-    if (scope === 'character') {
+    // Carry ONLY the owner-appropriate target.
+    const body: AssignStoryBody = { owner };
+    if (owner === 'character') {
       body.character_sheet = characterSheetValue;
-    } else if (scope === 'group') {
+    } else if (owner === 'group') {
       body.gm_table = gmTableValue;
     }
 
@@ -186,7 +186,7 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
       {
         onSuccess: () => {
           setInlineError('');
-          toast.success('Story assigned to scope');
+          toast.success('Story assigned to owner');
           handleOpenChange(false);
         },
         onError: handleError,
@@ -197,24 +197,24 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
   return (
     <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" data-testid="assign-scope-btn">
-          Assign scope
+        <Button variant="outline" size="sm" data-testid="assign-owner-btn">
+          Assign owner
         </Button>
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Assign Story to a Scope</DialogTitle>
+            <DialogTitle>Assign Story to an Owner</DialogTitle>
             <DialogDescription>
-              Lift this story out of Unassigned into a runnable scope. This cannot be changed
+              Lift this story out of Unassigned into a runnable owner. This cannot be changed
               afterwards.
             </DialogDescription>
           </DialogHeader>
 
           {inlineError && (
             <div
-              data-testid="scope-assign-error"
+              data-testid="owner-assign-error"
               className="mt-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
               {inlineError}
@@ -222,24 +222,24 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
           )}
 
           <div className="mt-4 grid gap-4">
-            {/* Scope */}
+            {/* Owner */}
             <div className="space-y-2">
-              <Label>Scope</Label>
+              <Label>Owner</Label>
               <RadioGroup
-                value={scope}
+                value={owner}
                 onValueChange={(val) => {
-                  setScope(val as AssignableStoryScope);
+                  setOwner(val as AssignableStoryOwner);
                   setInlineError('');
                 }}
                 className="flex flex-col gap-2"
-                data-testid="scope-assign-scope-group"
+                data-testid="owner-assign-owner-group"
               >
-                {SCOPE_OPTIONS.map(({ value, label }) => (
+                {OWNER_OPTIONS.map(({ value, label }) => (
                   <label
                     key={value}
                     className="flex cursor-pointer items-center gap-3 rounded-md border p-3 hover:bg-accent"
                   >
-                    <RadioGroupItem value={value} id={`scope-assign-${value}`} />
+                    <RadioGroupItem value={value} id={`owner-assign-${value}`} />
                     <span className="text-sm">{label}</span>
                   </label>
                 ))}
@@ -247,13 +247,13 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
             </div>
 
             {/* Conditional target — character */}
-            {scope === 'character' && (
+            {owner === 'character' && (
               <div className="space-y-1.5">
-                <Label htmlFor="scope-assign-character-sheet">
+                <Label htmlFor="owner-assign-character-sheet">
                   Character Sheet ID <span className="text-destructive">*</span>
                 </Label>
                 <Input
-                  id="scope-assign-character-sheet"
+                  id="owner-assign-character-sheet"
                   type="number"
                   min="1"
                   inputMode="numeric"
@@ -268,13 +268,13 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
             )}
 
             {/* Conditional target — group (GM table) */}
-            {scope === 'group' && (
+            {owner === 'group' && (
               <div className="space-y-1.5">
-                <Label htmlFor="scope-assign-gm-table">
+                <Label htmlFor="owner-assign-gm-table">
                   GM Table <span className="text-destructive">*</span>
                 </Label>
                 <select
-                  id="scope-assign-gm-table"
+                  id="owner-assign-gm-table"
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                   value={gmTableId}
                   onChange={(e) => setGmTableId(e.target.value)}
@@ -293,7 +293,7 @@ export function ScopeAssignDialog({ storyId, open, onOpenChange }: ScopeAssignDi
             )}
 
             {/* global: no target input */}
-            {scope === 'global' && (
+            {owner === 'global' && (
               <p className="text-sm text-muted-foreground">
                 Global stories have no owning character or table.
               </p>

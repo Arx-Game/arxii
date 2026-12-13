@@ -7,7 +7,7 @@ flip any now-satisfied beats.
 
 Pattern: each hook iterates the character's active stories across all
 three scopes (CHARACTER / GROUP / GLOBAL) and calls evaluate_auto_beats
-on each. evaluate_auto_beats handles the scope-dispatch internally.
+on each. evaluate_auto_beats handles the owner-dispatch internally.
 
 This module has no direct knowledge of the triggering change — callers
 pass the character_sheet and whichever domain model mutated. Hooks
@@ -134,11 +134,11 @@ def on_story_advanced(story: Story) -> None:
 def _active_progress_for_character(sheet: CharacterSheet) -> Iterator[AnyStoryProgress]:
     """Yield all active progress records the character participates in.
 
-    CHARACTER scope: StoryProgress where character_sheet=sheet.
-    GROUP scope: GroupStoryProgress for any GMTable the character's
+    CHARACTER owner: StoryProgress where character_sheet=sheet.
+    GROUP owner: GroupStoryProgress for any GMTable the character's
         persona has active membership on (GMTableMembership.left_at
         is null).
-    GLOBAL scope: GlobalStoryProgress for any story the character has
+    GLOBAL owner: GlobalStoryProgress for any story the character has
         an active StoryParticipation on.
     """
     from world.stories.models import (  # noqa: PLC0415
@@ -174,16 +174,16 @@ def _active_progress_for_character(sheet: CharacterSheet) -> Iterator[AnyStoryPr
 
 
 def _active_progress_for_story(story: Story) -> Iterator[AnyStoryProgress]:
-    """Yield active progress records for a story, dispatching on scope."""
-    from world.stories.constants import StoryScope  # noqa: PLC0415
+    """Yield active progress records for a story, dispatching on owner."""
+    from world.stories.constants import StoryOwner  # noqa: PLC0415
     from world.stories.models import GlobalStoryProgress  # noqa: PLC0415
 
-    match story.scope:
-        case StoryScope.CHARACTER:
+    match story.owner:
+        case StoryOwner.CHARACTER:
             yield from story.progress_records.filter(is_active=True)
-        case StoryScope.GROUP:
+        case StoryOwner.GROUP:
             yield from story.group_progress_records.filter(is_active=True)
-        case StoryScope.GLOBAL:
+        case StoryOwner.GLOBAL:
             try:
                 progress = story.global_progress
             except GlobalStoryProgress.DoesNotExist:

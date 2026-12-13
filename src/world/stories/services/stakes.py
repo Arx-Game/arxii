@@ -111,14 +111,14 @@ def _transition_follows_failure(transition: Transition, episode_id: int) -> bool
     )
 
 
-def scope_problem(scope: str, *, reach: str, cap: str | None) -> str | None:
+def scope_problem(scope: str, *, story_scope: str, cap: str | None) -> str | None:
     """Why a scope may not be authored, or None when it may (#4599, rule 30).
 
-    A stake's scope is never wider than its story's reach, and, for a GM who is not staff,
+    A stake's scope is never wider than its story's scope, and, for a GM who is not staff,
     never wider than their level's ``GMLevelCap.max_impact_tier`` (``cap`` None for staff).
     """
-    if impact_tier_rank(scope) > impact_tier_rank(reach):
-        return f"A scope of {scope} is wider than this story's reach of {reach}."
+    if impact_tier_rank(scope) > impact_tier_rank(story_scope):
+        return f"A scope of {scope} is wider than this story's scope of {story_scope}."
     if cap is not None and impact_tier_rank(scope) > impact_tier_rank(cap):
         return (
             f"A GM's level does not permit stories or stakes wider than {cap}. "
@@ -479,7 +479,7 @@ def _canon_review_problems(beat: Beat) -> list[str]:
     the beat's *effective* (escalation-aware) tier via
     ``ensure_canon_review_for_story`` (#3304) — so a GROUP/GLOBAL story whose
     beats trigger the escalation heuristic (EXTREME risk / society-FACTION
-    stake) cannot dodge review just because its authored ``impact_tier`` was
+    stake) cannot dodge review just because its authored ``scope`` was
     never manually raised to REGIONAL/WORLD.
     """
     from world.societies.constants import ImpactTier, canon_review_class  # noqa: PLC0415
@@ -492,11 +492,11 @@ def _canon_review_problems(beat: Beat) -> list[str]:
     gm_profile = story.primary_table.gm if story.primary_table_id else None
     ensure_canon_review_for_story(story, gm_profile)
 
-    if canon_review_class(story.impact_tier) != ImpactTier.WORLD:
+    if canon_review_class(story.scope) != ImpactTier.WORLD:
         return []
     if story_is_cleared(story):
         return []
-    return ["story has a WORLD impact tier but no cleared canon review (effective risk NONE)"]
+    return ["story has a WORLD scope but no cleared canon review (effective risk NONE)"]
 
 
 def get_open_activation(beat: Beat) -> StakeContractActivation | None:

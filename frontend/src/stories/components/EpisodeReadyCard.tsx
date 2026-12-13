@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ScopeBadge } from './ScopeBadge';
+import { OwnerBadge } from './OwnerBadge';
 import { useResolveEpisode } from '../queries';
 import type { GMQueueEpisodeEntry } from '../types';
 
@@ -70,7 +70,7 @@ export function EpisodeReadyCard({ entry }: EpisodeReadyCardProps) {
       <CardContent className="py-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-base font-semibold">{entry.story_title}</span>
-          <ScopeBadge scope={entry.scope} />
+          <OwnerBadge owner={entry.owner} />
         </div>
 
         <p className="mt-1 text-sm text-muted-foreground">{entry.episode_title}</p>

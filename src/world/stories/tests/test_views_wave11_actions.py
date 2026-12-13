@@ -31,7 +31,7 @@ from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
     SessionRequestStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     AssistantGMClaimFactory,
@@ -69,10 +69,10 @@ class EpisodeResolveActionTest(APITestCase):
         cls.staff_account = AccountFactory(is_staff=True)
         cls.unrelated_account = AccountFactory()
 
-        # CHARACTER-scope story wired to lead_gm_account as owner.
+        # CHARACTER-owned story wired to lead_gm_account as owner.
         cls.story = StoryFactory(
             owners=[cls.lead_gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=cls.gm_table,
         )
         cls.chapter = ChapterFactory(story=cls.story)
@@ -215,7 +215,7 @@ class BeatMarkActionTest(APITestCase):
 
         cls.story = StoryFactory(
             owners=[cls.lead_gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=cls.gm_table,
         )
         cls.chapter = ChapterFactory(story=cls.story)
@@ -327,10 +327,10 @@ class BeatMarkActionTest(APITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_lead_gm_can_mark_beat_for_group_scope(self):
-        """Lead GM can mark a GM_MARKED beat on a GROUP-scope story."""
+        """Lead GM can mark a GM_MARKED beat on a GROUP-owned story."""
         group_story = StoryFactory(
             owners=[self.lead_gm_account],
-            scope=StoryScope.GROUP,
+            owner=StoryOwner.GROUP,
             primary_table=self.gm_table,
         )
         chapter = ChapterFactory(story=group_story)
@@ -385,7 +385,7 @@ class BeatContributeActionTest(APITestCase):
         cls.player_sheet = CharacterSheetFactory(character=cls.player_character)
         play_as(cls.player_account, cls.player_sheet, select=True)
 
-        cls.story = StoryFactory(scope=StoryScope.CHARACTER)
+        cls.story = StoryFactory(owner=StoryOwner.CHARACTER)
         cls.chapter = ChapterFactory(story=cls.story)
         cls.episode = EpisodeFactory(chapter=cls.chapter)
         cls.beat = BeatFactory(
@@ -488,7 +488,7 @@ class AssistantGMClaimActionsTest(APITestCase):
 
         cls.story = StoryFactory(
             owners=[cls.lead_gm_account],
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             primary_table=cls.gm_table,
         )
         cls.chapter = ChapterFactory(story=cls.story)
@@ -682,7 +682,7 @@ class SessionRequestActionsTest(APITestCase):
         cls.staff_account = AccountFactory(is_staff=True)
         cls.unrelated_account = AccountFactory()
 
-        cls.story = StoryFactory(owners=[cls.lead_gm_account], scope=StoryScope.CHARACTER)
+        cls.story = StoryFactory(owners=[cls.lead_gm_account], owner=StoryOwner.CHARACTER)
         cls.chapter = ChapterFactory(story=cls.story)
         cls.episode = EpisodeFactory(chapter=cls.chapter)
 

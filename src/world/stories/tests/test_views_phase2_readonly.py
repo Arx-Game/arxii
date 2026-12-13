@@ -16,7 +16,7 @@ from world.stories.constants import (
     AssistantClaimStatus,
     BeatPredicateType,
     SessionRequestStatus,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     AggregateBeatContributionFactory,
@@ -328,7 +328,7 @@ class SessionRequestViewSetTest(APITestCase):
         # Unrelated user
         cls.unrelated = AccountFactory()
 
-        cls.story = StoryFactory(scope=StoryScope.GROUP, owners=[cls.story_owner])
+        cls.story = StoryFactory(owner=StoryOwner.GROUP, owners=[cls.story_owner])
         cls.chapter = ChapterFactory(story=cls.story)
         cls.episode = EpisodeFactory(chapter=cls.chapter)
         StoryParticipationFactory(story=cls.story, character=cls.participant_char.sheet_data)

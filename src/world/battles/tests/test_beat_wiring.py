@@ -22,7 +22,7 @@ from world.stories.constants import (
     BeatPredicateType,
     StakeResolutionColumn,
     StoryMaturity,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -184,7 +184,7 @@ class ActivateStakesForBattleTests(EvenniaTestCase):
         from world.battles.beat_wiring import activate_stakes_for_battle
         from world.stories.services.stakes import get_open_activation
 
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = self._ready_beat(episode)  # HIGH risk, target_level=4
@@ -215,7 +215,7 @@ class ActivateStakesForBattleTests(EvenniaTestCase):
         from world.battles.beat_wiring import activate_stakes_for_battle
         from world.stories.models import StakeContractActivation
 
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         staked_beat = self._ready_beat(episode)
@@ -245,7 +245,7 @@ class ActivateStakesForBattleTests(EvenniaTestCase):
         from world.battles.beat_wiring import activate_stakes_for_battle
         from world.stories.models import StakeContractActivation
 
-        story = StoryFactory(scope=StoryScope.CHARACTER)
+        story = StoryFactory(owner=StoryOwner.CHARACTER)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         staked_beat = self._ready_beat(episode)
@@ -305,7 +305,7 @@ class ConcludeBattleResolvesBeatsTests(EvenniaTestCase):
             check_outcome=tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -331,7 +331,7 @@ class ConcludeBattleResolvesBeatsTests(EvenniaTestCase):
             check_outcome=tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -360,7 +360,7 @@ class ConcludeBattleResolvesBeatsTests(EvenniaTestCase):
             check_outcome=tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -382,7 +382,7 @@ class ConcludeBattleResolvesBeatsTests(EvenniaTestCase):
         logged as an error and the beat is left open.
         """
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(
@@ -414,7 +414,7 @@ class ConcludeBattleResolvesBeatsTests(EvenniaTestCase):
             check_outcome=tier,
         )
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=sheet)
         chapter = ChapterFactory(story=story)
         episode = EpisodeFactory(chapter=chapter)
         beat = BeatFactory(

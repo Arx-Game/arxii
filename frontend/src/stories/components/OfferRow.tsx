@@ -2,7 +2,7 @@
  * OfferRow — single GM offer row for MyStoryOffersPage.
  *
  * Shows:
- *   - Story title + scope badge
+ *   - Story title + owner badge
  *   - Offerer account name
  *   - Relative timestamp
  *   - Message excerpt (if present)
@@ -11,7 +11,7 @@
  */
 
 import { formatRelativeTime } from '@/lib/relativeTime';
-import { ScopeBadge } from './ScopeBadge';
+import { OwnerBadge } from './OwnerBadge';
 import { AcceptOfferDialog } from './AcceptOfferDialog';
 import { DeclineOfferDialog } from './DeclineOfferDialog';
 import type { StoryGMOffer, StoryGMOfferStatus } from '../types';
@@ -43,12 +43,12 @@ const STATUS_CLASSES: Record<StoryGMOfferStatus, string> = {
 interface OfferRowProps {
   offer: StoryGMOffer;
   storyTitle?: string;
-  storyScope?: string;
+  storyOwner?: string;
   /** When true, show Accept/Decline action buttons (Pending tab only). */
   showActions?: boolean;
 }
 
-export function OfferRow({ offer, storyTitle, storyScope, showActions = false }: OfferRowProps) {
+export function OfferRow({ offer, storyTitle, storyOwner, showActions = false }: OfferRowProps) {
   return (
     <div className="rounded-lg border bg-card p-4" data-testid="offer-row" data-offer-id={offer.id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -58,8 +58,8 @@ export function OfferRow({ offer, storyTitle, storyScope, showActions = false }:
             <span className="font-medium" data-testid="offer-story-title">
               {storyTitle ?? `Story #${offer.story}`}
             </span>
-            {storyScope && (
-              <ScopeBadge scope={storyScope as Parameters<typeof ScopeBadge>[0]['scope']} />
+            {storyOwner && (
+              <OwnerBadge owner={storyOwner as Parameters<typeof OwnerBadge>[0]['owner']} />
             )}
           </div>
           <p className="text-sm text-muted-foreground">

@@ -3562,7 +3562,7 @@ def finalize_gm_character(
         StaffMintError,
         check_story_npc_cap,
     )
-    from world.stories.constants import StoryScope  # noqa: PLC0415
+    from world.stories.constants import StoryOwner  # noqa: PLC0415
     from world.stories.models import Story, StoryParticipation  # noqa: PLC0415
     from world.stories.services.progress import create_character_progress  # noqa: PLC0415
 
@@ -3654,7 +3654,7 @@ def finalize_gm_character(
         title=draft.story_title,
         description=draft.story_description,
         primary_table=draft.target_table,
-        scope=StoryScope.CHARACTER,
+        owner=StoryOwner.CHARACTER,
         character_sheet=sheet,
     )
     story.owners.add(draft.account)

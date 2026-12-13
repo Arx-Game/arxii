@@ -597,6 +597,10 @@ SPECTACULAR_SETTINGS = {
         # A mission option's `difficulty_word` (#5405) uses the six difficulty choices
         # under a third field name; pinned so the shared enum keeps its name.
         "DifficultyChoiceEnum": "world.scenes.action_constants.DifficultyChoice.choices",
+        # A story's, a stake's and a mission's `scope` share the ImpactTier ladder, and a
+        # canon review's `tier` repeats it; pinned so none becomes a hash-suffixed name
+        # (Scope0b3Enum, Tier0b3Enum) now that no field is called `impact_tier`.
+        "ImpactTierEnum": "world.societies.constants.ImpactTier.choices",
     },
 }
 

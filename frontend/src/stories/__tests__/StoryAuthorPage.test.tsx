@@ -85,7 +85,7 @@ const storyList: StoryList[] = [
   {
     id: 1,
     title: 'Who Am I?',
-    scope: 'character',
+    owner: 'character',
     status: 'active',
     privacy: 'public',
     owners_count: 1,
@@ -97,7 +97,7 @@ const storyList: StoryList[] = [
   {
     id: 2,
     title: 'The Guild Wars',
-    scope: 'group',
+    owner: 'group',
     status: 'active',
     privacy: 'public',
     owners_count: 2,
@@ -112,7 +112,7 @@ const storyDetail: Story = {
   id: 1,
   title: 'Who Am I?',
   description: 'A personal identity story.',
-  scope: 'character',
+  owner: 'character',
   status: 'active',
   privacy: 'public',
   owners: ['player1'],
@@ -279,7 +279,7 @@ describe('StoryAuthorPage', () => {
 
     await waitFor(() => {
       expect(api.createStory).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'New Story', scope: 'character' })
+        expect.objectContaining({ title: 'New Story', owner: 'character' })
       );
     });
 

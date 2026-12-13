@@ -77,20 +77,20 @@ class StoryAdmin(admin.ModelAdmin):
         "title",
         "status",
         "privacy",
+        "owner",
         "scope",
-        "impact_tier",
         "active_gms_count",
         "participants_count",
         "created_at",
     ]
-    list_filter = ["status", "privacy", "scope", "impact_tier", "created_at"]
+    list_filter = ["status", "privacy", "owner", "scope", "created_at"]
     search_fields = ["title", "description"]
     filter_horizontal = ["owners", "active_gms"]
     readonly_fields = ["created_at", "updated_at"]
     inlines = [StoryProtectedSubjectInline]
 
     fieldsets = (
-        (None, {"fields": ("title", "description", "status", "privacy", "scope", "impact_tier")}),
+        (None, {"fields": ("title", "description", "status", "privacy", "owner", "scope")}),
         ("Ownership & Management", {"fields": ("owners", "active_gms")}),
         (
             "Character / Group Link",

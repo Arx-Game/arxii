@@ -2,7 +2,7 @@
 
 evaluate_auto_beats flips ACHIEVEMENT_HELD / CONDITION_HELD /
 CODEX_ENTRY_UNLOCKED / CHARACTER_LEVEL_AT_LEAST beats in GROUP- and
-GLOBAL-scope stories when any active member satisfies the predicate.
+GLOBAL-owned stories when any active member satisfies the predicate.
 SUCCESS is sticky — removing a qualifying member doesn't un-flip a beat.
 """
 
@@ -17,7 +17,7 @@ from world.conditions.factories import ConditionInstanceFactory, ConditionTempla
 from world.gm.factories import GMTableFactory, GMTableMembershipFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory
 from world.scenes.factories import PersonaFactory
-from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope
+from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
@@ -30,9 +30,9 @@ from world.stories.factories import (
 from world.stories.services.beats import evaluate_auto_beats
 
 
-def _make_group_story_with_member(gm_table, scope=StoryScope.GROUP):
-    """Return (story, episode, progress) for a GROUP-scope story."""
-    story = StoryFactory(scope=scope, character_sheet=None)
+def _make_group_story_with_member(gm_table, owner=StoryOwner.GROUP):
+    """Return (story, episode, progress) for a GROUP-owned story."""
+    story = StoryFactory(owner=owner, character_sheet=None)
     episode = EpisodeFactory(chapter=ChapterFactory(story=story))
     progress = GroupStoryProgressFactory(
         story=story,
@@ -167,7 +167,7 @@ class GroupScopeLevelTests(EvenniaTestCase):
 class GlobalScopeTests(EvenniaTestCase):
     def test_flips_when_any_participant_has_condition(self) -> None:
         sheet = CharacterSheetFactory()
-        story = StoryFactory(scope=StoryScope.GLOBAL, character_sheet=None)
+        story = StoryFactory(owner=StoryOwner.GLOBAL, character_sheet=None)
         StoryParticipationFactory(story=story, character=sheet)
         episode = EpisodeFactory(chapter=ChapterFactory(story=story))
         progress = GlobalStoryProgressFactory(story=story, current_episode=episode)

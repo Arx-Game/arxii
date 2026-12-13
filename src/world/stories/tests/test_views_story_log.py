@@ -15,7 +15,7 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory
-from world.stories.constants import BeatOutcome, BeatVisibility, StoryScope
+from world.stories.constants import BeatOutcome, BeatVisibility, StoryOwner
 from world.stories.factories import (
     BeatCompletionFactory,
     BeatFactory,
@@ -57,9 +57,9 @@ class StoryLogActionTests(APITestCase):
         # Unrelated account — no access
         cls.outsider_account = AccountFactory()
 
-        # CHARACTER-scope story owned by the player's character
+        # CHARACTER-owned story owned by the player's character
         cls.story = StoryFactory(
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=cls.player_sheet,
             primary_table=cls.gm_table,
         )

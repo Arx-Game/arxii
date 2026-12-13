@@ -26,7 +26,7 @@ from world.stories.constants import (
     CrossoverInviteStatus,
     CustodyClearanceStatus,
     StakeSubjectKind,
-    StoryScope,
+    StoryOwner,
 )
 from world.stories.factories import (
     BeatFactory,
@@ -72,7 +72,7 @@ class _TwoTables(JourneyCase):
         )
         self.story = StoryFactory(
             title="The Lantern Debt",
-            scope=StoryScope.CHARACTER,
+            owner=StoryOwner.CHARACTER,
             character_sheet=self.ysmay.sheet_data,
             primary_table=self.ravenna_table,
         )

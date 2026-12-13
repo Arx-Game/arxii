@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 from evennia.utils.test_resources import EvenniaTestCase
 
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -62,14 +62,14 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
     """Tests that EpisodeResolution scope-field population and clean() are correct."""
 
     def _make_group_episode(self):
-        """Return an episode belonging to a GROUP-scope story."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        """Return an episode belonging to a GROUP-owned story."""
+        story = StoryFactory(owner=StoryOwner.GROUP)
         chapter = ChapterFactory(story=story)
         return EpisodeFactory(chapter=chapter)
 
     def _make_global_episode(self):
-        """Return an episode belonging to a GLOBAL-scope story."""
-        story = StoryFactory(scope=StoryScope.GLOBAL)
+        """Return an episode belonging to a GLOBAL-owned story."""
+        story = StoryFactory(owner=StoryOwner.GLOBAL)
         chapter = ChapterFactory(story=story)
         return EpisodeFactory(chapter=chapter)
 
@@ -78,8 +78,8 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
     # ------------------------------------------------------------------
 
     def test_clean_character_scope_requires_character_sheet(self) -> None:
-        """clean() rejects CHARACTER-scope resolution with no character_sheet."""
-        episode = EpisodeFactory()  # chapter.story defaults to CHARACTER scope
+        """clean() rejects CHARACTER-owned resolution with no character_sheet."""
+        episode = EpisodeFactory()  # chapter.story defaults to CHARACTER owner
         resolution = EpisodeResolutionFactory(
             episode=episode,
             character_sheet=None,
@@ -90,11 +90,11 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
         self.assertIn("character_sheet", ctx.exception.message_dict)
 
     def test_clean_rejects_gm_table_on_character_scope(self) -> None:
-        """clean() rejects gm_table being set for a CHARACTER-scope resolution."""
+        """clean() rejects gm_table being set for a CHARACTER-owned resolution."""
         from world.gm.factories import GMTableFactory
 
         gm_table = GMTableFactory()
-        episode = EpisodeFactory()  # CHARACTER scope by default
+        episode = EpisodeFactory()  # CHARACTER owner by default
         # character_sheet populated (factory default), gm_table also set.
         resolution = EpisodeResolutionFactory(
             episode=episode,
@@ -105,7 +105,7 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
         self.assertIn("gm_table", ctx.exception.message_dict)
 
     def test_clean_group_scope_requires_gm_table(self) -> None:
-        """clean() rejects GROUP-scope resolution with no gm_table."""
+        """clean() rejects GROUP-owned resolution with no gm_table."""
         episode = self._make_group_episode()
         resolution = EpisodeResolutionFactory(
             episode=episode,
@@ -117,9 +117,9 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
         self.assertIn("gm_table", ctx.exception.message_dict)
 
     def test_clean_rejects_character_sheet_on_group_scope(self) -> None:
-        """clean() rejects character_sheet being set for a GROUP-scope resolution.
+        """clean() rejects character_sheet being set for a GROUP-owned resolution.
 
-        For GROUP scope, clean() first checks gm_table is required (it's None
+        For GROUP owner, clean() first checks gm_table is required (it's None
         here) and raises on that condition. The validation error key is 'gm_table'
         because that check fires first in clean(). We verify the ValidationError
         fires; the exact key reflects the ordering of guards in clean().
@@ -138,7 +138,7 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
             resolution.clean()
 
     def test_clean_global_scope_rejects_any_fk(self) -> None:
-        """clean() rejects any FK set on a GLOBAL-scope resolution."""
+        """clean() rejects any FK set on a GLOBAL-owned resolution."""
         from world.character_sheets.factories import CharacterSheetFactory
 
         episode = self._make_global_episode()
@@ -152,7 +152,7 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
             resolution.clean()
 
     def test_clean_global_scope_accepts_both_null(self) -> None:
-        """clean() passes for GLOBAL-scope resolution with both FKs null."""
+        """clean() passes for GLOBAL-owned resolution with both FKs null."""
         episode = self._make_global_episode()
         resolution = EpisodeResolutionFactory(
             episode=episode,
@@ -163,12 +163,12 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
         resolution.clean()
 
     # ------------------------------------------------------------------
-    # resolve_episode integration: GROUP scope
+    # resolve_episode integration: GROUP owner
     # ------------------------------------------------------------------
 
     def test_group_scope_resolution_records_gm_table(self) -> None:
         """resolve_episode for GROUP progress records gm_table; character_sheet is None."""
-        story = StoryFactory(scope=StoryScope.GROUP)
+        story = StoryFactory(owner=StoryOwner.GROUP)
         chapter = ChapterFactory(story=story)
         source = EpisodeFactory(chapter=chapter)
         target = EpisodeFactory(chapter=chapter)
@@ -187,12 +187,12 @@ class EpisodeResolutionScopeTests(EvenniaTestCase):
         self.assertEqual(resolution.chosen_transition, transition)
 
     # ------------------------------------------------------------------
-    # resolve_episode integration: GLOBAL scope
+    # resolve_episode integration: GLOBAL owner
     # ------------------------------------------------------------------
 
     def test_global_scope_resolution_leaves_both_null(self) -> None:
         """resolve_episode for GLOBAL progress leaves character_sheet and gm_table null."""
-        story = StoryFactory(scope=StoryScope.GLOBAL)
+        story = StoryFactory(owner=StoryOwner.GLOBAL)
         chapter = ChapterFactory(story=story)
         source = EpisodeFactory(chapter=chapter)
         target = EpisodeFactory(chapter=chapter)

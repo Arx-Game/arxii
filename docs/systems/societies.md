@@ -110,8 +110,10 @@ when marking it (`BeatCompletion.danger_declared_after`, never above their
 the beat's own risk and the worst danger on its failure cascade (a later
 beat counts at its risk, a fight linked to a later beat at its risk level; a reachable
 removal is the readiness gate, not a grade). A GM's
-`GMLevelCap.max_impact_tier` caps the reach of any story or stake they write, and
-`MissionTemplate.scope` sizes a mission.
+`GMLevelCap.max_impact_tier` caps the scope of any story or stake they write, and
+`MissionTemplate.scope` sizes a mission. "Scope" means size everywhere: `Story.scope`,
+`Stake.scope` and `MissionTemplate.scope` share the `ImpactTier` ladder, and a stake's
+scope may not exceed its story's scope. Who a story belongs to is `Story.owner`.
 
 Authored tuning: `LegendSize`, `RiskCalibration.legend_award`, `RenownMagnitudeAward`,
 `LegendSettlementConfig` (standout dials). Python constants are fallbacks only.

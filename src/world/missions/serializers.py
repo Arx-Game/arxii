@@ -183,8 +183,8 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
     _ERR_AVAILABILITY_RULE = "Non-staff authors may not set an availability rule."
     _ERR_BASE_WEIGHT = "Non-staff authors may not set a nonzero base_weight."
 
-    def _story_reach_problem(self, scope: str) -> str | None:
-        """A mission is never wider than the reach of the story it belongs to (#4599)."""
+    def _story_scope_problem(self, scope: str) -> str | None:
+        """A mission's scope is never wider than the scope of the story it belongs to (#4599)."""
         from world.societies.constants import impact_tier_rank  # noqa: PLC0415
         from world.stories.models import StoryScenario  # noqa: PLC0415
 
@@ -192,9 +192,9 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
             return None
         stories = StoryScenario.objects.filter(template=self.instance).select_related("story")
         for link in stories:
-            reach = link.story.impact_tier
-            if impact_tier_rank(scope) > impact_tier_rank(reach):
-                return f"A mission cannot be wider than its story's reach, which is {reach}."
+            story_scope = link.story.scope
+            if impact_tier_rank(scope) > impact_tier_rank(story_scope):
+                return f"A mission cannot be wider than its story's scope, which is {story_scope}."
         return None
 
     def _validate_non_staff_bounds(
@@ -223,9 +223,9 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
                     f"Missions up to {scope_cap} are allowed."
                 )
             else:
-                reach = self._story_reach_problem(scope)
-                if reach:
-                    errors["scope"] = reach
+                story_problem = self._story_scope_problem(scope)
+                if story_problem:
+                    errors["scope"] = story_problem
         risk_tier = int(field("risk_tier", 1))
         if risk_tier > max_risk_tier_for(user):
             errors["risk_tier"] = self._ERR_RISK_TIER_CEILING

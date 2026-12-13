@@ -2,7 +2,7 @@
  * GMQueuePage — Lead GM queue dashboard.
  *
  * Wave 5: read-only display. Shows three sections from GET /api/stories/gm-queue/:
- *   - Episodes ready to run (scope filter)
+ *   - Episodes ready to run (owner filter)
  *   - AGM claims pending approval
  *   - Assigned session requests
  *
@@ -24,15 +24,15 @@ import { EpisodeReadyCard } from '../components/EpisodeReadyCard';
 import { PendingClaimRow } from '../components/PendingClaimRow';
 import { AssignedSessionRequestRow } from '../components/AssignedSessionRequestRow';
 import { ClearanceInbox } from '../components/ClearanceInbox';
-import type { GMQueueEpisodeEntry, StoryScope } from '../types';
+import type { GMQueueEpisodeEntry, StoryOwner } from '../types';
 
 // ---------------------------------------------------------------------------
-// Scope filter for episodes section
+// Owner filter for episodes section
 // ---------------------------------------------------------------------------
 
-type ScopeFilter = 'all' | StoryScope;
+type OwnerFilter = 'all' | StoryOwner;
 
-const EPISODE_FILTER_CHIPS: { value: ScopeFilter; label: string }[] = [
+const EPISODE_FILTER_CHIPS: { value: OwnerFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'character', label: 'Personal' },
   { value: 'group', label: 'Group' },
@@ -97,7 +97,7 @@ function NotGMPage() {
 // ---------------------------------------------------------------------------
 
 function GMQueueInner() {
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
+  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
 
   // Use a local query with throwOnError: false so we can inspect the error
   // and show a friendly "not a GM" page on 403 instead of blowing up the
@@ -149,7 +149,7 @@ function GMQueueInner() {
   const sessionRequests = data?.assigned_session_requests ?? [];
 
   const filteredEpisodes: GMQueueEpisodeEntry[] =
-    scopeFilter === 'all' ? episodes : episodes.filter((e) => e.scope === scopeFilter);
+    ownerFilter === 'all' ? episodes : episodes.filter((e) => e.owner === ownerFilter);
 
   return (
     <div className="space-y-10">
@@ -159,14 +159,14 @@ function GMQueueInner() {
       <section data-testid="episodes-section">
         <SectionHeader title="Episodes Ready to Run" count={filteredEpisodes.length} />
 
-        {/* Scope filter chips */}
+        {/* Owner filter chips */}
         <div className="mt-3 flex flex-wrap gap-2">
           {EPISODE_FILTER_CHIPS.map((chip) => (
             <button
               key={chip.value}
-              onClick={() => setScopeFilter(chip.value)}
+              onClick={() => setOwnerFilter(chip.value)}
               className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
-                scopeFilter === chip.value
+                ownerFilter === chip.value
                   ? 'border-primary bg-primary text-primary-foreground'
                   : 'border-border bg-background hover:bg-accent'
               }`}

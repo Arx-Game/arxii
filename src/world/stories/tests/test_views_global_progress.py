@@ -8,7 +8,7 @@ from rest_framework.test import APITestCase
 
 from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory
-from world.stories.constants import StoryScope
+from world.stories.constants import StoryOwner
 from world.stories.factories import GlobalStoryProgressFactory, StoryFactory
 
 
@@ -21,7 +21,7 @@ class GlobalStoryProgressViewSetPermissionTest(APITestCase):
         cls.regular_user = AccountFactory()
         cls.other_user = AccountFactory()
 
-        cls.story = StoryFactory(scope=StoryScope.GLOBAL)
+        cls.story = StoryFactory(owner=StoryOwner.GLOBAL)
         cls.progress = GlobalStoryProgressFactory(story=cls.story)
 
     # ---------- list --------------------------------------------------------
@@ -64,7 +64,7 @@ class GlobalStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_staff_can_create(self):
         """Staff can create a global progress record."""
-        new_story = StoryFactory(scope=StoryScope.GLOBAL)
+        new_story = StoryFactory(owner=StoryOwner.GLOBAL)
         self.client.force_authenticate(user=self.staff)
         url = reverse("globalstoryprogress-list")
         data = {"story": new_story.id, "is_active": True}
@@ -74,7 +74,7 @@ class GlobalStoryProgressViewSetPermissionTest(APITestCase):
     @suppress_permission_errors
     def test_regular_user_cannot_create(self):
         """Non-staff users cannot create global progress records."""
-        new_story = StoryFactory(scope=StoryScope.GLOBAL)
+        new_story = StoryFactory(owner=StoryOwner.GLOBAL)
         self.client.force_authenticate(user=self.regular_user)
         url = reverse("globalstoryprogress-list")
         data = {"story": new_story.id, "is_active": True}
@@ -114,7 +114,7 @@ class GlobalStoryProgressViewSetPermissionTest(APITestCase):
 
     def test_filter_by_story(self):
         """Filter by story ID returns only matching records."""
-        other_story = StoryFactory(scope=StoryScope.GLOBAL)
+        other_story = StoryFactory(owner=StoryOwner.GLOBAL)
         GlobalStoryProgressFactory(story=other_story)
 
         self.client.force_authenticate(user=self.staff)
@@ -139,8 +139,8 @@ class GlobalStoryProgressViewSetPermissionTest(APITestCase):
 
     @suppress_permission_errors
     def test_create_rejects_non_global_scope_story(self):
-        """Creating with a GROUP-scope story returns 400."""
-        group_story = StoryFactory(scope=StoryScope.GROUP)
+        """Creating with a GROUP-owned story returns 400."""
+        group_story = StoryFactory(owner=StoryOwner.GROUP)
         self.client.force_authenticate(user=self.staff)
         url = reverse("globalstoryprogress-list")
         data = {"story": group_story.id, "is_active": True}

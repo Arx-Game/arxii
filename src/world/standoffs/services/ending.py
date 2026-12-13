@@ -98,7 +98,7 @@ def _standoff_stakes(encounter: CombatEncounter) -> list | None:
     story = beat.episode.chapter.story
     stakes = [
         HeldStake(
-            scope=effective_scope(stake.scope, stake.subject_kind, story.impact_tier),
+            scope=effective_scope(stake.scope, stake.subject_kind, story.scope),
             severity=stake.severity,
         )
         for stake in beat.stakes.all()
