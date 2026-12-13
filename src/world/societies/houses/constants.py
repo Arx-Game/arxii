@@ -2,6 +2,7 @@
 
 from django.db import models
 
+from world import award_sizes
 from world.areas.constants import AreaLevel
 from world.game_clock.constants import IC_MONTH_NAMES
 
@@ -51,9 +52,9 @@ AMBIENT_ORG_OPPORTUNITY_PCT = 6
 # Seizing/exploiting an event pays the acting org by magnitude (severity
 # doubles as an opportunity's size). Domain-owner seizure pays prosperity.
 OPPORTUNITY_BOON_COPPERS: dict[str, int] = {
-    "trouble": 5_000,
-    "crisis": 15_000,
-    "catastrophe": 40_000,
+    "trouble": award_sizes.COPPERS_SMALL,
+    "crisis": award_sizes.COPPERS_MEDIUM,
+    "catastrophe": award_sizes.COPPERS_LARGE,
 }
 OPPORTUNITY_PROSPERITY_BOON: dict[str, int] = {
     "trouble": 2,

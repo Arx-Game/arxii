@@ -8,6 +8,18 @@ character advancement, built on three separate advancement currencies (see below
 
 ---
 
+## Tuning fixed awards
+
+Choose a size from `src/world/award_sizes.py` for fixed XP, resonance and copper
+awards. Edit a size there and restart the game processes to update all its uses.
+For example, `XP_LARGE` sets the first weekly journal award and the base awards
+for both random scene participants. `XP_TINY` also sets the increment after the
+first nomination tier, including tagged nominations.
+
+Keep authored rewards in their configuration. A successful embellishment adds
+`MONEY_FULL_BONUS` copies of the authored base payout. Drift correction and Mire
+settling use their configured shares and percentages.
+
 ## Three progression currencies
 
 Character advancement runs on three separate currencies. Conflating them, or treating

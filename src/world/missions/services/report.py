@@ -34,6 +34,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from world import award_sizes
 from world.missions.constants import (
     DeedRewardKind,
     DeedRewardSink,
@@ -288,7 +289,7 @@ def _grant_style_resonance(reporter: ObjectDB, style: str) -> None:
     resonance = Resonance.objects.filter(name__iexact=name).first()
     if resonance is None:
         return  # not seeded — skip the thematic flourish
-    grant_resonance(sheet, resonance, 1, source=GainSource.MISSION_REPORT)
+    grant_resonance(sheet, resonance, award_sizes.RESONANCE_SMALL, source=GainSource.MISSION_REPORT)
 
 
 def _apply_style_payout(
@@ -326,9 +327,9 @@ def _apply_style_payout(
         )
         _apply_masked_deed_association(instance, reporter, functionary)
 
-    # Embellished success doubles the money.
+    # Scale the embellishment bonus with the authored base payout.
     if style == ReportStyle.EMBELLISHED and embellish_success and base_money > 0:
-        _deliver_bonus_money(reporter, base_money)
+        _deliver_bonus_money(reporter, base_money * award_sizes.MONEY_FULL_BONUS)
 
     # Fame/prestige: humble lower, embellish-success higher, accurate flat.
     if style == ReportStyle.HUMBLE:
