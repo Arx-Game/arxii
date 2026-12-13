@@ -18,8 +18,6 @@ import subprocess
 import tempfile
 import unittest
 
-from git_env import clean_git_env
-
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "tools/skills/issue-to-merged-pr/scripts"
 HELPERS = SCRIPTS / "_wt-helpers.sh"
@@ -37,14 +35,25 @@ esac
 """
 
 
+def _clean_env() -> dict[str, str]:
+    """The caller's environment minus git's own variables.
+
+    A pre-commit hook runs with GIT_INDEX_FILE, GIT_DIR and friends exported for the
+    commit in progress; a git subprocess in a temp repo inherits them and operates
+    on the wrong repository ("commit --allow-empty" then fails). The tools-tests
+    hook runs this file on every commit that touches tools/, so scrub them.
+    """
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def _git(*args: str, cwd: Path) -> None:
     subprocess.run(
-        ["git", *args], cwd=cwd, env=clean_git_env(), check=True, capture_output=True, text=True
+        ["git", *args], cwd=cwd, env=_clean_env(), check=True, capture_output=True, text=True
     )
 
 
 def _in_place(env_value: str | None) -> int:
-    env = {k: v for k, v in clean_git_env().items() if k != "ARXII_BRANCH_IN_PLACE"}
+    env = {k: v for k, v in _clean_env().items() if k != "ARXII_BRANCH_IN_PLACE"}
     if env_value is not None:
         env["ARXII_BRANCH_IN_PLACE"] = env_value
     result = subprocess.run(
@@ -103,7 +112,7 @@ class PostMergeCleanupInPlaceTests(unittest.TestCase):
             # The solo-machine shape: the branch is checked out in the main tree.
             _git("checkout", "-b", BRANCH, cwd=main)
 
-            env = clean_git_env()
+            env = _clean_env()
             env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
             result = subprocess.run(
                 ["bash", str(CLEANUP), BRANCH, PR],
@@ -119,7 +128,7 @@ class PostMergeCleanupInPlaceTests(unittest.TestCase):
             head = subprocess.run(
                 ["git", "branch", "--show-current"],
                 cwd=main,
-                env=clean_git_env(),
+                env=_clean_env(),
                 capture_output=True,
                 text=True,
                 check=True,
@@ -128,7 +137,7 @@ class PostMergeCleanupInPlaceTests(unittest.TestCase):
             branches = subprocess.run(
                 ["git", "branch", "--list", BRANCH],
                 cwd=main,
-                env=clean_git_env(),
+                env=_clean_env(),
                 capture_output=True,
                 text=True,
                 check=True,

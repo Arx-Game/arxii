@@ -21,7 +21,7 @@ from evennia.accounts.models import AccountDB
 
 from core_management.content_push import ContentPushError
 from core_management.content_session import commit_row_export, ensure_session_branch
-from core_management.tests._git_fixtures import init_origin_and_clone, isolate_git_env
+from core_management.tests._git_fixtures import init_origin_and_clone
 from web.admin.content_row_export_views import _PENDING_EXPORT_SESSION_KEY
 
 
@@ -56,7 +56,6 @@ class TestContentSessionViewsConfigured(TestCase):
         cls.super = AccountDB.objects.create_superuser("rootadmin", "root@example.com", "pw-123456")
 
     def setUp(self) -> None:
-        isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)

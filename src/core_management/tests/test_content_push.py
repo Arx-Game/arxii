@@ -15,7 +15,6 @@ from core_management.content_push import (
     _run_git,
     push_content_to_repo,
 )
-from core_management.tests._git_fixtures import isolate_git_env
 
 
 def _init_git_repo(path: Path) -> None:
@@ -53,7 +52,6 @@ class ContentPushTests(TestCase):
     """Tests for push_content_to_repo."""
 
     def setUp(self) -> None:
-        isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)

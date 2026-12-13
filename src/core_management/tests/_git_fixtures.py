@@ -13,28 +13,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import subprocess
-from unittest import TestCase, mock
-
-from core_management.regeneration import tools_module
-
-# ``tools/git_env.py`` is the one shared scrub (``tools/tests`` imports it too). A git hook
-# exports GIT_DIR, GIT_COMMON_DIR and friends, and a git subprocess that inherits them works
-# on the repository they name, not the temp one: the incident of 2026-12-13 marked the real
-# repository ``core.bare = true`` this way.
-clean_git_env = tools_module("git_env").clean_git_env
 
 
-def isolate_git_env(testcase: TestCase) -> None:
-    """Drop every ``GIT_`` variable from ``os.environ`` for one test, restoring it after.
+def _git_env() -> dict[str, str]:
+    """The environment minus ``GIT_`` variables, so git works on the temp repo.
 
-    For tests whose code under test runs git itself (``content_push._run_git``), where
-    passing ``env=`` to a subprocess call is not possible.
+    A git hook exports ``GIT_DIR``, ``GIT_COMMON_DIR`` and similar; git then follows them
+    to the real repository (``git init --bare`` with ``GIT_COMMON_DIR`` set writes
+    ``core.bare = true`` into its shared config).
     """
-    patcher = mock.patch.dict(os.environ)
-    patcher.start()
-    testcase.addCleanup(patcher.stop)
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
 def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -44,7 +32,7 @@ def run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=True,
-        env=clean_git_env(),
+        env=_git_env(),
     )
 
 
@@ -54,13 +42,13 @@ def init_origin_and_clone(origin: Path, clone: Path) -> None:
         ["git", "init", "--bare", "-b", "main", str(origin)],
         capture_output=True,
         check=True,
-        env=clean_git_env(),
+        env=_git_env(),
     )
     subprocess.run(
         ["git", "clone", str(origin), str(clone)],
         capture_output=True,
         check=True,
-        env=clean_git_env(),
+        env=_git_env(),
     )
     run_git(clone, "config", "user.email", "test@example.com")
     run_git(clone, "config", "user.name", "Test")

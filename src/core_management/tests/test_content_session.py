@@ -26,7 +26,6 @@ from core_management.content_session import (
 from core_management.github_rest import GitHubRestError, github_request
 from core_management.tests._git_fixtures import (
     init_origin_and_clone as _init_origin_and_clone,
-    isolate_git_env,
     run_git as _run,
 )
 
@@ -35,7 +34,6 @@ class ContentSessionTests(TestCase):
     """Tests for the branch-as-session git flow."""
 
     def setUp(self) -> None:
-        isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
