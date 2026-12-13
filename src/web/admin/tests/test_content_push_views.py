@@ -19,6 +19,8 @@ from django.test import TestCase
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
+from core_management.tests._git_fixtures import isolate_git_env
+
 
 def _init_git_repo(path: Path) -> None:
     """Initialize a local git repo at ``path`` with a dummy origin and one commit."""
@@ -103,6 +105,7 @@ class TestContentPushConfigured(TestCase):
         cls.super = AccountDB.objects.create_superuser("rootadmin", "root@example.com", "pw-123456")
 
     def setUp(self) -> None:
+        isolate_git_env(self)
         self.content = tempfile.TemporaryDirectory()
         self.addCleanup(self.content.cleanup)
         self.root = Path(self.content.name)

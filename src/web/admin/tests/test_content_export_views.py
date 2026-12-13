@@ -15,7 +15,7 @@ from django.test import TestCase
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
-from core_management.tests._git_fixtures import init_origin_and_clone, run_git
+from core_management.tests._git_fixtures import init_origin_and_clone, isolate_git_env, run_git
 from world.magic.models import EffectType
 
 
@@ -105,6 +105,7 @@ class TestContentExportRunRefusesOnSessionBranch(TestCase):
         cls.super = AccountDB.objects.create_superuser("rootadmin", "root@example.com", "pw-123456")
 
     def setUp(self) -> None:
+        isolate_git_env(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
