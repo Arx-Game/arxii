@@ -1,0 +1,17 @@
+{
+  "fresh-standard": {"script": "pickup-issue.sh", "args": ["42"], "labels": ["feature"], "exit": 0, "contains": "feature-42-fixture-workflow"},
+  "fresh-lightweight": {"script": "transition-issue-phase.sh", "args": ["42", "status:spec-draft", "status:implementing"], "exit": 0, "contains": "transition:"},
+  "approved-label": {"script": "transition-issue-phase.sh", "args": ["42", "status:spec-review", "status:implementing"], "labels": ["status:spec-review", "spec:approved"], "exit": 0, "contains": "transition:"},
+  "chat-go": {"script": "approve-spec.sh", "args": ["42", "--explicit-chat-approval", "--personal-session"], "lane": "standard", "exit": 0, "contains": "added and verified"},
+  "material-change": {"script": "transition-issue-phase.sh", "args": ["42", "status:spec-draft", "status:implementing"], "mutation": "body", "exit": 1, "contains": "issue body changed"},
+  "claim-conflict": {"script": "pickup-issue.sh", "args": ["42"], "assignee": "other-user", "exit": 3, "contains": "assigned to"},
+  "approved-resume": {"script": "issue-workflow-state.sh", "args": ["42"], "labels": ["status:implementing", "spec:approved"], "exit": 0, "contains": "resume"},
+  "pr-ci-failure": {"script": "watch-ci.sh", "args": ["73"], "checks": [{"name": "backend", "workflowName": "CI", "status": "COMPLETED", "conclusion": "FAILURE"}], "exit": 5, "contains": "FAIL backend"},
+  "pr-ci-pending": {"script": "watch-ci.sh", "args": ["73"], "checks": [{"name": "backend", "workflowName": "CI", "status": "IN_PROGRESS", "conclusion": null}], "exit": 6, "contains": "TIMEOUT"},
+  "conflict": {"script": "watch-merge.sh", "args": ["73"], "pr": {"mergeStateStatus": "DIRTY"}, "exit": 8, "contains": "CONFLICTING"},
+  "review": {"script": "watch-merge.sh", "args": ["73"], "pr": {"reviewThreads": {"nodes": [{"isResolved": false}]}}, "exit": 10, "contains": "unresolved review"},
+  "review-blocked": {"script": "watch-merge.sh", "args": ["73"], "pr": {"autoMergeRequest": {"enabledAt": "2025-01-01T00:00:00Z"}, "state": "OPEN", "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED"}, "exit": 6, "contains": "review REVIEW_REQUIRED"},
+  "evidence": {"script": "watch-merge.sh", "args": ["73"], "pr": {"comments": {"nodes": [{"body": "<!-- evidence-challenge verdict=open -->\n**Feature**: OPEN"}]}}, "exit": 10, "contains": "evidence challenge open"},
+  "merged": {"script": "watch-merge.sh", "args": ["73"], "pr": {"state": "MERGED"}, "exit": 0, "contains": "MERGED #73"},
+  "closed": {"script": "watch-merge.sh", "args": ["73"], "pr": {"state": "CLOSED"}, "exit": 7, "contains": "CLOSED #73"}
+}

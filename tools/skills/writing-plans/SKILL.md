@@ -23,7 +23,21 @@ implementation plan."
 **Context:** If working in an isolated worktree, it should have been created via
 the `using-git-worktrees` skill at execution time.
 
-## Where the plan lives
+## Select the native planning control plane first
+
+When native Polytoken `write_plan`/`edit_plan` and `handoff_plan` are available,
+use them and the shipped plan format, storage and reviewer. These take precedence
+over the worktree file and header instructions below. Do not create a competing
+`.plan.md`, copy a custom plan prompt, or hardcode model choices. Repository/GitHub
+mutations and worktree setup belong in `execute`/`orchestrate` before entering
+`plan`; plan remains read-only and leaves through `handoff_plan`, not
+`switch_facet`. Retain project testing, verification and narrow review guidance.
+An already approved plan goes straight to execution without resubmission.
+
+Claude Code keeps its native ephemeral worktree planning workflow. It needs no
+Polytoken executable or session artifact. Neither harness requires the other.
+
+## Where the plan lives (worktree-file fallback)
 
 **Plans are ephemeral — worktree-only, never committed.** Write the plan to a
 file under the worktree (e.g. `.plan.md` or a path the orchestration skill
@@ -189,10 +203,14 @@ on. If you find a spec requirement with no task, add the task.
 
 ## Execution Handoff
 
-After writing the plan, **go straight to implementation.** Do NOT prompt the
-user to choose subagent-driven vs. inline execution — inline implementation is
-the default for this project (work through the plan task-by-task in this
-session, committing after each). Subagent-driven execution is only for when
-subagents are explicitly requested.
+With native Polytoken planning, run the shipped plan-reviewer and resolve high or
+critical findings before `handoff_plan`. Use `handoff_plan(facet=orchestrate)` when
+the user requests orchestration or the plan has independent tasks that merit it;
+use the default `execute` destination for small tightly coupled work. Handoff is
+a native permission/approval boundary that this skill cannot waive. Specification
+approval and native plan review are distinct; do not ask again for product approval
+already given. Model groups remain optional user configuration.
 
-Follow the plan if one exists; otherwise implement directly. Commit frequently.
+Without native planning tools, use the harness's existing execution workflow;
+do not add a routine subagent-vs-inline decision prompt. Follow an approved plan
+immediately, otherwise finish planning before implementation. Commit frequently.

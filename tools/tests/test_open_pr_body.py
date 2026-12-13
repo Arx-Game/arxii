@@ -125,6 +125,11 @@ class OpenPrBodyTests(unittest.TestCase):
         self.assertNotIn("review-evidence-required", body)
         self.assertNotIn("{{", body)
 
+    def test_approval_label_evidence_is_neutral(self) -> None:
+        body = _dry_run_body()
+        self.assertIn("spec-approved-label-present", body)
+        self.assertNotIn("member-approved", body)
+
     def test_open_pr_rejects_unapproved_standard_issue(self) -> None:
         result = _run_dry_run({"STUB_NO_APPROVAL": "1"})
         self.assertNotEqual(result.returncode, 0)

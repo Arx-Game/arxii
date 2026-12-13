@@ -115,7 +115,7 @@ if [[ -z "${VERIFICATION//[[:space:]]/}" || "$VERIFICATION" =~ ^[[:space:]]*not\
   exit 1
 fi
 if has_issue_label spec:approved; then
-  SPEC_GATE_STATUS="member-approved"
+  SPEC_GATE_STATUS="spec-approved-label-present"
 elif [[ "$VALIDATION_RESULT" =~ $PARENT_APPROVED_RE ]]; then
   SPEC_GATE_STATUS="parent-approved #${BASH_REMATCH[1]}"
 else

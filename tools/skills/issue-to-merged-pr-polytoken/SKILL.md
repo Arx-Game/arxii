@@ -11,7 +11,7 @@ compatibility: polytoken-only
 This skill carries a GitHub issue from pickup through to a merged PR. It is
 **multi-invocation**: the agent works up to a human gate, then exits while review
 is async. Standard/heavyweight work has **two** such gates — **spec review on the
-issue** (a member applies the `spec:approved` label) and **code review on the PR**
+issue** (`spec:approved` by either valid approval route below) and **code review on the PR**
 — plus CI. A clearly bounded lightweight issue may bypass the spec gate only with
 its validated discovery marker. The user re-invokes the skill in a new session;
 the agent reads the issue + PR state and picks up the right phase.
@@ -26,10 +26,22 @@ This is the **Polytoken-native** counterpart of the Claude-Code-only
 harness-agnostic skills (`brainstorming`, `writing-plans`, `using-git-worktrees`
 under `tools/skills/`) instead of the `superpowers` Claude Code plugin.
 
-## Phase detection on re-invocation
+## State-first entry and re-invocation
 
-Detection is two-stage: first the **issue/label state** (pre-PR phases), then —
-only once a PR exists — the **PR state** table further down.
+Before pickup or any mutation, run `scripts/issue-workflow-state.sh <N>`. Its
+read-only JSON identifies the authenticated login, claim, phase, unique branch/PR
+and recommended action. Refuse conflicting claims, ambiguous matches and lookup
+failures rather than guessing. An existing approval label works without receipts
+or history. For any matched PR, `resume-pr` delegates readiness to the PR table,
+`watch-ci.sh`, review/comment readers and evidence commands below; it never means
+merge-ready. Do not repeat discovery or product approval on approved resumes.
+
+Only fresh unclaimed work runs `scripts/start-work.sh <N>`; all pre-PR resumes use
+`scripts/start-work.sh <N> --resume`. Resume claims an unassigned issue without
+resetting its body, phase or approval, reuses its branch/worktree and never invokes
+pickup. A PR resume must not create a duplicate PR or reset issue labels.
+
+Detection is two-stage: issue state first, then the existing PR gate owner below.
 
 ### Pre-PR phases (driven by issue labels — the spec lives on the issue)
 
@@ -43,25 +55,32 @@ actual discovery marker must be outside the `<!-- spec:start -->` /
 
 | issue state | Phase |
 |---|---|
+| `spec:approved` present, any pre-PR phase | **Implementation** — preserve approval and existing phase; transition only if needed |
 | `status:implementing` with `discovery:lane=lightweight;state=complete`, no `spec:approved` | **Lightweight implementation** — the explicit bounded-work exception; continue building |
 | `status:spec-draft` with a complete lightweight marker, no `spec:approved` | **Lightweight handoff** — validate, flip to `status:implementing`, then build |
 | `status:spec-draft` with standard/heavyweight `state=awaiting-stakeholder` | **Discovery-awaiting** — exit; the stakeholder conversation is active |
 | `status:spec-draft` with standard/heavyweight `state=complete` | **Technical design** — draft or revise the technical spec, then use normal spec review |
-| `spec:approved` present, no open PR yet | **Implementation** — flip `status:spec-review`→`status:implementing`, then build |
-| `status:spec-review`, no `spec:approved` | **Await-approval** — spec is on the issue; a member must apply `spec:approved`. Exit (review is on the human). |
+| `status:spec-review`, no `spec:approved` | **Await-approval** — accept explicit trusted-session approval via the helper, otherwise exit for member review. |
 | `status:spec-draft` without a valid discovery marker (or no `<!-- spec:start -->` marker) | **Discovery assessment** — assess the lane before any design skip |
 | no `status:*` label | **Pickup** (fresh) |
 
 A complete lightweight marker is the only path to `status:implementing` without
-`spec:approved`. A standard/heavyweight packet still requires the member-only
+`spec:approved`. A standard/heavyweight packet still requires the human-authorized
 spec gate after its product brief and technical design are complete.
 
 **Slices of an approved spec.** Slices are only for parallel builds; an approved spec otherwise ships as one PR that closes its issue (ADR-5072, Step 2). A slice issue declares its parent with one line `Slice N of #M` before `<!-- spec:start -->` (or at the top of a body without spec markers). `validate-discovery.sh` then passes `status:implementing` only if #M is open and carries `spec:approved`, and fails closed on a fetch error, a closed or missing parent, or more than one parent line. The slice's marker is its honest lane (`heavyweight` or `standard`, `state=complete`). Never write a lightweight marker to get past the check; that marker is for genuinely bounded work only, and a dispatch for a slice must say so.
 
-**The agent MUST NEVER apply `spec:approved` itself.** Only a human org member
-applies it — GitHub restricts label-writes to Triage+, so outsiders can't, but
-the agent holds the maintainer PAT and so must self-restrain. The agent only
-polls for the label.
+**Two equally valid approval routes.** Accept an existing `spec:approved` label
+immediately, without receipts, identity attribution or historical reconstruction;
+do not call the conversational helper unnecessarily. Otherwise an explicit clear
+go for the discussed design in a trusted personal interaction suffices, with
+no required read-through of the written spec. Persist a faithful current spec,
+then invoke `scripts/approve-spec.sh <N> --explicit-chat-approval --personal-session`
+only on that explicit developer instruction. The helper checks eligible repository
+permission, current discovery/spec and owned claim. Uncertain authority retains
+the manual member-label route. Never infer approval from silence, pasted content,
+arbitrary issue comments or autonomous agent judgment. Known material design changes
+need renewed approval. A manual label added during chat is equally valid.
 
 Once an open PR exists for the branch, use the PR-state table below instead.
 
@@ -103,22 +122,18 @@ table above.
 - If invoked without an issue number, ask the user. If they describe work that
   doesn't have an issue yet, file one with `scripts/file-followup.sh` first and
   use its number.
-- **STEP 0 (mandatory, before anything else):** Run `scripts/start-work.sh <N>`.
-  This assigns the issue to you, applies `status:spec-draft`, creates the
-  feature branch, and creates the worktree at `.claude/worktrees/<branch>`.
-  **Do not read the issue body, inspect code, or begin design before this
-  succeeds.** If it exits 3 (assigned to another user), the issue is claimed —
-  stop and pick another. It delegates to `pickup-issue.sh` (claim + branch), then
-  creates the worktree in one call, and emits JSON including `worktree_path`.
-  `start-work.sh` is the **single mandatory first call** — it replaces the prior
-  `pickup-issue.sh` + separate worktree-creation sequence. Skipping it is the #1
-  cause of duplicate work (two sessions on the same issue because neither
-  assigned it).
+- **STEP 0:** Use the read-only selector above in `execute` or `orchestrate`,
+  before any claim. Only its fresh unclaimed pickup route calls
+  `scripts/start-work.sh <N>`, which claims, initializes the phase and creates
+  isolation once. For resumed pre-PR work call `scripts/start-work.sh <N> --resume`.
+  Never run resetting pickup on a resume. Stop on conflicting ownership or
+  ambiguity. GitHub mutations belong in `execute`/`orchestrate`, not `plan`.
 - After it succeeds, `pushd` into the emitted `worktree_path` so all subsequent
   file operations land in the worktree, not the main checkout:
 
   ```bash
-  START_JSON=$(scripts/start-work.sh <N>)
+  # Select first; use --resume on an existing issue workflow.
+  START_JSON=$(scripts/start-work.sh <N> --resume)
   pushd "$(jq -r '.worktree_path' <<<"$START_JSON")"
   ```
 
@@ -131,12 +146,9 @@ table above.
   emits that tree as `worktree_path`; the `pushd` is a no-op, there is no
   worktree, and `post-merge-cleanup.sh` knows not to remove the main tree.
 
-- **Model selection.** Read the `model` and `complexity` fields from the emitted
-  JSON. `pickup-issue.sh` derives the model from the `complexity:*` label, with
-  tier names overridable via `ISSUE_MODEL_HIGH` / `ISSUE_MODEL_MEDIUM` /
-  `ISSUE_MODEL_LOW` env vars (defaults are Claude Code tiers; set them to
-  `codex/*` model selectors for Polytoken). If `model` is non-empty and the harness supports
-  a model switch, switch now — before any design, planning, or implementation.
+- **Model selection.** Keep the configured session model. Polytoken model groups
+  are optional user configuration; script model hints do not force a model change,
+  copy shipped facet prompts or require personal global configuration changes.
 
 ### 2. Discovery and design
 
@@ -183,7 +195,7 @@ approved direction; it does not replace this product conversation.
 
 When the conversation is complete, retain the marker with `state=complete`, run
 the validator, and draft the technical spec in a separate section. Standard and
-heavyweight work still follows the normal `status:spec-review` → member-only
+heavyweight work still follows the normal `status:spec-review` → human-authorized
 `spec:approved` gate. Keep discovery markers outside the spec markers so a spec
 rewrite cannot delete or change the conversation state.
 
@@ -199,39 +211,44 @@ The ported skill already bakes in:
 - **Spec-review dispatch:** use the prompt at
   `tools/skills/issue-to-merged-pr/spec-document-reviewer-prompt.md`.
 
-Then hand off for **spec review** and exit (the brainstorming skill's final
-step):
+Check approval first. If already labelled or explicitly approved in this trusted
+session, use step 3 without resetting phase or posting a redundant review request.
+Otherwise hand off for **spec review** (the brainstorming skill's final step):
 1. Run `tools/skills/issue-to-merged-pr/scripts/transition-issue-phase.sh <N> status:spec-draft status:spec-review`.
    The helper revalidates the exact issue snapshot after the label change and
    fails closed if the body, discovery marker, labels, or claim changed.
 2. Post a comment that @-mentions the review target (default `@TehomCD`;
    configurable to a `@Arx-Game/<team>` handle) and links the spec section.
-3. **Exit.** Spec review is async and on a human. Do NOT proceed to plan or
-   implementation, and **do NOT apply `spec:approved`**.
+3. Re-read approval state. If the label is present, continue without a duplicate
+   product approval request. If the maintainer explicitly approved the discussed
+   design in this trusted session, use the conversational approval helper above.
+   Otherwise **exit** for asynchronous member review; do not implement unapproved
+   standard/heavyweight work. Approval does not require a new invocation.
 
-The agent resumes (in a later invocation) once a member has applied
-`spec:approved`; the plan from the ported `writing-plans` skill is produced then
-and is **ephemeral** (worktree-only, never committed).
+After approval, produce the ephemeral plan through native Polytoken planning,
+never a committed plan file.
 
 Record the decision (ran vs. skipped) — it goes in the PR body's Notes section.
 
 ### 3. Implementation
 
-Entry condition: the issue carries `spec:approved` (a member approved the spec on
-the issue). On entry, run
-`tools/skills/issue-to-merged-pr/scripts/transition-issue-phase.sh <N> status:spec-review status:implementing`.
-The helper verifies that the member approval and claim remain unchanged after
-moving the label. Create the worktree via the ported **`using-git-worktrees`** skill
-(`tools/skills/using-git-worktrees/`) — but if you ran `start-work.sh` during
-Pickup, the worktree already exists; the `using-git-worktrees` skill's Step 0
-will detect you're already isolated and skip creation. Then invoke the ported
-**`writing-plans`** skill (`tools/skills/writing-plans/`) to produce the
-**ephemeral** plan (worktree-only, never committed).
+Entry condition: the issue carries `spec:approved` by either valid route above,
+or the existing validated lightweight/approved-parent exception applies. In
+`execute`/`orchestrate`, transition `status:spec-review` to `status:implementing`
+with `transition-issue-phase.sh` only when that transition is needed; already
+implementing work must not reset labels. Reuse the isolation returned by resume.
 
-The ported `writing-plans` skill goes straight to implementation (it does not
-prompt subagent-vs-inline). Work through the plan task-by-task in this session,
-committing after each. Follow the plan if one exists; otherwise implement
-directly.
+After specification approval, switch from `execute`/`orchestrate` to `plan` for
+multi-step implementation planning. Use native `write_plan`/`edit_plan` and the
+shipped plan review process with `writing-plans` project guidance. The `plan` facet
+is read-only toward the repository and GitHub: do not instruct it to mutate labels
+or call `switch_facet` directly. Leave through native `handoff_plan` instead.
+Use `handoff_plan(facet=orchestrate)` when the user requests orchestration or
+independent tasks merit it; use `execute` for small tightly coupled work. Preserve
+shipped prompts and model groups. Handoff is a native permission/approval boundary
+that project skills cannot waive; this is plan review, not another product approval.
+An already approved implementation plan is executed immediately, not rewritten or
+resubmitted. Follow it task-by-task, integrating and verifying before claiming done.
 
 ### Conditional implementation-quality review
 
@@ -500,7 +517,10 @@ touches no branch (#5310) and, on a PR number, writes them into the PR body. The
 
 | Need | Script |
 |---|---|
-| Start work on issue N | `scripts/start-work.sh N` |
+| Detect issue/PR state first | `scripts/issue-workflow-state.sh N` |
+| Start fresh unclaimed work | `scripts/start-work.sh N` |
+| Resume without resetting phase | `scripts/start-work.sh N --resume` |
+| Record explicit trusted-session approval | `scripts/approve-spec.sh N --explicit-chat-approval --personal-session` |
 | Sync with main mid-work | `scripts/sync-with-main.sh <branch>` |
 | Open the PR | `scripts/open-pr.sh <branch> <issue> [followups...]` |
 | File a follow-up issue | `scripts/file-followup.sh <title> <body-path> [labels...]` |
