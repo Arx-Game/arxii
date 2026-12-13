@@ -31,4 +31,4 @@ could still inflate a deed past anything its event proved, which is precisely th
 danger ADR-0249 spent #3463 removing. The ceiling clamp is not a tuning knob to loosen later;
 it is the property that keeps this feature safe to have shipped at all.
 
-> Status: accepted · Source: #3466 · Extends ADR-0249 (Legend is settled, not asserted)
+> Status: superseded by ADR-4599 (#4599): an honor now raises a deed up to double its original value, never past what its own first settlement paid doubled, and is refused between two characters one account plays. The event-ceiling clamp below no longer decides the cap. · Source: #3466 · Extends ADR-0249 (Legend is settled, not asserted)

@@ -716,7 +716,7 @@ def _seed_t7(
         option_kind=OptionKind.BRANCH,
         authored_ic_framing="Go into the long dark.",
     )
-    # #2051 legend guard: LEGEND_POINTS requires risk_tier >= LEGEND_RISK_FLOOR_TIER
+    # #2051 legend guard: LEGEND_POINTS requires risk_tier >= LEGEND_REWARD_MIN_TIER
     # (4) — satisfied here since this template's risk_tier is 4. LEGEND_POINTS
     # is a queued sink (rewards.py's _QUEUE_SINKS) — it ONLY routes under
     # kind=POST_CRON; the IMMEDIATE default has no dispatch target for this

@@ -18,8 +18,8 @@ from world.clues.factories import RoomClueFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.societies.constants import RenownRisk
-from world.stories.constants import BeatKind, StakeResolutionColumn, StakeSeverity
+from world.societies.constants import RenownRisk, StakeSeverity
+from world.stories.constants import BeatKind, StakeResolutionColumn
 from world.stories.factories import (
     BeatFactory,
     BeatStagedBattleFactory,

@@ -56,44 +56,26 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
     three are reachable from ``row.line`` today, and #3463 supplied the missing
     fourth thing nobody had written down: a *price*.
 
-    Priced, never asserted (ADR-0249). ``line.amount`` is the author's declared
-    ceiling; the mission's own ``risk_tier`` is the settled reality; Legend pays
-    the weaker, capped by the earner's station and floored at nothing below
-    ``LEGEND_RISK_FLOOR``.
+    Priced, never asserted (ADR-0249, #4599). ``line.amount`` is the author's ceiling;
+    the mission's own ``risk_tier`` and scope are the settled reality, priced through
+    the one seam as a mission-end claim.
 
     **A zero price still applies the row.** An over-levelled earner, or a
-    mission below the floor, is a *settled outcome* — not a fault. Leaving the
+    mission whose danger decayed to None, is a *settled outcome* — not a fault. Leaving the
     row unapplied would recreate this issue's own bug (a queue row that fails
     forever and silently never pays) in a new disguise, so the only difference
     is whether a deed is minted.
     """
-    from world.missions.services.legend_pricing import (  # noqa: PLC0415
-        mission_settlement_context,
-        priced_legend_value,
-    )
+    from world.missions.services.legend_pricing import settle_mission_legend  # noqa: PLC0415
     from world.missions.services.renown_emission import invited_face  # noqa: PLC0415
     from world.missions.services.resolution import mission_level  # noqa: PLC0415
     from world.missions.services.rewards import link_mission_trophies  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.models import LegendSourceType  # noqa: PLC0415
-    from world.societies.services import create_solo_deed  # noqa: PLC0415
 
     line = row.line
     sheet = line.recipient
     template = line.deed.instance.template
-    settled_risk, station = mission_settlement_context(template, sheet)
-    value = priced_legend_value(line.amount or 0, settled_risk, station)
-    if value <= 0:
-        logger.info(
-            "Mission LP row %s priced to zero (tier=%s, mission_level=%s, station=%s) — "
-            "applied with no deed minted.",
-            row.pk,
-            template.risk_tier,
-            mission_level(template),
-            station,
-        )
-        return
-
     persona = (
         invited_face(line.deed.instance, sheet)
         or active_persona_for_sheet(sheet)
@@ -103,13 +85,25 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
         name=_MISSION_SOURCE_TYPE_NAME,
         defaults={"description": "Deeds done on contract — missions run and survived."},
     )
-    entry = create_solo_deed(
-        persona,
-        f"Mission deed: {template.name}",
-        source_type,
-        value,
-        earned_at_level=station,
+    report = settle_mission_legend(
+        template=template,
+        sheet=sheet,
+        persona=persona,
+        title=f"Mission deed: {template.name}",
+        source_type=source_type,
+        amount_ceiling=line.amount or None,
     )
+    if not report.minted:
+        logger.info(
+            "Mission LP row %s priced to zero (tier=%s, mission_level=%s) — "
+            "applied with no deed minted: %s",
+            row.pk,
+            template.risk_tier,
+            mission_level(template),
+            report.reason,
+        )
+        return
+    entry = report.entries[0]
     # #4530: an item this run granted becomes a trophy of the deed it just minted.
     link_mission_trophies(line.deed, extra_entries=[entry])
 

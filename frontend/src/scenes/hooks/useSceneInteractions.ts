@@ -1,8 +1,8 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { createSelector } from '@reduxjs/toolkit';
 import { fetchInteractions } from '../queries';
-import { sceneFeedQueryKey } from '../sceneFeedCache';
+import { confirmedReadsKey, poseReceiptKey, sceneFeedQueryKey } from '../sceneFeedCache';
 import type { Interaction } from '../types';
 import { useAppSelector } from '@/store/hooks';
 import type { InteractionWsMetadata, InteractionWsPayload } from '@/hooks/types';
@@ -76,14 +76,25 @@ export function wsPayloadToInteraction(
  */
 export function mergeFeedWithLive(
   rest: Interaction[],
-  live: (InteractionWsPayload | InteractionWsMetadata)[]
+  live: (InteractionWsPayload | InteractionWsMetadata)[],
+  confirmed?: ReadonlySet<string>
 ): Interaction[] {
-  const restIds = new Set(rest.map((row) => row.id));
+  const seen = new Set<string>();
+  function firstCopy(row: Pick<Interaction, 'id' | 'timestamp'>) {
+    const key = poseReceiptKey(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }
   return [
-    ...rest,
+    ...rest.filter(firstCopy),
     ...live
-      .filter((frame) => !restIds.has(frame.id) && !hasLostBody(frame))
-      .map(wsPayloadToInteraction),
+      .filter((frame) => !hasLostBody(frame) && firstCopy(frame))
+      .map((frame) => {
+        const row = wsPayloadToInteraction(frame);
+        if (confirmed?.has(poseReceiptKey(row))) row.is_unread = false;
+        return row;
+      }),
   ];
 }
 
@@ -163,9 +174,14 @@ export function useSceneInteractions(sceneId: string | undefined, viewerKey?: st
     [interactionsQuery.data?.pages]
   );
 
+  // A live frame can outlast the paginated feed window that held its receipt.
+  const { data: confirmed } = useQuery<Set<string>>({
+    queryKey: confirmedReadsKey(accountId),
+    queryFn: skipToken,
+  });
   const allInteractions = useMemo(
-    () => mergeFeedWithLive(restInteractions, wsInteractions),
-    [restInteractions, wsInteractions]
+    () => mergeFeedWithLive(restInteractions, wsInteractions, confirmed),
+    [restInteractions, wsInteractions, confirmed]
   );
 
   // A row whose text left the cache comes back from the scene's REST history: read the pages

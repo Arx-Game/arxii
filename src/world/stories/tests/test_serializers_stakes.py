@@ -18,13 +18,12 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatKind,
     BeatPredicateType,
     CustodyClearanceStatus,
     CustodyScope,
-    StakeSeverity,
     StakeSubjectKind,
 )
 from world.stories.factories import (

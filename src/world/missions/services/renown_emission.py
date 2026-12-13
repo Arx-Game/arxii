@@ -215,6 +215,7 @@ def _fire_award(
         title=_award_title(award),
         settled_risk=settled_risk,
         station=station,
+        scope=template.scope,
         named_reactions=reactions,
         mission_deed=deed,
     )

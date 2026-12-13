@@ -10,7 +10,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.battles.constants import BattleSideRole
 from world.character_sheets.types import LifecycleState
-from world.societies.constants import RenownRisk
+from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity
 from world.standoffs.placement_fields import PlacementEdits
 from world.stories.constants import (
     AssistantClaimStatus,
@@ -24,13 +24,11 @@ from world.stories.constants import (
     CustodyScope,
     EraStatus,
     GroupStoryRequestStatus,
-    ImpactTier,
     ProgressStatus,
     SessionRequestStatus,
     StakeOutcomeMethod,
     StakeResolutionColumn,
     StakeRewardSink,
-    StakeSeverity,
     StakeSubjectKind,
     StoryGMOfferStatus,
     StoryMaturity,
@@ -174,11 +172,13 @@ class Story(SharedMemoryModel):
     impact_tier = models.CharField(
         max_length=20,
         choices=ImpactTier.choices,
-        default=ImpactTier.TABLE,
+        default=ImpactTier.LOCAL,
         help_text=(
-            "Story-side canon-impact tier (#2003). TABLE is never reviewed; "
-            "REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff "
-            "sign-off before staked beats pay (auto-downgrade, never hard-block)."
+            "How far this story reaches (#2003, #4599). Personal to Local are never "
+            "reviewed; City and Regional get the review Regional gets (it auto-clears "
+            "for GMs whose level cap says so); Nation and World get the review World "
+            "gets, which needs staff sign-off before staked beats pay (auto-downgrade, "
+            "never hard-block). A stake's scope may not exceed it."
         ),
     )
     maturity = models.CharField(
@@ -1580,6 +1580,28 @@ class BeatCompletion(SharedMemoryModel):
         related_name="beat_completions",
     )
     gm_notes = models.TextField(blank=True)
+    danger_declared_after = models.CharField(
+        max_length=10,
+        choices=RenownRisk.choices,
+        default=RenownRisk.NONE,
+        db_default=RenownRisk.NONE.value,
+        help_text=(
+            "Danger a GM declared when marking this beat that nobody wrote down ahead "
+            "(#4599, rule 31). Allowed but discouraged; capped by the GM's level. "
+            "Settlement takes the higher of this and the contract's locked risk."
+        ),
+    )
+    stake_activation = models.OneToOneField(
+        "arxii.StakeContractActivation",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="completion",
+        help_text=(
+            "The stakes contract this completion settled, so a table's run can be added up "
+            "at its story end (#4599). Null on completions that settled no contract."
+        ),
+    )
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -2386,17 +2408,17 @@ class RiskCalibration(SharedMemoryModel):
     reward_floor = models.PositiveIntegerField(default=0)
     reward_ceiling = models.PositiveIntegerField(default=0)
     # #3463 — what a settled unit at this risk pays in Legend, before the
-    # held-objective share and the station multiplier. Lives here rather than
+    # worth, stage and fight-size percentages (#4599). Lives here rather than
     # in a Python constant because this row is already THE designer-tunable
     # per-risk-tier config; societies.constants.RISK_LEGEND_AWARDS remains the
     # fallback for a tier with no calibration row authored yet.
     # 0 = "not authored, use the fallback", not "this tier pays nothing" —
-    # a tier that should pay nothing is one below LEGEND_RISK_FLOOR.
+    # a tier that should pay nothing is None, which always pays nothing.
     legend_award = models.PositiveIntegerField(
         default=0,
         help_text=(
-            "Legend a settled unit at this risk pays, before the held-objective "
-            "share and station multiplier. 0 = use the code fallback."
+            "Legend a settled unit at this risk pays, before the scope, severity, stage "
+            "and fight-size percentages. 0 = use the code fallback."
         ),
     )
 
@@ -2545,6 +2567,17 @@ class Stake(SubjectMixin, SharedMemoryModel):
         help_text="Null only for trust-gated custom stakes.",
     )
     severity = models.PositiveSmallIntegerField(choices=StakeSeverity.choices)
+    scope = models.CharField(
+        max_length=20,
+        choices=ImpactTier.choices,
+        default=ImpactTier.LOCAL,
+        db_default=ImpactTier.LOCAL.value,
+        help_text=(
+            "How big the thing wagered is (#4599): a family, a city, a nation. Priced with "
+            "severity when the stake is held. Never wider than the story's reach or the "
+            "authoring GM's level cap; a personal-jeopardy stake is always Personal."
+        ),
+    )
     player_summary = models.TextField(
         help_text="Player-facing line shown at opt-in: what is wagered, how badly."
     )

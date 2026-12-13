@@ -742,6 +742,21 @@ def _resolve_encounter_curve(curve_arg: Any) -> EscalationCurve | None | object 
     return resolved_curve
 
 
+def _encounter_risk_refusal(actor: ObjectDB, risk_level: str | None) -> ActionResult | None:
+    """Refuse a risk level above the GM's level cap: it sets what the fight pays (#4599).
+
+    The encounter's risk reads on the Legend danger ladder, so the check is the one a GM's
+    declared danger uses (``gm_services.danger_problem``).
+    """
+    if risk_level is None:
+        return None
+    from world.combat.constants import COMBAT_RISK_TO_LEGEND  # noqa: PLC0415
+    from world.gm.services import danger_problem  # noqa: PLC0415
+
+    problem = danger_problem(resolve_account_or_none(actor), COMBAT_RISK_TO_LEGEND[risk_level])
+    return ActionResult(success=False, message=problem) if problem else None
+
+
 def _validate_encounter_settings_kwargs(
     kwargs: dict[str, Any],
 ) -> dict[str, Any] | ActionResult:
@@ -813,6 +828,10 @@ class UpdateEncounterSettingsAction(Action):
         validated = _validate_encounter_settings_kwargs(kwargs)
         if isinstance(validated, ActionResult):
             return validated
+
+        risk_refusal = _encounter_risk_refusal(actor, validated.get("risk_level"))
+        if risk_refusal is not None:
+            return risk_refusal
 
         update_encounter_settings(encounter, **validated)
         return ActionResult(success=True, message="Encounter settings updated.")

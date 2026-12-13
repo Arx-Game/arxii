@@ -308,6 +308,9 @@ prefer reuse-with-extension over build-new — then present consolidations for
 ratification. The `verify-against-code` skill carries the labeling procedure
 (`[BUILT & WIRED]` / `[BUILT, NOT WIRED]` / `[ABSENT]`), the ledger format, and the
 recurring-traps list. **Use it.**
+Every game output (Legend, XP, resonance, money, damage, conditions, check rolls) has one
+owner seam listed in `tools/owned_outputs.py`; a new decider of an existing output is a
+defect (#4599), and the `owned-outputs` hook blocks a new bypass.
 
 **Caller-count is not evidence.** "Nothing calls it" is a syntactic observation standing
 in for a semantic question, and on an open consumption surface — a model field, a

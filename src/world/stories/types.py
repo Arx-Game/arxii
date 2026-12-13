@@ -111,6 +111,7 @@ class StoryLogBeatEntry:
     visible_player_resolution_text: str
     visible_internal_description: str | None  # None hides it for player viewers
     visible_gm_notes: str | None  # None hides it for player viewers
+    visible_danger_declared_after: str | None = None  # None hides it for player viewers
 
 
 @dataclass

@@ -60,31 +60,66 @@ tier.range_description                       # "+250 to +499"
 
 ### Legend System (models.Model)
 
-**Settled, not asserted (#3463, ADR-0249).** Legend is priced at the END of a story
-unit by `world.societies.legend_settlement.settle_legend_for`, the single mint seam.
-Four rules, in order:
+**Settled, not asserted (#3463, ADR-0249; priced by #4599, ADR-4599).** Legend is priced
+at the END of a story unit by `world.societies.legend_settlement.settle_legend_for`, the
+single mint seam. Stories, battles, the `LEGEND_AWARD` effect, standoffs, missions, renown
+awards and the Audere crossing each build one `LegendClaim` (their own world adapted into
+system-agnostic inputs, ADR-0010) and the seam prices it. Per participant:
 
-1. **Per-person peril floor** — each earner's risk priced against their own level,
-   not the party average. Below `LegendSettlementConfig.risk_floor`: **zero**, not a
-   reduced award. Safe play cannot advance anyone.
-2. **Held-objective share** — the shared deed pays the severity-weighted fraction of
-   stakes actually held.
-3. **Station** — `min(earner level, threat level)`, stamped as
-   `LegendEntry.earned_at_level`, never folded into `base_value`.
-4. **Standout pass** — brilliance on a crucial contribution pays even when the unit
+> value = danger x worth x stage x fight size
+
+1. **Danger.** The participant's OWN effective risk (ADR-0077), priced against their own
+   level, pays `RiskCalibration.legend_award` (fallback `RISK_LEGEND_AWARDS`: None 0, Low
+   10, Moderate 50, High 250, Extreme 1500). There is no floor: None pays nothing, any real
+   chance of death pays something, and each step down at least halves the value. Safe play
+   cannot advance anyone.
+2. **Worth.** The sum over held stakes of scope size x severity size x held share. A stake
+   lost adds nothing; a source with no stakes counts as 100%. `ImpactTier` has seven scope
+   steps (Personal, Family, Local, City, Regional, Nation, World).
+3. **Stage.** A beat pays a share (10%) scaled by its **fight size** (skirmish 50, fight 100,
+   major 150, battle 200); the **story end** pays 100% once per table run (per progress
+   record), summing every staked beat that table completed; a **mission end** and an Audere
+   **crossing** pay 100% once.
+4. **Notable foe.** A boss-tier or hero-killer foe at or above the party's average level
+   pays every participant danger x foe size (survived 4, wounded 8, defeated 16), once per
+   foe, never per blow or killing blow.
+5. **Station.** `min(earner level, threat level)`, stamped as `LegendEntry.earned_at_level`,
+   never folded into `base_value`.
+6. **Standout pass.** Brilliance on a crucial contribution pays a solo deed even when the unit
    was lost (ADR-0122, generalized past `Battle`).
 
-`RenownAwardConfig.risk` is a **declared wager, not a payout**: Legend pays on the
-weaker of the author's declaration and the level-priced settled reality, and mints
-nothing without a settled context. #676's three independent scales are preserved —
-a royal wedding stays high Magnitude, NONE Risk: famous, not legendary.
+Every size is a percent in the staff-editable `LegendSize` table (one row per
+`LegendSizeKey`); `LEGEND_SIZE_DEFAULTS` holds the placeholder defaults a missing row falls
+back to. An **outcome degree** (standard 100, good 125, great 175, legendary 250) scales a
+`LEGEND_AWARD` effect's roll. Authored amounts (`RenownAwardConfig.risk`, a mission line's
+amount, an effect's `legend_base_value`, a standoff tier's `legend_value`) are **ceilings**,
+never payouts. #676's three independent scales are preserved: a royal wedding stays high
+Magnitude, NONE Risk: famous, not legendary. The owned-outputs registry
+(#5510, once it lands) is the mechanical check that no Legend writer lives outside the
+seam; until then a few writers of zero or gated value remain beside it (door, feeding,
+ceremony and inventory deeds at 0, and the crafting reward hook). Spreading a tale is unchanged.
 
-Authored tuning: `RiskCalibration.legend_award`, `RenownMagnitudeAward`,
-`LegendSettlementConfig`. Python constants are fallbacks only.
+An encounter's risk level reads on the same danger ladder (Lethal is Extreme) and a GM who is
+not staff may not set one above `GMLevelCap.max_beat_risk`, on telnet and the web alike; the
+declared danger, the telnet `story mark` and the encounter risk all ask
+`world.gm.services.danger_problem`.
+
+A beat that never locked a contract pays nothing unless its GM declared danger afterwards
+when marking it (`BeatCompletion.danger_declared_after`, never above their
+`GMLevelCap.max_beat_risk`), which pays at Personal scope. A contract locks at the higher of
+the beat's own risk and the worst danger on its failure cascade (a later
+beat counts at its risk, a fight linked to a later beat at its risk level; a reachable
+removal is the readiness gate, not a grade). A GM's
+`GMLevelCap.max_impact_tier` caps the reach of any story or stake they write, and
+`MissionTemplate.scope` sizes a mission.
+
+Authored tuning: `LegendSize`, `RiskCalibration.legend_award`, `RenownMagnitudeAward`,
+`LegendSettlementConfig` (standout dials). Python constants are fallbacks only.
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `LegendEntry` | A deed that earns legend for a persona | `persona`, `title`, `description`, `base_value`, `source_note`, `location_note`, `societies_aware` (M2M) |
+| `LegendSize` (#4599) | One staff-editable size percent of the Legend price | `key` (unique, `LegendSizeKey`), `percent` |
+| `LegendEntry` | A deed that earns legend for a persona | `persona`, `title`, `description`, `base_value`, `original_base_value` (value at minting; the honor cap measures from it), `source_note`, `location_note`, `societies_aware` (M2M) |
 | `LegendSpread` | An instance of spreading/embellishing a deed | `legend_entry`, `spreader_persona`, `value_added`, `description`, `method`, `societies_reached` (M2M) |
 | `LegendLevelCalibration` (#3466) | Per-level dials for honoring and deed-granted titles | `level` (unique), `honor_hares_required`, `honor_value_added`, `deed_title_threshold`. Authored content; unguarded lookups (a missing row raises, surfacing on the admin required-content panel rather than silently mispricing an honor) |
 | `LegendHonor` (#3466) | One paid, written testimony to a deed | `deed`, `honorer` (PROTECT — story-significant), `journal_entry`, `deed_story`, `hares` (M2M to Golden Hares spent), `hares_spent`, `value_added`, `established_deed`; unique per (deed, honorer) |
@@ -98,7 +133,7 @@ subject's **fame** (`apply_spread_fame_bump` — fast, larger, and it decays) an
 room traffic, so it amplifies both. Fame tier separately acts as a display
 multiplier on prestige.
 
-#### The Rite of Honors (#3466, ADR-0252, ADR-0253)
+#### The Rite of Honors (#3466, ADR-0253; cap by ADR-4599)
 
 A character spends Golden Hares and writes a public journal to honor another
 character's deed — raising a witnessed deed's `base_value`, or *establishing* a
@@ -108,14 +143,14 @@ the "Rite of Honors" `magic.Ritual` row (`SERVICE` execution kind,
 `hedge_accessible=False` — a Gifted rite by ruling). It works posthumously by
 design: nothing in `honors.py` checks life-state, and nothing should.
 
-**The ceiling rule (ADR-0252).** Honoring may raise a deed's `base_value` only up
-to the anchoring `LegendEvent.base_value` — `headroom = event.base_value -
-deed.base_value`, and a headroom of zero refuses (`DeedAtCeilingError`). Peer
-judgment *redistributes* recognition inside an envelope the event's own
-settlement already proved; it can never invent peril that never happened. That
-is why the rite does not reopen the hole ADR-0249 closed: nothing here mints
-danger, it only moves already-proved value between the event and its deeds.
-Several refinements close gaps that clamp alone doesn't:
+**The cap rule (ADR-4599, superseding ADR-0252).** Honoring may raise a deed's `base_value`
+only up to double its `original_base_value`, written once when the deed was minted:
+`headroom = 2 x original - base_value`, and a headroom of zero refuses
+(`DeedAtCeilingError`). One honor always lands on a deed below its cap, and no number of
+honors passes double. A deed an honor establishes takes its event's value as its original.
+The rite refuses any character one account plays, as well as the honorer's own
+(`CannotHonorOwnAccountError`). `legend_settlement.raise_deed_by_honor` is the one writer.
+Several refinements close gaps that the cap alone doesn't:
 - **Establishing refuses when the honoree already has an active deed anchored to
   that event** (`HonoreeAlreadyAnchoredError`) — otherwise several honorers could
   each establish a separate full-ceiling deed for the same act, uncapping the
@@ -644,7 +679,7 @@ Read-only endpoints under `/api/societies/`:
 | `/standing-declarations/` | `StandingDeclarationViewSet` | Public favor/disfavor declaration history (#3290) — `{id, organization, organization_name, target_persona, target_persona_name, declared_by_persona, declared_by_persona_name, direction, citation, created_at}`; **public** (unlike `/reputations/`), no `delta_applied` (mirrors the reputation viewset's "tier only, never the raw value" convention); writes go through `declare_standing_action`, never a POST here |
 | `/appeals/` | `OrgAppealViewSet` | Appeals to organizations (#3293) — list/retrieve is members + own appeals; `create` lodges, `signon`/`resolve`/`withdraw` detail actions dispatch through the matching Action |
 | `/crown/<city_id>/` | `CrownView` (#4061) | The city's crown, the open bid (tally hidden until close), the last closed bid's tally, the viewer's own vote and weight, `may_call` |
-| `/deeds/` | `DeedViewSet` (#3466) | Public read of every active `LegendEntry` — any authenticated player, including deeds belonging to a persona they don't play (legend is public, like proclamations); `honor` detail action — `POST /deeds/{id}/honor/` `{journal_title, journal_body}` amplifies this deed. Payload includes `ceiling`/`headroom` (against the anchoring event) and `can_honor` (eligibility preview scoped to the requester's own active persona) |
+| `/deeds/` | `DeedViewSet` (#3466) | Public read of every active `LegendEntry` — any authenticated player, including deeds belonging to a persona they don't play (legend is public, like proclamations); `honor` detail action — `POST /deeds/{id}/honor/` `{journal_title, journal_body}` amplifies this deed. Payload includes `ceiling` (double the deed's `original_base_value`)/`headroom` and `can_honor` (eligibility preview scoped to the requester's own active persona) |
 | `/events/` | `LegendEventViewSet` (#3466) | Public read of `LegendEvent` rows; `establish` detail action — `POST /events/{id}/establish/` `{honoree_persona, deed_title, journal_title, journal_body}` mints a fresh deed under that event. Both actions dispatch through `PerformRitualAction` against the seeded "Rite of Honors" ritual, never `honor_deed` directly — mirroring `world.magic.views.RitualPerformView`, so telnet and web converge on one action |
 
 All covenant-backed organizations are excluded from the membership/rank/offer endpoints.

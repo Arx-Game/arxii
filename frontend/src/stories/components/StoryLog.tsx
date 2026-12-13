@@ -12,6 +12,7 @@ import { formatRelativeTime } from '@/lib/relativeTime';
 import { BeatOutcomeBadge } from './BeatOutcomeBadge';
 import { useStoryLog } from '../queries';
 import type { StoryLogBeatEntry, StoryLogEpisodeEntry, StoryLogEntry } from '../types';
+import { riskLabel } from './stakes/constants';
 
 // ---------------------------------------------------------------------------
 // Individual entry renderers
@@ -19,7 +20,12 @@ import type { StoryLogBeatEntry, StoryLogEpisodeEntry, StoryLogEntry } from '../
 
 function BeatCompletionEntry({ entry }: { entry: StoryLogBeatEntry }) {
   const [showInternal, setShowInternal] = useState(false);
-  const hasInternal = entry.internal_description != null || entry.gm_notes != null;
+  const declaredDanger =
+    entry.danger_declared_after && entry.danger_declared_after !== 'none'
+      ? entry.danger_declared_after
+      : null;
+  const hasInternal =
+    entry.internal_description != null || entry.gm_notes != null || declaredDanger != null;
 
   const bodyText =
     entry.player_resolution_text ??
@@ -54,6 +60,12 @@ function BeatCompletionEntry({ entry }: { entry: StoryLogBeatEntry }) {
             {entry.internal_description && (
               <p>
                 <span className="font-medium">Description:</span> {entry.internal_description}
+              </p>
+            )}
+            {declaredDanger && (
+              <p>
+                <span className="font-medium">Danger declared afterwards:</span>{' '}
+                {riskLabel(declaredDanger)}
               </p>
             )}
             {entry.gm_notes && (

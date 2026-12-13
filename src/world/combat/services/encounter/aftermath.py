@@ -95,6 +95,7 @@ def _apply_aftermath_rules(
                 scene=encounter.scene,
                 participants=participants_ctx,
                 interaction=interaction,
+                encounter=encounter,
             ),
         )
         rolls[sheet.pk] = AftermathRoll(
@@ -136,5 +137,7 @@ def _apply_opponent_aftermath_pools(encounter: CombatEncounter, outcome: Encount
         character = opponent.objectdb or ObjectDB()  # unsaved stub — non-character effects only
         apply_pool_deterministically(
             pool=opponent.aftermath_pool,
-            context=ResolutionContext(character=character, scene=encounter.scene),
+            context=ResolutionContext(
+                character=character, scene=encounter.scene, encounter=encounter
+            ),
         )

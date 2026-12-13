@@ -4005,12 +4005,20 @@ paths:
         schema:
           type: string
           enum:
+          - city
+          - family
+          - local
+          - nation
+          - personal
           - regional
-          - table
           - world
         description: |-
-          * `table` - Table
+          * `personal` - Personal
+          * `family` - Family
+          * `local` - Local
+          * `city` - City
           * `regional` - Regional
+          * `nation` - Nation
           * `world` - World
       tags:
       - canon-reviews
@@ -53312,7 +53320,7 @@ components:
           readOnly: true
         tier:
           allOf:
-          - $ref: '#/components/schemas/TierAbfEnum'
+          - $ref: '#/components/schemas/ImpactTierEnum'
           readOnly: true
         status:
           allOf:
@@ -59682,9 +59690,9 @@ components:
         A deed's public detail page (#3466 Task 9): the React deed page's payload.
 
         ``persona`` exposes id + name only (the face, never the account). ``ceiling``
-        is the anchoring event's ``base_value`` — null when the deed has no event, in
-        which case ``can_honor.reason`` says so in plain words (an unanchored deed
-        cannot be honored). ``can_honor`` needs ``context["viewer_persona"]``, set by
+        is double the value the deed was minted at (#4599) — null when the deed has no event,
+        in which case ``can_honor.reason`` says so in plain words (an unanchored deed cannot
+        be honored). ``can_honor`` needs ``context["viewer_persona"]``, set by
         the viewset from the requester's active persona (or ``None``).
       properties:
         id:
@@ -68668,13 +68676,21 @@ components:
       - until
     ImpactTierEnum:
       enum:
-      - table
+      - personal
+      - family
+      - local
+      - city
       - regional
+      - nation
       - world
       type: string
       description: |-
-        * `table` - Table
+        * `personal` - Personal
+        * `family` - Family
+        * `local` - Local
+        * `city` - City
         * `regional` - Regional
+        * `nation` - Nation
         * `world` - World
     IncomeStreamRow:
       type: object
@@ -74292,6 +74308,19 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         base_weight:
           type: integer
           maximum: 2147483647
@@ -74398,6 +74427,19 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         base_weight:
           type: integer
           maximum: 2147483647
@@ -74530,6 +74572,19 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         base_weight:
           type: integer
           maximum: 2147483647
@@ -86802,6 +86857,19 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing this mission puts at stake is (#4599): a family, a city, a nation. Priced with the mission's risk when it pays its end Legend. ``arc_scope`` is where the mission is offered, not how big it is.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         base_weight:
           type: integer
           maximum: 2147483647
@@ -87712,6 +87780,19 @@ components:
           - $ref: '#/components/schemas/SeverityEnum'
           minimum: 0
           maximum: 32767
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         subject_sheet:
           type: integer
           description: For NPC_FATE / PERSONAL_JEOPARDY subjects. Nulls if the sheet
@@ -88054,10 +88135,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/ImpactTierEnum'
           description: |-
-            Story-side canon-impact tier (#2003). TABLE is never reviewed; REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff sign-off before staked beats pay (auto-downgrade, never hard-block).
+            How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
 
-            * `table` - Table
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
             * `regional` - Regional
+            * `nation` - Nation
             * `world` - World
         covenant:
           type: integer
@@ -99434,6 +99519,19 @@ components:
           - $ref: '#/components/schemas/SeverityEnum'
           minimum: 0
           maximum: 32767
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         subject_sheet:
           type: integer
           description: For NPC_FATE / PERSONAL_JEOPARDY subjects. Nulls if the sheet
@@ -99636,6 +99734,19 @@ components:
           - $ref: '#/components/schemas/SeverityEnum'
           minimum: 0
           maximum: 32767
+        scope:
+          allOf:
+          - $ref: '#/components/schemas/ImpactTierEnum'
+          description: |-
+            How big the thing wagered is (#4599): a family, a city, a nation. Priced with severity when the stake is held. Never wider than the story's reach or the authoring GM's level cap; a personal-jeopardy stake is always Personal.
+
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
+            * `regional` - Regional
+            * `nation` - Nation
+            * `world` - World
         subject_sheet:
           type: integer
           description: For NPC_FATE / PERSONAL_JEOPARDY subjects. Nulls if the sheet
@@ -101163,10 +101274,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/ImpactTierEnum'
           description: |-
-            Story-side canon-impact tier (#2003). TABLE is never reviewed; REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff sign-off before staked beats pay (auto-downgrade, never hard-block).
+            How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
 
-            * `table` - Table
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
             * `regional` - Regional
+            * `nation` - Nation
             * `world` - World
         owners:
           type: array
@@ -101269,10 +101384,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/ImpactTierEnum'
           description: |-
-            Story-side canon-impact tier (#2003). TABLE is never reviewed; REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff sign-off before staked beats pay (auto-downgrade, never hard-block).
+            How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
 
-            * `table` - Table
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
             * `regional` - Regional
+            * `nation` - Nation
             * `world` - World
         covenant:
           type: integer
@@ -101513,10 +101632,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/ImpactTierEnum'
           description: |-
-            Story-side canon-impact tier (#2003). TABLE is never reviewed; REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff sign-off before staked beats pay (auto-downgrade, never hard-block).
+            How far this story reaches (#2003, #4599). Personal to Local are never reviewed; City and Regional get the review Regional gets (it auto-clears for GMs whose level cap says so); Nation and World get the review World gets, which needs staff sign-off before staked beats pay (auto-downgrade, never hard-block). A stake's scope may not exceed it.
 
-            * `table` - Table
+            * `personal` - Personal
+            * `family` - Family
+            * `local` - Local
+            * `city` - City
             * `regional` - Regional
+            * `nation` - Nation
             * `world` - World
         owners_count:
           type: integer
@@ -104882,16 +105005,6 @@ components:
         * `elite` - Elite
         * `boss` - Boss
         * `hero_killer` - Hero Killer
-    TierAbfEnum:
-      enum:
-      - table
-      - regional
-      - world
-      type: string
-      description: |-
-        * `table` - Table
-        * `regional` - Regional
-        * `world` - World
     TierE4cEnum:
       enum:
       - empire

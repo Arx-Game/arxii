@@ -85,18 +85,19 @@ def escalation_tier_for_story(story: Story) -> str:
 
     Returns an ``ImpactTier`` value.
     """
-    from world.societies.constants import RenownRisk  # noqa: PLC0415
-    from world.stories.constants import (  # noqa: PLC0415
+    from world.societies.constants import (  # noqa: PLC0415
         ImpactTier,
-        StakeSubjectKind,
-        StoryScope,
+        RenownRisk,
+        canon_review_class,
+        impact_tier_rank,
     )
+    from world.stories.constants import StakeSubjectKind, StoryScope  # noqa: PLC0415
 
     if story.scope not in (StoryScope.GROUP, StoryScope.GLOBAL):
         return story.impact_tier
-    if story.impact_tier == ImpactTier.WORLD:
-        # Already the highest — no further escalation possible.
-        return ImpactTier.WORLD
+    if canon_review_class(story.impact_tier) == ImpactTier.WORLD:
+        # Already the highest review class: no further escalation possible.
+        return story.impact_tier
 
     story_beats = Beat.objects.filter(episode__chapter__story=story)
     escalates = story_beats.filter(
@@ -106,7 +107,7 @@ def escalation_tier_for_story(story: Story) -> str:
     if not escalates:
         escalates = story_beats.filter(risk=RenownRisk.EXTREME).exists()
 
-    if escalates:
+    if escalates and impact_tier_rank(story.impact_tier) < impact_tier_rank(ImpactTier.REGIONAL):
         return ImpactTier.REGIONAL
     return story.impact_tier
 
@@ -172,11 +173,12 @@ def ensure_canon_review_for_story(story: Story, gm_profile: GMProfile | None) ->
     CLEARED, nothing PENDING left to match) would open and immediately
     auto-clear a brand new review every time it's called.
     """
-    from world.stories.constants import ImpactTier  # noqa: PLC0415
+    from world.societies.constants import ImpactTier, canon_review_class  # noqa: PLC0415
 
-    tier_order = [ImpactTier.TABLE, ImpactTier.REGIONAL, ImpactTier.WORLD]
-    tier = escalation_tier_for_story(story)
-    if tier == ImpactTier.TABLE:
+    tier_order = [ImpactTier.REGIONAL, ImpactTier.WORLD]
+    # A review is requested at its class (Regional or World), whatever step the story is at.
+    tier = canon_review_class(escalation_tier_for_story(story))
+    if tier is None:
         return None
 
     cleared = (

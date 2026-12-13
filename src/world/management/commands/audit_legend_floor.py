@@ -13,7 +13,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
-from world.missions.constants import LEGEND_RISK_FLOOR_TIER, DeedRewardSink
+from world.missions.constants import LEGEND_REWARD_MIN_TIER, DeedRewardSink
 from world.missions.models import MissionOptionRouteReward, MissionRenownAward, MissionTemplate
 from world.societies.constants import RenownRisk
 
@@ -75,7 +75,7 @@ class Command(BaseCommand):
             template = _template_for_reward(reward)
             if template is None:
                 continue
-            if template.risk_tier >= LEGEND_RISK_FLOOR_TIER and not template.level_band_max:
+            if template.risk_tier >= LEGEND_REWARD_MIN_TIER and not template.level_band_max:
                 violations.append(
                     f"  Reward {reward.pk} → template '{template.name}' "
                     f"(risk_tier={template.risk_tier}, no level_band_max — "
@@ -92,7 +92,7 @@ class Command(BaseCommand):
             template = _template_for_reward(reward)
             if template is None:
                 continue
-            if template.risk_tier < LEGEND_RISK_FLOOR_TIER:
+            if template.risk_tier < LEGEND_REWARD_MIN_TIER:
                 violations.append(
                     f"  Reward {reward.pk} → template '{template.name}' "
                     f"(risk_tier={template.risk_tier})"
@@ -101,7 +101,7 @@ class Command(BaseCommand):
 
     def _check_renown_awards(self) -> list[str]:
         """Check MissionRenownAward rows with legend-paying risk."""
-        legend_paying = {RenownRisk.HIGH.value, RenownRisk.EXTREME.value}
+        legend_paying = {r for r in RenownRisk.values if r != RenownRisk.NONE.value}
         violations: list[str] = []
         for award in MissionRenownAward.objects.filter(
             risk__in=legend_paying,
@@ -109,7 +109,7 @@ class Command(BaseCommand):
             template = _template_for_award(award)
             if template is None:
                 continue
-            if template.risk_tier < LEGEND_RISK_FLOOR_TIER:
+            if template.risk_tier < LEGEND_REWARD_MIN_TIER:
                 violations.append(
                     f"  RenownAward {award.pk} (risk={award.risk}) → template "
                     f"'{template.name}' (risk_tier={template.risk_tier})"

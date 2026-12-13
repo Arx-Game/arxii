@@ -7599,3 +7599,134 @@ def _review_visibility() -> dict[str, object]:
 
 def _review_entry(kind: str, name: str) -> dict[str, object]:
     return {**_review_visibility(), "kind": kind, "name": name, "description": ""}
+
+
+@dataclass(frozen=True)
+class LegendScopeSeed:
+    """What `frontend/e2e/evidence/legend-scope-4599.spec.ts` reads back (#4599)."""
+
+    story_id: int
+    story_title: str
+    gm_account: str
+    gm_password: str
+    stake_beat_id: int
+    open_beat_id: int
+    logged_beat_id: int
+
+
+LEGEND_SCOPE_STORY = "The Siege of Holloway Ford"
+LEGEND_SCOPE_GM = "rt_4599_gm"
+LEGEND_SCOPE_STAFF = "rt_4599_staff"
+
+
+def seed_legend_scope_spec() -> LegendScopeSeed:
+    """Everything the #4599 evidence spec reads, in an ``rt_`` database only.
+
+    ``rt_4599_gm`` is a GM of level GM (her rank may write danger up to High and stories up
+    to Regional) and the Lead GM of "The Siege of Holloway Ford", a group story with one
+    episode and three GM-marked beats: one holds a Dire stake at Local scope (the stake form),
+    one is still open (the Mark beat dialog), and one was marked a Success with High danger
+    declared afterwards (the story log). Idempotent: a second run changes nothing.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from world.gm.constants import GMLevel  # noqa: PLC0415
+    from world.gm.factories import (  # noqa: PLC0415
+        GMProfileFactory,
+        GMTableFactory,
+        seed_default_gm_level_caps,
+    )
+    from world.gm.models import GMProfile, GMTable  # noqa: PLC0415
+    from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome, BeatPredicateType, StoryScope  # noqa: PLC0415
+    from world.stories.factories import (  # noqa: PLC0415
+        BeatFactory,
+        ChapterFactory,
+        EpisodeFactory,
+        GroupStoryProgressFactory,
+        StakeFactory,
+        StoryFactory,
+    )
+    from world.stories.models import Beat, GroupStoryProgress, Stake, Story  # noqa: PLC0415
+    from world.stories.services.beats import record_gm_marked_outcome  # noqa: PLC0415
+
+    _require_throwaway_database()
+    seed_default_gm_level_caps()
+    staff = _levels_account(LEGEND_SCOPE_STAFF, staff=True)
+    account = _levels_account(LEGEND_SCOPE_GM, staff=False)
+
+    with transaction.atomic():
+        profile = GMProfile.objects.filter(account=account).first() or GMProfileFactory(
+            account=account, approved_by=staff
+        )
+        profile.level = GMLevel.GM
+        profile.save(update_fields=["level"])
+        table = GMTable.objects.filter(gm=profile).first() or GMTableFactory(
+            gm=profile, name="Holloway Ford Table"
+        )
+        story = Story.objects.filter(title=LEGEND_SCOPE_STORY).first()
+        if story is None:
+            story = StoryFactory(
+                title=LEGEND_SCOPE_STORY,
+                description="A river town holds a ford against a raiding host.",
+                scope=StoryScope.GROUP,
+                primary_table=table,
+                owners=[account],
+            )
+            chapter = ChapterFactory(story=story, title="The Ford", order=1, is_active=True)
+            episode = EpisodeFactory(chapter=chapter, title="The Host Arrives", order=1)
+            stake_beat = BeatFactory(
+                episode=episode,
+                predicate_type=BeatPredicateType.GM_MARKED,
+                internal_description="Hold the ford at nightfall",
+                player_hint="Hold the ford",
+                risk=RenownRisk.HIGH,
+                target_level=3,
+                outcome=BeatOutcome.UNSATISFIED,
+            )
+            StakeFactory(
+                beat=stake_beat,
+                severity=StakeSeverity.DIRE,
+                scope=ImpactTier.LOCAL,
+                subject_label="The town of Holloway Ford",
+                player_summary="The town burns if the ford falls.",
+            )
+            BeatFactory(
+                episode=episode,
+                predicate_type=BeatPredicateType.GM_MARKED,
+                internal_description="Parley with the raiders' envoy",
+                player_hint="Parley at the ford",
+                outcome=BeatOutcome.UNSATISFIED,
+            )
+            BeatFactory(
+                episode=episode,
+                predicate_type=BeatPredicateType.GM_MARKED,
+                internal_description="Defend the mill",
+                player_hint="Defend the mill",
+                outcome=BeatOutcome.UNSATISFIED,
+            )
+            GroupStoryProgressFactory(story=story, gm_table=table, current_episode=episode)
+        beats = list(Beat.objects.filter(episode__chapter__story=story).order_by("pk"))
+        stake_beat, open_beat, logged_beat = beats
+        if logged_beat.outcome == BeatOutcome.UNSATISFIED:
+            progress = GroupStoryProgress.objects.get(story=story)
+            record_gm_marked_outcome(
+                progress=progress,
+                beat=logged_beat,
+                outcome=BeatOutcome.SUCCESS,
+                gm_notes="The mill held, and the miller's family lived.",
+                resolved_by=profile,
+                danger_declared_after=RenownRisk.HIGH,
+            )
+        if not Stake.objects.filter(beat=stake_beat).exists():
+            msg = "The stake beat lost its stake; delete the story and seed again."
+            raise RuntimeError(msg)
+    return LegendScopeSeed(
+        story_id=story.pk,
+        story_title=story.title,
+        gm_account=LEGEND_SCOPE_GM,
+        gm_password=LEVELS_SPEC_PASSWORD,
+        stake_beat_id=stake_beat.pk,
+        open_beat_id=open_beat.pk,
+        logged_beat_id=logged_beat.pk,
+    )

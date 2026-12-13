@@ -7,14 +7,12 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
-from world.societies.constants import RenownRisk
+from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
     CanonReviewStatus,
-    ImpactTier,
     StakeResolutionColumn,
-    StakeSeverity,
     StoryMaturity,
 )
 from world.stories.factories import (
@@ -45,10 +43,10 @@ from world.stories.services.stakes import validate_stakes_readiness
 class ImpactTierFieldTests(TestCase):
     def test_story_defaults_to_table_tier(self) -> None:
         story = Story.objects.create(title="T", description="")
-        self.assertEqual(story.impact_tier, ImpactTier.TABLE)
+        self.assertEqual(story.impact_tier, ImpactTier.LOCAL)
 
     def test_impact_tier_choices_round_trip(self) -> None:
-        for tier in (ImpactTier.TABLE, ImpactTier.REGIONAL, ImpactTier.WORLD):
+        for tier in (ImpactTier.LOCAL, ImpactTier.REGIONAL, ImpactTier.WORLD):
             story = Story.objects.create(title=f"Story {tier}", description="", impact_tier=tier)
             story.refresh_from_db()
             self.assertEqual(story.impact_tier, tier)
@@ -171,7 +169,7 @@ class EnsureCanonReviewForStoryTests(TestCase):
         seed_default_gm_level_caps()
 
     def test_table_tier_creates_no_review(self) -> None:
-        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.TABLE)
+        story = Story.objects.create(title="T", description="", impact_tier=ImpactTier.LOCAL)
         result = ensure_canon_review_for_story(story, None)
         self.assertIsNone(result)
         self.assertFalse(CanonReview.objects.filter(story=story).exists())
@@ -222,12 +220,12 @@ class EnsureCanonReviewForStoryTests(TestCase):
         though its authored impact_tier is still TABLE."""
         from world.stories.constants import StoryScope
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         review = ensure_canon_review_for_story(story, None)
         self.assertIsNotNone(review)
         self.assertEqual(review.tier, ImpactTier.REGIONAL)
-        self.assertEqual(story.impact_tier, ImpactTier.TABLE)
+        self.assertEqual(story.impact_tier, ImpactTier.LOCAL)
 
 
 class ReadinessEnsuresCanonReviewTests(TestCase):
@@ -241,7 +239,7 @@ class ReadinessEnsuresCanonReviewTests(TestCase):
     def test_group_story_extreme_beat_gets_a_review_on_readiness_check(self) -> None:
         from world.stories.constants import StoryScope
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         self.assertFalse(CanonReview.objects.filter(story=story).exists())
 
@@ -257,7 +255,7 @@ class ReadinessEnsuresCanonReviewTests(TestCase):
         lead_gm = GMProfileFactory(level=GMLevel.EXPERIENCED)
         table = GMTableFactory(gm=lead_gm)
         story = StoryFactory(
-            scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE, primary_table=table
+            scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL, primary_table=table
         )
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
 
@@ -267,7 +265,7 @@ class ReadinessEnsuresCanonReviewTests(TestCase):
         self.assertEqual(review.status, CanonReviewStatus.CLEARED)
 
     def test_character_scope_story_never_gets_a_review_from_readiness(self) -> None:
-        story = StoryFactory(impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
 
         validate_stakes_readiness(beat)
@@ -332,7 +330,7 @@ class CanonReviewReadinessIntegrationTests(TestCase):
         self.assertFalse(any("canon" in p.lower() for p in report.problems))
 
     def test_table_tier_beat_has_no_canon_problem(self) -> None:
-        story = StoryFactory(impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(impact_tier=ImpactTier.LOCAL)
         beat = BeatFactory(
             episode__chapter__story=story,
             risk=RenownRisk.HIGH,
@@ -372,16 +370,16 @@ class EscalationHeuristicTests(TestCase):
         from world.stories.constants import StoryScope
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.CHARACTER, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.CHARACTER, impact_tier=ImpactTier.LOCAL)
         # Even an EXTREME-risk beat does not escalate a CHARACTER-scope story.
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
-        self.assertEqual(escalation_tier_for_story(story), ImpactTier.TABLE)
+        self.assertEqual(escalation_tier_for_story(story), ImpactTier.LOCAL)
 
     def test_group_story_with_extreme_risk_escalates_to_regional(self) -> None:
         from world.stories.constants import StoryScope
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.EXTREME)
         self.assertEqual(escalation_tier_for_story(story), ImpactTier.REGIONAL)
 
@@ -390,7 +388,7 @@ class EscalationHeuristicTests(TestCase):
         from world.stories.constants import StakeSubjectKind, StoryScope
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
         StakeFactory(
             beat=beat,
@@ -413,10 +411,10 @@ class EscalationHeuristicTests(TestCase):
         from world.stories.constants import StoryScope
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
         # A HIGH (non-EXTREME) beat with no FACTION stake does not escalate.
         BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
-        self.assertEqual(escalation_tier_for_story(story), ImpactTier.TABLE)
+        self.assertEqual(escalation_tier_for_story(story), ImpactTier.LOCAL)
 
     def test_organization_faction_stake_alone_does_not_escalate(self) -> None:
         """Only society-level FACTION subjects escalate (per spec); an
@@ -425,7 +423,7 @@ class EscalationHeuristicTests(TestCase):
         from world.stories.constants import StakeSubjectKind, StoryScope
         from world.stories.services.canon_review import escalation_tier_for_story
 
-        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GROUP, impact_tier=ImpactTier.LOCAL)
         beat = BeatFactory(episode__chapter__story=story, risk=RenownRisk.HIGH)
         StakeFactory(
             beat=beat,
@@ -433,7 +431,7 @@ class EscalationHeuristicTests(TestCase):
             subject_organization=OrganizationFactory(),
             severity=StakeSeverity.SETBACK,
         )
-        self.assertEqual(escalation_tier_for_story(story), ImpactTier.TABLE)
+        self.assertEqual(escalation_tier_for_story(story), ImpactTier.LOCAL)
 
 
 class GlobalActivationGateTests(TestCase):
@@ -467,7 +465,7 @@ class GlobalActivationGateTests(TestCase):
         from world.stories.constants import StoryScope
         from world.stories.services.progress import create_global_progress
 
-        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.TABLE)
+        story = StoryFactory(scope=StoryScope.GLOBAL, impact_tier=ImpactTier.LOCAL)
         progress = create_global_progress(story=story)
         self.assertEqual(progress.story, story)
 

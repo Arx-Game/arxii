@@ -18,14 +18,13 @@ from world.roster.models import RosterTenure
 from world.scenes.clock_services import open_clock_for_beat
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction, Scene
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.societies.factories import OrganizationFactory, SocietyFactory
 from world.stories.constants import (
     BeatKind,
     BeatOutcome,
     CrossoverInviteStatus,
     CustodyClearanceStatus,
-    StakeSeverity,
     StakeSubjectKind,
     StoryScope,
 )

@@ -17,20 +17,6 @@ class StoryScope(models.TextChoices):
     GLOBAL = "global", "Global"
 
 
-class ImpactTier(models.TextChoices):
-    """Story-side canon-impact tier — how far this story touches the shared world (#2003).
-
-    Orthogonal to combat.StakesLevel (GM access scope) and Beat.risk (declared
-    magnitude): this is the story-level review axis. TABLE is never reviewed;
-    REGIONAL auto-clears for EXPERIENCED+ GMs; WORLD requires staff sign-off
-    before staked beats pay (auto-downgrade, never hard-block).
-    """
-
-    TABLE = "table", "Table"
-    REGIONAL = "regional", "Regional"
-    WORLD = "world", "World"
-
-
 class CanonReviewStatus(models.TextChoices):
     """Lifecycle of a CanonReview request (#2003)."""
 
@@ -165,22 +151,6 @@ class StoryEpisodeStatus(models.TextChoices):
     READY_TO_RESOLVE = "ready_to_resolve", "Ready to resolve (auto-advance possible)"
     READY_TO_SCHEDULE = "ready_to_schedule", "Ready to schedule GM session"
     SCHEDULED = "scheduled", "GM session scheduled"
-
-
-class StakeSeverity(models.IntegerChoices):
-    """How bad losing (or how good winning) a single stake is.
-
-    The calibration bands in RiskCalibration compare against these values:
-    total-wagered floor (sum across a beat's stakes) and single-stake ceiling.
-    REMOVAL is the character-loss band — a stake at this severity satisfies the
-    jeopardy-reachability rule (#1770 chain rule) by itself.
-    """
-
-    SETBACK = 1, "Setback"
-    COSTLY = 2, "Costly"
-    GRAVE = 3, "Grave"
-    DIRE = 4, "Dire"
-    REMOVAL = 5, "Removal from play"
 
 
 class StakeSubjectKind(models.TextChoices):

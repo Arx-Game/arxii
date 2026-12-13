@@ -342,6 +342,7 @@ class LegendEntryFactory(factory_django.DjangoModelFactory):
     title = factory.Sequence(lambda n: f"Legendary Deed {n}")
     description = factory.Faker("paragraph")
     base_value = factory.Faker("random_int", min=1, max=100)
+    original_base_value = factory.SelfAttribute("base_value")
     source_note = factory.Faker("sentence")
     location_note = factory.Faker("sentence")
     source_type = None

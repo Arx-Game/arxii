@@ -27,9 +27,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.missions.constants import (
-    LEGEND_RISK_FLOOR_TIER,
     MISSION_RISK_ACK_TIER,
     SOLO_DARKNESS_WARNING,
+    SOLO_WARNING_RISK_TIER,
     MissionStatus,
 )
 from world.missions.models import MissionInstance, MissionParticipant, MissionRiskAcknowledgement
@@ -119,7 +119,7 @@ def _require_risk_acknowledgement(
     # #2051: append the solo darkness warning when the risk is at legend floor,
     # the party is solo (no other participants), and the character has no
     # engaged covenant vow.
-    if template.risk_tier >= LEGEND_RISK_FLOOR_TIER and _is_solo_without_vow(persona):
+    if template.risk_tier >= SOLO_WARNING_RISK_TIER and _is_solo_without_vow(persona):
         summaries.append(SOLO_DARKNESS_WARNING)
     msg = (
         f"Offer {offer.pk} (template {template.pk!r}, risk_tier {template.risk_tier}, "
