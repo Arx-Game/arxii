@@ -412,6 +412,22 @@ repos:
         # (destroy it), both in src/world/items/services/usage.py, may delete. Tests are
         # excluded. Suppress with `# noqa: ITEM_DELETE <reason>`; a bare token is still a
         # finding.
+      - id: owned-outputs
+        name: Reject a new writer of a game output outside its owner seam (count may only go down)
+        entry: uv run python tools/lint_owned_outputs.py
+        language: system
+        pass_filenames: false
+        files: ^(src/.*\.py|tools/(lint_)?owned_outputs\.py)$
+        # #4599 (2026-12-11): Legend was priced in five places beside its one seam,
+        # settle_legend_for. The owner's rule: every award of an output goes through one
+        # shared interface that decides its amount; no system prices it itself.
+        # tools/owned_outputs.py lists each output (Legend, XP, resonance, money, damage,
+        # conditions, check rolls), its owner, the low-level writers only the owner may
+        # use, and a grandfathered file: count list that may only go down. The hook scans
+        # all of src/ (counts are per file, so it ignores the file list). Tests, factories
+        # and migrations are skipped. Suppress one line with
+        # `# noqa: OWNED_OUTPUT <reason>`; a bare token is still a finding. The
+        # parallel-decider-reviewer agent covers what static analysis cannot see.
       - id: evennia-desc-attribute
         name: Reject Evennia's desc Attribute (nothing renders it)
         entry: uv run python tools/lint_evennia_desc_attribute.py
