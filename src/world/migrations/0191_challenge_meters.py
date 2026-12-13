@@ -35,9 +35,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "low",
-                    models.CharField(
-                        default="0", help_text="A number or formula.", max_length=512
-                    ),
+                    models.CharField(default="0", help_text="A number or formula.", max_length=512),
                 ),
                 (
                     "high",
@@ -47,9 +45,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "start",
-                    models.CharField(
-                        default="5", help_text="A number or formula.", max_length=512
-                    ),
+                    models.CharField(default="5", help_text="A number or formula.", max_length=512),
                 ),
                 ("two_way", models.BooleanField(default=True)),
                 ("lower_label", models.CharField(blank=True, max_length=120)),
@@ -241,9 +237,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "low",
-                    models.CharField(
-                        default="0", help_text="A number or formula.", max_length=512
-                    ),
+                    models.CharField(default="0", help_text="A number or formula.", max_length=512),
                 ),
                 (
                     "high",
@@ -253,9 +247,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "start",
-                    models.CharField(
-                        default="5", help_text="A number or formula.", max_length=512
-                    ),
+                    models.CharField(default="5", help_text="A number or formula.", max_length=512),
                 ),
                 ("two_way", models.BooleanField(default=True)),
                 ("lower_label", models.CharField(blank=True, max_length=120)),
@@ -683,9 +675,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="meterreceipt",
-            index=models.Index(
-                fields=["state", "clock", "-at"], name="meter_clock_index"
-            ),
+            index=models.Index(fields=["state", "clock", "-at"], name="meter_clock_index"),
         ),
         migrations.AddConstraint(
             model_name="meterreceipt",
@@ -695,9 +685,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="meterfiredrule",
-            constraint=models.UniqueConstraint(
-                fields=("state", "rule"), name="unique_meter_fired"
-            ),
+            constraint=models.UniqueConstraint(fields=("state", "rule"), name="unique_meter_fired"),
         ),
         migrations.AddConstraint(
             model_name="persuasioncontest",
@@ -713,9 +701,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="persuasioncontest",
             constraint=models.UniqueConstraint(
-                condition=models.Q(
-                    ("closed_at__isnull", True), ("scene__isnull", False)
-                ),
+                condition=models.Q(("closed_at__isnull", True), ("scene__isnull", False)),
                 fields=("actor", "target", "scene"),
                 name="one_live_scene_persuasion",
             ),
@@ -723,9 +709,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="persuasioncontest",
             constraint=models.UniqueConstraint(
-                condition=models.Q(
-                    ("closed_at__isnull", True), ("encounter__isnull", False)
-                ),
+                condition=models.Q(("closed_at__isnull", True), ("encounter__isnull", False)),
                 fields=("actor", "target", "encounter"),
                 name="one_live_encounter_persuasion",
             ),
