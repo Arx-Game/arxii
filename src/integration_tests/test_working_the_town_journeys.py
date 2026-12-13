@@ -808,7 +808,8 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         self.telnet(self.ysmay, "persona mask Stag Mask")
         self.telnet(self.hobb, "scene start The Masked Hour")
         before = Interaction.objects.count()
-        with force_check_outcome(self.miss):
+        # Hobb's roll, then Ysmay's notice roll: both miss, so nobody is told anything.
+        with force_check_outcome(self.miss, self.miss):
             self.telnet(self.hobb, "identify Stag Mask")
         self.assertEqual(Interaction.objects.count(), before)
         self.assertNotIn("Hobb", self.said(self.maud))
