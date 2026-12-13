@@ -1,3 +1,5 @@
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { usePoseReadTracking } from './usePoseReadTracking';
@@ -17,9 +19,17 @@ class MockIntersectionObserver {
 }
 
 describe('usePoseReadTracking', () => {
+  let client: QueryClient;
+  function renderTracker() {
+    return renderHook(() => usePoseReadTracking(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client }, children),
+    });
+  }
   let observerInstance: MockIntersectionObserver;
 
   beforeEach(() => {
+    client = new QueryClient();
     vi.useFakeTimers();
     vi.stubGlobal(
       'IntersectionObserver',
@@ -52,8 +62,65 @@ describe('usePoseReadTracking', () => {
     vi.restoreAllMocks();
   });
 
+  it('refreshes the scene, History and roster once per successful batch', async () => {
+    client.setQueryData(['account'], { id: 7 });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderTracker();
+    const elements = [document.createElement('div'), document.createElement('div')];
+    elements.forEach((el, id) =>
+      result.current.observe(el, { id: id + 1, timestamp: '2026-01-01T00:00:00Z' })
+    );
+    observerInstance.trigger(elements.map((target) => ({ target, isIntersecting: true })));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    expect(playQueries.markPosesRead).toHaveBeenCalledTimes(1);
+    for (const key of [
+      'scene-interactions',
+      'play-conversations',
+      'play-search',
+      'play-reference',
+      'play-threads',
+      'my-roster-entries',
+    ]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+    }
+    expect(invalidate).toHaveBeenCalledTimes(6);
+    expect(client.getQueryData(['confirmed-pose-reads', 7])).toEqual(
+      new Set(['1:2026-01-01T00:00:00Z', '2:2026-01-01T00:00:00Z'])
+    );
+  });
+
+  it('requires one continuous second of focus after a blur during dwell', () => {
+    const { result } = renderTracker();
+    const el = document.createElement('div');
+    result.current.observe(el, { id: 42, timestamp: '2026-01-01T00:00:00Z' });
+    observerInstance.trigger([{ target: el, isIntersecting: true }]);
+    vi.advanceTimersByTime(600);
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(3100);
+    expect(playQueries.markPosesRead).not.toHaveBeenCalled();
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    window.dispatchEvent(new Event('focus'));
+    vi.advanceTimersByTime(3100);
+    expect(playQueries.markPosesRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending batch if the active account changes before flush', () => {
+    client.setQueryData(['account'], { id: 11 });
+    const { result } = renderTracker();
+    const el = document.createElement('div');
+    result.current.observe(el, { id: 42, timestamp: '2026-01-01T00:00:00Z' });
+    observerInstance.trigger([{ target: el, isIntersecting: true }]);
+    vi.advanceTimersByTime(1100);
+    client.setQueryData(['account'], { id: 22 });
+    vi.advanceTimersByTime(2100);
+    expect(playQueries.markPosesRead).not.toHaveBeenCalled();
+  });
+
   it('marks a pose read after it has been visible for 1 second', () => {
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 42, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -75,7 +142,7 @@ describe('usePoseReadTracking', () => {
   });
 
   it('does not mark read if the pose leaves view before 1 second', () => {
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 7, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -98,9 +165,11 @@ describe('usePoseReadTracking', () => {
     // rejects unhandled during it, so this test's mere completion (no
     // uncaught-rejection failure) is part of what it proves.
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    client.setQueryData(['account'], { id: 7 });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
     vi.mocked(playQueries.markPosesRead).mockRejectedValueOnce(new Error('network blip'));
 
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 1, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -116,6 +185,7 @@ describe('usePoseReadTracking', () => {
       { id: 1, timestamp: '2026-01-01T00:00:00Z' },
     ]);
     expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to mark poses read', expect.any(Error));
+    expect(invalidate).not.toHaveBeenCalled();
 
     // The hook itself must still work for a later pose — a rejected flush
     // must not corrupt or wedge the queue/timer state for the next cycle.
@@ -139,7 +209,7 @@ describe('usePoseReadTracking', () => {
     // FLUSH_INTERVAL_MS (2s) worth of dwell-completed poses were silently
     // dropped when the reader unmounted (e.g. navigating away from a scene)
     // before the periodic flush timer got a chance to fire.
-    const { result, unmount } = renderHook(() => usePoseReadTracking());
+    const { result, unmount } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 99, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -161,7 +231,7 @@ describe('usePoseReadTracking', () => {
     // waiting indefinitely for some unrelated future pose to dwell-complete
     // and re-trigger scheduling; every queued item eventually reaches
     // markPosesRead from this one burst alone.
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const elements = Array.from({ length: 45 }, () => document.createElement('div'));
     elements.forEach((el, i) =>
       result.current.observe(el, { id: i, timestamp: `2026-01-01T00:00:00Z` })
@@ -189,7 +259,7 @@ describe('usePoseReadTracking', () => {
     // never started their dwell timer at all.
     vi.mocked(document.hasFocus).mockReturnValue(false);
 
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 55, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -225,7 +295,7 @@ describe('usePoseReadTracking', () => {
     // If the element was already intersecting AND focused (the ordinary
     // case), a subsequent visibilitychange/focus event must not start a
     // second, overlapping dwell timer for it (double-counting risk).
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     result.current.observe(el, { id: 8, timestamp: '2026-01-01T00:00:00Z' });
 
@@ -253,7 +323,7 @@ describe('usePoseReadTracking', () => {
     const addWinListener = vi.spyOn(window, 'addEventListener');
     const removeWinListener = vi.spyOn(window, 'removeEventListener');
 
-    const { unmount } = renderHook(() => usePoseReadTracking());
+    const { unmount } = renderTracker();
     expect(addDocListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
     expect(addWinListener).toHaveBeenCalledWith('focus', expect.any(Function));
 
@@ -263,7 +333,7 @@ describe('usePoseReadTracking', () => {
     expect(removeWinListener).toHaveBeenCalledWith('focus', expect.any(Function));
   });
   it('keeps ephemeral reads tab-local and never sends an ephemeral ID to the API', () => {
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     const pose = {
       id: 'ephemeral-7',
@@ -282,7 +352,7 @@ describe('usePoseReadTracking', () => {
   });
 
   it('does not mark a collapsed pose until its final body becomes eligible', () => {
-    const { result } = renderHook(() => usePoseReadTracking());
+    const { result } = renderTracker();
     const el = document.createElement('div');
     const pose = { id: 73, timestamp: '2026-01-01T00:00:00Z', readEligible: false };
     const cleanup = result.current.observe(el, pose);

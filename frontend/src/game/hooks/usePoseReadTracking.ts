@@ -1,3 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { readAgain } from '@/lib/readAgain';
+import { confirmedReadsKey, poseReceiptKey, sceneFeedAllKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { markPosesRead } from '../playQueries';
 
@@ -42,7 +45,23 @@ const sessionRead = new Set<string>();
  * when focus returns and would otherwise never start its dwell timer.
  */
 export function usePoseReadTracking() {
-  const pending = useRef<Map<HTMLElement, PoseRef>>(new Map());
+  const client = useQueryClient();
+  const currentAccount = useCallback(
+    () => client.getQueryData<{ id: number } | null>(['account'])?.id,
+    [client]
+  );
+  const queuedAccount = useRef<number | undefined>(undefined);
+  const refreshReads = useCallback(() => {
+    // Re-fetch authorized data, including the roster's attention watermark.
+    // Never copy a receipt into another viewer's cache.
+    readAgain(client, sceneFeedAllKey());
+    readAgain(client, ['play-conversations']);
+    readAgain(client, ['play-search']);
+    readAgain(client, ['play-reference']);
+    readAgain(client, ['play-threads']);
+    readAgain(client, ['my-roster-entries']);
+  }, [client]);
+  const pending = useRef<Map<HTMLElement, PoseRef & { accountId?: number }>>(new Map());
   const dwellTimers = useRef<Map<HTMLElement, ReturnType<typeof setTimeout>>>(new Map());
   // Elements the IntersectionObserver currently reports as intersecting,
   // tracked independently of `document.hasFocus()`. The observer only fires
@@ -59,6 +78,11 @@ export function usePoseReadTracking() {
 
   const flush = useCallback(() => {
     if (queued.current.length === 0) return;
+    // The POST uses the current session cookie, including on unmount.
+    if (currentAccount() !== queuedAccount.current) {
+      queued.current.length = 0;
+      return;
+    }
     const batch = queued.current.splice(0, MAX_BATCH);
     // Fire-and-forget: `markPosesRead` throws on any non-ok response, and
     // nothing else awaits this call, so an uncaught rejection here becomes an
@@ -69,15 +93,30 @@ export function usePoseReadTracking() {
     // doesn't need to react to, so no retry: `batch` is already spliced out
     // of `queued.current`, and if the pose scrolls back into view later it
     // simply gets marked again.
-    markPosesRead(batch).catch((error: unknown) => {
-      console.error('Failed to mark poses read', error);
-    });
+    const owner = queuedAccount.current;
+    markPosesRead(batch)
+      .then(() => {
+        if (currentAccount() !== owner) return;
+        // The endpoint authorizes the entire batch. Even marked=0 confirms
+        // all pairs, because it only counts newly inserted receipts.
+        if (owner != null) {
+          client.setQueryData<Set<string>>(confirmedReadsKey(owner), (previous) => {
+            const keys = new Set(previous);
+            for (const pose of batch) keys.add(poseReceiptKey(pose));
+            return keys;
+          });
+        }
+        refreshReads();
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to mark poses read', error);
+      });
     // More than MAX_BATCH could still be queued (dwell timers can fire faster
     // than the flush interval drains them); if so, reschedule immediately
     // instead of waiting for the next dwell event to call scheduleFlush()
     // again, which could stall the remainder indefinitely.
     if (queued.current.length > 0) scheduleFlushRef.current();
-  }, []);
+  }, [refreshReads, currentAccount, client]);
 
   // `flush` and `scheduleFlush` are mutually recursive (flush reschedules
   // itself; scheduleFlush's timer calls flush), so a plain closure over
@@ -111,6 +150,7 @@ export function usePoseReadTracking() {
         el,
         setTimeout(() => {
           dwellTimers.current.delete(el);
+          if (!document.hasFocus() || document.hidden) return;
           if (pose.availability === 'temporary') {
             // Ephemeral IDs are not durable database references. Keep this
             // receipt in this mounted reader/tab only; never send it to the
@@ -120,13 +160,17 @@ export function usePoseReadTracking() {
             return;
           }
           if (typeof pose.id !== 'number') return;
+          const owner = pending.current.get(el)?.accountId;
+          if (currentAccount() !== owner) return;
+          if (queuedAccount.current !== owner) queued.current.length = 0;
+          queuedAccount.current = owner;
           queued.current.push({ id: pose.id, timestamp: pose.timestamp });
           if (queued.current.length >= MAX_BATCH) flush();
           else scheduleFlush();
         }, DWELL_MS)
       );
     },
-    [flush, scheduleFlush]
+    [flush, scheduleFlush, currentAccount]
   );
 
   const handleIntersect = useCallback<IntersectionObserverCallback>(
@@ -137,7 +181,7 @@ export function usePoseReadTracking() {
         if (!pose) continue;
         if (entry.isIntersecting) {
           intersecting.current.add(el);
-          if (document.hasFocus()) startDwellTimer(el, pose);
+          if (document.hasFocus() && !document.hidden) startDwellTimer(el, pose);
         } else {
           intersecting.current.delete(el);
           const timer = dwellTimers.current.get(el);
@@ -159,23 +203,32 @@ export function usePoseReadTracking() {
   // screenful of poses that were already on-screen when the reader
   // regained focus still starts its dwell timer instead of waiting for an
   // unrelated future scroll to produce a new intersection crossing.
-  const handleFocusRegained = useCallback(() => {
-    if (!document.hasFocus()) return;
-    for (const el of intersecting.current) {
-      const pose = pending.current.get(el);
-      if (!pose) continue;
-      startDwellTimer(el, pose);
-    }
-  }, [startDwellTimer]);
+  const handleFocusChange = useCallback(
+    (event: Event) => {
+      if (event.type === 'blur' || document.hidden || !document.hasFocus()) {
+        for (const timer of dwellTimers.current.values()) clearTimeout(timer);
+        dwellTimers.current.clear();
+        return;
+      }
+      for (const el of intersecting.current) {
+        const pose = pending.current.get(el);
+        if (!pose) continue;
+        startDwellTimer(el, pose);
+      }
+    },
+    [startDwellTimer]
+  );
 
   useEffect(() => {
-    document.addEventListener('visibilitychange', handleFocusRegained);
-    window.addEventListener('focus', handleFocusRegained);
+    document.addEventListener('visibilitychange', handleFocusChange);
+    window.addEventListener('focus', handleFocusChange);
+    window.addEventListener('blur', handleFocusChange);
     return () => {
-      document.removeEventListener('visibilitychange', handleFocusRegained);
-      window.removeEventListener('focus', handleFocusRegained);
+      document.removeEventListener('visibilitychange', handleFocusChange);
+      window.removeEventListener('focus', handleFocusChange);
+      window.removeEventListener('blur', handleFocusChange);
     };
-  }, [handleFocusRegained]);
+  }, [handleFocusChange]);
 
   // Built once, synchronously, during the first render — deliberately NOT
   // inside a `useEffect`. `observe()` below is invoked by a rendered pose's
@@ -206,7 +259,7 @@ export function usePoseReadTracking() {
 
   const observe = useCallback(
     (element: HTMLElement, pose: PoseRef) => {
-      pending.current.set(element, pose);
+      pending.current.set(element, { ...pose, accountId: currentAccount() });
       observer.observe(element);
       return () => {
         pending.current.delete(element);
@@ -217,7 +270,7 @@ export function usePoseReadTracking() {
         observer.unobserve(element);
       };
     },
-    [observer]
+    [observer, currentAccount]
   );
 
   const isSessionRead = useCallback(
@@ -225,5 +278,5 @@ export function usePoseReadTracking() {
     []
   );
 
-  return { observe, isSessionRead };
+  return { observe, isSessionRead, refreshReads };
 }

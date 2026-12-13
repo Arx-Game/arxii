@@ -102,6 +102,10 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   `isChannelRowKey`; `input.channels`, empty while the sidebar holds channels),
   carrying its `JoinedChannel` so the rail can show the Speak as picker. A whisper row is named after the other
   party and carries their face; a page row's unread mark is a time, not an id.
+  Saved scene rows count loaded poses by the account's `is_unread` flag (#5494).
+  A new live pose from someone else counts until the scene feed supplies the flag.
+  `usePoseReadTracking` refreshes the feed, History and roster after successful
+  writes. Keep the local selection timer for pages and unsaved lines.
 - **`feedFind.ts`**: Find in this session (#4129). `findInteractions`/`findNotes`
   narrow a list to lines containing the needle (the shown `line`, the recorded
   `content`, the speaker; a note's content or subject); `markMatches` (React

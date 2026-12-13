@@ -4,6 +4,7 @@ import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
+import { fetchInteractions } from '@/scenes/queries';
 import { GamePage } from './GamePage';
 import { saveConversationAnchor } from './playPreferences';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -620,6 +621,50 @@ describe('GamePage', () => {
       expect(screen.getByText('meet me by the fountain at midnight.')).toBeInTheDocument();
     });
 
+    it('keeps an older whisper unread after only the newer pose was seen and the reader reloads (#5494)', async () => {
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+      const whisper = (id: number): InteractionWsPayload => ({
+        id,
+        persona: { id: 99, name: 'Bystander', thumbnail_url: '' },
+        content: 'whisper ' + id,
+        mode: 'whisper',
+        timestamp: '2026-01-01T00:0' + id + ':00Z',
+        scene_id: 100,
+        place_id: null,
+        place_name: null,
+        receiver_persona_ids: [7],
+        target_persona_ids: [],
+      });
+      const incoming = [whisper(1), whisper(2)];
+      const first = renderWithProviders(<GamePage />);
+      for (const interaction of incoming) {
+        dispatch(addSceneInteraction({ character: ACTIVE_NAME, interaction }));
+      }
+      const row = () =>
+        within(screen.getByLabelText('Conversations'))
+          .getByText(/whisper/i)
+          .closest('button') as HTMLElement;
+      expect(within(row()).getByText('2')).toBeInTheDocument();
+      fireEvent.click(row());
+      first.unmount();
+
+      // Recreate the session and query cache. The server saw only the
+      // newer pose on screen, so its receipt must not clear the older one.
+      dispatch(resetGame());
+      seedActiveSceneWithRoom();
+      dispatch(setSceneBaseline({ character: ACTIVE_NAME, baselineId: 2 }));
+      vi.mocked(fetchInteractions).mockResolvedValueOnce({
+        results: incoming.map((pose) => ({
+          ...wsPayloadToInteraction(pose),
+          is_unread: pose.id === 1,
+        })),
+      });
+      renderWithProviders(<GamePage />);
+      await screen.findByText('whisper 2');
+      expect(Number(within(row()).queryByText(/^\d+$/)?.textContent ?? 0)).toBe(1);
+    });
+
     it('marks the selected thread seen as it grows, while other threads accumulate unread badges (#2156)', async () => {
       dispatch(setAccount(mockAccount));
       seedActiveSceneWithPose();
@@ -697,8 +742,7 @@ describe('GamePage', () => {
       const roomButton = () =>
         within(sidebar).getByText('The Grand Ballroom').closest('button') as HTMLElement;
 
-      // Pre-existing room thread: no unread at scene load (the baseline was
-      // captured, zeroing it out).
+      // The pre-existing room pose is our own, so it contributes no unread.
       await waitFor(() => {
         expect(within(roomButton()).queryByText(/^[1-9]/)).not.toBeInTheDocument();
       });
@@ -734,11 +778,13 @@ describe('GamePage', () => {
         expect(within(whisperButton()).getByText('1')).toBeInTheDocument();
       });
 
-      // Selecting it clears the badge.
+      // No intersection was reported. Even after the old selection timer
+      // would have fired, the live whisper still awaits a receipt.
       await user.click(whisperButton());
-      await waitFor(() => {
-        expect(within(whisperButton()).queryByText(/^[1-9]/)).not.toBeInTheDocument();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1100));
       });
+      expect(within(whisperButton()).queryByText('1')).toBeInTheDocument();
     });
 
     it('keeps the scene baseline across ordinary ROOM_STATE churn, so a first-ever whisper still badges (#2156 review fix 2)', async () => {
@@ -2036,7 +2082,7 @@ describe('GamePage', () => {
       expect(railAll(rail)).toHaveAttribute('aria-current', 'true');
     });
 
-    it('counts a whisper on its row while All is current, and clears it on pick', async () => {
+    it('counts a whisper on its row while All is current and after selecting it', async () => {
       dispatch(setAccount(mockAccount));
       seedActiveSceneWithPose();
       seedWhisperThread();
@@ -2073,9 +2119,10 @@ describe('GamePage', () => {
       expect(within(railAll(rail)).queryByText('1')).not.toBeInTheDocument();
 
       await user.click(bystanderRow());
-      await waitFor(() => {
-        expect(within(bystanderRow()).queryByText(/^[1-9]/)).not.toBeInTheDocument();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1100));
       });
+      expect(within(bystanderRow()).queryByText('1')).toBeInTheDocument();
     });
 
     it('resets the selection to All when the active puppet moves into a new scene', async () => {
