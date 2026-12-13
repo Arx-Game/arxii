@@ -4,12 +4,8 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from evennia.utils.test_resources import EvenniaTestCase
 
-from world.societies.constants import RenownRisk
-from world.stories.constants import (
-    StakeResolutionColumn,
-    StakeSeverity,
-    StakeSubjectKind,
-)
+from world.societies.constants import RenownRisk, StakeSeverity
+from world.stories.constants import StakeResolutionColumn, StakeSubjectKind
 from world.stories.factories import (
     BeatFactory,
     StakeFactory,

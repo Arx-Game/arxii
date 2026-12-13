@@ -19,8 +19,8 @@ from world.combat.beat_wiring import (
 from world.combat.duels import create_lethal_duel, create_pvp_duel
 from world.combat.factories import ThreatPoolFactory
 from world.scenes.place_services import ensure_scene_for_location
-from world.societies.constants import RenownRisk
-from world.stories.constants import BeatOutcome, StakeSeverity
+from world.societies.constants import RenownRisk, StakeSeverity
+from world.stories.constants import BeatOutcome
 from world.stories.factories import BeatFactory, EpisodeSceneFactory, StakeFactory
 from world.stories.models import StakeContractActivation
 from world.stories.types import StakeBoundaryReport

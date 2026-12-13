@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from world.assets.models import NPCAsset
     from world.checks.models import CheckType, Consequence
     from world.checks.slide import CheckStanding, RankStep
+    from world.combat.models import CombatEncounter
     from world.magic.models import Resonance, Thread
     from world.mechanics.models import ChallengeApproach, ChallengeInstance
     from world.missions.models import MissionInstance
@@ -172,6 +173,10 @@ class ResolutionContext:
     # None when no interaction exists yet at resolution time (e.g. the
     # beat-completion path, whose ResolutionContext also carries scene=None).
     interaction: Interaction | None = None
+    # The fight a consequence pool is being applied for (#4599): an aftermath rule or an
+    # opponent's aftermath pool. LEGEND_AWARD reads it to price the award as a beat share at
+    # the fight's size. None outside a fight.
+    encounter: CombatEncounter | None = None
     # The surplus of a cast being resolved (#5347): the Abyss burned past the safe amount, the
     # resonance whose burn reached the most Abyssal points, and the threads the cast pulled.
     # INFECT_FROM_SURPLUS reads them; 0, None and () outside a cast's mishap and Soulfray draws.

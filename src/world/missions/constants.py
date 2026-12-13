@@ -25,12 +25,16 @@ MISSION_RISK_ACK_TIER = 3
 SOLO_DARKNESS_WARNING = "You are alone. Your threads are quiet. This will very likely kill you."
 
 
-# #2051 — the minimum risk_tier a MissionTemplate must carry before any reward
-# line may pay into the LEGEND_POINTS sink. Legend is earned in the company of
-# others; a mission below this floor cannot pay legend. Tier 4 maps to
-# RenownRisk.HIGH (see risk_tier_to_renown_risk). Designer-tunable by code
-# change only, like MISSION_RISK_ACK_TIER.
-LEGEND_RISK_FLOOR_TIER = 4
+# #2051, #4599 — the minimum risk_tier a MissionTemplate must carry before any reward
+# line may pay into the LEGEND_POINTS sink. Any real chance of death qualifies now (rule 10),
+# so the guard sits at Low (tier 2, see risk_tier_to_renown_risk) where it used to sit at High.
+# Designer-tunable by code change only, like MISSION_RISK_ACK_TIER.
+LEGEND_REWARD_MIN_TIER = 2
+
+# #2051 — the risk_tier at which the solo darkness warning is appended to the risk
+# acknowledgement. Tier 4 maps to RenownRisk.HIGH. It used to share the Legend guard's
+# constant; the guard moved down (#4599) and the warning stayed here.
+SOLO_WARNING_RISK_TIER = 4
 
 
 def risk_tier_to_renown_risk(risk_tier: int) -> str:

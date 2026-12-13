@@ -5178,11 +5178,13 @@
 - `gm_evidence_summary(profile: 'GMProfile') -> 'GMEvidenceSummary' - Aggregate a GM's track record for staff reviewing a level change.`
 - `gm_level_index(level: str) -> int - Return ``level``'s position in ``GM_LEVEL_ORDER`` (STARTING=0 .. SENIOR=4).`
 - `gm_max_check_level(user) -> 'int' - Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.`
+- `gm_max_impact_tier(user) -> 'str' - Widest scope a non-staff author may tell: their GMLevelCap.max_impact_tier (#4599).`
 - `gm_max_risk(user) -> 'str' - RenownRisk ceiling for a non-staff author: their GMLevelCap.max_beat_risk.`
 - `gm_may_review_for_persona(gm_profile: 'GMProfile', persona: 'Persona') -> 'bool' - The review-pool rule (#2631 ruling): staff, or a GM with table access.`
 - `has_build_warrant(account: 'AccountDB | None', *, area: 'Area', level: 'int') -> 'bool' - Whether ``account`` may build-author at ``level`` within ``area``'s subtree.`
 - `has_room_budget_capacity(account: 'AccountDB | None', *, area: 'Area', rooms_needed: 'int' = 1) -> 'bool' - Whether digging ``rooms_needed`` more room(s) under ``area`` fits some`
 - `idle_tables(threshold_days: 'int' = 14) -> 'QuerySet[GMTable]' - ACTIVE tables whose GM's ``last_active_at`` is older than the threshold (#2004).`
+- `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story reaching ``tier``, or None when they may (#4599).`
 - `join_table(table: 'GMTable', persona: 'Persona') -> 'GMTableMembership' - Add a persona to a table. Idempotent — returns existing active`
 - `leave_table(membership: 'GMTableMembership') -> 'None' - Soft-leave a membership. No-op if already left.`
 - `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
@@ -11491,6 +11493,8 @@
 
 ### LegendSettlementConfig
 
+### LegendSize
+
 ### LegendSourceType
 **Pointed to by:**
   - consequence_effects <- checks.ConsequenceEffect
@@ -11960,7 +11964,7 @@
   - memberships <- societies.OrganizationMembership
 
 ### Service Functions
-- `create_legend_event(title: 'str', source_type: 'LegendSourceType', base_value: 'int', personas: 'list[Persona]', *, description: 'str' = '', scene: 'Scene | None' = None, story: 'Story | None' = None, created_by: 'AccountDB | None' = None, crime_kinds: 'list | None' = None, archetypes: 'list | None' = None, concealed: 'bool' = False, containment_approach: 'str | None' = None, stations_by_persona: 'dict[int, int] | None' = None, interaction: 'Interaction | None' = None, named_reactions: 'Sequence[NamedReaction]' = ()) -> 'tuple[LegendEvent, list[LegendEntry]]' - Create a shared event and individual deeds for each participant.`
+- `create_legend_event(title: 'str', source_type: 'LegendSourceType', base_value: 'int', personas: 'list[Persona]', *, description: 'str' = '', scene: 'Scene | None' = None, story: 'Story | None' = None, created_by: 'AccountDB | None' = None, crime_kinds: 'list | None' = None, archetypes: 'list | None' = None, concealed: 'bool' = False, containment_approach: 'str | None' = None, stations_by_persona: 'dict[int, int] | None' = None, values_by_persona: 'dict[int, int] | None' = None, interaction: 'Interaction | None' = None, named_reactions: 'Sequence[NamedReaction]' = ()) -> 'tuple[LegendEvent, list[LegendEntry]]' - Create a shared event and individual deeds for each participant.`
 - `create_solo_deed(persona: 'Persona', title: 'str', source_type: 'LegendSourceType', base_value: 'int', *, description: 'str' = '', scene: 'Scene | None' = None, story: 'Story | None' = None, crime_kinds: 'list | None' = None, archetypes: 'list | None' = None, concealed: 'bool' = False, containment_approach: 'str | None' = None, earned_at_level: 'int' = 0, event: 'LegendEvent | None' = None, interaction: 'Interaction | None' = None) -> 'LegendEntry' - Create a solo legend deed, optionally anchored to a shared event's ceiling.`
 - `credit_engaged_covenants(*, entry: 'LegendEntry') -> 'list[CovenantLegendCredit]' - Snapshot the persona's currently-engaged covenants and create credit rows.`
 - `get_character_legend_total(character: 'ObjectDB') -> 'int' - Fast lookup of a character's total legend from materialized view.`
@@ -12226,6 +12230,7 @@
   - roster_entry -> roster.RosterEntry [FK] (nullable)
   - outcome_tier -> traits.CheckOutcome [FK] (nullable)
   - era -> stories.Era [FK] (nullable)
+  - stake_activation -> stories.StakeContractActivation [OneToOne] (nullable)
 **Pointed to by:**
   - narrative_messages <- narrative.NarrativeMessage
 
@@ -12386,6 +12391,7 @@
 **Pointed to by:**
   - legend_contributions <- societies.LegendContribution
   - legend_recognition_evidence <- societies.LegendRecognitionEvidence
+  - completion <- stories.BeatCompletion
   - stake_outcomes <- stories.StakeOutcome
 
 ### StakeOutcome
@@ -12927,8 +12933,8 @@
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
-- `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mark_executed(character_sheet: 'CharacterSheet') -> 'bool' - Kill a character a justice sentence executed. Returns True on death.`
+- `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound: 'Wound', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health by mending one wound, double-bounded (#2644).`
 - `narrate_reactive_moment(instance: 'ConditionInstance', moment: 'ReactiveMoment', *, attacker: 'str' = '', bearer_name: 'str' = '', encounter: 'CombatEncounter | None' = None, plain_fallback: 'bool' = True, hidden: 'bool | None' = None) -> 'None' - Tell the audience that ``instance``'s reactive moment just happened.`
 - `perceives_dreamside(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the character's perception is relocated to the dream side (#2287).`

@@ -31,7 +31,7 @@ from world.gm.constants import (
 from world.player_submissions.constants import SubmissionStatus
 from world.scenes.action_constants import MAX_CHALLENGE_LEVEL, DifficultyChoice
 from world.scenes.constants import PersonaType
-from world.societies.constants import RenownRisk
+from world.societies.constants import ImpactTier, RenownRisk
 
 if TYPE_CHECKING:
     from world.game_clock.models import GameWeek
@@ -421,6 +421,16 @@ class GMLevelCap(SharedMemoryModel):
         choices=RenownRisk.choices,
         default=RenownRisk.NONE,
         help_text="Highest beat risk tier a GM at this level may author.",
+    )
+    max_impact_tier = models.CharField(
+        max_length=20,
+        choices=ImpactTier.choices,
+        default=ImpactTier.LOCAL,
+        db_default=ImpactTier.LOCAL.value,
+        help_text=(
+            "Widest scope a GM at this level may tell: a story's reach and each stake's "
+            "scope (#4599, rule 30). Staff are never capped."
+        ),
     )
     max_check_level = models.PositiveSmallIntegerField(
         default=3,

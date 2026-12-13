@@ -18,7 +18,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.stories.constants import StakeResolutionColumn, StakeRewardSink, StakeSeverity
+from world.societies.constants import StakeSeverity
+from world.stories.constants import StakeResolutionColumn, StakeRewardSink
 from world.stories.factories import (
     BeatFactory,
     ChapterFactory,

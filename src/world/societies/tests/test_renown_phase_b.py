@@ -150,17 +150,23 @@ class FireRenownAwardRiskTests(TestCase):
             settled_risk=RenownRisk.EXTREME,
             station=3,
         )
-        self.assertEqual(result.legend_awarded, RISK_LEGEND_AWARDS["extreme"])
+        # #4599: danger x worth. A crossing-style award holds one removal-grade stake at
+        # Local scope (100% x the placeholder 50%), so it pays half the danger tier.
+        self.assertEqual(result.legend_awarded, RISK_LEGEND_AWARDS["extreme"] // 2)
         self.assertIsNotNone(result.legend_entry_id)
         entry = LegendEntry.objects.get(pk=result.legend_entry_id)
         self.assertEqual(entry.persona, persona)
         # base_value is UNTUNED by station: the tale is worth the same whoever
         # told it. Station is the stamp the advancement gate multiplies by.
-        self.assertEqual(entry.base_value, RISK_LEGEND_AWARDS["extreme"])
+        self.assertEqual(entry.base_value, RISK_LEGEND_AWARDS["extreme"] // 2)
         self.assertEqual(entry.earned_at_level, 3)
 
-    def test_settled_risk_below_floor_mints_nothing(self) -> None:
-        """An over-levelled party's raid decays below the floor and pays zero."""
+    def test_a_low_settled_risk_pays_little_not_nothing(self) -> None:
+        """An over-levelled party's raid decays to Low and pays Low's share (#4599).
+
+        There is no floor any more: Low pays 10 at the placeholder size, halved by Local
+        scope to 5. Only None pays nothing.
+        """
         persona = _make_primary_persona()
         result = fire_renown_award(
             persona=persona,
@@ -168,8 +174,8 @@ class FireRenownAwardRiskTests(TestCase):
             settled_risk=RenownRisk.LOW,
             station=5,
         )
-        self.assertEqual(result.legend_awarded, 0)
-        self.assertIsNone(result.legend_entry_id)
+        self.assertEqual(result.legend_awarded, RISK_LEGEND_AWARDS["low"] // 2)
+        self.assertIsNotNone(result.legend_entry_id)
 
 
 class FireRenownAwardReachTests(TestCase):
@@ -367,7 +373,7 @@ class FireRenownAwardArchetypeTests(TestCase):
             station=1,
         )
         self.assertEqual(result.fame_awarded, MAGNITUDE_FAME_AWARDS["moderate"])
-        self.assertEqual(result.legend_awarded, RISK_LEGEND_AWARDS["high"])
+        self.assertEqual(result.legend_awarded, RISK_LEGEND_AWARDS["high"] // 2)
         temp.refresh_from_db()
         self.assertEqual(temp.fame_points, MAGNITUDE_FAME_AWARDS["moderate"])
 

@@ -259,6 +259,7 @@ def apply_pool_for_tier(
     pool: ConsequencePool,
     outcome_tier: CheckOutcome,
     context: ResolutionContext,
+    skip_effect_types: frozenset[str] = frozenset(),
 ) -> list[AppliedEffect]:
     """Run only the Consequence rows in *pool* whose outcome_tier matches.
 
@@ -269,6 +270,10 @@ def apply_pool_for_tier(
     No weighted selection: every matching row fires, same deterministic-authorship
     semantics as apply_pool_deterministically, just tier-filtered first.
 
+    ``skip_effect_types``: forwarded to apply_all_effects() for every matching row, as in
+    apply_pool_deterministically (a beat that holds a stakes contract skips LEGEND_AWARD:
+    the contract prices the deed, #4599).
+
     Returns the flattened list of applied effects for caller introspection/audit.
     """
     from world.mechanics.effect_handlers import apply_all_effects  # noqa: PLC0415
@@ -277,7 +282,7 @@ def apply_pool_for_tier(
     matching = [c for c in consequences if c.outcome_tier_id == outcome_tier.pk]
     applied: list[AppliedEffect] = []
     for c in matching:
-        applied.extend(apply_all_effects(c, context))
+        applied.extend(apply_all_effects(c, context, skip_effect_types=skip_effect_types))
     return applied
 
 

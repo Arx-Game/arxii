@@ -97,6 +97,9 @@ def _collect_beat_entries(
                 visible_player_resolution_text=beat.player_resolution_text,
                 visible_internal_description=beat.internal_description if is_privileged else None,
                 visible_gm_notes=completion.gm_notes if is_privileged else None,
+                visible_danger_declared_after=(
+                    completion.danger_declared_after if is_privileged else None
+                ),
             )
         )
     return entries

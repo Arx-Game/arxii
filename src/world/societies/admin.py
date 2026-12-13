@@ -26,7 +26,7 @@ from world.codex.admin import GrantReachOnSaveMixin
 from world.codex.models import OrganizationCodexGrant
 from world.codex.services import apply_organization_codex_grants
 from world.contributors.admin import CREDIT_FIELDSET
-from world.societies.constants import PRINCIPLE_FIELD_NAMES
+from world.societies.constants import LEGEND_SIZE_DEFAULTS, PRINCIPLE_FIELD_NAMES
 from world.societies.houses.models import OrganizationFacet
 from world.societies.models import (
     AssociationConfig,
@@ -51,6 +51,7 @@ from world.societies.models import (
     LegendRecognitionEvidence,
     LegendRecognitionRule,
     LegendSettlementConfig,
+    LegendSize,
     LegendSourceType,
     LegendSpread,
     Levy,
@@ -969,6 +970,7 @@ class LegendEntryAdmin(admin.ModelAdmin):
                     "persona",
                     "title",
                     "base_value",
+                    "original_base_value",
                     "get_total_value",
                     "source_type",
                     "is_active",
@@ -1005,6 +1007,12 @@ class LegendEntryAdmin(admin.ModelAdmin):
         return obj.get_total_value()
 
     get_total_value.short_description = "Total Value"
+
+    def save_model(self, request, obj, form, change):
+        """A deed staff create is minted at the value they type, so honors have a cap (#4599)."""
+        if not change and obj.original_base_value == 0:
+            obj.original_base_value = obj.base_value
+        super().save_model(request, obj, form, change)
 
     def spread_count(self, obj: LegendEntry) -> int:
         """Return the number of times this legend has been spread."""
@@ -1227,11 +1235,28 @@ class RenownMagnitudeAwardAdmin(admin.ModelAdmin):
         return named_organization_base(obj.magnitude)
 
 
+@admin.register(LegendSize)
+class LegendSizeAdmin(admin.ModelAdmin):
+    """#4599 - the one table of Legend sizes: scope, severity, stage, fight, foe, outcome.
+
+    A row overrides the placeholder default for its key; a key with no row prices at the
+    default (``LEGEND_SIZE_DEFAULTS``). The percent is of the unit it sizes.
+    """
+
+    list_display = ("key", "percent", "default_percent")
+    ordering = ("key",)
+
+    @admin.display(description="Placeholder default")
+    def default_percent(self, obj: LegendSize) -> int:
+        """What the key pays with no row of its own."""
+        return LEGEND_SIZE_DEFAULTS[obj.key]
+
+
 @admin.register(LegendSettlementConfig)
 class LegendSettlementConfigAdmin(admin.ModelAdmin):
-    """#3831 - the singleton Legend-settlement tuning dials (peril floor, standout)."""
+    """#3831 - the singleton Legend-settlement tuning dials (standout)."""
 
-    list_display = ("risk_floor", "standout_fraction_tenths", "standout_min_success_level")
+    list_display = ("standout_fraction_tenths", "standout_min_success_level")
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second row; this is a pk=1 singleton."""

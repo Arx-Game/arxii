@@ -36,7 +36,7 @@ from world.player_submissions.constants import SubmissionStatus
 from world.roster.factories import RosterEntryFactory
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.factories import PersonaFactory
-from world.societies.constants import RenownRisk
+from world.societies.constants import ImpactTier, RenownRisk
 
 
 class GMProfileFactory(factory_django.DjangoModelFactory):
@@ -171,6 +171,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         GMLevel.STARTING: {
             "max_beat_risk": RenownRisk.LOW,
             "max_check_level": 3,
+            "max_impact_tier": ImpactTier.LOCAL,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -182,6 +183,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         GMLevel.JUNIOR: {
             "max_beat_risk": RenownRisk.MODERATE,
             "max_check_level": 5,
+            "max_impact_tier": ImpactTier.CITY,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -193,6 +195,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         GMLevel.GM: {
             "max_beat_risk": RenownRisk.HIGH,
             "max_check_level": 10,
+            "max_impact_tier": ImpactTier.REGIONAL,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -204,6 +207,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         GMLevel.EXPERIENCED: {
             "max_beat_risk": RenownRisk.EXTREME,
             "max_check_level": 15,
+            "max_impact_tier": ImpactTier.NATION,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": True,
@@ -215,6 +219,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         GMLevel.SENIOR: {
             "max_beat_risk": RenownRisk.EXTREME,
             "max_check_level": 20,
+            "max_impact_tier": ImpactTier.WORLD,
             "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": True,

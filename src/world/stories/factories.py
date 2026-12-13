@@ -9,7 +9,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CreatureTemplateFactory
 from world.mechanics.factories import SituationTemplateFactory
 from world.roster.factories import PlayerDataFactory
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
     DEFAULT_RISK_CALIBRATIONS,
     AssistantClaimStatus,
@@ -25,7 +25,6 @@ from world.stories.constants import (
     StakeOutcomeMethod,
     StakeResolutionColumn,
     StakeRewardSink,
-    StakeSeverity,
     StakeSubjectKind,
     StoryGMOfferStatus,
     StoryScope,

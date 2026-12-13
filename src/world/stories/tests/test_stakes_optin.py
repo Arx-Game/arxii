@@ -17,8 +17,8 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.societies.constants import RenownRisk
-from world.stories.constants import StakeResolutionColumn, StakeSeverity, StakeSubjectKind
+from world.societies.constants import RenownRisk, StakeSeverity
+from world.stories.constants import StakeResolutionColumn, StakeSubjectKind
 from world.stories.factories import (
     BeatFactory,
     StakeFactory,
