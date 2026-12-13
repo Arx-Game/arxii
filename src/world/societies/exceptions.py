@@ -38,10 +38,10 @@ class LegendAwardScopeError(LegendError):
     effect.
     """
 
-    user_message = "Legend awards from GLOBAL-owned beats are not supported."
+    user_message = "A beat on a Global story cannot award legend."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
         {
-            "Legend awards from GLOBAL-owned beats are not supported.",
+            "A beat on a Global story cannot award legend.",
         }
     )
 

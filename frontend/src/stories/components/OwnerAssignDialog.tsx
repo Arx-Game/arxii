@@ -205,10 +205,9 @@ export function OwnerAssignDialog({ storyId, open, onOpenChange }: OwnerAssignDi
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Assign Story to an Owner</DialogTitle>
+            <DialogTitle>Assign an owner</DialogTitle>
             <DialogDescription>
-              Lift this story out of Unassigned into a runnable owner. This cannot be changed
-              afterwards.
+              Pick who runs this story. This cannot be changed afterwards.
             </DialogDescription>
           </DialogHeader>
 
