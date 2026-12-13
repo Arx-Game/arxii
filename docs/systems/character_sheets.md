@@ -547,15 +547,12 @@ by design**: `SetMoodAction` (telnet `feel <state>` / bare `feel` to clear, `act
 mood.py`) writes only `current_mood`, never calls `message_location` or `record_interaction` — no
 room echo, no scene Interaction row, no look/appearance rendering. It carries no mechanical effect.
 
-Detection is earned, not ambient: `SenseMoodAction` (`sense_mood`) is the sole way another
-character learns a mood, gated on the actor holding a `skills.Specialization` named "Empathy"
-(value ≥ 1 — no thematically-right parent Skill exists in the catalog yet; flagged as a content
-gap rather than force-fit) and resolved via `perform_check` against a `checks.CheckType` named
-"Sense Mood" (also a content gap, same reason). Both gates fail cleanly with a vague in-fiction
-message when the underlying content row doesn't exist yet, rather than crashing — they are seams
-for the lore repo to fill, not code that needs re-touching once content lands. Success privately
-reveals the target's current mood (or "their feelings are settled" when null) to the senser only;
-the target is never notified, in either outcome (SILENT).
+Detection is earned, not ambient: a study for mood (`study <name> for mood`, `sense <name>`, the
+Study menu's Mood; `StudyAction` with `purpose="mood"`, #5423) is the only way another character
+learns a mood. It needs a `skills.Specialization` named "Empathy" (value at least 1; "You lack
+the empathy to read others." otherwise) and reads the look's one roll per scene, raised by the
+Empathy value. A success privately tells the studier "You sense that {name} feels {mood}.", or
+"You sense nothing special." when no mood is set; the target is never notified (SILENT).
 
 `current_mood` is exposed on `CharacterSheetSerializer`'s `identity.current_mood` — owner/staff
 only, `None` for every other viewer (mirrors the age-axes leak-table pattern). `MoodOption` is a

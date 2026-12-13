@@ -36,7 +36,7 @@ from world.combat.cast_seed import (
     seed_or_feed_encounter_from_cast,
 )
 from world.combat.services import acknowledge_encounter_risk
-from world.conditions.types import sight_grants
+from world.conditions.sight import is_sight
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
@@ -918,8 +918,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     # #5403: read off the apply's own results, so a window that waits on a sight is told
     # whether this cast put one up.
     result.sight_applied = any(
-        row.success and row.target.pk == character.pk and sight_grants(row.condition)
-        for row in applied
+        row.success and row.target.pk == character.pk and is_sight(row.condition) for row in applied
     )
 
     request.status = ActionRequestStatus.RESOLVED

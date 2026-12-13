@@ -3280,6 +3280,7 @@
   - prerequisite -> mechanics.Prerequisite [FK] (nullable)
 **Pointed to by:**
   - check_type_modifiers <- checks.CheckTypeCapabilityModifier
+  - revealed_categories <- conditions.ConditionCategory
   - conditioncapabilityeffect_set <- conditions.ConditionCapabilityEffect
   - modifier_target <- mechanics.ModifierTarget
   - applications <- mechanics.Application
@@ -3328,6 +3329,7 @@
 **Foreign Keys:**
   - written_by -> contributors.ContentContributor [FK] (nullable)
   - reviewed_by -> contributors.ContentContributor [FK] (nullable)
+  - revealed_by -> conditions.CapabilityType [FK] (nullable)
 **Pointed to by:**
   - conditions <- conditions.ConditionTemplate
 
@@ -3692,6 +3694,7 @@
 - `is_intangible(target: 'ObjectDB') -> bool - True if *target* holds any active intangibility condition.`
 - `is_magical_treatment(treatment: world.conditions.models.TreatmentTemplate, *, technique_driven: bool = False) -> bool - Whether ``treatment`` is magical; otherwise it is mundane first aid (#4450, #4600).`
 - `is_place_condition(condition_id: int) -> bool - Whether a pairing names this condition template as its place condition (#3771).`
+- `is_sight(template: 'ConditionTemplate') -> 'bool' - Whether ``template`` raises a sight capability: a condition with that is a sight.`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
 - `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
@@ -3732,7 +3735,6 @@
 - `settle_round_effects(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionInstance] - Convert round-counted conditions on the targets into wall-clock expiries (#4120).`
 - `settled_effects_tick() -> world.conditions.types.SettledTickSummary - Scheduler entry point. Run out and tick effects settled into real time (#4120).`
 - `severity_at_build_rate(amount: int, percent: int) -> int - A positive ``amount`` of severity at a build rate of ``percent`` more or less (#5381).`
-- `sight_grants(template: 'ConditionTemplate') -> tuple[world.conditions.types.SightGrant, ...] - The grants ``template`` gives. A condition with any grant is a sight (#5403).`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_conditions_by_id(instance_ids: collections.abc.Iterable[int]) -> None - Spend the once-only conditions among ``instance_ids`` with one query (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
@@ -4850,7 +4852,8 @@
 ### LookResult
 **Foreign Keys:**
   - viewer -> character_sheets.CharacterSheet [FK]
-  - persona -> scenes.Persona [FK]
+  - persona -> scenes.Persona [FK] (nullable)
+  - item_instance -> items.ItemInstance [FK] (nullable)
   - disguise_form -> forms.CharacterForm [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
 
@@ -5577,6 +5580,7 @@
   - estate_claims <- estates.EstateClaim
   - catering_uses <- events.EventCatering
   - kit_disguise_forms <- forms.CharacterForm
+  - look_results <- forms.LookResult
   - contents <- items.ItemInstance
   - equipped_slots <- items.EquippedItem
   - room_placement <- items.RoomItem

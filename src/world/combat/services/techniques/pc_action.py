@@ -268,9 +268,12 @@ def _resolve_pc_action(
     The Rally resolves whatever became of the main action (a fizzle or a stopped cast), unless
     that action left the rallier unable to act. The outcome returned is the main action's.
     """
+    from world.forms.services.study import study_after_cast  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
     outcome = _resolve_pc_main_action(participant, action, offense_check_fn)
+    # A study made with the sight this cast puts up reads now, in the same round (#5423).
+    study_after_cast(participant, action)
     if rally_survives(action) and can_act(participant.character_sheet):
         _resolve_rally(participant, action)
     return outcome

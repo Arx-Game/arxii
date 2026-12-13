@@ -159,7 +159,6 @@ from actions.definitions.conditions import (
     answer_condition_consent,
     break_free,
     rally,
-    reveal_condition,
     take_breath,
     treat_condition,
 )
@@ -336,7 +335,6 @@ from actions.definitions.goals import (
     SetCharacterGoalsAction,
 )
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
-from actions.definitions.identification import IdentifyAction
 from actions.definitions.imbue import ImbueAction
 from actions.definitions.investigation import SearchAction, StartInvestigationAction
 from actions.definitions.items import (
@@ -404,7 +402,7 @@ from actions.definitions.missives import (
     ReplyMissiveAction,
     SendMissiveAction,
 )
-from actions.definitions.mood import SenseMoodAction, SetMoodAction
+from actions.definitions.mood import SetMoodAction
 from actions.definitions.motif_facet import BindMotifFacetAction, UnbindMotifFacetAction
 from actions.definitions.motif_style import (
     BindMotifStyleAction,
@@ -658,6 +656,7 @@ from actions.definitions.story_builder import (
     StoryRemoveRoomAction,
     StoryUnlinkRoomsAction,
 )
+from actions.definitions.study import StudyAction, StudyItemAction
 from actions.definitions.tasking import (
     AcceptOrgTaskAction,
     AssignTaskAgentAction,
@@ -794,7 +793,9 @@ _ALL_ACTIONS: list[Action] = [
     LookAtItemAction(),
     InventoryAction(),
     SearchAction(),
-    IdentifyAction(),
+    # #5423 - study a person or a thing; replaced identify, sense_mood and reveal_condition.
+    StudyAction(),
+    StudyItemAction(),
     SayAction(),
     OOCSayAction(),
     PoseAction(),
@@ -934,9 +935,8 @@ _ALL_ACTIONS: list[Action] = [
     TrainTechniqueAction(),
     SetLanguageAction(),
     TrainLanguageAction(),
-    # #2994 — declared internal mood + earned detection.
+    # #2994 — declared internal mood (read by a study for mood, #5423).
     SetMoodAction(),
-    SenseMoodAction(),
     ImbueAction(),
     WeaveThreadAction(),
     # #4458 - buy, refund and rename a thread perk; #5403 - show it on a persona.
@@ -1142,7 +1142,6 @@ _ALL_ACTIONS: list[Action] = [
     break_free,
     answer_condition_consent,
     take_breath,
-    reveal_condition,
     rally,
     SanctumInstallAction(),
     SanctumHomecomingAction(),

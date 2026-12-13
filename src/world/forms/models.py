@@ -16,7 +16,6 @@ from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
     AlternateSelfRevertKind,
-    LookResultKind,
     MarkingKind,
     MarkingSource,
 )
@@ -1271,11 +1270,13 @@ class HiddenFeature(PopsParentRowsMixin, SharedMemoryModel):
 
 
 class LookResult(PopsParentRowsMixin, SharedMemoryModel):
-    """One viewer's stored roll against one face, once per scene or per day (#5403).
+    """One viewer's one roll against one face or one thing, per scene or per day (#5403, #5423).
 
-    ``day`` is set only where there is no scene. Which details a lower success shows is
-    not stored: it is drawn from this row. SQLite does not enforce the unique
-    constraint (``nulls_distinct``), so the writer uses ``get_or_create``.
+    A face is a persona with any kit disguise on it; a thing is an item instance. Exactly
+    one of the two is set. The look, every study and identify read this same row: one roll
+    covers them all. ``day`` is set only where there is no scene. What a lower success shows
+    is not stored: it is drawn from this row. SQLite does not enforce the unique constraints
+    (``nulls_distinct``), so the writer uses ``get_or_create``.
     """
 
     # The viewer's ``cached_look_results`` list (#5403).
@@ -1285,7 +1286,18 @@ class LookResult(PopsParentRowsMixin, SharedMemoryModel):
         CHARACTER_SHEET_MODEL, on_delete=models.CASCADE, related_name="look_results"
     )
     persona = models.ForeignKey(
-        SCENES_PERSONA_FK, on_delete=models.CASCADE, related_name="look_results"
+        SCENES_PERSONA_FK,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="look_results",
+    )
+    item_instance = models.ForeignKey(
+        "arxii.ItemInstance",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="look_results",
     )
     disguise_form = models.ForeignKey(
         CharacterForm,
@@ -1302,7 +1314,6 @@ class LookResult(PopsParentRowsMixin, SharedMemoryModel):
         related_name="look_results",
     )
     day = models.DateField(null=True, blank=True)
-    kind = models.CharField(max_length=10, choices=LookResultKind.choices)
     success_level = models.SmallIntegerField()
 
     class Meta:
@@ -1310,9 +1321,23 @@ class LookResult(PopsParentRowsMixin, SharedMemoryModel):
         verbose_name = "look result"
         constraints = [
             models.UniqueConstraint(
-                fields=["viewer", "persona", "disguise_form", "scene", "day", "kind"],
+                fields=["viewer", "persona", "disguise_form", "scene", "day"],
+                condition=models.Q(persona__isnull=False),
                 nulls_distinct=False,
                 name="look_result_one_per_face_per_scene_or_day",
+            ),
+            models.UniqueConstraint(
+                fields=["viewer", "item_instance", "scene", "day"],
+                condition=models.Q(item_instance__isnull=False),
+                nulls_distinct=False,
+                name="look_result_one_per_item_per_scene_or_day",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(persona__isnull=False, item_instance__isnull=True)
+                    | models.Q(persona__isnull=True, item_instance__isnull=False)
+                ),
+                name="look_result_face_or_item",
             ),
             models.CheckConstraint(
                 condition=(
@@ -1324,7 +1349,9 @@ class LookResult(PopsParentRowsMixin, SharedMemoryModel):
         ]
 
     def __str__(self) -> str:
-        return f"sheet {self.viewer_id} {self.kind} persona {self.persona_id}"
+        if self.item_instance_id is not None:
+            return f"sheet {self.viewer_id} item {self.item_instance_id}"
+        return f"sheet {self.viewer_id} persona {self.persona_id}"
 
 
 class LookOutcomeAward(OutcomeTierAward):

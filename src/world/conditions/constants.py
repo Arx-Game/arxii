@@ -181,6 +181,38 @@ class FoundationalCapability:
     LIMB_USE = "limb_use"  # using arms/hands; bound reduces it
 
 
+class SightCapability:
+    """The capabilities a magical sense reads, and the one that hides from it (#5423).
+
+    Seeing a special thing is a capability with many sources (a technique's cast, a worn
+    item's condition, a species benefit condition), held at a value on the capability
+    ladder (ADR-0164). A higher value reads more and beats more concealment; 0 reads
+    nothing of its kind. ``AURA_VEIL`` opposes ``AURA_SIGHT``. The rows are content
+    (#2698): code finds them by these names, and a name staff have not authored reads 0.
+    """
+
+    AURA_SIGHT = "aura_sight"
+    SCAR_SIGHT = "scar_sight"
+    PERK_SIGHT = "perk_sight"
+    TRUE_SIGHT = "true_sight"
+    AURA_VEIL = "aura_veil"
+
+
+#: Every sight capability. A condition with a positive effect on any of them is a sight.
+SIGHT_CAPABILITY_NAMES: tuple[str, ...] = (
+    SightCapability.AURA_SIGHT,
+    SightCapability.SCAR_SIGHT,
+    SightCapability.PERK_SIGHT,
+    SightCapability.TRUE_SIGHT,
+    SightCapability.AURA_VEIL,
+)
+
+#: Points on the capability ladder that make one success level of reading (#5423). An
+#: ordinary mortal sits at 5 (ADR-0164), so a mortal-strength sight adds one level.
+#: PLACEHOLDER for tuning.
+SIGHT_POINTS_PER_LEVEL = 5
+
+
 class CompulsionWant(models.TextChoices):
     """What a compulsion drives its bearer to do (#4802, #5347)."""
 

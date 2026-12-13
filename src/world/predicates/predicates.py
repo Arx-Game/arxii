@@ -222,6 +222,22 @@ def _resolve_has_capability(ctx: ResolverContext, *, name: str) -> bool:
     return get_effective_capability_value(ctx.character.sheet_data, capability) > 0
 
 
+def _resolve_min_capability(ctx: ResolverContext, *, name: str, value: int) -> bool:
+    """True if the character holds the named capability at ``value`` or more (#5423).
+
+    The same effective value ``has_capability`` reads, so an author can gate content on how
+    strong a capability is: "with aura sight at 5 she sees this". A capability staff have
+    not authored reads as not held.
+    """
+    from world.conditions.models import CapabilityType  # noqa: PLC0415
+    from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
+
+    capability = CapabilityType.objects.filter(name=name).first()
+    if capability is None:
+        return False
+    return get_effective_capability_value(ctx.character.sheet_data, capability) >= int(value)
+
+
 def _resolve_has_thread(ctx: ResolverContext) -> bool:
     """True if the character owns at least one non-retired Thread."""
     from world.magic.models import Thread  # noqa: PLC0415
@@ -654,6 +670,7 @@ LEAF_RESOLVERS: LeafRegistry = {
     "has_achievement": _resolve_has_achievement,
     "has_condition": _resolve_has_condition,
     "has_capability": _resolve_has_capability,
+    "min_capability": _resolve_min_capability,
     "has_thread": _resolve_has_thread,
     "min_thread_level": _resolve_min_thread_level,
     "min_trait": _resolve_min_trait,

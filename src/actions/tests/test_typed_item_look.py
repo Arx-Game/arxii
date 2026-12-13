@@ -445,7 +445,7 @@ class TypedItemLookTests(TestCase):
         ):
             assert self._post()["success"] is True
             gather.assert_called_once_with(self.actor, self.item.game_object)
-            provenance.assert_called_once_with(self.item.game_object)
+            provenance.assert_called_once_with(self.item.game_object, self.actor)
             catering.assert_called_once_with(self.item.game_object)
             mission.assert_called_once_with(self.actor, self.item.game_object)
             row = self._item(None, "Row cup", physical=False)

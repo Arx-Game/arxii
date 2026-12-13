@@ -355,6 +355,20 @@ class LookingTwiceScene(_TheLantern):
         with force_every_check_outcome(self.success):
             self.assert_repeats_are_free(self.wren, "sight")
 
+    def test_a_viewer_whose_sense_reads_a_worn_enchantment(self) -> None:
+        """#5423: a hidden thing a sense finds is read from cached rows on a repeat look."""
+        ward = ConditionTemplateFactory(
+            name="<ward>",
+            is_visible_to_others=False,
+            default_duration_type=ConditionDurationType.PERMANENT,
+        )
+        apply_condition(self.rook, ward, source_item=self.garments[0].item_instance)
+        apply_condition(self.wren, ConditionTemplateFactory(name="<sight>", sight_reads_aura=True))
+        with force_every_check_outcome(self.success):
+            look = self.web(self.wren, "look")
+            self.assertTrue(look["findings"], "the sense should read the enchantment")
+            self.assert_repeats_are_free(self.wren, "a sense reads an enchantment")
+
     @tag("regression")
     def test_a_viewer_who_knows_a_sight_technique(self) -> None:
         """Regression for #5403. Each repeat look read the Perception check type again."""

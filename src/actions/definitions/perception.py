@@ -32,7 +32,7 @@ from flows.consts import GLANCE_MODE
 from flows.object_states.character_look import CharacterLookParts, format_character_look
 from flows.object_states.character_state import CharacterState
 from flows.scene_data_manager import SceneDataManager
-from world.forms.types import NOTHING_REVEALED, AppearanceReveal
+from world.forms.types import NOTHING_REVEALED
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
@@ -40,9 +40,7 @@ if TYPE_CHECKING:
     from flows.object_states.base_state import BaseState
     from typeclasses.types import ArxTypeclass
     from world.character_sheets.models import CharacterSheet
-    from world.forms.services.appearance import FaceRead
     from world.items.models import ItemInstance
-    from world.magic.types.sight import SightRead
 
 _LOOK_AT_WHAT_MESSAGE = "Look at what?"
 _GLANCE_AT_WHAT_MESSAGE = "Glance at what?"
@@ -201,41 +199,13 @@ def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
             {"eye_line": scar.eye_line, "sight_line": scar.sight_line} for scar in parts.scars
         ],
         "perks": [{"name": perk.staff_name, "line": perk.line} for perk in parts.perks],
+        "findings": list(parts.findings),
     }
 
 
-def _chosen_look_reveal(
-    viewer_sheet: CharacterSheet, face: FaceRead
-) -> tuple[AppearanceReveal, SightRead | None]:
-    """What a look the player chose shows, and what a sight up adds to it.
-
-    With a cast sight up the cast already made the check, so nothing is rolled (call 90).
-    Otherwise this is the one place a look rolls. A sight no cast applied adds to what the
-    roll found.
-    """
-    from world.conditions.sight import active_sight, cast_sights  # noqa: PLC0415
-    from world.forms.services.looks import look_reveal  # noqa: PLC0415
-    from world.magic.services.sight_reading import read_with_sight  # noqa: PLC0415
-
-    target_sheet = face.sheet
-    sight = active_sight(viewer_sheet)
-    rolled = NOTHING_REVEALED
-    if not cast_sights(sight):
-        rolled = look_reveal(viewer_sheet, target_sheet, face=face)
-    read = read_with_sight(viewer_sheet, target_sheet, sight=sight, face=face)
-    if read is None:
-        return rolled, None
-    if read.replaces_roll:
-        return read.reveal, read
-    reveal = AppearanceReveal(
-        keys=rolled.keys | read.reveal.keys,
-        everything=rolled.everything or read.reveal.everything,
-    )
-    return reveal, read
-
-
 def _sight_choices(viewer_sheet: CharacterSheet) -> list[dict[str, Any]]:
-    """The sights the viewer can cast before looking again, each with its status chips."""
+    """The sight techniques the viewer can cast and then study with, each with its status
+    chips (#5423: the Study menu's "Study with" choices)."""
     from world.checks.perception_services import perception_check_type  # noqa: PLC0415
     from world.magic.services.sight_reading import (  # noqa: PLC0415
         known_sight_techniques,
@@ -282,17 +252,17 @@ def _render_character_look(
     *,
     validate_target: Callable[[], bool] | None,
 ) -> ActionResult:
-    """A look the player chose at a character with a sheet (#5403).
+    """A look the player chose at a character with a sheet (#5403, #5423).
 
     Reactions get to cancel the examine first, so a cancelled look rolls nothing. Then it
-    rolls once where there is something to reveal, adds what a sight up reads, and uses up
-    the cast sights once the look has been shown. A look at herself, or by staff, reads
-    everything without a sight, so it shows what the sight reads and leaves it up.
+    reads the one roll where there is something to reveal or a sense to read with
+    (``world.forms.services.study.read_look``). A sight lasts as long as its condition: the
+    look uses nothing up. The finding lines go to the client as a kind, a line and an opaque
+    handle a study names.
     """
     from actions.definitions.examine_extras import gather_examine_extras  # noqa: PLC0415
-    from world.conditions.sight import consume_sight  # noqa: PLC0415
     from world.forms.services.appearance import FaceRead  # noqa: PLC0415
-    from world.forms.services.looks import sees_everything  # noqa: PLC0415
+    from world.forms.services.study import read_look  # noqa: PLC0415
 
     if validate_target is not None and not validate_target():
         return ActionResult(success=False, message=UNAVAILABLE)
@@ -300,27 +270,33 @@ def _render_character_look(
     if extras.cancelled:
         return ActionResult(success=True, message="")
     viewer_sheet = actor.character_sheet
-    # One reading of the face for this look: the roll, the sight and the render share it.
+    # One reading of the face for this look: the roll, the senses and the render share it.
     face = FaceRead(target.character_sheet)
-    reveal, read = NOTHING_REVEALED, None
-    if viewer_sheet is not None:
-        reveal, read = _chosen_look_reveal(viewer_sheet, face)
+    read = read_look(viewer_sheet, face) if viewer_sheet is not None else None
+    reveal = read.reveal if read is not None else NOTHING_REVEALED
     parts = target_state.appearance_parts(looker_state, reveal=reveal, face=face)
     assert parts is not None  # noqa: S101 - the caller sends only a character with a sheet
     parts = cast("CharacterLookParts", replace(parts, extras=list(extras.sections)))
     if read is not None:
         parts = cast(
             "CharacterLookParts",
-            replace(parts, aura=read.aura, scars=read.scars, perks=read.perks),
+            replace(
+                parts,
+                aura=read.aura,
+                scars=read.scars,
+                perks=read.perks,
+                findings=[line.text for line in read.findings],
+            ),
         )
     message = target_state.format_appearance(format_character_look(parts))
     data = _character_look_worn_data(actor, target)
     data["character_look"] = _character_look_data(parts)
     if viewer_sheet is not None:
         data["sights"] = _sight_choices(viewer_sheet)
-        used = read is not None and read.replaces_roll
-        if used and not sees_everything(viewer_sheet, target.character_sheet):
-            consume_sight(viewer_sheet)
+        data["findings"] = [
+            {"kind": line.kind, "handle": line.handle, "text": line.text}
+            for line in (read.findings if read is not None else [])
+        ]
     return ActionResult(success=True, message=message, data=data)
 
 
@@ -533,7 +509,7 @@ class LookAtItemAction(Action):
             if resolved.game_object is not None:
                 return _render_physical_look(actor, resolved.game_object, context)
             assert resolved.item is not None  # noqa: S101
-            return ActionResult(success=True, message=self._render_item(resolved.item))
+            return ActionResult(success=True, message=self._render_item(resolved.item, actor))
 
         item_name = kwargs.get("item_name")
         owner = kwargs.get("owner")
@@ -586,7 +562,7 @@ class LookAtItemAction(Action):
                 message=f"You don't see anything by that name on {_name_worn(owner)}.",
             )
 
-        return ActionResult(success=True, message=self._render_item(item))
+        return ActionResult(success=True, message=self._render_item(item, actor))
 
     def _look_at_contained(
         self,
@@ -628,7 +604,7 @@ class LookAtItemAction(Action):
                 message=(f"You don't see anything by that name in the {container_label}."),
             )
 
-        return ActionResult(success=True, message=self._render_item(item))
+        return ActionResult(success=True, message=self._render_item(item, actor))
 
     @staticmethod
     def _find_by_name(
@@ -650,7 +626,7 @@ class LookAtItemAction(Action):
         return None
 
     @staticmethod
-    def _render_item(item: ItemInstance) -> str:
+    def _render_item(item: ItemInstance, actor: ObjectDB | None = None) -> str:
         """Format the item appearance for the look output.
 
         Appends the item-scoped provenance/catering subset (#3084) so a drilled
@@ -666,7 +642,7 @@ class LookAtItemAction(Action):
 
         game_object = item.game_object
         if game_object is not None:
-            provenance = _maybe_render_crafted_provenance(game_object)
+            provenance = _maybe_render_crafted_provenance(game_object, actor)
             if provenance is not None:
                 text = f"{text}\n{provenance}"
             catering = _maybe_render_catering_history(game_object)

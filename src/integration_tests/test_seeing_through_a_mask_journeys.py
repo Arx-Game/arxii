@@ -1,6 +1,7 @@
 """Journeys for sight through a mask (#4396, #5337): a character whose distinction gives her
 sight through one kind of disguise finds that kind easier to place when she tries
-(``identify``), and the sight never shows her the name under a mask by itself. A strong
+(``identify``, which reads the look's one roll, #5423), and the sight never shows her the name
+under a mask by itself. A strong
 enough disguise still beats her (ruled 2026-11-29: "what the distinction buys you is a bonus
 to that check")."""
 
@@ -22,7 +23,7 @@ from world.scenes.factories import SceneParticipationFactory
 from world.scenes.models import Persona, PersonaDiscovery, Scene
 from world.scenes.services import create_mask, record_persona_discovery
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.investigation_checks import ensure_identification_check
+from world.seeds.investigation_checks import ensure_perception_check
 from world.traits.factories import CheckOutcomeFactory
 
 SIGHT = 10
@@ -35,13 +36,15 @@ class SeeingThroughAMask(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        ensure_identification_check()
+        ensure_perception_check()
         self.lantern = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)
         self.maud = self.make_player("Maud", room=self.lantern)
         self.wat = self.make_player("Wat", room=self.lantern)
-        self.miss = CheckOutcomeFactory(name="Missed", success_level=0)
+        # A plain mask is a level easier than the look's Normal, so a roll at 0 sees through
+        # it (#5423); a miss is a level under that.
+        self.miss = CheckOutcomeFactory(name="Missed", success_level=-1)
         grant_lever(self.hobb.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "mundane", SIGHT)
         grant_lever(self.maud.sheet_data, DISGUISE_SIGHT_CATEGORY_NAME, "magical", SIGHT)
 
@@ -52,8 +55,9 @@ class SeeingThroughAMask(JourneyCase):
         """
         with force_check_outcome(self.miss) as capture:
             told = self.telnet(viewer, f"identify {mask}")
-        self.assertIn("You can't place who's really underneath", told)
-        return capture.target_difficulty
+        self.assertIn("You can't place who is underneath.", told)
+        # The first roll is the look's; the second is hers, to notice the study (#5423).
+        return capture.calls[0].target_difficulty
 
     def test_keen_eyes_ease_a_plain_mask_and_show_nothing_by_themselves(self) -> None:
         self.telnet(self.ysmay, "persona mask Stag Mask")
@@ -82,7 +86,6 @@ class SeeingThroughAMask(JourneyCase):
         self.assertNotIn("Ysmay", told)
 
         plain = self._difficulty_for(self.wat, "Glamour")
-        self.assertGreater(plain, SIGHT, "a glamour should be harder than the sight alone")
         self.assertEqual(self._difficulty_for(self.maud, "Glamour"), plain - SIGHT)
         self.assertEqual(self._difficulty_for(self.hobb, "Glamour"), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)

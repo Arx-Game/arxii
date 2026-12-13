@@ -1,8 +1,8 @@
 """``LookAction`` with a cast sight up, across the cast seam and the look reader (#5403).
 
-The expected readings are the spec's: a cast sight answers the next chosen look at someone
-else. A character reads all of herself and staff read all of anyone. Such a look still
-shows what the sight reads, such as an aura, and does not use the sight up.
+The expected readings are the spec's: a character reads all of herself and staff read all of
+anyone. Such a look still shows what the sight reads, such as an aura. No look uses a sight
+up: it lasts as long as its condition (#5423).
 """
 
 from decimal import Decimal
@@ -14,7 +14,7 @@ from actions.definitions.perception import LookAction
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.sight import active_sight
+from world.conditions.sight import sight_values
 from world.magic.factories import (
     CharacterAuraFactory,
     TechniqueAppliedConditionFactory,
@@ -71,10 +71,10 @@ class LookWithACastSightTests(TestCase):
         """Regression for #5403. The sight shows her own aura and is not used up."""
         self.assertEqual(self._look(self.viewer), "Primal (most), Abyssal (a fifth).")
 
-        self.assertTrue(active_sight(self.viewer))
+        self.assertGreater(sight_values(self.viewer).aura_sight, 0)
 
         self._look(self.target)
-        self.assertFalse(active_sight(self.viewer))
+        self.assertGreater(sight_values(self.viewer).aura_sight, 0)
 
     @tag("regression")
     def test_a_staff_look_reads_the_sight_and_leaves_it_up(self) -> None:
@@ -86,4 +86,4 @@ class LookWithACastSightTests(TestCase):
 
         self.assertEqual(self._look(self.target), "Primal (most), Abyssal (a fifth).")
 
-        self.assertTrue(active_sight(self.viewer))
+        self.assertGreater(sight_values(self.viewer).aura_sight, 0)

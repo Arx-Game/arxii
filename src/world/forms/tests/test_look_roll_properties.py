@@ -1,4 +1,4 @@
-"""Properties of the one-time look roll (#5403).
+"""Properties of the one-time look roll (#5403, #5423).
 
 The rules, from the spec and its calls:
 
@@ -42,8 +42,10 @@ from world.forms.models import (
     LookOutcomeAward,
     LookResult,
 )
+from world.forms.services.appearance import FaceRead
 from world.forms.services.details_editor import edit_details
-from world.forms.services.looks import NOTICED_LINE, glance_reveal, look_reveal
+from world.forms.services.looks import NOTICED_LINE, glance_reveal
+from world.forms.services.study import read_look
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
 from world.roster.factories import RosterTenureFactory
@@ -66,6 +68,13 @@ LEVELS = (-2, -1, 0, 1, 2)
 ALL_DETAILS = frozenset({"age"})
 
 levels = st.sampled_from(LEVELS)
+
+
+def look_reveal(viewer, target):
+    """What a look the player chose shows of ``target``: the look's one roll (#5423)."""
+    return read_look(viewer, FaceRead(target)).reveal
+
+
 chances = st.integers(min_value=0, max_value=100)
 
 

@@ -79,6 +79,7 @@ _DESCRIBERS: dict[str, Callable[[dict], str | None]] = {
     "min_trait": _named(_YOU_HAVE, "trait"),
     "has_resonance": _named(_YOU_HAVE, "name"),
     "has_capability": _named(_YOU_HAVE, "name"),
+    "min_capability": _named(_YOU_HAVE, "name"),
 }
 
 

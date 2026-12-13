@@ -15,6 +15,13 @@ library scar's line borne by several characters waits only in the room it fired 
 :func:`scar_bearer_key` for its bearer, so her several scars send one line per arrival between
 them. Another kind of line with a cooldown adds a key function of its own here and uses the
 same record.
+
+A study (#5423) records a finding already studied on one stored look roll under
+:func:`studied_finding_key`, in the room the viewer studied in, for
+:data:`STUDIED_FINDING_MINUTES` (owner ruling on PR #5508, 2026-12-11: per-scene "already
+studied" state is kept like these cooldowns, not in a table). A finished scene forgets them
+(:meth:`LineCooldowns.forget_kind`). A restart forgets them too, so a repeat study may give
+the target another notice roll.
 """
 
 from __future__ import annotations
@@ -31,6 +38,18 @@ def ambient_emote_line_key(line_pk: int) -> tuple[str, int]:
 def scar_line_key(scar_pk: int) -> tuple[str, int]:
     """The key a Mage Scar's entry line waits under in a room (its text lives on the scar)."""
     return ("scar_line", scar_pk)
+
+
+#: The kind of key a studied finding waits under.
+STUDIED_FINDING = "studied_finding"
+#: How long a studied finding stays studied in a room: a day, the life of a look roll made
+#: outside a scene. A scene's own rolls are forgotten sooner, when the scene finishes.
+STUDIED_FINDING_MINUTES = 24 * 60
+
+
+def studied_finding_key(look_result_pk: int, finding_key: str) -> tuple[str, int, str]:
+    """The key a finding already studied on one stored look roll waits under in a room."""
+    return (STUDIED_FINDING, look_result_pk, finding_key)
 
 
 def scar_bearer_key(character_pk: int) -> tuple[str, int]:
@@ -63,3 +82,11 @@ class LineCooldowns:
         self._ends = {other: ends for other, ends in self._ends.items() if ends > now}
         if minutes > 0:
             self._ends[key] = now + timedelta(minutes=minutes)
+
+    def forget_kind(self, kind: str) -> None:
+        """Forget every wait whose key is a tuple naming ``kind`` first (a scene's end)."""
+        self._ends = {
+            key: ends
+            for key, ends in self._ends.items()
+            if not (isinstance(key, tuple) and key and key[0] == kind)
+        }

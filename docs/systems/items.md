@@ -481,6 +481,10 @@ design; see the cleanup section below for what the purge spares.
 - **Examine** (`crafted_provenance_line`): "Made by X for Y. Designed by Z. Facet work by W."
   then "Worked from <name>." (marked "which is gone" when the source is) and, for a piece no
   longer in play, "Gone: <note>." Facet workers are the sellers of SERVICE `MarketSale` rows.
+  Since #5423 the credits ("Made by ... Designed by ...") show only to a viewer they name
+  (maker, designer, the person it was made for, as any face of theirs) and to staff
+  (`is_credited`); anyone else reads them by studying the piece (`study_item`,
+  `purpose="credits"`). The facet line, lineage and "Gone" note show to everyone.
   The credits survive the piece: a purge spares a dedication and a lineage, and
   `differs_from_template` counts both.
 - **Surfaces:** web commission form `CommissionDialog` on the market page (`/market`), the

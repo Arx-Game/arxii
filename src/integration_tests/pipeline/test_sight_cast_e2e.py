@@ -2,7 +2,8 @@
 
 Casting stamps the success level. A sight cast outside a fight runs out in real time; a
 sight cast in a fight keeps its round count until the fight ends. A later cast that puts a
-sight up ends the sights earlier casts put up, and one call uses every cast sight up.
+sight up ends the sights earlier casts put up. A sight is a capability effect, read while its
+condition lasts; nothing uses it up (#5423).
 """
 
 from datetime import timedelta
@@ -23,8 +24,8 @@ from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition, get_settle_config, settled_effects_tick
-from world.conditions.sight import active_sight, consume_sight
-from world.conditions.types import CastApplied, SightGrant
+from world.conditions.sight import is_sight, is_up, sight_values
+from world.conditions.types import CastApplied
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -103,15 +104,15 @@ class SightCastTests(TestCase):
 
         self.assertEqual(instance.cast_success_level, 3)
         self._assert_lasts_the_sight_time(instance, since)
-        sight = active_sight(self.sheet)
-        self.assertEqual(sight.reading(SightGrant.AURA).success_level, 3)
-        self.assertEqual(sight.reading(SightGrant.PERKS).success_level, 3)
-        self.assertIsNone(sight.reading(SightGrant.SCAR_DETAIL))
+        sight = sight_values(self.sheet)
+        self.assertGreater(sight.aura_sight, 0)
+        self.assertGreater(sight.perk_sight, 0)
+        self.assertEqual(sight.scar_sight, 0)
 
         instance.expires_at = timezone.now() - timedelta(seconds=1)
         instance.save(update_fields=["expires_at"])
         # Expired and not yet swept: it reads nothing.
-        self.assertFalse(active_sight(self.sheet))
+        self.assertFalse(sight_values(self.sheet).senses)
         settled_effects_tick()
         self.assertFalse(ConditionInstance.objects.filter(target=self.sheet.character).exists())
 
@@ -151,7 +152,7 @@ class SightCastTests(TestCase):
         # The later cast sized no bonus, so the earlier cast's bonus goes with it.
         self.assertIsNone(second.modifier_level)
         self._assert_lasts_the_sight_time(second, since)
-        self.assertEqual(active_sight(self.sheet).reading(SightGrant.AURA).success_level, 1)
+        self.assertGreater(sight_values(self.sheet).aura_sight, 0)
 
     def test_a_later_row_of_the_same_cast_does_not_replace_the_sight(self) -> None:
         rider = TechniqueFactory()
@@ -184,7 +185,12 @@ class SightCastTests(TestCase):
         return worn
 
     def _sights_up(self) -> set:
-        return {instance.condition for instance in active_sight(self.sheet).instances}
+        now = timezone.now()
+        return {
+            instance.condition
+            for instance in self.sheet.character.conditions.current()
+            if is_up(instance, now) and is_sight(instance.condition)
+        }
 
     @tag("regression")
     def test_a_later_cast_of_another_sight_ends_the_earlier_one(self) -> None:
@@ -218,21 +224,19 @@ class SightCastTests(TestCase):
 
         self.assertEqual(self._sights_up(), {self.template})
 
-    def test_one_call_uses_up_every_cast_sight_and_leaves_a_worn_one(self) -> None:
+    def test_one_cast_keeps_both_its_sights_beside_a_worn_one(self) -> None:
         scars = self._sight_template("<placeholder scar sight>", sight_reads_scars=True)
         # Both come from one cast, so the second does not end the first.
         cast_applied: CastApplied = set()
         self._cast(self.technique, 2, cast_applied)
         self._cast(self._sight_technique(scars), 4, cast_applied)
         worn = self._wear_a_sight()
-        sight = active_sight(self.sheet)
-        self.assertEqual(sight.reading(SightGrant.AURA).success_level, 2)
-        self.assertEqual(sight.reading(SightGrant.SCAR_DETAIL).success_level, 4)
 
-        consume_sight(self.sheet)
-
-        left = active_sight(self.sheet)
-        self.assertEqual([instance.condition for instance in left.instances], [worn])
+        sight = sight_values(self.sheet)
+        self.assertGreater(sight.aura_sight, 0)
+        self.assertGreater(sight.scar_sight, 0)
+        self.assertGreater(sight.true_sight, 0)
+        self.assertEqual(self._sights_up(), {self.template, scars, worn})
 
 
 @tag("regression")

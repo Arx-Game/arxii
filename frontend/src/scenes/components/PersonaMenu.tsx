@@ -63,7 +63,6 @@ import {
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useDispatchPlayerAction, combatKeys } from '@/combat/queries';
-import { refreshPlaceState } from '@/conditions/queries';
 import { extractErrorMessage } from '@/lib/errors';
 import { isDispatchFailure } from '@/combat/types';
 import {
@@ -91,10 +90,13 @@ import { usePersonaCard } from '@/game/persona-menu/PersonaCardContext';
 import { LookDialog } from '@/game/persona-menu/LookDialog';
 import {
   type CharacterLook,
+  type FindingLine,
   readCharacterLook,
+  readFindings,
   readSightChoices,
   readSoulfrayWarning,
   type SightChoice,
+  type StudyChoice,
 } from '@/game/persona-menu/lookData';
 import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
@@ -205,7 +207,7 @@ const dropdownKit: MenuKit = {
 
 // One icon per server item key (#4030). 'look' is drawn separately (always first).
 const ITEM_ICONS: Record<string, LucideIcon> = {
-  identify: Eye,
+  study: Eye,
   challenge: Swords,
   scene_succor: Umbrella,
   scene_interpose: Shield,
@@ -309,10 +311,13 @@ export function PersonaMenu({
   const [characterLook, setCharacterLook] = useState<CharacterLook | null>(null);
   const [sightChoices, setSightChoices] = useState<SightChoice[]>([]);
   const [castSight, setCastSight] = useState<{ message: string; chips: string[] } | null>(null);
-  // A sight cast waiting for the player to accept the Soulfray it would cost.
+  const [findings, setFindings] = useState<FindingLine[]>([]);
+  const [studyNote, setStudyNote] = useState<string | null>(null);
+  // A "Cast {sight}" study waiting for the player to accept the Soulfray it would cost.
   const [soulfrayAsk, setSoulfrayAsk] = useState<{
     warning: SoulfrayWarningData;
-    sight: SightChoice;
+    choice: StudyChoice;
+    techniqueName: string;
   } | null>(null);
   // Which command the open window answers: a glance has no footer (#5403).
   const [lookKind, setLookKind] = useState<'look' | 'glance'>('look');
@@ -322,8 +327,7 @@ export function PersonaMenu({
   const createBlock = useCreateBlock();
 
   const { mutateAsync: dispatchLook } = useDispatchPlayerAction(characterId ?? 0);
-  const { mutateAsync: dispatchSight } = useDispatchPlayerAction(characterId ?? 0);
-  const { mutateAsync: dispatchIdentify, isPending: isIdentifyPending } = useDispatchPlayerAction(
+  const { mutateAsync: dispatchStudy, isPending: isStudyPending } = useDispatchPlayerAction(
     characterId ?? 0
   );
   const { mutateAsync: dispatchChallenge, isPending: isChallengePending } = useDispatchPlayerAction(
@@ -365,55 +369,67 @@ export function PersonaMenu({
   function handleLook(kind: 'look' | 'glance' = 'look') {
     setLookKind(kind);
     setCastSight(null);
+    setStudyNote(null);
     setSoulfrayAsk(null);
     runLook(kind);
   }
 
   /**
-   * Cast the sight on oneself, then look again so the sight answers the look (#5403). The
-   * cast goes the way every cast does, so in a fight it is declared for the round. The look
-   * follows only a cast that says a sight went up.
+   * Study them from the look window (#5423): a general study, a named question, a finding by
+   * its handle, or with a sight technique cast first. The cast goes the way every cast goes,
+   * so in a fight it is declared for the round. A cast that put a sight up looks again, so
+   * the sight answers the look too.
    */
-  function handleLookWith(sight: SightChoice, confirmSoulfrayRisk = false) {
+  function handleStudy(choice: StudyChoice, confirmSoulfrayRisk = false) {
     setSoulfrayAsk(null);
-    setLookLoading(true);
-    dispatchSight({
-      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
+    const sight = sightChoices.find((s) => s.technique_id === choice.technique_id);
+    dispatchStudy({
+      ref: { backend: 'registry', registry_key: 'study' },
       kwargs: {
-        technique_id: sight.technique_id,
+        target_persona_id: personaId,
+        ...(choice.purpose ? { purpose: choice.purpose } : {}),
+        ...(choice.technique_id ? { technique_id: choice.technique_id } : {}),
         ...(confirmSoulfrayRisk ? { confirm_soulfray_risk: true } : {}),
       },
     })
       .then((result) => {
         const warning = isDispatchFailure(result) ? readSoulfrayWarning(result.data) : null;
-        if (warning) {
-          setLookLoading(false);
-          setSoulfrayAsk({ warning, sight });
+        if (warning && sight) {
+          setSoulfrayAsk({ warning, choice, techniqueName: sight.name });
           return;
         }
-        // A refused cast, or one held for the round, leaves the first look on screen.
-        if (isDispatchFailure(result) || result.deferred) {
-          setLookLoading(false);
-          if (result.deferred) refreshActionOutcome(queryClient, sceneId, characterId);
-          if (result.message) toast(result.message);
-          return;
+        setStudyNote(result.message ?? null);
+        const found = readFindings(result.data);
+        if (found.length > 0) setFindings(found);
+        if (choice.technique_id) refreshActionOutcome(queryClient, sceneId, characterId);
+        if (result.data?.sight_applied === true && sight) {
+          setCastSight({ message: '', chips: sight.chips });
+          runLook('look');
         }
-        refreshActionOutcome(queryClient, sceneId, characterId);
-        const message = result.message ?? '';
-        // A cast can resolve and put no sight up: then only its line shows, and the
-        // one-time look roll is kept (#5403).
-        if (result.data?.sight_applied !== true) {
-          setCastSight({ message, chips: [] });
-          setLookLoading(false);
-          return;
-        }
-        setCastSight({ message, chips: sight.chips });
-        runLook('look');
       })
       .catch((err: unknown) => {
-        setLookLoading(false);
         toast.error(extractErrorMessage(err));
       });
+  }
+
+  /** A study from the wheel: its answer is a toast, as any quick action's is. */
+  function handleQuickStudy(purpose?: string) {
+    dispatchStudy({
+      ref: { backend: 'registry', registry_key: 'study' },
+      kwargs: { target_persona_id: personaId, ...(purpose ? { purpose } : {}) },
+    })
+      .then((result) => {
+        if (!result.message) return;
+        const { message } = result;
+        toastAfterWheel(() => {
+          if (result.success) {
+            toast.success(message);
+          } else {
+            toast.error(message);
+          }
+        });
+      })
+      .catch(() => {});
   }
 
   function runLook(kind: 'look' | 'glance') {
@@ -434,8 +450,7 @@ export function PersonaMenu({
         setVisibleWornItems(Array.isArray(worn) ? (worn as VisibleWornItem[]) : []);
         setCharacterLook(readCharacterLook(result.data));
         setSightChoices(readSightChoices(result.data));
-        // A look can use a sight up, which the own-conditions list shows.
-        if (kind === 'look') refreshPlaceState(queryClient);
+        setFindings(readFindings(result.data));
       })
       .catch(() => {
         setLookOpen(false);
@@ -449,28 +464,6 @@ export function PersonaMenu({
       name: personaName,
       thumbnail_url: thumbnailUrl ?? null,
     });
-  }
-
-  // Identify dispatches via the registry path, never the createActionRequest
-  // consent pipeline below — it's a no-consent private perception roll
-  // (ADR-0024) with no ActionTemplate (#1107 Task 3 review).
-  function handleIdentify() {
-    dispatchIdentify({
-      ref: { backend: 'registry', registry_key: 'identify' },
-      kwargs: { target: personaId },
-    })
-      .then((result) => {
-        if (!result.message) return;
-        const { message } = result;
-        toastAfterWheel(() => {
-          if (result.success) {
-            toast.success(message);
-          } else {
-            toast.error(message);
-          }
-        });
-      })
-      .catch(() => {});
   }
 
   function handleChallenge() {
@@ -596,8 +589,6 @@ export function PersonaMenu({
 
   function handlerFor(key: string): (() => void) | undefined {
     switch (key) {
-      case 'identify':
-        return handleIdentify;
       case 'challenge':
         return handleChallenge;
       case 'scene_succor':
@@ -631,7 +622,7 @@ export function PersonaMenu({
   }
 
   const pendingByKey: Record<string, boolean> = {
-    identify: isIdentifyPending,
+    study: isStudyPending,
     challenge: isChallengePending,
     scene_succor: isGuardPending,
     scene_interpose: isGuardPending,
@@ -641,7 +632,38 @@ export function PersonaMenu({
     mute: createMute.isPending,
   };
 
+  /** Study, with the questions it can ask: hidden things, identity and mood (#5423). */
+  function renderStudyItem(kit: MenuKit, item: PersonaMenuItemData) {
+    const disabled = !item.available || isStudyPending;
+    if (disabled) {
+      return (
+        <kit.Item key={item.key} disabled title={item.reason || undefined}>
+          <Eye className="mr-2 h-4 w-4 shrink-0" />
+          <span className="flex-1">{item.label}</span>
+          {!item.available && item.reason && (
+            <span className="ml-2 text-xs text-muted-foreground">{item.reason}</span>
+          )}
+        </kit.Item>
+      );
+    }
+    return (
+      <kit.Sub key={item.key}>
+        <kit.SubTrigger>
+          <Eye className="mr-2 h-4 w-4 shrink-0" />
+          {item.label}
+        </kit.SubTrigger>
+        <kit.SubContent>
+          <kit.Item onClick={() => handleQuickStudy()}>Hidden things</kit.Item>
+          <kit.Item onClick={() => handleQuickStudy('identity')}>Identity</kit.Item>
+          <kit.Item onClick={() => handleQuickStudy('mood')}>Mood</kit.Item>
+          <kit.Item onClick={() => handleQuickStudy('threat')}>Threat</kit.Item>
+        </kit.SubContent>
+      </kit.Sub>
+    );
+  }
+
   function renderMenuItem(kit: MenuKit, item: PersonaMenuItemData) {
+    if (item.key === 'study') return renderStudyItem(kit, item);
     const Icon = ITEM_ICONS[item.key] ?? Zap;
     const disabled = !item.available || (pendingByKey[item.key] ?? false);
     const onClick = disabled ? undefined : handlerFor(item.key);
@@ -1052,13 +1074,15 @@ export function PersonaMenu({
         visibleWornItems={visibleWornItems}
         look={characterLook}
         sights={sightChoices}
-        onLookWith={handleLookWith}
+        findings={findings}
+        onStudy={lookKind === 'look' && !data?.is_self ? handleStudy : undefined}
+        studyNote={studyNote}
         cast={castSight}
         soulfray={
           soulfrayAsk && {
             warning: soulfrayAsk.warning,
-            techniqueName: soulfrayAsk.sight.name,
-            onConfirm: () => handleLookWith(soulfrayAsk.sight, true),
+            techniqueName: soulfrayAsk.techniqueName,
+            onConfirm: () => handleStudy(soulfrayAsk.choice, true),
             onCancel: () => setSoulfrayAsk(null),
           }
         }

@@ -22,6 +22,11 @@ vi.mock('../../hooks/useItemFacets', () => ({
 
 vi.mock('../../hooks/useUseItem', () => ({ useUseItem: vi.fn() }));
 
+// Study dispatches through the player-action endpoint (#5423); here it reads nothing.
+vi.mock('@/combat/queries', () => ({
+  useDispatchPlayerAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 // The keepsake row has its own tests (KeepsakeSection.test.tsx); here it reads nothing.
 vi.mock('../../hooks/useKeepsake', () => ({
   useKeepsakeState: () => ({ data: undefined }),
