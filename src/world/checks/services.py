@@ -290,8 +290,8 @@ def _record_legend_contribution(
 
     from world.scenes.beat_selectors import open_activation_for_scene  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.societies.constants import StakeSeverity  # noqa: PLC0415
     from world.societies.models import LegendContribution  # noqa: PLC0415
-    from world.stories.constants import StakeSeverity  # noqa: PLC0415
 
     activation = open_activation_for_scene(get_active_scene(character.location))
     if activation is None:

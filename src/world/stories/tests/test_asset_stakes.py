@@ -10,7 +10,8 @@ from django.test import TestCase
 
 from world.assets.constants import AssetStatus
 from world.assets.factories import NPCAssetFactory
-from world.stories.constants import StakeResolutionColumn, StakeSeverity, StakeSubjectKind
+from world.societies.constants import StakeSeverity
+from world.stories.constants import StakeResolutionColumn, StakeSubjectKind
 from world.stories.factories import BeatFactory, StakeFactory, StakeResolutionFactory
 
 

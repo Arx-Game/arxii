@@ -184,57 +184,33 @@ MAGNITUDE_PRESTIGE_AWARDS: dict[str, int] = {
     RenownMagnitude.VERY_HIGH.value: 300,
 }
 
-# #3463 — the minimum EFFECTIVE risk at which any source may mint Legend.
-# Below this, a settled unit mints nothing at all: not a reduced award, zero.
-#
-# Generalized from world.missions.constants.LEGEND_RISK_FLOOR_TIER (#2051),
-# which enforced the same bar for one system only and keyed on a mission's
-# *declared* risk_tier. This one keys on EFFECTIVE risk — the value
-# compute_effective_risk (ADR-0077) prices against the beat's target_level —
-# which is what makes "challenging" mean challenging *to you*: a level-10
-# party's raid on level-4 content decays below the floor and pays nothing.
-#
-# Designer-tunable by code change only, deliberately: the bar for what is
-# worth a song is an invariant, not content.
-LEGEND_RISK_FLOOR: str = str(RenownRisk.HIGH.value)
+_RISK_LADDER: tuple[str, ...] = tuple(RenownRisk.values)
 
 
-def resolve_legend_risk_floor() -> str:
-    """The authored Legend risk floor, falling back to the constant.
-
-    Reads ``LegendSettlementConfig`` (a staff-editable singleton) so the bar
-    for what is worth a song is tunable without a deploy. ``LEGEND_RISK_FLOOR``
-    below is the default the singleton is created with, and the fallback if the
-    row cannot be read at all.
-    """
-    from django.db import OperationalError, ProgrammingError  # noqa: PLC0415
-
-    from world.societies.models import LegendSettlementConfig  # noqa: PLC0415
-
-    try:
-        return str(LegendSettlementConfig.get_active_config().risk_floor)
-    except (ProgrammingError, OperationalError):
-        # The tuning table does not exist yet (mid-migrate, or a fresh DB being
-        # built). Narrowly these two: anything else is a real fault and should
-        # surface rather than silently pay out at the default floor.
-        return LEGEND_RISK_FLOOR
+def higher_risk(first: str, second: str) -> str:
+    """The more dangerous of two ``RenownRisk`` values. An unknown value loses."""
+    if first not in _RISK_LADDER:
+        return second
+    if second not in _RISK_LADDER:
+        return first
+    return max(first, second, key=_RISK_LADDER.index)
 
 
-def risk_meets_legend_floor(risk: str, floor: str | None = None) -> bool:
-    """Is this (EFFECTIVE, not declared) risk at or above the Legend floor?
+def lower_risk(first: str, second: str) -> str:
+    """The less dangerous of two ``RenownRisk`` values. An unknown value counts as None."""
+    if first not in _RISK_LADDER or second not in _RISK_LADDER:
+        return RenownRisk.NONE
+    return min(first, second, key=_RISK_LADDER.index)
 
-    Ordering comes from ``RenownRisk``'s own declaration order, weakest to
-    strongest, which is authoritative. ``world.stories.constants.RISK_LADDER``
-    is a hand-maintained copy of the same sequence used for effective-risk
-    ladder shifts; both agree, and this deliberately reads the enum rather
-    than the copy. An unknown value is treated as below the floor — the safe
-    direction, since the failure mode is minting Legend that was not earned.
-    """
-    ladder = list(RenownRisk.values)
-    try:
-        return ladder.index(risk) >= ladder.index(floor or resolve_legend_risk_floor())
-    except ValueError:
-        return False
+
+#: A crossing (Audere Majora) is never worth less than this danger: it cannot happen without
+#: great personal risk (2026-08-29), so no authored declaration can price it down to nothing.
+CROSSING_MIN_RISK: str = RenownRisk.HIGH
+
+# The steep danger curve (#4599, rule 10): ``RISK_LEGEND_AWARDS`` below prices each
+# danger step, and None pays nothing. The old High floor (``LEGEND_RISK_FLOOR``, #3463)
+# is gone: any real chance of death qualifies, and the award shrinks steeply as the
+# danger falls. ADR-0249 is amended to say so.
 
 
 # Risk → legend base_value FALLBACK. The authored value is
@@ -242,11 +218,11 @@ def risk_meets_legend_floor(risk: str, floor: str | None = None) -> bool:
 # calibration row falls back to. Per Tehom's ruling (2026-08-29) every one of
 # these numbers is a lookup table first and a constant only as a default.
 RISK_LEGEND_AWARDS: dict[str, int] = {
-    RenownRisk.NONE.value: 0,
-    RenownRisk.LOW.value: 10,
-    RenownRisk.MODERATE.value: 50,
-    RenownRisk.HIGH.value: 250,
-    RenownRisk.EXTREME.value: 1_500,
+    RenownRisk.NONE: 0,
+    RenownRisk.LOW: 10,
+    RenownRisk.MODERATE: 50,
+    RenownRisk.HIGH: 250,
+    RenownRisk.EXTREME: 1_500,
 }
 
 # Magnitude → default Reach (event author can override per event).
@@ -639,3 +615,206 @@ NAMED_ORG_PRINCIPLE_SCALE = 3
 ORGANIZATION_RELATION_SHARE_MIN = 1
 ORGANIZATION_RELATION_SHARE_MAX = 50
 ORGANIZATION_RELATION_SHARE_DEFAULT = 25
+
+
+# ---------------------------------------------------------------------------
+# Legend sizes (#4599, ADR-4599). Scope and severity move here from ``stories``
+# because the seam prices them and ``societies`` must not import ``stories``
+# (ADR-0010).
+# ---------------------------------------------------------------------------
+
+
+class ImpactTier(models.TextChoices):
+    """How far a story, a stake or a mission reaches (#2003, widened by #4599).
+
+    The story's reach and each stake's scope share this ladder. Canon review keeps
+    three classes (``canon_review_class``): Personal to Local are never reviewed (as
+    Table never was), City and Regional get the review Regional got, and Nation and
+    World get the review World got. "Household" is not a step: it is the house
+    retainer band.
+    """
+
+    PERSONAL = "personal", "Personal"
+    FAMILY = "family", "Family"
+    LOCAL = "local", "Local"
+    CITY = "city", "City"
+    REGIONAL = "regional", "Regional"
+    NATION = "nation", "Nation"
+    WORLD = "world", "World"
+
+
+#: Weakest to widest, the order every "at most this wide" comparison reads.
+IMPACT_TIER_ORDER: tuple[str, ...] = tuple(ImpactTier.values)
+
+
+def impact_tier_rank(tier: str) -> int:
+    """Position of ``tier`` on the ladder, 0 for Personal. Raises ValueError if unknown."""
+    return IMPACT_TIER_ORDER.index(tier)
+
+
+def canon_review_class(tier: str) -> str | None:
+    """The review a tier needs: None (never reviewed), Regional or World (#4599)."""
+    if tier in (ImpactTier.CITY, ImpactTier.REGIONAL):
+        return ImpactTier.REGIONAL
+    if tier in (ImpactTier.NATION, ImpactTier.WORLD):
+        return ImpactTier.WORLD
+    return None
+
+
+class StakeSeverity(models.IntegerChoices):
+    """How bad losing (or how good winning) a single stake is.
+
+    The calibration bands in RiskCalibration compare against these values:
+    total-wagered floor (sum across a beat's stakes) and single-stake ceiling.
+    REMOVAL is the character-loss band - a stake at this severity satisfies the
+    jeopardy-reachability rule (#1770 chain rule) by itself.
+    """
+
+    SETBACK = 1, "Setback"
+    COSTLY = 2, "Costly"
+    GRAVE = 3, "Grave"
+    DIRE = 4, "Dire"
+    REMOVAL = 5, "Removal from play"
+
+
+class FightSize(models.TextChoices):
+    """How big the clash a beat's share is paid for (rule 16)."""
+
+    SKIRMISH = "skirmish", "Skirmish"
+    FIGHT = "fight", "Fight"
+    MAJOR = "major", "Major"
+    BATTLE = "battle", "Battle"
+
+
+class LegendStage(models.TextChoices):
+    """When in a story the Legend is paid (rule 15)."""
+
+    BEAT_SHARE = "beat_share", "Beat share"
+    STORY_END = "story_end", "Story end"
+    MISSION_END = "mission_end", "Mission end"
+    CROSSING = "crossing", "Crossing"
+
+
+class FoeResult(models.TextChoices):
+    """The best the party reached against a notable foe (rule 24)."""
+
+    SURVIVED = "survived", "Survived"
+    WOUNDED = "wounded", "Wounded"
+    DEFEATED = "defeated", "Defeated"
+
+
+class OutcomeDegree(models.TextChoices):
+    """How well a LEGEND_AWARD effect's roll went."""
+
+    STANDARD = "standard", "Standard"
+    GOOD = "good", "Good"
+    GREAT = "great", "Great"
+    LEGENDARY = "legendary", "Legendary"
+
+
+class LegendSizeKey(models.TextChoices):
+    """Every named size the seam prices with. One row each in ``LegendSize``."""
+
+    SCOPE_PERSONAL = "scope_personal", "Scope: Personal"
+    SCOPE_FAMILY = "scope_family", "Scope: Family"
+    SCOPE_LOCAL = "scope_local", "Scope: Local"
+    SCOPE_CITY = "scope_city", "Scope: City"
+    SCOPE_REGIONAL = "scope_regional", "Scope: Regional"
+    SCOPE_NATION = "scope_nation", "Scope: Nation"
+    SCOPE_WORLD = "scope_world", "Scope: World"
+    SEVERITY_SETBACK = "severity_setback", "Severity: Setback"
+    SEVERITY_COSTLY = "severity_costly", "Severity: Costly"
+    SEVERITY_GRAVE = "severity_grave", "Severity: Grave"
+    SEVERITY_DIRE = "severity_dire", "Severity: Dire"
+    SEVERITY_REMOVAL = "severity_removal", "Severity: Removal from play"
+    STAGE_BEAT_SHARE = "stage_beat_share", "Stage: Beat share"
+    STAGE_STORY_END = "stage_story_end", "Stage: Story end"
+    STAGE_MISSION_END = "stage_mission_end", "Stage: Mission end"
+    STAGE_CROSSING = "stage_crossing", "Stage: Crossing"
+    FIGHT_SKIRMISH = "fight_skirmish", "Fight size: Skirmish"
+    FIGHT_FIGHT = "fight_fight", "Fight size: Fight"
+    FIGHT_MAJOR = "fight_major", "Fight size: Major"
+    FIGHT_BATTLE = "fight_battle", "Fight size: Battle"
+    FOE_SURVIVED = "foe_survived", "Notable foe: Survived"
+    FOE_WOUNDED = "foe_wounded", "Notable foe: Wounded"
+    FOE_DEFEATED = "foe_defeated", "Notable foe: Defeated"
+    OUTCOME_STANDARD = "outcome_standard", "Outcome: Standard"
+    OUTCOME_GOOD = "outcome_good", "Outcome: Good"
+    OUTCOME_GREAT = "outcome_great", "Outcome: Great"
+    OUTCOME_LEGENDARY = "outcome_legendary", "Outcome: Legendary"
+
+
+#: PLACEHOLDER defaults (call 50, #4599). A ``LegendSize`` row overrides one; a missing
+#: row falls back to this, as ``RiskCalibration`` does. Percent of the thing it scales.
+LEGEND_SIZE_DEFAULTS: dict[str, int] = {
+    LegendSizeKey.SCOPE_PERSONAL: 12,
+    LegendSizeKey.SCOPE_FAMILY: 25,
+    LegendSizeKey.SCOPE_LOCAL: 50,
+    LegendSizeKey.SCOPE_CITY: 100,
+    LegendSizeKey.SCOPE_REGIONAL: 200,
+    LegendSizeKey.SCOPE_NATION: 400,
+    LegendSizeKey.SCOPE_WORLD: 800,
+    LegendSizeKey.SEVERITY_SETBACK: 20,
+    LegendSizeKey.SEVERITY_COSTLY: 30,
+    LegendSizeKey.SEVERITY_GRAVE: 45,
+    LegendSizeKey.SEVERITY_DIRE: 68,
+    LegendSizeKey.SEVERITY_REMOVAL: 100,
+    LegendSizeKey.STAGE_BEAT_SHARE: 10,
+    LegendSizeKey.STAGE_STORY_END: 100,
+    LegendSizeKey.STAGE_MISSION_END: 100,
+    LegendSizeKey.STAGE_CROSSING: 100,
+    LegendSizeKey.FIGHT_SKIRMISH: 50,
+    LegendSizeKey.FIGHT_FIGHT: 100,
+    LegendSizeKey.FIGHT_MAJOR: 150,
+    LegendSizeKey.FIGHT_BATTLE: 200,
+    LegendSizeKey.FOE_SURVIVED: 4,
+    LegendSizeKey.FOE_WOUNDED: 8,
+    LegendSizeKey.FOE_DEFEATED: 16,
+    LegendSizeKey.OUTCOME_STANDARD: 100,
+    LegendSizeKey.OUTCOME_GOOD: 125,
+    LegendSizeKey.OUTCOME_GREAT: 175,
+    LegendSizeKey.OUTCOME_LEGENDARY: 250,
+}
+
+SCOPE_SIZE_KEYS: dict[str, str] = {
+    ImpactTier.PERSONAL: LegendSizeKey.SCOPE_PERSONAL,
+    ImpactTier.FAMILY: LegendSizeKey.SCOPE_FAMILY,
+    ImpactTier.LOCAL: LegendSizeKey.SCOPE_LOCAL,
+    ImpactTier.CITY: LegendSizeKey.SCOPE_CITY,
+    ImpactTier.REGIONAL: LegendSizeKey.SCOPE_REGIONAL,
+    ImpactTier.NATION: LegendSizeKey.SCOPE_NATION,
+    ImpactTier.WORLD: LegendSizeKey.SCOPE_WORLD,
+}
+SEVERITY_SIZE_KEYS: dict[int, str] = {
+    StakeSeverity.SETBACK.value: LegendSizeKey.SEVERITY_SETBACK,
+    StakeSeverity.COSTLY.value: LegendSizeKey.SEVERITY_COSTLY,
+    StakeSeverity.GRAVE.value: LegendSizeKey.SEVERITY_GRAVE,
+    StakeSeverity.DIRE.value: LegendSizeKey.SEVERITY_DIRE,
+    StakeSeverity.REMOVAL.value: LegendSizeKey.SEVERITY_REMOVAL,
+}
+STAGE_SIZE_KEYS: dict[str, str] = {
+    LegendStage.BEAT_SHARE: LegendSizeKey.STAGE_BEAT_SHARE,
+    LegendStage.STORY_END: LegendSizeKey.STAGE_STORY_END,
+    LegendStage.MISSION_END: LegendSizeKey.STAGE_MISSION_END,
+    LegendStage.CROSSING: LegendSizeKey.STAGE_CROSSING,
+}
+FIGHT_SIZE_KEYS: dict[str, str] = {
+    FightSize.SKIRMISH: LegendSizeKey.FIGHT_SKIRMISH,
+    FightSize.FIGHT: LegendSizeKey.FIGHT_FIGHT,
+    FightSize.MAJOR: LegendSizeKey.FIGHT_MAJOR,
+    FightSize.BATTLE: LegendSizeKey.FIGHT_BATTLE,
+}
+FOE_SIZE_KEYS: dict[str, str] = {
+    FoeResult.SURVIVED: LegendSizeKey.FOE_SURVIVED,
+    FoeResult.WOUNDED: LegendSizeKey.FOE_WOUNDED,
+    FoeResult.DEFEATED: LegendSizeKey.FOE_DEFEATED,
+}
+OUTCOME_SIZE_KEYS: dict[str, str] = {
+    OutcomeDegree.STANDARD.value: LegendSizeKey.OUTCOME_STANDARD,
+    OutcomeDegree.GOOD.value: LegendSizeKey.OUTCOME_GOOD,
+    OutcomeDegree.GREAT.value: LegendSizeKey.OUTCOME_GREAT,
+    OutcomeDegree.LEGENDARY.value: LegendSizeKey.OUTCOME_LEGENDARY,
+}
+
+#: A beat with no fight counts as this size (technical design part 6).
+DEFAULT_FIGHT_SIZE = FightSize.FIGHT

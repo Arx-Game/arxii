@@ -52,15 +52,18 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from django.db import transaction
+from django.db.models import Q
 
 from world.character_sheets.models import CharacterSheet
 from world.items.services.trophies import link_trophy
 from world.roster.models import RosterEntry
 from world.scenes.name_search import worn_persona_of_sheet
+from world.societies.constants import RenownRisk
 from world.stories.constants import (
     BeatKind,
     BeatOutcome,
     BeatPredicateType,
+    ProgressStatus,
     StoryMilestoneType,
     StoryScope,
 )
@@ -142,6 +145,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
     extra_participants: list[Persona] | None = None,
     resolved_by: GMProfile | None = None,
     outcome_key: str = "",
+    danger_declared_after: str = RenownRisk.NONE,
 ) -> BeatCompletion:
     """Record a GM's manual outcome on a GM_MARKED beat.
 
@@ -167,6 +171,10 @@ def record_gm_marked_outcome(  # noqa: PLR0913
     ``outcome_key`` - the MissionOption.key that ended a mission-scenario run,
         when this GM_MARKED beat completed via the mission→beat seam (#3560).
         Blank for an actual GM manual call.
+
+    ``danger_declared_after`` - danger the GM says the beat carried that nobody wrote down
+        ahead (#4599, rule 31). The serializer already capped it by the GM's level cap;
+        settlement takes the higher of it and the contract's locked risk.
 
     Defensive assertions (programmer errors — the API serializer validates these
     for user-facing calls; assertions guard direct service callers):
@@ -200,6 +208,7 @@ def record_gm_marked_outcome(  # noqa: PLR0913
         scope=scope,
         outcome_key=outcome_key,
     )
+    completion_kwargs["danger_declared_after"] = danger_declared_after
     return _create_completion_and_fire_pool(
         beat=beat,
         outcome=outcome,
@@ -355,34 +364,151 @@ def _settle_completion_legend(  # noqa: PLR0913
     """Settle one ordinary story completion through the authoritative seam.
 
     Returns the Legend deeds it minted (#4530), so the items the completion's stake rewards
-    granted can be linked to them as trophies.
+    granted can be linked to them as trophies. A beat with no contract pays nothing unless
+    its GM declared danger afterwards (#4599, rule 31), which pays at Personal scope.
     """
-    if activation is None:
-        return []
     from world.stories.services.legend_settlement import (  # noqa: PLC0415
+        settle_declared_danger,
         settle_legend_for_activation,
     )
 
+    declared_after = completion.danger_declared_after
+    if activation is None and declared_after == RenownRisk.NONE:
+        return []
+
     source_type, description = _authored_legend_context(pool, completion.beat)
     scene = _settlement_scene(completion.beat)
-    sheets = _settlement_sheets(
-        activation=activation,
+    if activation is None:
+        sheets = _declared_danger_sheets(
+            completion=completion,
+            progress=progress,
+            scope=scope,
+            explicit_participants=explicit_participants,
+        )
+        report = settle_declared_danger(
+            beat=completion.beat,
+            sheets=sheets,
+            declared_after=declared_after,
+            source_type=source_type,
+            title=description,
+            description=description,
+            scene=scene,
+        )
+    else:
+        sheets = _settlement_sheets(
+            activation=activation,
+            completion=completion,
+            progress=progress,
+            scope=scope,
+            explicit_participants=explicit_participants,
+        )
+        report = settle_legend_for_activation(
+            activation,
+            sheets=sheets,
+            source_type=source_type,
+            title=description,
+            description=description,
+            scene=scene,
+            declared_after=declared_after,
+        )
+    if not report.minted:
+        logger.info("Beat %s settled no Legend: %s", completion.beat_id, report.reason)
+    return list(report.entries)
+
+
+def _declared_danger_sheets(
+    *,
+    completion: BeatCompletion,
+    progress: AnyStoryProgress | None,
+    scope: str,
+    explicit_participants: list[Persona] | None,
+) -> list[CharacterSheet]:
+    """The sheets a no-contract beat's declared danger pays: the beat's resolved participants."""
+    personas = _resolve_participants_for_pool(
         completion=completion,
         progress=progress,
         scope=scope,
         explicit_participants=explicit_participants,
     )
-    report = settle_legend_for_activation(
-        activation,
-        sheets=sheets,
+    return list({p.character_sheet_id: p.character_sheet for p in personas}.values())
+
+
+def _story_end_sheets(completions: list[BeatCompletion]) -> list[CharacterSheet]:
+    """Everyone who took part in any contract this table's run settled."""
+    activation_ids = [c.stake_activation_id for c in completions if c.stake_activation_id]
+    return list(
+        CharacterSheet.objects.filter(
+            Q(stake_contract_activations__in=activation_ids)
+            | Q(legend_contributions__activation__in=activation_ids)
+        ).distinct()
+    )
+
+
+def _run_completions(story_id: int, progress: AnyStoryProgress, scope: str) -> list[BeatCompletion]:
+    """This table's staked completions of the story's beats: the beats a story end adds up."""
+    completions = BeatCompletion.objects.filter(
+        beat__episode__chapter__story_id=story_id,
+        stake_activation__isnull=False,
+    ).select_related("stake_activation__beat__episode__chapter__story")
+    if scope == StoryScope.CHARACTER:
+        completions = completions.filter(character_sheet=progress.character_sheet)
+    elif scope == StoryScope.GROUP:
+        completions = completions.filter(gm_table=progress.gm_table)
+    return list(completions)
+
+
+def _settle_story_end_if_final(
+    *, beat: Beat, outcome: BeatOutcome, progress: AnyStoryProgress, scope: str
+) -> None:
+    """Pay a table's bulk Legend at its final beat, once (#4599, rules 18 to 21).
+
+    The final beat is the completion that leaves no beat unresolved in an ending episode
+    (``Episode.is_ending``). At that moment the run is set Completed and the story end
+    settles for the table. Expiry is a routing loss, not a finished story, and never ends one.
+    """
+    from world.stories.services.frontier import set_progress_status  # noqa: PLC0415
+
+    episode = beat.episode
+    if outcome == BeatOutcome.EXPIRED or not episode.is_ending:
+        return
+    if progress.status == ProgressStatus.COMPLETED:
+        return
+    if episode.beats.filter(outcome=BeatOutcome.UNSATISFIED).exists():
+        return
+    set_progress_status(progress, ProgressStatus.COMPLETED)
+    settle_story_end_for_run(
+        story=episode.chapter.story, progress=progress, scope=scope, scene=_settlement_scene(beat)
+    )
+
+
+def settle_story_end_for_run(
+    *, story: Story, progress: AnyStoryProgress, scope: str, scene: SceneModel | None = None
+) -> None:
+    """Pay one table's bulk Legend for a story it has finished (#4599, rules 18 to 21).
+
+    The one function every way a story ends goes through: the final beat of an ending
+    episode and the explicit complete-story action. It adds up every staked beat the table
+    completed in this run and settles the story end once for it.
+    """
+    from world.societies.models import LegendSourceType  # noqa: PLC0415
+    from world.stories.services.legend_settlement import settle_story_end  # noqa: PLC0415
+
+    completions = _run_completions(story.pk, progress, scope)
+    if not completions:
+        return
+    source_type, _ = LegendSourceType.objects.get_or_create(
+        name="Story",
+        defaults={"description": "Legend earned by completing a story beat."},
+    )
+    report = settle_story_end(
+        story=story,
+        completions=completions,
+        sheets=_story_end_sheets(completions),
         source_type=source_type,
-        title=description,
-        description=description,
         scene=scene,
     )
     if not report.minted:
-        logger.info("Beat %s settled no Legend: %s", completion.beat_id, report.reason)
-    return list(report.entries)
+        logger.info("Story %s settled no story-end Legend: %s", story.pk, report.reason)
 
 
 def _credit_completion_gm_reward(
@@ -418,7 +544,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     beat: Beat,
     outcome: BeatOutcome,
     completion_kwargs: dict,
-    progress: AnyStoryProgress,
+    progress: AnyStoryProgress | None,
     scope: str,
     explicit_participants: list[Persona] | None,
     outcome_tier: CheckOutcome | None = None,
@@ -426,6 +552,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     resolved_by: GMProfile | None = None,
     skip_effect_types: frozenset[str] = frozenset(),
     defer_notify: bool = False,
+    pays_legend: bool = True,
 ) -> BeatCompletion:
     """Persist the outcome, create the BeatCompletion, and fire its consequence pool.
 
@@ -464,6 +591,9 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
     path via record_gm_marked_outcome anyway - _GM_MARKED_VALID_OUTCOMES
     excludes it).
 
+    ``pays_legend`` - False only for a battle's own conclusion, which pays the staked beat's
+    Legend itself at fight size Battle (#4599): the beat share is not paid a second time.
+
     A withdrawal (combat FLED/ABANDONED) never reaches this function - it
     resolves through the separate resolve_stakes_for_withdrawal instead,
     leaving the beat's own outcome untouched (#3559).
@@ -493,7 +623,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
         beat.outcome_key = outcome_key
         beat.save(update_fields=["outcome", "outcome_key", "updated_at"])
 
-        completion = BeatCompletion.objects.create(**completion_kwargs)
+        completion = BeatCompletion.objects.create(**completion_kwargs, stake_activation=activation)
 
         _maybe_fire_pool_on_completion(
             completion=completion,
@@ -522,7 +652,7 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
 
         # Expiry is a routing loss, not a completed perilous deed; retain the
         # existing no-Legend expiry rule even though it closes the activation.
-        if outcome != BeatOutcome.EXPIRED:
+        if outcome != BeatOutcome.EXPIRED and pays_legend:
             minted = _settle_completion_legend(
                 activation=activation,
                 completion=completion,
@@ -547,16 +677,20 @@ def _create_completion_and_fire_pool(  # noqa: PLR0913
 
         # Write-path hook: open a SessionRequest if the episode is now ready-to-run
         # and requires a GM session. Idempotent — safe to call unconditionally.
-        maybe_create_session_request(progress)
+        if progress is not None:
+            maybe_create_session_request(progress)
+            _settle_story_end_if_final(beat=beat, outcome=outcome, progress=progress, scope=scope)
 
-    if defer_notify:
-        transaction.on_commit(functools.partial(_notify_beat_completion, completion, progress))
-    else:
-        _notify_beat_completion(completion, progress)
+    if progress is not None:
+        if defer_notify:
+            transaction.on_commit(functools.partial(_notify_beat_completion, completion, progress))
+        else:
+            _notify_beat_completion(completion, progress)
 
-    _credit_completion_gm_reward(
-        beat=beat, outcome=outcome, progress=progress, scope=scope, resolved_by=resolved_by
-    )
+    if progress is not None:
+        _credit_completion_gm_reward(
+            beat=beat, outcome=outcome, progress=progress, scope=scope, resolved_by=resolved_by
+        )
 
     return completion
 
@@ -574,15 +708,18 @@ def _derive_outcome_tier_outcome(beat: Beat, outcome_tier: CheckOutcome) -> Beat
     return BeatOutcome.SUCCESS if outcome_tier.success_level > 0 else BeatOutcome.FAILURE
 
 
-def record_outcome_tier_completion(
+def record_outcome_tier_completion(  # noqa: PLR0913 - keyword-only options
     *,
     progress: AnyStoryProgress,
     beat: Beat,
     outcome_tier: CheckOutcome,
     participants: list[Persona] | None = None,
     gm_notes: str = "",
+    pays_legend: bool = True,
 ) -> BeatCompletion:
     """Record a machine-graded outcome on an OUTCOME_TIER beat.
+
+    ``pays_legend`` is False when a battle's own conclusion pays the beat's Legend.
 
     success_level > 0 is SUCCESS, otherwise FAILURE. The pool fires at the
     best authored tier not exceeding the roll (clamp_tier_to_pool, #3559); the
@@ -617,6 +754,7 @@ def record_outcome_tier_completion(
         scope=scope,
         explicit_participants=participants if scope == StoryScope.GROUP else None,
         outcome_tier=outcome_tier,
+        pays_legend=pays_legend,
     )
 
 
@@ -791,62 +929,31 @@ def _finalize_aggregate_crossing(  # noqa: PLR0913
         get_active_progress_for_story,
     )
 
-    beat.outcome = BeatOutcome.SUCCESS
-    beat.save(update_fields=["outcome", "updated_at"])
-
     completion_kwargs: dict = {
         "beat": beat,
         "outcome": BeatOutcome.SUCCESS,
         "era": era,
     }
-    group_progress = None
     if scope == StoryScope.CHARACTER:
         completion_kwargs["character_sheet"] = character_sheet
         completion_kwargs["roster_entry"] = roster_entry
-    elif scope == StoryScope.GROUP:
-        group_progress = get_active_progress_for_story(story)
-        if group_progress is not None:
-            completion_kwargs["gm_table"] = group_progress.gm_table
-            completion_kwargs["ran_by_table"] = group_progress.gm_table
+    progress = get_active_progress_for_story(story)
+    if scope == StoryScope.GROUP and progress is not None:
+        completion_kwargs["gm_table"] = progress.gm_table
+        completion_kwargs["ran_by_table"] = progress.gm_table
     # GLOBAL: no scope-specific FK
 
-    aggregate_completion = BeatCompletion.objects.create(**completion_kwargs)
-
-    # Fire consequence pool for the aggregate threshold crossing. Participants are
-    # auto-derived from contribution rows. For GROUP scope, group_progress may be
-    # None when no active progress exists; other scopes always pass None.
-    aggregate_progress = group_progress if scope == StoryScope.GROUP else None
-    _maybe_fire_pool_on_completion(
-        completion=aggregate_completion,
-        progress=aggregate_progress,
+    # The shared completion tail settles it like any marked beat: the pool fires (its
+    # participants derived from the contribution ledger), the stakes grade at the WIN
+    # column, the beat share and the story end pay, and the lock closes (#4599).
+    _create_completion_and_fire_pool(
+        beat=beat,
+        outcome=BeatOutcome.SUCCESS,
+        completion_kwargs=completion_kwargs,
+        progress=progress,
         scope=scope,
         explicit_participants=None,
     )
-
-    # Per-stake resolution (#1770 PR2): an aggregate crossing is a SUCCESS
-    # completion, so any stakes on the beat machine-grade at the WIN column.
-    from world.stories.services.stake_resolution import (  # noqa: PLC0415
-        resolve_stakes_for_completion,
-    )
-    from world.stories.services.stakes import resolve_open_activation  # noqa: PLC0415
-
-    resolve_stakes_for_completion(
-        beat=beat,
-        outcome=BeatOutcome.SUCCESS,
-        completion=aggregate_completion,
-        progress=aggregate_progress,
-        scope=scope,
-    )
-
-    # Close the open activation like the shared completion tail does —
-    # otherwise an aggregate crossing that resolved the stakes would leave
-    # the lock open forever, permanently blocking stake edits on the beat.
-    resolve_open_activation(beat)
-
-    # Narrative notification: resolve an active progress to fan out recipients per scope.
-    agg_progress = get_active_progress_for_story(story)
-    if agg_progress is not None:
-        _notify_beat_completion(aggregate_completion, agg_progress)
 
 
 def _expire_each(beats: list[Beat], *, now: datetime) -> int:
@@ -1012,10 +1119,6 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
     if new_outcome == BeatOutcome.UNSATISFIED:
         return
 
-    # Flip the outcome in-place and persist.
-    beat.outcome = new_outcome
-    beat.save(update_fields=["outcome", "updated_at"])
-
     completion_kwargs: dict = {"beat": beat, "outcome": new_outcome, "era": era}
     if scope == StoryScope.CHARACTER and sheet is not None:
         completion_kwargs["character_sheet"] = sheet
@@ -1025,14 +1128,16 @@ def _evaluate_and_record_beat(  # noqa: PLR0913
         completion_kwargs["ran_by_table"] = progress.gm_table
     # GLOBAL: no scope-specific FK
 
-    completion = BeatCompletion.objects.create(**completion_kwargs)
-    _maybe_fire_pool_on_completion(
-        completion=completion,
+    # The shared completion tail flips the outcome and settles it like any marked beat:
+    # stakes grade, the beat share and the story end pay, and the lock closes (#4599).
+    _create_completion_and_fire_pool(
+        beat=beat,
+        outcome=new_outcome,
+        completion_kwargs=completion_kwargs,
         progress=progress,
         scope=scope,
         explicit_participants=None,
     )
-    _notify_beat_completion(completion, progress)
 
 
 # Predicate types that require a CharacterSheet to evaluate.
@@ -1647,7 +1752,9 @@ def _apply_pool(
             beat.pk,
         )
         return
-    apply_pool_for_tier(pool=pool, outcome_tier=fired, context=context)
+    apply_pool_for_tier(
+        pool=pool, outcome_tier=fired, context=context, skip_effect_types=skip_effect_types
+    )
 
 
 def _fire_pool_with_context(  # noqa: PLR0913

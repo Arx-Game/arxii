@@ -547,7 +547,8 @@ test.describe('narrative play delivery (#3760) — fixture-backed journeys', () 
 
     // Back to room A (All re-anchors the composer to the room) — the
     // original draft is restored verbatim.
-    await sidebar.getByRole('button', { name: 'All', exact: true }).click();
+    // A pending receipt can add an unread count to the button name.
+    await sidebar.getByRole('button', { name: /^All(?: \d+ unread)?$/ }).click();
     await expect(editor).toHaveValue('Room A draft: the courtyard is quiet tonight.');
 
     // And room B's own draft survived the round trip too.

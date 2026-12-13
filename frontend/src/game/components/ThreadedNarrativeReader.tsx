@@ -704,28 +704,19 @@ export function ThreadedNarrativeReader({
     // the old `groups.length <= 1` case -- expanded, not collapsed.
     setExpandedKeys(new Set(mostRecentGroupKey ? [mostRecentGroupKey] : []));
   }, [groups, mostRecentGroupKey]);
-  // Optimistic mirror of "Mark conversation read" (#3759 spec section 7): the
-  // server call is fire-and-forget, like markPosesRead's dwell-tracked path,
-  // so unread badges are cleared locally immediately rather than waiting on
-  // whatever next refetches `interactions` -- a pose's timestamp is stable and
-  // ISO-8601-sortable (same string-compare convention `groups`/`chronologicalItems`
-  // already use above), so "was this pose covered by the last mark-read click"
-  // is just a string comparison against the snapshot boundary sent to the server.
-  const [locallyReadBefore, setLocallyReadBefore] = useState<string | null>(null);
-  const isEffectivelyUnread = (item: Interaction) =>
-    Boolean(item.is_unread) && (locallyReadBefore === null || item.timestamp > locallyReadBefore);
+  const { observe, refreshReads } = usePoseReadTracking();
   const handleMarkConversationRead = () => {
     if (interactions.length === 0) return;
     const before = interactions.reduce(
       (latest, item) => (item.timestamp > latest ? item.timestamp : latest),
       interactions[0].timestamp
     );
-    setLocallyReadBefore(before);
-    markConversationRead(conversationRef, before).catch((error: unknown) => {
-      console.error('Failed to mark conversation read', error);
-    });
+    markConversationRead(conversationRef, before)
+      .then(refreshReads)
+      .catch((error: unknown) => {
+        console.error('Failed to mark conversation read', error);
+      });
   };
-  const { observe } = usePoseReadTracking();
   const { preferences, update } = usePlayPreferences(accountId);
   const chronological = preferences.readerMode === 'chronological';
   // #3759 Wave 9 (F1): sorts the FULL `interactions` array, not a windowed
@@ -1504,6 +1495,7 @@ export function ThreadedNarrativeReader({
                           availability: item.availability,
                         }}
                         observe={observe}
+                        readEligible={item.is_unread !== false}
                         sorting={sorting}
                         highlighted={String(item.id) === highlightedPoseId}
                       >
@@ -1598,6 +1590,7 @@ export function ThreadedNarrativeReader({
                                 availability: item.availability,
                               }}
                               observe={observe}
+                              readEligible={item.is_unread !== false}
                               sorting={sorting}
                               highlighted={String(item.id) === highlightedPoseId}
                             >
@@ -1607,7 +1600,7 @@ export function ThreadedNarrativeReader({
                         );
                       }
                       const isCollapsed = !expandedKeys.has(group.key);
-                      const unread = group.interactions.filter(isEffectivelyUnread).length;
+                      const unread = group.interactions.filter((item) => item.is_unread).length;
                       // #3759 Wave 9 (F1/F2): per-thread pose window, replacing the
                       // old flat whole-list tail-slice. `end < group.interactions.length`
                       // ("more poses hidden after what's shown") is only ever true
@@ -1700,6 +1693,7 @@ export function ThreadedNarrativeReader({
                                       availability: item.availability,
                                     }}
                                     observe={observe}
+                                    readEligible={item.is_unread !== false}
                                     sorting={sorting}
                                     highlighted={String(item.id) === highlightedPoseId}
                                   >

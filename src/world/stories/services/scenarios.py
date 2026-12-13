@@ -20,7 +20,7 @@ from world.missions.models import MissionNode, MissionTemplate
 from world.stories.models import StoryScenario
 
 if TYPE_CHECKING:
-    from world.stories.models import Beat
+    from world.stories.models import Beat, Story
 
 _ERR_REQUIRED_MISSION = "This beat already uses a catalog mission; a scenario cannot take it over."
 _ERR_NAME_TAKEN = "A scenario with that name already exists."
@@ -73,6 +73,8 @@ def create_scenario_for_beat(
                 level_band_max=99,
                 cooldown=timedelta(0),
                 arc_scope=ArcScope.GLOBAL,
+                # A scenario starts at Local, or at the story's reach when that is narrower.
+                scope=_starting_scope(story),
                 percent_replace=0,
                 base_weight=0,
                 visibility=MissionVisibility.RESTRICTED,
@@ -91,3 +93,12 @@ def create_scenario_for_beat(
     beat.required_mission = template
     beat.save(update_fields=["required_mission"])
     return template
+
+
+def _starting_scope(story: Story) -> str:
+    """The scope a new scenario's mission starts at: Local, never wider than the story (#4599)."""
+    from world.societies.constants import ImpactTier, impact_tier_rank  # noqa: PLC0415
+
+    if impact_tier_rank(story.impact_tier) < impact_tier_rank(ImpactTier.LOCAL):
+        return story.impact_tier
+    return ImpactTier.LOCAL

@@ -245,15 +245,23 @@ posture, ADR-0033/ADR-0086).
 _Avoid_: custody check result, permission verdict.
 
 **Impact Tier**:
-`Story.impact_tier` (`ImpactTier`: TABLE / REGIONAL / WORLD, default TABLE,
-#2003) — the story-side *canon review* axis: how far a story touches the
-shared world, authored by the story's Lead GM at pitch time and frozen once a
-review is CLEARED. Distinct from `Beat.risk` (declared danger/reward
-magnitude) and `StakesLevel` (GM combat access scope) — see ADR-0067's
-disambiguation table and ADR-0101. TABLE is never reviewed; REGIONAL
-auto-clears for EXPERIENCED+ GMs (`GMLevelCap.auto_clear_regional`); WORLD
-requires staff sign-off before its staked beats pay.
+`Story.impact_tier` (`ImpactTier`: PERSONAL / FAMILY / LOCAL / CITY /
+REGIONAL / NATION / WORLD, default LOCAL, #2003, widened to seven steps by
+#4599) — how far a story touches the shared world, authored by the story's
+Lead GM at pitch time and frozen once a review is CLEARED. It is also the scope
+vocabulary of a stake and of a mission (`Stake.scope`, `MissionTemplate.scope`),
+and a GM's level caps the widest scope they may write (`GMLevelCap.max_impact_tier`).
+Distinct from `Beat.risk` (declared danger/reward magnitude) and `StakesLevel`
+(GM combat access scope) — see ADR-0067's disambiguation table and ADR-0101.
+Personal through Local are never reviewed; City and Regional take the regional
+review (auto-clears for EXPERIENCED+ GMs, `GMLevelCap.auto_clear_regional`);
+Nation and World take the world review and need staff sign-off before their
+staked beats pay.
 _Avoid_: stakes level, risk tier, scope (scope is the CHARACTER/GROUP/GLOBAL subject axis; impact tier is the review axis).
+
+**Story end** (#4599):
+The final beat of an `Episode.is_ending`, reached at one table. It sets that table's progress to COMPLETED and pays the bulk of the story's Legend, once per table, summed over the staked completions through `BeatCompletion.stake_activation`.
+_Avoid_: finale payout, story completion bonus.
 
 **Canon Review**:
 A `CanonReview` row (#2003) — a staff review of a WORLD-tier story's

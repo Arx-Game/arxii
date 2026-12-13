@@ -16,7 +16,7 @@ from world.missions.factories import (
     MissionOptionFactory,
     MissionTemplateFactory,
 )
-from world.societies.constants import RenownRisk
+from world.societies.constants import RenownRisk, StakeSeverity
 from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import LegendEvent
 from world.stories.constants import (
@@ -24,7 +24,6 @@ from world.stories.constants import (
     BeatPredicateType,
     StakeResolutionColumn,
     StakeRewardSink,
-    StakeSeverity,
     StoryMaturity,
     StoryScope,
 )
@@ -447,8 +446,9 @@ class ActivationTests(EvenniaTestCase):
         beat = self._ready_beat()
         sheets = self._sheets_at_levels(8, 8)  # target 4 + 4 over → -2 tiers
         activation = activate_stakes_contract(beat, sheets)
-        self.assertEqual(activation.declared_risk, RenownRisk.HIGH)
-        self.assertEqual(activation.effective_risk, RenownRisk.LOW)
+        # #4599: the failure leads to a removal, so the contract locks at Extreme.
+        self.assertEqual(activation.declared_risk, RenownRisk.EXTREME)
+        self.assertEqual(activation.effective_risk, RenownRisk.MODERATE)
 
     def test_unready_contract_downgrades_to_none(self):
         beat = BeatFactory(
@@ -473,8 +473,8 @@ class ActivationTests(EvenniaTestCase):
         beat = self._ready_beat()
         self.assertEqual(effective_risk_for_beat(beat), RenownRisk.HIGH)  # no activation
         sheets = self._sheets_at_levels(8, 8)
-        activate_stakes_contract(beat, sheets)  # → LOW
-        self.assertEqual(effective_risk_for_beat(beat), RenownRisk.LOW)
+        activate_stakes_contract(beat, sheets)  # locks at Extreme → MODERATE
+        self.assertEqual(effective_risk_for_beat(beat), RenownRisk.MODERATE)
 
     def test_activate_requires_at_least_one_participant(self):
         beat = self._ready_beat()
@@ -532,8 +532,8 @@ class ActivationTests(EvenniaTestCase):
         beat = self._ready_beat()  # HIGH risk, target_level=4
         sheets = self._sheets_at_levels(8, 8)  # 4 levels over target → would shift to LOW
         activation = activate_stakes_contract(beat, sheets, scale_by_party_level=False)
-        self.assertEqual(activation.declared_risk, RenownRisk.HIGH)
-        self.assertEqual(activation.effective_risk, RenownRisk.HIGH)  # unchanged, not LOW
+        self.assertEqual(activation.declared_risk, RenownRisk.EXTREME)  # its failure removes
+        self.assertEqual(activation.effective_risk, RenownRisk.EXTREME)  # unchanged by level
 
     def test_scale_by_party_level_false_still_downgrades_unready_contract(self):
         """The readiness gate isn't bypassed — only the level-gap math is."""
@@ -613,12 +613,13 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         return sheets
 
     def test_over_leveled_party_downgrades_legend_award_to_effective_risk(self):
-        """A HIGH beat run by an over-leveled party pays LOW's legend award, not HIGH's.
+        """An over-leveled party's own danger is priced down, never at the declared risk.
 
-        RISK_LEGEND_AWARDS[HIGH]=250 vs RISK_LEGEND_AWARDS[LOW]=10; if the raw
-        declared risk leaked through, base_value would be round(250*1.6)=400. The
-        party (avg 8, target 4 -> 4 levels over -> -2 tiers: HIGH->MODERATE->LOW)
-        prices the contract at LOW instead, so base_value = round(10*1.6) = 16.
+        The contract locks at Extreme (the failure leads to a removal); the party (avg 8,
+        target 4 -> -2 tiers) is at Moderate. The shared event carries the unit's own
+        unscaled value, so it is the same whoever is in the party: Moderate 50 x the held
+        Dire stake at Local scope (68% x 50%) x the 10% beat share x a default fight (100%)
+        = 1.7, whole 2.
         """
         sheet = CharacterSheetFactory()
         story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
@@ -630,8 +631,8 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         over_leveled_sheets = self._sheets_at_levels(8, 8)
         activation = activate_stakes_contract(beat, over_leveled_sheets)
         self.assertTrue(activation.is_ready)
-        self.assertEqual(activation.declared_risk, RenownRisk.HIGH)
-        self.assertEqual(activation.effective_risk, RenownRisk.LOW)
+        self.assertEqual(activation.declared_risk, RenownRisk.EXTREME)
+        self.assertEqual(activation.effective_risk, RenownRisk.MODERATE)
 
         completion = record_outcome_tier_completion(
             progress=progress, beat=beat, outcome_tier=self.decisive
@@ -640,20 +641,17 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         self.assertEqual(completion.outcome, BeatOutcome.SUCCESS)
         event = LegendEvent.objects.order_by("-pk").first()
         self.assertIsNotNone(event)
-        self.assertEqual(event.base_value, 16)
+        self.assertEqual(event.base_value, 2)
 
         activation.refresh_from_db()
         self.assertIsNotNone(activation.resolved_at)
         self.assertIsNone(get_open_activation(beat))
 
-    def test_unready_contract_floors_legend_award_at_authored_base_value(self):
-        """An unready (no stakes) contract prices at NONE; the author's floor survives.
+    def test_unready_contract_pays_no_legend(self):
+        """An unready (no stakes) contract prices at NONE and pays nothing (#4599).
 
-        RISK_LEGEND_AWARDS[NONE]=0, so the risk-derived component is
-        round(0*1.6)=0 regardless of the tier multiplier; the completion still
-        fires the pool (non-legend consequences would fire too), and the Legend
-        award falls back to ``max(effect.legend_base_value, 0)`` — the author's
-        explicit floor is never scaled down to zero (#1716 Decision 4).
+        The author's ``legend_base_value`` is a ceiling now, never a floor, so a beat with
+        no held stakes mints no deed; the completion still fires and resolves the contract.
         """
         sheet = CharacterSheetFactory()
         story = StoryFactory(scope=StoryScope.CHARACTER, character_sheet=sheet)
@@ -672,15 +670,14 @@ class LegendPaysEffectiveRiskTests(EvenniaTestCase):
         activation = activate_stakes_contract(beat, sheets)
         self.assertFalse(activation.is_ready)
         self.assertEqual(activation.effective_risk, RenownRisk.NONE)
+        events_before = LegendEvent.objects.count()
 
         completion = record_outcome_tier_completion(
             progress=progress, beat=beat, outcome_tier=self.decisive
         )
 
         self.assertEqual(completion.outcome, BeatOutcome.SUCCESS)
-        event = LegendEvent.objects.order_by("-pk").first()
-        self.assertIsNotNone(event)
-        self.assertEqual(event.base_value, max(self.legend_effect.legend_base_value, 0))
+        self.assertEqual(LegendEvent.objects.count(), events_before)
 
         activation.refresh_from_db()
         self.assertIsNotNone(activation.resolved_at)

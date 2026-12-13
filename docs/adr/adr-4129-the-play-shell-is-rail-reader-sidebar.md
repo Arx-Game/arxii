@@ -29,6 +29,13 @@ so everything not tied to a scene starts empty at login. The tab strip, the side
 Conversations mode and the persisted open-tab layout are removed rather than kept beside
 the rail.
 
+For saved scene poses, the list uses the same account read receipts as History
+(#5494). Opening a row leaves offscreen poses unread. A pose counts as read
+after one second in view with focus, or when the player explicitly marks it read.
+A newly arrived pose from someone else counts provisionally until the server
+returns its read status. Each row counts only the poses it has loaded, so the
+character badge can include more. Pages and channels keep their own counters.
+
 ## Consequences
 
 One conversation at a time: a player who kept three whisper tabs now switches rows. The

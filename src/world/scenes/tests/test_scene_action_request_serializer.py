@@ -160,8 +160,7 @@ class SceneActionRequestSerializerCombatStakesTests(CastScenarioMixin):
         )
 
     def _staked_beat_on_scene(self):
-        from world.societies.constants import RenownRisk
-        from world.stories.constants import StakeSeverity
+        from world.societies.constants import RenownRisk, StakeSeverity
         from world.stories.factories import (
             BeatFactory,
             EpisodeSceneFactory,
@@ -287,8 +286,7 @@ class SceneActionTargetSerializerRiskLevelTests(CastScenarioMixin):
 
     def test_gated_additional_target_serializes_combat_stakes(self) -> None:
         """The AOE-target leg surfaces the same stakes summary as the primary (#1770)."""
-        from world.societies.constants import RenownRisk
-        from world.stories.constants import StakeSeverity
+        from world.societies.constants import RenownRisk, StakeSeverity
         from world.stories.factories import BeatFactory, EpisodeSceneFactory, StakeFactory
 
         self._make_encounter(RiskLevel.LETHAL)
@@ -309,8 +307,7 @@ class SceneActionTargetSerializerRiskLevelTests(CastScenarioMixin):
         self.assertEqual(summary["stakes"][0]["player_summary"], "The healer NPC may die.")
 
     def test_ungated_additional_target_serializes_no_stakes(self) -> None:
-        from world.societies.constants import RenownRisk
-        from world.stories.constants import StakeSeverity
+        from world.societies.constants import RenownRisk, StakeSeverity
         from world.stories.factories import BeatFactory, EpisodeSceneFactory, StakeFactory
 
         beat = BeatFactory(risk=RenownRisk.HIGH, target_level=4)
