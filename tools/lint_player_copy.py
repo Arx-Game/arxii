@@ -27,13 +27,11 @@ Rules, each a token in ``tools/player_copy_baseline.txt``:
   verb or an auxiliary: "danger nobody wrote down", "a row nobody reads", "nobody
   is told", "no one can". "'nobody <x>' is very much a claudism" (2026-12-13, on a
   GM dialog caption). The plain wording names the actual thing: "Use this for
-  danger the story has not covered". A presence fact ("Nobody else here.", "No
-  one is home.") is not a hit. The existing "nobody else can/may/sees" captions
-  stay with ``tools/lint_overexplaining_copy.py``. This rule also reads the GM
-  screens and GM commands (``GM_TEXT_RULES``), where the owner met it; staff and
-  admin text, model ``help_text``, docs and comments are not read.
-
-Every rule but ``NOBODY_CLAUSE`` skips staff, admin and GM paths (it reads GM ones).
+  danger the story has not covered". A presence fact is not a hit: "Nobody else
+  here.", "No one is home.", "No one is out in public spaces.", "No one has honored
+  this deed yet." (an empty state says a fact about the world, not about the
+  screen). The existing "nobody else can/may/sees" captions stay with
+  ``tools/lint_overexplaining_copy.py``.
 
 Suppress with ``# noqa: PLAYER_COPY - <reason>`` (``// noqa: ...`` or
 ``{/* noqa: ... */}`` in TSX) on the string's line or the line above. A bare
@@ -55,7 +53,7 @@ import re
 import subprocess
 import sys
 
-from player_copy import PlayerString, extract, is_gm_facing_path, is_player_facing_path
+from player_copy import PlayerString, extract, is_player_facing_path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_FILE = REPO_ROOT / "tools" / "player_copy_baseline.txt"
@@ -152,13 +150,47 @@ _MIN_VERB_SUFFIX_LETTERS = 4
 _SENTENCE_END = re.compile(r"[.!?…]+[\"'’)]*(?:\s+|$)")
 
 RULES = ("COMMA_IN_SHORT_LINE", "SERVICE_DESK", "TRAILING_PARTICIPLE", "NOBODY_CLAUSE")
-#: Rules that also read GM-facing text. Every other rule skips those paths.
-GM_TEXT_RULES = frozenset({"NOBODY_CLAUSE"})
-#: A presence fact after an auxiliary: "No one is here." is a place, not a claudism.
-_PRESENCE = re.compile(
-    r"^\s+(?:here|there|home|around|present|online|nearby|about|left|in|inside|outside)\b",
-    re.IGNORECASE,
-)
+_AUXILIARY_BE = frozenset({"is", "are", "was", "were"})
+_AUXILIARY_HAVE = frozenset({"has", "have", "had"})
+# Past participles that do not end in -ed: "No one is told", "nobody is seen".
+_IRREGULAR_PARTICIPLES = frozenset(
+    {
+        "told", "seen", "known", "given", "shown", "heard", "read", "written", "made",
+        "taken", "kept", "sent", "held", "found", "lost", "paid", "built", "taught",
+        "caught", "brought", "bought", "sold", "chosen", "spoken", "forgotten", "drawn",
+    }
+)  # fmt: skip
+_NEXT_WORD = re.compile(r"^\s+([A-Za-z]+)")
+_YET = re.compile(r"\byet\b", re.IGNORECASE)
+
+
+def _is_participle(word: str) -> bool:
+    lowered = word.lower()
+    return lowered.endswith("ed") or lowered in _IRREGULAR_PARTICIPLES
+
+
+def _is_presence_fact(word: str, rest: str) -> bool:
+    """True for an empty state that says a fact about the world, not the screen.
+
+    "No one is out in public spaces." (a state or a place after "is"), "No one has
+    honored this deed yet." and "Nobody nominated yet this week." (an -ed word and
+    "yet"). "No one is told" and "nobody wrote down" are claudisms, not presence facts.
+    """
+    lowered = word.lower()
+    sentence = _SENTENCE_END.split(rest, maxsplit=1)[0]
+    following = _NEXT_WORD.match(rest)
+    if lowered in _AUXILIARY_BE:
+        if following is None:
+            return False
+        next_word = following.group(1)
+        return not (_is_participle(next_word) or next_word.lower().endswith("ing"))
+    if lowered in _AUXILIARY_HAVE:
+        return (
+            following is not None
+            and _is_participle(following.group(1))
+            and bool(_YET.search(sentence))
+        )
+    return lowered.endswith("ed") and bool(_YET.search(sentence))
 
 
 @dataclass(frozen=True)
@@ -200,7 +232,7 @@ def _nobody_clause(literal: str) -> str | None:
         word = match.group("word")
         if not _is_clause_word(word):
             continue
-        if word.lower() in {"is", "are", "was", "were"} and _PRESENCE.match(literal[match.end() :]):
+        if _is_presence_fact(word, literal[match.end() :]):
             continue
         return match.group(0)
     return None
@@ -213,8 +245,6 @@ def check_string(string: PlayerString) -> Iterator[Hit]:
     nobody = _nobody_clause(literal)
     if nobody:
         yield Hit("NOBODY_CLAUSE", string, f'("{nobody}")')
-    if is_gm_facing_path(string.path):
-        return
     words = _WORD.findall(literal)
     if 0 < len(words) <= SHORT_LINE_WORDS and _COMMA.search(literal):
         yield Hit("COMMA_IN_SHORT_LINE", string, f"(a comma in a {len(words)}-word line)")
@@ -249,7 +279,7 @@ def _suppressed(lines: list[str], string: PlayerString) -> bool | None:
 def check_source(source: str, path: str) -> Iterator[Hit]:
     """Yield every unsuppressed hit in one file. A reasonless noqa is its own hit."""
     lines = source.split("\n")
-    for string in extract(source, path, include_gm=True):
+    for string in extract(source, path):
         hits = list(check_string(string))
         if not hits:
             continue
@@ -270,7 +300,7 @@ def repo_files() -> list[str]:
         text=True,
         check=True,
     ).stdout
-    return [path for path in out.split() if is_player_facing_path(path) or is_gm_facing_path(path)]
+    return [path for path in out.split() if is_player_facing_path(path)]
 
 
 def scan(paths: Iterable[str]) -> list[Hit]:

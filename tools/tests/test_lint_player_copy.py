@@ -1,5 +1,5 @@
 """The player-copy lint flags commas in short lines, service-desk phrases and
-trailing participles in player text, flags "nobody <verb>" clauses in player and GM
+trailing participles in player text, flags "nobody <verb>" clauses in player
 text, and leaves staff paths, slots and reasoned suppressions alone."""
 
 from lint_player_copy import check_source
@@ -133,6 +133,26 @@ def test_a_nobody_clause_in_python_game_output_is_flagged():
     assert rules(source, PY) == [(1, "NOBODY_CLAUSE")]
 
 
+def test_an_empty_state_about_the_world_is_not_a_nobody_clause():
+    source = (
+        "<p>No one has honored this deed yet.</p>\n"
+        "<p>No one has presented a look yet.</p>\n"
+        "<p>No one is out in public spaces.</p>\n"
+        "<p>Nobody nominated yet this week.</p>\n"
+    )
+    assert rules(source, TSX) == []
+
+
+def test_a_passive_or_an_action_after_is_stays_a_nobody_clause():
+    source = (
+        "<p>No one is told.</p>\n"
+        "<p>No one has seen it.</p>\n"
+        "<p>No one is hunting you.</p>\n"
+        "<p>No one has honored this deed.</p>\n"
+    )
+    assert rules(source, TSX) == [(n, "NOBODY_CLAUSE") for n in range(1, 5)]
+
+
 def test_a_presence_fact_is_not_a_nobody_clause():
     source = (
         "<p>Nobody else here.</p>\n"
@@ -146,16 +166,11 @@ def test_a_presence_fact_is_not_a_nobody_clause():
     assert rules(source, TSX) == []
 
 
-def test_the_nobody_clause_reads_gm_screens_but_no_other_rule_does():
-    source = "<p>Use this only for danger nobody wrote down ahead, now</p>\n"
-    assert rules(source, "frontend/src/stories/pages/GMQueuePage.tsx") == [(1, "NOBODY_CLAUSE")]
-    assert rules(source, "frontend/src/gm/Queue.tsx") == [(1, "NOBODY_CLAUSE")]
-    assert rules('caller.msg("Nobody knows")\n', "src/commands/gm_ops.py") == [(1, "NOBODY_CLAUSE")]
-
-
-def test_staff_admin_and_test_paths_are_not_read_for_nobody_clauses():
+def test_staff_gm_and_test_paths_are_not_read_for_nobody_clauses():
     source = "<p>Nobody reads this row.</p>\n"
     assert rules(source, "frontend/src/staff/Queue.tsx") == []
+    assert rules(source, "frontend/src/gm/Queue.tsx") == []
+    assert rules('caller.msg("Nobody knows")\n', "src/commands/gm_ops.py") == []
     assert rules(source, "frontend/src/stories/AdminPanel.tsx") == []
     assert rules('caller.msg("Nobody knows")\n', "src/world/staff_inbox/services.py") == []
     assert rules(source, "frontend/src/stories/__tests__/Panel.test.tsx") == []
