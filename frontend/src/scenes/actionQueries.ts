@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { ChallengeMeter } from '@/components/ChallengeMeter';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
@@ -218,6 +220,9 @@ export async function createActionRequest(
  * disposition shift (#2158) may follow either an auto-resolved create or a PC's accept.
  */
 export function toastDispositionMessage(data: ActionRequestResponse) {
+  if (data.result?.progress) {
+    toast(createElement(ChallengeMeter, { meter: data.result.progress }));
+  }
   if (data.result?.disposition_message) {
     toast.success(data.result.disposition_message);
   }

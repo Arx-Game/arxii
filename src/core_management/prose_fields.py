@@ -146,6 +146,8 @@ NON_PROSE_TEXT_FIELDS = frozenset(
         "key",
         "label",
         "latin_name",
+        # #5495: the key of the meter preset a condition uses; an identifier, not prose.
+        "meter_preset",
         "name",
         "name_override",
         "name_pattern",

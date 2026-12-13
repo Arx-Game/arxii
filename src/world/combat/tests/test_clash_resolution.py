@@ -69,7 +69,7 @@ class AggregateClashRoundTests(TestCase):
 
     def test_clash_meter_moves_by_the_pc_contributions(self) -> None:
         """CLASH: progress_after = clash.progress + pc_delta_sum; the NPC pushes nothing."""
-        clash = ClashFactory(progress=10)
+        clash = ClashFactory(progress=10, pc_win_threshold=20)
         contributions = [self._make_contribution(progress_delta=5)]
         result = aggregate_clash_round(
             clash=clash,
@@ -92,7 +92,7 @@ class AggregateClashRoundTests(TestCase):
 
     def test_lock_escaping_pc_pushes_up_like_a_hold(self) -> None:
         """LOCK/ESCAPING builds the meter up like a hold: progress_after = progress + delta."""
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=2)
+        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=2, pc_win_threshold=10)
         contributions = [self._make_contribution(progress_delta=4)]
         result = aggregate_clash_round(
             clash=clash,
@@ -103,7 +103,7 @@ class AggregateClashRoundTests(TestCase):
 
     def test_ward_pc_strengthens(self) -> None:
         """WARD: progress_after = clash.progress + pc_delta_sum."""
-        clash = WardClashFactory(progress=5)
+        clash = WardClashFactory(progress=5, pc_win_threshold=10)
         contributions = [self._make_contribution(progress_delta=2)]
         result = aggregate_clash_round(
             clash=clash,
@@ -175,11 +175,11 @@ class AggregateClashRoundTests(TestCase):
             pc_contributions=contributions,
         )
         clash.refresh_from_db()
-        self.assertEqual(clash.progress, 7)
+        self.assertEqual(clash.progress, clash.pc_win_threshold)
 
     def test_empty_contributions_leave_the_meter(self) -> None:
         """Empty PC contributions leave the meter where it was: the NPC pushes nothing."""
-        clash = ClashFactory(progress=10)
+        clash = ClashFactory(progress=10, pc_win_threshold=20)
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,

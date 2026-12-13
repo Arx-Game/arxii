@@ -1,5 +1,7 @@
 # Conditions System
 
+[Challenge meters](challenge-meters.md) describes authored severity movement, grip stages, and shared ownership with combat locks (#5495).
+
 Persistent states on targets (characters, objects, rooms) that modify capabilities, checks, and resistances. Supports progression through stages, damage-over-time, stacking, and condition-condition/damage interactions.
 
 **Source:** `src/world/conditions/`

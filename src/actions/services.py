@@ -257,7 +257,10 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
     mirrored = resist_result.with_outcome(
         mirrored_outcome(resist_result.outcome) if resist_result.outcome else None
     )
-    pool = template.consequence_pool
+    allowed = context.allow_main_consequences is None or context.allow_main_consequences(
+        resist_result
+    )
+    pool = template.consequence_pool if allowed else None
     consequences = get_effective_consequences(pool) if pool is not None else []
     if consequences:
         pending_resolution = select_consequence_from_result(initiator, mirrored, consequences)
@@ -269,7 +272,7 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
         )
         applied = []
     pending.main_result = _build_step_result(
-        "main", pending_resolution, applied, template.consequence_pool_id
+        "main", pending_resolution, applied, template.consequence_pool_id if allowed else None
     )
     # The wheel spins the resister's own roll on their own chart, never the mirror.
     pending.main_result.rolled_check_result = resist_result
@@ -450,7 +453,10 @@ def _run_main_step(  # noqa: PLR0913
         outcome_lift=outcome_lift,
     )
 
-    if template.consequence_pool is None:
+    allowed = context.allow_main_consequences is None or context.allow_main_consequences(
+        check_result
+    )
+    if not allowed or template.consequence_pool is None:
         return _build_step_result(
             "main",
             PendingResolution(check_result=check_result, selected_consequence=None),  # type: ignore[arg-type]

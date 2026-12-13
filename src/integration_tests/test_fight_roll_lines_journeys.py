@@ -24,12 +24,14 @@ on and the whole rank gap, written "+1", "0" or "-1".
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from datetime import timedelta
 import re
 from typing import Any
 from unittest.mock import patch
 
 from django.test import tag
+from django.utils import timezone
 
 from actions.constants import (
     ActionBackend,
@@ -542,7 +544,16 @@ class ABystanderReadsAPersuasionAgain(_TheFeed):
             )
         return pool
 
-    def persuade(self) -> None:
+    def persuade(self, *, attempts: int = 1) -> None:
+        """Ysmay persuades Hobb, and again a minute on for each further attempt (#5495)."""
+        for attempt in range(attempts):
+            later = timezone.now() + timedelta(seconds=61 * attempt)
+            with (
+                patch("django.utils.timezone.now", return_value=later) if attempt else nullcontext()
+            ):
+                self.persuade_once()
+
+    def persuade_once(self) -> None:
         asked = self.api(self.account_of(self.ysmay)).post(
             "/api/action-requests/",
             {
@@ -565,10 +576,14 @@ class ABystanderReadsAPersuasionAgain(_TheFeed):
     @tag("regression")
     def test_telnet_reads_the_roll_line_with_the_outcome_the_web_line_has(self) -> None:
         """Regression for #5373. Telnet's line for a scene action left out the label of the
-        outcome the roll led to, which the web's check line carries."""
+        outcome the roll led to, which the web's check line carries.
+
+        A persuasion is a contest and only the attempt that reaches its edge draws the
+        outcome's consequence (#5495), so the second attempt, a minute on, is the one read.
+        """
         self.connect_telnet(self.wren)
 
-        self.persuade()
+        self.persuade(attempts=2)
 
         self.assertRegex(
             self.said(self.wren),

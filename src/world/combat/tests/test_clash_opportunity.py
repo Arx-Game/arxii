@@ -124,6 +124,16 @@ class DetectClashOpportunitiesTests(TestCase):
 
         self._pc_action(participant=participant, technique=technique, opponent=opponent)
 
+        # A declaration alone is not a landed grip.
+        self.assertEqual(detect_clash_opportunities(encounter=encounter, round_number=1), [])
+        from world.conditions.factories import ConditionInstanceFactory
+
+        grip = ConditionInstanceFactory(
+            target=opponent.objectdb,
+            source_character=participant.character_sheet.character,
+            condition=lock_condition,
+            severity=4,
+        )
         # NPC has an action this round so break-free force has a source.
         npc_entry = ThreatPoolEntryFactory(
             pool=opponent.threat_pool,
@@ -136,6 +146,7 @@ class DetectClashOpportunitiesTests(TestCase):
         clash = clashes[0]
         self.assertEqual(clash.flavor, ClashFlavor.LOCK)
         self.assertEqual(clash.lock_pc_role, LockPcRole.SUSTAINING)
+        self.assertEqual(clash.grip, grip)
         self.assertEqual(clash.pc_win_threshold, 8)
         self.assertEqual(clash.progress, 0)
         self.assertEqual(clash.resolution_consequence_pool, pool)
@@ -164,7 +175,7 @@ class DetectClashOpportunitiesTests(TestCase):
         self.assertEqual(clash.flavor, ClashFlavor.LOCK)
         self.assertEqual(clash.lock_pc_role, LockPcRole.ESCAPING)
         self.assertEqual(clash.pc_win_threshold, 10)  # the scaffold default
-        self.assertEqual(clash.progress, 0)
+        self.assertEqual(clash.progress, 5)
         self.assertEqual(clash.resolution_consequence_pool, pool)
         self.assertEqual(clash.initiator, participant.character_sheet)
 

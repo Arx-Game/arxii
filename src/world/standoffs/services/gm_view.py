@@ -18,8 +18,10 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CauseKind, ParticipantStatus
 from world.combat.morale import OpponentMoraleState, morale_state_for, tier_has_morale
+from world.mechanics.meters import project
 from world.predicates.predicates import KEY_LEAF, KEY_OF, KEY_OP, KEY_PARAMS, OP_NOT, OP_OR
 from world.scenes.services import active_persona_for_sheet
+from world.scenes.social_meters import STANDOFF
 from world.standoffs.constants import (
     LIVE_GROUP_STATES,
     RevealKind,
@@ -116,7 +118,8 @@ class GMGroupView:
     last_decision: str
     override_standing: bool
     emboldened_bands: int
-    terms_ease: int
+    progress: dict
+    ready: bool
     has_morale: bool
     morale_state: str
     party_force: float
@@ -305,7 +308,8 @@ def _gm_group(group: StandoffGroup, participants: list, config: StandoffConfig) 
         last_decision=last_decision(group),
         override_standing=group.override_party_force is not None,
         emboldened_bands=group.emboldened_bands,
-        terms_ease=group.terms_ease,
+        progress=project(group, STANDOFF, group.progress),
+        ready=group.winning_outcome_id is not None and group.state == StandoffGroupState.OPEN,
         has_morale=any(tier_has_morale(member) for member in members),
         morale_state=_worst_state(members),
         party_force=round(party_force(group.encounter, config), 1),

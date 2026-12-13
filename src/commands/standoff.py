@@ -480,6 +480,14 @@ def _gm_profile_lines(group: GMGroupView) -> list[str]:
     return lines
 
 
+def _progress_line(group: GroupView | GMGroupView) -> str:
+    meter = group.progress
+    return (
+        f"    {meter['label']}: {meter['lower_label']} ({meter['low']}) "
+        f"— {meter['value']} — {meter['upper_label']} ({meter['high']})"
+    )
+
+
 def _render_gm_group(group: GMGroupView) -> list[str]:
     """One group of the GM's view, as plain text."""
     named = " - named NPC" if group.is_named_npc else ""
@@ -487,6 +495,7 @@ def _render_gm_group(group: GMGroupView) -> list[str]:
         f"  [{group.group_id}] {group.name} ({group.member_count}){named} - "
         + _state_words(group.state, group.morale_state, emboldened=group.emboldened_bands > 0),
         *_gm_profile_lines(group),
+        _progress_line(group),
     ]
     lines.extend(
         f"    Faction rule: {rule.label} (from {rule.source}){_effect_words(rule.cause_effect)}"
@@ -559,6 +568,13 @@ def _render_group(view: StandoffView, group: GroupView) -> list[str]:
         f"  {group.name} ({group.member_count}) - "
         + _state_words(group.state, group.morale_state, emboldened=group.emboldened)
     ]
+    lines.append(_progress_line(group))
+    if group.ready:
+        lines.append(
+            "    Choose terms."
+            if any(t.group_id == group.group_id for t in view.terms)
+            else "    No known terms fit. Read the group or withdraw."
+        )
     if group.read_card is not None:
         lines.append(f"    read {_card_head(group.read_card)}")
     if group.hidden_count:
@@ -579,10 +595,10 @@ def _render_group(view: StandoffView, group: GroupView) -> list[str]:
         if angle.group_id == group.group_id and angle.text
     )
     for approach in view.approaches:
-        if approach.group_id == group.group_id:
+        if approach.group_id == group.group_id and not group.ready:
             lines.extend(_render_approach(view, approach))
     lines.extend(
-        f"    terms {terms.name}: {_card_head(terms.card)}"
+        f"    terms {terms.name}: {terms.description}"
         + (f" (on a critical: {terms.critical_label})" if terms.critical_label else "")
         + _lever_suffix(terms.levers)
         + _refusal_suffix(terms.refusal)

@@ -22,7 +22,7 @@ from world.standoffs.models import StandoffGroup
 from world.standoffs.services.reactions import best_reaction_line, reaction_text
 from world.standoffs.services.verbs import standoff_terms
 from world.standoffs.tests.test_dispatch_e2e import StandoffJourneyBase
-from world.standoffs.tests.test_verbs import CHECK, VerbBase, forced
+from world.standoffs.tests.test_verbs import CHECK, VerbBase, forced, win
 from world.traits.factories import CheckOutcomeFactory
 
 ANNOUNCE = "world.combat.interaction_services.broadcast_action_outcome"
@@ -124,7 +124,8 @@ class CriticalEffectTests(VerbBase):
 
     def test_a_critical_applies_the_critical_effect_instead(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS, critical_effect=TermsEffect.TURN)
-        with patch(CHECK, return_value=forced(2)):
+        win(self.group, forced(2).outcome)
+        with patch(CHECK):
             result = standoff_terms(self.participant, self.group, terms)
         self.assertTrue(result.settled)
         self.group.refresh_from_db()
@@ -143,7 +144,8 @@ class CriticalEffectTests(VerbBase):
 
     def test_a_plain_success_uses_the_usual_effect(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS, critical_effect=TermsEffect.TURN)
-        with patch(CHECK, return_value=forced(1)):
+        win(self.group, forced(1).outcome)
+        with patch(CHECK):
             standoff_terms(self.participant, self.group, terms)
         for member in self.members:
             self.assertTrue(
@@ -159,7 +161,8 @@ class CriticalEffectTests(VerbBase):
 
     def test_a_critical_with_no_upgrade_does_the_usual_effect(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        with patch(CHECK, return_value=forced(2)):
+        win(self.group, forced(2).outcome)
+        with patch(CHECK):
             standoff_terms(self.participant, self.group, terms)
         self.assertTrue(
             ConditionInstance.objects.filter(condition=self.config.pass_condition).exists()
@@ -224,6 +227,7 @@ class RoomLineTests(StandoffJourneyBase):
         from world.checks.test_helpers import force_check_outcome
 
         with patch(ANNOUNCE) as broadcast, force_check_outcome(self.success_tier):
+            win(self.group, self.success_tier)
             self._do("standoff_terms", group_id=self.group.pk, terms_id=self.terms.pk)
         lines = self._lines(broadcast)
         self.assertIn(f"{self.who} bargains.", lines)

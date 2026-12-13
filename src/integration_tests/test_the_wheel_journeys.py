@@ -166,10 +166,15 @@ class ASocialActionOutsideAFight(_TheLantern):
         return answered.json()
 
     def feed_level(self, mode: str) -> int:
-        """The success level the feed line of the action reports, from its outcome name."""
+        """The success level the feed line of the action reports, from its outcome name.
+
+        The line is "<actor> attempts to persuade <target>: <outcome> <the contest's bar>",
+        so the outcome is the longest outcome name the text after the colon opens with.
+        """
         line = Interaction.objects.get(scene=self.scene, mode=mode)
-        outcome_name = line.content.rsplit(": ", 1)[1]
-        return CheckOutcome.objects.get(name=outcome_name).success_level
+        told = line.content.split(": ", 1)[1]
+        named = [o for o in CheckOutcome.objects.all() if told.startswith(o.name)]
+        return max(named, key=lambda outcome: len(outcome.name)).success_level
 
     def assert_two_level_frame(self, frame: dict) -> None:
         self.assertTrue(set(frame) >= FRAME_KEYS, sorted(frame))

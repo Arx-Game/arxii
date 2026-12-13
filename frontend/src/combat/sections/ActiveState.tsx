@@ -1,3 +1,4 @@
+import { ChallengeMeter } from '@/components/ChallengeMeter';
 /**
  * ActiveState — read-only rail section showing active Clash/Ward/Break/Lock
  * cards.
@@ -61,15 +62,18 @@ export interface ClashCardProps {
 }
 
 export function ClashCard({ clash, opponentName }: ClashCardProps) {
-  // Meter: progress toward pc_win_threshold.
-  // progress can be negative (NPC side winning) — clamp for display.
-  const isClash = clash.flavor === 'CLASH';
-  const meterMin = isClash && clash.npc_win_threshold !== null ? clash.npc_win_threshold : 0;
-  const meterMax = clash.pc_win_threshold;
-  const meterRange = meterMax - meterMin;
-  const meterPct =
-    meterRange > 0 ? Math.min(100, ((clash.progress - meterMin) / meterRange) * 100) : 50;
-
+  const meter =
+    clash.meter === undefined
+      ? {
+          label: 'Clash',
+          low: clash.npc_win_threshold ?? 0,
+          high: clash.pc_win_threshold,
+          value: clash.progress,
+          lower_label: clash.flavor === 'CLASH' ? `NPC ${clash.npc_win_threshold}` : '',
+          upper_label: `PC ${clash.pc_win_threshold}`,
+          two_way: clash.flavor === 'CLASH',
+        }
+      : clash.meter;
   const flavorLabel = FLAVOR_LABEL[clash.flavor];
   const colorClass = FLAVOR_COLOR[clash.flavor];
 
@@ -128,25 +132,7 @@ export function ClashCard({ clash, opponentName }: ClashCardProps) {
         </ul>
       )}
 
-      {/* Meter */}
-      <div className="space-y-0.5">
-        <div className="flex justify-between text-[10px] text-muted-foreground">
-          {isClash && clash.npc_win_threshold !== null && (
-            <span>NPC {clash.npc_win_threshold}</span>
-          )}
-          <span className="ml-auto">PC {clash.pc_win_threshold}</span>
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${meterPct}%` }}
-            data-testid={`clash-meter-${clash.id}`}
-          />
-        </div>
-        <div className="text-center font-mono text-[10px] text-muted-foreground">
-          {clash.progress} / {clash.pc_win_threshold}
-        </div>
-      </div>
+      {meter && <ChallengeMeter meter={meter} testId={`clash-meter-${clash.id}`} />}
     </div>
   );
 }

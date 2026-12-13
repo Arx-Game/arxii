@@ -172,6 +172,9 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # the round, read only when the viewer has a participant here.
         # The VitalsConsequenceConfig row is no longer read on the warm call: the singleton
         # is kept once read, and a save or bulk create of the row clears it (#5403).
+        # Each opponent's morale state (#5495) reads its morale meter: the state row, the
+        # definition catalog and the published rules are kept after the first read, so the
+        # warm call adds none.
         with self.assertNumQueries(24):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

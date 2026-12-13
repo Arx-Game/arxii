@@ -11,7 +11,7 @@ from django.test import TestCase
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
 from world.checks.factories import create_consent_tagged_social_action_templates
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -98,6 +98,71 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
             trait=presence_trait,
             value=30,
         )
+
+    def _persuade(self, aim="open the gate"):
+        return create_action_request(
+            scene=self.scene,
+            initiator_persona=self.initiator,
+            target_persona=self.target,
+            action_key="persuade",
+            aim=aim,
+        )
+
+    def test_persuasion_preserves_consent_and_closes_without_payout_on_denial(self):
+        from world.scenes.action_models import PersuasionContest
+
+        _make_pc(self.target)
+        opening = self._persuade()
+        with force_check_outcome(CheckOutcomeFactory(success_level=1)):
+            result = respond_to_action_request(
+                action_request=opening, decision=ConsentDecision.ACCEPT
+            )
+        self.assertEqual(result.progress["value"], 1)
+        self.assertIsNone(result.disposition_message)
+        self.assertIsNone(
+            respond_to_action_request(action_request=opening, decision=ConsentDecision.ACCEPT)
+        )
+        continued = self._persuade()
+        self.assertEqual(continued.pk, opening.pk)
+        respond_to_action_request(action_request=continued, decision=ConsentDecision.DENY)
+        self.assertIsNotNone(PersuasionContest.objects.get(opening_request=opening).closed_at)
+
+    def test_changed_aim_requires_a_new_answer(self):
+        from world.scenes.action_models import PersuasionContest
+
+        _make_pc(self.target)
+        opening = self._persuade()
+        with force_check_outcome(CheckOutcomeFactory(success_level=1)):
+            respond_to_action_request(action_request=opening, decision=ConsentDecision.ACCEPT)
+        changed = self._persuade("leave town")
+        self.assertNotEqual(changed.pk, opening.pk)
+        self.assertEqual(changed.status, ActionRequestStatus.PENDING)
+        self.assertIsNotNone(PersuasionContest.objects.get(opening_request=opening).closed_at)
+
+    def test_persuasion_only_pays_at_the_edge(self):
+        from datetime import timedelta
+
+        from django.core.exceptions import ValidationError
+        from django.utils import timezone
+
+        # Both attempts roll: force_check_outcome forces only the first, and a dice roll
+        # on the second would sometimes move the contest back.
+        with (
+            force_every_check_outcome(CheckOutcomeFactory(success_level=1)),
+            patch("world.scenes.action_services._maybe_fire_decisive") as decisive,
+        ):
+            opening = self._persuade()
+            self.assertFalse(NPCStanding.objects.filter(npc_persona=self.target).exists())
+            decisive.assert_not_called()
+            with self.assertRaises(ValidationError):
+                self._persuade()
+            with patch(
+                "django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=61)
+            ):
+                continued = self._persuade()
+            self.assertEqual(continued.pk, opening.pk)
+            self.assertEqual(continued._auto_resolve_result.progress["stage"], "Acceptance")
+            decisive.assert_called_once()
 
     def test_deny_flow(self) -> None:
         """Deny produces no result and no interaction."""

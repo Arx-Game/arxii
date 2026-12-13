@@ -216,6 +216,13 @@ def _resolve_locked(
         )
         started = end_standoff_into_fight(encounter, initiated_by_pc_side=False)
         return ProposalOutcome(True, "They attack.", fight_started=started)
+    if group.winning_outcome_id is not None:
+        from world.mechanics.meters import advance  # noqa: PLC0415
+        from world.scenes.social_meters import STANDOFF  # noqa: PLC0415
+
+        advance(group, STANDOFF, "reject", group.progress, field="progress")
+        group.winning_outcome = None
+        group.save(update_fields=["winning_outcome"])
     group.state = StandoffGroupState.OPEN
     if resolution == ProposalResolution.HOLD:
         note = "Held for one action."

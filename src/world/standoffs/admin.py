@@ -60,6 +60,7 @@ class StandoffApproachAdmin(admin.ModelAdmin):
 
 @admin.register(StandoffTerms)
 class StandoffTermsAdmin(admin.ModelAdmin):
+    readonly_fields = ("difficulty_shift_bands",)
     list_display = (
         "name",
         "effect",
@@ -79,6 +80,7 @@ class StandoffTermsAdmin(admin.ModelAdmin):
 class StandoffConfigAdmin(admin.ModelAdmin):
     """The singleton standoff tuning row (pk=1), with a preview of the cause numbers."""
 
+    readonly_fields = ("terms_check_type", "terms_ease_faltering", "terms_ease_broken")
     list_display = ("__str__", "read_check_type", "terms_check_type")
     change_form_template = "admin/standoffs/standoffconfig/change_form.html"
     fieldsets = (
@@ -112,7 +114,6 @@ class StandoffConfigAdmin(admin.ModelAdmin):
     )
     autocomplete_fields = (
         "read_check_type",
-        "terms_check_type",
         "pass_condition",
         "turn_condition",
     )

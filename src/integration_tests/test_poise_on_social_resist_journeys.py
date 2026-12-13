@@ -28,6 +28,11 @@ Poise and worn items count in full: see ``test_opposed_difficulty``.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from rest_framework import status
 
@@ -136,9 +141,17 @@ class PoiseOnSocialResist(JourneyCase):
         )
         apply_condition(self.sella, self.steeled)
 
-    def persuade(self, target: ObjectDB) -> int:
-        """Ysmay persuades ``target``; the difficulty her roll was graded at."""
-        with force_check_outcome(self.landed) as capture:
+    def persuade(self, target: ObjectDB, *, minutes_on: int = 0) -> int:
+        """Ysmay persuades ``target``; the difficulty her roll was graded at.
+
+        A second try at the same person waits out the contest's minute (#5495), so a repeat
+        is made ``minutes_on`` later.
+        """
+        later = timezone.now() + timedelta(seconds=61 * minutes_on)
+        with (
+            force_check_outcome(self.landed) as capture,
+            patch("django.utils.timezone.now", return_value=later) if minutes_on else nullcontext(),
+        ):
             response = self.api(self.account_of(self.ysmay)).post(
                 "/api/action-requests/",
                 {
@@ -174,4 +187,4 @@ class PoiseOnSocialResist(JourneyCase):
         self.assertEqual(self.persuade(self.sella) - plain, STEELED)
         held = ConditionInstance.objects.filter(target=self.sella, condition=self.steeled)
         self.assertTrue(held.exists())
-        self.assertEqual(self.persuade(self.sella) - plain, STEELED)
+        self.assertEqual(self.persuade(self.sella, minutes_on=1) - plain, STEELED)

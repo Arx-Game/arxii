@@ -75,6 +75,7 @@ from world.magic.services.sight_reading import (
     mage_scar_ids,
     scars_the_eye_reads,
 )
+from world.mechanics.meters.serializers import ChallengeMeterSerializer
 from world.relationships.reads import resolve_viewer_sheet
 from world.scenes.constants import RoundStatus
 from world.scenes.name_search import (
@@ -1453,6 +1454,22 @@ class ClashStateSerializer(serializers.ModelSerializer):
 
     contributors = serializers.SerializerMethodField()
     side_favored = serializers.SerializerMethodField()
+    meter = serializers.SerializerMethodField()
+
+    @extend_schema_field(ChallengeMeterSerializer(allow_null=True))
+    def get_meter(self, obj: Clash) -> dict | None:
+        from world.combat.clash_meters import projection  # noqa: PLC0415
+
+        return projection(obj)
+
+    def to_representation(self, instance: Clash) -> dict:
+        data = super().to_representation(instance)
+        if instance.rampart_id or instance.grip_id:
+            if data["meter"] is None:
+                data.update(progress=0, pc_win_threshold=0, side_favored="EVEN", contributors=[])
+            else:
+                data.update(progress=data["meter"]["value"], pc_win_threshold=data["meter"]["high"])
+        return data
 
     class Meta:
         model = Clash
@@ -1466,6 +1483,7 @@ class ClashStateSerializer(serializers.ModelSerializer):
             "npc_opponent",
             "contributors",
             "side_favored",
+            "meter",
         ]
         # This serializer is read-only (constructed directly for output, never bound
         # to request data — see get_clashes below), but ModelSerializer infers

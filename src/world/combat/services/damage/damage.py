@@ -26,12 +26,9 @@ from world.combat.services.encounter.death_gate import _emit_death_gate
 from world.combat.services.equipment.armor_soak import wear_armor_that_stood
 from world.combat.services.npc.sustained import _apply_sustained_erosion_rider
 from world.combat.types import ParticipantDamageResult, WoundCrossing
+from world.mechanics.meters import definition, preview
 from world.scenes.constants import RoundStatus
-from world.vitals.constants import (
-    DEATH_HEALTH_THRESHOLD,
-    KNOCKOUT_HEALTH_THRESHOLD,
-    PERMANENT_WOUND_THRESHOLD,
-)
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -423,7 +420,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     # Deliberate ordering: the on-hit pool (knockback/trap) fires only for a hit that
     # survives thread DR (#4742); a hit soaked by armor or cover below still knocks back.
     # The pool may apply its own damage to vitals.health BEFORE this hit's own
-    # `vitals.health -= effective_damage` runs; both writes land on the same
+    # health movement runs; both writes land on the same
     # idmapper-cached CharacterVitals, so the arithmetic composes in either order
     # (e.g. 100 - 10 hit - 30 trap = 60).
     if on_hit_pool is not None and effective_damage > 0:
@@ -455,28 +452,37 @@ def apply_damage_to_participant(  # noqa: PLR0913
         effective_damage, execute_missing_health_multiplier, health_before_pct
     )
 
-    vitals.health -= effective_damage
+    effective_damage = -move_health(vitals, "damage", effective_damage)
     health_after = vitals.health
 
-    health_pct = _health_fraction(health_after, vitals.max_health)
+    spec = definition(vitals, "health")
 
-    knockout_eligible = (
-        health_pct <= KNOCKOUT_HEALTH_THRESHOLD and health_after > DEATH_HEALTH_THRESHOLD
+    def selected(event: str, points: int) -> bool:
+        return bool(
+            preview(
+                spec,
+                event,
+                points,
+                facts={
+                    "maximum": vitals.max_health,
+                    "points": points,
+                    "amount": effective_damage,
+                },
+            ).effects
+        )
+
+    death_eligible = selected("death", health_after)
+    knockout_eligible = not death_eligible and selected("knockout", health_after)
+    was_in_knockout_band = not selected("death", health_before) and selected(
+        "knockout", health_before
     )
-    # Same band test applied to pre-hit health — used only to latch the
-    # CHARACTER_INCAPACITATED emit to the transition into the band.
-    was_in_knockout_band = (
-        health_before_pct <= KNOCKOUT_HEALTH_THRESHOLD and health_before > DEATH_HEALTH_THRESHOLD
-    )
-    death_eligible = health_after <= DEATH_HEALTH_THRESHOLD
-    permanent_wound_eligible = effective_damage > (vitals.max_health * PERMANENT_WOUND_THRESHOLD)
+    permanent_wound_eligible = selected("wound", health_after)
 
     # Incapacitation / dying state is no longer written here. It is applied by
     # process_damage_consequences (Bleeding-Out / Unconscious conditions) which
     # the caller invokes after damage. force_death still drives the
     # CHARACTER_KILLED event below; the dying condition itself comes from the
     # consequence pipeline — no stray vitals.status write.
-    vitals.save(update_fields=["health"])
 
     # Achievement counters: see world.combat.achievement_counters. Wired in
     # a follow-up phase — keeping the source_sheet kwarg in place so the

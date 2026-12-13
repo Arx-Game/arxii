@@ -295,7 +295,11 @@ class ResolveBattleRoundQueryScalingTests(TestCase):
         # +2: military_unit.save() per ROUT/RALLY; +1: Path lookup (#4450); +2 headroom:
         # the count reads 37.9 alone and 38.9 after other modules warmed the identity map.
         # #5093: +2 for the LevelTier read behind each difficulty or opposition level.
-        per_declaration_budget = 42
+        # #5495: +2 for the meter moves behind a failed strike's health and a rout's or
+        # rally's morale (the owner's state row on its first read, then the receipt and the
+        # rules it applied). The published rules and the definition are read once and kept;
+        # the count reads 42.6.
+        per_declaration_budget = 44
         self.assertLess(
             marginal,
             per_declaration_budget,

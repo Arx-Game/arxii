@@ -41,6 +41,7 @@ from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.levels import level_share, levels_to_points
 from world.checks.modifier_values import load_value_table
+from world.combat import clash_meters
 from world.combat.constants import (
     ClashFlavor,
     ClashResolution,
@@ -670,58 +671,24 @@ def _technique_effect_property_ids(technique: Technique) -> frozenset[int]:
     return effect_property_ids_by_technique([technique.pk])[technique.pk]
 
 
-def _sync_rampart_progress(*, clash: Clash, progress_after: int) -> None:
-    """Mirror a rampart-backed WARD clash's per-round progress delta onto its Rampart (#2209).
-
-    ``clash.progress`` still holds the pre-round value when this is called (the
-    caller reassigns it right after). A decrease drains the rampart via
-    ``damage_rampart`` — collapsing (row deleted) in lockstep with the existing
-    ``progress <= 0`` -> ``NPC_DECISIVE`` threshold path. An increase
-    strengthens the rampart directly, capped at ``max_integrity``. No-op once
-    the rampart has already collapsed underneath this clash.
-    """
-    delta = progress_after - clash.progress
-    if delta == 0:
-        return
-    from world.areas.positioning.models import Rampart  # noqa: PLC0415
-    from world.areas.positioning.services import damage_rampart  # noqa: PLC0415
-
-    rampart = Rampart.objects.filter(pk=clash.rampart_id).first()
-    if rampart is None:
-        return
-    if delta < 0:
-        collapsed = damage_rampart(rampart, -delta)
-        if collapsed:
-            # damage_rampart deleted the row. The DB-level SET_NULL FK cascade
-            # already nulled clash.rampart_id in the database, but the
-            # idmapper-cached relation on this in-memory `clash` instance
-            # still points at the now-pk-less Rampart object (idmapper cache
-            # survives collector SET_NULL) — clear it in-memory too so the
-            # caller's clash.save() below doesn't trip Django's stale-related-
-            # object guard.
-            clash.rampart = None
-    else:
-        rampart.integrity = min(rampart.max_integrity, rampart.integrity + delta)
-        rampart.save(update_fields=["integrity"])
-
-
 @transaction.atomic
 def aggregate_clash_round(
     *,
     clash: Clash,
     round_number: int,
     pc_contributions: list[ClashContributionResult],
+    config: ClashConfig | None = None,
 ) -> ClashRoundResult:
     """Aggregate per-round PC contributions into a ClashRound.
 
     Writes one ``ClashRound`` row and one ``ClashContribution`` row per PC
-    contribution.  Updates ``clash.progress`` by the PCs' summed contributions.  The whole
+    contribution. Moves the native owner by the summed contributions. The whole
     operation is atomic: if any DB write fails, none persist.
 
     The NPC pushes nothing (#5424): its side of a clash is the difficulty each PC's roll is made
     against (``clash_difficulty``), so the meter moves only by what the rolls came to, up on a
     success and, where ``ClashConfig`` sets a negative multiplier for a failure or a botch, down.
-    Every flavor follows the one rule: ``progress_after = clash.progress + pc_delta_sum``.
+    History records the resulting native value, including stage changes and clipping.
 
     Args:
         clash: The active ``Clash`` instance whose progress meter to update.
@@ -736,7 +703,12 @@ def aggregate_clash_round(
     pc_delta_sum = sum(c.progress_delta for c in pc_contributions)
 
     # 2. The meter moves by what the PCs' rolls came to.
-    progress_after = clash.progress + pc_delta_sum
+    from world.combat.services.encounter.config import get_clash_config  # noqa: PLC0415
+
+    clash_meters.lock_round(clash, round_number)
+    progress_after, tier = clash_meters.contribute(
+        clash, pc_delta_sum, round_number, config or get_clash_config()
+    )
 
     # 3. Write the ClashRound row.
     clash_round = ClashRound.objects.create(
@@ -784,19 +756,11 @@ def aggregate_clash_round(
                 parts=c.technique_use_result.power_parts,
             )
 
-    # 4c. Mirror this round's progress delta into the bound Rampart (#2209),
-    #     using clash.progress's still-pre-mutation value as the "before".
-    if clash.flavor == ClashFlavor.WARD and clash.rampart_id is not None:
-        _sync_rampart_progress(clash=clash, progress_after=progress_after)
-
-    # 5. Update clash.progress with the new value.
-    clash.progress = progress_after
-    clash.save(update_fields=["progress"])
-
     # 6. Return the aggregated result.
     return ClashRoundResult(
         clash_round=clash_round,
         contributions=contribution_rows,
+        meter_tier=tier,
         pc_delta_sum=pc_delta_sum,
         progress_after=progress_after,
     )
@@ -1018,7 +982,14 @@ def _meter_band_to_check_outcome(*, clash: Clash) -> CheckOutcome:
         msg = f"clash {clash.pk} has pc_win_threshold=0; cannot compute meter band."
         raise ValueError(msg)
 
-    ratio: float = clash.progress / clash.pc_win_threshold
+    value = clash.progress
+    if clash.grip_id:
+        value = clash.grip.severity
+        if clash.lock_pc_role == LockPcRole.ESCAPING:
+            value = clash.pc_win_threshold - value
+    elif clash.rampart_id:
+        value = clash.rampart.integrity
+    ratio: float = value / clash.pc_win_threshold
 
     if ratio >= 1.0:
         target_level = CRITICAL_SUCCESS_TIER_MIN_LEVEL
@@ -1487,6 +1458,13 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
             # is_lock_applying returned True but no row found — data inconsistency;
             # skip defensively.
             continue
+        grip = clash_meters.landed_grip(
+            opponent.objectdb,
+            pc_action.participant.character_sheet.character,
+            lock_application.condition,
+        )
+        if grip is None:
+            continue
         threshold = lock_application.condition.clash_lock_strength or _DEFAULT_THRESHOLD
 
         # Find the NPC's round action for break-free pressure source.
@@ -1510,6 +1488,7 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
             per_round_consequence_pool=technique.clash_per_round_pool,
             flavor=ClashFlavor.LOCK,
             lock_pc_role=LockPcRole.SUSTAINING,
+            grip=grip,
             progress=0,
             pc_win_threshold=threshold,
             npc_win_threshold=None,
@@ -1531,7 +1510,7 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
     ``pc_win_threshold`` is the design-scaffold default (``_DEFAULT_THRESHOLD``). The NPC's side
     is the difficulty the escaping PC rolls against (``clash_difficulty``, #5424), not a push.
 
-    progress starts at 0 and the PC's rolls build it up to the threshold, as in a hold.
+    A linked grip keeps its own severity. A standalone lock starts at its midpoint.
 
     Skips silently when the threat entry has no ``clash_resolution_pool``.
 
@@ -1557,7 +1536,16 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
 
         threshold = _DEFAULT_THRESHOLD
 
+        template = entry.conditions_applied.filter(is_clash_lock=True).first()
         for participant in npc_action.targets.select_related("character_sheet").all():
+            grip = None
+            if template:
+                grip = clash_meters.landed_grip(
+                    participant.character_sheet.character, npc_action.opponent.objectdb, template
+                )
+                if not grip:
+                    continue
+                threshold = template.clash_lock_strength or _DEFAULT_THRESHOLD
             clash = Clash.objects.create(
                 encounter=encounter,
                 npc_opponent=npc_action.opponent,
@@ -1566,7 +1554,8 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
                 per_round_consequence_pool=entry.clash_per_round_pool,
                 flavor=ClashFlavor.LOCK,
                 lock_pc_role=LockPcRole.ESCAPING,
-                progress=0,
+                grip=grip,
+                progress=0 if grip else threshold // 2,
                 pc_win_threshold=threshold,
                 npc_win_threshold=None,
                 started_round=round_number,
@@ -1806,6 +1795,7 @@ def run_clash_round(
     # -------------------------------------------------------------------------
     # 1. Per-PC commit — call commit_to_clash once per contribution.
     # -------------------------------------------------------------------------
+    clash_meters.lock_round(clash, round_number)
     contribution_results: list[ClashContributionResult] = []
     for contrib in pc_contributions:
         result = commit_to_clash(
@@ -1826,6 +1816,7 @@ def run_clash_round(
         clash=clash,
         round_number=round_number,
         pc_contributions=contribution_results,
+        config=config_clash,
     )
 
     # -------------------------------------------------------------------------
@@ -1836,37 +1827,19 @@ def run_clash_round(
     # -------------------------------------------------------------------------
     # 5. Threshold / abandon check — determine whether the clash should resolve.
     # -------------------------------------------------------------------------
-    resolution: ClashResolution | None = None
-
-    # Skip the threshold check on the clash's creation round when PCs had no
-    # chance to declare contributions yet.
-    #
-    # When a clash is born mid-round (detect_clash_opportunities creates it and
-    # run_clash_round fires for it in the same post-pass), PCs have not had a
-    # chance to declare a ClashContributionDeclaration — the clash was formed in
-    # response to their *round action*, not from a pre-declared contribution.
-    # Checking the threshold on the creation round with pc_contributions=[] would
-    # resolve a LOCK/SUSTAINING or LOCK/ESCAPING clash immediately because progress
-    # starts at 0 and the ``<= 0`` boundary fires even when neither side has had a
-    # fair contest.  We only skip when contributions are empty; unit tests that
-    # pre-load progress and pass contributions still run the threshold normally.
-    is_uncontested_creation_round = round_number == clash.started_round and not pc_contributions
-
-    if not is_uncontested_creation_round:
-        # BREAK-specific abandonment: the normal threshold check does not detect
-        # ABANDONED (NPC never wins via the meter in BREAK clashes).  Detect it
-        # here by counting consecutive trailing idle (zero-PC-delta) rounds.
-        if clash.flavor == ClashFlavor.BREAK and len(pc_contributions) == 0:
-            idle_count = _consecutive_idle_rounds(clash)
-            if idle_count >= config_clash.break_abandon_idle_rounds:
-                resolution = ClashResolution.ABANDONED
-
-        # If not already determined by the BREAK abandonment path, run the
-        # standard threshold check.
-        if resolution is None:
-            resolution = check_clash_threshold(
-                clash=clash, round_number=round_number, config=config_clash
+    resolution = ClashResolution(round_result.meter_tier) if round_result.meter_tier else None
+    if resolution is None and (round_number != clash.started_round or pc_contributions):
+        expired = (
+            (clash.flavor == ClashFlavor.CLASH and round_number > config_clash.max_round_cap)
+            or (clash.flavor == ClashFlavor.WARD and round_number > clash.ward_ends_on_round)
+            or (
+                clash.flavor == ClashFlavor.BREAK
+                and not pc_contributions
+                and _consecutive_idle_rounds(clash) >= config_clash.break_abandon_idle_rounds
             )
+        )
+        if expired:
+            resolution = clash_meters.expire(clash, round_number)
 
     # If a resolution was determined, fire resolve_clash and surface its result
     # on the round result (it was previously computed and discarded). The

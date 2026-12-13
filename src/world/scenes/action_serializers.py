@@ -1203,6 +1203,7 @@ class PowerLedgerSerializer(serializers.Serializer):
 
 
 class EnhancedSceneActionResultSerializer(serializers.Serializer):
+    progress = serializers.DictField(allow_null=True, required=False)
     action_key = serializers.CharField()
     action_resolution = ActionResolutionSerializer()
     technique_result = TechniqueResultSerializer(allow_null=True)

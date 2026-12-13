@@ -190,19 +190,17 @@ def grade_preview(template: CreatureTemplate, level: int) -> list[PreviewLine]:
                 if part
             )
         lines.append(PreviewLine(approach.name, grade, grade_class(gap), note))
-    config = StandoffConfig.load()
     drive_property_ids = {d.property_id for d in drives}
     for terms in StandoffTerms.objects.all():
         if terms.required_drive_id is not None and terms.required_drive_id not in (
             drive_property_ids
         ):
             continue
-        grade, gap = _grade(config.terms_check_type, level, [], terms.difficulty_shift_bands)
         lines.append(
             PreviewLine(
                 f"Terms: {terms.name}",
-                grade or "No terms check is set.",
-                grade_class(gap),
+                "After agreement",
+                "",
                 "listed once its drive is read" if terms.required_drive_id else "",
             )
         )

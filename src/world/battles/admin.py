@@ -63,6 +63,7 @@ class BattlePlaceAdmin(admin.ModelAdmin):
 
 @admin.register(Fortification)
 class FortificationAdmin(admin.ModelAdmin):
+    readonly_fields = ("integrity", "breached")
     list_display = ("place", "kind", "defending_side", "integrity", "max_integrity", "breached")
     list_filter = ("kind", "breached")
 

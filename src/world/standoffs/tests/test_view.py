@@ -207,13 +207,14 @@ class LeverLeakTests(ViewBase):
 class PresentationTests(ViewBase):
     """The labels, captions and glosses the card draws from the payload (#4145 demo)."""
 
-    def test_approaches_and_terms_carry_the_check_card(self) -> None:
+    def test_only_approaches_carry_the_check_card(self) -> None:
         StandoffApproachFactory()
         StandoffTermsFactory()
         with patch(PREVIEW, return_value=points_at(-4, "Daunting")):
             view = self.view_for(self.sheet_b)
-        for card in (view.approaches[0].card, view.terms[0].card):
-            self.assertEqual((card.difficulty_word, card.rank_gap), ("Daunting", -4))
+        card = view.approaches[0].card
+        self.assertEqual((card.difficulty_word, card.rank_gap), ("Daunting", -4))
+        self.assertNotIn("card", vars(view.terms[0]))
 
     def test_approach_caption_names_the_check_and_the_sway_modifier(self) -> None:
         plain = StandoffApproachFactory(sway_target=None)

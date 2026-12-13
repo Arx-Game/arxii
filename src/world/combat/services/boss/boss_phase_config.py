@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from world.combat.constants import BAR_UNITS_PER_ROUND, PACING_FLOOR_ROUND_PADDING
 from world.combat.models import BossPhase, CombatEncounter, CombatOpponent, CreatureTemplate
+from world.mechanics.meters import advance
 
 
 def _clone_authored_phases(
@@ -86,7 +87,14 @@ def _stamp_phase_break_bar_config(
     )
     if phase_number == 1:
         opp.break_bar_threshold = threshold
-        opp.break_bar_current = threshold
+        opp.break_bar_current = advance(
+            opp,
+            "boss_break",
+            "phase",
+            opp.break_bar_current,
+            facts={"maximum": threshold},
+            start=True,
+        ).value
         opp.vulnerability_rounds = config.vulnerability_rounds
         opp.vulnerability_intensity_bonus = config.intensity_bonus
         opp.save(

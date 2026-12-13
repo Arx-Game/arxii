@@ -33,6 +33,8 @@ class SocialAffectionDeltaTest(TestCase):
     def setUpTestData(cls) -> None:
         cls.pc_sheet = CharacterSheetFactory()
         cls.pc_character = cls.pc_sheet.character
+        cls.pc_character.db_account = AccountFactory()
+        cls.pc_character.save(update_fields=["db_account"])
         cls.npc_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
         # An action reaches a character only through the face being worn.
         set_active_persona(cls.npc_persona.character_sheet, cls.npc_persona)
@@ -111,9 +113,8 @@ class SocialAffectionDeltaTest(TestCase):
         with force_check_outcome(success):
             result = PersuadeAction().run(self.pc_character)
 
-        resolution = result.data["resolution"]
-        self.assertIsNotNone(resolution.main_result)
-        self.assertGreater(resolution.main_result.check_result.success_level, 0)
+        self.assertFalse(result.success)
+        self.assertNotIn("resolution", result.data)
         self.assertFalse(NPCStanding.objects.exists())
 
     def test_success_level_fallback_for_unexpected_result_shape(self) -> None:

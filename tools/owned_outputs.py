@@ -244,12 +244,7 @@ DAMAGE = OwnedOutput(
         "world/combat/scaling.py",
         "world/stories/flee_services.py",
     ),
-    grandfathered={
-        "world/areas/positioning/plummet.py": 1,
-        "world/battles/resolution.py": 1,
-        "world/battles/services.py": 1,
-        "world/fatigue/services.py": 1,
-    },
+    grandfathered={},
 )
 
 CONDITIONS = OwnedOutput(

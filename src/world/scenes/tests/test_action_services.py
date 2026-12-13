@@ -198,6 +198,11 @@ class TestRespondToActionRequest(SeededLevelLadderMixin, TestCase):
         """Defender sets difficulty_choice before accepting; resolved_difficulty reflects it."""
         mock_resolve.return_value = _make_pending_resolution(success=True)
 
+        from evennia_extensions.factories import AccountFactory
+
+        character = self.initiator.character_sheet.character
+        character.db_account = AccountFactory()
+        character.save(update_fields=["db_account"])
         action_template = ActionTemplateFactory()
         request = create_action_request(
             scene=self.scene,

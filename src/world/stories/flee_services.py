@@ -14,6 +14,7 @@ from evennia.objects.models import ObjectDB as ObjectDBModel
 
 from world.combat.constants import OpponentStatus
 from world.stories.models import StoryProtectedSubject
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -36,9 +37,9 @@ def flee_story_critical_npc(
         attacker: The attacking character's ObjectDB, or None.
     """
     # Floor health at 1 (non-lethal)
-    opponent.health = max(1, opponent.health)
+    move_health(opponent, "flee")
     opponent.status = OpponentStatus.FLED
-    opponent.save(update_fields=["health", "status"])
+    opponent.save(update_fields=["status"])
 
     # Resolve the NPC's ObjectDB and move it out of the room
     npc_obj = None

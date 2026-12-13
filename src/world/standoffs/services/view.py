@@ -18,8 +18,10 @@ from world.checks.services import collect_check_modifiers, level_opposition
 from world.checks.types import ModifierBreakdown
 from world.combat.constants import CauseKind, ParticipantStatus
 from world.combat.morale import OpponentMoraleState, morale_state_for
+from world.mechanics.meters import project
 from world.progression.selectors import current_path_for_character
-from world.standoffs.constants import LIVE_GROUP_STATES, RevealKind
+from world.scenes.social_meters import STANDOFF
+from world.standoffs.constants import LIVE_GROUP_STATES, RevealKind, StandoffGroupState
 from world.standoffs.models import (
     StandoffAngleShare,
     StandoffApproach,
@@ -42,11 +44,9 @@ from world.standoffs.services.verbs import (
     build_grading_context,
     display_cast_terms_for_path,
     hidden_things,
-    morale_terms_ease,
     press_grade,
     standoff_situation,
     targeted_properties_by_capability,
-    terms_difficulty,
 )
 
 if TYPE_CHECKING:
@@ -73,7 +73,8 @@ class GroupView:
     name: str
     member_count: int
     state: str
-    terms_ease: int
+    progress: dict
+    ready: bool
     cause: str | None
     cause_gloss: str | None
     hidden_count: int
@@ -82,7 +83,6 @@ class GroupView:
     read_check: str
     read_card: CheckCard | None
     morale_state: str = OpponentMoraleState.STEADY
-    terms_morale_ease: int = 0
     emboldened: bool = False
 
 
@@ -132,7 +132,6 @@ class TermsView:
     name: str
     group_id: int
     description: str
-    card: CheckCard
     critical_label: str = ""
     levers: list[LeverView] = field(default_factory=list)
     refusal: str = ""
@@ -254,7 +253,6 @@ def _group_view(  # noqa: PLR0913 - one viewer-and-group context, built once per
     hidden_count: int,
     read: tuple[str, CheckCard | None] = ("", None),
     morale_state: str = OpponentMoraleState.STEADY,
-    terms_morale_ease: int = 0,
 ) -> GroupView:
     group = facts.group
     cause, _margin = group_cause(group)
@@ -271,7 +269,8 @@ def _group_view(  # noqa: PLR0913 - one viewer-and-group context, built once per
         name=group.name,
         member_count=member_count,
         state=group.state,
-        terms_ease=group.terms_ease,
+        progress=project(group, STANDOFF, group.progress),
+        ready=group.winning_outcome_id is not None and group.state == StandoffGroupState.OPEN,
         cause=CauseKind(cause).label if cause_known else None,
         cause_gloss=_cause_gloss(cause) if cause_known else None,
         hidden_count=hidden_count,
@@ -286,7 +285,6 @@ def _group_view(  # noqa: PLR0913 - one viewer-and-group context, built once per
         read_check=read[0],
         read_card=read[1],
         morale_state=morale_state,
-        terms_morale_ease=terms_morale_ease,
         emboldened=group.emboldened_bands > 0,
     )
 
@@ -479,7 +477,6 @@ def _append_group_views(  # noqa: PLR0913 - inputs are the per-view and per-grou
             len(hidden),
             read=read,
             morale_state=_worst_morale_state(members),
-            terms_morale_ease=morale_terms_ease(members, config),
         )
     )
     own, others = _angles(facts, viewer)
@@ -499,7 +496,7 @@ def _append_group_views(  # noqa: PLR0913 - inputs are the per-view and per-grou
     _append_approaches(
         view, facts, group, viewer, ctx, approaches, targeted, grader, spoken, display_terms
     )
-    _append_terms(view, facts, group, viewer, ctx, all_terms, config, grader, spoken)
+    _append_terms(view, facts, group, all_terms, spoken)
 
 
 @dataclass(frozen=True)
@@ -583,34 +580,24 @@ def _technique_grade(
     return TechniqueGradeView(technique_id, card)
 
 
-def _append_terms(  # noqa: PLR0913 - one terms-list build context
+def _append_terms(
     view: StandoffView,
     facts: _GroupFacts,
     group: StandoffGroup,
-    viewer: CharacterSheet,
-    ctx,
     all_terms: list[StandoffTerms],
-    config: StandoffConfig,
-    grader: _Grader,
     spoken: _Spoken,
 ) -> None:
-    """Add visible terms cards for one group (a refused one keeps its card and reason)."""
-    check_type = config.terms_check_type
-    if check_type is None:
-        return
+    """List only known terms. Selection uses the winning press."""
     revealed_props = facts.revealed_drive_property_ids
     for terms in all_terms:
         if terms.required_drive_id is not None and terms.required_drive_id not in revealed_props:
             continue
-        graded = terms_difficulty(group, viewer, terms, ctx, config)
-        card = grader.grade(check_type, graded.difficulty, graded.contributions)
         view.terms.append(
             TermsView(
                 terms_id=terms.pk,
                 name=terms.name,
                 group_id=group.pk,
                 description=terms.description,
-                card=card,
                 critical_label=terms.get_critical_effect_display(),
                 levers=list(spoken.regard),
                 refusal=spoken.terms,

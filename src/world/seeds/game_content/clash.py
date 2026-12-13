@@ -174,7 +174,8 @@ class ClashContent:
                 "category": cond_category,
                 "description": "A lock condition applied by the Suppressor technique.",
                 "default_duration_type": DurationType.ROUNDS,
-                "default_duration_value": 3,
+                # The application round plus three rolls from midpoint to ten.
+                "default_duration_value": 4,
                 "is_stackable": False,
                 "max_stacks": 1,
                 "has_progression": False,

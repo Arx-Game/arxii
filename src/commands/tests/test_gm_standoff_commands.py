@@ -31,6 +31,7 @@ from world.standoffs.models import StandoffConfig
 from world.standoffs.services.state import open_standoff
 from world.standoffs.services.verbs import standoff_press
 from world.standoffs.tests.test_proposals import CHECK, LEVEL, forced
+from world.standoffs.tests.test_verbs import later
 
 GROUP = "Gate Wardens"
 
@@ -96,22 +97,22 @@ class GMStandoffTelnetTests(TestCase):
         self.group.refresh_from_db()
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
 
-        prompt = self._second_proposal()
+        prompt = self._second_proposal(steps=1)
         text = self._run(CmdGMDashboard, f"prompt override {prompt.pk}")
         self.assertIn("Give a reason", text)
         self._run(CmdGMDashboard, f"prompt override {prompt.pk} PLACEHOLDER reason")
         prompt.refresh_from_db()
         self.assertEqual(prompt.resolution_note, "Overridden: PLACEHOLDER reason")
 
-        prompt = self._second_proposal()
+        prompt = self._second_proposal(steps=2)
         self._run(CmdGMDashboard, f"prompt confirm {prompt.pk}")
         prompt.refresh_from_db()
         self.group.refresh_from_db()
         self.assertEqual(prompt.status, GMPromptStatus.CONFIRMED)
         self.assertEqual(self.group.state, StandoffGroupState.FIGHTING)
 
-    def _second_proposal(self) -> GMPrompt:
-        with mock.patch(CHECK, return_value=forced(-2)):
+    def _second_proposal(self, steps: int = 1) -> GMPrompt:
+        with later(steps), mock.patch(CHECK, return_value=forced(-2)):
             standoff_press(self.participant, self.group, StandoffApproachFactory())
         return GMPrompt.objects.get(standoff_group=self.group, status=GMPromptStatus.PENDING)
 

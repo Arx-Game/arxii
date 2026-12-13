@@ -42,7 +42,6 @@ from world.standoffs.services.verbs import (
     standoff_press,
     standoff_read,
     standoff_terms,
-    terms_difficulty,
 )
 from world.standoffs.services.view import build_standoff_view
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
@@ -130,11 +129,11 @@ class NamedGroupTests(NamedNPCBase):
     def test_the_named_group_can_be_read_pressed_and_settled(self) -> None:
         approach = StandoffApproachFactory()
         terms = StandoffTermsFactory()
-        with patch(CHECK, return_value=forced(2)):
+        with patch(CHECK, return_value=forced(2)) as read_check:
             read = standoff_read(self.participant, self.named)
         self.assertTrue(read.success)
         self.assertEqual([r.drive_id for r in read.revealed], [self.prudent.pk])
-        with patch(CHECK, return_value=forced(1)):
+        with patch(CHECK, return_value=read_check.return_value):
             pressed = standoff_press(self.participant, self.named, approach)
         self.assertTrue(pressed.success)
         with patch(CHECK, return_value=forced(1)):
@@ -160,15 +159,10 @@ class RegardTests(NamedNPCBase):
 
     def test_dislike_hardens_a_press_and_terms(self) -> None:
         approach = StandoffApproachFactory()
-        terms = StandoffTermsFactory()
         neutral_press = press_difficulty(self.named, self.sheet, approach).difficulty
-        neutral_terms = terms_difficulty(self.named, self.sheet, terms).difficulty
         self._regard(-150)
         self.assertGreater(
             press_difficulty(self.named, self.sheet, approach).difficulty, neutral_press
-        )
-        self.assertGreater(
-            terms_difficulty(self.named, self.sheet, terms).difficulty, neutral_terms
         )
 
     def _base(self, group: object, approach: object) -> int:
@@ -248,6 +242,9 @@ class LanguageGateTests(NamedNPCBase):
 
     def test_no_shared_language_refuses_verbal_approaches_and_terms_without_a_roll(self) -> None:
         self._template_speaks()
+        self.company.progress = 2
+        self.company.winning_outcome = forced(1).outcome
+        self.company.save()
         with patch(CHECK) as roll:
             pressed = standoff_press(self.participant, self.company, self.verbal)
             named = standoff_terms(self.participant, self.company, self.terms)

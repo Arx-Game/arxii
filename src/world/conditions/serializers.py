@@ -8,7 +8,7 @@ conditions tab and other UI components.
 from dataclasses import asdict
 from typing import Any
 
-from drf_spectacular.utils import extend_schema_serializer
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from world.checks.serializers import CheckCardSerializer
@@ -30,6 +30,7 @@ from world.conditions.models import (
 from world.conditions.services import can_break_free
 from world.conditions.types import CompulsionSummary
 from world.gm.models import GMProfile
+from world.mechanics.meters.serializers import ChallengeMeterSerializer
 from world.vitals.serializers import WoundSummarySerializer
 
 # =============================================================================
@@ -263,7 +264,16 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         source="current_stage.stage_order", read_only=True, allow_null=True
     )
     total_stages = serializers.SerializerMethodField()
+    meter = serializers.SerializerMethodField()
     severity_scale = serializers.SerializerMethodField()
+
+    @extend_schema_field(ChallengeMeterSerializer(allow_null=True))
+    def get_meter(self, obj: ConditionInstance) -> dict | None:
+        if obj.condition_id in self.context.get(SCAR_EYE_ROWS_CONTEXT_KEY, {}):
+            return None
+        from world.conditions.severity_meters import projection  # noqa: PLC0415
+
+        return projection(obj)
 
     # Stacking info
     max_stacks = serializers.IntegerField(source="condition.max_stacks", read_only=True)
@@ -308,6 +318,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "severity",
             "effective_severity",
             "severity_scale",
+            "meter",
             # Timing
             "duration_type",
             "rounds_remaining",

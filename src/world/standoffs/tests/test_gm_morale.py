@@ -18,10 +18,9 @@ from world.combat.factories import (
 from world.combat.morale import OpponentMoraleState, morale_state_for
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.standoffs.constants import MoraleDirection
-from world.standoffs.models import StandoffConfig, StandoffMoraleRuling
+from world.standoffs.models import StandoffMoraleRuling
 from world.standoffs.services.gm_morale import shift_group_morale
 from world.standoffs.services.state import open_standoff
-from world.standoffs.services.verbs import morale_terms_ease
 
 REASON = "PLACEHOLDER ruling reason"
 LEVEL = "world.standoffs.services.force.effective_combat_level"
@@ -84,12 +83,10 @@ class GMMoraleTests(TestCase):
         self.assertEqual(self.states(), [OpponentMoraleState.STEADY] * 2)
         self.assertEqual(outcome.room_line, f"{self.template.name} steadies.")
 
-    def test_a_faltering_group_eases_terms(self) -> None:
-        config = StandoffConfig.load()
-        self.assertEqual(morale_terms_ease(self.members, config), 0)
+    def test_a_faltering_group_does_not_change_progress(self) -> None:
         shift_group_morale(self.group, MoraleDirection.SHAKE, REASON, ruled_by=self.gm)
-        self.states()
-        self.assertEqual(morale_terms_ease(self.members, config), config.terms_ease_faltering)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.progress, 0)
 
     def test_a_reason_is_required(self) -> None:
         outcome = shift_group_morale(self.group, MoraleDirection.SHAKE, "  ", ruled_by=self.gm)

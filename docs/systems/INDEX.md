@@ -1,5 +1,7 @@
 # Arx II Systems Index
 
+[Challenge meters](challenge-meters.md) covers staff presets, live ownership and progress in scenes and combat.
+
 > Quick reference for AI agents and developers. For each system: what it does,
 > key models, key functions/methods, and what it connects to.
 >

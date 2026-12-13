@@ -53,6 +53,24 @@ def forced(level: int) -> CheckResult:
     return replace(make_check_result(level), outcome=outcome)
 
 
+def win(group, outcome=None):
+    """Set up earned terms for tests of selection alone."""
+    group.progress = 2
+    group.winning_outcome = outcome or forced(1).outcome
+    group.save(update_fields=["progress", "winning_outcome"])
+
+
+def later(steps=1):
+    """Move the next attempt beyond the initial cooldown."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    return patch(
+        "django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=61 * steps)
+    )
+
+
 class VerbBase(TestCase):
     def setUp(self) -> None:
         # setUp, not setUpTestData: tests mutate groups, opponents and the config.
@@ -149,25 +167,47 @@ class PressTests(VerbBase):
         super().setUp()
         self.approach = StandoffApproachFactory()
 
-    def test_success_eases_terms(self) -> None:
+    def test_success_moves_toward_agreement(self) -> None:
         with patch(CHECK, return_value=forced(1)):
             result = standoff_press(self.participant, self.group, self.approach)
         self.assertTrue(result.success)
         self.group.refresh_from_db()
-        self.assertEqual(self.group.terms_ease, 1)
+        self.assertEqual(self.group.progress, 1)
 
-    def test_a_critical_press_still_eases_once(self) -> None:
-        with patch(CHECK, return_value=forced(2)):
-            standoff_press(self.participant, self.group, self.approach)
+    def test_a_critical_press_freezes_at_agreement(self) -> None:
+        with patch(CHECK, return_value=forced(2)) as check:
+            first = standoff_press(self.participant, self.group, self.approach)
+            with later():
+                second = standoff_press(self.participant, self.group, self.approach)
+        self.assertIn("Read the group", first.message)
+        self.assertFalse(second.success)
+        check.assert_called_once()
         self.group.refresh_from_db()
-        self.assertEqual(self.group.terms_ease, 1)
+        self.assertEqual(self.group.progress, 2)
+        self.assertEqual(self.group.winning_outcome, check.return_value.outcome)
 
-    def test_two_presses_each_ease_once(self) -> None:
-        with patch(CHECK, return_value=forced(1)):
+    def test_attempt_clock_and_signed_progress(self) -> None:
+        with patch(CHECK, side_effect=[forced(1), forced(-1)]) as check:
             standoff_press(self.participant, self.group, self.approach)
-            standoff_press(self.participant, self.group, self.approach)
+            denied = standoff_press(self.participant, self.group, self.approach)
+            self.assertFalse(denied.success)
+            with later():
+                standoff_press(self.participant, self.group, self.approach)
+        self.assertEqual(check.call_count, 2)
         self.group.refresh_from_db()
-        self.assertEqual(self.group.terms_ease, 2)
+        self.assertEqual(self.group.progress, 0)
+
+    def test_refusal_resets_only_on_next_legal_press(self) -> None:
+        with patch(CHECK, side_effect=[forced(-2), forced(1)]) as check:
+            first = standoff_press(self.participant, self.group, self.approach)
+            self.assertIn("refuse", first.message)
+            self.assertEqual(self.group.progress, -2)
+            standoff_press(self.participant, self.group, self.approach)
+            self.assertEqual(self.group.progress, -2)
+            with later():
+                standoff_press(self.participant, self.group, self.approach)
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(self.group.progress, 1)
 
     def test_last_group_emptied_completes_the_standoff(self) -> None:
         for member in self.members:
@@ -235,7 +275,7 @@ class PressTests(VerbBase):
             2,
         )
         StandoffRevealFactory(group=self.group, kind=RevealKind.DRIVE, drive=drive.property)
-        with patch(CHECK, return_value=forced(1)):
+        with later(), patch(CHECK, return_value=forced(1)):
             shown = standoff_press(self.participant, self.group, self.approach)
         self.assertIn(drive.property.name, shown.message)
 
@@ -255,6 +295,8 @@ class TermsTests(VerbBase):
     def setUp(self) -> None:
         super().setUp()
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
+
+        win(self.group)
 
     def test_success_settles_and_applies_the_pass_condition(self) -> None:
         other = CreatureTemplateFactory(cause=CauseKind.NONE)
@@ -277,24 +319,14 @@ class TermsTests(VerbBase):
             )
         self.assertTrue(is_in_standoff(self.encounter))
 
-    def test_partial_settles_with_the_partial_outcome(self) -> None:
-        with patch(CHECK, return_value=forced(0)):
-            standoff_terms(self.participant, self.group, self.terms)
-        self.group.refresh_from_db()
-        self.assertEqual(self.group.settled_outcome.success_level, 0)
-
-    def test_failure_leaves_the_group_open(self) -> None:
-        with patch(CHECK, return_value=forced(-1)):
+    def test_only_a_winning_group_can_select(self) -> None:
+        self.group.winning_outcome = None
+        self.group.save()
+        with patch(CHECK) as check:
             result = standoff_terms(self.participant, self.group, self.terms)
+        check.assert_not_called()
         self.assertFalse(result.success)
-        self.group.refresh_from_db()
         self.assertEqual(self.group.state, StandoffGroupState.OPEN)
-
-    def test_botch_emboldens(self) -> None:
-        with patch(CHECK, return_value=forced(-2)):
-            standoff_terms(self.participant, self.group, self.terms)
-        self.group.refresh_from_db()
-        self.assertEqual(self.group.emboldened_bands, self.config.botch_force_bands)
 
     def test_flee_sends_members_away(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.FLEE)
@@ -329,13 +361,11 @@ class TermsTests(VerbBase):
         self.assertFalse(second.success)
         roll.assert_not_called()
 
-    def test_terms_ease_takes_bands_off_the_difficulty(self) -> None:
-        from world.standoffs.services.verbs import terms_difficulty
-
-        self.group.terms_ease = 2
-        with patch(SOCIAL, return_value=SocialDifficulty(difficulty=0)) as graded:
-            terms_difficulty(self.group, self.participant.character_sheet, self.terms)
-        self.assertEqual(graded.call_args.kwargs["extra_bands"], -2)
+    def test_combat_clears_selection(self) -> None:
+        standoff_fight(self.participant, self.encounter)
+        self.group.refresh_from_db()
+        self.assertIsNone(self.group.winning_outcome)
+        self.assertFalse(standoff_terms(self.participant, self.group, self.terms).settled)
 
     def test_settling_every_group_completes_as_a_victory(self) -> None:
         with patch(CHECK, return_value=forced(1)):
@@ -457,11 +487,11 @@ class ActingOnAnAngleRevealsItTests(VerbBase):
             standoff_press(self.participant, self.group, self.approach)
         self.assertEqual(self._shares(), 0)
 
-    def test_terms_shifted_by_a_rule_shares_it(self) -> None:
+    def test_no_terms_roll_shares_a_new_angle(self) -> None:
         FactionRuleFactory(creature_template=self.template, rule={}, difficulty_shift_bands=1)
         with patch(CHECK, return_value=forced(-1)):
             standoff_terms(self.participant, self.group, self.terms)
-        self.assertEqual(self._shares(), 1)
+        self.assertEqual(self._shares(), 0)
 
     def test_a_refused_verb_shares_nothing(self) -> None:
         FactionRuleFactory(creature_template=self.template, rule={}, difficulty_shift_bands=1)
@@ -478,12 +508,10 @@ class ResultMessageTests(VerbBase):
         self.approach = StandoffApproachFactory()
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
 
-    def test_press_success_names_the_outcome_and_the_new_ease(self) -> None:
+    def test_press_names_both_endpoints(self) -> None:
         with patch(CHECK, return_value=forced(1)):
             first = standoff_press(self.participant, self.group, self.approach)
-            second = standoff_press(self.participant, self.group, self.approach)
-        self.assertEqual(first.message, "Success. They soften. Terms are now 1 step easier.")
-        self.assertEqual(second.message, "Success. They soften. Terms are now 2 steps easier.")
+        self.assertIn("Refusal 1 Agreement", first.message)
 
     def test_a_failed_verbal_press_speaks_of_words(self) -> None:
         verbal = StandoffApproachFactory(is_verbal=True)
@@ -496,15 +524,15 @@ class ResultMessageTests(VerbBase):
         )
         with patch(CHECK, return_value=forced(-1)):
             failed = standoff_press(self.participant, self.group, verbal)
-        self.assertEqual(failed.message, "Failure. Your words do not move them.")
+        self.assertIn("Failure. Your words do not move them.", failed.message)
 
     def test_press_failure_and_botch_name_the_outcome(self) -> None:
         with patch(CHECK, return_value=forced(-1)):
             failed = standoff_press(self.participant, self.group, self.approach)
-        with patch(CHECK, return_value=forced(-2)):
+        with later(), patch(CHECK, return_value=forced(-2)):
             botched = standoff_press(self.participant, self.group, self.approach)
-        self.assertEqual(failed.message, "Failure. It does not move them.")
-        self.assertEqual(botched.message, "Critical failure. It goes badly; they grow bolder.")
+        self.assertIn("Failure. It does not move them.", failed.message)
+        self.assertIn("Critical failure. It goes badly; they grow bolder.", botched.message)
 
     def test_read_names_the_outcome(self) -> None:
         # A cause to read, which the party outweighs: a read also tests the cause.
@@ -519,21 +547,21 @@ class ResultMessageTests(VerbBase):
             result = standoff_read(self.participant, self.group)
         self.assertEqual(result.message, "You study them. Success.")
 
-    def test_terms_name_the_outcome(self) -> None:
-        with patch(CHECK, return_value=forced(-1)):
-            refused = standoff_terms(self.participant, self.group, self.terms)
-        self.assertEqual(refused.message, "Failure. They refuse your terms.")
-        with patch(CHECK, return_value=forced(1)):
+    def test_terms_name_the_choice_without_repeating_the_roll(self) -> None:
+        win(self.group)
+        with patch(CHECK) as check:
             accepted = standoff_terms(self.participant, self.group, self.terms)
-        self.assertEqual(accepted.message, "Success. They accept.")
+        check.assert_not_called()
+        self.assertEqual(accepted.message, "They accept.")
 
 
 class TermsDescriptionMessageTests(VerbBase):
     def test_success_message_uses_the_terms_description_when_set(self) -> None:
+        win(self.group)
         terms = StandoffTermsFactory(effect=TermsEffect.PASS, description="PLACEHOLDER they go")
         with patch(CHECK, return_value=forced(1)):
             result = standoff_terms(self.participant, self.group, terms)
-        self.assertEqual(result.message, "Success. PLACEHOLDER they go")
+        self.assertEqual(result.message, "PLACEHOLDER they go")
 
 
 class TermsTheaterTests(VerbBase):
@@ -541,28 +569,14 @@ class TermsTheaterTests(VerbBase):
         super().setUp()
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
 
-    def _assert_delivered(self, level: int) -> None:
-        wheel = "world.standoffs.services.verbs.deliver_wheel"
+    def test_selection_does_not_roll_or_spend_again(self) -> None:
+        win(self.group)
         with (
-            patch(CHECK, return_value=forced(level)) as roll,
-            patch(wheel) as deliver,
+            patch(CHECK) as roll,
+            patch("world.standoffs.services.verbs.spend_contributing_conditions") as spend,
         ):
-            standoff_terms(self.participant, self.group, self.terms)
-        character = self.participant.character_sheet.character
-        deliver.assert_called_once_with(
-            title=self.terms.name,
-            check_result=roll.return_value,
-            rows=(),
-            selected=None,
-            landed_outcome=roll.return_value.outcome,
-            roller=character,
-            location=self.encounter.room,
-            is_social_action=True,
-            to_room=True,
-        )
-
-    def test_the_terms_roll_delivers_the_success_wheel(self) -> None:
-        self._assert_delivered(1)
-
-    def test_a_refused_terms_roll_delivers_the_wheel_too(self) -> None:
-        self._assert_delivered(-1)
+            accepted = standoff_terms(self.participant, self.group, self.terms)
+        self.assertTrue(accepted.settled)
+        self.assertIsNone(accepted.check_result)
+        roll.assert_not_called()
+        spend.assert_not_called()

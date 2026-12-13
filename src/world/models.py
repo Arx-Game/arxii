@@ -67,6 +67,7 @@ import world.journals.models
 import world.justice.models
 import world.locations.models
 import world.magic.models
+import world.mechanics.meters.models
 import world.mechanics.models
 import world.messengers.models
 import world.military.models

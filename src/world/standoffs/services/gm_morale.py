@@ -14,8 +14,13 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.combat.constants import BREAK_MORALE_THRESHOLD, FALTER_MORALE_THRESHOLD
-from world.combat.morale import OpponentMoraleState, morale_state_for, tier_has_morale
+from world.combat.morale import (
+    OpponentMoraleState,
+    morale_bands,
+    morale_state_for,
+    move_morale,
+    tier_has_morale,
+)
 from world.standoffs.constants import LIVE_GROUP_STATES, MoraleDirection
 from world.standoffs.models import StandoffGroup, StandoffMoraleRuling
 from world.standoffs.services.state import active_members, flush_cache_on_error, is_in_standoff
@@ -31,16 +36,6 @@ _MSG_NO_MORALE = "They have no morale to move."
 _MSG_NO_CHANGE_SHAKE = "They are already broken."
 _MSG_NO_CHANGE_STEADY = "They are already steady."
 
-# Shaking moves a member down one state; steadying moves it up one. The value is the
-# morale it lands on: exactly at the lower state's ceiling, or one past it going up.
-_SHAKE_TO: dict[str, int] = {
-    OpponentMoraleState.STEADY: FALTER_MORALE_THRESHOLD,
-    OpponentMoraleState.FALTER: BREAK_MORALE_THRESHOLD,
-}
-_STEADY_TO: dict[str, int] = {
-    OpponentMoraleState.BREAK: BREAK_MORALE_THRESHOLD + 1,
-    OpponentMoraleState.FALTER: FALTER_MORALE_THRESHOLD + 1,
-}
 _LINE_WORD: dict[str, str] = {
     OpponentMoraleState.FALTER: "falters",
     OpponentMoraleState.BREAK: "breaks",
@@ -59,11 +54,10 @@ class MoraleRulingOutcome:
 
 def _moved_morale(member: CombatOpponent, direction: str) -> int | None:
     """The morale this member moves to, or None when it cannot move that way."""
-    table = _SHAKE_TO if direction == MoraleDirection.SHAKE else _STEADY_TO
-    target = table.get(morale_state_for(member))
-    if target is None:
-        return None
-    return min(target, member.max_morale) if member.max_morale else target
+    ceilings = [ceiling for ceiling, _ in morale_bands(member)]
+    if direction == MoraleDirection.SHAKE:
+        return max((v for v in ceilings if v < member.morale), default=None)
+    return min((v + 1 for v in ceilings if v >= member.morale), default=None)
 
 
 def _room_line(group: StandoffGroup, direction: str, members: list[CombatOpponent]) -> str:
@@ -109,9 +103,8 @@ def _shift_locked(
         target = _moved_morale(member, direction)
         if target is None or target == member.morale:
             continue
-        member.morale = target
-        member.save(update_fields=["morale"])
-        moved = True
+        if move_morale(member, "ruling", target - member.morale):
+            moved = True
     if not moved:
         return MoraleRulingOutcome(
             False,

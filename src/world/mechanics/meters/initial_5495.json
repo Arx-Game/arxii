@@ -1,0 +1,813 @@
+[
+  {
+    "key": "clash",
+    "family": "clash",
+    "label": "Clash",
+    "low": "-opposition",
+    "high": "threshold",
+    "start": "(low+high)//2",
+    "rules": [
+      {
+        "event": "contribute",
+        "delta": "amount"
+      },
+      {
+        "event": "upper",
+        "when": "overshoot >= decisive",
+        "effects": [
+          "PC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "upper",
+        "when": "overshoot < decisive",
+        "effects": [
+          "PC_MARGINAL"
+        ],
+        "close": true
+      },
+      {
+        "event": "lower",
+        "when": "overshoot >= decisive",
+        "effects": [
+          "NPC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "lower",
+        "when": "overshoot < decisive",
+        "effects": [
+          "NPC_MARGINAL"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "effects": [
+          "MUTUAL"
+        ],
+        "close": true
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Opponent wins",
+    "upper_label": "You win",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "lock",
+    "family": "clash",
+    "label": "Lock",
+    "low": 0,
+    "high": "threshold",
+    "start": "high//2",
+    "rules": [
+      {
+        "event": "contribute",
+        "delta": "amount"
+      },
+      {
+        "event": "upper",
+        "when": "overshoot >= decisive",
+        "effects": [
+          "PC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "upper",
+        "when": "overshoot < decisive",
+        "effects": [
+          "PC_MARGINAL"
+        ],
+        "close": true
+      },
+      {
+        "event": "lower",
+        "when": "overshoot >= decisive",
+        "effects": [
+          "NPC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "lower",
+        "when": "overshoot < decisive",
+        "effects": [
+          "NPC_MARGINAL"
+        ],
+        "close": true
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Opponent wins",
+    "upper_label": "You win",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "ward",
+    "family": "clash",
+    "label": "Ward integrity",
+    "low": 0,
+    "high": "threshold",
+    "start": "high",
+    "rules": [
+      {
+        "event": "contribute",
+        "delta": "amount"
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "NPC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "when": "value >= high",
+        "effects": [
+          "PC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "when": "high//2 <= value < high",
+        "effects": [
+          "PC_MARGINAL"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "when": "value < high//2",
+        "effects": [
+          "NPC_MARGINAL"
+        ],
+        "close": true
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Collapse",
+    "upper_label": "Full",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "barrier_break",
+    "family": "clash",
+    "label": "Barrier",
+    "low": 0,
+    "high": "threshold",
+    "start": 0,
+    "rules": [
+      {
+        "event": "contribute",
+        "delta": "amount"
+      },
+      {
+        "event": "upper",
+        "when": "overshoot >= decisive",
+        "effects": [
+          "PC_DECISIVE"
+        ],
+        "close": true
+      },
+      {
+        "event": "upper",
+        "when": "overshoot < decisive",
+        "effects": [
+          "PC_MARGINAL"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "effects": [
+          "ABANDONED"
+        ],
+        "close": true
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Intact",
+    "upper_label": "Broken",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "morale",
+    "family": "morale",
+    "label": "Morale",
+    "low": 0,
+    "high": "maximum",
+    "start": "maximum",
+    "rules": [
+      {
+        "event": "damage",
+        "delta": "-amount"
+      },
+      {
+        "event": "recover",
+        "delta": "amount"
+      },
+      {
+        "event": "ruling",
+        "delta": "amount"
+      },
+      {
+        "event": "cross",
+        "effects": [
+          "falter"
+        ],
+        "threshold": 50,
+        "direction": "down"
+      },
+      {
+        "event": "cross",
+        "effects": [
+          "break"
+        ],
+        "threshold": 25,
+        "direction": "down"
+      },
+      {
+        "event": "cross",
+        "effects": [
+          "falter"
+        ],
+        "threshold": 26,
+        "direction": "up"
+      },
+      {
+        "event": "cross",
+        "effects": [
+          "steady"
+        ],
+        "threshold": 51,
+        "direction": "up"
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Broken",
+    "upper_label": "",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "boss_break",
+    "family": "boss_break",
+    "label": "Break",
+    "low": 0,
+    "high": "maximum",
+    "start": "maximum",
+    "rules": [
+      {
+        "event": "pressure",
+        "delta": "-max(1, (damage + combo + crit + hold + debuff + suppression + novelty + bonus) // (1 + reinforcers))",
+        "effects": [
+          "credit"
+        ]
+      },
+      {
+        "event": "phase",
+        "delta": "start - before"
+      },
+      {
+        "event": "simulate",
+        "delta": -10
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "vulnerability",
+          "recognition",
+          "celebration",
+          "surge"
+        ]
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Vulnerable",
+    "upper_label": "",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "rampart",
+    "family": "rampart",
+    "label": "Rampart integrity",
+    "low": 0,
+    "high": "max(maximum, before)",
+    "start": "maximum",
+    "rules": [
+      {
+        "event": "cast",
+        "delta": "start - before"
+      },
+      {
+        "event": "damage",
+        "delta": "-amount"
+      },
+      {
+        "event": "restore",
+        "delta": "min(amount, max(0, maximum - before))"
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "collapse"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "effects": [
+          "collapse"
+        ],
+        "close": true
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Collapse",
+    "upper_label": "",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "fortification",
+    "family": "fortification",
+    "label": "Fortification integrity",
+    "low": 0,
+    "high": "maximum",
+    "start": "maximum",
+    "rules": [
+      {
+        "event": "deploy",
+        "delta": "start - before"
+      },
+      {
+        "event": "damage",
+        "delta": "-10 * level",
+        "when": "not breached"
+      },
+      {
+        "event": "restore",
+        "delta": "15 * level",
+        "when": "not breached"
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "breach"
+        ]
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Breach",
+    "upper_label": "",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "health",
+    "family": "health",
+    "label": "Health",
+    "low": -2147483648,
+    "high": "maximum",
+    "start": "maximum",
+    "rules": [
+      {
+        "event": "damage",
+        "delta": "-amount"
+      },
+      {
+        "event": "nonlethal",
+        "delta": "-min(amount, max(0, before - 1))"
+      },
+      {
+        "event": "chronic",
+        "delta": "-min(amount, max(0, before - maximum // 5 - 1))"
+      },
+      {
+        "event": "heal",
+        "delta": "amount"
+      },
+      {
+        "event": "initialize",
+        "delta": "start - before"
+      },
+      {
+        "event": "cap"
+      },
+      {
+        "event": "terminal",
+        "delta": "-before"
+      },
+      {
+        "event": "flee",
+        "delta": "max(0, 1 - before)"
+      },
+      {
+        "event": "survival",
+        "when": "dead",
+        "effects": [
+          "exempt"
+        ],
+        "priority": 3
+      },
+      {
+        "event": "survival",
+        "when": "spared",
+        "effects": [
+          "wound",
+          "knockout"
+        ],
+        "priority": 2
+      },
+      {
+        "event": "survival",
+        "effects": [
+          "wound",
+          "death",
+          "knockout"
+        ]
+      },
+      {
+        "event": "wound",
+        "when": "maximum > 0 and amount * 2 >= maximum",
+        "effects": [
+          "major"
+        ]
+      },
+      {
+        "event": "death",
+        "when": "points <= 0",
+        "effects": [
+          "check"
+        ]
+      },
+      {
+        "event": "knockout",
+        "when": "points * 5 <= maximum",
+        "effects": [
+          "check"
+        ]
+      },
+      {
+        "event": "defeat",
+        "when": "points <= 0 and not immune",
+        "effects": [
+          "defeat"
+        ]
+      }
+    ],
+    "two_way": false,
+    "lower_label": "Survival checks",
+    "upper_label": "",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "severity",
+    "family": "condition",
+    "label": "Severity",
+    "low": 0,
+    "high": "ceiling",
+    "start": "value",
+    "rules": [
+      {
+        "event": "apply"
+      },
+      {
+        "event": "resist_attempt",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "rally_attempt",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "build",
+        "delta": "amount"
+      },
+      {
+        "event": "decay",
+        "delta": "-amount"
+      },
+      {
+        "event": "rally",
+        "delta": "-amount"
+      },
+      {
+        "event": "struggle",
+        "delta": "amount"
+      },
+      {
+        "event": "shatter",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "expire",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "upper"
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Clear",
+    "upper_label": "Worse",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "grip",
+    "family": "condition",
+    "label": "Grip",
+    "low": "floor_value",
+    "high": "ceiling",
+    "start": "(low+high)//2",
+    "rules": [
+      {
+        "event": "apply"
+      },
+      {
+        "event": "resist_attempt",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "rally_attempt",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "build",
+        "delta": "amount"
+      },
+      {
+        "event": "decay",
+        "delta": "-amount"
+      },
+      {
+        "event": "rally",
+        "delta": "-amount"
+      },
+      {
+        "event": "struggle",
+        "delta": "amount"
+      },
+      {
+        "event": "shatter",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "expire",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "contest",
+        "delta": "-amount",
+        "role": "ESCAPING"
+      },
+      {
+        "event": "contest",
+        "delta": "amount",
+        "role": "SUSTAINING"
+      },
+      {
+        "event": "lower",
+        "when": "stage == 0",
+        "effects": [
+          "release"
+        ]
+      },
+      {
+        "event": "lower",
+        "when": "stage > 0",
+        "effects": [
+          "recover"
+        ]
+      },
+      {
+        "event": "upper",
+        "when": "stage < last",
+        "effects": [
+          "worsen"
+        ]
+      },
+      {
+        "event": "upper",
+        "when": "stage == last and last > 0",
+        "effects": [
+          "hold"
+        ]
+      },
+      {
+        "event": "upper",
+        "when": "last == 0",
+        "effects": [
+          "secured"
+        ]
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Loosen",
+    "upper_label": "Tighten",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "persuasion",
+    "family": "social",
+    "label": "Persuasion",
+    "low": -2,
+    "high": 2,
+    "start": "(low + high) // 2",
+    "rules": [
+      {
+        "event": "argue",
+        "delta": "tier",
+        "role": "initiator",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true,
+        "clock": "attempt"
+      },
+      {
+        "event": "resist",
+        "delta": "-tier",
+        "role": "target",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true,
+        "clock": "attempt"
+      },
+      {
+        "event": "upper",
+        "effects": [
+          "accept",
+          "disposition",
+          "decisive",
+          "target_effects"
+        ],
+        "close": true
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "dismiss",
+          "disposition",
+          "decisive",
+          "target_effects"
+        ],
+        "close": true
+      },
+      {
+        "event": "expire",
+        "close": true
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Dismissal",
+    "upper_label": "Acceptance",
+    "duration_seconds": 900,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  },
+  {
+    "key": "standoff",
+    "family": "social",
+    "label": "Negotiation",
+    "low": -2,
+    "high": 2,
+    "start": "(low + high) // 2",
+    "rules": [
+      {
+        "event": "press",
+        "delta": "tier",
+        "when": "tier > 0",
+        "effects": [
+          "approach",
+          "check_causes"
+        ],
+        "role": "participant",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "press",
+        "delta": "tier",
+        "when": "tier <= -2",
+        "effects": [
+          "embolden",
+          "provoke",
+          "check_causes"
+        ],
+        "role": "participant",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "press",
+        "delta": "tier",
+        "when": "-2 < tier and tier <= 0",
+        "effects": [
+          "check_causes"
+        ],
+        "role": "participant",
+        "seconds": 60,
+        "rounds": 1,
+        "shared": true
+      },
+      {
+        "event": "select",
+        "when": "tier > 0",
+        "effects": [
+          "apply_terms",
+          "settle",
+          "final_credit",
+          "check_causes"
+        ],
+        "role": "participant",
+        "close": true
+      },
+      {
+        "event": "upper",
+        "when": "tier > 0",
+        "effects": [
+          "agreement"
+        ]
+      },
+      {
+        "event": "lower",
+        "effects": [
+          "refusal"
+        ],
+        "close": true
+      },
+      {
+        "event": "reject",
+        "reset": "start"
+      }
+    ],
+    "two_way": true,
+    "lower_label": "Refusal",
+    "upper_label": "Agreement",
+    "duration_seconds": 0,
+    "duration_rounds": 0,
+    "tick_seconds": 0,
+    "tick_rounds": 0
+  }
+]

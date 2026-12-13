@@ -169,6 +169,7 @@ describe('WonOverRows', () => {
       condition: {
         id: 1,
         name: 'Enthralled',
+        meter: null,
         description: '',
         icon: '❦',
         color_hex: '#b0466e',

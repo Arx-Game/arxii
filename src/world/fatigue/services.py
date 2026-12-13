@@ -47,6 +47,7 @@ from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
+from world.vitals.health import move_health
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -665,8 +666,7 @@ def apply_exhaustion_damage(character_sheet: CharacterSheet, amount: int) -> Non
     except (AttributeError, ObjectDoesNotExist):
         return
 
-    vitals.health -= amount
-    vitals.save(update_fields=["health"])
+    amount = -move_health(vitals, "damage", amount)
 
     process_damage_consequences(
         character_sheet=character_sheet,

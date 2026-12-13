@@ -8,6 +8,7 @@ or any damage source.
 from __future__ import annotations
 
 from decimal import Decimal
+from functools import cache
 import logging
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -30,6 +31,7 @@ from world.conditions.services import (
     spend_condition_use,
     spend_contributing_conditions,
 )
+from world.mechanics.meters import Transition, advance, definition, keys as meter_keys, preview
 from world.scenes.level_services import level_for_character_scene
 from world.vitals.constants import (
     DEATH_CHECK_NAME,
@@ -47,6 +49,7 @@ from world.vitals.constants import (
     CharacterLifeState,
 )
 from world.vitals.exceptions import DeathCheckNotAuthored
+from world.vitals.health import move_health
 from world.vitals.types import DamageConsequenceResult, WakeResult
 
 if TYPE_CHECKING:
@@ -220,7 +223,7 @@ def _reaches_wound(damage: int, max_health: int) -> bool:
     return max_health > 0 and damage / max_health >= PERMANENT_WOUND_THRESHOLD
 
 
-def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
+def calculate_knockout_difficulty(*, selected: bool = False, health_pct: float, level: int) -> int:
     """Scale knockout check difficulty by how far below 20% health.
 
     ``level`` is the scene's level (#5405). The check starts the config's number of
@@ -229,7 +232,7 @@ def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
 
     Returns 0 if above threshold (no check needed).
     """
-    if not _reaches_knockout(health_pct):
+    if not selected and not _reaches_knockout(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.knockout_base_difficulty_level
@@ -266,7 +269,7 @@ def death_difficulty_points(level: int, *, health_pct: float | None = None) -> i
     return points
 
 
-def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
+def calculate_death_difficulty(*, selected: bool = False, health_pct: float, level: int) -> int:
     """Scale death check difficulty by depth of negative health.
 
     ``level`` is the scene's level (#5405). The check starts the config's number of
@@ -275,7 +278,7 @@ def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
 
     Returns 0 if above zero (no check needed).
     """
-    if not _reaches_death(health_pct):
+    if not selected and not _reaches_death(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
     return death_difficulty_points(level + cfg.death_base_difficulty_level, health_pct=health_pct)
@@ -357,7 +360,9 @@ def resolve_loss_check(
     return lost
 
 
-def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> int:
+def calculate_wound_difficulty(
+    *, selected: bool = False, damage: int, max_health: int, level: int
+) -> int:
     """Scale wound check difficulty by how far damage exceeds 50% threshold.
 
     ``level`` is the scene's level (#5405). The check starts the config's number of
@@ -366,7 +371,7 @@ def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> i
 
     Returns 0 if below threshold (no check needed).
     """
-    if not _reaches_wound(damage, max_health):
+    if not selected and not _reaches_wound(damage, max_health):
         return 0
     damage_pct = damage / max_health
     cfg = get_vitals_consequence_config()
@@ -832,8 +837,7 @@ def mend_wound(
     if mended <= 0:
         return 0
 
-    vitals.health += mended
-    vitals.save(update_fields=["health"])
+    mended = move_health(vitals, "heal", mended)
     wound.health_mended_total += mended
     wound.save(update_fields=["health_mended_total"])
     return mended
@@ -932,6 +936,7 @@ def _apply_knockout_tier(  # noqa: PLR0913 - one keyword arg per resolved tier i
 
 def _process_wound_tier(  # noqa: PLR0913
     *,
+    major: bool,
     character_sheet: CharacterSheet,
     result: DamageConsequenceResult,
     damage_dealt: int,
@@ -952,10 +957,11 @@ def _process_wound_tier(  # noqa: PLR0913
     """
     from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
 
-    if not _reaches_wound(damage_dealt, vitals.max_health):
+    if not major:
         record_minor_damage(character_sheet, damage_dealt)
         return
     wound_difficulty = calculate_wound_difficulty(
+        selected=True,
         damage=damage_dealt,
         max_health=vitals.max_health,
         level=level_for_character_scene(character_sheet.character),
@@ -1004,9 +1010,8 @@ def _process_death_tier(  # noqa: PLR0913
     Skips when death difficulty is non-positive, the pool is missing, or the
     death CheckType is unauthored (seeding gap).
     """
-    if not _reaches_death(raw_health_pct):
-        return False
     death_difficulty = calculate_death_difficulty(
+        selected=True,
         health_pct=raw_health_pct,
         level=level_for_character_scene(character_sheet.character),
     )
@@ -1051,9 +1056,8 @@ def _process_knockout_tier(  # noqa: PLR0913
     marks the band, not the knockout. NPC opponents have no knockout tier (they have
     no ``CharacterSheet``), so the flag has nothing to stop on them.
     """
-    if not _reaches_knockout(health_pct):
-        return
     knockout_difficulty = calculate_knockout_difficulty(
+        selected=True,
         health_pct=health_pct,
         level=level_for_character_scene(character_sheet.character),
     )
@@ -1079,7 +1083,7 @@ def _process_knockout_tier(  # noqa: PLR0913
     )
 
 
-def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct survivability input
+def process_damage_consequences(  # noqa: PLR0913, C901 - ordered survival operations
     character_sheet: CharacterSheet | None,
     damage_dealt: int,
     damage_type: DamageType | None,
@@ -1136,69 +1140,90 @@ def process_damage_consequences(  # noqa: PLR0913 - each param is a distinct sur
     except (AttributeError, ObjectDoesNotExist):
         return DamageConsequenceResult(message="No vitals found")
 
-    # Dead characters are exempt from further consequences.
-    # Unconscious/dying characters (now conditions) CAN still take damage.
-    if is_dead(character_sheet):
-        return DamageConsequenceResult(message="Character is dead")
-
     from world.magic.services import survivability_save_baselines  # noqa: PLC0415
 
-    saves = survivability_save_baselines(character_sheet.character)
+    spec = definition(vitals, "health")
+    facts = {
+        "points": vitals.health,
+        "maximum": vitals.max_health,
+        "amount": damage_dealt,
+        "dead": is_dead(character_sheet),
+        "spared": spare_death,
+    }
+
+    def selected(event: str) -> tuple[str, ...]:
+        return preview(spec, event, vitals.health, facts=facts).effects
+
+    @cache
+    def saves() -> ThreadSurvivabilitySaves:
+        return survivability_save_baselines(character_sheet.character)
 
     result = DamageConsequenceResult()
-
-    # Use clamped health_percentage for knockout (0-20% range).
-    # For death, compute raw ratio so negative health increases difficulty.
     health_pct = vitals.health_percentage
     raw_health_pct = vitals.health / vitals.max_health if vitals.max_health > 0 else 0.0
+    finished = False
 
-    # checks.CheckType is content-repo-owned (#2698) — _ensure_endurance_check_type/
-    # _ensure_death_check_type look it up rather than invent it unless
-    # SEED_SAMPLE_CONTENT is on. A missing check type degrades exactly like a
-    # missing pool below: that tier is skipped rather than crashing combat.
-    # Resolved lazily, inside each tier's own guard below (not hoisted to run
-    # unconditionally on every call) — an unconditional call here regressed
-    # resolve_battle_round's per-declaration query budget (#1871's marginal-cost
-    # gate caught it): every STRIKE-fail paid this lookup even on damage events
-    # where no tier ends up firing at all.
+    def exempt(_change: Transition) -> None:
+        nonlocal finished
+        finished = True
+        result.message = "Character is dead"
 
-    # 1. Permanent wound check
-    _process_wound_tier(
-        character_sheet=character_sheet,
-        result=result,
-        damage_dealt=damage_dealt,
-        damage_type=damage_type,
-        source_character=source_character,
-        extra_modifiers=extra_modifiers,
-        combat_interaction_factory=combat_interaction_factory,
-        vitals=vitals,
-        saves=saves,
+    def wound(_change: Transition) -> None:
+        if finished:
+            return
+        effects = selected("wound")
+        _process_wound_tier(
+            major=meter_keys.MAJOR in effects,
+            character_sheet=character_sheet,
+            result=result,
+            damage_dealt=damage_dealt,
+            damage_type=damage_type,
+            source_character=source_character,
+            extra_modifiers=extra_modifiers,
+            combat_interaction_factory=combat_interaction_factory,
+            vitals=vitals,
+            saves=saves(),
+        )
+
+    def death(_change: Transition) -> None:
+        nonlocal finished
+        if finished or meter_keys.CHECK not in selected("death"):
+            return
+        finished = _process_death_tier(
+            character_sheet=character_sheet,
+            result=result,
+            damage_type=damage_type,
+            extra_modifiers=extra_modifiers,
+            combat_interaction_factory=combat_interaction_factory,
+            source_character=source_character,
+            vitals=vitals,
+            raw_health_pct=raw_health_pct,
+            saves=saves(),
+        )
+
+    def knockout(_change: Transition) -> None:
+        if finished or meter_keys.CHECK not in selected("knockout"):
+            return
+        _process_knockout_tier(
+            character_sheet=character_sheet,
+            result=result,
+            extra_modifiers=extra_modifiers,
+            combat_interaction_factory=combat_interaction_factory,
+            health_pct=health_pct,
+            saves=saves(),
+        )
+
+    # Evaluate the selected operations in publication order, in the same
+    # transaction as their receipt. A resolved death tier ends the chain.
+    advance(
+        vitals,
+        "health",
+        "survival",
+        vitals.health,
+        facts=facts,
+        actor=source_character,
+        operations={"exempt": exempt, "wound": wound, "death": death, "knockout": knockout},
     )
-
-    # 2. Death check (health <= 0)
-    if not spare_death and _process_death_tier(
-        character_sheet=character_sheet,
-        result=result,
-        damage_type=damage_type,
-        extra_modifiers=extra_modifiers,
-        combat_interaction_factory=combat_interaction_factory,
-        source_character=source_character,
-        vitals=vitals,
-        raw_health_pct=raw_health_pct,
-        saves=saves,
-    ):
-        return result
-
-    # 3. Knockout check (health between 0% and 20%)
-    _process_knockout_tier(
-        character_sheet=character_sheet,
-        result=result,
-        extra_modifiers=extra_modifiers,
-        combat_interaction_factory=combat_interaction_factory,
-        health_pct=health_pct,
-        saves=saves,
-    )
-
     return result
 
 
@@ -1264,8 +1289,7 @@ def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
             if threshold is not None and threshold.deferred_death_text.strip():
                 character.msg(threshold.deferred_death_text)
         return True
-    vitals.health = 0
-    vitals.save(update_fields=["health"])
+    move_health(vitals, "terminal")
     _mark_dead(character_sheet)
     return False
 
@@ -1306,8 +1330,8 @@ def apply_pending_certain_death(character_sheet: CharacterSheet) -> bool:
     ):
         vitals.save(update_fields=["death_certain_pending"])
         return False
-    vitals.health = 0
-    vitals.save(update_fields=["death_certain_pending", "health"])
+    move_health(vitals, "terminal")
+    vitals.save(update_fields=["death_certain_pending"])
     _mark_dead(character_sheet)
     return True
 
@@ -1363,8 +1387,7 @@ def mark_fed_to_death(victim_sheet: CharacterSheet) -> bool:
     vitals, _created = CharacterVitals.objects.get_or_create(character_sheet=victim_sheet)
     if vitals.life_state == CharacterLifeState.DEAD:
         return False
-    vitals.health = 0
-    vitals.save(update_fields=["health"])
+    move_health(vitals, "terminal")
     _mark_dead(victim_sheet)
     return True
 
@@ -1385,8 +1408,7 @@ def mark_executed(character_sheet: CharacterSheet) -> bool:
     vitals, _created = CharacterVitals.objects.get_or_create(character_sheet=character_sheet)
     if vitals.life_state == CharacterLifeState.DEAD:
         return False
-    vitals.health = 0
-    vitals.save(update_fields=["health"])
+    move_health(vitals, "terminal")
     _mark_dead(character_sheet)
     return True
 
@@ -2162,8 +2184,7 @@ def recompute_max_health(
         vitals.max_health = new_max
         update_fields.append("max_health")
     if vitals.health > new_max:
-        vitals.health = new_max
-        update_fields.append("health")
+        move_health(vitals, "cap")
     if update_fields:
         vitals.save(update_fields=update_fields)
     return new_max
@@ -2290,14 +2311,7 @@ def apply_clamped_chronic_damage(character_sheet: CharacterSheet, amount: int) -
         vitals = character_sheet.vitals
     except (AttributeError, ObjectDoesNotExist):
         return 0
-    floor = int(KNOCKOUT_HEALTH_THRESHOLD * vitals.max_health) + 1  # strictly above the floor
-    new_health = max(vitals.health - amount, floor)
-    if new_health >= vitals.health:  # already at/below floor -> never heal, never raise
-        return 0
-    removed = vitals.health - new_health
-    vitals.health = new_health
-    vitals.save(update_fields=["health"])
-    return removed
+    return -move_health(vitals, "chronic", amount)
 
 
 def get_vitals_consequence_config() -> VitalsConsequenceConfig:
@@ -2470,9 +2484,7 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
             damage_type=resolved_damage_type(damage_type),
             encounter=fight.encounter if fight is not None else None,
         )
-        vitals.health -= effective
-        vitals.save(update_fields=["health"])
-        return effective
+        return -move_health(vitals, "damage", effective)
 
 
 def _apply_round_tick_damage_to_opponent(

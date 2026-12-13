@@ -59,6 +59,7 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.mechanics.types import ChallengeResolutionResult
 from world.scenes.constants import RoundStatus
+from world.vitals.health import defeated_by_health, move_health
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -337,15 +338,15 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     # Combo damage should not also probe: the combo itself is the reward for probing.
     probing_increment = max(0, raw_damage) if probes else 0
 
-    opponent.health -= damage_through
+    damage_through = -move_health(opponent, "damage", damage_through)
     # ``increment_probing`` is the sibling standalone write site for the no-damage
     # passive path (combo-opening passives). This write stays inline because it
-    # shares a single combined save with health/status below; ``probing_increment``
+    # shares a single combined save with status below; ``probing_increment``
     # is already ``max(0, …)`` so both paths apply the same non-negative clamp.
     opponent.probing_current += probing_increment
 
     # Hero Killer cannot be defeated -- narrative immunity ("you must run").
-    defeated = opponent.health <= 0 and opponent.tier != OpponentTier.HERO_KILLER
+    defeated = defeated_by_health(opponent, immune=opponent.tier == OpponentTier.HERO_KILLER)
     if defeated:
         defeated = _resolve_opponent_defeat(opponent, source_sheet)
 
@@ -353,7 +354,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     if defeated:
         _break_engagement_lock_on_defeat(opponent)
 
-    opponent.save(update_fields=["health", "probing_current", "status"])
+    opponent.save(update_fields=["probing_current", "status"])
 
     if defeated:
         _emit_companion_fall(opponent)

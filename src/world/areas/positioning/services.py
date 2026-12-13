@@ -46,6 +46,8 @@ from world.areas.positioning.models import (
     RampartElementProfile,
     invalidate_position_graph_caches,
 )
+from world.mechanics.meters import advance, definition, keys as meter_keys
+from world.mechanics.meters.runtime import advance_clock
 from world.mechanics.models import ChallengeInstance, ChallengeTemplate
 
 if TYPE_CHECKING:
@@ -372,6 +374,21 @@ def raise_rampart(  # noqa: PLR0913
             "duration_rounds": duration_rounds,
         },
     )
+    advance(
+        rampart,
+        "rampart",
+        "cast",
+        integrity,
+        field="integrity",
+        round_number=0,
+        facts={"maximum": integrity},
+        start=True,
+    )
+    lifetime = definition(rampart, "rampart").duration_rounds
+    if lifetime:
+        duration_rounds = lifetime
+        rampart.duration_rounds = lifetime
+        rampart.save(update_fields=["duration_rounds"])
     if element_profile.signature_behavior != RampartSignature.SEAL_EDGES:
         # A recast on the same position keeps the row: a Stone Rampart recast as
         # Fire must not leave Stone's seals behind (#4606).
@@ -405,13 +422,25 @@ def damage_rampart(rampart: Rampart, chip: int) -> bool:
     and combat interception funnel through here so the two never drift apart.
     Deletes the row at 0 (collapse); otherwise saves the reduced integrity.
     """
-    new_integrity = rampart.integrity - chip
-    if new_integrity <= 0:
-        rampart.delete()  # Rampart.delete opens the edges it sealed (#4606)
-        return True
-    rampart.integrity = new_integrity
-    rampart.save(update_fields=["integrity"])
-    return False
+    return _move_rampart(rampart, "damage", chip)
+
+
+def restore_rampart(rampart: Rampart, amount: int) -> None:
+    """Restore the same integrity that intercepts hits and anchors WARD."""
+    _move_rampart(rampart, "restore", amount)
+
+
+def _move_rampart(rampart: Rampart, event: str, amount: int = 0) -> bool:
+    change = advance(
+        rampart,
+        "rampart",
+        event,
+        rampart.integrity,
+        field="integrity",
+        facts={"amount": amount, "maximum": rampart.max_integrity},
+        operations={"collapse": lambda _: rampart.delete()},
+    )
+    return meter_keys.COLLAPSE in change.effects
 
 
 def expire_rampart_rounds(room: ObjectDB) -> None:
@@ -422,9 +451,23 @@ def expire_rampart_rounds(room: ObjectDB) -> None:
     """
     expiring = Rampart.objects.filter(duration_rounds__isnull=False, position__room=room)
     for rampart in expiring:
+        spec = definition(rampart, "rampart")
+        if spec.tick_rounds and spec.duration_rounds:
+            elapsed = spec.duration_rounds - rampart.duration_rounds + 1
+            if elapsed < spec.duration_rounds:
+                change = advance_clock(
+                    rampart,
+                    "rampart",
+                    "integrity",
+                    round_number=elapsed,
+                    facts={"maximum": rampart.max_integrity},
+                    operations={"collapse": lambda _, wall=rampart: wall.delete()},
+                )
+                if change and change.closed:
+                    continue
         rampart.duration_rounds -= 1
         if rampart.duration_rounds <= 0:
-            rampart.delete()  # opens the edges it sealed
+            _move_rampart(rampart, "expire")
         else:
             rampart.save(update_fields=["duration_rounds"])
 
@@ -436,7 +479,7 @@ def teardown_ramparts(room: ObjectDB) -> None:
     ``Rampart.delete`` and so leave the edges it sealed shut.
     """
     for rampart in Rampart.objects.filter(position__room=room):
-        rampart.delete()
+        _move_rampart(rampart, "expire")
 
 
 def unseal_rampart_edges(rampart: Rampart) -> None:

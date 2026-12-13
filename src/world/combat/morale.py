@@ -20,10 +20,8 @@ from typing import TYPE_CHECKING
 
 from django.db import models
 
-from world.combat.constants import (
-    BREAK_MORALE_THRESHOLD,
-    FALTER_MORALE_THRESHOLD,
-)
+from world.mechanics.meters import advance, definition, keys as meter_keys
+from world.mechanics.meters.expressions import number
 
 if TYPE_CHECKING:
     from world.combat.models import CombatOpponent
@@ -98,11 +96,37 @@ def morale_state_for(opponent: CombatOpponent) -> OpponentMoraleState:
     Returns:
         The derived ``OpponentMoraleState``.
     """
-    if opponent.morale <= BREAK_MORALE_THRESHOLD:
-        return OpponentMoraleState.BREAK
-    if opponent.morale <= FALTER_MORALE_THRESHOLD:
-        return OpponentMoraleState.FALTER
+    for ceiling, state in morale_bands(opponent):
+        if opponent.morale <= ceiling:
+            return state
     return OpponentMoraleState.STEADY
+
+
+def morale_bands(opponent: CombatOpponent) -> list[tuple[int, OpponentMoraleState]]:
+    """Read inclusive band ceilings from this opponent's pinned milestones."""
+    facts = {"maximum": opponent.max_morale}
+    return sorted(
+        (int(number(rule.threshold, facts)), OpponentMoraleState(effect))
+        for rule in definition(opponent, "morale").rules
+        if rule.event == meter_keys.CROSS
+        and rule.direction == meter_keys.DOWN
+        and rule.threshold is not None
+        for effect in rule.effects
+        if effect in OpponentMoraleState.values
+    )
+
+
+def move_morale(opponent: CombatOpponent, event: str, amount: int) -> int:
+    """Apply recovery, a ruling or damage. Only damage scatters swarm bodies."""
+    change = advance(
+        opponent,
+        "morale",
+        event,
+        opponent.morale,
+        field="morale",
+        facts={"amount": amount, "maximum": max(1, opponent.max_morale)},
+    )
+    return int(change.value - change.before)
 
 
 def apply_morale_damage(opponent: CombatOpponent, amount: int) -> int:
@@ -122,10 +146,7 @@ def apply_morale_damage(opponent: CombatOpponent, amount: int) -> int:
     """
     from world.combat.constants import OpponentTier  # noqa: PLC0415
 
-    actual = min(amount, opponent.morale)
-    opponent.morale = max(0, opponent.morale - actual)
-
-    update_fields = ["morale"]
+    actual = -move_morale(opponent, "damage", amount)
 
     if (
         opponent.tier == OpponentTier.SWARM
@@ -135,7 +156,5 @@ def apply_morale_damage(opponent: CombatOpponent, amount: int) -> int:
         bodies_fled = actual // opponent.body_toughness
         if bodies_fled > 0:
             opponent.swarm_count = max(0, opponent.swarm_count - bodies_fled)
-            update_fields.append("swarm_count")
-
-    opponent.save(update_fields=update_fields)
+            opponent.save(update_fields=["swarm_count"])
     return actual
