@@ -23,6 +23,17 @@ Rules, each a token in ``tools/player_copy_baseline.txt``:
   participle and a preposition (", leaving them with nothing", ", drawn from
   the well"). Kept narrow on purpose: an ``-ing`` word followed by a preposition,
   or an ``-ed`` word followed by "by", and only in the last clause of a sentence.
+- ``NOBODY_CLAUSE``: "nobody" or "no one" (with an optional "else") followed by a
+  verb or an auxiliary: "danger nobody wrote down", "a row nobody reads", "nobody
+  is told", "no one can". "'nobody <x>' is very much a claudism" (2026-12-13, on a
+  GM dialog caption). The plain wording names the actual thing: "Use this for
+  danger the story has not covered". A presence fact ("Nobody else here.", "No
+  one is home.") is not a hit. The existing "nobody else can/may/sees" captions
+  stay with ``tools/lint_overexplaining_copy.py``. This rule also reads the GM
+  screens and GM commands (``GM_TEXT_RULES``), where the owner met it; staff and
+  admin text, model ``help_text``, docs and comments are not read.
+
+Every rule but ``NOBODY_CLAUSE`` skips staff, admin and GM paths (it reads GM ones).
 
 Suppress with ``# noqa: PLAYER_COPY - <reason>`` (``// noqa: ...`` or
 ``{/* noqa: ... */}`` in TSX) on the string's line or the line above. A bare
@@ -44,7 +55,7 @@ import re
 import subprocess
 import sys
 
-from player_copy import PlayerString, extract, is_player_facing_path
+from player_copy import PlayerString, extract, is_gm_facing_path, is_player_facing_path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_FILE = REPO_ROOT / "tools" / "player_copy_baseline.txt"
@@ -99,9 +110,55 @@ _SUBORDINATE_START = re.compile(
     r"whenever|where|while)\b",
     re.IGNORECASE,
 )
+# "nobody"/"no one", an optional "else", then the next word. A verb, an auxiliary or a
+# modal after it makes a clause; a place or a noun ("here", "home", "in the room") does not.
+_NOBODY = re.compile(
+    r"\b(?:nobody|no one)(?:\s+else)?\s+(?P<word>[A-Za-z]+(?:['’][a-z]+)?)", re.IGNORECASE
+)
+_NOBODY_AUXILIARIES = frozenset(
+    {
+        "is", "are", "was", "were", "be", "been", "am", "has", "have", "had", "will",
+        "would", "can", "could", "may", "might", "must", "should", "shall", "do", "does",
+        "did", "need",
+        "isn't", "aren't", "wasn't", "weren't", "hasn't", "haven't", "hadn't", "won't",
+        "wouldn't", "can't", "couldn't", "mustn't", "shouldn't", "doesn't", "didn't",
+        "don't",
+        # An adverb ahead of the verb: "nobody ever reads", "nobody really knows".
+        "ever", "never", "always", "really", "actually", "yet", "still", "even", "just",
+        "usually", "often", "likely", "truly", "simply", "quite",
+    }
+)  # fmt: skip
+# Irregular verbs and short verbs the suffix test misses: "nobody wrote", "nobody sees".
+_NOBODY_VERBS = frozenset(
+    {
+        "wrote", "knew", "told", "saw", "heard", "felt", "found", "made", "took", "gave",
+        "got", "went", "came", "thought", "meant", "said", "left", "sent", "kept", "held",
+        "put", "ran", "won", "lost", "met", "paid", "built", "taught", "caught", "brought",
+        "bought", "sold", "stood", "spoke", "chose", "forgot", "began", "drew", "read",
+        "sees", "says", "asks", "owns", "uses", "tries",
+    }
+)  # fmt: skip
+# Words ending in -s or -ed after "nobody" that are not a verb.
+_NOBODY_NOT_VERBS = frozenset(
+    {
+        "always", "sometimes", "besides", "perhaps", "this", "his", "its", "yes", "less",
+        "plus", "thus", "towards", "afterwards", "upstairs", "downstairs", "indoors",
+        "outdoors", "nowadays", "ahead", "instead", "indeed", "need", "seed", "weed",
+        "feed", "speed", "breed", "hundred",
+    }
+)  # fmt: skip
+#: A word of at least this many letters ending in -s or -ed is read as a verb.
+_MIN_VERB_SUFFIX_LETTERS = 4
 _SENTENCE_END = re.compile(r"[.!?…]+[\"'’)]*(?:\s+|$)")
 
-RULES = ("COMMA_IN_SHORT_LINE", "SERVICE_DESK", "TRAILING_PARTICIPLE")
+RULES = ("COMMA_IN_SHORT_LINE", "SERVICE_DESK", "TRAILING_PARTICIPLE", "NOBODY_CLAUSE")
+#: Rules that also read GM-facing text. Every other rule skips those paths.
+GM_TEXT_RULES = frozenset({"NOBODY_CLAUSE"})
+#: A presence fact after an auxiliary: "No one is here." is a place, not a claudism.
+_PRESENCE = re.compile(
+    r"^\s+(?:here|there|home|around|present|online|nearby|about|left|in|inside|outside)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -124,10 +181,40 @@ def _sentences(text: str) -> Iterator[str]:
         yield text[start:]
 
 
+def _is_clause_word(word: str) -> bool:
+    lowered = word.lower().replace("’", "'")
+    if lowered in _NOBODY_NOT_VERBS or lowered.endswith("'s"):
+        return False
+    if lowered in _NOBODY_AUXILIARIES or lowered in _NOBODY_VERBS:
+        return True
+    return (
+        len(lowered) >= _MIN_VERB_SUFFIX_LETTERS
+        and lowered.endswith(("ed", "s"))
+        and not lowered.endswith("ss")
+    )
+
+
+def _nobody_clause(literal: str) -> str | None:
+    """The first "nobody <verb>" phrase in ``literal``, or None."""
+    for match in _NOBODY.finditer(literal):
+        word = match.group("word")
+        if not _is_clause_word(word):
+            continue
+        if word.lower() in {"is", "are", "was", "were"} and _PRESENCE.match(literal[match.end() :]):
+            continue
+        return match.group(0)
+    return None
+
+
 def check_string(string: PlayerString) -> Iterator[Hit]:
     """Yield every rule ``string`` breaks."""
     text = string.text
     literal = _SLOT.sub(" ", text)
+    nobody = _nobody_clause(literal)
+    if nobody:
+        yield Hit("NOBODY_CLAUSE", string, f'("{nobody}")')
+    if is_gm_facing_path(string.path):
+        return
     words = _WORD.findall(literal)
     if 0 < len(words) <= SHORT_LINE_WORDS and _COMMA.search(literal):
         yield Hit("COMMA_IN_SHORT_LINE", string, f"(a comma in a {len(words)}-word line)")
@@ -162,7 +249,7 @@ def _suppressed(lines: list[str], string: PlayerString) -> bool | None:
 def check_source(source: str, path: str) -> Iterator[Hit]:
     """Yield every unsuppressed hit in one file. A reasonless noqa is its own hit."""
     lines = source.split("\n")
-    for string in extract(source, path):
+    for string in extract(source, path, include_gm=True):
         hits = list(check_string(string))
         if not hits:
             continue
@@ -183,7 +270,7 @@ def repo_files() -> list[str]:
         text=True,
         check=True,
     ).stdout
-    return [path for path in out.split() if is_player_facing_path(path)]
+    return [path for path in out.split() if is_player_facing_path(path) or is_gm_facing_path(path)]
 
 
 def scan(paths: Iterable[str]) -> list[Hit]:

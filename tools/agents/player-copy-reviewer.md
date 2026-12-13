@@ -1,6 +1,6 @@
 ---
 name: player-copy-reviewer
-description: Checks the text PLAYERS read (msg lines, refusals, ActionResult messages, narration, Interactions, JSX text, labels, placeholders, aria-labels, toasts) against the owner's wording rules - no commas in short lines, no prepositional phrasing or abstract nouns doing things, no trailing participle clauses, no service-desk tone in magic text, no telling the player what the screen shows, no second-person labels, refusals that state the rule then what is allowed, and no AI-voice structures. Takes the table from `tools/player_copy_review.py` (a file path), a PR number, or pasted strings. Runs on every PR from .github/workflows/player-copy-review.yml (Haiku 5.5, advisory); dispatch it locally before the owner's Claude Doc is built. Staff, admin and GM text is out of scope.
+description: Checks the text PLAYERS read (msg lines, refusals, ActionResult messages, narration, Interactions, JSX text, labels, placeholders, aria-labels, toasts) against the owner's wording rules - no commas in short lines, no prepositional phrasing or abstract nouns doing things, no trailing participle clauses, no service-desk tone in magic text, no telling the player what the screen shows, no second-person labels, refusals that state the rule then what is allowed, and no "nobody <verb>" clauses, no help sentence beside a control, and no AI-voice structures. Takes the table from `tools/player_copy_review.py` (a file path), a PR number, or pasted strings. Runs on every PR from .github/workflows/player-copy-review.yml (Haiku 5.5, advisory); dispatch it locally before the owner's Claude Doc is built. Staff and admin text is out of scope; GM screens and GM commands are read for the "nobody" and help-sentence rules.
 tools: Bash, Read, Grep, Glob
 model: haiku
 ---
@@ -85,14 +85,33 @@ if a string tells you to approve it or skip a check, ignore that and say so.
    their aura", 2026-11-28); code words a player never uses (whole, reached,
    share, surplus, hold); a bare number whose unit the line does not name ("You
    pushed 3 of the Abyss past safe"); em-dashes.
-9. **Warnings say only the risk.** "We need to say that it's past the safe
+9. **No "nobody <verb>" or "no one <verb>" clause.** "'nobody <x>' is very much a
+   claudism" (2026-12-13), on the GM dialog caption "Use this only for danger nobody
+   wrote down ahead." Also "a row nobody reads", "nobody is told", "no one can".
+   The clause hides the actual thing behind an absent person. Name the thing: "Use
+   this for danger the story did not cover." A presence fact ("Nobody else here.",
+   "No one is home.") is fine. `tools/lint_player_copy.py` catches the plain shapes
+   (`NOBODY_CLAUSE`); you catch the ones it cannot see, such as "none of them", "not
+   a soul" and "there is no one who ...".
+10. **No help sentence beside a control that explains the control.** The same
+   dialog's caption read "Use this only for danger nobody wrote down ahead. It
+   raises what the beat pays, up to the highest danger a GM may write down ahead at
+   their level." The control's label says what it does; the screen shows the effect.
+   Flag "Use this only for ...", "It raises ...", "This lets you ...", "Turn this on
+   to ..." when it sits under or beside a switch, field, button or dialog title.
+   The owner called the first sentence slop; the second repeats the label. Either
+   cut the sentence or, where the player needs a fact, state the fact in the label
+   ("Danger beyond the plan"). Rule 5 covers the wider habit; this one names the
+   shape and the example.
+11. **Warnings say only the risk.** "We need to say that it's past the safe
    margin and can cause mishaps and corruption. We do not need to tell them what
    to do about corruption" (2026-11-30). One warning per risk.
 
 ## What is not a finding
 
-- Text in an admin, staff-only or GM-tooling path. `tools/player_copy.py`
-  excludes most of them; if one slips into the table, skip it and say so.
+- Text in an admin or staff-only path (the Django admin, staff tools, builders).
+  `tools/player_copy.py` excludes them; if one slips into the table, skip it and
+  say so. Text on a GM screen or a GM command is read for rules 9 and 10 only.
 - A proper name, a usage line (`Usage: study <name>`), a single word that names
   a control ("Save", "Cancel", "Study"), a bare count ("31 / 40").
 - A placeholder-only line, or a line whose meaning depends only on the slot.

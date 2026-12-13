@@ -11,7 +11,9 @@ One extractor shared by three tools, so they all agree on what "player text" is:
 
 The owner reads only text PLAYERS see (2026-12-10): "I only care about players
 seeing 'slop' enough to stop a PR." Admin, staff-only and GM-tooling paths are
-excluded by name in ``EXCLUDED_PATH_PATTERNS``; the rest is in scope.
+excluded by name in ``EXCLUDED_PATH_PATTERNS``; the rest is in scope. GM
+screens and commands (``GM_PATH_PATTERNS``) are read by the rules in
+``GM_TEXT_RULES`` and by the review table (2026-12-13).
 
 What counts as a player string:
 
@@ -41,10 +43,9 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 import re
 
-# Paths whose text only staff, admins or GMs read. Matched against a repo-relative
-# POSIX path. Anything not listed here is treated as player-facing.
-EXCLUDED_PATH_PATTERNS: tuple[str, ...] = (
-    # Tests, migrations, seeds and tooling never show text to a player.
+# Paths that show no text to anyone: tests, migrations, seeds, tooling, generated code.
+# Matched against a repo-relative POSIX path.
+NO_TEXT_PATH_PATTERNS: tuple[str, ...] = (
     r"(^|/)tests?/",
     r"(^|/)__tests__/",
     r"(^|/)test_[^/]*\.py$",
@@ -55,28 +56,57 @@ EXCLUDED_PATH_PATTERNS: tuple[str, ...] = (
     r"(^|/)seeds?/",
     r"^src/(cli|core_management|server|integration_tests)/",
     r"^frontend/src/generated/",
-    # Django admin and the staff builders under it.
+)
+# Paths whose text only GMs read: GM screens and GM commands. The owner reads player
+# text for slop (2026-12-10) and does not care about staff or admin help text, but a
+# GM-facing dialog shipped with a "nobody" clause (2026-12-13), so the rules in
+# ``GM_TEXT_RULES`` (``tools/lint_player_copy.py``) read these paths too.
+GM_PATH_PATTERNS: tuple[str, ...] = (
+    r"^src/world/gm/",
+    r"^frontend/src/(gm|gm-adjudication)/",
+    r"^src/commands/(gm_[^/]*|gmtrust|species_gm|gemit)\.py$",
+    r"(^|/)(GM|Gm)[A-Z][^/]*\.tsx?$",
+)
+# Paths whose text only staff or admins read: Django admin, staff tools and builders.
+STAFF_PATH_PATTERNS: tuple[str, ...] = (
     r"(^|/)admin(\.py|_utils\.py|/)",
     r"^src/web/admin/",
-    # Staff and GM tooling, by app or folder.
-    r"^src/world/(gm|staff_inbox)/",
-    r"^frontend/src/(staff|gm|gm-adjudication|story-builder|world-builder|flows-builder|diagnostics)/",
-    # Staff and GM commands and components, by file name.
-    r"^src/commands/(gm_[^/]*|gmtrust|species_gm|gemit)\.py$",
-    r"(^|/)(Staff|GM|Gm|Admin)[A-Z][^/]*\.tsx?$",
+    r"^src/world/staff_inbox/",
+    r"^frontend/src/(staff|story-builder|world-builder|flows-builder|diagnostics)/",
+    r"(^|/)(Staff|Admin)[A-Z][^/]*\.tsx?$",
     r"(^|/)[^/]*(Admin|staff)[^/]*\.tsx?$",
 )
+# Everything that is not player text, kept for callers that want the old union.
+EXCLUDED_PATH_PATTERNS: tuple[str, ...] = (
+    NO_TEXT_PATH_PATTERNS + GM_PATH_PATTERNS + STAFF_PATH_PATTERNS
+)
+_NO_TEXT = re.compile("|".join(NO_TEXT_PATH_PATTERNS))
+_GM = re.compile("|".join(GM_PATH_PATTERNS))
+_STAFF = re.compile("|".join(STAFF_PATH_PATTERNS))
 _EXCLUDED = re.compile("|".join(EXCLUDED_PATH_PATTERNS))
+
+
+def _is_code_path(posix: str) -> bool:
+    if posix.startswith("src/") and posix.endswith(".py"):
+        return True
+    return posix.startswith("frontend/src/") and posix.endswith((".tsx", ".ts"))
+
+
+def is_gm_facing_path(path: str) -> bool:
+    """True when ``path`` is game code whose strings GMs read and players do not."""
+    posix = PurePosixPath(path).as_posix()
+    return (
+        _is_code_path(posix)
+        and not _NO_TEXT.search(posix)
+        and not _STAFF.search(posix)
+        and bool(_GM.search(posix))
+    )
 
 
 def is_player_facing_path(path: str) -> bool:
     """True when ``path`` is game code whose strings a player may read."""
     posix = PurePosixPath(path).as_posix()
-    if _EXCLUDED.search(posix):
-        return False
-    if posix.startswith("src/") and posix.endswith(".py"):
-        return True
-    return posix.startswith("frontend/src/") and posix.endswith((".tsx", ".ts"))
+    return not _EXCLUDED.search(posix) and _is_code_path(posix)
 
 
 @dataclass(frozen=True)
@@ -570,9 +600,14 @@ def extract_tsx(source: str, path: str) -> list[PlayerString]:
     return _TsxScanner(source, path).scan()
 
 
-def extract(source: str, path: str) -> list[PlayerString]:
-    """Player strings in ``source``, or ``[]`` when ``path`` is out of scope."""
-    if not is_player_facing_path(path):
+def extract(source: str, path: str, *, include_gm: bool = False) -> list[PlayerString]:
+    """Player strings in ``source``, or ``[]`` when ``path`` is out of scope.
+
+    ``include_gm`` also reads the GM-facing paths (for the rules that cover GM text
+    too). Staff and admin paths are never read.
+    """
+    in_scope = is_player_facing_path(path) or (include_gm and is_gm_facing_path(path))
+    if not in_scope:
         return []
     if path.endswith(".py"):
         return extract_python(source, path)

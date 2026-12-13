@@ -6,8 +6,8 @@ Usage:
     python3 tools/player_copy_review.py 5508 --out tmp/5508-player-copy.md
 
 Each string a player reads (see ``tools/player_copy.py`` for what counts and
-which staff, admin and GM paths are skipped) becomes one row: where it is sent
-from (file, line and function, with a note on how it is shown and its
+which staff and admin paths are skipped; GM screens are listed too) becomes one
+row: where it is sent from (file, line and function, with a note on how it is shown and its
 placeholders), the text today, and two blank columns, "Proposed" for the
 ``player-copy-reviewer`` agent's rewrite and "Your wording" for the owner.
 
@@ -35,7 +35,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from player_copy import PlayerString, extract, is_player_facing_path
+from player_copy import PlayerString, extract, is_gm_facing_path, is_player_facing_path
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
@@ -144,14 +144,14 @@ def changed_strings(diff: str, read: Callable[[str], str | None]) -> list[Player
     """Player strings whose lines the diff adds or changes, in file and line order."""
     found: list[PlayerString] = []
     for path, lines in sorted(added_lines(diff).items()):
-        if not is_player_facing_path(path):
+        if not (is_player_facing_path(path) or is_gm_facing_path(path)):
             continue
         source = read(path)
         if source is None:
             continue
         found.extend(
             string
-            for string in extract(source, path)
+            for string in extract(source, path, include_gm=True)
             if any(string.line <= n <= string.end_line for n in lines)
         )
     return found
