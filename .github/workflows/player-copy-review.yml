@@ -1,0 +1,172 @@
+name: Player copy review
+
+# An advisory reviewer for the text PLAYERS read (2026-12-12, after #5508's
+# player strings reached the owner without a prose review). On every PR it lists
+# the new or changed player strings with tools/player_copy_review.py, runs
+# tools/agents/player-copy-reviewer.md on them (Haiku 5.5), and posts the
+# findings as ONE PR comment, edited in place on later pushes.
+#
+# ADVISORY BY DESIGN ("The CI reviewer should just be advisory"): this workflow
+# is never a required check, and it posts a plain issue comment, never a review
+# or a review thread. The PRs ruleset requires every review thread resolved
+# before merge, so a thread would hold the merge queue; an issue comment cannot.
+# The owner still reviews player text in his own Claude Doc (the
+# issue-to-merged-pr skill, "Player text").
+#
+# NO PLAYER TEXT, NO COMMENT: when the diff has no player strings, nothing is
+# posted. When the strings are the same as the last reviewed set (same hash in
+# the comment's marker), the model is not run again.
+#
+# SUPPLY CHAIN: third-party actions are pinned to a full commit SHA, as in
+# evidence-challenge.yml. Re-pin via: gh api repos/<owner>/<repo>/commits/<tag> --jq .sha
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to review"
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+env:
+  REVIEWER: tools/agents/player-copy-reviewer.md
+  MARKER: "<!-- player-copy-review"
+  # Rows handed to the model. Keeps a sweeping PR inside the five-minute budget.
+  MAX_ROWS: "120"
+
+jobs:
+  player-copy:
+    # Same-repo, non-draft PRs only. Fork PRs get no secrets; never switch to
+    # pull_request_target to work around that.
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.draft == false
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.actor != 'dependabot[bot]')
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: player-copy-review-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: true
+    steps:
+      # The default branch, never the PR head: a PR cannot weaken its own
+      # extractor or reviewer. No persisted token: the model can read files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: List the player strings
+        id: prep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -f tools/player_copy_review.py ]; then
+            # The PR that adds this workflow runs it before main has the script.
+            echo "The default branch has no tools/player_copy_review.py yet: nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p .player-copy
+          python3 tools/player_copy_review.py "$PR" --limit "$MAX_ROWS" --out .player-copy/strings.md
+          if [ ! -s .player-copy/strings.md ]; then
+            echo "No player text in PR #$PR: nothing to post."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          hash=$(sha256sum .player-copy/strings.md | cut -c1-16)
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.type == \"Bot\")
+                       | select(.body | startswith(\"$MARKER\"))
+                       | {id, first: (.body | split(\"\n\")[0])}] | last // empty" \
+            | jq -s 'last // empty')
+          comment_id=$(jq -r '.id // empty' <<<"${existing:-null}")
+          if [ -n "$existing" ] && jq -e --arg h "$hash" '.first | contains("sha=" + $h)' \
+              <<<"$existing" > /dev/null; then
+            echo "PR #$PR: the player strings are unchanged since the last review."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          head=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          {
+            echo "run=true"
+            echo "hash=$hash"
+            echo "comment_id=$comment_id"
+            echo "prompt<<__PLAYER_COPY_PROMPT__"
+            cat "$REVIEWER"
+            echo
+            echo "## This run"
+            echo
+            echo "- Repository: $REPO, PR #$PR, head commit $head."
+            echo "- The table of player strings is at \`.player-copy/strings.md\`. Read it first."
+            echo "- The checkout is the default branch. To see a string in context, read the file as"
+            echo "  the PR has it: \`git show $head:<path>\` (fetched already). One command per call."
+            echo "- Do not run \`gh\` or the review script; the table is already made."
+            echo "- Write your report, exactly as the Reporting section says, to"
+            echo "  \`.player-copy/findings.md\` with the Write tool. That file is posted as the comment."
+            echo "__PLAYER_COPY_PROMPT__"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the player-copy reviewer
+        id: claude
+        if: steps.prep.outputs.run == 'true'
+        # An outage or quota failure leaves the PR without a comment, not red.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@1d6de8cb0c237e7c15e9e1bdf973826ebae490cc # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prep.outputs.prompt }}
+          # Read-only commands plus Write for the findings file. No gh: the
+          # posting step below owns the comment.
+          claude_args: >-
+            --model claude-haiku-5-5
+            --max-turns 25
+            --allowed-tools "Read,Grep,Glob,Write,Bash(git show:*),Bash(git grep:*)"
+
+      - name: Post or update the comment
+        if: steps.prep.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+          HASH: ${{ steps.prep.outputs.hash }}
+          COMMENT_ID: ${{ steps.prep.outputs.comment_id }}
+        run: |
+          set -euo pipefail
+          if [ ! -s .player-copy/findings.md ]; then
+            echo "The reviewer wrote no findings file: nothing to post."
+            exit 0
+          fi
+          {
+            echo "$MARKER sha=$HASH -->"
+            cat .player-copy/findings.md
+          } > .player-copy/comment.md
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -F body=@.player-copy/comment.md > /dev/null
+            echo "Updated comment $COMMENT_ID on PR #$PR."
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file .player-copy/comment.md
+          fi
+
+      # The action hides the model's output, so a refused tool call is
+      # invisible except as a count. Print only the refused calls.
+      - name: List refused tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          jq -c '.[] | select(.type == "result") | .permission_denials[]?
+                 | {tool: .tool_name, input: .tool_input}' "$EXECUTION_FILE" \
+            || echo "No execution file to read."
