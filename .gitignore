@@ -156,6 +156,8 @@ src/schema.json
 # Django fixtures (generated locally from the content repo — never commit;
 # the ** mid-path pattern also covers per-app subdirs like src/fixtures/magic/)
 **/fixtures/**/*.json
+# Offline workflow test inputs are authored contracts, not generated game content.
+!tools/tests/fixtures/workflow_scenarios/*.json
 # Fixture integrity tests (require local fixtures)
 **/test_fixture_integrity.py
 

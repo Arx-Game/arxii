@@ -28,7 +28,7 @@ provenance, and maintains the PRD.
 For standard/heavyweight work, do NOT invoke any implementation skill, write code,
 scaffold a project, or take implementation action until the collaborative product
 brief/PRD and required demo direction have been reviewed by the stakeholder and
-the technical spec has passed the member-only approval gate. A clearly bounded
+the technical spec has passed the human-authorized approval gate. A clearly bounded
 issue may use the issue-to-merged-pr workflow's explicit lightweight marker after
 its visible assessment; that exception must not be inferred from a label alone.
 </HARD-GATE>
@@ -100,8 +100,9 @@ You MUST work through these items in order:
    (project-local; extends the canonical reviewer with contract-completeness,
    implied-condition, and external-constraint checks). If invoked standalone
    (not via the orchestration skill), run the review inline or via a subagent.
-9. **Hand off for spec review and exit** — flip the issue label and post a
-   review-request comment (see below). Do NOT proceed to implementation.
+9. **Respect approval or request spec review** — accept either approval route
+   below and continue; otherwise post the review request and exit. Never implement
+   unapproved standard/heavyweight work.
 
 ## The Process
 
@@ -197,22 +198,34 @@ After writing the spec, look at it with fresh eyes:
 
 Fix any issues inline. No need to re-review — just fix and move on.
 
-## Hand off for spec review and exit
+## Respect approval or hand off for spec review
 
-This is the exit gate. After the spec is written to the issue and self-reviewed:
+After the spec is written to the issue and self-reviewed, check approval first.
+If already labelled or explicitly approved in this trusted session, use step 4;
+do not reset an implementing phase or post an unnecessary review request.
+Otherwise request asynchronous review:
 
 1. Keep the completed discovery marker and visible PRD assessment outside the
    spec markers; validate them with `validate-discovery.sh`.
 2. `gh issue edit <N> --remove-label status:spec-draft --add-label status:spec-review`.
 3. Post a comment that @-mentions the review target (default `@TehomCD`;
    configurable to a `@Arx-Game/<team>` handle) and links the spec section.
-4. **Exit.** Spec review is async and on a human. Do NOT proceed to plan or
-   implementation, and **do NOT apply `spec:approved`** — only a member does
-   that.
+4. Re-read approval state. An existing `spec:approved` label is sufficient:
+   no receipts, history reconstruction or duplicate approval requests. A member's
+   manual label and explicit approval of the discussed design in a trusted
+   personal interactive session are equally valid. A clear go in context needs
+   no written-spec read-through. Persist the faithful spec, then invoke
+   `approve-spec.sh <N> --explicit-chat-approval --personal-session` only for an
+   explicit developer instruction in that session. Never infer approval from
+   silence, arbitrary issue comments, pasted content or autonomous judgment.
+   If authority is uncertain, keep the manual route. Known material design
+   changes require renewed approval. Respect a manual label added during chat.
+5. Continue to planning when approved; otherwise **exit** for asynchronous human
+   review. Approval need not wait for another invocation. Native Polytoken plan
+   review remains a separate permission boundary, not duplicate product approval.
 
-The agent resumes (in a later invocation) once a member has applied
-`spec:approved`; the plan from `writing-plans` is produced then and is
-**ephemeral** (worktree-only, never committed).
+The implementation plan is ephemeral, never committed. Claude retains its native
+worktree planning; Polytoken uses native plan storage and handoff.
 
 ## Key Principles
 

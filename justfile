@@ -40,6 +40,10 @@ _fs-warn:
 test *args: _fs-warn
     uv run arx test {{args}}
 
+# Offline shared workflow fixtures, or non-paid real-harness preflight.
+workflow-scenarios *args:
+    uv run python tools/workflow_scenarios.py {{args}}
+
 # Inner-loop SQLite tier — fast in-memory DB, excludes @tag("postgres")
 # tests that don't work on SQLite. Auto-confirms the destroy-test-DB
 # prompt. Auto-enables --parallel when multiple apps are passed (measured

@@ -69,30 +69,11 @@ if [[ -n "$ASSIGNEES" ]] && ! grep -qx "$CURRENT_USER" <<<"$ASSIGNEES"; then
   exit 3
 fi
 
-# 3. Infer type from labels
-LABELS=$(jq -r '.labels[].name' <<<"$ISSUE_JSON")
-TYPE=""
-for candidate in feature fix chore refactor test tests docs perf performance tech-debt tooling; do
-  if grep -qx "$candidate" <<<"$LABELS"; then
-    TYPE="$candidate"
-    break
-  fi
-done
-# Normalize label aliases to canonical branch-prefix types.
-if [[ "$TYPE" == "performance" ]]; then
-  TYPE="perf"
-fi
-if [[ "$TYPE" == "tests" ]]; then
-  TYPE="test"
-fi
-if [[ "$TYPE" == "tech-debt" || "$TYPE" == "tooling" ]]; then
-  TYPE="chore"
-fi
-if [[ -z "$TYPE" ]]; then
-  echo "WARN: issue #$ISSUE has no recognized type label; defaulting branch prefix to 'feature'." >&2
-  echo "Labels found: $LABELS" >&2
-  TYPE="feature"
-fi
+# 3. Infer type and branch name using the same rules as resume.
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck disable=SC1091 # The sibling helper is installed with this script.
+source "$SCRIPT_DIR/_issue-branch.sh"
+issue_branch_name "$ISSUE_JSON" "$ISSUE"
 
 # 4. Ensure lane labels exist (idempotent) and claim the issue.
 for spec in \
@@ -115,14 +96,7 @@ for stale in status:spec-review status:implementing; do
 done
 gh issue edit "$ISSUE" --add-label "status:spec-draft" >/dev/null
 
-# 5. Build slug
-TITLE=$(jq -r '.title' <<<"$ISSUE_JSON")
-SLUG=$(echo "$TITLE" \
-  | tr '[:upper:]' '[:lower:]' \
-  | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' \
-  | cut -c1-40 \
-  | sed 's/-$//')
-BRANCH="${TYPE}-${ISSUE}-${SLUG}"
+# 5. TYPE, SLUG, and BRANCH were computed by issue_branch_name above.
 
 # 6. Create branch from origin/main. Use `git branch` (not `git checkout -b`) so
 # the main checkout stays on `main`: the branch is meant to be checked out into

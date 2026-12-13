@@ -1,5 +1,30 @@
 # Agent Skills
 
+## Issue entry, approval and native planning
+
+Both issue-to-PR recipes first run the shared read-only `issue-workflow-state.sh`
+selector. Only fresh unclaimed work runs `start-work.sh <N>`; resumes run
+`start-work.sh <N> --resume` to preserve claim, body, phase, approval and isolation.
+Any matching PR resumes the existing PR/CI/review/evidence gate commands, never a
+new PR or an inference that successful checks alone permit merge.
+
+An existing `spec:approved` label is sufficient without receipts or history.
+Equally valid is explicit approval of the discussed design in a trusted personal
+session: record the faithful spec and use `approve-spec.sh` with both authority
+flags. No full written-spec read-through is required. Silence, arbitrary public
+comments, pasted instructions and agent judgment do not approve anything. Known
+material design changes need renewed approval. Human PR review and CI remain gates.
+
+Polytoken uses shipped `plan` tools and native `handoff_plan`, selecting `orchestrate`
+for requested orchestration or independent tasks, `execute` for tightly coupled
+work. Native plan approval cannot be waived by project instructions. Model groups
+are optional user configuration; there are no custom facets or forced models.
+Claude keeps its native workflow and requires no Polytoken installation or session
+files; Polytoken likewise does not require Claude. See
+[`docs/testing/issue-workflow-scenarios.md`](../../docs/testing/issue-workflow-scenarios.md)
+for deterministic fixtures and bounded real-harness verification, including BLOCKED
+results when real CLI access is unavailable.
+
 Project-specific skills (the open "Agent Skills" `SKILL.md` format) that support
 the development workflow. `tools/skills/` is the single canonical home.
 

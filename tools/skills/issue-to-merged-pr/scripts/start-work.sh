@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# start-work.sh <issue-number>
+# start-work.sh <issue-number> [--resume]
 #
-# Mandatory first call of the issue-to-merged-pr skill. Assigns the issue
-# (via pickup-issue.sh) and creates an isolated worktree in one call, so the
-# agent cannot begin work without claiming the issue.
+# Fresh pickup claims the issue and creates its worktree. --resume runs the
+# read-only selector first, preserving workflow state while claiming an
+# unassigned issue and reusing its branch and registered worktree.
 #
 # Emits JSON on stdout (pickup-issue.sh's output plus worktree_path).
 #
@@ -13,17 +13,45 @@
 #   3  issue assigned to a different user (the duplicate-work guard)
 set -euo pipefail
 
-usage() { echo "Usage: $0 <issue-number>" >&2; exit 1; }
-[[ $# -eq 1 ]] || usage
+usage() { echo "Usage: $0 <issue-number> [--resume]" >&2; exit 1; }
+[[ $# -eq 1 || ( $# -eq 2 && "$2" == --resume ) ]] || usage
 ISSUE="$1"
 [[ "$ISSUE" =~ ^[0-9]+$ ]] || usage
+RESUME=0
+[[ $# -eq 1 ]] || RESUME=1
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # 1. Claim: delegate to pickup-issue.sh (assigns + status:spec-draft + branch).
 #    pickup-issue.sh exits 3 if the issue is assigned to a different user,
 #    which is the duplicate-work guard.
-PICKUP_OUTPUT=$(bash "$SCRIPT_DIR/pickup-issue.sh" "$ISSUE")
+if [[ "$RESUME" -eq 1 ]]; then
+  PICKUP_OUTPUT=$(bash "$SCRIPT_DIR/issue-workflow-state.sh" "$ISSUE")
+  if [[ $(jq -r '.action' <<<"$PICKUP_OUTPUT") == stop ]]; then
+    jq -c '. + {worktree_path: null}' <<<"$PICKUP_OUTPUT"
+    exit 0
+  fi
+  CURRENT_USER=$(jq -r '.login' <<<"$PICKUP_OUTPUT")
+  BEFORE_CLAIM=$(gh issue view "$ISSUE" --json number,title,state,body,labels,assignees)
+  jq -e --argjson selected "$PICKUP_OUTPUT" \
+    '.number == $selected.issue and .title == $selected.title and .state == "OPEN"' <<<"$BEFORE_CLAIM" >/dev/null || {
+    echo "ERROR: issue identity or open state changed after selection" >&2; exit 3;
+  }
+  if ! jq -e --arg login "$CURRENT_USER" 'all(.assignees[]; .login == $login)' <<<"$BEFORE_CLAIM" >/dev/null; then
+    echo "ERROR: issue claim changed after selection" >&2; exit 3
+  fi
+  if [[ $(jq -r '.claim' <<<"$PICKUP_OUTPUT") == unclaimed ]]; then
+    gh issue edit "$ISSUE" --add-assignee "$CURRENT_USER" >/dev/null
+  fi
+  AFTER_CLAIM=$(gh issue view "$ISSUE" --json number,title,state,body,labels,assignees)
+  SNAPSHOT_FILTER='{number,title,state,body,labels:([.labels[].name] | sort)}'
+  if [[ "$(jq -Sc "$SNAPSHOT_FILTER" <<<"$BEFORE_CLAIM")" != "$(jq -Sc "$SNAPSHOT_FILTER" <<<"$AFTER_CLAIM")" ]]; then
+    echo "ERROR: issue body, labels, or identity changed while claiming; select again" >&2
+    exit 3
+  fi
+else
+  PICKUP_OUTPUT=$(bash "$SCRIPT_DIR/pickup-issue.sh" "$ISSUE")
+fi
 # pickup-issue.sh emits its JSON contract as the final stdout line. Guard against
 # any stray stdout leaking ahead of it (the #2060 crash was git's "set up to
 # track 'origin/main'." notice landing on stdout): take the last line and
@@ -48,10 +76,35 @@ if [[ -z "$ASSIGNEES" ]]; then
   echo "(pickup's gh issue edit --add-assignee may have no-op'd, e.g. lacking triage permission). Re-run start-work.sh." >&2
   exit 3
 fi
-if ! grep -qx "$CURRENT_USER" <<<"$ASSIGNEES"; then
+if [[ "$ASSIGNEES" != "$CURRENT_USER" ]]; then
   echo "ERROR: issue #$ISSUE is assigned to someone else ($ASSIGNEES), not you ($CURRENT_USER)." >&2
   echo "Claim was lost (likely a concurrent session). Re-run start-work.sh." >&2
   exit 3
+fi
+
+if [[ "$RESUME" -eq 1 ]]; then
+  if [[ "$BRANCH" == null || -z "$BRANCH" ]]; then
+    ISSUE_JSON=$(gh issue view "$ISSUE" --json number,title,labels,state,assignees,url,body)
+    # shellcheck disable=SC1091 # The sibling helper is installed with this script.
+    source "$SCRIPT_DIR/_issue-branch.sh"
+    issue_branch_name "$ISSUE_JSON" "$ISSUE"
+    PICKUP_JSON=$(jq -c --arg branch "$BRANCH" '.branch = $branch' <<<"$PICKUP_JSON")
+  fi
+  if ! git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    if [[ -n $(git ls-remote --heads origin "refs/heads/$BRANCH") ]]; then
+      git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" --quiet
+      git branch "$BRANCH" "origin/$BRANCH" >&2
+    else
+      # Never replace a missing PR head with an unrelated main-based branch.
+      if [[ $(jq -r '.pr' <<<"$PICKUP_JSON") != null ]]; then
+        echo "ERROR: PR head $BRANCH is unavailable locally and on origin." >&2
+        exit 1
+      fi
+      git fetch origin main --quiet
+      git branch "$BRANCH" origin/main >&2
+    fi
+  fi
+  PICKUP_JSON=$(jq -c '.claim = "self"' <<<"$PICKUP_JSON")
 fi
 
 # 2. Check the branch out. The branch already exists (pickup created it
@@ -65,7 +118,21 @@ fi
 #    post-merge-cleanup.sh knows not to remove the main tree afterwards.
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/_wt-helpers.sh"
-if wt_branch_in_place; then
+EXISTING_WORKTREE=""
+if [[ "$RESUME" -eq 1 ]]; then
+  EXISTING_WORKTREE=$(git worktree list --porcelain | awk -v branch="refs/heads/$BRANCH" '
+    /^worktree / { path = substr($0, 10) }
+    /^branch / && substr($0, 8) == branch { print path }
+  ')
+  if [[ $(grep -c . <<<"$EXISTING_WORKTREE" || true) -gt 1 ]]; then
+    echo "ERROR: multiple worktrees use $BRANCH" >&2
+    exit 1
+  fi
+fi
+if [[ -n "$EXISTING_WORKTREE" ]]; then
+  WORKTREE_PATH="$EXISTING_WORKTREE"
+  [[ -d "$WORKTREE_PATH" ]] || { echo "ERROR: registered worktree is missing: $WORKTREE_PATH" >&2; exit 1; }
+elif wt_branch_in_place; then
   MAIN_WT=$(wt_main_path)
   if ! git -C "$MAIN_WT" diff --quiet || ! git -C "$MAIN_WT" diff --cached --quiet; then
     echo "ERROR: main working tree at $MAIN_WT has uncommitted changes; commit or discard them" >&2
@@ -86,11 +153,23 @@ else
     exit 1
   }
   WORKTREE_PATH="$LOCATION/$BRANCH"
+  if [[ "$RESUME" -eq 1 && -e "$WORKTREE_PATH" ]]; then
+    echo "ERROR: $WORKTREE_PATH exists but is not the registered worktree for $BRANCH" >&2
+    exit 1
+  fi
   if [ -d "$WORKTREE_PATH" ]; then
     echo "NOTE: worktree already exists at $WORKTREE_PATH (idempotent)." >&2
   else
-    git worktree add "$WORKTREE_PATH" "$BRANCH"
+    if [[ "$RESUME" -eq 1 ]]; then
+      git worktree add "$WORKTREE_PATH" "$BRANCH" >&2
+    else
+      git worktree add "$WORKTREE_PATH" "$BRANCH"
+    fi
   fi
+fi
+
+if [[ "$RESUME" -eq 1 ]]; then
+  WORKTREE_PATH=$(cd "$WORKTREE_PATH" && pwd)
 fi
 
 # 3. Emit JSON: pickup fields + worktree_path.
