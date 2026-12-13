@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("arxii", "0191_study_findings"),
     ]
@@ -32,12 +31,8 @@ class Migration(migrations.Migration):
             model_name="lookresult",
             constraint=models.CheckConstraint(
                 condition=models.Q(
-                    models.Q(
-                        ("item_instance__isnull", True), ("persona__isnull", False)
-                    ),
-                    models.Q(
-                        ("item_instance__isnull", False), ("persona__isnull", True)
-                    ),
+                    models.Q(("item_instance__isnull", True), ("persona__isnull", False)),
+                    models.Q(("item_instance__isnull", False), ("persona__isnull", True)),
                     _connector="OR",
                 ),
                 name="look_result_face_or_item",

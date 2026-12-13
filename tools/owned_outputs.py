@@ -132,11 +132,7 @@ LEGEND = OwnedOutput(
         "world/items/crafting/reward.py": "mints only when _working_was_perilous(), always False",
     },
     grandfathered={
-        "world/mechanics/effect_handlers.py": 1,
-        "world/missions/services/cron.py": 1,
         "world/societies/honors.py": 1,
-        "world/societies/renown.py": 1,
-        "world/standoffs/services/ending.py": 1,
     },
 )
 
