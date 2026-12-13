@@ -50,6 +50,7 @@ import logging
 from django.db import transaction
 from django.db.models import Count, QuerySet
 
+from world import award_sizes
 from world.game_clock.models import GameWeek
 from world.game_clock.week_services import get_previous_game_week
 from world.progression.constants import (
@@ -88,7 +89,7 @@ def stepped_xp(count: int, first_xp: int) -> int:
             if count < floor:
                 break
             tier += 1
-    return first_xp + tier - 1
+    return first_xp + (tier - 1) * award_sizes.XP_TINY
 
 
 def _award(nominee_id: int, amount: int, reason: str, description: str) -> None:
