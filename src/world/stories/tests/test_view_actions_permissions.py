@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.stories.constants import StoryOwner
 from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
@@ -521,7 +522,7 @@ class StoryFeedbackViewPermissionsTestCase(APITestCase):
         """Regression for #5403. The filter said which stories one player owned."""
         story = StoryFactory(owners=[self.story_owner_account], privacy=StoryPrivacy.PUBLIC)
         url = reverse("story-list")
-        asked = {"owner": self.story_owner_account.username}
+        asked = {"owners": self.story_owner_account.username}
         for account, found in (
             (self.other_account, False),
             (self.story_owner_account, True),
@@ -530,6 +531,18 @@ class StoryFeedbackViewPermissionsTestCase(APITestCase):
             self.client.force_authenticate(user=account)
             ids = [s["id"] for s in self.client.get(url, asked).data["results"]]
             assert (story.id in ids) is found, account
+
+    @tag("regression")
+    def test_stories_are_filtered_by_owner(self):
+        """Regression for #5525. The username filter took the name owner, so the Browse
+        page's owner chips listed no stories."""
+        personal = StoryFactory(owner=StoryOwner.CHARACTER, privacy=StoryPrivacy.PUBLIC)
+        world = StoryFactory(owner=StoryOwner.GLOBAL, privacy=StoryPrivacy.PUBLIC)
+        self.client.force_authenticate(user=self.other_account)
+        url = reverse("story-list")
+        ids = [s["id"] for s in self.client.get(url, {"owner": "character"}).data["results"]]
+        assert personal.id in ids
+        assert world.id not in ids
 
     def test_my_feedback_action(self):
         """Test getting feedback received by current user"""

@@ -95216,8 +95216,17 @@ export interface operations {
         created_before?: string;
         /** @description Which field to use when ordering the results. */
         ordering?: string;
+        /**
+         * @description Whether this story belongs to one character (CHARACTER), a covenant/group (GROUP), or the whole metaplot (GLOBAL).
+         *
+         *     * `unassigned` - Unassigned
+         *     * `character` - Personal
+         *     * `group` - Group
+         *     * `global` - Global
+         */
+        owner?: 'character' | 'global' | 'group' | 'unassigned';
         /** @description Owner Username */
-        owner?: string;
+        owners?: string;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */

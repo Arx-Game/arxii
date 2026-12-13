@@ -63,8 +63,9 @@ class StoryFilter(django_filters.FilterSet):
     # Text search
     search = django_filters.CharFilter(method="filter_search", label="Search")
 
-    # Owner filtering by username
-    owner = django_filters.CharFilter(method="filter_owner", label="Owner Username")
+    # Filtering by an owning account's username. Named for the ``owners`` relation it
+    # searches, so ``owner`` stays the Story.owner choice filter the Browse page sends.
+    owners = django_filters.CharFilter(method="filter_owners", label="Owner Username")
 
     # Primary table filtering — used by the Tables frontend to show stories at a table
     primary_table = django_filters.NumberFilter(field_name="primary_table_id")
@@ -89,7 +90,7 @@ class StoryFilter(django_filters.FilterSet):
             models.Q(title__icontains=value) | models.Q(description__icontains=value),
         )
 
-    def filter_owner(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
+    def filter_owners(self, queryset: QuerySet[Story], name: str, value: str) -> QuerySet[Story]:
         """Filter by owner username.
 
         Anyone but staff searches by their own username alone: the search would say which

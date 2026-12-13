@@ -42400,6 +42400,22 @@ paths:
         name: owner
         schema:
           type: string
+          enum:
+          - character
+          - global
+          - group
+          - unassigned
+        description: |-
+          Whether this story belongs to one character (CHARACTER), a covenant/group (GROUP), or the whole metaplot (GLOBAL).
+
+          * `unassigned` - Unassigned
+          * `character` - Personal
+          * `group` - Group
+          * `global` - Global
+      - in: query
+        name: owners
+        schema:
+          type: string
         description: Owner Username
       - name: page
         required: false
