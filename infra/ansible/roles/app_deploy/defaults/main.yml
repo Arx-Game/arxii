@@ -65,11 +65,11 @@ app_frontend_node_major: "22"
 # Native compromised-SPKI rejection (#4506), not just an updated OS CA bundle.
 app_frontend_node_min_version: "22.23.4"
 # frontend/package.json has NO "packageManager" field to read a pnpm-version
-# contract from (checked). CI instead pins the pnpm MAJOR via
-# `pnpm/action-setup { version: 9 }` in .github/workflows/ci.yml — mirror
-# that pin here (corepack resolves the latest matching 9.x release) rather
-# than inventing an unpinned "latest".
-app_frontend_pnpm_version: "9"
+# contract from (checked). CI pins the exact release via
+# `pnpm/action-setup { version: 12.15.0 }` in .github/workflows/ci.yml and
+# real-test.yml, and mise.toml pins the same one for the devcontainer — mirror
+# that pin here so all three run one pnpm.
+app_frontend_pnpm_version: "12.15.0"
 app_frontend_dir: "{{ app_release_dir }}/frontend"
 # vite.config.ts `build.outDir` — see frontend/vite.config.ts.
 app_frontend_dist_index: "{{ app_release_dir }}/src/web/static/dist/index.html"

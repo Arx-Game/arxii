@@ -14,3 +14,9 @@ just = "latest"
 
 [env]
 VIRTUAL_ENV = ".venv"
+# Keep pnpm's content-addressable store off the bind-mounted workspace (Windows
+# D: drive), where pnpm would otherwise put it at ../.pnpm-store. It lives on
+# the container's writable layer: lost on recreation, rebuilt by the next
+# install. This is not in frontend/pnpm-workspace.yaml because pnpm 12 reads
+# that file on CI runners too, where this path cannot be written.
+pnpm_config_store_dir = "/home/vscode/.local/share/pnpm/store"
