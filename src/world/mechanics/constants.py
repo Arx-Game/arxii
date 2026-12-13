@@ -207,6 +207,13 @@ TAGGED_RESONANCE_GOAL_TARGET_NAME = "goal"
 # rather than imported because forms depends on mechanics, never the reverse.
 DISGUISE_SIGHT_CATEGORY_NAME = "disguise_sight"
 DISGUISE_SIGHT_TARGET_NAMES: tuple[str, ...] = ("mundane", "magical")
+# Studying someone (#5423): ``discreet_study`` makes the target's roll to notice the
+# holder's invasive study harder; ``sense_being_studied`` makes the holder's own roll to
+# notice someone studying her easier. Both are points on that notice roll, read by
+# ``world.forms.services.study``. An unauthored target reads as 0.
+STUDY_CATEGORY_NAME = "study"
+STUDY_DISCREET_TARGET_NAME = "discreet_study"
+STUDY_SENSE_TARGET_NAME = "sense_being_studied"
 # Niche checks cannot backfire (#4386): a target in this category names one check type
 # (``ModifierTarget.target_scope_check_type``) or one check category
 # (``ModifierTarget.target_check_category``). A positive total on it, from any modifier
@@ -247,6 +254,8 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (COMFORT_CATEGORY_NAME, COMFORT_TARGET_NAME),
     (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME),
     *((DISGUISE_SIGHT_CATEGORY_NAME, name) for name in DISGUISE_SIGHT_TARGET_NAMES),
+    (STUDY_CATEGORY_NAME, STUDY_DISCREET_TARGET_NAME),
+    (STUDY_CATEGORY_NAME, STUDY_SENSE_TARGET_NAME),
     (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME),

@@ -7,7 +7,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0190_legend_scope_backfill"),
+        ("arxii", "0192_look_result_constraints"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

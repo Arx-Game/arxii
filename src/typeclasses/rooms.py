@@ -12,6 +12,7 @@ from evennia_extensions.models import RoomProfile
 from flows.object_states.room_state import RoomState
 from flows.scene_data_manager import SceneDataManager
 from typeclasses.mixins import ObjectParent
+from world.forms.studies_after_cast import StudiesAfterCast
 from world.narrative.line_cooldowns import LineCooldowns
 from world.scenes.models import Scene
 
@@ -48,6 +49,11 @@ class Room(ObjectParent, DefaultRoom):
     def line_cooldowns(self) -> LineCooldowns:
         """When each line last fired here, in memory only (#5505): see ``line_cooldowns``."""
         return LineCooldowns()
+
+    @cached_property
+    def studies_after_cast(self) -> StudiesAfterCast:
+        """Studies waiting on a sight cast in this room's fight, in memory only (#5423)."""
+        return StudiesAfterCast()
 
     @cached_property
     def scene_data(self) -> SceneDataManager:

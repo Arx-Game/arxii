@@ -14,7 +14,7 @@ from world.checks.models import CheckType, CheckTypeTrait
 from world.checks.test_helpers import force_check_outcome
 from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME
 from world.forms.factories import CharacterFormFactory
-from world.forms.models import ConcealmentLevel, DisguiseKind, FormType, LookResult
+from world.forms.models import ConcealmentLevel, DisguiseKind, FormType
 from world.forms.services import apply_disguise
 from world.forms.services.identification import (
     AUTO_FAIL_GAP,
@@ -444,29 +444,31 @@ class AttemptIdentificationTests(TestCase):
     # --- guess ease: a correct guess eases the roll (proven via a botch surviving to success) ----
 
     def test_correct_guess_eases_the_roll(self):
-        # A correct guess subtracts guess_ease from target_difficulty (Decision 3); an incorrect
-        # guess doesn't. Forced to a plain FAILURE (not SUCCESS/BOTCH) so neither call writes a
-        # PersonaDiscovery — an ALREADY_KNOWN short-circuit on the second call would never reach
-        # perform_check, leaving nothing to assert on. Asserted via the captured target_difficulty
-        # perform_check actually saw.
+        # A correct guess raises the reading of the one stored roll by a level (#5423); an
+        # incorrect one doesn't. The roll is stored where the disguise's concealment leaves
+        # the reading at 0: a failure on its own, a success with the right name.
+        from world.forms.services.identification import (
+            GUESS_READING_LEVELS,
+            identity_concealment,
+        )
+        from world.forms.services.looks import look_key
+
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
-        failure = CheckOutcomeFactory(name="Identification Test Guess Failure", success_level=-1)
+        concealment = identity_concealment(odds, self.target_character)
+        self.assertEqual(GUESS_READING_LEVELS, 1)
+        look_key(self.viewer_sheet, self.target_sheet).store(concealment)
 
-        with force_check_outcome(failure) as capture:
-            attempt_identification(
-                self.viewer_character,
-                self.target_character,
-                guess_name=self.target_sheet.primary_persona.name,
-            )
-        # A mundane disguise is not floored at 0, so the whole ease applies.
-        self.assertEqual(capture.target_difficulty, odds.difficulty - odds.guess_ease)
+        wrong = attempt_identification(
+            self.viewer_character, self.target_character, guess_name="Definitely Not Them"
+        )
+        self.assertEqual(wrong.outcome, IdentificationOutcome.FAILURE)
 
-        LookResult.objects.all().delete()  # a repeat would replay, not roll (#5403)
-        with force_check_outcome(failure) as capture_wrong:
-            attempt_identification(
-                self.viewer_character, self.target_character, guess_name="Definitely Not Them"
-            )
-        self.assertEqual(capture_wrong.target_difficulty, odds.difficulty)
+        right = attempt_identification(
+            self.viewer_character,
+            self.target_character,
+            guess_name=self.target_sheet.primary_persona.name,
+        )
+        self.assertEqual(right.outcome, IdentificationOutcome.SUCCESS)
 
     # --- ruling 1b (#1107 Task 3 review): overlay-only degenerate pair short-circuits ------------
 

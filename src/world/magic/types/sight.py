@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from world.forms.types import AppearanceReveal
+    from world.forms.types import AppearanceReveal, FindingLine
     from world.magic.types.perks import PerkSightLine
 
 
@@ -23,19 +23,20 @@ class SightScarLine:
 
 @dataclass(frozen=True)
 class SightRead:
-    """What the sights up on a viewer add to one look at one character.
+    """What one look the player chose reads of one character (#5403, #5423).
 
-    ``aura``, ``scars`` and ``perks`` are empty when no sight up reads them or there is
-    nothing to read. ``reveal`` goes to ``resolve_appearance`` and ``scar_oddity_lines``:
-    what an earlier look found, plus what a true-nature sight draws. ``replaces_roll`` is
-    True when a cast sight is up, so this look makes no look roll of its own (call 90).
+    ``reveal`` goes to ``resolve_appearance`` and ``scar_oddity_lines``: what the one roll
+    turns up, raised by true sight. ``aura``, ``scars`` and ``perks`` are what the viewer's
+    sight capabilities read whole; empty when no sight reads them or there is nothing to
+    read. ``findings`` are the category lines for hidden things a sense caught, each with an
+    opaque handle a study names.
     """
 
     reveal: AppearanceReveal
-    replaces_roll: bool
     aura: str = ""
     scars: list[SightScarLine] = field(default_factory=list)
     perks: list[PerkSightLine] = field(default_factory=list)
+    findings: list[FindingLine] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

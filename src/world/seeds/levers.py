@@ -40,6 +40,11 @@ def category_descriptions() -> dict[str, str]:
             "Sight through a mask: a kind's target total eases the identification check against "
             "a disguise of that kind."
         ),
+        "study": (
+            "Studying someone: discreet_study makes the target's roll to notice the holder's "
+            "invasive study harder; sense_being_studied makes the holder's roll to notice "
+            "being studied easier. Points on that roll."
+        ),
         "self_teaching": (
             "Teaching herself magic: a positive total lets the character allocate weekly "
             "training on a Magic skill with no mentor. Yes or no; a larger value adds nothing."

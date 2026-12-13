@@ -81,7 +81,7 @@ const GROUP_KEYS = ['perception', 'conflict', 'scene', 'social'] as const;
 
 const ITEM_GROUPS: Record<string, (typeof GROUP_KEYS)[number]> = {
   look: 'perception',
-  identify: 'perception',
+  study: 'perception',
   challenge: 'conflict',
   scene_succor: 'scene',
   scene_interpose: 'scene',
@@ -96,7 +96,7 @@ const ITEM_GROUPS: Record<string, (typeof GROUP_KEYS)[number]> = {
 
 const ITEM_LABELS: Record<string, string> = {
   look: 'Look',
-  identify: 'Identify',
+  study: 'Study',
   challenge: 'Challenge to a duel',
   scene_succor: 'Succor',
   scene_interpose: 'Interpose',
@@ -243,7 +243,7 @@ describe('PersonaMenu', () => {
     mockMenu({
       items: [
         item('look'),
-        item('identify', {
+        item('study', {
           available: false,
           reason: 'Their face is their own; there is no mask to see through.',
         }),
@@ -260,7 +260,7 @@ describe('PersonaMenu', () => {
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
     expect(labels.slice(0, 3)).toEqual(['Look', 'Glance', 'View sheet']);
-    expect(within(menu).getByRole('menuitem', { name: /Identify/ })).toHaveAttribute(
+    expect(within(menu).getByRole('menuitem', { name: /Study/ })).toHaveAttribute(
       'aria-disabled',
       'true'
     );
@@ -364,7 +364,7 @@ describe('PersonaMenu', () => {
     });
   });
 
-  // Regression for #5403.
+  // Regression for #5403; since #5423 the sight is cast by a "Cast {sight}" choice.
   it('asks before a sight that would cost Soulfray, then casts it with the consent', async () => {
     const user = userEvent.setup();
     const look = {
@@ -409,7 +409,7 @@ describe('PersonaMenu', () => {
         return Promise.resolve({
           ...reply,
           message: '<cast line>',
-          data: { sight_applied: true },
+          data: { sight_applied: true, findings: [] },
         });
       }
     );
@@ -422,22 +422,23 @@ describe('PersonaMenu', () => {
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
-    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+    await user.click(await screen.findByRole('button', { name: 'Study' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cast <sight>' }));
 
     expect(await screen.findByText('<stage description>')).toBeInTheDocument();
     expect(screen.queryByText('<telnet instruction>')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Proceed' }));
 
     expect(mutateAsync).toHaveBeenCalledWith({
-      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
-      kwargs: { technique_id: 5, confirm_soulfray_risk: true },
+      ref: { backend: 'registry', registry_key: 'study' },
+      kwargs: { target_persona_id: 10, technique_id: 5, confirm_soulfray_risk: true },
     });
     expect(await screen.findByText('<cast line>')).toBeInTheDocument();
     expect(screen.queryByText('<stage description>')).not.toBeInTheDocument();
   });
 
   // Regression for #5403: a cast that put no sight up showed the sight and spent the look.
-  it('shows only the cast line when the cast put no sight up', async () => {
+  it('shows only the study answer when the cast put no sight up', async () => {
     const user = userEvent.setup();
     const look = {
       box: [],
@@ -472,7 +473,8 @@ describe('PersonaMenu', () => {
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
-    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+    await user.click(await screen.findByRole('button', { name: 'Study' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cast <sight>' }));
 
     expect(await screen.findByText('<cast line>')).toBeInTheDocument();
     expect(screen.queryByText('<sight chip>')).not.toBeInTheDocument();
@@ -601,7 +603,7 @@ describe('PersonaMenu', () => {
     expect(combatKeys.duelChallengesAll()).toEqual(['combat', 'duel-challenges']);
   });
 
-  it('dispatches identify with the target kwarg and toasts the outcome message', async () => {
+  it('studies for identity from the Study submenu and toasts the outcome message', async () => {
     const user = userEvent.setup();
     const mutateAsync = vi.fn(() =>
       Promise.resolve({
@@ -615,15 +617,18 @@ describe('PersonaMenu', () => {
       mutateAsync,
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
-    mockMenu({ items: [item('look'), item('identify')] });
+    mockMenu({ items: [item('look'), item('study')] });
     renderMenu();
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
-    const menu = await screen.findByRole('menu');
-    await user.click(within(menu).getByRole('menuitem', { name: 'Identify' }));
+    await screen.findByRole('menu');
+    // Look, Glance and View sheet come first; Study is the fourth item.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await screen.findByText('Identity');
+    await user.click(screen.getByText('Identity'));
 
     expect(mutateAsync).toHaveBeenCalledWith({
-      ref: { backend: 'registry', registry_key: 'identify' },
-      kwargs: { target: 10 },
+      ref: { backend: 'registry', registry_key: 'study' },
+      kwargs: { target_persona_id: 10, purpose: 'identity' },
     });
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('You recognize her.');

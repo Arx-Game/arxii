@@ -14,6 +14,7 @@ INPUT_BLEND = "blend"
 ENTRY_KWARG_KEYS = {
     AUTHOR_ENTRY_CONTEXT: frozenset(),
     "look_at_item": frozenset({"menu_target"}),
+    "study_item": frozenset({"menu_target"}),
     "look": frozenset({"menu_target"}),
     "get": frozenset({"menu_target"}),
     "drop": frozenset({"menu_target"}),

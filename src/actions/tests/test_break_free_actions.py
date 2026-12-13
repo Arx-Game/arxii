@@ -1,4 +1,5 @@
-"""Tests for break_free, reveal_condition, and rally actions (#2706)."""
+"""Tests for break_free and rally actions (#2706). Revealing a condition became a study
+(#5423): ``integration_tests/test_studying_journeys.py``."""
 
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -55,56 +56,6 @@ class BreakFreeActionTest(TestCase):
         self.instance.is_aware = False
         self.instance.save(update_fields=["is_aware"])
         result = break_free.run(self.actor)
-        self.assertFalse(result.success)
-
-
-class RevealConditionActionTest(TestCase):
-    def setUp(self):
-        self.target = ObjectDBFactory()
-        CharacterSheetFactory(character=self.target)
-        self.revealer = ObjectDBFactory()
-        CharacterSheetFactory(character=self.revealer)
-        self.check_type = CheckTypeFactory()
-        self.category = ConditionCategoryFactory(alters_behavior=True)
-        self.template = ConditionTemplateFactory(
-            category=self.category,
-            break_free_mode=BreakFreeMode.SELF_INITIATED,
-            break_free_check_type=self.check_type,
-            subtlety_tenths=20,
-        )
-        self.instance = ConditionInstanceFactory(
-            target=self.target,
-            condition=self.template,
-            is_aware=False,
-        )
-
-    @patch("world.checks.services.perform_check")
-    def test_reveal_flips_awareness(self, mock_check):
-        from actions.definitions.conditions import reveal_condition
-
-        mock_check.return_value = SimpleNamespace(success_level=1, outcome=None)
-        result = reveal_condition.run(self.revealer, target=self.target)
-        self.assertTrue(result.success)
-        self.instance.refresh_from_db()
-        self.assertTrue(self.instance.is_aware)
-
-    @patch("world.checks.services.perform_check")
-    def test_reveal_fails_does_not_flip(self, mock_check):
-        from actions.definitions.conditions import reveal_condition
-
-        mock_check.return_value = SimpleNamespace(success_level=0, outcome=None)
-        result = reveal_condition.run(self.revealer, target=self.target)
-        self.assertFalse(result.success)
-        self.instance.refresh_from_db()
-        self.assertFalse(self.instance.is_aware)
-
-    def test_reveal_no_eligible_condition(self):
-        from actions.definitions.conditions import reveal_condition
-
-        # Make the target aware — no subtle conditions to reveal.
-        self.instance.is_aware = True
-        self.instance.save(update_fields=["is_aware"])
-        result = reveal_condition.run(self.revealer, target=self.target)
         self.assertFalse(result.success)
 
 

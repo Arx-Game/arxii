@@ -341,7 +341,9 @@ direction by writing a `CharacterModifier` against this target (#2752).
 The distinction also applies a -2 check penalty via a
 consider-scoped `ModifierTarget`, and `consider_opponent` routes through
 `collect_check_modifiers` (the central aggregator). Web-first REST endpoint on
-`CombatEncounterViewSet`; telnet `consider` command follows.
+`CombatEncounterViewSet`; telnet `consider` command follows. A study for threat (#5423) is
+consider on an opponent in a fight; on anyone else it reads the look's roll through the same
+bands (`read_band`), so there is one threat reading, not two.
 _Avoid_: assess, appraise, threat-level (use **consider**), accuracy rating
 
 **Lieutenant** (#2642):

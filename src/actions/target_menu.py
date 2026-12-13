@@ -440,6 +440,7 @@ def _item_menu_entries(
     item_values = {"menu_target": target_wire(item_request)}
     item_actions = (
         ("look_at_item", "Look", "perception"),
+        ("study_item", "Study", "perception"),
         *((key, label, "items") for key, label in ORDINARY),
     )
     if inputs_for is not None:

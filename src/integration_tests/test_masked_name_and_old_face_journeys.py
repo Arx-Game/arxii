@@ -13,9 +13,9 @@ from actions.factories import ActionTemplateFactory
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase
 from world.societies.factories import OrganizationFactory
 
-# identify, challenge, sense_mood, rally and send_away have their own line for somebody
-# elsewhere, and read as that (``OldFaceReadsAsElsewhereJourneyTests``).
-FOX_ACTIONS = ("persuade",)
+# challenge, rally and send_away have their own line for somebody elsewhere, and read as
+# that (``OldFaceReadsAsElsewhereJourneyTests``). Study answers with the look's line.
+FOX_ACTIONS = ("persuade", "study")
 
 
 class OldFaceAcrossActionsJourneyTests(_LookCase):
@@ -58,7 +58,7 @@ class OldFaceReadsAsElsewhereJourneyTests(_LookCase):
         return result.success, result.message, result.data or None
 
     def test_every_action_answers_both_alike(self) -> None:
-        for key in ("identify", "challenge", "sense_mood", "rally", "send_away"):
+        for key in ("study", "challenge", "rally", "send_away"):
             for name in ("target", "target_persona_id"):
                 with self.subTest(key=key, name=name):
                     self.assertEqual(

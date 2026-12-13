@@ -7,6 +7,7 @@ prose index, applying failure skew, and rendering health bands. The
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import random
 from typing import TYPE_CHECKING
 
@@ -101,7 +102,16 @@ def skew_for_success_level(success_level: int) -> int:
     return 3
 
 
-def bias_direction(true_index: int, skew: int, sheet: CharacterSheet | None) -> int:  # noqa: ARG001
+#: Picks one of a list: ``random.choice`` unless a caller needs the pick fixed for one roll.
+Chooser = Callable[[list[int]], int]
+
+
+def bias_direction(
+    true_index: int,  # noqa: ARG001 - part of the pluggable seam
+    skew: int,
+    sheet: CharacterSheet | None,
+    chooser: Chooser | None = None,
+) -> int:
     """Return +1 or -1 — the direction to skew the reported band.
 
     ``sheet`` is the CharacterSheet of the assessing character.
@@ -114,12 +124,15 @@ def bias_direction(true_index: int, skew: int, sheet: CharacterSheet | None) -> 
         true_index: The correct band index.
         skew: The skew magnitude (from ``skew_for_success_level``).
         sheet: The assessing character's sheet (for modifier lookup).
+        chooser: How an unbiased direction is picked; a study passes one seeded by its
+            stored roll, so reading the same roll again names the same wrong band.
 
     Returns:
         +1, -1, or 0 (when skew is 0).
     """
     if skew == 0:
         return 0
+    pick = chooser or random.choice
     if sheet is not None:
         from world.mechanics.models import ModifierTarget  # noqa: PLC0415
         from world.mechanics.services import get_modifier_total  # noqa: PLC0415
@@ -128,13 +141,13 @@ def bias_direction(true_index: int, skew: int, sheet: CharacterSheet | None) -> 
             bias_target = ModifierTarget.objects.get(name="consider_bias_direction")
         except ModifierTarget.DoesNotExist:
             # Target not yet seeded — fall back to random.
-            return random.choice([-1, 1])  # noqa: S311
+            return pick([-1, 1])
         total = get_modifier_total(sheet, bias_target)
         if total < 0:
             return -1
         if total > 0:
             return 1
-    return random.choice([-1, 1])  # noqa: S311
+    return pick([-1, 1])
 
 
 def apply_skew(
@@ -143,6 +156,7 @@ def apply_skew(
     sheet: CharacterSheet | None,
     *,
     max_index: int,
+    chooser: Chooser | None = None,
 ) -> int:
     """Apply directional skew to a band index, clamped to valid range.
 
@@ -155,9 +169,32 @@ def apply_skew(
     Returns:
         The reported (possibly wrong) band index, clamped to [0, max_index].
     """
-    direction = bias_direction(true_index, skew, sheet)
+    direction = bias_direction(true_index, skew, sheet, chooser)
     reported = true_index + direction * skew
     return max(0, min(reported, max_index))
+
+
+def read_band(
+    gap: int,
+    success_level: int,
+    sheet: CharacterSheet | None,
+    *,
+    fine: bool,
+    chooser: Chooser | None = None,
+) -> tuple[int, int]:
+    """The true band of a level gap and the band a roll of ``success_level`` reports.
+
+    A failed roll reports a confidently wrong band (#2716). ``consider_opponent`` and a study
+    for threat (#5423) both read a threat this way.
+
+    Returns:
+        (true_index, reported_index).
+    """
+    bands = FINE_BANDS if fine else COARSE_BANDS
+    true_index = gap_to_band_index(gap, fine=fine)
+    skew = skew_for_success_level(success_level)
+    reported = apply_skew(true_index, skew, sheet, max_index=len(bands) - 1, chooser=chooser)
+    return true_index, reported
 
 
 # --- Health band --------------------------------------------------------------
@@ -425,15 +462,8 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
     player_level = get_character_path_level(character)
     gap = opponent.level - player_level
 
-    # Determine band set and true index.
-    fine = is_enhanced
-    bands = FINE_BANDS if fine else COARSE_BANDS
-    max_index = len(bands) - 1
-    true_index = gap_to_band_index(gap, fine=fine)
-
-    # Apply skew on failure.
-    skew = skew_for_success_level(success_level)
-    reported_index = apply_skew(true_index, skew, sheet, max_index=max_index)
+    # The true band, and the band the roll reports (wrong on a failure).
+    true_index, reported_index = read_band(gap, success_level, sheet, fine=is_enhanced)
 
     prose = _reading_prose(
         opponent, band_index=reported_index, is_enhanced=is_enhanced, success_level=success_level

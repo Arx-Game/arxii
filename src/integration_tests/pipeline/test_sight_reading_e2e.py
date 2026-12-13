@@ -3,7 +3,7 @@
 Crosses the cast seam, worn clothing, a persona's details box and the sight reader. The
 expected readings are the spec's: clothing hides a placed scar below tier 4 and not a
 tier 4 scar, a persona's stated way of hiding hides it, a scar that marks no body is read
-only by a sight that reads scar detail, and nothing is read once the sight is used up.
+only by a sight that reads scar detail, and every sense reads on the one look roll (#5423).
 """
 
 from decimal import Decimal
@@ -14,12 +14,13 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
-from world.conditions.sight import consume_sight
 from world.forms.constants import MarkingKind
 from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
 from world.forms.models import DetailsBox, FormMarking, FormType, HiddenFeature
-from world.forms.services.appearance import revealable_detail_keys
+from world.forms.services.appearance import FaceRead, revealable_detail_keys
+from world.forms.services.looks import look_key
 from world.forms.services.markings import grant_marking, marking_detail_key
+from world.forms.services.study import read_look
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -39,9 +40,7 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.alterations import set_scar_look
 from world.magic.services.condition_application import apply_technique_conditions
 from world.magic.services.sight_reading import (
-    active_sight_names,
     known_sight_techniques,
-    read_with_sight,
     scar_detail_key,
     scar_oddity_lines,
 )
@@ -123,17 +122,19 @@ class SightReadingTests(TestCase):
         )
 
         self.assertEqual([line.text for line in scar_oddity_lines(self.target)], ["<deep eye>"])
-        self.assertIsNone(read_with_sight(self.viewer, self.target))
+        # The look's one roll, stored as a look would store it: it sees through nothing, so
+        # whatever reads here is the sight's doing.
+        look_key(self.viewer, self.target).store(0)
+        plain = read_look(self.viewer, FaceRead(self.target))
+        self.assertEqual((plain.aura, plain.scars), ("", []))
 
         self._cast_sight()
         self.assertEqual(
             [sight.name for sight in known_sight_techniques(self.viewer)],
             ["<placeholder sight technique>"],
         )
-        self.assertEqual(active_sight_names(self.viewer), [SIGHT_NAME])
 
-        read = read_with_sight(self.viewer, self.target)
-        self.assertTrue(read.replaces_roll)
+        read = read_look(self.viewer, FaceRead(self.target))
         self.assertEqual(read.aura, "Primal (most), Abyssal (a fifth).")
         self.assertEqual(
             read.scars,
@@ -143,10 +144,8 @@ class SightReadingTests(TestCase):
             ],
         )
         self.assertEqual(read.perks, [])
-
-        consume_sight(self.viewer)
-        self.assertIsNone(read_with_sight(self.viewer, self.target))
-        self.assertEqual(active_sight_names(self.viewer), [])
+        # Reading uses nothing up: the same look reads the same again.
+        self.assertEqual(read_look(self.viewer, FaceRead(self.target)).scars, read.scars)
 
     @tag("regression")
     def test_a_worn_kit_hides_nothing_of_a_face_not_worn(self) -> None:
@@ -193,8 +192,9 @@ class SightReadingTests(TestCase):
         )
         set_scar_look(row, body_region=BodyRegion.NECK, sight_text="<her sight>")
         self._cast_sight()
+        look_key(self.viewer, self.target).store(0)
 
-        read = read_with_sight(self.viewer, self.target)
+        read = read_look(self.viewer, FaceRead(self.target))
         self.assertIn(SightScarLine("<moved eye>", "<her sight>"), read.scars)
         # A look has the hidden scar to turn up.
         self.assertIn(scar_detail_key(said_hidden.pk), revealable_detail_keys(self.target))
@@ -203,6 +203,6 @@ class SightReadingTests(TestCase):
         # Clothing covers where her own spot says, and not a scar that shows through.
         self.assertEqual([line.text for line in scar_oddity_lines(self.target)], ["<showing eye>"])
         self.assertEqual(
-            read_with_sight(self.viewer, self.target).scars,
+            read_look(self.viewer, FaceRead(self.target)).scars,
             [SightScarLine("<showing eye>", "<mask> <showing sight>")],
         )

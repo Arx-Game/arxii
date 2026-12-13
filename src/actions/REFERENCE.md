@@ -729,13 +729,13 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   function). Every refused target, absent, concealed or an unanswered persona, gets the one message
   `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`), which never names the target.
   **A look at a character with a sheet (#5403)** asks reactions first (`gather_examine_extras`,
-  so a cancelled examine rolls nothing), then rolls once where there is something to reveal
-  (`forms.services.looks.look_reveal`; a cast sight that is up replaces the roll), composes the
-  parts (`CharacterState.appearance_parts`), adds what a sight reads
-  (`magic.services.sight_reading.read_with_sight`), sends `character_look` and `sights` as data,
-  and uses up the cast sights. A look at yourself, or by staff, shows what the sight reads and
-  leaves the sights up. **A glance** emits EXAMINE_PRE alone (`emit_examine_pre`), shows
-  the details box and health, never rolls and never uses a sight up. Room entry never rolls.
+  so a cancelled examine rolls nothing), then reads the look through
+  `forms.services.study.read_look` (#5423): one roll per face per scene, made only when there is
+  something to reveal or a sense to read with, and the viewer's sights add their levels to it. It
+  composes the parts (`CharacterState.appearance_parts`) and sends `character_look`, `sights`
+  and `findings` as data. A sight lasts as long as its condition; a look uses nothing up. A look
+  at yourself, or by staff, shows everything. **A glance** emits EXAMINE_PRE alone
+  (`emit_examine_pre`), shows the details box and health, and never rolls. Room entry never rolls.
   Any other target renders `target_state.return_appearance(...)` (the flows-layer base
   description, post concealment gate and dreamside swap). Every look makes one call to
   `actions.definitions.examine_extras.gather_examine_extras(actor, target)` —
@@ -936,7 +936,7 @@ and the model for any later per-target menu (items, room objects, exits).
 - **`target_resolution.py`**: `resolve_persona_pk_to_character(persona_id)`, the one
   persona-to-character hop, since every web surface names a persona (which may be a mask) while
   registry actions act on the character underneath. Shared by Look (`target_persona_id`),
-  Identify, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
+  Study, Challenge (`target`) and the scene guard actions (`target_persona_id`); each caller
   still runs its own perception/consent/presence checks afterward, so resolving never grants
   anything by itself.
 - **Won-over NPC items (#4091).** In the SCENE group, "Send away" (`send_away` key,

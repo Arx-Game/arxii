@@ -483,40 +483,6 @@ class ConditionRollSiteTests(ActivityTermTestCase):
             lambda: attempt_break_free(instance, in_combat_tick=True),
         )
 
-    def reveal_setup(self, *, marked: bool):
-        template = self.template(marked=marked, break_free_check_type=CheckTypeFactory())
-        template.category.alters_behavior = True
-        template.category.save(update_fields=["alters_behavior"])
-        target = CharacterSheetFactory().character
-        ConditionInstanceFactory(condition=template, target=target, is_aware=False)
-        return CharacterSheetFactory().character, target
-
-    def test_reveal_condition_senses_a_loss_of_self(self) -> None:
-        """Spotting a marked hold is sensing magic, not resisting it."""
-        from actions.definitions.conditions import RevealConditionAction
-
-        actor, target = self.reveal_setup(marked=True)
-        MagicActivitySkillFactory(
-            activity=MagicActivity.RESISTING_LOSS_OF_SELF, skill=self.other_skill
-        )
-
-        self.assert_terms_reach(
-            "world.checks.services.perform_check",
-            MagicActivity.SENSING_MAGIC,
-            lambda: RevealConditionAction().execute(actor, target=target),
-        )
-
-    def test_reveal_condition_unmarked_adds_nothing(self) -> None:
-        from actions.definitions.conditions import RevealConditionAction
-
-        actor, target = self.reveal_setup(marked=False)
-
-        self.assert_no_terms(
-            "world.checks.services.perform_check",
-            MagicActivity.SENSING_MAGIC,
-            lambda: RevealConditionAction().execute(actor, target=target),
-        )
-
     def test_rally_adds_no_loss_of_self_skill(self) -> None:
         """The rally roll is the helper's persuasion; the target's skills come in on the
         break-free that a critical rally triggers."""

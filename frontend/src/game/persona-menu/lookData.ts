@@ -1,7 +1,8 @@
 /**
  * What `look` and `glance` send beside their text (#5403): `data.character_look` is the
- * parts of one character as this viewer sees them, and `data.sights` the sights the viewer
- * can cast before looking again. Both are absent for a room or an object.
+ * parts of one character as this viewer sees them, `data.sights` the sight techniques the
+ * viewer can cast and study with, and `data.findings` the hidden things a sense caught
+ * (#5423). All are absent for a room or an object.
  */
 
 import type { SoulfrayWarningData } from '@/scenes/actionTypes';
@@ -34,6 +35,23 @@ export interface CharacterLook {
   aura: string;
   scars: { eye_line: string; sight_line: string }[];
   perks: { name: string; line: string }[];
+  /** The category line of each hidden thing a sense caught, in the order a study numbers them. */
+  findings?: string[];
+}
+
+/** One thing a look or a study found: its kind, its line, and the handle a study names it by. */
+export interface FindingLine {
+  kind: string;
+  /** Opaque: names the finding to the server, and nothing else. */
+  handle: string;
+  text: string;
+}
+
+/** What one study asks: a purpose (a named question or a finding's handle), and a sight
+ * technique to cast first. Neither is a general study. */
+export interface StudyChoice {
+  purpose?: string;
+  technique_id?: number;
 }
 
 export interface SightChoice {
@@ -54,6 +72,11 @@ export function readCharacterLook(
 export function readSightChoices(data: Record<string, unknown> | null | undefined): SightChoice[] {
   const sights = data?.sights;
   return Array.isArray(sights) ? (sights as SightChoice[]) : [];
+}
+
+export function readFindings(data: Record<string, unknown> | null | undefined): FindingLine[] {
+  const findings = data?.findings;
+  return Array.isArray(findings) ? (findings as FindingLine[]) : [];
 }
 
 /** The warning a refused cast carries when it would cost Soulfray; null for any other result. */

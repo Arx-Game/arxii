@@ -128,6 +128,7 @@ the fact's lifetime:
 | Live, lifecycle-bound state — "currently soul-tethered" | `has_condition` | by `ConditionTemplate.name` |
 | Magic alignment / attunement | `has_resonance` / `min_resonance_level` | |
 | Org / society standing | `is_member_of_*` / `min_org_rank` | |
+| A capability at a strength - "with aura sight at 5 she sees this" | `min_capability` (#5423) | `{"name": "aura_sight", "value": 5}`; the effective capability value, so a sight cast, worn gear or a perk condition counts; `has_capability` is the same at above 0 |
 
 Compose with `{"op": "AND"|"OR"|"NOT", "of": [ … ]}`. Example — *clue for an umbral noble who is
 a sineater and has an old soul*:

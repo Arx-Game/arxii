@@ -105,10 +105,6 @@ class AlterationTier(models.IntegerChoices):
 #: any scar with ``is_visible_at_rest`` set.
 SCAR_SHOWS_THROUGH_CLOTHING_TIER = AlterationTier.MARKED_PROFOUNDLY
 
-#: The success level a magical sight reads at when no cast applied it, such as a worn or
-#: lasting one (#5403).
-SIGHT_UNCAST_SUCCESS_LEVEL = 1
-
 
 class PendingAlterationStatus(models.TextChoices):
     """Lifecycle status of a PendingAlteration."""

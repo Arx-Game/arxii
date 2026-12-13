@@ -4,11 +4,11 @@ A character whose distinction says a kind of check is her niche cannot botch at 
 roll that comes up a Critical Failure lands on a plain Failure instead. Everyone else,
 and she herself at any check outside the niche, keeps the full range of results.
 
-Hobb's distinction, Eye for Faces, covers the Identification check's whole category, so
-``identify`` forced to a botch tells him only that he can't place the face. Maud's
-distinction covers only the Search check, so her botched ``identify`` still names the
-wrong person. Ysmay's Born to the Rock covers her climbing; her botched climb lands on
-Failure, so the roll she reads back over REST shows her slip, not her fall, with a
+Hobb's distinction, Eye for Faces, covers the whole category of the Perception check that
+``identify`` reads (#5423), so ``identify`` forced to a botch tells him only that he can't
+place the face. Maud's distinction covers only the Search check, so her botched ``identify``
+still names the wrong person. Ysmay's Born to the Rock covers her climbing; her botched climb
+lands on Failure, so the roll she reads back over REST shows her slip, not her fall, with a
 "Cannot botch" line that Maren, who shares the scene, never sees.
 
 Staff author the immunity the way the spec says: a ``botch_immunity`` modifier target
@@ -27,12 +27,12 @@ from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.models import CheckType
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import CapabilityTypeFactory
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
-from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME
 from world.magic.factories import (
     CharacterAnimaFactory,
     TechniqueCapabilityGrantFactory,
@@ -55,13 +55,13 @@ from world.scenes.interaction_services import get_active_scene
 from world.scenes.models import PersonaDiscovery
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.investigation_checks import ensure_identification_check
+from world.seeds.investigation_checks import ensure_perception_check
 from world.traits.models import CheckOutcome, ResultChart
 
 SLIPPED = "Your hands slip and you catch the ledge."
 FELL = "You fall to the quarry floor."
-CANT_PLACE = "You can't place who's really underneath"
-FAKE_ID = "You'd swear that's Old Marta... but you're wrong."
+CANT_PLACE = "You can't place who is underneath."
+FAKE_ID = "That is Old Marta."
 
 
 class _NicheCase(JourneyCase):
@@ -96,9 +96,9 @@ class AMaskReaderCannotBotchAtHisNiche(_NicheCase):
 
     def setUp(self) -> None:
         super().setUp()
-        ensure_identification_check()
-        self.identification = CheckType.objects.get(name=IDENTIFICATION_CHECK_TYPE_NAME)
-        self.search = CheckTypeFactory(name="Search", category=self.identification.category)
+        ensure_perception_check()
+        self.perception = CheckType.objects.get(name=PERCEPTION_CHECK_TYPE_NAME)
+        self.search = CheckTypeFactory(name="Search", category=self.perception.category)
         self.lantern = self.make_room("The Lantern")
         profile = RoomProfileFactory(objectdb=self.lantern)
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
@@ -107,7 +107,7 @@ class AMaskReaderCannotBotchAtHisNiche(_NicheCase):
         FunctionaryFactory(
             role=NPCRoleFactory(name="Barkeep"), room=profile, name_override="Old Marta"
         )
-        self.niche(self.hobb, "Eye for Faces", target_check_category=self.identification.category)
+        self.niche(self.hobb, "Eye for Faces", target_check_category=self.perception.category)
         self.niche(self.maud, "Nose for Hiding Places", target_scope_check_type=self.search)
         self.telnet(self.ysmay, "persona mask Stag Mask")
 
@@ -120,7 +120,7 @@ class AMaskReaderCannotBotchAtHisNiche(_NicheCase):
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
 
     def test_outside_her_niche_a_botch_still_names_the_wrong_person(self) -> None:
-        # Maud cannot botch at Search; Identification is a different check type.
+        # Maud cannot botch at Search; Perception is a different check type.
         with force_check_outcome(self.botch):
             told = self.telnet(self.maud, "identify Stag Mask")
 
