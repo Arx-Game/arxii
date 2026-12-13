@@ -791,7 +791,32 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
             raise ValidationError(
                 {"default_duration_type": "A held-breath condition lasts a number of rounds."}
             )
+        self._clean_meter_preset()
         self._clean_reactive_narration()
+
+    def _clean_meter_preset(self) -> None:
+        """Refuse a meter preset key that play could not resolve (#5517).
+
+        It asks the same resolver play uses, so a key this accepts is a key a fight, a
+        grip or a severity change can run. The resolver fails for a key that names
+        nothing and for a draft that was never published, so the message names both.
+        """
+        if not self.meter_preset:
+            return
+        from world.mechanics.meters import definition  # noqa: PLC0415
+
+        try:
+            definition(None, self.meter_preset)
+        except ValidationError:
+            raise ValidationError(
+                {
+                    "meter_preset": (
+                        f"'{self.meter_preset}' is not a meter that can run. Use the key of a "
+                        "built-in meter preset, or of a published definition under Meter "
+                        "definitions. A definition that was never published cannot be used."
+                    )
+                }
+            ) from None
 
     def _clean_reactive_narration(self) -> None:
         """Reject a reactive line that names an unknown placeholder or narrates an effect
