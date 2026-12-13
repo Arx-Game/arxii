@@ -11,7 +11,7 @@ from django.test import TestCase
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
 from world.checks.factories import create_consent_tagged_social_action_templates
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -145,8 +145,10 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
         from django.core.exceptions import ValidationError
         from django.utils import timezone
 
+        # Both attempts roll: force_check_outcome forces only the first, and a dice roll
+        # on the second would sometimes move the contest back.
         with (
-            force_check_outcome(CheckOutcomeFactory(success_level=1)),
+            force_every_check_outcome(CheckOutcomeFactory(success_level=1)),
             patch("world.scenes.action_services._maybe_fire_decisive") as decisive,
         ):
             opening = self._persuade()
